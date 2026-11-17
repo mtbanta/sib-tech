@@ -45,6 +45,12 @@ export const RETRY_WAIT_HOLD_MS = 2_500;
 // P1 try already keeps): 0.25 s doubling to 1 s, at most FIRST_TRY_WAIT_MAX_MS in all, then it goes ahead whatever the room. A one-entry
 // first try's wait ends at once when a sale of the whole account is asked (`wakeFirstWaiters`). It is still counted, never refused.
 export const FIRST_TRY_WAIT_MAX_MS = 3_000;
+// Item 3 reworked (Michael's answer of 2026-11-16, about 10:25 PM: "pacing at the head of the one-at-a-time sale queue, with the timer wired
+// for production"): the wait happens in the sale queue (sells.ts), so only the sale whose turn it is waits and waiting first tries are never
+// released together. Besides FIRST_TRY_WAIT_MAX_MS it looks at most this many times. `FIRST_TRY_PACING.on` switches it (the release ships
+// it off until it passes the bar).
+export const FIRST_TRY_MAX_LOOKS = 6;
+export const FIRST_TRY_PACING = { on: true };
 // Item 5 (b) of the night build (Michael: "close-out retries go ahead of stuck retries"): when a close-out's retry is refused for room, ordinary
 // stuck retries (the tries capped at STUCK_RETRY_MINUTE_CAP) are refused as "class" until that retry is granted, and at most this long after
 // its refusal (it asks again on the next 5 second pass), or until the moment it said room would return, plus a moment. Nothing else waits.

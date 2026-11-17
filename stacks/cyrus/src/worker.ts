@@ -353,6 +353,8 @@ export class Worker {
     },
       // Item 3 of the night build: one-entry first tries waiting for room go ahead the moment a sale of the whole account is asked.
       onWholeAccountAsk: () => this.budget.wakeFirstWaiters(),
+      // Item 3 reworked: room for a first try at the head of the sale queue (the budget's own rule: above the urgent floor of 20).
+      firstRoom: (n) => this.budget.firstRoom(n),
     });
     // The load window's 5 second cancels are part of entering (tagged as entries for the shared request budget's statistics).
     this.entryExpiry = new EntryExpiry({ cancelOrder: (id) => inRequestScope({ tag: "entry" }, () => deps.broker.cancelOrder(id)), wasFilled: (id) => this.orderHandler?.wasFilled(id) ?? false, log: (e, data) => deps.log?.("info", e, data), nowMs: () => deps.now().getTime(), ...(deps.setTimer ? { setTimer: deps.setTimer } : {}) });

@@ -1089,8 +1089,7 @@ function waitForRoom(d: RiskDeps, mem: SyncMemory, st: StuckEntry | undefined, c
 // finds no room now (another try took it since the walk looked) sends nothing and waits for room.
 async function inTry(d: RiskDeps, mem: SyncMemory, s: OrderRecord, spec: TrySpec | null, label: string, fn: () => Promise<{ attempted: boolean; stuck: boolean; recheckAt?: number }>): Promise<{ attempted: boolean; stuck: boolean; recheckAt?: number; room?: RoomNeed }> {
   if (!spec) {
-    // Item 3 of the night build (decision 4 changed): a first try waits for room above the urgent floor, at most 3 s, then goes ahead.
-    if (d.sleep) await budgetOf(d, mem).paceFirst(FIRST_TRY_MOST, label, d.sleep, true);
+    // Item 3 reworked: a first try waits for room at the head of the sale queue (sells.ts `firstTry`), not here.
     return withReservation(budgetOf(d, mem).first(label), fn, "first");
   }
   const r = budgetOf(d, mem).tryReserve("P1", spec.n, { label: spec.timedOut ? "timed-out stop try" : "stuck retry", limitRetries: spec.timedOut, ...(spec.timedOut ? {} : { minuteCap: STUCK_RETRY_MINUTE_CAP }) });
@@ -1482,6 +1481,9 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
     cancelIds,
     yieldToPriority: true,
     ownEntryOnly: { maxQty: { [s.symbol]: ownShares } },
+    // Item 3 reworked (decision 4 changed): a first try (not a retry, not a timed-out stop's try) waits for room at the head of the sale queue,
+    // except one that places a fresh protective stop (protection first, Michael's priority of 2026-11-16).
+    ...(!timedOutTry && !ordinaryRetry && protectAt === null ? { firstTry: FIRST_TRY_MOST } : {}),
     endWhenHiddenHold: !extra.fast,
     onSellSent: sent,
     ...(protectAt !== null ? { protectWithStop: { [s.symbol]: protectAt } } : {}),
@@ -2021,8 +2023,7 @@ async function sweepEntriesNow(d: RiskDeps): Promise<number> {
 // sells nothing if Alpaca kept the exits. Never throws.
 export async function fastLostExitSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: OrderRecord, fillAtMs: number): Promise<void> {
   // A first try (the redesign of 2026-11-14, part 1): counted, never refused.
-  // Item 3 of the night build (decision 4 changed): the fast sale's first try waits for room too, at most 3 s.
-  if (d.sleep) await budgetOf(d, mem).paceFirst(FIRST_TRY_MOST, "fast sale", d.sleep, true);
+  // Item 3 reworked: the fast sale's first try waits for room at the head of the sale queue (sells.ts `firstTry`), as other first tries.
   return withReservation(budgetOf(d, mem).first("fast sale"), () => fastLostExitSaleInner(d, day, mem, s, fillAtMs), "first");
 }
 async function fastLostExitSaleInner(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: OrderRecord, fillAtMs: number): Promise<void> {

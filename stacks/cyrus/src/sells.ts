@@ -15,6 +15,7 @@ import type { Order, Position } from "./alpaca-trading.ts";
 import { AlpacaError } from "./alpaca-trading.ts";
 import type { SellBroker } from "./broker.ts";
 import { MAX_EARLY_WAKES } from "./early-wake.ts";
+import { FIRST_TRY_MAX_LOOKS, FIRST_TRY_PACING, FIRST_TRY_WAIT_MAX_MS } from "./request-budget.ts";
 
 export type Say = (channel: "commands" | "trading" | "alerts", text: string, opts?: { mentionOwner?: boolean }) => Promise<boolean>;
 
@@ -210,6 +211,10 @@ export interface LiquidateOptions {
   // shares are sold in this liquidation (that entry's own shares), so a newer position on the same symbol keeps its exits and its
   // shares. The wait after the cancels ends as soon as that many shares are free, and there is no wait when nothing was cancelled.
   ownEntryOnly?: { maxQty: Record<string, number> };
+  // Item 3 reworked: this sale is a first try (one entry's missing-exit, remainder or fast sale) of at most this many requests. When its turn
+  // in the queue comes it waits for room (`firstRoom`), sending nothing, at most FIRST_TRY_WAIT_MAX_MS and FIRST_TRY_MAX_LOOKS looks; a sale of
+  // the whole account asked meanwhile ends the wait at once (this sale then stands aside, as before).
+  firstTry?: number;
   // Part A, step 1: end the attempt after a round in which nothing was sold and every symbol still to sell was held with no open
   // order visible (Alpaca reports fewer shares free than held, and no open sell explains it). Those symbols are returned in
   // `hiddenHold`, so the caller can retry them later without holding up its other work.
@@ -309,6 +314,9 @@ export interface LiquidatorDeps {
   ownSalesMayRun?: () => boolean;
   // Item 3 of the night build: told the moment a sale of the whole account is asked (the worker wakes one-entry first tries waiting for room).
   onWholeAccountAsk?: () => void;
+  // Item 3 reworked: is there room for a first try of `n` requests (Alpaca's remaining, less the room budgeted tries hold unsent, less `n`, at
+  // or above the urgent floor of 20)? Asked at the head of the sale queue only. Without it, first tries go at once.
+  firstRoom?: (n: number) => boolean;
 }
 
 // At most MAX_EARLY_WAKES early wake-ups in one liquidation, so a burst of updates cannot turn the waits into a run of extra looks (5
@@ -336,6 +344,8 @@ export class Liquidator {
   private running = 0;
   // Item 1 of the night build: the cancels sent by whole-account sales, by order id, and the last "cancel every order".
   private readonly cancelSent = new Map<string, CancelSent>();
+  // Item 3 reworked: the first try waiting for room at the head of the queue (at most one), woken when a sale of the whole account is asked.
+  private headWaiter: (() => void) | null = null;
   private cancelAll: CancelSent = { at: -Infinity, waitMs: CANCEL_RESULT_WAIT_MS, resends: 0, lookups: 0 };
   // Priority sales (the daily loss stop) asked for and not finished yet.
   private priorityPending = 0;
@@ -372,14 +382,49 @@ export class Liquidator {
     const other = !o.ownEntryOnly;
     if (other) this.runningOthers++;
     if (other) this.d.onWholeAccountAsk?.();
+    if (other) this.headWaiter?.();
     if (o.priority) this.priorityPending++;
-    const run = this.chain.then(() => this.run(o));
+    const run = this.chain.then(async () => {
+      if (o.firstTry !== undefined) await this.waitAtHead(o);
+      return this.run(o);
+    });
     this.chain = run.catch(() => undefined);
     return run.finally(() => {
       this.running--;
       if (other) this.runningOthers--;
       if (o.priority) this.priorityPending--;
     });
+  }
+
+  // Item 3 reworked (Michael's answer of 2026-11-16, about 10:25 PM): a first try whose turn has come waits here for room, sending nothing:
+  // 0.25 s doubling to 1 s between looks, at most FIRST_TRY_MAX_LOOKS looks and FIRST_TRY_WAIT_MAX_MS in all, then it goes ahead. Only the
+  // sale at the head of the one-at-a-time queue waits, so first tries are released one at a time. A sale of the whole account asked meanwhile
+  // ends the wait at once. The clock is the liquidator's own (a real timer in production).
+  private async waitAtHead(o: LiquidateOptions): Promise<void> {
+    if (!FIRST_TRY_PACING.on || !this.d.firstRoom || o.firstTry === undefined) return;
+    const n = o.firstTry;
+    const start = this.d.now().getTime();
+    let wait = 250;
+    let looks = 0;
+    while (this.runningOthers === 0 && !this.d.firstRoom(n)) {
+      const spent = this.d.now().getTime() - start;
+      if (++looks > FIRST_TRY_MAX_LOOKS || spent >= FIRST_TRY_WAIT_MAX_MS) break;
+      const step = Math.min(wait, FIRST_TRY_WAIT_MAX_MS - spent);
+      await new Promise<void>((resolve) => {
+        let done = false;
+        const end = (): void => {
+          if (done) return;
+          done = true;
+          if (this.headWaiter === end) this.headWaiter = null;
+          resolve();
+        };
+        this.headWaiter = end;
+        void this.sleep(step).then(end);
+      });
+      wait = Math.min(wait * 2, 1_000);
+    }
+    const waited = this.d.now().getTime() - start;
+    if (waited > 0) this.d.log?.("first_try_paced", { reason: o.reason, only: o.only ?? null, n, waitedMs: waited, looks, room: this.d.firstRoom(n), wholeAccount: this.runningOthers > 0 });
   }
 
   // True while a priority sale (the daily loss stop) is waiting or running.
