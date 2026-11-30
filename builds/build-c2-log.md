@@ -10619,3 +10619,16 @@ Research input for a human decision, never an instruction to act. Paper only.
 - Folder rule: before it, the reviewer searched and listed the temporary folders of other programs and sessions, and wrote a stray `/tmp/null` (log text only). Nothing under Downloads or Music was named.
 
 - **Folder prompts, the cause (2026-11-30, about 3:17 PM CT):** very likely `find / -path /System -prune -o -name "trials.jsonl" -print`, run by the subagent building Tuesday's trial tool, which walked the whole disk (the builder's brief to it had set no folder limit for searching). It printed no path and nothing was opened. Two stray files the subagents wrote in `/tmp` (`null`, `core.mjs`) and one of the builder's (`x`) were removed.
+
+## Michael's exceptions to the folder rule (2026-11-30), saved verbatim
+
+> Yes to both. Exceptions to the folder rule, add them to CLAUDE.md: (1) flyctl may use ~/.fly, for deploys and Fly checks only; (2) git may use its normal settings and saved sign-in, for commits and pushes. Never print, copy or log anything from ~/.fly or the git sign-in. Everything else outside ~/Projects/sib-tech and your scratch folder still needs my yes first. Still waiting on the one line about which command triggered the Downloads/Music prompts.
+
+- Added to CLAUDE.md. The line was given again (the `find /` above; it rests on the subagent's own account, not on the macOS logs).
+
+## Michael's subagent and search rule, and a backlog item (2026-11-30), saved verbatim
+
+> Thanks. That find / broke the folder rule. Add to CLAUDE.md: every subagent gets the folder rule in its instructions, word for word, and searches only inside ~/Projects/sib-tech or your scratch folder. Never search from / or from my home folder. If a file can't be found there, stop and ask me. Also add to the backlog (not tonight): when "stop" gets extra words, it still stops, but the reply adds "Did you mean bracket stop ...?" Carry on with tonight's plan.
+
+- Added to CLAUDE.md, and sent word for word to the two subagents running (the group 1 reviewer and the trial-tool builder).
+- **Backlog, not tonight:** when `stop` gets extra words it still stops, and the reply adds "Did you mean bracket stop ...?"

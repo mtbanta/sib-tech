@@ -6,6 +6,8 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 
 ## Current Stage
 
+**Backlog added 2026-11-30 (Michael, not that night):** when `stop` gets extra words, it still stops, but the reply adds "Did you mean bracket stop ...?" The folder rule, its two exceptions (flyctl, git) and the subagent and search rule are in CLAUDE.md.
+
 **Update, 2026-11-30 (3:40 PM CT, Monday): Monday reviewed (v43): the afternoon and the day hold on every criterion.** Day -84.52 dollars (16,257.18 to 16,172.66; low -89.80, 18 percent of the loss stop); highest 12 a minute, 0 rate-limit answers, lowest remaining 141; both close-outs flat (2:45 by its timer; one ING bracket move, no pair move, decision 4 still untested live); summary matches Alpaca to the cent; no throttling; no mention posted, correctly. Tuesday's limits await Michael (posted 3:10 PM). Michael approved the trailing stop with his answers (C2 log, "Michael's answers to the trailing-stop proposal"); tonight's build: the percent bracket and the messaging change (branch `night-2026-11-30`, in a clone), and Tuesday's trial tool. Michael's folder rule is in CLAUDE.md.
 
 **Update, 2026-11-30 (1:05 PM CT, Monday): the trailing-stop proposal, with an uncapped mode, is written and awaits Michael's approval (`builds/c2-proposal-2026-11-30-trailing-stop.md`).** His plan: build Tuesday, group 1 and group 2, deploy Tuesday night if both pass, test in paper Wednesday; the percent bracket setting ("bracket stop 1% take 2%") and the messaging change stay in Tuesday's plan (no written plan for either was found; asked). Nothing built yet.
