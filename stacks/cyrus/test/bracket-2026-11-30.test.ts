@@ -22,6 +22,14 @@ test("the command: the ranges' edges are accepted, anything outside or malformed
     assert.equal(parseCommand(bad).kind, "bracketInvalid", bad);
 });
 
+test("a refused value names the ranges, whatever it is", () => {
+  for (const bad of ["bracket stop 1% take 100%", "bracket stop -1% take 2%", "bracket stop 0.5% take 2%", "bracket off", "bracket stop 1 take 2"]) {
+    const c = parseCommand(bad) as { kind: string; why: string };
+    assert.equal(c.kind, "bracketInvalid", bad);
+    assert.match(c.why, /1% to (2|20)%/, `${bad}: ${c.why}`);
+  }
+});
+
 test("stored and read back; a stored value out of range or malformed gives the defaults", () => {
   for (const b of [{ stopPct: 1, takePct: 20 }, { stopPct: 1.25, takePct: 2.5 }]) assert.deepEqual(storedBracket(day({ [BRACKET_PHASE]: formatBracket(b) })), b);
   for (const v of ["stop 0.40 take 0.25", "stop 3.00 take 2.00", "stop 1.00 take 21.00", "on", "", "stop 1 take 2"]) assert.equal(storedBracket(day({ [BRACKET_PHASE]: v })), null, v);
@@ -96,7 +104,7 @@ test("structure: the worker reads the bracket from the latest copy of the day; t
   assert.ok(readFileSync(new URL("../src/run-log.ts", import.meta.url), "utf8").includes('"bracket_set"'));
 });
 
-// Through the worker: the command the evening before, the list, the one-line posts, the entry's own prices, and the next day's defaults.
+// Through the worker: the command the evening before, the list, the one-line posts, and the entry's own prices.
 import { rig, D as RD, settle } from "./rig.ts";
 import { FakeBroker } from "./helpers.ts";
 import { MemoryStore } from "../src/store.ts";
@@ -146,4 +154,20 @@ test("worker: without it, and after a refused one, the entry has the defaults; a
   await settle();
   const e = entryOf(r)!;
   assert.deepEqual([e.stopPrice, e.takeProfitPrice], [50.2, 50.53]);
+});
+
+test("worker: set twice, the last counts; `status` shows it; a later `load on` leaves it unused and says so", async () => {
+  const r = await evening("position 500\napprove\nbracket stop 2% take 5%\nbracket stop 1% take 2%");
+  assert.equal((await r.store.getDay(RD))!.phases[BRACKET_PHASE], "stop 1.00 take 2.00");
+  r.ownerSays("load on", "2026-11-01T22:30:00Z");
+  await r.at("2026-11-01T22:30:10Z");
+  assert.ok(r.said("commands").at(-1)!.includes("NOT used"));
+  r.ownerSays("load off", "2026-11-01T22:40:00Z");
+  await r.at("2026-11-01T22:40:10Z");
+  assert.ok(r.said("commands").at(-1)!.includes("6. bracket: stop 1%, take-profit 2%, that day only"));
+  await r.at("14:15:00");
+  await r.at("14:25:00");
+  r.ownerSays("status", "14:26:00");
+  await r.at("14:26:10");
+  assert.ok(r.said("commands").at(-1)!.includes("Bracket today: stop 1%, take-profit 2%"), r.said("commands").at(-1)!);
 });

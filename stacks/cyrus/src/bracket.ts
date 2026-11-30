@@ -22,8 +22,8 @@ export interface Bracket {
   takePct: number;
 }
 
-const USAGE = "write it as `bracket stop 1% take 2%`";
-const PERCENT = /^(\d{1,2}(?:\.\d{1,2})?)%$/;
+const USAGE = `write it as \`bracket stop 1% take 2%\` (stop ${BRACKET_STOP_MIN_PCT}% to ${BRACKET_STOP_MAX_PCT}%, take-profit ${BRACKET_TAKE_MIN_PCT}% to ${BRACKET_TAKE_MAX_PCT}%, at most two decimals)`;
+const PERCENT = /^(-?\d{1,6}(?:\.\d{1,2})?)%$/;
 const inRange = (b: Bracket): boolean => b.stopPct >= BRACKET_STOP_MIN_PCT && b.stopPct <= BRACKET_STOP_MAX_PCT && b.takePct >= BRACKET_TAKE_MIN_PCT && b.takePct <= BRACKET_TAKE_MAX_PCT;
 
 // The words after `bracket` (already lower case, split on spaces). At most two decimals; anything outside the ranges is refused.
@@ -31,7 +31,7 @@ export function parseBracket(words: readonly string[]): { bracket: Bracket } | {
   if (words.length !== 4 || words[0] !== "stop" || words[2] !== "take") return { error: USAGE };
   const stop = PERCENT.exec(words[1]!);
   const take = PERCENT.exec(words[3]!);
-  if (!stop || !take) return { error: `${USAGE} (each number with a % sign and at most two decimals)` };
+  if (!stop || !take) return { error: USAGE };
   const b = { stopPct: Number(stop[1]), takePct: Number(take[1]) };
   if (!(b.stopPct >= BRACKET_STOP_MIN_PCT && b.stopPct <= BRACKET_STOP_MAX_PCT)) return { error: `the stop must be from ${BRACKET_STOP_MIN_PCT}% to ${BRACKET_STOP_MAX_PCT}% (got ${b.stopPct}%)` };
   if (!(b.takePct >= BRACKET_TAKE_MIN_PCT && b.takePct <= BRACKET_TAKE_MAX_PCT)) return { error: `the take-profit must be from ${BRACKET_TAKE_MIN_PCT}% to ${BRACKET_TAKE_MAX_PCT}% (got ${b.takePct}%)` };
