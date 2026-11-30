@@ -291,6 +291,9 @@ export interface LiquidateOptions {
   // refusal of the pair -> the plain stop at once (its own client id); that refused too -> the market sale, as before; an unclear answer at
   // either step ends the chain (nothing more is sent on top). At most two orders are sent in this step before the market sale.
   protectWithPair?: Record<string, { takeProfitPrice: number }>;
+  // Michael's decision 3 of 2026-11-30 (one exit pair per position, tried once): told just before the pair is handed to the sell gate, so a pair
+  // whose answer is unclear counts as tried. It must not throw; an error in it is ignored.
+  onPairAsk?: () => void;
   // The exit pair (group 1, round 1): client ids of pairs remembered broken (answer 3); never taken as a fresh stop holding the shares.
   notProtection?: string[];
   // Michael's decision 2 of 2026-11-23 (logging only), with `protectWithStop`: the caller's times for that symbol's fresh stop (when Alpaca
@@ -1482,7 +1485,14 @@ export class Liquidator {
               const asPair = kind === "pair" && pairAsk !== undefined;
               const sid = `cyrus-p-${o.tradeDate.replaceAll("-", "")}-${p.symbol}-${this.d.now().getTime().toString(36)}-s${round}${kind === "stop" && pairAsk ? "b" : ""}`;
               const sentAtMs = this.d.now().getTime();
-              if (asPair) pairSentAt = sentAtMs;
+              if (asPair) {
+                pairSentAt = sentAtMs;
+                try {
+                  o.onPairAsk?.();
+                } catch {
+                  /* bookkeeping must never break a sale */
+                }
+              }
               const st = await this.d.gate.sell({ symbol: p.symbol, qty: free, clientOrderId: sid, reason: asPair ? `${o.reason}, as an exit pair` : `${o.reason}, as a fresh stop`, stopPrice, ...(asPair ? { takeProfitPrice: pairAsk.takeProfitPrice } : {}) }, gateTimer);
               const answeredAtMs = this.d.now().getTime();
               if (st.status === "sent") {
