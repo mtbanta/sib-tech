@@ -10404,3 +10404,16 @@ Michael's request, verbatim:
 
 - **Proposal:** `builds/c2-proposal-2026-11-30-trailing-stop.md`, awaiting his approval. Nothing built. Read only: Alpaca paper order records, stored rows, IEX trades, Alpaca's documentation.
 - Trading resumed this afternoon: Michael sent `go` at 12:26 PM CT.
+
+## Michael's answers to the trailing-stop proposal (2026-11-30, about 3:10 PM CT), saved verbatim
+
+> Answers to the trailing-stop proposal:
+> 1. Approved: the design and defaults, including the two-trade check, with one change: the stop never goes closer to the take-profit than the larger of 10 cents or 0.5% of the price (not 3 cents).
+> 2. Approved: the up-to-1 s wait for a safety sale during a raise. Log every such wait so we can see whether 1 s is enough.
+> 3. Tuesday trial: I will send stop once the 10:30 close-out is flat. Run it for 15 minutes. Include the stop-only (OTO) raise test, repeated at least 3 times, not once.
+> Tomorrow's two pieces:
+> 4. Bracket setting: a new command, "bracket stop X% take Y%", set with the limits. Tomorrow I will send "bracket stop 1% take 2%". The command accepts a stop from 1% to 2% and a take-profit from 1% to 20%, and refuses anything outside those ranges. It resets to the defaults each morning, and applies on normal days only for now (not load days or load windows; load days later).
+> 5. Messaging change: partly filled pair sales leave alerts and are counted in the 5-minute trading line instead; alerts keep only the unexpected (refused sales, stops unconfirmed for any other reason, anything that mentions me).
+> Build order: bracket setting and messaging change first (deploy tonight, before 8:00 AM, if both groups pass), then the trailing stop (deploy Tuesday night only if the trial's key steps pass and both groups pass).
+> Never print any token or key.
+> Set Tuesday's waits: after the 10:30 close-out is flat, ask me in commands for stop, run the 15-minute trial, then the mid-day review; the end-of-day review once the daily summary posts.
