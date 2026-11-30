@@ -28,8 +28,9 @@ import { closeOut, type CloseoutOptions } from "./closeout.ts";
 import { OrderGate, peakKey } from "./gate.ts";
 import { resetOldShapeFutureDays, armDay, ensureDay, lapseIfUndecided, NextSessionFinder, NudgeTries, postLimitsRequest, postMorningReview, postReminderIfNeeded, postUndecidedNudges, suggestedFromHistory, type MorningSteps } from "./morning.ts";
 import { ProgressGap, RetryBackoff } from "./retry-backoff.ts";
-import { BARE_GRACE_MS, enforceDailyLoss, fastLostExitSale, LossStopMemory, notePairBroken, noteTimedOutStopEnded, settleFreshStop, SyncMemory, sweepEntriesWhileStopped, syncOrders } from "./risk.ts";
+import { BARE_GRACE_MS, enforceDailyLoss, fastLostExitSale, LossStopMemory, notePairBroken, notePairPartFilled, noteTimedOutStopEnded, settleFreshStop, SyncMemory, sweepEntriesWhileStopped, syncOrders } from "./risk.ts";
 import { isExitPair } from "./exit-pair.ts";
+import { bracketAt } from "./bracket.ts";
 import type { SelfMonitor } from "./self-monitor.ts";
 import { SCREEN_MINUTES_BEFORE_OPEN, AFTERNOON_FLAT_PHASE, AFTERNOON_PAUSE_REASON, LOAD_ENTRY_WAIT_MS, LOAD_NOTE_PHASE, afternoonCloseoutPending, afternoonLoadStart, afternoonLoadWindow, inLoadWindow, isLoadDay, loadExitsAt, loadLine, loadWindow, type LoadExits } from "./load-mode.ts";
 import { BusyPlaceholder } from "./strategy.ts";
@@ -561,6 +562,8 @@ export class Worker {
       // Item 3 of the night build: first tries wait for room (at most 3 s) with the worker's own clock.
       ...(this.d.sleep ? { sleep: this.d.sleep } : {}),
       onRemainderSold: (symbol: string, shares: number) => void this.remainderSales.push({ symbol, shares }),
+      // Michael's answer 5 of 2026-11-30 (messaging only): the sale of a partly filled exit pair's rest is counted in the 5-minute line.
+      onPairRestSold: () => this.digest.count("pair_sale"),
       onAccountRead: (account: { equity: number; cash: number }) => this.shadowEstimate(account),
       lateNoticeContext: (symbol: string) => this.lateNoticeContext(symbol),
     };
@@ -1798,7 +1801,7 @@ export class Worker {
   private makeStrategy(day: DayRecord, symbols: string[]): BusyPlaceholder {
     // Michael's request of 2026-11-18: the afternoon load window's own stop and take-profit, read from the same latest copy of the day.
     const latest = () => (this.lastDay?.tradeDate === day.tradeDate ? this.lastDay : day);
-    return new BusyPlaceholder(symbols, { loadActive: (t) => inLoadWindow(latest(), t), loadExits: (t) => loadExitsAt(latest(), t) });
+    return new BusyPlaceholder(symbols, { loadActive: (t) => inLoadWindow(latest(), t), loadExits: (t) => loadExitsAt(latest(), t), normalExits: (t) => bracketAt(latest(), t) });
   }
 
   // `load afternoon` on a normal morning (Michael's standing requirement of 2026-11-11): the command has checked every condition and
@@ -1986,9 +1989,10 @@ export class Worker {
         // The exit pair, answer 3 (Michael's approval of 2026-11-21): its take-profit filled part. Alpaca most likely cancels the pair's stop
         // then (as it does a bracket's), so the rest is no longer protected: remembered for good (a lagging list cannot undo it), and the
         // protection loop looks at the entry at once; its missing-exit sale cancels the pair's rest and sells at market. No second pair.
+        if (f.takeProfitPrice !== undefined && info.event === "partial_fill") notePairPartFilled(this.syncMemory, f.entryClientOrderId); // messaging only
         if (f.takeProfitPrice !== undefined && info.event === "partial_fill" && !f.pairBroken) {
           f.pairBroken = true;
-          notePairBroken(this.syncMemory, f.stopClientOrderId, { orderId: f.orderId, symbol: f.symbol, nowMs: this.d.now().getTime(), entry: f.entryClientOrderId });
+          notePairBroken(this.syncMemory, f.stopClientOrderId, { orderId: f.orderId, symbol: f.symbol, nowMs: this.d.now().getTime(), entry: f.entryClientOrderId, partFilled: true });
           this.d.log?.("info", "exit_pair_broken", { symbol: info.symbol, clientOrderId: f.entryClientOrderId, pairClientOrderId: info.clientOrderId, status: info.status, by: "live update" });
           if (this.closingOut || this.liquidator.isLiquidatingOthers() || this.middayOwnsSelling) return;
           this.protectFirst.mark(f.entryClientOrderId, info.symbol, "an exit pair's take-profit filled part");

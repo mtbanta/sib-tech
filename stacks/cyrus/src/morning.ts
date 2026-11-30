@@ -12,6 +12,7 @@ import { CONTROL_NOT_FLAT, CONTROL_STOP, setPhase, type DayRecord, type NotFlatS
 import { NOT_ADVICE, PAPER_ONLY } from "./discord.ts";
 import { LOAD_MAX_POSITION_USD, LOAD_NOTE_PHASE, LOAD_PHASE, LOAD_SWITCH_DEADLINE_MIN, isLoadDay, loadLine, loadState, loadWindow, loadWindowRules, parseLoadExits, type LoadExits } from "./load-mode.ts";
 import type { Say } from "./sells.ts";
+import { bracketLine, parseBracket, storedBracket, bracketInWords, type Bracket } from "./bracket.ts";
 import { addMinutes, centralClock, dayWord, etDate, etInstant, sessionPhase } from "./time.ts";
 
 const LIMIT_KEY: Record<LimitName, keyof Limits> = { position: "maxPositionUsd", loss: "dailyLossStopUsd", trades: "maxTradesPerMinute", cap: "borrowingCap" };
@@ -118,6 +119,7 @@ export function limitLines(day: DayRecord): string {
     `3. trades: at most ${l.maxTradesPerMinute} orders a minute, no daily total; the ceiling is ${loadState(day) === "on" ? `${MAX_TRADES_PER_MINUTE_LOAD_DAY} on this load day until the mid-day pause, then ${MAX_TRADES_PER_MINUTE}` : `${MAX_TRADES_PER_MINUTE} (${MAX_TRADES_PER_MINUTE_LOAD_DAY} on a load day)`} (${mark("trades")})${from("trades")}`,
     `4. cap: borrowing cap ${l.borrowingCap}, where 1 means no borrowing (${mark("cap")})${from("cap")}`,
     loadLine(day),
+    ...(bracketLine(day) !== null ? [bracketLine(day)!] : []),
   ].join("\n");
 }
 
@@ -185,11 +187,17 @@ export function armedLine(day: DayRecord, cap: number, start: number): string {
       : s === "ended"
         ? ` Load window switched off: the normal placeholder, still at most ${LOAD_MAX_POSITION_USD} dollars a position until the mid-day pause, then a normal day.`
         : "";
-  return `Armed for ${dayWord(day.tradeDate)}: cap ${cap}, long only, the day starts at ${start.toFixed(2)} dollars.${load}`;
+  return `Armed for ${dayWord(day.tradeDate)}: cap ${cap}, long only, the day starts at ${start.toFixed(2)} dollars${bracketSuffix(day)}.${load}`;
 }
 
 // A checklist line that needs no attention (stop flag off, account flat, long only at Alpaca, the feed). The others are warnings.
 const routineCheck = (l: string) => l.startsWith("- Stop flag: off") || l.startsWith("- Account: flat") || (l.startsWith("- Borrowing cap at Alpaca right now:") && l.includes(", long only.")) || l.startsWith("- Price feed:");
+
+// The day's bracket for the one-line posts: nothing at the defaults or on a load day.
+const bracketSuffix = (day: DayRecord): string => {
+  const b = storedBracket(day);
+  return b && !isLoadDay(day) ? `; bracket: ${bracketInWords(b)}` : "";
+};
 
 // The speed release (decision 6, "one limits post"): the morning review of a day whose four limits are all decided is ONE line,
 // with the values, the mode and the Armed time. Any checklist line that needs attention (the stop flag on, positions held,
@@ -198,7 +206,7 @@ export function formatMorningLine(day: DayRecord, checklist: string[] = []): str
   const open = day.openAt ? centralClock(day.openAt) : "?";
   const armedAt = day.openAt ? centralClock(addMinutes(day.openAt, -5)) : "?";
   const warnings = checklist.filter((l) => !routineCheck(l));
-  return [`**Good morning: ${dayWord(day.tradeDate)}**, all four limits decided (${describeLimits(day.limits)}); ${loadLine(day).replace(/^5\. mode: /, "mode: ")}. Armed at ${armedAt}, market opens ${open}. Change a limit before Armed, or type \`limits\` for the list.`, ...warnings].join("\n");
+  return [`**Good morning: ${dayWord(day.tradeDate)}**, all four limits decided (${describeLimits(day.limits)}); ${loadLine(day).replace(/^5\. mode: /, "mode: ")}${bracketSuffix(day)}. Armed at ${armedAt}, market opens ${open}. Change a limit before Armed, or type \`limits\` for the list.`, ...warnings].join("\n");
 }
 
 export type Command =
@@ -219,6 +227,9 @@ export type Command =
   | { kind: "hold" }
   // The exit pair (Michael's approval of 2026-11-21, answer 4): `pair on` / `pair off`, today only.
   | { kind: "pair"; on: boolean }
+  // The day's bracket (Michael's answer 4 of 2026-11-30): `bracket stop X% take Y%`; `bracketInvalid` says why it was refused.
+  | { kind: "bracket"; bracket: Bracket }
+  | { kind: "bracketInvalid"; why: string }
   | { kind: "deployApproval"; commit: string }
   | { kind: "unknown"; text: string };
 
@@ -252,6 +263,10 @@ export function parseCommand(content: string): Command {
       return { kind: "limits" };
     case "pair":
       return arg2 === undefined && (arg1 === "on" || arg1 === "off") ? { kind: "pair", on: arg1 === "on" } : { kind: "unknown", text: content.slice(0, 40) };
+    case "bracket": {
+      const p = parseBracket(text.split(/\s+/).slice(1));
+      return "bracket" in p ? { kind: "bracket", bracket: p.bracket } : { kind: "bracketInvalid", why: p.error };
+    }
     case "approve": {
       if (arg1 === undefined || arg1 === "all") return { kind: "approve", name: "all" };
       return (LIMIT_NAMES as readonly string[]).includes(arg1) ? { kind: "approve", name: arg1 as LimitName } : { kind: "unknown", text: content.slice(0, 40) };

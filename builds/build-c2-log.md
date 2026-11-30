@@ -10632,3 +10632,83 @@ Research input for a human decision, never an instruction to act. Paper only.
 
 - Added to CLAUDE.md, and sent word for word to the two subagents running (the group 1 reviewer and the trial-tool builder).
 - **Backlog, not tonight:** when `stop` gets extra words it still stops, and the reply adds "Did you mean bracket stop ...?"
+
+## Tonight's build of 2026-11-30: the bracket in percent and the partly filled pair sales (branch `night-2026-11-30`)
+
+Research input for a human decision, never an instruction to act. Paper only. Michael's words are in "Michael's answers to the trailing-stop proposal", items 4 and 5.
+
+- **Bracket** (`src/bracket.ts`; `strategy.ts`, `commands.ts`, `morning.ts`, `worker.ts`): `bracket stop X% take Y%`, at most two decimals, ranges checked when sent and when read back; set for the day a limit would change, until Armed; refused on a load day; stored in that day's record (phase `bracket`; event `bracket_set`); line 6 of the limits list, the morning and Armed lines, and `status`, only when set. It changes two prices of a normal entry and nothing else. No way back to 0.4 / 0.25 that day (outside Michael's ranges; asked). `help` was shortened to stay one message.
+- **Messages** (`src/risk.ts`, `worker.ts`, `digest.ts`): the rest of a partly filled pair sold at market is counted in the 5-minute line when filled (event `exit_pair_rest_sold`). A refused or stuck sale, one that ends unfilled or is not seen filled in 2 minutes, a pair whose stop ended with nothing filled, and every other unconfirmed stop stay in `alerts`.
+- **Retry rule:** no new loop; the one new `alerts` line is posted once per sale, by the existing 2 minute limit.
+- **Round 1:** group 1 and group 2 PASS on the bracket; both CHANGES REQUIRED on the messages for the same bug (a sync during the sale forgot the pair's record, so the old alert was posted and the sale not counted). Fixed: the mark is kept apart, by entry, cleared at a new trading day; new tests fail without it. Group 2's smaller points taken: the live update marks a pair already noted broken, the reason for a refused bracket, `status`, comments, wording, the briefs. Not taken: finding 13 (the evening post's reply text; it is near one message).
+- **Round 2 (on `cb2de24`):** group 2 PASS on both; group 1 PASS on the bracket (and it can ship alone), CHANGES REQUIRED on the messages: the kept mark could silence a later, different lost stop of the same entry (reproduced). Fixed: the mark is cleared when the entry gets new protection; four tests added (that case, a pair noted broken by its stop leg then filled part, a remainder's own message, the worker's live update). Not taken in round 2, named: group 2 findings 7, 12 (partly), 13, 14, 15 and 18 of round 1. Found by group 1, existing behaviour, not changed: with a lagging list a second exit pair can follow a partly filled one (Michael's answer 3 says no second pair); it touches money, so it is put to Michael.
+- **Round 3 (on `1a06aa2`): group 1 PASS and group 2 PASS on both pieces and together, no blocking finding.** Notes not taken, for a later release: the briefs' "Not counted ... a close-out's sale" should read "when no pair sale was already waiting"; the mark set when a pair fills whole; the `status` wording; mutations left (the `isExitPair` guard, three of the four clears); one narrow window (a pair adopted on a stale read) posts the old alert, the loud side.
+- **Release v44 deployed at 3:58 PM CT Monday 2026-11-30, after the close,** by the off-hours tool from a clean local clone of `1a06aa2` (`offhours-deploy.mjs` blob 4fbd02c12f64, committed at that commit; checks passed: market closed, no positions, no open orders, stop flag off). Fly machine 847319a2d79518 at version 44; `worker_started` (deploy true) at 21:58:51Z, no other event in the first minute. `main` fast-forwarded; rollback branch `rollback-v43` at `adfbd77`. First day: Tuesday 2026-12-01.
+
+## Michael's decisions on the trial, the second pair and git hooks (2026-11-30, about 4:00 PM CT), saved verbatim
+
+> Decisions:
+> 1. Trial tool: yes to one more try at a different price, for the trial only. The live trail keeps no retry.
+> 2. If the partial-fill step ends "not settled", the trail may still ship for Wednesday's uncapped test, provided the other key steps and both groups pass. Add a guard: once a position's take-profit has filled partly, the trail stops raising that position and the existing remainder handling takes over. Capped trailing waits for a real partial fill to be seen.
+> 3. Yes, fix the second exit pair (one pair per position, tried once, even with a delayed order list). Put it in Tuesday's trail build with group 1 review, not tonight's deploy. Tonight, confirm in one line that a second pair can never sell more shares than are held.
+> 4. Add to CLAUDE.md and every reviewer's instructions: never switch off git hooks or change the hooks path, even in a scratch copy.
+> Tonight's deploy plan stands: ship whatever passes both groups; the bracket can ship alone.
+
+- **The one line, and its limit (read in the code; probed on the gate alone, tonight):** a second pair goes through the sell gate, which refuses any sell above the shares held less the sells open and the sells it just sent, and above Alpaca's own free count, so by the stack's view it cannot exceed the shares held. If Alpaca's order list and its position or free count were stale together, the gate could let one through; then Alpaca's own check is the last guard (it refused an oversized sell on paper on 2026-11-17, `held_for_orders`; shorting is off). That stale case was not reproduced, and "never" is not proven for it.
+- 4 is in CLAUDE.md and was sent to the two trial-tool reviewers.
+
+## Michael's answers to the planning chat's questions (2026-11-30, about 4:15 PM CT), saved verbatim
+
+> Michael's answers to the planning chat's questions (2026-11-30, about 4:15 PM CT). Save them verbatim in the C2 log under a dated heading, then act on them.
+>
+> 1. Bracket undo: leave it as is for now (no way back to 0.4% / 0.25% once a bracket is set that day). Add to the backlog: a "bracket default" command that returns the day to the default bracket before Armed.
+>
+> 2. Trail raise requests: every raise goes through the full sell gate, which asks Alpaca for open orders and positions (3 requests per raise). Do not hand the gate the cached positions view as a shortcut. Keep the cap at 12 raises a minute, 3 in 5 s; the drop to 6 a minute is NOT approved. Michael's reasoning: there is plenty of request budget, and asking Alpaca is more accurate. Group 1 checks that the 36-a-minute worst case still respects the reserve and the shared budget's priorities, and that a raise without room is dropped, never left waiting.
+>
+> 3. Trial fallback: if the trial tool has not passed both group 1 and group 2 by Tuesday's 10:30 mid-day close-out, do not run it Tuesday. Run it at Wednesday's mid-day pause instead (same 15 minutes, same steps, stop-only test at least 3 times, after Michael's stop with the account flat). In that case the trail deploys Wednesday night at the earliest, and the uncapped test moves to Thursday. Tell Michael in commands by 10:15 AM Tuesday which way it is going.
+>
+> 4. Tuesday's waits: reply in one line confirming they are set (after the 10:30 close-out is flat, ask Michael in commands for stop, run the 15-minute trial, then the mid-day review; the end-of-day review once the daily summary posts), and confirm this session will stay open so they fire. If they cannot be guaranteed to fire, say so now.
+>
+> 5. Wednesday's test, confirmed: "bracket stop 1% take 2%" plus "trail on uncapped". New entries get a take-profit 20% away; the stop starts 1% below and trails 1% behind. The mid-day and end-of-day reviews document how the trail behaved: raises per position, refusals, unclear answers, every 1 s safety-sale wait, how each position exited, time without a stop, and close-out moves from 20% away. Add that section to both briefs in the group 2 review.
+>
+> 6. Add to the messaging backlog, not tonight: the notes not taken from v44's reviews (the briefs' "Not counted ... a close-out's sale" wording should read "when no pair sale was already waiting"; the mark set when a pair fills whole; the status wording; tests for the mutations left: the isExitPair guard and three of the four clears; the narrow window where a pair adopted on a stale read posts the old alert; group 2 round 1 findings 7, 12 (partly), 13, 14, 15 and 18), and the review-wording items from Monday's end-of-day review, section 12.
+>
+> Standing rules, unchanged:
+> - Group 1 reviews money code; group 2 reviews messaging and logs. Never fewer than 3 review rounds per group; when 3 or more hours remain before the open, use all of it. The trail is money-touching: group 1 and group 2.
+> - Deploys only through the repo's checker from a clean clone of the reviewed commit, before 8:00 AM CT. Any deploy during market hours needs Michael's explicit written yes for that deploy.
+> - No change to money-touching code beyond what Michael asked without asking him first. The one-pair-per-position fix and the partly-filled-take-profit guard are asked for; nothing else.
+> - Every retry or wait loop has a limit and a backoff; every background wait ends on its own; stop leftover processes at session end.
+> - Never print, log or commit a token or key. Never skip the secret scan. Never switch off git hooks or change the hooks path, even in a scratch copy.
+> - Work only inside ~/Projects/sib-tech and your scratch folder (exceptions: flyctl with ~/.fly, git's normal settings and sign-in). Every subagent gets the folder rule word for word and never searches from / or the home folder.
+> - Paper only. Any move toward real money is a hard stop.
+
+- **Acted on:** 2 and 5 sent to the trail builder word for word (item 2 replaces the proposal's one-request design and the 6-a-minute fallback). 3: a wake at 9:50 AM CT Tuesday, so the line in `commands` is posted by 10:15. 6 and 1 are in the backlog below. 4: the waits were confirmed as running processes; they need this session open and the Mac awake, so they are not guaranteed (told to Michael).
+- **Backlog, not tonight:**
+  - `bracket default`: returns the day to the default bracket, before Armed (item 1).
+  - From v44's reviews (item 6): the briefs' "Not counted ... a close-out's sale" to read "when no pair sale was already waiting"; the mark set when a pair fills whole; the `status` wording; tests for the mutations left (the `isExitPair` guard and three of the four clears); the narrow window where a pair adopted on a stale read posts the old alert; group 2 round 1 findings 7, 12 (partly), 13, 14, 15 and 18.
+  - The review-wording items of Monday 2026-11-30's end-of-day review, section 12.
+
+## Michael's answers on the trail settings and the trial tool (2026-11-30, about 4:25 PM CT), saved verbatim
+
+> Michael's answers on the trail settings and the trial tool (2026-11-30, about 4:25 PM CT). Save verbatim in the C2 log, then pass them to the trail builder and both review groups.
+>
+> 1. Uncapped take-profit: fixed at 20%, no setting. "trail on uncapped" takes no percent; any percent after it is refused. Drop the 5% to 20% range you gave the builder.
+>
+> 2. Trail setting ranges (anything outside is refused, and the reply names the range):
+>    - distance 0.5% to 2% (default: the day's bracket stop percent)
+>    - start 0.25% to 2% (default 0.5%)
+>    - step 0.1% to 1% (default 0.25%)
+>    The stop never goes closer to the take-profit than the larger of 10 cents or 0.5% of the price (unchanged).
+>
+> 3. "trail on" is refused on a day with no "bracket stop X% take Y%" set, and the reply says why. Trailing stays normal days only; only uncapped can be switched on until a real partial fill has been seen.
+>
+> 4. Each raise goes through the full sell gate asking Alpaca (3 requests), cap 12 a minute and 3 in 5 s, as in my earlier message.
+>
+> 5. Trial tool, before round 2: write the pass criteria for each key step (1, 2 and 4 decide Tuesday's deploy) into the tool's log entry, including how a stop cancelled early by Alpaca and a slow Alpaca list are each judged, so the verdict can be checked against the criteria afterward. The tool's buys must respect the day's approved limits (largest position, loss stop) and it refuses after any loss stop that day, as round 1 found.
+>
+> 6. The trail build's separate copy stays inside ~/Projects/sib-tech or your scratch folder, and its subagents get the folder rule word for word.
+>
+> Standing rules unchanged: 3 or more review rounds per group, all available time used; deploys only through the checker from a clean clone, before 8:00 AM CT; market-hours deploys need Michael's written yes; no money-touching change beyond what was asked; every loop bounded with backoff; no tokens or keys printed; never skip the secret scan or touch git hooks; paper only.
+
+- Passed word for word to the trail builder, the trial-tool builder and both trial-tool reviewers; the trail's own reviewers get them in their instructions. The criteria (item 5) go into this log before round 2.
+- Open, asked of Michael: whether raises may be counted apart in the shared budget (the builder's plain version counts them as ordinary lower-priority work), and that exit pairs are not raised under the partial-fill guard.

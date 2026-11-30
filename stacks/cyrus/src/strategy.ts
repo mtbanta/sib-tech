@@ -5,7 +5,7 @@
 //
 // Rule, in plain words. For each name on the day's live list, keep the last 12 trade prices. When a trade prints
 // higher than the one before it AND at or above the average of those 12, and at least 15 seconds have passed since
-// this name last signalled, propose a buy: a take-profit 0.25 percent above, a stop 0.4 percent below. The gate
+// this name last signalled, propose a buy: a take-profit 0.25 percent above, a stop 0.4 percent below (or the day's own bracket, bracket.ts). The gate
 // decides whether it goes out. The same trades always give the same signals (no clock, no randomness).
 //
 // Load day (load-mode.ts, release B and the speed release): while the load window is on, ANY new print is a signal once 1 second
@@ -42,13 +42,15 @@ export class BusyPlaceholder {
   private readonly lastSignal = new Map<string, number>();
   private readonly loadActive: (t: Date) => boolean;
   private readonly loadExits: (t: Date) => LoadExits;
+  private readonly normalExits: (t: Date) => { stopPct: number; takePct: number } | null;
 
   // `loadActive` says whether the load window is on at a trade's time (the worker passes it on a load day only). `loadExits` gives that
   // window's stop and take-profit distances at the trade's time (the defaults when not given).
-  constructor(symbols: readonly string[], opts: { loadActive?: (t: Date) => boolean; loadExits?: (t: Date) => LoadExits } = {}) {
+  constructor(symbols: readonly string[], opts: { loadActive?: (t: Date) => boolean; loadExits?: (t: Date) => LoadExits; normalExits?: (t: Date) => { stopPct: number; takePct: number } | null } = {}) {
     this.watch = new Set(symbols);
     this.loadActive = opts.loadActive ?? (() => false);
     this.loadExits = opts.loadExits ?? (() => DEFAULT_LOAD_EXITS);
+    this.normalExits = opts.normalExits ?? (() => null);
   }
 
   onTrade(t: Trade): Signal | null {
@@ -79,8 +81,10 @@ export class BusyPlaceholder {
       const takeProfitPrice = cents(limit! + exits.takeProfitCents / 100);
       return { symbol: t.symbol, price: t.price, tradeTime: time, stopPrice, takeProfitPrice, load: true, limitPrice: limit! };
     }
-    const stopPrice = Math.min(cents(t.price * (1 - STOP_FRACTION)), cents(t.price - 0.02));
-    const takeProfitPrice = Math.max(cents(t.price * (1 + TAKE_PROFIT_FRACTION)), cents(t.price + 0.02));
+    // Michael's answer 4 of 2026-11-30 (bracket.ts): the day's own bracket in percent, else the defaults.
+    const own = this.normalExits(time);
+    const stopPrice = Math.min(cents(t.price * (1 - (own ? own.stopPct / 100 : STOP_FRACTION))), cents(t.price - 0.02));
+    const takeProfitPrice = Math.max(cents(t.price * (1 + (own ? own.takePct / 100 : TAKE_PROFIT_FRACTION))), cents(t.price + 0.02));
     return { symbol: t.symbol, price: t.price, tradeTime: time, stopPrice, takeProfitPrice };
   }
 }

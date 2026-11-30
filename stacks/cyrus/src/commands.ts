@@ -10,6 +10,7 @@ import { AFTERNOON_FLAT_PHASE, AFTERNOON_PAUSE_REASON, LOAD_AFTERNOON_ENDED_EARL
 import type { Liquidator, Say } from "./sells.ts";
 import { inRequestScope } from "./request-scope.ts";
 import { EXIT_PAIR_PHASE, exitPairOn } from "./exit-pair.ts";
+import { BRACKET_PHASE, bracketInWords, bracketLine, decideBracket, storedBracket } from "./bracket.ts";
 import { CONTROL_COMMAND_CURSOR, CONTROL_NOT_FLAT, CONTROL_STOP, setPhase, type DayRecord, type NotFlatState, type StopFlag, type Store } from "./store.ts";
 import { MAX_TRADES_PER_MINUTE, MAX_TRADES_PER_MINUTE_LOAD_DAY, MIN_MINUTES_BEFORE_CLOSE, describeLimits } from "./limits.ts";
 import { addMinutes, centralClock, dayWord, etDate, sessionPhase } from "./time.ts";
@@ -167,15 +168,16 @@ export const LOAD_AFTERNOON_OFF = "`load afternoon` is switched off in this rele
 const HELP = [
   "**Commands** (only you, only here)",
   "`status` what the stack is doing",
-  "`stop` no new entries; unfilled entries are cancelled; positions keep their protective stops and are closed at the end of the day",
+  "`stop` no new entries; unfilled entries are cancelled; positions keep their stops until the close-out",
   "`resume` clears the stop (approved limits are still needed)",
   "`flatten` stop, then sell everything now",
   "`limits` today's limits",
   "`approve` or `approve cap` accept the next trading day's limits; `position 1500`, `loss 150`, `trades 20`, `cap 2` change one (`trades` is orders a minute, 1 to 100, or up to 150 on a load day: send `load on` first, or in the same message). Until the `Armed` message 5 minutes before the open you can change any limit; after it only tighten (lower) a limit, until the evening post.",
   "`go` end the mid-day pause now (the pause starts at 10:30 AM CT; `go` works once the mid-day close-out is flat, with or without a deploy). `hold` no automatic resume after a mid-day deploy today (the automatic resume ends at 1:30 PM CT, or at the last entry if earlier; `go` still resumes).",
-  "`pair on` / `pair off` exit pairs for leftover shares, today only.",
+  "`pair on` / `pair off` exit pairs, today only.",
+  "`bracket stop 1% take 2%` a normal day's exits, set before `Armed`.",
   "`load on` / `load off` make the next trading day a load day or a normal day (see line 5 of the limits); `load on` until the morning screen, 15 minutes before the open (8:15 AM CT); after `Armed` only `load off`.",
-  "You can send several commands in one message, one per line.",
+  "Several commands: one per line.",
 ].join("\n");
 
 // The limits list that ends a reply to a limit or load command (once per message), with a closing line on what it means.
@@ -533,6 +535,35 @@ export class CommandProcessor {
         else await this.say("Hold: after today's mid-day deploy I will stay paused until you send `go`.");
         return;
       }
+      case "bracketInvalid": {
+        await this.say(`Not changed: ${cmd.why}.`);
+        return;
+      }
+      case "bracket": {
+        // Michael's answer 4 of 2026-11-30: set with the limits (the same day a limit would change), stored in that day's record only.
+        const target = await this.targetDay(now);
+        if (!target) {
+          await this.say("I cannot find the next trading day in Alpaca's calendar, so there is no day to set a bracket for.");
+          return;
+        }
+        if (!target.day) {
+          await this.say(`There is no limits request for ${dayWord(target.date)} yet, so the bracket was not changed. I post it after the market closes.`);
+          return;
+        }
+        // Decided on the record as it is now, just before writing (the clock may have passed Armed meanwhile).
+        const latest = (await this.d.store.getDay(target.date)) ?? target.day;
+        const decision = decideBracket(latest, cmd.bracket, this.d.now(), m.at, target.mode);
+        this.showList(target.date, target.mode);
+        if (!decision.ok) {
+          await this.say(decision.reply);
+          return;
+        }
+        const was = storedBracket(latest);
+        await setPhase(this.d.store, target.date, BRACKET_PHASE, decision.value);
+        this.d.log?.("bracket_set", { date: target.date, stopPct: cmd.bracket.stopPct, takePct: cmd.bracket.takePct, was: was ? bracketInWords(was) : "defaults" });
+        await this.say(`Bracket for ${dayWord(target.date)}: ${bracketInWords(cmd.bracket)}, for normal entries that day only.`);
+        return;
+      }
       case "load": {
         const target = await this.targetDay(now);
         if (!target) {
@@ -867,6 +898,7 @@ export class CommandProcessor {
       next ? `Next session: ${dayWord(next.date)}, opens ${centralClock(next.openAt)}${nextDay ? `, limits ${nextDay.status}` : ", limits request not posted yet"}` : "",
       day ? `Today (${day.tradeDate}): ${day.status}${day.isTradingDay ? `, limits: ${describeLimits(day.limits)}` : ""}` : "Today: not set up yet",
       day && day.isTradingDay ? loadLine(day).replace(/^5\. mode: /, "Mode today: ") : "",
+      day && day.isTradingDay && day.status !== "pending" ? (bracketLine(day) ?? "").replace(/^6\. bracket: /, "Bracket today: ") : "",
       day && afternoonLoadWindow(day) ? afternoonStatusLine(day, now, await readPause(this.d.store, day.tradeDate).catch(() => null), this.d.settings.closeoutMinutesBeforeClose) : "",
       day && day.status === "pending" ? limitLines(day) : "",
       `Live list: ${day?.liveList ? day.liveList.join(" ") || "(empty)" : "not built yet"}`,
