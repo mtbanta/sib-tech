@@ -286,7 +286,8 @@ export class SyncMemory {
   readonly brokenPairIds = new Map<string, { orderId: string | null; symbol: string; cancelled?: true; notedAt?: number; entry?: string }>();
   // Messaging only (Michael's answer 5 of 2026-11-30): the entries whose exit pair's take-profit is known to have filled part. Kept apart from
   // `brokenPairIds`, which forgets a pair as soon as the order list shows it ended (its own sale cancels it, so often during that sale; group
-  // 2, round 1). Cleared at a new trading day, bounded like it.
+  // 2, round 1). Cleared when the entry gets new protection (a later lost stop is then not that pair's rest) and at a new
+  // trading day; bounded like it.
   readonly pairPartFilled = new Set<string>();
   // Michael's decision 4 of 2026-11-24 ("Fix it tonight"): the trading day the remembered broken pairs belong to; a new day forgets them, and
   // a pair Alpaca shows ended (the sync's order list) or filled (a live update) is forgotten at once. Before, nothing but the 2,000 cap
@@ -410,6 +411,7 @@ async function startupProtectionCheck(d: RiskDeps, mem: SyncMemory, tradeDate: s
           if (working && covers && !mem.freshStops.has(entry.clientOrderId)) {
             // A pair's parent is its limit: its stop price is on its stop leg (when listed), its take-profit price is the parent's limit.
             const pair = isExitPair(x);
+            mem.pairPartFilled.delete(entry.clientOrderId); // messaging only: newly protected, so a later lost stop is not that pair's rest (group 1, round 2)
             mem.freshStops.set(entry.clientOrderId, { symbol: p.symbol, entryClientOrderId: entry.clientOrderId, stopClientOrderId: x.clientOrderId, orderId: x.id, qty: x.qty - x.filledQty, stopPrice: (pair ? pairStopLeg(x)?.stopPrice : x.stopPrice) ?? 0, placedAt: nowMs, status: x.status, lookedAt: nowMs, ...(pair ? { takeProfitPrice: x.limitPrice ?? 0 } : {}) });
             d.log?.("startup_fresh_stop_confirmed", { symbol: p.symbol, clientOrderId: entry.clientOrderId, stopClientOrderId: x.clientOrderId, status: x.status });
           } else if (!working) {
@@ -582,13 +584,14 @@ function notePairRefused(mem: SyncMemory, entryClientOrderId: string): void {
 
 // The exit pair, answer 3: remembers a broken pair's client id (bounded: the oldest is forgotten past BROKEN_PAIRS_KEPT).
 export const BROKEN_PAIRS_KEPT = 2_000;
-// Decision 4 of 2026-11-24 (logging): `nowMs`, when the worker learned the pair was broken (the live update's arrival, or the moment the read
-// that showed it returned), kept from the first note; `entry`, the entry it protected. A pair noted again keeps its `cancelled` flag (an
-// earlier cancel Alpaca answered is not sent again; before, a second note cleared it and the cancel was named again).
+// Messaging only (Michael's answer 5 of 2026-11-30): marks the entry whose pair's take-profit filled part (see `pairPartFilled`).
 export function notePairPartFilled(mem: SyncMemory, entryClientOrderId: string): void {
   mem.pairPartFilled.add(entryClientOrderId);
   if (mem.pairPartFilled.size > BROKEN_PAIRS_KEPT) mem.pairPartFilled.delete(mem.pairPartFilled.values().next().value!);
 }
+// Decision 4 of 2026-11-24 (logging): `nowMs`, when the worker learned the pair was broken (the live update's arrival, or the moment the read
+// that showed it returned), kept from the first note; `entry`, the entry it protected. A pair noted again keeps its `cancelled` flag (an
+// earlier cancel Alpaca answered is not sent again; before, a second note cleared it and the cancel was named again).
 export function notePairBroken(mem: SyncMemory, pairClientOrderId: string, where: { orderId: string | null; symbol: string; nowMs?: number; entry?: string; partFilled?: boolean }): void {
   const had = mem.brokenPairIds.get(pairClientOrderId);
   const notedAt = had?.notedAt ?? where.nowMs;
@@ -1859,6 +1862,7 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
   // A4: the remainder now has a fresh stop. Nothing is sold; the entry stays open until the stop fills or the close-out sells it.
   if (r.freshStop && r.freshStop.symbol === s.symbol) {
     const f = r.freshStop;
+    mem.pairPartFilled.delete(s.clientOrderId); // messaging only: newly protected, so a later lost stop is not that pair's rest (group 1, round 2)
     mem.freshStops.set(s.clientOrderId, { symbol: s.symbol, entryClientOrderId: s.clientOrderId, stopClientOrderId: f.clientOrderId, orderId: f.orderId, qty: f.qty, stopPrice: f.stopPrice, placedAt: f.sentAtMs, status: "accepted", lookedAt: now, ...(f.pair ? { takeProfitPrice: f.pair.takeProfitPrice } : {}) });
     { const stRec = mem.stuck.get(s.clientOrderId); if (stRec) stRec.freshStopRecorded = true; }
     const cancelled = extra.stopCancelledAt ? Date.parse(extra.stopCancelledAt) : NaN;
@@ -1879,6 +1883,7 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
     // itself is looked up at each of those syncs too (group 1, round 1 of the night release): one older than the sync's 10 minute list
     // would otherwise be skipped by the walk and its limit would come late.
     if (FRESH_STOP_LIMIT.on) mem.mustLook.add(s.clientOrderId);
+    mem.pairPartFilled.delete(s.clientOrderId); // messaging only: newly protected, so a later lost stop is not that pair's rest (group 1, round 2)
     mem.freshStops.set(s.clientOrderId, { symbol: s.symbol, entryClientOrderId: s.clientOrderId, stopClientOrderId: f.clientOrderId, orderId: null, qty: f.qty, stopPrice: f.stopPrice, placedAt: f.sentAtMs, status: "unclear", lookedAt: 0, ...(f.pair ? { takeProfitPrice: f.pair.takeProfitPrice } : {}) });
     { const stRec = mem.stuck.get(s.clientOrderId); if (stRec) stRec.freshStopRecorded = true; }
     return { attempted: true, stuck: false, recheckAt: now + 2_000 };
@@ -1944,6 +1949,7 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
     // A4 (group 1 review, round 1): a resting fresh stop of ours protects the shares: remember it, say nothing, not stuck. The exit pair
     // (group 1, round 1 of 2026-11-21): a pair keeps its identity (its take-profit price, its stop from its leg), so a later partial fill is
     // still recognised (answer 3); a broken pair never reaches here (the sale does not take it as protection).
+    mem.pairPartFilled.delete(s.clientOrderId); // messaging only: newly protected, so a later lost stop is not that pair's rest (group 1, round 2)
     mem.freshStops.set(s.clientOrderId, { symbol: s.symbol, entryClientOrderId: s.clientOrderId, stopClientOrderId: heldBy.clientOrderId, orderId: heldBy.orderId, qty: heldBy.qty, stopPrice: heldBy.stopPrice ?? 0, placedAt: now, status: heldBy.status, lookedAt: now, ...(heldBy.takeProfitPrice != null ? { takeProfitPrice: heldBy.takeProfitPrice } : {}) });
     { const stRec = mem.stuck.get(s.clientOrderId); if (stRec) stRec.freshStopRecorded = true; }
     d.log?.("fresh_stop_recovered", { symbol: s.symbol, clientOrderId: s.clientOrderId, stopClientOrderId: heldBy.clientOrderId, by: "sale" });

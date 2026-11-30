@@ -207,7 +207,7 @@ test("a try refused after its cancel, then a later try sells: the stuck alert an
   assert.equal(w.sim.heldQty("QXO"), 0);
   assert.ok(!alerts(w).some((m) => /I could not confirm a live protective stop/.test(m.text)), JSON.stringify(alerts(w)));
   assert.ok(alerts(w).some((m) => m.mention));
-  assert.ok(sold.length <= 1);
+  assert.deepEqual(sold, [], "a sale reported stuck gets its resolution line instead");
 });
 
 async function slowSale() {
@@ -280,4 +280,73 @@ test("the 5-minute line counts them, and the worker passes the hook", () => {
   const w = readFileSync(new URL("../src/worker.ts", import.meta.url), "utf8");
   assert.ok(w.includes('onPairRestSold: () => this.digest.count("pair_sale")'));
   assert.ok(/entry: f\.entryClientOrderId, partFilled: true \}\);\n\s+this\.d\.log/.test(w), "the live partial fill is noted as such");
+});
+
+// ---------------------------------------------- group 1, round 2 ----------------------------------------------
+
+test("new protection clears the mark: a later stop lost for another reason keeps its alert (group 1, round 2's case)", async () => {
+  const w = world();
+  const sold = hooked(w);
+  const dd = await day(w, "on");
+  const id = await hold(w, "QXO", 10, 13.5, 11);
+  w.sim.advance(5_000);
+  w.sim.partialTakeProfit(id, 3, 13.58);
+  w.memory.pairPartFilled.add(id); // an earlier pair of this entry filled part (a lagging list then sends the entry down the remainder path again)
+  w.sim.advance(300);
+  await syncOrders(w.risk, dd, { protect: true });
+  assert.ok(w.memory.freshStops.has(id), "protected again");
+  assert.equal(w.memory.pairPartFilled.has(id), false, "cleared");
+  const p = pairOrder(w, "QXO")!;
+  for (const l of p.legs) l.status = "canceled"; // the new pair ends with nothing filled
+  p.status = "canceled";
+  w.sim.advance(20_000);
+  await syncOrders(w.risk, dd, { protect: true });
+  assert.equal(w.sim.heldQty("QXO") === 0 || w.sim.sellLog.length > 0, true, "sold");
+  assert.deepEqual(sold, []);
+  assert.ok(alerts(w).some((m) => /QXO: I could not confirm a live protective stop/.test(m.text)), JSON.stringify(alerts(w)));
+});
+
+test("a pair noted broken by its ended stop leg, then filled part (seen in the order list): counted, no alert", async () => {
+  const w = world();
+  const sold = hooked(w);
+  const dd = await day(w, "on");
+  const id = await remainder(w, "SOFI", 9, 4, dd);
+  const f = w.memory.freshStops.get(id)!;
+  f.pairBroken = true;
+  notePairBroken(w.memory, f.stopClientOrderId, { orderId: f.orderId, symbol: f.symbol, entry: id, partFilled: false });
+  w.sim.fillPairTakeProfit("SOFI", 2);
+  w.sim.advance(300);
+  await syncOrders(w.risk, dd, { protect: true });
+  assert.deepEqual(sold, [["SOFI", 5]]);
+  assert.deepEqual(alerts(w), []);
+});
+
+test("a remainder's market sale (its fresh stop refused) of a marked entry keeps its own message", async () => {
+  const w = world();
+  const sold = hooked(w);
+  const batch: Array<[string, number]> = [];
+  w.risk.onRemainderSold = (s: string, n: number) => void batch.push([s, n]);
+  const dd = await day(w, "off");
+  const id = await hold(w, "QXO", 10, 13.5, 12);
+  w.memory.pairPartFilled.add(id);
+  w.sim.refuseSellIf = (s) => s.stopPrice !== undefined;
+  w.sim.advance(5_000);
+  w.sim.partialTakeProfit(id, 3, 13.58);
+  w.sim.advance(300);
+  await syncOrders(w.risk, dd, { protect: true });
+  assert.deepEqual(sold, []);
+  assert.deepEqual(batch, [["QXO", 7]]);
+});
+
+test("the worker's live partial fill marks the entry, also when the pair was already noted broken; a plain fresh stop never does", async () => {
+  const { rig } = await import("./rig.ts");
+  const r = rig({ orderStream: true });
+  const wk: any = r.worker;
+  wk.startOrderStream(D);
+  const mk = (entry: string, stop: string, pair: boolean, broken: boolean) => wk.syncMemory.freshStops.set(entry, { symbol: "UMC", entryClientOrderId: entry, stopClientOrderId: stop, orderId: "o", qty: 7, stopPrice: 13, placedAt: 0, status: "new", lookedAt: 0, ...(pair ? { takeProfitPrice: 14 } : {}), ...(broken ? { pairBroken: true } : {}) });
+  mk("e1", "cyrus-p-1", true, true);
+  mk("e2", "cyrus-p-2", true, false);
+  mk("e3", "cyrus-p-3", false, false);
+  for (const n of [1, 2, 3]) wk.orderHandler.d.onFreshStopUpdate({ clientOrderId: `cyrus-p-${n}`, symbol: "UMC", event: "partial_fill", status: "partially_filled", atMs: 1 });
+  assert.deepEqual([...wk.syncMemory.pairPartFilled].sort(), ["e1", "e2"]);
 });
