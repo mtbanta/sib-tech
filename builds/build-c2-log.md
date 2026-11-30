@@ -10385,3 +10385,22 @@ Michael's request, verbatim:
 - **Correction to both Friday 2026-11-27 reviews above:** equity 16,257.18 dollars was not "unchanged from Wednesday's close". Wednesday closed at 16,259.83; Alpaca posted 2.65 dollars of fees dated 2026-11-25, which is exactly the difference (measured today from Alpaca's fee records).
 - **Correction to what the builder told Michael on Friday (chat only):** the earlier lapsed days' close-outs did not run 15 minutes before the close. The day records show 2026-10-30 at 4:33 PM CT (after the close) and 2026-11-02 at 2:55 PM CT.
 - **End-of-day wait:** looks from 3:05:30 PM CT for the stored `summary` phase, waits growing from 30 s to 5 minutes, gives up at 9:00 PM CT.
+
+## Michael's trailing-stop request (2026-11-30, about 12:55 PM CT), saved verbatim
+
+> Priority change: build a trailing stop next, to test in paper Wednesday. Proposal tonight for my approval, then build Tuesday, group 1 and group 2, deploy Tuesday night if both pass.
+> Proposal must cover, with recommended defaults (all adjustable later):
+> 1. Price source: fresh trades only (at most 10 s old), never a stale bid; never raise the stop to or above the latest trade minus the trail distance.
+> 2. Start: only after the position gains a set amount (recommend a default).
+> 3. Trail distance in percent (default the day's stop percent) and a minimum step before each raise, so requests stay low; raises draw from the shared request budget, no retry, today's protection unchanged if a raise is refused.
+> 4. Take-profit: what happens as the stop nears it (Alpaca requires take-profit above stop).
+> 5. Track each raise's new order id; apply to brackets and exit pairs; never interfere with close-out moves.
+> 6. A daily switch like pair on (for example trail on), off each morning.
+> 7. Logging: every raise (old and new stop, price used, accepted or refused).
+> Also keep tomorrow's plan: the bracket setting in percent ("bracket stop 1% take 2%") and the messaging change.
+> Never print any token or key.
+>
+> Add to the trailing-stop proposal: an "uncapped" mode, where the take-profit is placed far away (for example 20%) so it almost never fills, and the trailing stop does the exiting, with close-out moves and exit pairs still working. Compare it with a stop-only entry (OTO, no take-profit) and Alpaca's native trailing stop: what each loses (close-out moves, pairs, any time without a stop), and whether raising a stop-only order's stop is confirmed or only inferred.
+
+- **Proposal:** `builds/c2-proposal-2026-11-30-trailing-stop.md`, awaiting his approval. Nothing built. Read only: Alpaca paper order records, stored rows, IEX trades, Alpaca's documentation.
+- Trading resumed this afternoon: Michael sent `go` at 12:26 PM CT.
