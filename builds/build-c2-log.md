@@ -10830,3 +10830,23 @@ K6's take-profit is 20 percent above the price seen just before the buy: a brack
 
 - **Round 1 of the trial tool (on `4d16f61`): group 1 and group 2 CHANGES REQUIRED**, nothing under checks 2, 7 or 10. Group 1: no position-size limit (K4 up to 1,485 dollars), the loss stop could be bypassed, an exit Alpaca dropped early read as a pass, a late buy or a killed run left no alarm. Group 2: wrong verdicts both ways (early cancels, slow lists, cut-short looks, "200 then rejected"), a crash reading as a pass, one file mixing runs, tests that miss what Michael asked for, an unclear summary. All taken in round 2 (`f9ada99`, 1,262 tests, 74 the tool's). The tool's queries were run read-only on the real tables (they work; `day_start_equity` arrives as text; `daily_loss_stop` is the stored event's name, 3 rows ever, the last on 2026-11-10).
 - **Round 2 of the trial tool (on `725ce20`): group 1 CHANGES REQUIRED** (one, no safety finding open: a later raise accepted and then rejected was NOT SETTLED where the log says FAIL) **and group 2 CHANGES REQUIRED** (five: K1's early-cancel time, settling orders, K4's allowance, K4's fill records, the K1 odds not said). The criteria above were rewritten for round 3 (they replace the first text, which is in git at `3d9df75`). Facts read from Alpaca's records that day are in them.
+
+## Michael's answers on raise counting, pairs, the trial steps and the tests (2026-11-30, about 5:50 PM CT), saved verbatim
+
+> Michael's answers (2026-11-30, about 5:50 PM CT). Save verbatim in the C2 log and pass word for word to the trail builder, the trial-tool builder and all reviewers.
+>
+> 1. Raises in the budget: count them APART from the shared safety budget. A raise does not reserve from P1 or P2 and never takes room from any safety work. It is bounded by its own limits only: at most 12 raises a minute and 3 in 5 s, one at a time in the account, only when the sell queue is empty, and only while Alpaca's remaining requests are 100 or more (checked before the raise's first request). Each raise still goes through the full sell gate asking Alpaca (3 requests). Without room it is dropped, never left waiting, never retried, and entries never give way for it. The raise's own lookup after an unclear answer follows the same rules. Group 1 checks that a raise can never push Alpaca's remaining below the 80 reserve or delay any P1 or P2 try. Tell me in one line what changed from the plain version.
+>
+> 2. Exit pairs are never raised for now (brackets only), as the partial-fill guard already gives. Revisit when capped trailing is switched on. Confirm the tests cover a pair never being raised.
+>
+> 3. Trial step 1: if it ends "not settled" (no price fall in the window), the trail may still ship Tuesday night when steps 2 and 4 pass by the written criteria and both groups pass; Wednesday's uncapped paper test then shows it live. A step 1 that ends "failed" (a raised stop that misbehaved) still blocks the ship. Write this into the trial's pass criteria in the log, with how "not settled" is told apart from "failed".
+>
+> 4. Drop step 3 from Tuesday's trial and use its time for another try at step 1. Note in the log that a move sent straight after a raise's answer stays unmeasured on paper.
+>
+> 5. The other three trail questions (the plain stop, stop, trail off): I have not seen them. Post each as a plain question: what the situation is, a short example, the options, what each option does, and your recommendation. Nothing on those three is built past the safe choice until I answer.
+>
+> 6. The test that fails only in the main checkout: fine to fix before the merge, provided it still refuses to run beside the key file, and no test ever reads or prints the key file.
+>
+> Unchanged: the 10:15 AM post in commands saying whether the trial runs Tuesday or moves to Wednesday; 3 or more review rounds per group with all available time used; deploys only through the checker from a clean clone before 8:00 AM CT; market-hours deploys need Michael's written yes; no money-touching change beyond what was asked; every loop bounded with backoff; no tokens or keys printed; never skip the secret scan or touch git hooks; folder rule for you and every subagent; paper only.
+
+- **Builder's reading of item 3, for Michael to correct:** with step 1 "not settled", steps 2 and 4 must both be PASS (a step 4 "not settled" is then not enough); with step 4 "not settled, no partial fill seen", step 1 and step 2 must both be PASS (decision 2 of about 4:00 PM). Both not settled: does not ship.
