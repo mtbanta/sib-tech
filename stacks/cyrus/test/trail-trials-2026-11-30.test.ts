@@ -788,7 +788,7 @@ test("structure: one fetch, in the command line file, through requestUrl; the co
     assert.ok(!/https:\/\/api\.alpaca\.markets/.test(s));
     assert.ok(!/submitEntry\(|submitSell\(|\.cancelOrder\(|cancelAllOrders|new AlpacaTrading/.test(s), "the worker's client retries, so it is not used to send");
     assert.ok(!/DELETE", "\/v2\/(orders"|positions)/.test(s), "no bulk cancel and no closing of positions");
-    assert.ok(!/[–—]/.test(s));
+    assert.ok(!/[\u2013\u2014]/.test(s));
   }
   // The key file is read once, after every refusal that needs no key.
   assert.equal(main.match(/loadEnvFile\(/g)!.length, 1);
