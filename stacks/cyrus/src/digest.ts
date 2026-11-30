@@ -7,7 +7,7 @@
 // limit entries cancelled, take-profits, stops, refused by Alpaca). A line of any other kind is still listed (at most a few).
 // An entry whose outcome at Alpaca is unclear is not here: it keeps its own post in `commands`.
 
-export type DigestKind = "entry" | "refused" | "filled" | "cancelled" | "take_profit" | "stop" | "other";
+export type DigestKind = "entry" | "refused" | "filled" | "cancelled" | "take_profit" | "stop" | "pair_sale" | "other";
 
 // How often the worker posts the digest during the session: at most 78 lines on a full day (6.5 hours), against 792 messages on
 // 2026-11-05. Five minutes is short enough to see the load window minute by minute in three lines, long enough not to buzz.
@@ -19,6 +19,7 @@ const ORDER: Array<[DigestKind, (n: number) => string]> = [
   ["cancelled", (n) => `${n} unfilled and cancelled`],
   ["take_profit", (n) => `${n} take-profit${n === 1 ? "" : "s"}`],
   ["stop", (n) => `${n} stop${n === 1 ? "" : "s"}`],
+  ["pair_sale", (n) => `${n} partly filled pair${n === 1 ? "" : "s"} sold at market`],
   ["refused", (n) => `${n} refused by Alpaca`],
 ];
 

@@ -42,6 +42,10 @@ export interface RiskDeps {
   // Messaging only (the speed release, decision 6): a successful sale of shares left without a stop is handed here, so the worker can
   // post them as one alert a minute. Without it the sale is posted to `alerts` at once, as before. Failures are always posted at once.
   onRemainderSold?: (symbol: string, shares: number) => void;
+  // Messaging only (Michael's answer 5 of 2026-11-30): the rest of an exit pair whose take-profit filled part was sold at market, as designed
+  // (answer 3 of 2026-11-21). Handed here instead of posted to `alerts`; without it, posted as before. A sale that is refused, stuck, or not
+  // seen filled is still posted to `alerts`.
+  onPairRestSold?: (symbol: string, shares: number) => void;
   // Logging only (Michael's approval of 2026-11-10): what the worker knows about a symbol when a sale is noticed late (when the live
   // update reported the stop's cancel, the timed sync it set, syncs put off because one was running). Must not throw.
   lateNoticeContext?: (symbol: string) => Record<string, unknown>;
@@ -104,6 +108,8 @@ export interface AwaitingFill {
   kind: "missing" | "bare";
   saleIds: string[];
   since: number;
+  // Messaging only: a partly filled exit pair's sale (onPairRestSold); its "not filled yet" line was not posted.
+  pairRest?: true;
 }
 
 // Release A, fix 1. On 2026-11-04 Alpaca paper cancelled a bracket's stop 2 ms after its take-profit's first partial fill (655
@@ -276,7 +282,7 @@ export class SyncMemory {
   // list no longer shows it (a pair older than 10 minutes, the normal case with the live updates on).
   // Michael's decision 4 of 2026-11-24: `notedAt`, when the worker first noted it broken (logging only, for why its sale waited).
   // `entry`: the entry the pair protected (logging: the wait rows find a broken pair by its entry, after its fresh stop record is dropped).
-  readonly brokenPairIds = new Map<string, { orderId: string | null; symbol: string; cancelled?: true; notedAt?: number; entry?: string }>();
+  readonly brokenPairIds = new Map<string, { orderId: string | null; symbol: string; cancelled?: true; notedAt?: number; entry?: string; partFilled?: true }>();
   // Michael's decision 4 of 2026-11-24 ("Fix it tonight"): the trading day the remembered broken pairs belong to; a new day forgets them, and
   // a pair Alpaca shows ended (the sync's order list) or filled (a live update) is forgotten at once. Before, nothing but the 2,000 cap
   // forgot one, so Monday's filled UMC-16 pair was named in a rest cancel on Tuesday.
@@ -390,7 +396,7 @@ async function startupProtectionCheck(d: RiskDeps, mem: SyncMemory, tradeDate: s
           // The exit pair (2026-11-21): a pair whose take-profit filled part (or whose stop leg is shown ended) is not protection; it is neither
           // confirmed nor treated as a timed-out stop: the walk's missing-exit sale cancels its rest and sells (answer 3).
           if (isExitPair(x) && pairBroken(x)) {
-            notePairBroken(mem, x.clientOrderId, { orderId: x.id, symbol: p.symbol, nowMs: d.now().getTime(), entry: entry.clientOrderId }); // group 1, round 1: remembered, so the sale cancels it
+            notePairBroken(mem, x.clientOrderId, { orderId: x.id, symbol: p.symbol, nowMs: d.now().getTime(), entry: entry.clientOrderId, partFilled: x.filledQty > 1e-9 }); // group 1, round 1: remembered, so the sale cancels it
             d.log?.("startup_exit_pair_broken", { symbol: p.symbol, clientOrderId: entry.clientOrderId, pairClientOrderId: x.clientOrderId, status: x.status, filledQty: x.filledQty });
             continue;
           }
@@ -524,7 +530,7 @@ async function freshStopLive(d: RiskDeps, mem: SyncMemory, f: FreshStop, listed:
   const notePair = (x: Order, by: string): void => {
     if (f.takeProfitPrice === undefined || f.pairBroken || !pairBroken(x)) return;
     f.pairBroken = true;
-    notePairBroken(mem, f.stopClientOrderId, { orderId: f.orderId ?? x.id, symbol: f.symbol, nowMs: d.now().getTime(), entry: f.entryClientOrderId });
+    notePairBroken(mem, f.stopClientOrderId, { orderId: f.orderId ?? x.id, symbol: f.symbol, nowMs: d.now().getTime(), entry: f.entryClientOrderId, partFilled: x.filledQty > 1e-9 });
     d.log?.("exit_pair_broken", { symbol: f.symbol, clientOrderId: f.entryClientOrderId, pairClientOrderId: f.stopClientOrderId, status: x.status, filledQty: x.filledQty, stopLeg: pairStopLeg(x)?.status ?? null, by });
   };
   if (inList) {
@@ -573,11 +579,11 @@ export const BROKEN_PAIRS_KEPT = 2_000;
 // Decision 4 of 2026-11-24 (logging): `nowMs`, when the worker learned the pair was broken (the live update's arrival, or the moment the read
 // that showed it returned), kept from the first note; `entry`, the entry it protected. A pair noted again keeps its `cancelled` flag (an
 // earlier cancel Alpaca answered is not sent again; before, a second note cleared it and the cancel was named again).
-export function notePairBroken(mem: SyncMemory, pairClientOrderId: string, where: { orderId: string | null; symbol: string; nowMs?: number; entry?: string }): void {
+export function notePairBroken(mem: SyncMemory, pairClientOrderId: string, where: { orderId: string | null; symbol: string; nowMs?: number; entry?: string; partFilled?: boolean }): void {
   const had = mem.brokenPairIds.get(pairClientOrderId);
   const notedAt = had?.notedAt ?? where.nowMs;
   const entry = had?.entry ?? where.entry;
-  mem.brokenPairIds.set(pairClientOrderId, { orderId: where.orderId ?? had?.orderId ?? null, symbol: where.symbol, ...(had?.cancelled ? { cancelled: true as const } : {}), ...(notedAt !== undefined ? { notedAt } : {}), ...(entry !== undefined ? { entry } : {}) });
+  mem.brokenPairIds.set(pairClientOrderId, { orderId: where.orderId ?? had?.orderId ?? null, symbol: where.symbol, ...(had?.cancelled ? { cancelled: true as const } : {}), ...(notedAt !== undefined ? { notedAt } : {}), ...(entry !== undefined ? { entry } : {}), ...(had?.partFilled || where.partFilled ? { partFilled: true as const } : {}) });
   if (mem.brokenPairIds.size > BROKEN_PAIRS_KEPT) mem.brokenPairIds.delete(mem.brokenPairIds.keys().next().value!);
 }
 
@@ -1377,13 +1383,16 @@ async function settleAwaiting(d: RiskDeps, mem: SyncMemory, orders: Order[] | nu
     const filled = sales.length > 0 && sales.every((o) => o !== null && o.status === "filled");
     if (filled || (!activeIds.has(id) && !ended)) {
       mem.awaitingFill.delete(id);
-      if (a.kind === "bare" && d.onRemainderSold) d.onRemainderSold(a.symbol, a.qty);
+      if (a.pairRest) d.onPairRestSold?.(a.symbol, a.qty);
+      else if (a.kind === "bare" && d.onRemainderSold) d.onRemainderSold(a.symbol, a.qty);
       // Group 1 review, round 1 (note 4): not waited for, so a slow Discord can never hold up the sync's safety sales after it.
       else void Promise.resolve(d.say("alerts", a.kind === "bare" ? `**${a.symbol}: the sale of the remaining ${plural(a.qty, "share")} has filled.**` : `**${a.symbol}: the sale of its ${plural(a.qty, "share")} has filled.**`)).catch(() => undefined);
       continue;
     }
     if (ended || now - a.since > AWAITING_FILL_MAX_MS) {
       mem.awaitingFill.delete(id);
+      // Its first line was kept out of `alerts`, so a sale that ended unfilled, or is not seen filled in time, is said here (once).
+      if (a.pairRest) void Promise.resolve(d.say("alerts", `**${a.symbol}: the market sale of the ${plural(a.qty, "share")} left by a partly filled exit pair ${ended ? "ended without filling" : "is not seen filled after 2 minutes"}.** I keep checking the position.`)).catch(() => undefined);
       d.log?.("awaiting_fill_dropped", { symbol: a.symbol, clientOrderId: id, ended, ageMs: now - a.since });
     }
   }
@@ -1782,12 +1791,15 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
   // The exit pair (group 1, round 1): a remembered broken pair whose cancel Alpaca answered is not cancelled again; a broken pair the sale's
   // own read found (and so did not take as protection) is remembered, so the next try cancels its rest and sells (answer 3).
   for (const b of mem.brokenPairIds.values()) if (b.orderId && r.cancelsAccepted?.includes(b.orderId)) b.cancelled = true;
+  // Messaging only (Michael's answer 5 of 2026-11-30): this sale is of shares left by an exit pair whose take-profit filled part. Only a pair
+  // of this entry, known to have filled part; any other unconfirmed stop keeps its alert.
+  const pairRest = kind === "missing" && d.onPairRestSold !== undefined && [...mem.brokenPairIds.values()].some((b) => b.entry === s.clientOrderId && b.partFilled);
   let newlyBroken = false;
   for (const b of r.brokenPairsSeen ?? []) {
     if (b.symbol !== s.symbol) continue;
     if (!mem.brokenPairIds.has(b.clientOrderId)) newlyBroken = true;
     // Logging: the sale's read saw it broken some time in the sale; its start is the earliest that read can have been.
-    notePairBroken(mem, b.clientOrderId, { orderId: b.orderId, symbol: b.symbol, nowMs: r.startedAt ? Date.parse(r.startedAt) : now, entry: s.clientOrderId });
+    notePairBroken(mem, b.clientOrderId, { orderId: b.orderId, symbol: b.symbol, nowMs: r.startedAt ? Date.parse(r.startedAt) : now, entry: s.clientOrderId, partFilled: b.filledQty > 1e-9 });
     d.log?.("exit_pair_broken", { symbol: b.symbol, clientOrderId: s.clientOrderId, pairClientOrderId: b.clientOrderId, status: b.status, filledQty: b.filledQty, by: "sale" });
   }
   // A pair seen broken for the first time by this sale's own read held the shares, so nothing was sold: looked at again in half a second (once
@@ -1972,7 +1984,8 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
     const filled = soldWhole(soldMeasure);
     if (filled) {
       if (!(await resolveStuck(d, mem, s.clientOrderId, "sold"))) {
-        if (kind === "missing") await d.say("alerts", `**${s.symbol}: I could not confirm a live protective stop, so I sold it.**`);
+        if (pairRest) d.onPairRestSold?.(s.symbol, soldQty);
+        else if (kind === "missing") await d.say("alerts", `**${s.symbol}: I could not confirm a live protective stop, so I sold it.**`);
         // Messaging only (speed release, decision 6): the worker gathers these into one alert a minute; without it, posted at once.
         else if (d.onRemainderSold) d.onRemainderSold(s.symbol, soldQty);
         else await d.say("alerts", `**${s.symbol}: Alpaca cancelled its stop when the take-profit partly filled, so I sold the remaining ${soldQty} shares.**`);
@@ -1984,9 +1997,9 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
     if (stuckNow?.alerted) stuckNow.saleSentAt = now; // messaging only: its resolution line says "sold" if the shares then go
     if (!stuckNow?.alerted) {
       const what = kind === "missing" ? `**${s.symbol}: I could not confirm a live protective stop.** I sent a sell for its ${plural(soldQty, "share")}` : `**${s.symbol}: Alpaca cancelled its stop when the take-profit partly filled.** I sent a sell for the remaining ${plural(soldQty, "share")}`;
-      await d.say("alerts", `${what}; Alpaca has not filled it yet. I will say when it has.`);
+      if (!pairRest) await d.say("alerts", `${what}; Alpaca has not filled it yet. I will say when it has.`);
       // Fix C: its closing line comes from the order sync when the sale is seen filled.
-      mem.awaitingFill.set(s.clientOrderId, { symbol: s.symbol, qty: soldQty, kind, saleIds: [...saleIds], since: now });
+      mem.awaitingFill.set(s.clientOrderId, { symbol: s.symbol, qty: soldQty, kind, saleIds: [...saleIds], since: now, ...(pairRest ? { pairRest: true as const } : {}) });
     }
     return { attempted: true, stuck: false };
   }
