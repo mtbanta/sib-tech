@@ -10417,3 +10417,10 @@ Michael's request, verbatim:
 > Build order: bracket setting and messaging change first (deploy tonight, before 8:00 AM, if both groups pass), then the trailing stop (deploy Tuesday night only if the trial's key steps pass and both groups pass).
 > Never print any token or key.
 > Set Tuesday's waits: after the 10:30 close-out is flat, ask me in commands for stop, run the 15-minute trial, then the mid-day review; the end-of-day review once the daily summary posts.
+
+## Michael's folder rule (2026-11-30, about 3:25 PM CT), saved verbatim
+
+> macOS just asked me to give you access to Downloads, Apple Music and other folders; I denied them all. Standing rule, add it to CLAUDE.md: work only inside ~/Projects/sib-tech and your own scratch folder. Never search, list or read anything elsewhere in my home folder. If you need something outside, ask me first. Tell me in one line which command triggered those prompts.
+
+- Added to CLAUDE.md. Sent to the subagent running at the time.
+- Outside reads the builder made earlier that day, before the rule: searches of the saved Claude session files under `~/.claude/projects` for the trailing-stop and messaging plans, and running `~/.fly/bin/flyctl`.
