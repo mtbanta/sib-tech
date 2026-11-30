@@ -10424,3 +10424,196 @@ Michael's request, verbatim:
 
 - Added to CLAUDE.md. Sent to the subagent running at the time.
 - Outside reads the builder made earlier that day, before the rule: searches of the saved Claude session files under `~/.claude/projects` for the trailing-stop and messaging plans, and running `~/.fly/bin/flyctl`.
+
+## Monday 2026-11-30 end-of-day review (v43, normal day; exit pairs on all day; trading resumed at 12:26 PM)
+
+Research input for a human decision, never an instruction to act. Paper trading only.
+
+Read only, per `builds/daily-review-brief.md` (normal-day sections; load-day sections skipped) and every "Since ..." clause that applies to v43: the moved take-profit and its later changes, the close-out timer, the exit pair, the fresh-stop times, "Tonight's build of 2026-11-24" with decision 4 of 2026-11-25, the fresh-stop pause, and the reading guide for `missing_exit_sale_checks`. The morning and the 10:30 close-out are in "Monday 2026-11-30 mid-day session review (v43, normal morning; exit pairs on; the first traded session on v42's code)" and are not repeated. Records read 3:06 to 3:15 PM CT, after the close, the 3:05 summary and the 3:10 evening post: Alpaca (paper, GET only, 77 requests about 1.2 s apart or slower; last live read 3:14:07 PM), Supabase (read-only transactions), Discord, Healthchecks, Fly's metrics and Fly's log. The review changed, deployed, sent, posted and ordered nothing. Fly's log holds its last 100 lines (2:43:14 to 3:05:09 PM): it covers the 2:45 close-out and shows no `budget_refused`, `cancel_resent`, `cancel_lookup_*` or `pause_wait_failed` there; for the rest of the day those lines are not measurable. Times are Central. "Measured" means read from a timestamp or counter; "inferred" means worked out from the code and those times; "guess" means neither. Spans between the worker's clock and Alpaca's clock mix two clocks (the difference is not measured), so small ones are a guide.
+
+**Release:** Fly v43 (`adfbd77`) all day; the latest stored `worker_started` is Friday 2026-11-27 20:49:25.964 UTC (`deploy: true`, `closeoutMinutesBeforeClose: 15`), no later one, so no restart today and the regular close-out was due at 2:45 PM. First traded day on v42's code. Item 3 (a pair closed by its own stop) is not deployed, held by Michael. Limits all day: largest position 250 dollars, daily loss stop 500, 100 orders a minute, cap 1. Exit pairs on all day (`pair on` 7:20:47 AM; day phase `exitPair` "on"). Screen 8:15:05.6 AM, 3.9 s, 20 names.
+
+**Verdict: the afternoon holds on every criterion, and the day holds on every criterion.**
+
+| Criterion | Afternoon (12:26 to the close) | Whole day |
+| :--- | :--- | :--- |
+| Highest accepted orders a minute (busiest 60 s) | 6 (from 12:26:39.8) | **12** (from 8:35:05.4, the morning) |
+| Rate-limit answers | 0 | **0** (`rateLimitAnswers` 0 in all 379 rows) |
+| Lowest of Alpaca's remaining (reserve 80) | 169 (1 minute to 2:03:51) | **141** (1 minute to 8:41:16) |
+| A safety step over 5 s on the stack | none (highest stack part: broken-pair sale 0.84 s, fresh stop 2.48 s) | none |
+| Close-out flat | 2:45:07.454 | 10:30:15.8 and 2:45:07.454, both flat |
+
+**Day's result: -84.52 dollars** (16,257.18 to 16,172.66; morning -76.56, afternoon **-7.96**), before 1.47 of estimated fees that Alpaca posts this evening. The day's low was 16,167.38 at 1:25 PM (-89.80, **18 percent** of the 500 dollar stop; Alpaca's one-minute history, so lows inside a minute are not shown); this replaces the morning's 15 percent as the day's figure. The loss stop did not fire.
+
+**Morning, carried from the mid-day review:** holds on all four criteria; 279 of 280 entries filled, highest 12 a minute, 0 rate-limit answers, lowest remaining 141, flat at 10:30:15.8, -76.56 dollars; 10 bracket moves at 10:30 (8 filled, CHTR 1 and XP 14 shares sold by the backup), 5 skips, no pair open; 49 exit pairs, 15 broken and sold at market, 4 closed by their own stop, 1 of them read as a gap; worst time without a stop XP 7.26 s in the close-out (3.34 s on the stack), NU-5 5.20 s outside it (0.82 s on the stack).
+
+**Asked for, in one line each:**
+- **A.** One position at 2:45 (ING, 8 shares), moved as a **bracket**, priced from the bid, accepted, sold by the move itself after the 2 s wait; backup sold 0; no skip. **No pair move today (none was open at either close-out), and decision 4 (`trade_stale_quote`) was not used today:** both are still untested live.
+- **B.** 6 `missing_exit_sale_checks` rows: 5 sales at market, 1.82 to 4.11 s without a stop, the stack's part 0.68 to 0.84 s. The `unprotected_position_already_gone` row is LTH-10: its own pair limit finished the sale first; nothing was sent.
+- **C.** Item 3's pattern: 4 today, all SNDK, all in the morning, 1 read as a gap; 0 of the afternoon's 10 pairs.
+- **D.** No undecided-limits mention, as expected; still not exercised live.
+- **E.** The summary matches Alpaca to the cent on every line checked.
+- **F.** Tuesday's request posted at 3:10:02 PM: 250 / 500 / 100 / 1, normal mode.
+
+### The mid-day pause and what followed (measured)
+
+- Paused and flat from 10:30:15.8. No deploy, `hold`, `stop`, `flatten` or `load afternoon`. Michael's commands all day: `approve` (7:20:31 AM), `pair on` (7:20:47), `go` (12:26:27.2 PM; stored 12:26:31.470).
+- **Resumed by `go`:** `midday_pause` resumed at 12:26:31.459 (`resumedBy` "go"); the reply posted at 12:26:31.8; first entry stored 12:26:39.8, created at Alpaca 12:26:39.952. No entry was sent between 10:29:29 and then; 1,999 "paused for the mid-day cycle" refusals stored, the last at 12:26:30.0.
+- The 1:30 PM note: phase `midday1330` written at 1:30:01.168 with no post, as designed when the pause is no longer on.
+- Requests during the pause (111 rows): 24 to 29 a minute, lowest remaining 196, no budgeted try.
+
+### A. The 2:45 regular close-out, every move and skip (measured)
+
+**Held at 2:45:** one position, ING 8 shares (ING-3, bought 12:26:59 to 12:27:00.197), by walking all 1,245 fills. 55 of the afternoon's 56 entries had already ended by their own exits or a broken pair's sale (last fill before the close-out 2:37:38.486). **No pair was open:** the last to end was SU-5's, at 2:20:49.9.
+
+| Sent | Symbol | Shares | Kind | Old take-profit | New limit | Stop | Above stop | Price source | Bid (quote age) | Trade (age) | Accepted | Stop cancelled by Alpaca (stored) | Time to fill (stored) | Alpaca's fills | Fallback | Backup sold (`fallbackSoldQty`) | Seen filled |
+| :--- | :--- | ---: | :--- | ---: | ---: | ---: | ---: | :--- | :--- | :--- | :--- | :--- | ---: | :--- | :--- | ---: | ---: |
+| 2:45:00.520 | ING | 8 | **bracket** | 30.13 | 30.05 | 29.93 | 12 c | **bid** | 30.06 (184 ms) | 30.07 (27.1 s) | yes, 85 ms | **not known** (null; Alpaca's records show it was the close-out's own cancel, below) | 3,950 ms | two pieces at 30.06: 7 at 03.376, 1 at 04.470 | **yes** | **0** | 8 |
+
+- **Moves tried 1, accepted 1, refused 0; filled within the 2 s wait 0, filled after it 1; fallback 1; shares sold by the backup 0.** Live updates connected. One value, so no lowest, median or highest: 3.95 s, the slowest of the day's nine filled moves (the morning's eight 1.20 to 2.71 s).
+- **Skips: 0, and no `move_phase_skips` row, which is right:** a sale that moved every position it held stores none. The day's one such row is the 10:30 close-out's. No `move_phase_skipped`, `_none`, `_failed` or `_no_room`.
+- **What happened to ING, step by step:** replace sent 00.520, answered 00.605; Alpaca's order for it was created 00.564 but not submitted until **01.269** (0.70 s held by Alpaca; the ten moves at 10:30 were held 0.005 to 0.258 s). At 02.591 the position was still held, so today's path began: cancel-all sent **02.771**, answered 03.101; **Alpaca cancelled the bracket's stop at 02.955, so it was the close-out's own cancel that removed the stop, 0.42 s before the move's first fill, and not Alpaca cancelling it at the first piece** (Michael's correction of 2026-11-24 describes the latter; here the order is the other way round). The moved limit was not cancelled: it filled 7 at 03.376 and 1 at 04.470, so the sale had nothing left to send and sent nothing (`sold` [], `steps.sells` []).
+- **The moved limit outlived the cancel-all.** The cancel step is one `DELETE /v2/orders` for everything (`cancelAllOrders` in `src/alpaca-trading.ts`), with no exception for a moved limit; the same step at 10:30 cancelled CHTR's and XP's unfilled moved limits. Why ING's filled 0.4 to 1.5 s after it instead (`canceled_at` null) is Alpaca's behaviour, and the per-order answer to the cancel is not stored, so the cause is not shown.
+- **Time without a stop: 7 shares 0.42 s, 1 share 1.52 s**, with the moved sell limit working at Alpaca throughout (stack's part 0 after the stop's cancel: the stack could not send a second sale for shares the limit still held; Alpaca's part 1.52 s). Queue waits: none (no market sale of ours).
+- **Timing** (`closeout_result`, path `close-out`): due 14:45:00.000; triggered 00.001 by the **timer** (1 ms late); started 00.001; sale's turn 00.075; round 1's first reads clock 68, positions 77, open orders 80 ms (1 page); move step 00.300; first replace 00.520; the wait to 02.521; second set of reads 70 / 73 / 107 ms; cancel 02.771; five looks and a positions re-read to 06.291; round 2's reads 07.291 and 07.360; **flat at 2:45:07.454** (`waitedMs` 0, `readsMore` 0, no error); day phase `closeout` 07.893, `flat` yes; `not_flat` off 07.881; "Close-out done: the account is flat." posted 2:45:07.663.
+- **Last fill to flat recorded: 2.98 s** (10:30: 2.32 s). The looks asked for after the last fill (04.470) still went on to 06.188, then up to a second passed to round 2 (by design: a wait of up to 1 s after a round). What those looks saw is not stored for a close-out, so whether Alpaca's lists lagged is an inference. It delayed no sale.
+- **Requests:** the row ending 2:45:36.8 shows 50 requests, 19 first tries, lowest remaining 195. The stored steps explain 18 (16 reads other than the 3 clock reads, 1 replace, 1 cancel-all); one is not accounted for, as at 10:30 (52 against 51). The brief says the move step's stop lookup and the close-out's reads outside the sale are not stored, so one of those is likely (a guess).
+- No retry, no NOT FLAT, no `closeout_waiting_alert`, no `cancel_not_confirmed`, no `closeout_timer_*`. Cap 1 all day. The loss stop never fired, so its retry had nothing to go quiet for.
+- **Hold comparison:** no market sale at 2:45, so nothing new (still 33 at 2:45 the week of 2026-11-17 and one at 2:30 on 2026-11-23).
+- **Alpaca after the close (measured 3:14:07 PM):** 0 positions, 0 open orders, equity 16,172.66, cash 16,172.66.
+- **All moves ever stored: 67; 2 priced from the trade (CHTR today, DAR on 2026-11-25; neither filled within the wait), 0 from `trade_stale_quote`, 0 with `pair: true`.**
+
+### B. The afternoon's missing-exit sale checks (measured; 6 rows, every one a broken exit pair)
+
+Every row: `errors` none, `yielded` absent, nothing dropped (`looksMore`, `pollsMore`, `readsMore` absent), at most 3 rounds. 6 of 6 tries stored a row, matching 6 `unprotected_position` rows; 5 market sales at Alpaca (`cyrus-x-`), all from these tries.
+
+| Entry | Pair | First piece, stop leg cancelled (to seen, ms) | Seen to sale start | To `startedAt` (not split) | Reads / cancel answered | Rest cancelled, after the answer | Pause | Holding looks; polls ms | Order list still showed the rest for (ms after Alpaca's cancel) | Step / gate | Seen to sale at Alpaca | Alpaca's hold / fill | Sold | Time without a stop (s) | Stack's part (ms) | Alpaca's part (ms) |
+| :--- | ---: | :--- | ---: | ---: | :--- | ---: | :--- | :--- | :--- | :--- | ---: | :--- | ---: | ---: | ---: | ---: |
+| XP-34 | 7 | 1:06:21.128 (58) | 289 | 62 | 201 / 64 | -21 | 27 confirmed | 2 of 3; 650 | 436 to 1,046 | 66 / 204 | 1,944 | 5 / 266 | 1 | 2.27 | 816 | 1,457 |
+| LTH-9 | 3 | 1:39:57.283 (56) | 173 | 61 | 203 / 64 | -29 | 20 confirmed | 2 of 3; 651 | 437 to 1,064 | 66 / 215 | 1,850 | 5 / 474 | 1 | 2.39 | 706 | 1,679 |
+| NU-13 | 12 | 1:44:45.653 (59) | 175 | 58 | 208 / 75 | -40 | 9 confirmed | 2 of 3; 651 | 438 to 1,053 | 66 / 200 | 1,832 | 5 / 2,214 | 5 | **4.11** | 684 | 3,426 |
+| PBR-12 | 11 | 2:03:33.292 (59) | 156 | 67 | 211 / 69 | -35 | 14 confirmed | 1 of 2; 250 | 49 to 516 | 70 / 216 | 1,302 | 27 / 435 | 1 | 1.82 | 698 | 1,125 |
+| SU-5 | 2 | 2:20:49.868 (60) | 281 | 60 | 227 / 120 | -34 | 15 confirmed | 2 of 3; 651 | 447 to 1,186 | 72 / 219 | 2,166 | 18 / 692 | 1 | 2.94 | 839 | 2,097 |
+| LTH-10 | 2 | 2:00:58.198 (59) | 455 | 57 | none sent | n/a | none | n/a | n/a | n/a | no sale | its own limit | 0 | **0.63** | at most 0.51 s | the rest |
+
+"Stack's part" is counted as in the mid-day review (conservative: seen to sale start, the unsplit span, the reads before the cancel, the pause, poll time beyond what was asked, the step re-read, and the ask to the order's creation at Alpaca; some of those are Alpaca answering). Poll time beyond what was asked: at most 1 ms.
+
+- **Lowest / median / highest of the 5 sales:** seen to the sale at Alpaca 1.30 / 1.85 / 2.17 s; time without a stop 1.82 / 2.39 / 4.11 s, 13.5 s in all; stack's part 0.68 / 0.71 / 0.84 s. **No case over 5 s.** The afternoon's worst, NU-13 (5 shares, 4.11 s), is 2.21 s of Alpaca filling its market sale in three pieces (1, 1 and 3), 0.65 s of polls while Alpaca's order list still showed the cancelled rest, the rest mostly read and answer times, and 0.68 s on the stack.
+- **Whole day, 20 sales:** seen to the sale at Alpaca 0.87 / 1.84 / 2.67 s; time without a stop 1.63 / 3.14 / 5.20 s, 64.8 s in all; stack's part 0.61 / 0.75 / 1.24 s (the highest is the morning's NTSK-16).
+- **The order-list lag again:** in **5 of 5** sales the first look after Alpaca's cancel still listed the pair's rest while Alpaca's own free-share count already showed every share free (`qtyAvailable` equal to `held`). Four showed it `partially_filled`; **PBR-12's list still showed the pair as `new` with 0 filled and its stop leg `held`, 0.58 s after 10 of its 11 shares had filled.** With the morning's, **16 of 20**. The list was clear by 0.5 to 1.2 s after Alpaca's cancel. Information only: Michael decided on 2026-11-25 that what follows an early end of the pause does not change.
+- **The pause:** "confirmed" 5 of 5 (9 to 27 ms). No AMBA-57 (a 6 s wait).
+- **`unprotected_position_already_gone` at 2:00:58.912: LTH-10, not item 3 and not a fault.** The entry bought 5; the bracket's take-profit sold 1 (2:00:54.289), then 2 more before its rest was cancelled; the pair was placed for the last 2 (2:00:56.909), filled 1 at 58.197 (Alpaca cancelled its stop leg at 58.198) and **filled the last share at 58.830 by its own limit, before the sale read the positions (58.836 to 58.901, 0 held)**. `missing_exit_sale_checks`: 1 round, 2 reads, 0 looks, 0 sales, `flat` true. `exit_pair_rest_cancel` was stored at 58.856 but **no cancel was sent** (`cancelsSentAt` empty; Alpaca shows the pair's limit filled, never cancelled): the row is written when the sale is started (`risk.ts`), before the cancel. So the day's 21 `exit_pair_rest_cancel` rows are 20 cancels sent, and any count of cancels should use `cancelsSentAt`. No alert, no sale. The look that started it took 431 ms, longer than the others (94 to 279), cause not stored.
+- **Not split by the rows:** `exit_pair_sale_start` to `startedAt` (the request budget's room, the entry lookup and the one-at-a-time queue together), 57 to 67 ms.
+
+### C. Item 3's pattern: an exit pair closed by its own stop, read as a gap (evidence only, held by Michael)
+
+Measured from Alpaca's records for all **59** pairs of the day: 34 sold whole at their limit in one piece, 1 in two pieces (LTH-10), 20 broken and finished at market, **4 closed by their own stop leg, all SNDK and all in the morning**; **1 of the 4 was read as a gap:**
+
+| Pair placed | Limit cancelled / leg submitted / filled | Read as a gap? |
+| :--- | :--- | :--- |
+| SNDK-5, 8:42:47 | 8:43:29.827 / 29.832 / 30.716 | no |
+| SNDK-27, 8:56:51 | 8:57:41.369 / 41.375 / 42.783 | no |
+| **SNDK-52, 9:19:27** | 9:19:56.153 / 56.186 / 56.731 | **yes** (no sale sent, no alert, no share at risk; see the mid-day review) |
+| SNDK-87, 10:15:18 | 10:16:17.397 / 17.417 / 19.011 | no |
+
+**Afternoon: 0 of 10 pairs.** Walking all 1,245 fills, no symbol's holding ever went below zero. Tally from the reviews' records: **9 pairs closed by their own stop, 3 read as gaps, 0 alerts, 0 wrong sales** (unchanged since the mid-day review). Item 3 stays held by Michael's choice; nothing here proposes deploying it.
+
+### D. The undecided-limits mentions, whole day
+
+- `trading_days` 2026-11-30 phases: `c2`, `request`, `loadNote`, `morning`, `screen`, `armed`, `exitPair`, `midday`, `middayFlat`, `midday1330`, `closeout`, `flat`, `summary`. **No `nudge745`, `nudge815` or `reminder`.** `commands` today: 11 posts (Michael's 3, the bot's 8 including Tuesday's request), **0 with a mention of any kind** in any channel since Friday 11:00 AM. None expected: Michael approved all four at 7:20:31 AM (stored 7:20:36.8), 24 minutes before 7:45.
+- **Proves:** with every limit decided the new code stays quiet all day and did not disturb the 7:30 post, Armed, the open, or the evening post (Tuesday's request reads as it did before v43, with no mention).
+- **Does not prove:** that a mention posts, at 7:45 or 8:15; that it notifies Michael; that each posts once; its wording with a limit undecided; the window edges; or the 3-try limit. Posting is untested live; only a morning with a limit undecided at 7:45 would show it.
+
+### E. The daily summary against Alpaca, to the cent (3:05:11 PM, `trading`)
+
+- **Profit or loss -84.52; equity 16257.18 to 16172.66:** the fills' cash flow is sells 70,038.98 less buys 70,123.50 = **-84.52**; Alpaca's equity agrees. The morning's -76.56 and the afternoon's -7.96 add to it. Matched.
+- **"335 entry orders sent (335 filled); Alpaca refused 1 more":** stored 335 filled and 1 failed (NTSK-22, morning); Alpaca's fills show 335 distinct buy orders, every one `cyrus-20261130-`, no other buy order. Matched.
+- **"414 sells filled":** 414 distinct sell orders in the fills (323 bracket or pair legs, 55 pair limits `cyrus-p-`, 27 market sales `cyrus-x-`, 9 moved limits `cyrus-m-`), 2,024 shares, equal to the shares bought. Matched.
+- **"Closed trades: 242 won, 171 lost, 1 broke even":** re-measured by pairing each sell order with its symbol's last filled buy before it: 242 / 171 / 1 (414 in all). Matched.
+- **Per-symbol lines:** NTSK 488 / 488 / -22.99, SNDK 216 / -15.45, CHYM 126 / -9.83, XP 490 / -8.21, AEM 10 / -4.81, NU 285 / -4.14, LTH 50 / -3.54, BUD 24 / -2.53, "...and 7 more" (15 in all): all match the fills to the cent. The other seven: PBR -2.33, CHTR -2.29, SUI -1.87, B -1.73, SU -1.65, ABNB -1.61, ING -1.54.
+- **Fees:** estimate 1.47 (SEC 1.45, TAF 0.00 paused, CAT 0.02). Formula: sells 70,038.98 times 0.0000206 = 1.4428, rounded up to 1.45; 4,048 shares times 0.000003 = 0.0121, rounded up to 0.02. Exact. Running total 52.65 = Wednesday's 51.18 plus 1.47.
+- **Fees Alpaca has posted (measured 3:10 PM):** Wednesday 2026-11-25 REG 2.63 and CAT 0.02 = **2.65, exactly Wednesday's estimate** (posted 2026-11-25 evening, Central), and 16,259.83 less 2.65 is today's start, 16,257.18. Tuesday 3.20 and 0.02 = 3.22, as reported. Friday 2026-11-27: none, correct (no trades). **Today's are not posted yet** (about 7 PM), so today's estimate cannot be checked against Alpaca now; Tuesday's review should.
+- **"Fresh stops after a partial take-profit: 59 placed (192 shares); no remainder sold at market at that step":** 59 `fresh_stop` rows, all exit pairs, 192 shares, and `stop_gap:2026-11-30` agrees. True of that step; 20 broken pairs' shares were sold at market later, which the line does not mention (as on earlier days).
+- **"Peak exposure 3707 dollars, 0.23 times equity":** matches the stored value (3,707.35, ratio 0.229, written 9:19:26 AM). The most held at cost at any moment was 3,248.37 (8:50:34 AM, rebuilt from the fills): the open question of 2026-11-24 on what this line counts, not re-examined.
+- **Requests line** (lowest 141, busiest minute 12, governor 0, rate-limit 0): matches the stored rows. "About 12 in the minute before this summary" has no stored row to match (per-minute rows end 2:59:01 PM).
+- **"Refused entries: 6709":** matches the day's refusal rows with each "(many)" row counted by its count: already holding 2,729, paused 1,999, too close to the close 959, position limit 881, first minutes 91, plus 50 not listed in the line (still working 47, market closed 2, refused a moment ago 1) = 6,709.
+- **Speed** (335 orders: typical 178 ms, 95th percentile 319, slowest 590): matches the stored `accept_ms` of all 335.
+- **"Mid-day cycle: paused at 10:30 AM CT, flat at 10:30 AM CT, resumed at 12:26 PM CT (by `go`)."** True. No restart note, and no restart: correct. "Stop flag: off. End of day: flat." True.
+- Fly's log: `summary_listing` at 3:05:09.3 read 87 windows in 87 requests, 513 orders, 0 failed, `complete: true`.
+
+### F. Tuesday 2026-12-01's evening request
+
+**Posted at 3:10:02 PM in `commands`** (the close plus 10 minutes). `trading_days` 2026-12-01 was created `pending` at 3:10:01.8 with phase `request` 3:10:02.513 and nothing decided. Suggested values, carried from Michael's approval of 2026-11-30: **largest position 250 dollars, daily loss stop 500 dollars, at most 100 orders a minute, borrowing cap 1; mode normal.** Alpaca's calendar shows a normal session (8:30 AM to 3:00 PM CT). Nothing is approved until Michael replies; exit pairs start off.
+
+### 3. The afternoon (normal day)
+
+- **56 entries, all accepted and filled** (market brackets), 0 refused by Alpaca; first created 12:26:39.952, last 1:59:55.267 (the 2:00 last entry). Busiest 60 s 6; busiest calendar minute 5 (12:27). Normal limits: no entry over 250 dollars at its fill (largest 247.38), cap 1, at most 100 a minute. SNDK 14, NTSK 11, XP and CHYM and others 4 or fewer. Decision to acceptance: median 181 ms, 95th percentile 319, slowest 378. Alpaca held no entry over 0.11 s between created and submitted (the morning's 12 s holds did not recur); fills 1.4 s after submission at the median, 3.7 s at most.
+- **How the 56 ended:** 21 sold whole at the bracket's take-profit (17 in one piece, SNDK-101, SUI-8, PBR-11 and SNDK-105 in two), 24 by the bracket's stop, 10 by an exit pair (after a partial take-profit), ING-3 by the 2:45 move. No position was left without both exits.
+- **12 remainders (`bare_remainder`):** 10 got an exit pair; PBR-11 (0.47 s after its stop's cancel) and SNDK-105 (0.32 s) were finished by their own take-profit. Besides the 12, SNDK-101 and SUI-8 were never stored as remainders (a `stop_cancel_list_lag` row each): their take-profit's second piece came 0.25 and 0.27 s after the stop's cancel. No plain fresh stop.
+- **How the 10 pairs ended:** limit in one piece 4 (0.47, 1.49, 12.31 and 0.70 s after placed: LTH-8, SNDK-97, SNDK-106, SNDK-108); in two pieces 1 (LTH-10); broken and sold at market 5 (table B); stop leg 0; moved at the close-out 0. All 6 `exit_pair_broken` rows `by: "live update"`; `exit_pair_broken_wait` 0; `exit_pair_forgotten` 6 (5 by the order list, 1 by live update); each rest cancel sent named only its own pair.
+- **Fresh-stop times (10 rows, all exit pairs, all round 1):** placed 10, refused 0, unclear 0; learned to accepted **1.36 / 1.85 / 2.61 s** (lowest / median / highest); placed 1.48 / 1.97 / 2.72 s after Alpaca's cancel of the stop. Stack's part 1.06 / 1.46 / 2.48 s with the list lag at its upper bound, 1.22 / 1.64 / 2.48 s at its lower. Spans: gone to learned 42 to 52 ms; sale start to cancel sent 201 to 259; cancel answered 64 to 71; answered to asked **243 / 690 / 1,907** (Tuesday 2026-11-24, before the pause change, 841 / 861 / 1,808; split into the pause 12 / 21 / 73, all "confirmed", and the rest 216 / 646 / 1,885); asked to sent 135 to 160; sent to accepted 67 to 77. Day, 59 rows: learned to accepted 1.36 / 1.91 / 5.60 s (BUD-1 the only one over 5 s, at most 2.3 s on the stack, mid-day review). **The slowest afternoon one is LTH-10 (2.61 s, the stack's part 2.48 s):** its answered-to-asked was 1.91 s, of which the pause was only 22 ms and Alpaca had already cancelled the take-profit's rest; the rest is looks and polls, probably three polls (inferred: a fresh stop's sale does not store its looks, so whether Alpaca's list lagged is not shown). Four of the 10 took over 0.9 s answered to asked. `sale_blocked` and `fresh_stop_refused`: 0 for the day's 59 fresh stops (Tuesday: 3 `sale_blocked`). List lag: 2 of the 10 carried a lag row (XP-34, SNDK-106, 0.07 to 0.65 s).
+- **Request budget, 12:26 to 2:59 PM (149 rows):** 25 to 103 requests a minute (median 48; the busiest 2:03:51, two remainders, PBR-12's broken pair and SNDK-108); `mostBudgetedInMinute` 2, `mostBudgetedIn5s` 2, `mostCappedIn5s` 2, `mostUrgentCappedIn5s` 0; refused 0 of every kind; no overdraft, forced try, `sentAfterEnd`, stuck-sale hold, retry hold or giving-way refusal; `firstPaced`, `closeOutHolds`, `closeOutHeldRetries` 0; protection loop 23 looks, 18 actions, 0 failed, 10 put off, 0 waited for room. Governor holds 0; order stream live all day (8:25:02), 0 reconnects.
+- **Refusals after 12:26:31:** already holding 1,077, too close to the close for a new entry 959 (2:00:26 to 2:45:57), position limit smaller than one share 371, an entry still working 7.
+- **Total time without a stop, afternoon (separate line, not scored):** remainders before their pair 1.48 / 1.97 / **2.72 s (LTH-10)**, the shares under their own working sell limit for most of it; broken pairs sold at market 1.82 to **4.11 s (NU-13)**; LTH-10's last share 0.63 s; remainders finished by their take-profit 0.25 to 0.47 s; the 2:45 close-out 0.42 to 1.52 s. **The afternoon's worst: NU-13, 4.11 s** (0.68 s stack, 3.43 s Alpaca). **The day's worst: XP in the 10:30 close-out, 7.26 s** (3.34 s stack). No position went 10 s or more without a stop.
+- **Cost: -7.96** (16,180.62 to 16,172.66) on 56 entries. Worst NTSK -3.43 and XP -2.66; best LTH +1.76 and SNDK +1.74. Alpaca's one-minute equity: 16,172.26 at 1:00, the low 16,167.38 at 1:25, 16,170.13 at 2:00, 16,172.66 at 2:44.
+
+### 4. The regular close-out
+
+In A.
+
+### 5. Alerts that mentioned Michael
+
+**None all day:** `alerts` 24 posts today, 0 with any mention; `commands` and `trading` none. Without a mention, read as a problem, afternoon (6 posts): XP 1:06:24, LTH 1:40:00, PBR 2:03:35 and SU 2:20:53 "I could not confirm a live protective stop, so I sold it." and NU 1:44:49 "I sent a sell for its 5 shares; Alpaca has not filled it yet", closing line 1:44:51 "the sale of its 5 shares has filled" (Alpaca's last fill 1:44:49.763). True in substance and by design (answer 3 of 2026-11-21). No fault phrase from the brief. LTH-10 had no alert.
+
+### 6. Blocked sales and late notices
+
+No `sale_blocked` all day. One afternoon `late_notice`: SU-5 (2:20:50.337, `lagMs` 45,567, found by lookup, label "fresh stop ended (partially_filled)", `notAGap` false): a broken pair whose real gap was 2.94 s (its `lagMs` counts from the bracket's earlier exit cancel, as designed). With the morning's five, six today.
+
+### 8. The shadow loss-stop book
+
+Largest difference today 1.49 dollars (8:39:21 AM, the mid-day review's figure); afternoon 1.09 (1:00:41 PM), dropped 0. The loss was never near the stop (18 percent at the low), so it would not have fired at a different time.
+
+### 9. Discord and Healthchecks
+
+Today: `alerts` 24 (6 after the pause), `trading` 53 (28 after the pause: 26 five-minute lines, the close-out line, the summary; the 2:45 move has no five-minute line because moved limits are left out of the digest's counts, by design), `commands` 11 (4 after the pause: the mid-day review line at 11:41, Michael's `go`, its reply, Tuesday's request). Healthchecks: up, last ping 3:09:57 PM, no flips today.
+
+### 10. The Fly machine (Prometheus, 8:30 AM to 3:09 PM; the worker's rows)
+
+- **No throttling in any minute; the CPU burst balance stayed full** (lowest 49,999.997 of 50,000). CPU in use (a rate of Fly's hundredths of a second, so about percent of one core, as the mid-day review noted) 0.57 to 1.97 (8:41), at the 10-minute points 0.73 to 1.55, afternoon at most 1.50 (2:20); steal at most 0.67 (2:24 PM); 1 minute load at most 0.57 (9:19); memory available at least 313 MB (12:45).
+- Worker rows after the pause (261): process CPU at most 1.4 percent, machine busy at most 1.8, steal at most 0.6 (2:22 to 2:24 PM), event-loop delay at most 40.1 ms (11:01 AM, during the pause; only one minute over 20 ms after 12:26, 20.2 ms at 1:05 PM), decision time 90th percentile at most 288 ms (2:36), slowest decision 385 ms, queue wait at most 271 ms, 0 dropped, memory at least 328 MB. Not the cause of any slow step.
+
+### Overnight
+
+No `not_flat_check_failed` today. Flat after the close by a live read (above). No event row after the 2:59:01 PM per-minute rows; the summary (3:05:11) and the evening post (3:10:02) are recorded as day phases.
+
+### 11. Anything that did not behave as designed
+
+- Nothing in the afternoon that the pass rule scores.
+- For the record, none a fault: **the moved ING limit filled after the close-out's cancel-all asked for it** (A); the **2:45 move's time to fill (3.95 s, two clocks) was about 0.70 s of Alpaca holding the replacement and 3.20 s of Alpaca filling a limit 1 cent under the bid (first piece after 2.11 s)**; the morning's filled moves were faster; one `sync_slow` all day (10:30:05, inside the mid-day close-out); one first-try request is unexplained again; **an `exit_pair_rest_cancel` row can exist with no cancel sent** (LTH-10), so it is a record of the intention, not of a cancel.
+- Alpaca's open-order list lagged its own cancel in 5 of 5 sales, and its free-share count did not.
+- By design: the summary's broken-pair sales are not in its stop line; the 2:45 move has no digest line.
+
+### 12. Recommended fixes, a proposal only (no code)
+
+- **None proposed for trading, the close-out or the exit pairs.** The day's evidence on the open-order list (16 of 20 sales) repeats the mid-day review's and is information only (Michael, 2026-11-25).
+- **Review wording only (documents):** count rest cancels from `missing_exit_sale_checks.cancelsSentAt` or Alpaca's records, not from `exit_pair_rest_cancel` rows, and read `stopCancelledByAlpaca` null against Alpaca's stop record (the stop went with the close-out's cancel, not with a fill). No code, no Alpaca requests, no group 1 review.
+- **Carried:** the peak exposure line's meaning (2026-11-24, C).
+- **Tuesday's limits (Michael's decision):** the 3:10 PM post suggests the same four. Today cost 84.52 dollars on 335 entries (about 0.25 dollars an entry), 18 percent of the loss stop at the low. Lowering a limit is a tightening they can make; raising the loss stop or a ceiling is a hard stop, theirs alone.
+
+### Not measured
+
+A pair move at a close-out; decision 4 (`trade_stale_quote`); the undecided-limits mention posting; today's posted fees (about 7 PM); the fresh-stop sales' own looks; what the close-out's looks saw; Alpaca's answer to cancelling the moved ING limit; the consolidated quote at 2:45; the difference between the two clocks; Fly's log before 2:43 PM.
+
+### For Michael
+
+- **Tuesday's limits are waiting** (posted 3:10 PM in `commands`); undecided at the 8:30 AM open means no trading. `pair on` is needed again if exit pairs are wanted.
+- The trailing-stop proposal from 12:55 PM today awaits approval; nothing here changes it.
+- Nothing needs action from today's session: both close-outs flat, the summary exact to the cent, no alert mentioned you. (No questions.)
+
+Research input for a human decision, never an instruction to act. Paper only.
+
+### Builder's checks (2026-11-30, about 3:40 PM CT)
+
+- Checked again from the stored rows and matching: the day's highest 12 orders a minute, lowest remaining 141, 0 rate-limit answers; the afternoon's lowest remaining; the ING move (accepted, filled 3.95 s after it was sent, backup sold 0); 0 `trade_stale_quote` in 67 moves; 335 filled entries; Tuesday's request posted 3:10:02 PM. The rest is the reviewer's reading. (The rows' `lowestBudget` and `peakTradesPerMinute` are the day's running figures; a part of the day is read from `reserveThisMinute` and `tradesLastMinute`.)
+- Correction to what the builder told Michael in the session at 3:06 PM: the day's loss is 84.52 dollars (16,257.18 to 16,172.66), not 84.54.
+- Folder rule: before it, the reviewer searched and listed the temporary folders of other programs and sessions, and wrote a stray `/tmp/null` (log text only). Nothing under Downloads or Music was named.
