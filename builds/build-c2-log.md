@@ -10632,3 +10632,12 @@ Research input for a human decision, never an instruction to act. Paper only.
 
 - Added to CLAUDE.md, and sent word for word to the two subagents running (the group 1 reviewer and the trial-tool builder).
 - **Backlog, not tonight:** when `stop` gets extra words it still stops, and the reply adds "Did you mean bracket stop ...?"
+
+## Tonight's build of 2026-11-30: the bracket in percent and the partly filled pair sales (branch `night-2026-11-30`)
+
+Research input for a human decision, never an instruction to act. Paper only. Michael's words are in "Michael's answers to the trailing-stop proposal", items 4 and 5.
+
+- **Bracket** (`src/bracket.ts`; `strategy.ts`, `commands.ts`, `morning.ts`, `worker.ts`): `bracket stop X% take Y%`, at most two decimals, ranges checked when sent and when read back; set for the day a limit would change, until Armed; refused on a load day; stored in that day's record (phase `bracket`; event `bracket_set`); line 6 of the limits list, the morning and Armed lines, and `status`, only when set. It changes two prices of a normal entry and nothing else. No way back to 0.4 / 0.25 that day (outside Michael's ranges; asked). `help` was shortened to stay one message.
+- **Messages** (`src/risk.ts`, `worker.ts`, `digest.ts`): the rest of a partly filled pair sold at market is counted in the 5-minute line when filled (event `exit_pair_rest_sold`). A refused or stuck sale, one that ends unfilled or is not seen filled in 2 minutes, a pair whose stop ended with nothing filled, and every other unconfirmed stop stay in `alerts`.
+- **Retry rule:** no new loop; the one new `alerts` line is posted once per sale, by the existing 2 minute limit.
+- **Round 1:** group 1 and group 2 PASS on the bracket; both CHANGES REQUIRED on the messages for the same bug (a sync during the sale forgot the pair's record, so the old alert was posted and the sale not counted). Fixed: the mark is kept apart, by entry, cleared at a new trading day; new tests fail without it. Group 2's smaller points taken: the live update marks a pair already noted broken, the reason for a refused bracket, `status`, comments, wording, the briefs. Not taken: finding 13 (the evening post's reply text; it is near one message).

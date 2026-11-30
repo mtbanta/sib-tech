@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Liquidator, SellGate } from "../src/sells.ts";
 import { MoveWatch } from "../src/moved-take-profit.ts";
-import { SyncMemory, notePairBroken, syncOrders } from "../src/risk.ts";
+import { SyncMemory, forgetEndedBrokenPairs, forgetOldBrokenPairs, notePairBroken, syncOrders } from "../src/risk.ts";
 import { MemoryStore, setPhase } from "../src/store.ts";
 import { ensureDay } from "../src/morning.ts";
 import { clientOrderIdFor } from "../src/gate.ts";
@@ -112,7 +112,8 @@ test("a partly filled pair's rest sold at market: counted, nothing in alerts; th
   assert.deepEqual(a.w.sim.sellLog.map((x) => [x.symbol, x.qty]), b.w.sim.sellLog.map((x) => [x.symbol, x.qty]));
   assert.equal(a.w.sim.simMs, b.w.sim.simMs, "the same time");
   assert.equal(a.w.sim.requests, b.w.sim.requests, "the same number of requests");
-  assert.deepEqual(a.w.events.map((e) => e.event), b.w.events.map((e) => e.event), "the same events, in order");
+  const ev = (w: World) => w.events.map((e) => e.event).filter((e) => e !== "exit_pair_rest_sold");
+  assert.deepEqual(ev(a.w), ev(b.w), "the same events, in order");
 });
 
 test("the live update first (the list never shows it): counted, no alert", async () => {
@@ -147,13 +148,66 @@ test("a pair whose stop ended with nothing filled, or another entry's partly fil
   }
 });
 
-test("a note that it filled part is kept when the pair is noted again without it", () => {
+test("the mark is kept apart from the broken pair's record: kept when that is noted again or forgotten, cleared at a new trading day", () => {
   const m = new SyncMemory();
+  forgetOldBrokenPairs(m, "2026-11-02");
   notePairBroken(m, "p", { orderId: "o", symbol: "A", entry: "e", partFilled: true });
   notePairBroken(m, "p", { orderId: "o", symbol: "A", entry: "e", partFilled: false });
-  assert.equal(m.brokenPairIds.get("p")!.partFilled, true);
-  notePairBroken(m, "q", { orderId: "o", symbol: "A", entry: "e" });
-  assert.equal(m.brokenPairIds.get("q")!.partFilled, undefined);
+  notePairBroken(m, "q", { orderId: "o2", symbol: "A", entry: "e2" });
+  forgetEndedBrokenPairs(m, [{ clientOrderId: "p", status: "canceled" } as any]);
+  assert.deepEqual([...m.pairPartFilled], ["e"]);
+  assert.equal(m.brokenPairIds.has("p"), false);
+  forgetOldBrokenPairs(m, "2026-11-03");
+  assert.equal(m.pairPartFilled.size, 0);
+});
+
+// Group 2, round 1: the sale cancels the pair's rest, and a sync or a protection look during the sale sees it ended and forgets its record.
+for (const delay of [0, 1_000, 9_000])
+  test(`an order sync forgets the pair's record during the sale (fill after ${delay} ms): still counted once, no alert`, async () => {
+    const w = world();
+    const sold = hooked(w);
+    const dd = await day(w, "on");
+    await remainder(w, "QXO", 13.5, 11, dd);
+    w.sim.sellFillDelayMs = delay;
+    let forgot = 0;
+    const orig = w.sim.cancelOrder.bind(w.sim);
+    w.sim.cancelOrder = async (oid: string) => {
+      await orig(oid);
+      const p = pairOrder(w, "QXO");
+      if (p && p.id === oid) forgot += forgetEndedBrokenPairs(w.memory, [{ clientOrderId: p.clientOrderId, status: "canceled" } as any]).length;
+    };
+    w.sim.advance(2_000);
+    w.sim.fillPairTakeProfit("QXO", 2);
+    w.sim.advance(300);
+    await syncOrders(w.risk, dd, { protect: true });
+    assert.equal(forgot, 1, "the record was forgotten mid-sale");
+    w.sim.advance(10_000);
+    await syncOrders(w.risk, dd, { protect: true });
+    assert.deepEqual(sold, [["QXO", 5]]);
+    assert.deepEqual(alerts(w), []);
+    assert.equal(w.events.filter((e) => e.event === "exit_pair_rest_sold").length, 1);
+  });
+
+test("a try refused after its cancel, then a later try sells: the stuck alert and its closing line, not an ordinary alert", async () => {
+  const w = world();
+  const sold = hooked(w);
+  const dd = await day(w, "on");
+  await remainder(w, "QXO", 13.5, 11, dd);
+  w.sim.refuseSellIf = () => true;
+  w.sim.advance(2_000);
+  w.sim.fillPairTakeProfit("QXO", 2);
+  w.sim.advance(300);
+  await syncOrders(w.risk, dd, { protect: true });
+  forgetEndedBrokenPairs(w.memory, w.sim.orders as any);
+  w.sim.refuseSellIf = null;
+  for (let i = 0; i < 8; i++) {
+    w.sim.advance(10_000);
+    await syncOrders(w.risk, dd, { protect: true });
+  }
+  assert.equal(w.sim.heldQty("QXO"), 0);
+  assert.ok(!alerts(w).some((m) => /I could not confirm a live protective stop/.test(m.text)), JSON.stringify(alerts(w)));
+  assert.ok(alerts(w).some((m) => m.mention));
+  assert.ok(sold.length <= 1);
 });
 
 async function slowSale() {
@@ -218,11 +272,11 @@ test("unexpected: a refused sale still mentions Michael in alerts", async () => 
 test("the 5-minute line counts them, and the worker passes the hook", () => {
   const d = new TradeDigest();
   d.count("pair_sale");
-  assert.deepEqual(d.take("9:00 to 9:05 AM"), ["9:00 to 9:05 AM: 1 partly filled pair sold at market."]);
+  assert.deepEqual(d.take("9:00 to 9:05 AM"), ["9:00 to 9:05 AM: 1 partly filled pair: rest sold at market."]);
   d.count("entry");
   d.count("pair_sale");
   d.count("pair_sale");
-  assert.deepEqual(d.take(), ["1 entry sent, 2 partly filled pairs sold at market."]);
+  assert.deepEqual(d.take(), ["1 entry sent, 2 partly filled pairs: rest sold at market."]);
   const w = readFileSync(new URL("../src/worker.ts", import.meta.url), "utf8");
   assert.ok(w.includes('onPairRestSold: () => this.digest.count("pair_sale")'));
   assert.ok(/entry: f\.entryClientOrderId, partFilled: true \}\);\n\s+this\.d\.log/.test(w), "the live partial fill is noted as such");

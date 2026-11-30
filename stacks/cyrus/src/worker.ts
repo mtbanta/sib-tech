@@ -28,7 +28,7 @@ import { closeOut, type CloseoutOptions } from "./closeout.ts";
 import { OrderGate, peakKey } from "./gate.ts";
 import { resetOldShapeFutureDays, armDay, ensureDay, lapseIfUndecided, NextSessionFinder, NudgeTries, postLimitsRequest, postMorningReview, postReminderIfNeeded, postUndecidedNudges, suggestedFromHistory, type MorningSteps } from "./morning.ts";
 import { ProgressGap, RetryBackoff } from "./retry-backoff.ts";
-import { BARE_GRACE_MS, enforceDailyLoss, fastLostExitSale, LossStopMemory, notePairBroken, noteTimedOutStopEnded, settleFreshStop, SyncMemory, sweepEntriesWhileStopped, syncOrders } from "./risk.ts";
+import { BARE_GRACE_MS, enforceDailyLoss, fastLostExitSale, LossStopMemory, notePairBroken, notePairPartFilled, noteTimedOutStopEnded, settleFreshStop, SyncMemory, sweepEntriesWhileStopped, syncOrders } from "./risk.ts";
 import { isExitPair } from "./exit-pair.ts";
 import { bracketAt } from "./bracket.ts";
 import type { SelfMonitor } from "./self-monitor.ts";
@@ -1989,6 +1989,7 @@ export class Worker {
         // The exit pair, answer 3 (Michael's approval of 2026-11-21): its take-profit filled part. Alpaca most likely cancels the pair's stop
         // then (as it does a bracket's), so the rest is no longer protected: remembered for good (a lagging list cannot undo it), and the
         // protection loop looks at the entry at once; its missing-exit sale cancels the pair's rest and sells at market. No second pair.
+        if (f.takeProfitPrice !== undefined && info.event === "partial_fill") notePairPartFilled(this.syncMemory, f.entryClientOrderId); // messaging only
         if (f.takeProfitPrice !== undefined && info.event === "partial_fill" && !f.pairBroken) {
           f.pairBroken = true;
           notePairBroken(this.syncMemory, f.stopClientOrderId, { orderId: f.orderId, symbol: f.symbol, nowMs: this.d.now().getTime(), entry: f.entryClientOrderId, partFilled: true });

@@ -35,6 +35,8 @@ export const STORED_INFO_EVENTS = new Set([
   "exit_pair_refused",
   "exit_pair_broken",
   "exit_pair_rest_cancel",
+  // Michael's answer 5 of 2026-11-30: a partly filled pair's rest sold and counted in the 5-minute line instead of posted in `alerts`.
+  "exit_pair_rest_sold",
   // Michael's decisions 4 and 1 of 2026-11-24 (logging): why a broken pair waited, when its sale started, a broken pair forgotten, and a
   // remainder's sale that ended because its symbol was fully protected or its own shares were gone.
   "exit_pair_broken_wait",

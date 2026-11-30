@@ -4,7 +4,7 @@
 //
 // The speed release (Michael's decision 6, 2026-11-05, "Discord, quieter"): on 2026-11-05 the digest was 792 of the day's 896
 // messages, one line per entry, every 20 seconds. It is now ONE line per period with counts (entries sent, filled, unfilled
-// limit entries cancelled, take-profits, stops, refused by Alpaca). A line of any other kind is still listed (at most a few).
+// limit entries cancelled, take-profits, stops, partly filled pairs whose rest was sold, refused by Alpaca). A line of any other kind is still listed (at most a few).
 // An entry whose outcome at Alpaca is unclear is not here: it keeps its own post in `commands`.
 
 export type DigestKind = "entry" | "refused" | "filled" | "cancelled" | "take_profit" | "stop" | "pair_sale" | "other";
@@ -19,7 +19,7 @@ const ORDER: Array<[DigestKind, (n: number) => string]> = [
   ["cancelled", (n) => `${n} unfilled and cancelled`],
   ["take_profit", (n) => `${n} take-profit${n === 1 ? "" : "s"}`],
   ["stop", (n) => `${n} stop${n === 1 ? "" : "s"}`],
-  ["pair_sale", (n) => `${n} partly filled pair${n === 1 ? "" : "s"} sold at market`],
+  ["pair_sale", (n) => `${n} partly filled pair${n === 1 ? "" : "s"}: rest sold at market`],
   ["refused", (n) => `${n} refused by Alpaca`],
 ];
 
