@@ -45,6 +45,8 @@ export const STORED_INFO_EVENTS = new Set([
   "cleanup_cover_disagrees",
   "startup_exit_pair_broken",
   "exit_pair_switch",
+  // The day's bracket set (Michael's answer 4 of 2026-11-30).
+  "bracket_set",
   "move_phase_skipped",
   "move_phase_failed",
   "move_phase_none",
