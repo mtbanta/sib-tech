@@ -6,6 +6,8 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 
 ## Current Stage
 
+**Update, 2026-11-30 (4:20 PM CT, Monday): Michael's answers of about 4:15 PM saved verbatim in the C2 log.** The trail's raises go through the full sell gate (3 requests each, 12 a minute, 3 in 5 s); if the trial tool has not passed both groups by Tuesday's 10:30 close-out, the trial moves to Wednesday's mid-day pause, the trail deploys Wednesday night at the earliest and the uncapped test moves to Thursday, with a line in `commands` by 10:15 AM Tuesday. Wednesday's test: `bracket stop 1% take 2%` plus `trail on uncapped`. Backlog: `bracket default`, the v44 review notes, section 12 of Monday's end-of-day review (C2 log).
+
 **Update, 2026-11-30 (4:05 PM CT, Monday): Fly runs release v44 (`1a06aa2`) = v43 plus the percent bracket and the partly filled pair messages (group 1 and group 2 PASS in round 3), deployed at 3:58 PM CT after the close.** Tuesday 2026-12-01 is its first day; its limits await Michael, who plans `bracket stop 1% take 2%`. The trial tool (branch `trail-trials-2026-11-30`) is in review round 1. Tuesday: the trial after the 10:30 close-out with Michael's `stop`; then the trail build, which also carries one exit pair per position even with a delayed order list, and the guard that a partly filled take-profit stops the trail for that position (Michael's decisions of about 4:00 PM). Rollback: v43 by branch `rollback-v43`.
 
 **Backlog added 2026-11-30 (Michael, not that night):** when `stop` gets extra words, it still stops, but the reply adds "Did you mean bracket stop ...?" The folder rule, its two exceptions (flyctl, git) and the subagent and search rule are in CLAUDE.md.
