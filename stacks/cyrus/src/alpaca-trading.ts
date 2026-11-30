@@ -92,6 +92,8 @@ export interface Order {
   // The moved take-profit (Michael's decision of 2026-11-18): the id of the order this one replaced (Alpaca's `replaces`), when it is a
   // replacement. Optional so older test doubles need not set it.
   replaces?: string | null;
+  // The trailing stop (2026-11-30): the id of the order that replaced this one (Alpaca's `replaced_by`), when Alpaca names it.
+  replacedBy?: string | null;
   legs: Order[];
 }
 
@@ -169,6 +171,7 @@ export function parseOrder(raw: Json): Order {
     groupId: raw.group_id ? String(raw.group_id) : null,
     submittedAt: raw.submitted_at ? String(raw.submitted_at) : null,
     replaces: raw.replaces ? String(raw.replaces) : null,
+    ...(raw.replaced_by ? { replacedBy: String(raw.replaced_by) } : {}),
     legs,
   };
 }

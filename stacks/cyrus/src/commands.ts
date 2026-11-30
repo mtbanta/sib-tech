@@ -10,6 +10,7 @@ import { AFTERNOON_FLAT_PHASE, AFTERNOON_PAUSE_REASON, LOAD_AFTERNOON_ENDED_EARL
 import type { Liquidator, Say } from "./sells.ts";
 import { inRequestScope } from "./request-scope.ts";
 import { EXIT_PAIR_PHASE, exitPairOn } from "./exit-pair.ts";
+import { TRAIL_CAPPED, TRAIL_PHASE, TRAIL_UNCAPPED_PHASE, UNCAPPED_TAKE_PCT, formatTrail, isUncappedEntry, nextSpans, storedTrail, trailInWords, trailLine, type TrailSettings } from "./trail.ts";
 import { BRACKET_PHASE, bracketInWords, bracketLine, decideBracket, storedBracket } from "./bracket.ts";
 import { CONTROL_COMMAND_CURSOR, CONTROL_NOT_FLAT, CONTROL_STOP, setPhase, type DayRecord, type NotFlatState, type StopFlag, type Store } from "./store.ts";
 import { MAX_TRADES_PER_MINUTE, MAX_TRADES_PER_MINUTE_LOAD_DAY, MIN_MINUTES_BEFORE_CLOSE, describeLimits } from "./limits.ts";
@@ -167,15 +168,15 @@ export const LOAD_AFTERNOON_OFF = "`load afternoon` is switched off in this rele
 
 const HELP = [
   "**Commands** (only you, only here)",
-  "`status` what the stack is doing",
+  "`status` what I am doing",
   "`stop` no new entries; unfilled entries are cancelled; positions keep their stops until the close-out",
-  "`resume` clears the stop (approved limits are still needed)",
+  "`resume` clears the stop (approved limits still needed)",
   "`flatten` stop, then sell everything now",
   "`limits` today's limits",
   "`approve` or `approve cap` accept the next trading day's limits; `position 1500`, `loss 150`, `trades 20`, `cap 2` change one (`trades` is orders a minute, 1 to 100, or up to 150 on a load day: send `load on` first, or in the same message). Until the `Armed` message 5 minutes before the open you can change any limit; after it only tighten (lower) a limit, until the evening post.",
   "`go` end the mid-day pause now (the pause starts at 10:30 AM CT; `go` works once the mid-day close-out is flat, with or without a deploy). `hold` no automatic resume after a mid-day deploy today (the automatic resume ends at 1:30 PM CT, or at the last entry if earlier; `go` still resumes).",
-  "`pair on` / `pair off` exit pairs, today only.",
-  "`bracket stop 1% take 2%` a normal day's exits, set before `Armed`.",
+  "`pair on`/`off` exit pairs, `trail on uncapped`/`off` trailing stop, today only.",
+  "`bracket stop 1% take 2%` normal day's exits, before `Armed`.",
   "`load on` / `load off` make the next trading day a load day or a normal day (see line 5 of the limits); `load on` until the morning screen, 15 minutes before the open (8:15 AM CT); after `Armed` only `load off`.",
   "Several commands: one per line.",
 ].join("\n");
@@ -509,6 +510,14 @@ export class CommandProcessor {
             ? `Exit pairs on for today${was ? " (they were already on)" : ""}: leftover shares after a partial take-profit now get an exit pair (a take-profit at the bracket's own price and the stop, one cancelling the other) instead of a stop alone, so a close-out can move the take-profit to sell. Off again at the start of the next trading day, or with \`pair off\`.`
             : `Exit pairs off for today${was ? "" : " (they were not on)"}: leftover shares get a stop alone again. Pairs already placed stay as they are and are still moved at a close-out.`,
         );
+        return;
+      }
+      case "trailInvalid": {
+        await this.say(`Not changed: ${cmd.why}.`);
+        return;
+      }
+      case "trail": {
+        await this.trailCommand(cmd, now);
         return;
       }
       case "hold": {
@@ -863,6 +872,43 @@ export class CommandProcessor {
     await this.startAfternoonWindow(date, r, facts, at);
   }
 
+  // The trailing stop (Michael's approvals of 2026-11-30, trail.ts): stored in today's day record, like the exit pair's switch, so it is off on
+  // every new trading day and survives a restart the same day.
+  private async trailCommand(cmd: { on: false } | { on: true; settings: TrailSettings }, now: Date): Promise<void> {
+    const date = etDate(now);
+    const day = await this.d.store.getDay(date);
+    if (!day?.isTradingDay) {
+      await this.say(`Today is not a trading day, so \`trail ${cmd.on ? "on" : "off"}\` changes nothing (it is for that day only; send it on the trading day).`);
+      return;
+    }
+    const was = storedTrail(day);
+    if (!cmd.on) {
+      const written = await setPhase(this.d.store, date, TRAIL_PHASE, "off", { [TRAIL_UNCAPPED_PHASE]: nextSpans(day, false, now) });
+      this.d.dayWritten?.(written);
+      this.d.log?.("trail_switch", { date, on: false, was: was !== null });
+      const open = (await this.d.store.listOrders(date)).filter((o) => !o.closedAt && o.status === "filled" && isUncappedEntry(written, o)).map((o) => o.symbol);
+      const list = [...new Set(open)].sort();
+      await this.say(
+        `Trailing off for today${was ? "" : " (it was not on)"}: no more raises, and new entries get the bracket's own take-profit. Stops already raised stay where they are.${list.length > 0 ? ` Open uncapped positions: ${list.join(", ")}. Each keeps its stop as it is now and a take-profit ${UNCAPPED_TAKE_PCT}% away until it exits or the close-out sells it.` : ""}`,
+      );
+      return;
+    }
+    const s = cmd.settings;
+    const b = storedBracket(day);
+    const no = (why: string) => this.say(`Trailing not switched on: ${why}.`);
+    if (isLoadDay(day)) return void (await no("it is a load day, and trailing is for normal days only"));
+    if (!s.uncapped && !TRAIL_CAPPED.on) return void (await no("only `trail on uncapped` can be switched on until a real partial fill of a take-profit has been seen after a raise"));
+    if (!b) return void (await no("no `bracket stop X% take Y%` is set for today; trailing needs it (the bracket's stop percent is the default distance, and with the default take-profit of 0.25% the price never gains enough). It is set before `Armed`"));
+    const take = s.uncapped ? UNCAPPED_TAKE_PCT : b.takePct;
+    if (!(take > s.startPct)) return void (await no(`the take-profit (${take}%) is not above the start (${s.startPct}%), so no stop would ever be raised`));
+    const written = await setPhase(this.d.store, date, TRAIL_PHASE, formatTrail(s), { [TRAIL_UNCAPPED_PHASE]: nextSpans(day, s.uncapped, now) });
+    this.d.dayWritten?.(written);
+    this.d.log?.("trail_switch", { date, on: true, was: was !== null, uncapped: s.uncapped, distancePct: s.distancePct, startPct: s.startPct, stepPct: s.stepPct });
+    await this.say(
+      `Trailing on for today${was ? " (it was already on)" : ""}: ${trailInWords(s, b.stopPct)}.${s.uncapped ? ` Entries sent from now on get a take-profit ${UNCAPPED_TAKE_PCT}% away instead of ${b.takePct}%; only they are trailed.` : ""} Not in a load window. Off again at the start of the next trading day, or with \`trail off\`.`,
+    );
+  }
+
   // The mid-day cycle's status line (empty on a day without one).
   private async middayStatus(day: DayRecord | null): Promise<string> {
     if (!day || !middayTimes(day)) return "";
@@ -899,6 +945,7 @@ export class CommandProcessor {
       day ? `Today (${day.tradeDate}): ${day.status}${day.isTradingDay ? `, limits: ${describeLimits(day.limits)}` : ""}` : "Today: not set up yet",
       day && day.isTradingDay ? loadLine(day).replace(/^5\. mode: /, "Mode today: ") : "",
       day && day.isTradingDay && day.status !== "pending" ? (bracketLine(day) ?? "").replace(/^6\. bracket: /, "Bracket today: ") : "",
+      day && day.isTradingDay && day.status !== "pending" ? (trailLine(day) ?? "").replace(/^7\. trail: /, "Trail today: ") : "",
       day && afternoonLoadWindow(day) ? afternoonStatusLine(day, now, await readPause(this.d.store, day.tradeDate).catch(() => null), this.d.settings.closeoutMinutesBeforeClose) : "",
       day && day.status === "pending" ? limitLines(day) : "",
       `Live list: ${day?.liveList ? day.liveList.join(" ") || "(empty)" : "not built yet"}`,
