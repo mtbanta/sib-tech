@@ -10687,3 +10687,28 @@ Research input for a human decision, never an instruction to act. Paper only. Mi
   - `bracket default`: returns the day to the default bracket, before Armed (item 1).
   - From v44's reviews (item 6): the briefs' "Not counted ... a close-out's sale" to read "when no pair sale was already waiting"; the mark set when a pair fills whole; the `status` wording; tests for the mutations left (the `isExitPair` guard and three of the four clears); the narrow window where a pair adopted on a stale read posts the old alert; group 2 round 1 findings 7, 12 (partly), 13, 14, 15 and 18.
   - The review-wording items of Monday 2026-11-30's end-of-day review, section 12.
+
+## Michael's answers on the trail settings and the trial tool (2026-11-30, about 4:25 PM CT), saved verbatim
+
+> Michael's answers on the trail settings and the trial tool (2026-11-30, about 4:25 PM CT). Save verbatim in the C2 log, then pass them to the trail builder and both review groups.
+>
+> 1. Uncapped take-profit: fixed at 20%, no setting. "trail on uncapped" takes no percent; any percent after it is refused. Drop the 5% to 20% range you gave the builder.
+>
+> 2. Trail setting ranges (anything outside is refused, and the reply names the range):
+>    - distance 0.5% to 2% (default: the day's bracket stop percent)
+>    - start 0.25% to 2% (default 0.5%)
+>    - step 0.1% to 1% (default 0.25%)
+>    The stop never goes closer to the take-profit than the larger of 10 cents or 0.5% of the price (unchanged).
+>
+> 3. "trail on" is refused on a day with no "bracket stop X% take Y%" set, and the reply says why. Trailing stays normal days only; only uncapped can be switched on until a real partial fill has been seen.
+>
+> 4. Each raise goes through the full sell gate asking Alpaca (3 requests), cap 12 a minute and 3 in 5 s, as in my earlier message.
+>
+> 5. Trial tool, before round 2: write the pass criteria for each key step (1, 2 and 4 decide Tuesday's deploy) into the tool's log entry, including how a stop cancelled early by Alpaca and a slow Alpaca list are each judged, so the verdict can be checked against the criteria afterward. The tool's buys must respect the day's approved limits (largest position, loss stop) and it refuses after any loss stop that day, as round 1 found.
+>
+> 6. The trail build's separate copy stays inside ~/Projects/sib-tech or your scratch folder, and its subagents get the folder rule word for word.
+>
+> Standing rules unchanged: 3 or more review rounds per group, all available time used; deploys only through the checker from a clean clone, before 8:00 AM CT; market-hours deploys need Michael's written yes; no money-touching change beyond what was asked; every loop bounded with backoff; no tokens or keys printed; never skip the secret scan or touch git hooks; paper only.
+
+- Passed word for word to the trail builder, the trial-tool builder and both trial-tool reviewers; the trail's own reviewers get them in their instructions. The criteria (item 5) go into this log before round 2.
+- Open, asked of Michael: whether raises may be counted apart in the shared budget (the builder's plain version counts them as ordinary lower-priority work), and that exit pairs are not raised under the partial-fill guard.
