@@ -18,6 +18,9 @@ export const MAX_RUN_MS = 15 * 60_000;
 export const CUTOFF = { hour: 11, minute: 13 }; // Central: no trial starts from here on
 export const REQUEST_TIMEOUT_MS = 5_000;
 export const FINAL_WAIT_MS = 8_000;
+export const TRIGGER_WATCH_MS = 12_000; // how long a raised stop is watched to trigger (at most 3 raises)
+export const SELL_WATCH_MS = 25_000; // and, once it has triggered, to sell (measured 2026-11-30: median 2.0 s, 9 in 10 within 4.2 s)
+export const FINAL_ROOM_MS = 11_000; // kept free of both for the final look
 export const CLEANUP_MS = 15_000; // the clean-up's share of each trial's limit (a clean-up may run over; it is never cut short by time)
 export const CLEANUP_ROUNDS = 4;
 export const CLEANUP_SALES = 3;
@@ -44,10 +47,10 @@ export const PLAN = [
   { kind: "K3", guaranteed: false },
   { kind: "K4", guaranteed: true },
   { kind: "K6", guaranteed: false },
-  { kind: "K7", guaranteed: false },
   { kind: "K8", guaranteed: true },
   { kind: "K8", guaranteed: true },
   { kind: "K8", guaranteed: true },
+  { kind: "K7", guaranteed: false }, // K7 and K9 decide nothing: a K1 or K2 not settled is repeated before them
   { kind: "K9", guaranteed: false },
 ];
 export const EXTRA_CAP = { K1: 2, K2: 2, K4: 8, K8: 2, K7: 1 };
@@ -168,7 +171,7 @@ export function usablePrice(snap, nowMs) {
 // ---- what a read shows of the stop leg ----
 const pick = (o) =>
   o && typeof o === "object"
-    ? { id: o.id, client_order_id: o.client_order_id, side: o.side, type: o.type, order_class: o.order_class, status: o.status, qty: o.qty, filled_qty: o.filled_qty, filled_avg_price: o.filled_avg_price, limit_price: o.limit_price, stop_price: o.stop_price, replaces: o.replaces ?? null, replaced_by: o.replaced_by ?? null, submitted_at: o.submitted_at ?? null, replaced_at: o.replaced_at ?? null, filled_at: o.filled_at ?? null, canceled_at: o.canceled_at ?? null, updated_at: o.updated_at ?? null }
+    ? { id: o.id, client_order_id: o.client_order_id, side: o.side, type: o.type, order_class: o.order_class, status: o.status, qty: o.qty, filled_qty: o.filled_qty, filled_avg_price: o.filled_avg_price, limit_price: o.limit_price, stop_price: o.stop_price, replaces: o.replaces ?? null, replaced_by: o.replaced_by ?? null, created_at: o.created_at ?? null, submitted_at: o.submitted_at ?? null, replaced_at: o.replaced_at ?? null, filled_at: o.filled_at ?? null, canceled_at: o.canceled_at ?? null, updated_at: o.updated_at ?? null }
     : null;
 const walk = (o) => [o, ...(o?.legs ?? []).flatMap(walk)];
 const isStop = (o) => /^stop/.test(String(o?.type ?? "")) && o?.side === "sell";
@@ -210,12 +213,12 @@ export function nextSlot(pending, leftMs) {
   return null;
 }
 // After the plan: repeats of what is not settled, most important first.
-export function extraKind(rows, extras, leftMs) {
+export function extraKind(rows, extras, leftMs, only = null) {
   if (Object.values(extras).reduce((a, b) => a + b, 0) >= EXTRA_MOST) return null;
   const o = overall(rows);
   const noFit = rows.some((r) => r.event === "trial" && r.trial === "K4" && r.notRun === NO_FIT);
   const want = [...["K1", "K2", "K8", "K4"].filter((k) => o[k].verdict === "not settled" && !(k === "K4" && noFit)), "K7"];
-  return want.find((k) => (extras[k] ?? 0) < EXTRA_CAP[k] && leftMs >= LIMIT_MS[k]) ?? null;
+  return want.find((k) => (!only || only.includes(k)) && (extras[k] ?? 0) < EXTRA_CAP[k] && leftMs >= LIMIT_MS[k]) ?? null;
 }
 
 export const NO_FIT = "not run: no symbol fits the day's largest position";
@@ -512,7 +515,8 @@ export class TrailRunner {
       ctx,
     );
     if (f?.status !== "filled") {
-      if (!(Number(f?.filled_qty) > 0)) ctx.row.notRun = f ? `not run: the entry ended ${f.status}` : "not run: the entry did not fill within 8 s";
+      // Partly filled by then: shares were bought, so it is not "not run".
+      if (!(Number((f ?? ctx.known.get(r.json.id))?.filled_qty) > 0)) ctx.row.notRun = f ? `not run: the entry ended ${f.status}` : "not run: the entry did not fill within 8 s";
       throw new TrialEnd(f ? `the entry ended ${f.status}` : "the entry did not fill within 8 s");
     }
     ctx.row.entry.fillPrice = Number(f.filled_avg_price);
@@ -704,9 +708,12 @@ export class TrailRunner {
     let live = 0;
     for (const o of f.openShown.slice(0, 4)) {
       const x = await this.get(ctx, o.id);
-      if (x && LIVE.has(x.status)) live++;
+      // Steady live orders only: one on its way out (pending), or a triggered stop that is selling, is still settling.
+      if (x && (isStop(x) ? ["held", "accepted"] : ["new", "accepted", "held", "partially_filled"]).includes(x.status)) live++;
     }
     f.openConfirmed = live;
+    const span = (a, b) => (Number.isFinite(when(b) - when(a)) ? when(b) - when(a) : null);
+    f.spread = { cancelToSubmittedMs: span(f.tp?.canceled_at, f.stop?.submitted_at), cancelToSoldMs: span(f.tp?.canceled_at, f.stop?.filled_at), submittedToSoldMs: span(f.stop?.submitted_at, f.stop?.filled_at) };
     f.rejected = [...ctx.known.values()].filter((o) => o.status === "rejected").map((o) => o.id);
     await this.endOfRaises(ctx);
     f.complete = true; // only here: a look cut short by a limit, a 429 or Ctrl-C never counts as the final state
@@ -732,7 +739,7 @@ export class TrailRunner {
       if (r.newAtEnd && IN_FORCE.has(r.newAtEnd.status)) r.seenInForce = true;
     }
   }
-  // Raises the stop to just under the price until it sells: at most 3 raises (each to a new, higher price), 10 s of watching after each.
+  // Raises the stop to just under the price until it sells: at most 3 raises (each to a new, higher price), 12 s of watching after each.
   async trigger(ctx) {
     let refusedNear = false;
     for (let i = 0; i < 3; i++) {
@@ -761,17 +768,26 @@ export class TrailRunner {
         } else refusedNear = false;
         if (r.ok && i === 0) await this.watchLook(ctx, r);
       }
-      const done = await this.until(
-        async () => {
-          const at = this.now();
-          const o = await this.filledOf(ctx, ctx.stopIds);
-          if (o) ctx.row.watch.push({ at: iso(at), id: o.id, stop: o.status });
-          return o && FINAL.has(o.status) && o.status !== "replaced" ? o : null;
-        },
-        10_000,
-        500,
-        ctx,
-      );
+      // Watched to trigger, and once triggered (a bracket's stop reads "new") to sell: no further raise is sent over a stop that is selling.
+      let selling = false;
+      const watch = (most) =>
+        this.until(
+          async () => {
+            const at = this.now();
+            const o = await this.filledOf(ctx, ctx.stopIds);
+            if (o) ctx.row.watch.push({ at: iso(at), id: o.id, stop: o.status });
+            if (o && ctx.tpId !== null && ["new", "partially_filled"].includes(o.status)) selling = true;
+            return o && FINAL.has(o.status) && o.status !== "replaced" ? o : selling && most === TRIGGER_WATCH_MS ? o : null;
+          },
+          Math.min(most, Math.max(0, ctx.deadline - this.now() - FINAL_ROOM_MS)),
+          500,
+          ctx,
+          3_000,
+        );
+      const seen = await watch(TRIGGER_WATCH_MS);
+      const done = seen && selling && !FINAL.has(seen.status) ? await watch(SELL_WATCH_MS) : seen;
+      if (selling) return;
+      if (ctx.deadline - this.now() <= FINAL_ROOM_MS) return;
       if (done) return;
     }
   }
@@ -885,7 +901,18 @@ export class TrailRunner {
       );
     }
     ctx.row.cancelsSentBeforeFinal = ctx.cancelsSent;
-    if (!k.stopAfter) k.stopAfter = pick(await this.chase(ctx, ctx.stopId));
+    // Sold whole, or nothing sold: the raised stop as it stands (given up to 3 s to settle after a sale).
+    if (!k.stopAfter)
+      await this.until(
+        async () => {
+          const x = await this.chase(ctx, ctx.stopId);
+          if (x) k.stopAfter = pick(x);
+          return x && (!(Number(tp?.filled_qty) > 0) || (FINAL.has(x.status) && x.status !== "replaced"));
+        },
+        3_000,
+        500,
+        ctx,
+      );
     tp = (await this.filledOf(ctx, ctx.tpIds)) ?? tp;
     k.tpAfter = pick(tp);
     // Alpaca's own fill times (a part can be too quick for a poll to see); the records can come a moment late: at most 3 reads, 1 s and 2 s apart.
@@ -1225,6 +1252,9 @@ export class TrailRunner {
       for (let i = 0; i < PLAN.length + EXTRA_MOST && !this.stopReason; i++) {
         const choose = () => {
           const slot = nextSlot(pending, this.startLeftMs());
+          // Once only trials that decide nothing are left in the plan, a K1 or K2 not settled comes first.
+          const key = slot && ["K7", "K9"].includes(slot.kind) && !pending.some((x) => x.guaranteed) ? extraKind(this.rows, extras, this.startLeftMs(), ["K1", "K2"]) : null;
+          if (key) return { slot: null, kind: key };
           return slot ? { slot, kind: slot.kind } : { slot: null, kind: pending.some((x) => x.guaranteed) ? null : extraKind(this.rows, extras, this.startLeftMs()) };
         };
         // Wait for room while flat, then choose again with the time that is left.

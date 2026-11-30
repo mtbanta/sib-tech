@@ -6,14 +6,17 @@
 export const TOL_MS = 10;
 // A raised stop still live this long after the first part of a take-profit fill is a fail (the stack's 5 second rule).
 export const PARTIAL_MAX_MS = 5_000;
-// K1: how far apart the take-profit's cancel and the stop's own fill may be and still be one event (measured: 1.35 s), and how much a read's clock
-// (this Mac) may differ from Alpaca's before a read is used as evidence against it.
+// K1: how far apart the take-profit's cancel and the stop's own fill may be for a pass. Measured on 148 full stop exits of 2026-11-30: over 5 s in 13, all
+// before 10:00 AM; further apart settles nothing. TRIGGER_HELD_MS: a stop still held this long after its take-profit's cancel, with nothing sold, is a fail
+// (the same 148: a stop was stamped submitted at most 7.7 s after that cancel). READ_SLACK_MS: how much a read's clock (this Mac) may differ from Alpaca's.
 export const TRIGGER_MS = 5_000;
+export const TRIGGER_HELD_MS = 10_000;
 export const READ_SLACK_MS = 1_000;
 
 const EPS = 1e-9;
 const LIVE = new Set(["new", "accepted", "held", "pending_new", "partially_filled", "pending_replace", "pending_cancel", "accepted_for_bidding", "calculated"]);
 const STEADY = new Set(["new", "accepted", "held", "partially_filled"]); // live, with nothing on its way
+const STEADY_STOP = new Set(["accepted", "held"]); // a bracket's or pair's stop waiting to trigger; one that reads "new" has triggered and is selling
 const ENDED_BADLY = ["rejected", "expired", "canceled", "done_for_day"];
 const when = (s) => (s ? Date.parse(s) : NaN);
 const verdict = (checks) => {
@@ -43,8 +46,24 @@ const allLinked = (raises) => {
 };
 const inForce = (r) => (!r?.ok || overtaken(r) ? null : r.seenInForce ? true : r.newAtEnd && ["rejected", "expired"].includes(r.newAtEnd.status) ? false : null);
 const entryOk = (e) => (e?.ok ? true : e?.refused && [400, 422].includes(e.http) ? false : null);
-// The take-profit as the reads just after the raise showed it.
-const tpKept = (r) => (!r?.ok || !r.tpAfter ? null : STEADY.has(r.tpAfter.status) ? true : ENDED_BADLY.includes(r.tpAfter.status) ? false : null);
+// A later raise Alpaca accepted, not overtaken, whose stop ended rejected or expired without ever being in force, is a fail, once the stop before it
+// was read and plainly had not filled (waiting, replaced or ended). Not read, or still settling (a stop that reads "new" may have triggered and be
+// selling): not settled.
+const laterRaises = (raises) => {
+  const v = raises.slice(1).map((r) => {
+    if (!r.ok || overtaken(r) || r.seenInForce || !["rejected", "expired"].includes(r.newAtEnd?.status)) return true;
+    const o = r.oldAfter;
+    return o && !(Number(o.filled_qty) > 0) && (STEADY_STOP.has(o.status) || o.status === "replaced" || ENDED_BADLY.includes(o.status)) ? false : null;
+  });
+  return v.includes(false) ? false : v.includes(null) ? null : true;
+};
+// When a raise took effect: the replaced order's replaced_at, which equals the new stop's created_at (measured 2026-11-18 and 2026-11-23). Not its
+// submitted_at, which Alpaca stamps when the stop triggers. Missing or different: not known.
+const raisedAtOf = (r, stop) => {
+  const a = when(r?.oldAfter?.replaced_at);
+  const b = when(stop?.created_at);
+  return Number.isFinite(a) && a === b ? a : NaN;
+};
 // Nothing left: an order shown open by a list is a fail only when its own id confirms it (lists lag); a stale list or position is "not seen".
 const nothingLeft = (f) => (!f?.complete ? null : Number(f.openConfirmed) > 0 ? false : f.openLeft === 0 && f.held === 0 ? true : null);
 const noCleanupSale = (row) => (typeof row.cleanup?.sales === "number" ? row.cleanup.sales === 0 : null);
@@ -65,14 +84,18 @@ export function judgeRow(row) {
       c.raisedStopCancelled = stopCancelled();
       c.nothingLeft = nothingLeft(f);
       c.noCleanupSale = noCleanupSale(row);
-    } else c.moveFilled = done?.tp && !ours && ENDED_BADLY.includes(done.tp.status) && done.stop?.status !== "filled" ? false : null;
+    } else {
+      // The moved take-profit ended unsold: a fail only when the stop waits untriggered or ended unsold too (one that triggered is still selling).
+      const s = done?.stop?.status;
+      c.moveFilled = done?.tp && !ours && ENDED_BADLY.includes(done.tp.status) && (STEADY_STOP.has(s) || ENDED_BADLY.includes(s)) ? false : null;
+    }
   };
   // The raised stop ended cancelled, by Alpaca, not before the take-profit filled, and it is a stop a raise gave.
   const stopCancelled = () => {
     const s = done.stop;
     if (!s || ours) return null;
     if (!raisedIds.includes(s.id) && !(row.trial === "K9" && done.stopFromRaise)) return row.trial === "K9" ? null : false;
-    if (s.status !== "canceled") return STEADY.has(s.status) || ["filled", "rejected", "expired"].includes(s.status) ? false : null;
+    if (s.status !== "canceled") return STEADY_STOP.has(s.status) || ["filled", "rejected", "expired"].includes(s.status) ? false : null;
     const cancelled = when(s.canceled_at);
     const filled = when(done.tp.filled_at);
     if (!Number.isFinite(cancelled) || !Number.isFinite(filled)) return null;
@@ -83,15 +106,22 @@ export function judgeRow(row) {
       c.firstRaiseAccepted = accepted(raises[0]);
       c.idsLinked = allLinked(raises);
       c.firstRaiseInForce = inForce(raises[0]);
-      c.takeProfitKeptByRaise = tpKept(raises[0]);
+      c.laterRaisesInForce = laterRaises(raises);
       const t = raises.slice(1).filter((r) => !r.alreadySelling && !overtaken(r));
       c.secondRaiseAccepted = t.some((r) => r.ok) ? true : t.some((r) => r.refused && !r.nearPrice) ? false : null;
-      if (done && full(row, done.stop) && raisedIds.includes(done.stop.id)) {
+      const sold = Boolean(done && full(row, done.stop) && raisedIds.includes(done.stop.id));
+      // The take-profit in the reads just after the first raise: ended is a fail when the stop then waits untriggered; excused when a raised stop sold.
+      const after = raises[0]?.ok ? raises[0].tpAfter?.status : undefined;
+      c.takeProfitKeptByRaise = STEADY.has(after) ? true : !ENDED_BADLY.includes(after) ? null : sold ? true : STEADY_STOP.has(done?.stop?.status) || ENDED_BADLY.includes(done?.stop?.status) ? false : null;
+      if (sold) {
         c.raisedStopSold = true;
         c.takeProfitCancelled = takeProfitCancelled(row, done, ours);
         c.nothingLeft = nothingLeft(f);
         c.noCleanupSale = noCleanupSale(row);
-      } else c.raisedStopSold = done?.stop && !ours && ENDED_BADLY.includes(done.stop.status) && done.tp?.status !== "filled" && Number(done.held) > 0 ? false : null;
+      } else {
+        const badly = done?.stop && !ours && ENDED_BADLY.includes(done.stop.status) && done.tp?.status !== "filled" && Number(done.held) > 0;
+        c.raisedStopSold = badly || (done && !ours && stoodHeld(row, done)) ? false : null;
+      }
       break;
     }
     case "K2":
@@ -133,56 +163,84 @@ export function judgeRow(row) {
   }
   return { verdict: verdict(c), checks: c };
 }
-// K1: the take-profit cancelled by Alpaca, not before the last raise that took effect, and as part of the stop's trigger.
+// K1: nothing sold, and the stop still waiting untriggered (held) 10 s or more after Alpaca cancelled its take-profit.
+function stoodHeld(row, done) {
+  const at = when(done.tp?.status === "canceled" ? done.tp.canceled_at : null);
+  if (!Number.isFinite(at) || done.stop?.status !== "held" || Number(done.stop.filled_qty) > 0) return false;
+  // Looks carry this Mac's clock, so they are given READ_SLACK_MS more.
+  return [...(row.watch ?? []).filter((w) => w.stop === "held").map((w) => when(w.at)), when(done.at)].some((t) => t - at >= TRIGGER_HELD_MS + READ_SLACK_MS);
+}
+// K1: the take-profit cancelled by Alpaca, not before the raise that gave the stop that sold took effect, and as part of that stop's trigger.
 function takeProfitCancelled(row, done, ours) {
   const t = done.tp;
   const s = done.stop;
   if (!t || ours) return null;
   if (t.status !== "canceled") return STEADY.has(t.status) || ["filled", "rejected", "expired"].includes(t.status) ? false : null;
   const at = when(t.canceled_at);
-  const raisedAt = when(s.submitted_at); // Alpaca stamps a replacement's submitted_at with the replace time (measured 2026-11-23)
+  const raisedAt = raisedAtOf((row.raises ?? []).find((r) => r.newId === s.id), s);
   const soldAt = when(s.filled_at);
+  if (Number.isFinite(at) && Number.isFinite(raisedAt) && at < raisedAt - TOL_MS) return false;
   if (![at, raisedAt, soldAt].every(Number.isFinite)) return null;
-  if (at < raisedAt - TOL_MS) return false;
-  // A read that still showed the stop untriggered (held) after the take-profit was gone.
-  if ((row.watch ?? []).some((w) => w.stop === "held" && when(w.at) > at + READ_SLACK_MS)) return false;
+  // A read more than 1 s after that cancel that still showed the stop untriggered (held), or a sale more than 5 s from it, settles nothing.
+  if ((row.watch ?? []).some((w) => w.stop === "held" && when(w.at) > at + READ_SLACK_MS)) return null;
   return Math.abs(soldAt - at) <= TRIGGER_MS ? true : null;
 }
-// K4: what happened at a partial fill. `partial`: true seen, false surely none, null not known. `stop`: the check; `why` in words.
+// K4: what happened at the take-profit's sale. `partial`: a partial fill seen (true), surely none (false), not known (null). `stop`: the check on the
+// raised stop; `why` in words.
 export function judgePartial(row) {
   const k = row.k4;
-  if (!k) return { partial: null, stop: null, why: "the trial ended before its take-profit step" };
+  const moves = row.moves ?? [];
+  const none = (stop, why) => ({ partial: null, stop, why });
+  if (!k) return none(null, "the trial ended before its take-profit step");
   const ours = row.cancelsSentBeforeFinal !== 0;
-  const fills = k.fills ?? [];
-  const total = fills.reduce((n, x) => n + x.qty, 0);
-  const first = fills[0] ?? null;
   const t = k.tpAfter ?? null;
-  if (!k.polledPartial && !(first && first.qty < row.qty - EPS)) {
-    const sold = Number(t?.filled_qty);
-    const sure = Boolean(k.complete && t && (sold === 0 || (sold >= row.qty - EPS && total >= sold - EPS)));
-    return { partial: sure ? false : null, stop: null, why: sure ? "no partial fill" : "the take-profit's fill records are missing" };
-  }
   const s = k.stopAfter ?? null;
+  const sold = t ? Number(t.filled_qty) : NaN;
+  const raisedIds = effective(row.raises ?? []).map((r) => r.newId);
+  const cancelled = s?.status === "canceled" && !ours ? when(s.canceled_at) : NaN;
+  // Alpaca's fill records count only when they add up to at least what the last read showed sold, and agree with a partial fill a read saw.
+  const records = k.fills ?? [];
+  const total = records.reduce((n, x) => n + x.qty, 0);
+  const agree = records.length > 0 && Number.isFinite(sold) && total >= sold - EPS && !(k.polledPartial && records[0].qty > Number(k.firstQty ?? 0) + EPS);
+  const fills = agree ? records : [];
+  const first = fills[0] ?? null;
+  if (!k.polledPartial && !(first && first.qty < row.qty - EPS)) {
+    if (!moves.some((m) => m.ok)) return none(null, moves.length ? "Alpaca refused the take-profit's move, or it got no clear answer" : "the take-profit was never moved (the price was not near enough)");
+    if (!k.complete || !t) return none(null, "the take-profit was not read to the end");
+    if (!s) return none(null, "the raised stop was not read");
+    if (!raisedIds.includes(s.id)) return none(false, "the stop read is not one the raise gave");
+    if (sold === 0) {
+      if (!ours && ENDED_BADLY.includes(s.status)) return none(false, "the raised stop was ended by Alpaca with nothing sold");
+      if (!ours && ENDED_BADLY.includes(t.status) && STEADY_STOP.has(s.status)) return none(false, "the take-profit ended with nothing sold");
+      return STEADY_STOP.has(s.status) && STEADY.has(t.status) ? { partial: false, stop: null, why: "no partial fill" } : none(null, "the raised stop or the take-profit was still settling, or the stop sold");
+    }
+    if (sold < row.qty - EPS || !first) return none(null, "the take-profit's fill records are missing or do not add up");
+    // Filled whole at once: the raised stop's cancel is still checked, against that fill.
+    const soldAt = when(first.at);
+    if (["filled", "rejected", "expired"].includes(s.status) || STEADY_STOP.has(s.status)) return none(false, `the raised stop read ${s.status} after the take-profit sold whole`);
+    if (!Number.isFinite(cancelled) || !Number.isFinite(soldAt)) return none(null, "the raised stop's cancel, or its time, was not seen");
+    return cancelled >= soldAt - TOL_MS ? { partial: false, stop: null, why: "no partial fill" } : none(false, "the raised stop was cancelled before the take-profit sold");
+  }
   const firstAt = when(first?.at);
   // Looks carry this Mac's clock: compared with Alpaca's fill time they are given READ_SLACK_MS more; compared with the Mac's own first look, none.
   const knownAt = Number.isFinite(firstAt) ? firstAt + READ_SLACK_MS : when(k.polledPartialAt);
-  const raisedIds = effective(row.raises ?? []).map((r) => r.newId);
   const bad = (why) => ({ partial: true, stop: false, why });
   const unknown = (why) => ({ partial: true, stop: null, why });
-  if ((k.steps ?? []).some((x) => x.stop && STEADY.has(x.stop.status) && when(x.at) - knownAt >= PARTIAL_MAX_MS)) return bad("the raised stop was still live 5 s after the first part");
+  // Alpaca's own cancel time beats a look that still said live: only without one inside the 5 s do the looks count.
+  const inTime = Number.isFinite(cancelled) && cancelled <= (Number.isFinite(firstAt) ? firstAt : knownAt) + PARTIAL_MAX_MS;
+  if (!inTime && (k.steps ?? []).some((x) => x.stop && STEADY.has(x.stop.status) && when(x.at) - knownAt >= PARTIAL_MAX_MS)) return bad("the raised stop was still live 5 s after the first part");
   if (t && ENDED_BADLY.includes(t.status) && !ours) return bad("the take-profit ended with shares unsold");
   if (!s) return unknown("the raised stop was not read");
   if (!raisedIds.includes(s.id)) return bad("the stop read is not one the raise gave");
   if (["filled", "rejected", "expired"].includes(s.status)) return bad(`the raised stop ended ${s.status}`);
   if (s.status !== "canceled" || ours) return unknown("the raised stop was not seen cancelled by Alpaca");
   if (!t) return unknown("the take-profit was not read");
-  const cancelled = when(s.canceled_at);
   if (!Number.isFinite(cancelled)) return unknown("the raised stop's cancel time is missing");
-  if (!Number.isFinite(firstAt)) return unknown("the first part's fill time is missing");
+  if (!Number.isFinite(firstAt)) return unknown("the take-profit's fill records are missing, do not add up, or do not agree with the partial fill seen");
   if (cancelled < firstAt - TOL_MS) return bad("the raised stop was cancelled before the first part");
   if (cancelled > firstAt + PARTIAL_MAX_MS) return bad("the raised stop was cancelled more than 5 s after the first part");
   const lastAt = total >= row.qty - EPS ? when(fills[fills.length - 1].at) : NaN;
-  const together = (k.steps ?? []).some((x) => x.stop?.status === "canceled" && x.takeProfit && Number(x.takeProfit.filled) > 0 && Number(x.takeProfit.filled) < row.qty);
+  const together = (k.steps ?? []).some((x) => x.stop?.status === "canceled" && x.takeProfit && !ENDED_BADLY.includes(x.takeProfit.status) && Number(x.takeProfit.filled) > 0 && Number(x.takeProfit.filled) < row.qty);
   if (together || (Number.isFinite(lastAt) && cancelled < lastAt) || t.status === "partially_filled") return { partial: true, stop: true, why: "cancelled at the partial fill" };
   return unknown("the raised stop was cancelled only as the last part filled");
 }
@@ -199,7 +257,7 @@ export function judgeK8Trigger(row) {
   const raises = row.raises ?? [];
   const t = raises.slice(1).filter((r) => !r.alreadySelling && !overtaken(r));
   if (t.length === 0) return "not settled";
-  const c = { secondRaise: t.some((r) => r.ok) ? true : t.some((r) => r.refused && !r.nearPrice) ? false : null };
+  const c = { secondRaise: t.some((r) => r.ok) ? true : t.some((r) => r.refused && !r.nearPrice) ? false : null, laterRaises: laterRaises(raises) };
   const s = row.final?.complete ? row.final.stop : null;
   if (full(row, s) && effective(raises).some((r) => r.newId === s.id)) {
     c.sold = true;
@@ -328,9 +386,10 @@ const CHECK_WORDS = {
   idsLinked: ["the old and new stop orders were not linked as expected", "the link between the old and new stop orders was not seen"],
   firstRaiseInForce: ["the raised stop never took effect", "the raised stop was not seen in force"],
   raiseInForce: ["the raised stop never took effect", "the raised stop was not seen in force"],
+  laterRaisesInForce: ["a later raise was accepted and then ended without taking effect", "a later raise was still settling"],
   takeProfitKeptByRaise: ["the take-profit was lost at the raise", "the take-profit was not read after the raise"],
   secondRaiseAccepted: ["Alpaca refused the second raise", "no second raise took effect"],
-  raisedStopSold: ["the raised stop ended without selling", "the raised stop was not seen to sell"],
+  raisedStopSold: ["the raised stop ended without selling, or stood untriggered 10 s after its take-profit was cancelled", "the raised stop was not seen to sell"],
   takeProfitCancelled: ["the take-profit was not cancelled by Alpaca at the stop's sale", "the take-profit's cancel was not fully seen"],
   nothingLeft: ["an order was left open", "an empty order list and position were not both seen"],
   noCleanupSale: ["the clean-up had to sell shares", "the clean-up was not seen"],
@@ -340,7 +399,7 @@ const CHECK_WORDS = {
   entryAcceptedAt20Percent: ["Alpaca refused the entry with a take-profit 20 percent away", "the entry got no clear answer"],
   pairAccepted: ["Alpaca refused the exit pair", "the exit pair got no clear answer"],
   partialSeen: ["", "no partial fill was seen"],
-  raisedStopCancelledAtPartial: ["the raised stop was not cancelled by Alpaca at the partial fill, within 5 s", "the raised stop's cancel at a partial fill was not seen"],
+  raisedStopCancelledAtPartial: ["the raised stop was not cancelled by Alpaca at the take-profit's sale as it should be", "the raised stop's cancel at a partial fill was not seen"],
   outcome: ["the cancel and the stops did not agree", "the result was not clear"],
   entryAccepted: ["Alpaca refused the stop-only entry", "the entry got no clear answer"],
   known: ["", "unknown trial"],
@@ -360,7 +419,7 @@ export function criteriaLines(rows, extraProblems = []) {
     const j = judgeRow(r);
     const words = r.notRun ? [r.notRun] : Object.entries(j.checks).filter(([, v]) => v !== true).filter(([k, v]) => !(k === "raisedStopCancelledAtPartial" && v === null && j.checks.partialSeen !== true)).map(([k, v]) => CHECK_WORDS[k]?.[v === false ? 0 : 1] ?? k).filter(Boolean);
     const end = r.ended && r.ended !== "complete" && r.ended !== r.notRun ? `; it ended early: ${r.ended}` : "";
-    return `   ${r.symbol ?? "no stock"}, run ${r.run}: ${j.verdict}${words.length ? ` (${words.join("; ")})` : ""}${r.trial === "K7" ? `; ${k7Words(r.k7)}` : ""}${end}${r.cleanup?.flat === true ? "" : "; NOT FLAT after it"}${r.surprise ? `; surprise: ${r.surprise}` : ""}`;
+    return `   ${r.symbol ?? "no stock"}, run ${r.run}: ${j.verdict}${words.length ? ` (${words.join("; ")})` : ""}${r.trial === "K7" ? `; ${k7Words(r.k7)}` : ""}${r.trial === "K1" && Number.isFinite(r.final?.spread?.cancelToSoldMs) ? `; from the take-profit's cancel to the sale ${(r.final.spread.cancelToSoldMs / 1000).toFixed(2)} s` : ""}${r.trial === "K4" && j.verdict !== "pass" && !r.notRun ? `; ${judgePartial(r).why}` : ""}${end}${r.cleanup?.flat === true ? "" : "; NOT FLAT after it"}${r.surprise ? `; surprise: ${r.surprise}` : ""}`;
   };
   for (const [k, label] of Object.entries(STEP_NAMES)) {
     const v = o[k];

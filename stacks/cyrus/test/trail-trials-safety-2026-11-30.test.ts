@@ -321,6 +321,116 @@ test("200, then rejected because the order before it filled first: the one that 
   flat(k);
 });
 
+test("a triggered stop, as measured: stamped submitted after its take-profit's cancel (4 ms to 7.7 s), sold up to 10 s later; never a fail, and watched until it sells", async () => {
+  for (const [submit, sell, want] of [[4, 2_000, "pass"], [70, 4_200, "pass"], [2_500, 2_000, null], [7_671, 2_000, null], [40, 10_000, "not settled"], [40, 20_000, "not settled"]] as const) {
+    const r = rig();
+    r.a.triggerSubmitMs = submit;
+    r.a.stopFillMs = sell;
+    let raises = 0;
+    r.a.price = () => (raises >= 2 ? 49.9 : 50); // the second raise triggers at once
+    const run = wrapped(r, (x, next) => {
+      if (x.method === "PATCH" && x.body.stop_price) raises++;
+      return next(x);
+    });
+    run.symbols = ["AAA"];
+    const row = await run.trial("K1", 1);
+    assert.notEqual(judged(row).verdict, "fail", `${submit}/${sell} ${why(row)}`);
+    if (want) assert.equal(judged(row).verdict, want, `${submit}/${sell} ${why(row)}`);
+    assert.equal(row.final.stop.status, "filled", `${submit}/${sell}: watched until it sold`);
+    assert.equal(raises, 2, "no further raise over a stop that is selling");
+    assert.ok(row.watch.some((w: any) => Date.parse(w.at) >= Date.parse(row.final.stop.filled_at)) || row.watch.at(-1).stop === "filled", "its sale was seen in the watch itself");
+    assert.ok(row.final.spread.cancelToSoldMs >= submit + sell - 200, JSON.stringify(row.final.spread));
+    assert.ok(row.final.stop.submitted_at > row.final.tp.canceled_at);
+    assert.equal(row.cleanup.sales, 0);
+    flat(r);
+  }
+});
+
+test("a triggered stop that does not sell in the watch time: no raise is sent over it, the clean-up ends it, not settled", async () => {
+  const r = rig();
+  r.a.stopFillMs = 600_000;
+  let raises = 0;
+  let t0 = 0;
+  r.a.price = (_s, t) => (raises < 2 ? 50 : t - (t0 ||= t) < 1_000 ? 49.9 : 50.5); // triggers, then the price is back above
+  const run = wrapped(r, (x, next) => {
+    if (x.method === "PATCH" && x.body.stop_price) raises++;
+    return next(x);
+  });
+  run.symbols = ["AAA"];
+  const row = await run.trial("K1", 1);
+  assert.equal(raises, 2, why(row));
+  assert.equal(judged(row).verdict, "not settled", why(row));
+  assert.ok(row.bodyMs <= T.LIMIT_MS.K1! - T.CLEANUP_MS + 1_000);
+  assert.equal(row.cleanup.flat, true);
+  flat(r);
+});
+
+test("the final look waits 8 s for a slow list, and counts only steady live orders as left open", async () => {
+  const run1 = async (clearsAfterMs: number, status?: string) => {
+    const r = rig();
+    let stale: any = null;
+    let at = 0;
+    const run = wrapped(r, async (x, next) => {
+      const a = await next(x);
+      if (x.method === "PATCH" && x.body.limit_price) (stale = a.json), (at = r.clock.t);
+      if (stale && /status=open/.test(x.path) && r.clock.t - at < clearsAfterMs && r.trials().length === 0 && !(run as any).ctx?.row.final?.complete) return { ...a, json: [stale] };
+      if (status && stale && x.path.startsWith(`/v2/orders/${stale.id}`) && (run as any).ctx?.row.final?.openLeft) return { ...a, json: { ...a.json, status } };
+      return a;
+    });
+    run.symbols = ["AAA"];
+    return run.trial("K2", 1);
+  };
+  const slow = await run1(8_000);
+  assert.equal(judged(slow).verdict, "pass", why(slow));
+  const never = await run1(60_000);
+  assert.equal(judged(never).verdict, "not settled");
+  for (const st of ["pending_cancel", "pending_replace"]) {
+    const p = await run1(60_000, st);
+    assert.equal(p.final.openConfirmed, 0, st);
+    assert.equal(judged(p).verdict, "not settled", why(p));
+  }
+  const live = await run1(60_000, "new");
+  assert.equal(live.final.openConfirmed, 1);
+  assert.equal(judged(live).verdict, "fail");
+});
+
+test("a K1 or K2 not settled is repeated after the reserved trials and before K7 and K9", async () => {
+  const r = rig();
+  r.a.quoteAgeMs = 30_000; // no fresh price while the first two K1 runs look for one
+  const run = wrapped(r, (x, next) => next(x), {
+    record: (x: any) => {
+      r.rows.push(x);
+      if (x.event === "trial" && x.trial === "K1" && x.run === 2) r.a.quoteAgeMs = 500;
+    },
+  });
+  await run.run();
+  const kinds = r.trials().map((x) => x.trial);
+  const k1s = kinds.flatMap((k, i) => (k === "K1" ? [i] : []));
+  assert.ok(k1s.length >= 4, kinds.join(" "));
+  assert.ok(k1s[2]! > kinds.lastIndexOf("K8"), kinds.join(" "));
+  for (const k of ["K7", "K9"]) if (kinds.includes(k)) assert.ok(kinds.indexOf(k) > k1s[3]!, kinds.join(" "));
+  assert.equal(T.overall(r.rows).K1!.verdict, "pass");
+  flat(r);
+  const good = rig();
+  await good.runner.run();
+  assert.deepEqual(good.trials().map((x) => x.trial).slice(0, 12), T.PLAN.map((s) => s.kind), "nothing to repeat: the plan as written");
+});
+
+test("an entry partly filled when its 8 s end is not called not run", async () => {
+  const r = rig();
+  r.a.fillMs = 30_000;
+  const run = wrapped(r, async (x, next) => {
+    const a = await next(x);
+    if (x.method === "GET" && x.path.startsWith("/v2/orders/") && a.json?.side === "buy" && a.json.status === "accepted") return { ...a, json: { ...a.json, status: "partially_filled", filled_qty: "1" } };
+    return a;
+  });
+  run.symbols = ["AAA"];
+  const row = await run.trial("K4", 1);
+  assert.match(row.ended, /did not fill within 8 s/);
+  assert.equal(row.notRun, null);
+  assert.equal(T.k4Category(row), "other");
+});
+
 test("a final look cut short (a 429, an interruption, the time limit) is not a final state: not settled", async () => {
   for (const how of ["429", "stop", "time"] as const) {
     const r = rig();
@@ -348,9 +458,17 @@ test("Alpaca misbehaving (made up): the take-profit dropped at a raise, the stop
   r.a.dropStopAt = "raise";
   r.runner.symbols = ["AAA"];
   const row = await r.runner.trial("K1", 1);
-  assert.equal(judged(row).checks.takeProfitKeptByRaise, false, why(row));
+  assert.equal(judged(row).checks.takeProfitCancelled, false, `it sold, but the take-profit went at the first raise: ${why(row)}`);
   assert.equal(judged(row).verdict, "fail");
   flat(r);
+  const n = rig();
+  n.a.dropStopAt = "raise";
+  n.a.price = (_s, t) => 50 + Math.min(0.9, ((t - START) / 1_000) * 0.03); // always rising: the raised stop is never reached
+  n.runner.symbols = ["AAA"];
+  const nr = await n.runner.trial("K1", 1);
+  assert.equal(judged(nr).checks.takeProfitKeptByRaise, false, why(nr));
+  assert.equal(judged(nr).checks.raisedStopSold, false, "still held 10 s after its take-profit was cancelled");
+  flat(n);
   for (const kind of ["K2", "K4"]) {
     const m = rig();
     m.a.dropStopAt = "part-before";
@@ -576,6 +694,10 @@ test("K1 and K2 look the raised stop up by its client id; K6 asks for 20 percent
   assert.equal(row.moves.length, 2);
   assert.ok(row.moves[1].newLimit < row.moves[0].newLimit);
   assert.equal(judged(row).verdict, "pass", why(row));
+  // The wait follows the newest order: the second move's own fill is the one recorded.
+  assert.equal(row.final.tp.id, row.moves[1].newId);
+  assert.ok(Date.parse(row.moves[1].filledAt) > Date.parse(row.moves[1].sentAt));
+  assert.equal(row.moves[0].filledAt, undefined);
 });
 
 test("looks: more of them while a list still shows the old stop; a pair's lost stop leg is counted as today's checks would read it", async () => {

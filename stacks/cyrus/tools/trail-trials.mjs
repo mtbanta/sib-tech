@@ -27,26 +27,42 @@
 // fill, a time limit, a 429, an unclear answer, a final look cut short): NOT SETTLED, which is never read as a pass.
 //   Refused means Alpaca answered 4xx other than 408 and 429. "By Alpaca" means before this tool had sent any cancel in that trial. Times are Alpaca's own.
 //   The FINAL LOOK reads every order by its own id, the open list and the position, until all are done or 8 s have passed. It counts only if it ran its course.
-//   EARLY CANCEL: an exit that Alpaca ended before the sale that should have ended it is a FAIL, allowing 10 ms between two of Alpaca's times (two linked orders are stamped a few
-//      thousandths apart). A missing time: not settled. In each rule below "not before" carries those 10 ms.
-//   SLOW LISTS: within K1 to K9 a list or position that lags is never a fail (the clean-ups' own rule is below). An order a list still shows counts as left open only when its own id says it is live; otherwise, when the order list
-//      or the position is not empty after the 8 s, not settled. An order still settling when last read (pending, replaced, a triggered stop still `new`): not settled.
+//   EARLY CANCEL: an exit that Alpaca ended before the sale that should have ended it is a FAIL, allowing 10 ms between two of Alpaca's times (measured: on 20 one-share exits of
+//      2026-11-30 the stop was cancelled 1 to 4 ms after the take-profit filled, never before). A missing time: not settled. In each rule below "not before" carries those 10 ms.
+//      A raise took effect at the replaced order's replaced_at, which must equal the new stop's created_at (equal on every raise measured; missing or different: not settled). A stop's
+//      submitted_at is never used: Alpaca stamps it when the stop triggers (measured on 148 stop exits of 2026-11-30: 4 ms to 7.7 s after the take-profit's cancel, median 11 ms).
+//   SLOW LISTS: within K1 to K9 a list or position that lags is never a fail. A long lag can still fail the CLEAN-UPS (their waits are below), because an account that cannot be shown
+//      flat is not called flat. An order a list still shows counts as left open only when its own id says it is steadily live; otherwise, when the order list or the position is not
+//      empty after the 8 s, not settled.
+//   STILL SETTLING at the last look (pending_cancel, pending_replace, replaced, or a stop that has triggered and reads `new` while it sells): never "left open" and never a fail by
+//      itself; not settled. (One exception, in K4: a stop that still reads live, `new` included, past the 5 s after a first part was not cancelled in time.)
 //   A 200 THEN REJECTED: a replace Alpaca accepted and then rejected because the order before it had filled is Alpaca working correctly: the order that filled is judged.
 //   K1 run: the first raise is accepted; each raise's answer is a new order whose `replaces` is the old id, and the old order reads `replaced` (a `replaced_by`, when shown, is the new
-//      id); the first raised stop is seen in force (held, new, accepted or filled) under its new id; the take-profit is still live in a read after it; a second raise is accepted and
-//      not rejected; a raised stop FILLS in full; the take-profit reads `canceled`, by Alpaca, not before the stop that sold was put in place (that order's submitted_at), no read shows
-//      the stop still `held` more than 1 s after that cancel, and the cancel is within 5 s of the sale (further apart: not settled); nothing open, 0 held, no sale by the clean-up.
+//      id); the first raised stop is seen in force (held, new, accepted or filled) under its new id; no later raise that Alpaca accepted ends rejected or expired without ever being in
+//      force (not settled when the stop before it was not read, or may be selling); the take-profit is still live in the reads after the first raise (excused when a raised stop sold: then its time decides); a second raise is accepted and not rejected; a
+//      raised stop FILLS in full; the take-profit reads `canceled`, by Alpaca, not before the raise that gave that stop took effect; nothing open, 0 held, no sale by the clean-up.
+//      FAIL on any of those seen otherwise, and: nothing sold and the stop still `held` 10 s or more after its take-profit was cancelled (11 s by a look); a raised stop that ends rejected, expired
+//      or cancelled with the shares held; a take-profit that stays live, fills or ends any other way than cancelled when the stop sold. NOT SETTLED: a read that showed the stop `held`
+//      more than 1 s after that cancel, or a sale more than 5 s from it (on 2026-11-30 that was 13 of 148, none of 37 entries after 10:00 AM; the spread is recorded and printed).
 //      A second raise refused 0.2 percent or more under the price is a fail; one refused closer than that can be the price itself: the tool tries once more, 1 s later, 0.3 percent
-//      under a fresh price. A raised stop that ends rejected or expired without taking effect, or a take-profit that ends any other way than cancelled, is a fail. K1 step: 2 passing runs on 2 different stocks, and no failed run.
+//      under a fresh price. K1 step: 2 passing runs on 2 different stocks, and no failed run.
+//      THE ODDS: a run settles only if the price falls 1 cent or more under a fresh price within 12 s of a raise, at most 3 times a run (then up to 25 s more for the stop to sell,
+//      inside the 85 s limit), on 2 different stocks. On 2026-11-23, of 3 stocks, APG's stop sold, CGNX's did not trigger in 15 s, and UMC's move was refused (the same price).
 //   K2 run: the raise is accepted, linked and in force as above; the first move is accepted; a take-profit a move gave FILLS in full (within 5 s, or after one second move at a fresh
 //      price); the final stop is one a raise gave and reads `canceled`, by Alpaca, its canceled_at not before the take-profit's filled_at; nothing open, 0 held, no sale by the clean-up.
-//      Still live, filled, rejected or expired, cancelled early, or a moved take-profit that ended unsold while the stop had not sold: fail. Price never there: not settled. K2 step: 2 passing runs on 2 stocks, none failed. The fill time is recorded only.
+//      FAIL: a refused raise or first move; not linked; the raised stop never in force; after the sale the stop still waiting (held or accepted), filled, rejected, expired or cancelled
+//      early, or not one a raise gave; a moved take-profit that ended unsold while the stop waits untriggered or ended unsold too. NOT SETTLED: the price never there; a take-profit
+//      cancelled because the raised stop triggered (the stop `new` or sold). K2 step: 2 passing runs on 2 stocks, none failed. The fill time is recorded only.
 //   K4 run: the raise is accepted and in force; a PARTIAL fill of the take-profit is seen (a poll, or Alpaca's fill records); the raised stop reads `canceled`, by Alpaca, not before the
-//      first part's fill time and at most 5 s after it, and while the rest was unsold (a look showing both, the take-profit still partly filled at the last read, or Alpaca's time before the last part's). Fail: cancelled before the first part
-//      or more than 5 s after it; still live in a look 6 s or more after it (5 s, plus 1 s because a look carries this Mac's clock; 5 s after the Mac's own first look when
-//      Alpaca's fill time is missing), even if cancelled later; filled, rejected or expired; a stop the raise did not give; the take-profit
-//      ended with shares unsold. No partial fill, a whole fill, or a missing time: NOT SETTLED. K4 step: 1 passing run, none failed. No stock that fits three shares in the
-//      day's largest position: not run.
+//      first part's fill time and at most 5 s after it, and while the rest was unsold (a look showing both, the take-profit still partly filled at the last read, or Alpaca's time
+//      before the last part's). Alpaca's fill records count only when they add up to at least what the last read showed sold and agree with the partial fill a read saw; else not settled.
+//      FAIL: cancelled before the first part or more than 5 s after it; still live in a look 6 s or more after it (5 s, plus 1 s because a look carries this Mac's clock; 5 s after the
+//      Mac's own first sight when Alpaca's fill time is missing), unless Alpaca's own cancel time is inside the 5 s, which beats a look; filled, rejected or expired; a stop the raise
+//      did not give; the take-profit ended with shares unsold. (On 2026-11-18 the stop was cancelled about 2 ms after the first part.)
+//      NO PARTIAL FILL (not settled, the case Michael's decision 2 allows) only if a move was accepted and either nothing sold and the raised stop still waits, or the whole order
+//      sold at once and the raised stop was cancelled not before that fill. With no partial fill it is a FAIL when the raised stop or the take-profit was ended by Alpaca with nothing
+//      sold, or when, after a whole fill, the stop still waits, sold too, ended otherwise or was cancelled early. A refused or absent move, or anything unread: not settled, with its
+//      reason. K4 step: 1 passing run, none failed. No stock that fits three shares in the day's largest position: not run.
 //   K3, K9: as K2 (K3 without the "in force" reads; K9 with the pair accepted first, a 403 right after the buy not settled, and its final stop linked back to a raise). K6: as K2, and the
 //      entry is accepted (a 400 or 422 refusal of it is a fail).
 //   K5: kept and found, in at least 2 runs, none otherwise (no client id in the answer: not seen).
@@ -59,7 +75,7 @@
 //      shows shares or orders after its wait is taken as real. More shares held than the trial owns is read again over 7 s before it is a surprise. NOT SETTLED when the record is not whole: a trial that began without a result, no end row, an error, a row that could not be
 //      written, a half-written line, or a check after a first buy, or the last look,
 //      that could not be read.
-//   UNCAPPED TEST STEPS: NOT MET on any fail of K1, K2, K4 or the clean-ups, or of K6 ("uncapped entries or their moves did not work", pending Michael). MET when K1, K2 and the clean-ups
+//   UNCAPPED TEST STEPS: NOT MET on any fail of K1, K2, K4 or the clean-ups, or of K6 (the builder's addition: "uncapped entries or their moves did not work", pending Michael). MET when K1, K2 and the clean-ups
 //      pass and K4 passes or is not settled only because no partial fill was seen: every K4 run either ended complete with its raise in force and no partial fill, or bought nothing,
 //      and at least one was the first kind. Otherwise NOT SETTLED, with the reason; Michael decides. K6's own verdict is printed beside it.
 //   CAPPED TRAIL STEPS: NOT MET on any fail of K1, K2, K4 or the clean-ups. MET when K1, K2, K4 and the clean-ups pass. While K4 has not passed: waits for a real partial fill. Else NOT SETTLED.
@@ -67,10 +83,11 @@
 // summed up, and is never part of a verdict. The open list never lists a filled entry, so what today's checks would make of that list is "not known".
 //
 // THE 15 MINUTES. From the first buy; --max-minutes 1 to 15. Whole-trial limits, the guards and 15 s of clean-up included: K1 85 s, K2 60, K3 60, K4 75, the others 60.
-// The plan is K1 K1 K2 K2 K3 K4 K6 K7 K8 K8 K8 K9, 785 s if every trial takes its whole limit. Reserved: one K1, one K2, one K4 and three K8 (400 s). Any other trial starts only if
+// The plan is K1 K1 K2 K2 K3 K4 K6 K8 K8 K8 K7 K9, 785 s if every trial takes its whole limit. Reserved: one K1, one K2, one K4 and three K8 (400 s). Any other trial starts only if
 // its own limit plus every reserved trial not run yet fits the time left; 11:13 AM Central counts as an end of that time, so a start after about 10:57 is cut by it. The request cap
-// is what paces the run (against the fake broker a trial took 20 to 49 requests, up to 66 with slow answers, and a run 416 to 541): the wait for a trial's room comes before its guards and
-// its buy, while flat. What is left goes to repeats of what is not settled (K1, K2, K8, K4, then K7; at most 10). A trial's steps stop at its limit or at the 15 minutes; its clean-up
+// is what paces the run (against the fake broker a trial took about 20 to 50 requests, up to about 70 with slow answers, and a run about 410 to 600): the wait for a trial's room comes before its guards and
+// its buy, while flat. Once the reserved trials have run, a K1 or K2 not settled is repeated before K7 and K9, which decide nothing. What is left goes to repeats of what is not
+// settled (K1, K2, K8, K4, then K7; at most 10). With prices that never reach a raised stop there was no time left for a third K1 (fake runs). A trial's steps stop at its limit or at the 15 minutes; its clean-up
 // always runs, as does a last look at the account.
 //
 // GUARDS, all checked before the start and again before every trial: --date is today in New York; before 11:13 AM Central; today's record says the mid-day close-out finished flat; the

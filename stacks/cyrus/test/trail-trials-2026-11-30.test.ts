@@ -620,6 +620,7 @@ test("K1's trigger raise refused near the price: tried once more 0.3 percent und
     assert.equal(T.judgeRow(row).verdict, want, `${row.ended} ${JSON.stringify(T.judgeRow(row).checks)} ${JSON.stringify(row.raises.map((x: any) => [x.newStop, x.ok, x.nearPrice]))}`);
     assert.equal(row.raises[1].nearPrice, true);
     assert.equal(row.raises[2].nearPrice, false);
+    assert.ok(Date.parse(row.raises[2].sentAt) - Date.parse(row.raises[1].answeredAt) >= 1_000, "a second before the one further try");
     assert.equal(row.raises[2].ok, sells2);
     assert.equal(row.cleanup.flat, true);
     invariants(r);

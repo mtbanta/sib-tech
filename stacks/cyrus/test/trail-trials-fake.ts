@@ -56,7 +56,8 @@ export class FakeAlpaca {
   patchLatencyMs: number | null = null;
   fillMs = 300; // market orders
   limitFillMs = 500;
-  stopFillMs = 700;
+  stopFillMs = 700; // from the stop's submitted_at
+  triggerSubmitMs = 40; // a triggered stop is stamped submitted this long after its take-profit's cancel (measured 2026-11-30: 4 ms to 7.7 s, median 11 ms)
   cancelMs = 200;
   stuckCancels = false; // a cancel stays pending_cancel for good
   listLagMs = 0; // open and all lists, and positions, show the account this long ago
@@ -161,11 +162,16 @@ export class FakeAlpaca {
         if (!this.pos.get(o.symbol)) continue;
         const bid = this.bid(o.symbol);
         if (o.type === "stop" && bid <= Number(o.stop_price)) {
+          // As measured: the take-profit is cancelled at the trigger; then the stop is stamped submitted and reads new; then it fills.
           o.busy = true;
-          if (o.status === "pending_replace") o.prev = "new";
-          else this.set(o, "new");
           if (o.parent) this.cancelSibling(o);
-          this.later(this.stopFillMs, () => this.fill(o, Number(o.qty) - Number(o.filled_qty), bid));
+          this.later(this.triggerSubmitMs, () => {
+            if (!this.live(o)) return;
+            if (o.status === "pending_replace") o.prev = "new";
+            else this.set(o, "new");
+            o.submitted_at = this.iso();
+            this.later(this.stopFillMs, () => this.fill(o, Number(o.qty) - Number(o.filled_qty), bid));
+          });
         } else if (o.type === "limit" && bid >= Number(o.limit_price)) {
           o.busy = true;
           this.later(this.limitFillMs, () => {
@@ -230,7 +236,7 @@ export class FakeAlpaca {
     const stop = o.type === "stop" ? Number(b.stop_price ?? o.stop_price) : sib ? Number(sib.stop_price) : null;
     if (limit !== null && stop !== null && !(limit > stop)) return { status: 422, json: { message: "take_profit.limit_price must be > stop_loss.stop_price" } };
     if (Number(b.limit_price ?? o.limit_price) === Number(o.limit_price) && Number(b.stop_price ?? o.stop_price) === Number(o.stop_price)) return { status: 422, json: { message: "order parameters are not changed" } };
-    const nu = this.mk({ ...o, id: this.id(), busy: false, client_order_id: b.client_order_id && this.keepsReplaceClientId ? b.client_order_id : `alpaca-r${this.n}`, replaces: o.id, replaced_by: null, submitted_at: this.iso(), ...(b.limit_price ? { limit_price: b.limit_price } : {}), ...(b.stop_price ? { stop_price: b.stop_price } : {}) });
+    const nu = this.mk({ ...o, id: this.id(), busy: false, client_order_id: b.client_order_id && this.keepsReplaceClientId ? b.client_order_id : `alpaca-r${this.n}`, replaces: o.id, replaced_by: null, submitted_at: this.iso(), created_at: this.iso(), ...(b.limit_price ? { limit_price: b.limit_price } : {}), ...(b.stop_price ? { stop_price: b.stop_price } : {}) });
     if (o.order_class === "oco" && o.parent === null) for (const l of this.orders.values()) if (l.parent === o.id && this.live(l)) {
       const nl = this.mk({ ...l, id: this.id(), replaces: l.id, parent: nu.id });
       this.set(l, "replaced", { replaced_by: nl.id, replaced_at: this.iso() });
@@ -246,7 +252,7 @@ export class FakeAlpaca {
           return;
         }
         if (!this.live(nu)) return;
-        this.set(nu, o.status === "partially_filled" ? "partially_filled" : o.prev, { filled_qty: o.filled_qty, busy: false });
+        this.set(nu, o.status === "partially_filled" ? "partially_filled" : o.prev, { filled_qty: o.filled_qty, busy: false, created_at: this.iso() });
         this.set(o, "replaced", { replaced_by: nu.id, replaced_at: this.iso() });
       });
       return { status: 200, json: answer };

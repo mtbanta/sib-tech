@@ -11,6 +11,7 @@ const tp1 = (x: any) => f1({ tp: { ...k1().final.tp, ...x } });
 const st2 = (x: any) => f2({ stop: { ...k2().final.stop, ...x } });
 const kk = (x: any, o: any = {}) => k4({ k4: { ...k4().k4, ...x }, ...o });
 const second = k1().raises[1];
+const late = (o: any) => raise({ oldId: "s2", newId: "s3", replaces: "s2", seenInForce: false, newAtEnd: { status: "rejected" }, oldAfter: { status: "replaced", replaced_by: "s3" }, ...o });
 
 test("K1: passes as Alpaca behaves; each false check fails; anything not seen is not settled", () => {
   assert.equal(v(k1()), "pass");
@@ -26,6 +27,10 @@ test("K1: passes as Alpaca behaves; each false check fails; anything not seen is
     "raised stop rejected with the shares held": f1({ stop: { id: "s2", status: "rejected", filled_qty: "0" }, tp: { status: "new" }, held: 1 }),
     "raised stop never in force": k1({ raises: [raise({ seenInForce: false, newAtEnd: { status: "rejected" } }), second] }),
     "the clean-up had to sell": k1({ cleanup: { flat: true, sales: 1 } }),
+    "a second raise accepted, then rejected without ever being in force": k1({ raises: [raise(), { ...second, seenInForce: false, newAtEnd: { status: "rejected" } }], final: null }),
+    "a second raise accepted, then expired": k1({ raises: [raise(), { ...second, seenInForce: false, newAtEnd: { status: "expired" } }], final: null }),
+    "a third raise accepted, then rejected, the second still sold": k1({ raises: [raise(), second, late({})] }),
+    "a third raise rejected with the old stop still waiting": k1({ raises: [raise(), second, late({ oldAfter: { status: "held" } })] }),
     "second raise refused well under the price": k1({ raises: [raise(), raise({ ok: false, refused: true, nearPrice: false })], final: null }),
   }))
     assert.equal(v(r), "fail", what);
@@ -45,6 +50,9 @@ test("K1: passes as Alpaca behaves; each false check fails; anything not seen is
     "old order unread": k1({ raises: [raise({ oldAfter: null }), second] }),
     "old order still settling": k1({ raises: [raise({ oldAfter: { status: "pending_replace" } }), second] }),
     "not seen in force": k1({ raises: [raise({ seenInForce: false }), second] }),
+    "a third raise rejected while the old stop was selling": k1({ raises: [raise(), second, late({ oldAfter: { status: "new" } })] }),
+    "a third raise rejected, the stop before it never read": k1({ raises: [raise(), second, late({ oldAfter: null })] }),
+    "a third raise rejected, the stop before it being replaced": k1({ raises: [raise(), second, late({ oldAfter: { status: "pending_replace" } })] }),
     "take-profit not read after the raise": k1({ raises: [raise({ tpAfter: null }), second] }),
     "take-profit pending cancel": tp1({ status: "pending_cancel" }),
     "take-profit replaced by its cancel": tp1({ status: "replaced" }),
@@ -67,16 +75,35 @@ test("K1: passes as Alpaca behaves; each false check fails; anything not seen is
 
 test("K1, when: the take-profit goes with the stop's trigger, not at a raise", () => {
   // dropped at the first raise (seen in the look, and by Alpaca's time before the last raise)
-  assert.equal(T.judgeRow(k1({ raises: [raise({ tpAfter: { status: "canceled" } }), second] })).checks.takeProfitKeptByRaise, false);
+  const dropped = raise({ tpAfter: { status: "canceled" } });
+  assert.equal(T.judgeRow(f1({ stop: { id: "s2", status: "held", filled_qty: "0" }, tp: { id: "t0", status: "canceled", canceled_at: at(1_100) }, held: 1 }, { raises: [dropped, second] })).checks.takeProfitKeptByRaise, false, "the stop then waits untriggered");
+  assert.equal(T.judgeRow(f1({ stop: { id: "s2", status: "new", filled_qty: "0" }, held: 1 }, { raises: [dropped, second] })).checks.takeProfitKeptByRaise, null, "the stop is selling");
+  assert.equal(T.judgeRow(k1({ raises: [dropped, second] })).checks.takeProfitKeptByRaise, true, "excused when a raised stop sold; its time is judged by itself");
+  assert.equal(v(k1({ raises: [dropped], final: null })), "not settled");
   assert.equal(v(tp1({ canceled_at: at(1_000) })), "fail", "9 s before the last raise took effect");
   assert.equal(v(tp1({ canceled_at: at(9_985) })), "fail", "15 ms before the last raise took effect");
   assert.equal(v(k1({ watch: [], final: { ...k1().final, tp: { status: "canceled", canceled_at: at(9_995) } } })), "not settled", "inside the tolerance, but 10 s before the sale: not shown to be the trigger");
   // dropped at the last raise while a read later still showed the stop untriggered
-  assert.equal(v(k1({ final: { ...k1().final, tp: { status: "canceled", canceled_at: at(15_500) } } })), "fail", "still held 1.5 s after the take-profit was gone");
+  assert.equal(v(k1({ final: { ...k1().final, tp: { status: "canceled", canceled_at: at(15_500) } } })), "not settled", "a read still showed it held 1.5 s after the take-profit was gone (measured: up to 7.7 s), then it sold");
   assert.equal(v(tp1({ canceled_at: at(16_100) })), "pass", "a read 0.9 s after it is inside the clocks' slack");
   assert.equal(v(k1({ watch: [], final: { ...k1().final, tp: { status: "canceled", canceled_at: at(14_000) } } })), "not settled");
   assert.equal(v(tp1({ canceled_at: at(20_001) })), "pass");
-  const quick = (t: number) => k1({ watch: [], final: { ...k1().final, stop: { ...k1().final.stop, filled_at: at(12_000) }, tp: { status: "canceled", canceled_at: at(t) } } });
+  // Nothing sold, the stop still held after the take-profit was cancelled: not settled before 10 s, a fail from 10 s (11 s by a look, which carries the Mac's clock).
+  const stood = (ms: number, o: any = {}) => k1({ watch: [{ at: at(5_000 + ms), stop: "held" }], final: { ...k1().final, at: at(5_000 + ms), stop: { id: "s2", status: "held", filled_qty: "0" }, tp: { status: "canceled", canceled_at: at(5_000) }, held: 1, ...o } });
+  assert.equal(v(stood(10_990)), "not settled");
+  assert.equal(v(stood(11_000)), "fail");
+  assert.equal(v(stood(11_000, { stop: { id: "s2", status: "new", filled_qty: "0" } })), "not settled", "it triggered: still selling");
+  assert.equal(v(stood(11_000, { complete: false })), "not settled");
+  assert.equal(v({ ...stood(11_000), cancelsSentBeforeFinal: 1 }), "not settled");
+  // The raise's time is the replaced order's replaced_at, which must equal the new stop's created_at; submitted_at (the trigger) is never used.
+  assert.equal(v(f1({ stop: { ...k1().final.stop, created_at: null } })), "not settled");
+  assert.equal(v(f1({ stop: { ...k1().final.stop, created_at: at(10_001) } })), "not settled", "different");
+  assert.equal(v(k1({ raises: [raise(), { ...second, oldAfter: { status: "replaced", replaced_by: "s2" } }] })), "not settled");
+  assert.equal(v(f1({ stop: { ...k1().final.stop, submitted_at: null } })), "pass", "submitted_at is not used");
+  assert.equal(v(f1({ stop: { ...k1().final.stop, submitted_at: at(19_900) } })), "pass", "stamped submitted 1.3 s after the take-profit's cancel, as measured");
+  assert.equal(v(f1({ stop: { ...k1().final.stop, filled_at: at(23_600) } }, { watch: [] })), "pass", "sold 5.0 s after");
+  assert.equal(v(f1({ stop: { ...k1().final.stop, filled_at: at(23_601) } }, { watch: [] })), "not settled", "sold 5.001 s after: slow, not a fail");
+  const quick = (t: number) => k1({ watch: [], final: { ...k1().final, stop: { ...k1().final.stop, submitted_at: at(11_000), filled_at: at(12_000) }, tp: { status: "canceled", canceled_at: at(t) } } });
   assert.equal(v(quick(9_985)), "fail", "15 ms before the raise, the sale 2 s later: still not the trigger's doing");
   assert.equal(v(quick(9_991)), "pass", "9 ms before: the stated tolerance");
   assert.equal(v(tp1({ canceled_at: at(26_000) })), "not settled");
@@ -96,6 +123,7 @@ test("K2, K3, K6, K9: the raised stop is cancelled after the sale, by Alpaca, an
     "still live": st2({ status: "held" }),
     "also filled": st2({ status: "filled" }),
     "an order confirmed open": f2({ openConfirmed: 1, openLeft: 1 }),
+    "moved take-profit cancelled, stop ended unsold": f2({ tp: { id: "t1", status: "canceled", filled_qty: "0" }, stop: { id: "s1", status: "canceled" } }),
     "moved take-profit rejected, stop in place": f2({ tp: { id: "t1", status: "rejected", filled_qty: "0" }, stop: { id: "s1", status: "held" } }),
     "the clean-up had to sell": k2({ cleanup: { flat: true, sales: 1 } }),
   }))
@@ -109,6 +137,10 @@ test("K2, K3, K6, K9: the raised stop is cancelled after the sale, by Alpaca, an
     "cut short": f2({ complete: false }),
     "this tool had sent a cancel": k2({ cancelsSentBeforeFinal: 1 }),
     "stop unread": f2({ stop: null }),
+    "take-profit cancelled because the raised stop triggered, the stop still new": f2({ tp: { id: "t1", status: "canceled", filled_qty: "0" }, stop: { id: "s1", status: "new" }, held: 1 }),
+    "take-profit cancelled, the stop sold": f2({ tp: { id: "t1", status: "canceled", filled_qty: "0" }, stop: { id: "s1", status: "filled" } }),
+    "sold, the stop still selling (new)": st2({ status: "new" }),
+    "stop pending replace": st2({ status: "pending_replace" }),
     "stop pending cancel": st2({ status: "pending_cancel" }),
     "no cancel time": st2({ canceled_at: null }),
     "no fill time": f2({ tp: { ...k2().final.tp, filled_at: null } }),
@@ -140,6 +172,7 @@ test("K4: only a real partial fill settles it, by Alpaca's own times", () => {
     "seen live at 6 s, then cancelled at 6.9 s": kk({ steps: [step(6_000, "held")], fills: fills([1, 0]), stopAfter: stopAfter({ canceled_at: at(6_900) }) }),
     "cancelled 6.9 s after, never looked at before": kk({ steps: [], stopAfter: stopAfter({ canceled_at: at(6_900) }) }),
     "cancelled 30 s after": kk({ steps: [], stopAfter: stopAfter({ canceled_at: at(30_000) }) }),
+    "two parts recorded out of three, the stop read live at 6.4 s": kk({ steps: [step(6_400, "held", "2")], fills: fills([1, 0]), tpAfter: { status: "partially_filled", filled_qty: "2" }, stopAfter: stopAfter({ status: "held", canceled_at: null }) }),
     "still live 6 s after": kk({ steps: [step(6_000, "held")], stopAfter: stopAfter({ status: "held", canceled_at: null }) }),
     "still live 5 s after the first look, fill times missing": kk({ steps: [step(5_300, "held")], fills: [], stopAfter: stopAfter({ status: "held", canceled_at: null }) }),
     "take-profit cancelled with 1 of 3 filled": kk({ tpAfter: { status: "canceled", filled_qty: "1" } }),
@@ -150,10 +183,16 @@ test("K4: only a real partial fill settles it, by Alpaca's own times", () => {
   }))
     assert.equal(v(r), "fail", what);
   for (const [what, r] of Object.entries({
+    "a single record of 3 while a read saw 1": kk({ steps: [], fills: fills([3, 0]), tpAfter: { status: "filled", filled_qty: "3" } }),
+    "a single record of 3 while a read saw 1, the stop cancelled beside it": kk({ fills: fills([3, 0]), tpAfter: { status: "filled", filled_qty: "3" } }),
+    "records short of what the read showed": kk({ steps: [], fills: fills([1, 0]), tpAfter: { status: "filled", filled_qty: "3" } }),
+    "only the last part recorded": kk({ polledPartial: false, steps: [], fills: fills([2, 1_000]), tpAfter: { status: "filled", filled_qty: "3" } }),
+    "a look that shows both, but the take-profit already reads cancelled by the trial's end": kk({ steps: [{ at: at(500), stop: { status: "canceled" }, takeProfit: { filled: "1", status: "canceled" } }], fills: fills([1, 0], [2, 1]), tpAfter: { status: "filled", filled_qty: "3" } }),
     "filled whole": noPartial(),
     "ended before the step": k4({ k4: undefined }),
     "cancelled only as the last part filled": kk({ steps: [], fills: fills([1, 0], [2, 1]), tpAfter: { status: "filled", filled_qty: "3" } }),
     "fill times missing": kk({ steps: [], fills: [] }),
+    "a look by id that still says live at 6.1 s, Alpaca's cancel inside the 5 s, the rest filled at the cancel": kk({ steps: [step(6_100, "held")], fills: fills([1, 0], [2, 2]), tpAfter: { status: "filled", filled_qty: "3" } }),
     "cancel time missing": kk({ stopAfter: stopAfter({ canceled_at: null }) }),
     "stop unread": kk({ stopAfter: null }),
     "take-profit unread": kk({ tpAfter: null }),
@@ -165,19 +204,48 @@ test("K4: only a real partial fill settles it, by Alpaca's own times", () => {
     assert.equal(v(r), "not settled", what);
   assert.equal(v(kk({ stopAfter: stopAfter({ canceled_at: at(-9) }) })), "pass", "9 ms before: the stated tolerance");
   assert.equal(v(kk({ steps: [], stopAfter: stopAfter({ canceled_at: at(5_000) }) })), "pass", "5 s after, the rest still open");
+  assert.equal(v(kk({ steps: [step(6_100, "held")], stopAfter: stopAfter({ canceled_at: at(4_000) }) })), "pass", "Alpaca's own cancel time beats a look by id that still said live");
   assert.equal(v(kk({ polledPartial: false, steps: [], fills: fills([1, 0], [2, 1_000]), tpAfter: { status: "filled", filled_qty: "3" } })), "pass", "a part too quick for a poll, the stop cancelled before the last part");
 });
 
-test("K4's reasons: no partial fill is told apart from anything else not settled", () => {
-  assert.equal(T.k4Category(noPartial()), "no partial");
-  assert.equal(T.k4Category(noPartial({ k4: { ...noPartial().k4, fills: [], tpAfter: { status: "new", filled_qty: "0" } } })), "no partial", "nothing filled at all");
-  assert.equal(T.k4Category(noPartial({ k4: { ...noPartial().k4, fills: [] } })), "other", "it filled, the fill records are missing");
-  assert.equal(T.k4Category(noPartial({ k4: { ...noPartial().k4, complete: false } })), "other");
-  assert.equal(T.k4Category(noPartial({ k4: { ...noPartial().k4, tpAfter: null } })), "other");
-  assert.equal(T.k4Category(noPartial({ ended: "the trial's time limit" })), "other");
-  assert.equal(T.k4Category(noPartial({ raises: [raise({ seenInForce: false })] })), "other");
-  assert.equal(T.k4Category(kk({ stopAfter: null })), "other", "a partial fill seen, the rest not");
-  assert.equal(T.k4Category(k4({ k4: undefined, notRun: T.NO_FIT, raises: [] })), "not run");
+test("K4's reasons: no partial fill is told apart from anything else not settled, and the raised stop is checked all the same", () => {
+  const np = (x: any, o: any = {}) => noPartial({ k4: { ...noPartial().k4, ...x }, ...o });
+  const nothing = { fills: [], tpAfter: { status: "new", filled_qty: "0" }, stopAfter: { id: "s1", status: "held", canceled_at: null } };
+  const cat = T.k4Category;
+  assert.equal(cat(noPartial()), "no partial", "sold whole, the stop cancelled 2 ms after");
+  assert.equal(cat(np({ stopAfter: { id: "s1", status: "canceled", canceled_at: at(-9) } })), "no partial");
+  assert.equal(cat(np(nothing)), "no partial", "nothing sold, the raised stop still waiting");
+  for (const [what, r] of Object.entries({
+    "sold whole, the stop cancelled 11 ms before": np({ stopAfter: { id: "s1", status: "canceled", canceled_at: at(-11) } }),
+    "sold whole, the stop still waiting": np({ stopAfter: { id: "s1", status: "held", canceled_at: null } }),
+    "sold whole, the stop sold too": np({ stopAfter: { id: "s1", status: "filled" } }),
+    "nothing sold, the stop ended by Alpaca": np({ ...nothing, stopAfter: { id: "s1", status: "canceled", canceled_at: at(0) } }),
+    "nothing sold, the take-profit ended": np({ ...nothing, tpAfter: { status: "canceled", filled_qty: "0" } }),
+    "a stop the raise did not give": np({ ...nothing, stopAfter: { id: "s0", status: "held" } }),
+  })) {
+    assert.equal(cat(r), "fail", what);
+    assert.equal(v(r), "fail", what);
+  }
+  for (const [what, r] of Object.entries({
+    "fill records missing": np({ fills: [] }),
+    "fill records short": np({ fills: [{ qty: 2, at: at(0) }] }),
+    "not read to the end": np({ complete: false }),
+    "take-profit unread": np({ tpAfter: null }),
+    "stop unread": np({ stopAfter: null }),
+    "no cancel time": np({ stopAfter: { id: "s1", status: "canceled", canceled_at: null } }),
+    "stop pending cancel": np({ stopAfter: { id: "s1", status: "pending_cancel" } }),
+    "stop selling": np({ ...nothing, stopAfter: { id: "s1", status: "new" } }),
+    "this tool had sent a cancel": np({}, { cancelsSentBeforeFinal: 1 }),
+    "a time limit": noPartial({ ended: "the trial's time limit" }),
+    "raise not seen in force": noPartial({ raises: [raise({ seenInForce: false })] }),
+    "no move": np(nothing, { moves: [] }),
+    "a refused move": np(nothing, { moves: [{ ok: false, refused: true }] }),
+    "a partial fill seen, the rest not": kk({ stopAfter: null }),
+  }))
+    assert.equal(cat(r), "other", what);
+  assert.match(T.judgePartial(np(nothing, { moves: [{ ok: false, refused: true }] })).why, /refused the take-profit's move/);
+  assert.match(T.judgePartial(np(nothing, { moves: [] })).why, /never moved/);
+  assert.equal(cat(k4({ k4: undefined, notRun: T.NO_FIT, raises: [] })), "not run");
 });
 
 test("the two result lines (Michael's decision 2): uncapped and capped", () => {
@@ -273,6 +341,9 @@ test("K5, K7, K8 and the K8 trigger", () => {
   assert.equal(eight([k8(), k8(), k8(), k8({ raises: [raise({ ok: false, refused: true })] })]), "fail");
   const tr = T.judgeK8Trigger;
   assert.equal(tr(k8()), "pass");
+  assert.equal(tr(k8({ raises: [raise(), second, late({})] })), "fail", "a later raise accepted, then rejected without ever being in force");
+  assert.equal(tr(k8({ raises: [raise(), second, late({ oldAfter: { status: "new" } })] })), "not settled", "on a stop-only entry new can be waiting or triggered");
+  assert.equal(tr(k8({ raises: [raise(), second, late({ oldAfter: null })] })), "not settled");
   assert.equal(tr(k8({ raises: [raise()] })), "not settled");
   assert.equal(tr(k8({ final: { ...k1().final, stop: { ...k1().final.stop, id: "s0" } } })), "not settled", "a stop no raise gave");
   assert.equal(tr(k8({ final: { ...k1().final, openLeft: 1, openConfirmed: 1 } })), "fail", "something left open");
