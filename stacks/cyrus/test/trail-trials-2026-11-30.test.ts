@@ -10,67 +10,8 @@ import { AlpacaTrading } from "../src/alpaca-trading.ts";
 import { loadSettings } from "../src/config.ts";
 import * as T from "../tools/trail-trials-core.mjs";
 import { FAKE_ENV } from "./fakes.ts";
-import { FakeAlpaca, VirtualClock } from "./trail-trials-fake.ts";
-
-globalThis.fetch = (() => {
-  throw new Error("a test reached for the network");
-}) as typeof fetch;
-
-const DATE = "2026-12-01";
-const START = Date.parse("2026-12-01T16:32:00Z"); // 10:32 AM Central
-const DAY = { is_trading_day: true, phases: { midday: "x", middayFlat: "yes" } };
-const STOP = { on: true, reason: "owner command (stop)", at: "x" };
-const part = (t: number, tz: string, k: string) => Number(new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(t)).find((x) => x.type === k)!.value);
-
-function rig(o: { maxMs?: number; chosen?: string[] | null; start?: number } = {}) {
-  const clock = new VirtualClock(o.start ?? START);
-  const a = new FakeAlpaca(clock);
-  const db = { day: DAY as any, stop: STOP as any, traded: [{ symbol: "AAA", n: 9, px: 50 }, { symbol: "BBB", n: 8, px: 120 }, { symbol: "CCC", n: 7, px: 33 }, { symbol: "PENNY", n: 6, px: 4 }] };
-  const rows: any[] = [];
-  const said: string[] = [];
-  let dbReads = 0;
-  const runner = new T.TrailRunner({
-    http: a.http,
-    clock,
-    readDb: async () => {
-      dbReads++;
-      return db;
-    },
-    facts: { nyDate: (t) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(t)), central: (t) => ({ hour: part(t, "America/Chicago", "hour"), minute: part(t, "America/Chicago", "minute") }) },
-    record: (r) => rows.push(JSON.parse(JSON.stringify(r))),
-    say: (m) => said.push(m),
-    scrub: (s) => String(s ?? ""),
-    date: DATE,
-    maxMs: o.maxMs ?? 15 * 60_000,
-    chosen: o.chosen ?? null,
-  });
-  return { clock, a, db, rows, said, runner, trials: () => rows.filter((r) => r.event === "trial"), end: () => rows.find((r) => r.event === "end"), dbReads: () => dbReads };
-}
-type Rig = ReturnType<typeof rig>;
-const buys = (r: Rig) => r.a.log.filter((x) => x.method === "POST" && x.body.side === "buy");
-const sells = (r: Rig) => r.a.log.filter((x) => x.method === "POST" && x.body.side === "sell" && x.body.type === "market");
-// What must hold after any run whatsoever: nothing oversold, at most 60 in 60 s, one send per order and per replace, only this tool's ids.
-function invariants(r: Rig) {
-  assert.deepEqual(r.a.oversells, [], "never sells more than held");
-  assert.ok(r.a.busiest() <= 60, `at most 60 trading requests in 60 s (was ${r.a.busiest()})`);
-  const sends = r.a.log.filter((x) => x.method === "POST").map((x) => x.body.client_order_id);
-  assert.equal(new Set(sends).size, sends.length, "no order sent twice");
-  for (const id of sends) assert.match(id, /^ptest-20261201-/);
-  const patches = r.a.log.filter((x) => x.method === "PATCH");
-  assert.equal(new Set(patches.map((x) => `${x.path} ${x.body.stop_price} ${x.body.limit_price}`)).size, patches.length, "no replace sent twice");
-  for (const p of patches) {
-    const same = patches.filter((x) => x.path === p.path);
-    assert.ok(same.length === 1 || (same.length === 2 && same[0]!.status === 422), "one order replaced again only once, at another price, after a refusal");
-  }
-  for (const p of patches) assert.match(p.body.client_order_id, p.body.stop_price ? /^cyrus-t-20261201-[A-Z]+-/ : /^ptest-20261201-/);
-  const dels = new Map<string, number>();
-  for (const x of r.a.log.filter((y) => y.method === "DELETE")) dels.set(x.path, (dels.get(x.path) ?? 0) + 1);
-  for (const n of dels.values()) assert.ok(n <= 2, "one order cancelled at most twice");
-}
-const flat = (r: Rig) => {
-  assert.equal(r.a.pos.size, 0, "flat");
-  assert.ok([...r.a.orders.values()].every((o) => ["filled", "canceled", "replaced", "rejected", "expired"].includes(o.status)), "no order left open");
-};
+import { buys, DATE, DAY, flat, invariants, rig, sells, START, STOP, type Rig } from "./trail-trials-rig.ts";
+import { k1, k2, k4, raise, v, whole } from "./trail-trials-rows.ts";
 
 // ---- the pure parts ----
 test("bodies: the tool's entries, pair and replaces are exactly what the worker's client sends", async () => {
@@ -106,7 +47,7 @@ test("addresses: the paper host and the data host only, /v2/ paths only", () => 
 });
 
 test("guards: each one refuses by itself", () => {
-  const ok = { nyDate: DATE, central: { hour: 10, minute: 32 }, day: DAY, stop: STOP, clockOpen: true, positions: [], open: [] };
+  const ok = { nyDate: DATE, central: { hour: 10, minute: 32 }, day: DAY, stop: STOP, lossStopEvents: 0, equity: "15501", noShorting: true, clockOpen: true, positions: [], open: [] };
   assert.deepEqual(T.guardProblems(ok, DATE), []);
   assert.deepEqual(T.guardProblems({ ...ok, stop: { on: true, reason: "owner command (flatten)" } }, DATE), []);
   assert.deepEqual(T.guardProblems({ ...ok, central: { hour: 11, minute: 12 } }, DATE), []);
@@ -114,13 +55,29 @@ test("guards: each one refuses by itself", () => {
     [{ nyDate: "2026-12-02" }, /not 2026-12-01/],
     [{ central: { hour: 11, minute: 13 } }, /11:13/],
     [{ central: { hour: 13, minute: 0 } }, /11:13/],
-    [{ day: null }, /trading day/],
-    [{ day: { is_trading_day: true, phases: { midday: "x" } } }, /mid-day/],
-    [{ day: { is_trading_day: true, phases: { middayFlat: "yes" } } }, /mid-day/],
+
+    [{ day: { ...DAY, is_trading_day: false } }, /trading day/],
+    [{ day: { ...DAY, phases: { midday: "x" } } }, /mid-day/],
+    [{ day: { ...DAY, phases: { middayFlat: "yes" } } }, /mid-day/],
     [{ stop: null }, /not on/],
     [{ stop: { on: false, reason: "owner command (stop)" } }, /not on/],
     [{ stop: { on: true, reason: "daily loss stop reached (512.00 dollars)" } }, /Michael's own/],
     [{ stop: { on: true, reason: "something else" } }, /Michael's own/],
+    [{ lossStopEvents: 1 }, /loss stop was reached/],
+    [{ lossStopEvents: null }, /events could not/],
+    [{ lossStopEvents: undefined }, /events could not/],
+    [{ equity: "15500" }, /at or past/],
+    [{ equity: "12000.10" }, /at or past/],
+    [{ equity: null }, /equity could not/],
+    [{ equity: "" }, /equity could not/],
+    [{ equity: "abc" }, /equity could not/],
+    [{ day: { ...DAY, day_start_equity: null } }, /starting equity or loss stop could not/],
+    [{ day: { ...DAY, limits: { maxPositionUsd: 250 } } }, /starting equity or loss stop could not/],
+    [{ day: { ...DAY, limits: { dailyLossStopUsd: 500 } } }, /largest position could not/],
+    [{ day: { ...DAY, limits: { maxPositionUsd: null, dailyLossStopUsd: 500 } } }, /largest position could not/],
+    [{ day: { ...DAY, limits: { maxPositionUsd: 0, dailyLossStopUsd: 500 } } }, /largest position could not/],
+    [{ noShorting: false }, /no-shorting/],
+    [{ noShorting: null }, /no-shorting/],
     [{ clockOpen: false }, /clock/],
     [{ clockOpen: null }, /clock/],
     [{ positions: [{}] }, /not flat/],
@@ -128,6 +85,7 @@ test("guards: each one refuses by itself", () => {
     [{ open: [{}] }, /open order/],
     [{ open: null }, /open orders could not/],
   ];
+  assert.ok(T.guardProblems({ ...ok, day: null }, DATE).length >= 3, "no day record: nothing about the day can be read");
   for (const [x, re] of bad) {
     const p = T.guardProblems({ ...ok, ...x }, DATE);
     assert.equal(p.length, 1, JSON.stringify(x));
@@ -135,8 +93,8 @@ test("guards: each one refuses by itself", () => {
   }
 });
 
-test("symbols: entered today, 10 to 500 dollars, ranked by trades with a narrow live quote; prices only when fresh", () => {
-  assert.deepEqual(T.acceptedSymbols([{ symbol: "A", px: 9.99 }, { symbol: "B", px: 10 }, { symbol: "C", px: 501 }, { symbol: "BRK.B", px: 400 }, { symbol: "D", px: 500 }]), ["B", "D"]);
+test("symbols: entered today, 10 to 249 dollars, ranked by trades with a narrow live quote; prices only when fresh", () => {
+  assert.deepEqual(T.acceptedSymbols([{ symbol: "A", px: 9.99 }, { symbol: "B", px: 10 }, { symbol: "C", px: 250 }, { symbol: "BRK.B", px: 400 }, { symbol: "D", px: 249 }]), ["B", "D"]);
   const now = START;
   const at = new Date(now - 1_000).toISOString();
   const s = (bp: number, ap: number, p: number, n: number, t = at) => ({ latestQuote: { bp, ap, t }, latestTrade: { p, t }, dailyBar: { n } });
@@ -194,76 +152,6 @@ test("views: what a read shows of the stop leg, and what today's worker code mak
   assert.equal(T.workerMisreads([], "e", false), null);
 });
 
-const raise = (o: any = {}) => ({ ok: true, refused: false, oldId: "s0", newId: "s1", replaces: "s0", seenInForce: true, oldAfter: { status: "replaced", replaced_by: "s1" }, clientIdKept: true, lookup: { found: true, id: "s1" }, ...o });
-const k1 = (o: any = {}) => ({ event: "trial", trial: "K1", symbol: "A", qty: 1, cancelsSentBeforeFinal: 0, cleanup: { flat: true }, raises: [raise(), raise({ oldId: "s1", newId: "s2", replaces: "s1", oldAfter: { status: "replaced", replaced_by: "s2" } })], final: { stop: { id: "s2", status: "filled", filled_qty: "1" }, tp: { status: "canceled" }, openLeft: 0, held: 0 }, ...o });
-const k2 = (o: any = {}) => ({ event: "trial", trial: "K2", symbol: "A", qty: 1, cancelsSentBeforeFinal: 0, cleanup: { flat: true }, raises: [raise()], moves: [{ ok: true }], final: { stop: { id: "s1", status: "canceled" }, tp: { status: "filled", filled_qty: "1" }, openLeft: 0, held: 0 }, ...o });
-const k4 = (o: any = {}) => ({ event: "trial", trial: "K4", symbol: "A", qty: 3, cancelsSentBeforeFinal: 0, cleanup: { flat: true }, raises: [raise()], k4: { polledPartial: true, polledPartialAt: "2026-12-01T16:40:00.000Z", steps: [{ at: "2026-12-01T16:40:00.500Z", stop: { status: "canceled" }, takeProfit: { filled: "1" } }], fills: [], stopAfter: { status: "canceled", canceled_at: "2026-12-01T16:40:00.002Z" } }, ...o });
-const v = (r: any) => T.judgeRow(r).verdict;
-
-test("verdicts K1 and K2: pass, fail, and never a pass from anything not seen", () => {
-  assert.equal(v(k1()), "pass");
-  assert.equal(v(k2()), "pass");
-  const f1 = (x: any) => ({ final: { ...k1().final, ...x } });
-  const f2 = (x: any) => ({ final: { ...k2().final, ...x } });
-  // fail
-  assert.equal(v(k1({ raises: [raise({ ok: false, refused: true })], final: null })), "fail", "refused");
-  assert.equal(v(k1(f1({ tp: { status: "new" } }))), "fail", "take-profit not cancelled");
-  assert.equal(v(k1(f1({ openLeft: 1 }))), "fail");
-  assert.equal(v(k1({ raises: [raise({ replaces: "other" }), k1().raises[1]] })), "fail", "not linked");
-  assert.equal(v(k1({ raises: [raise({ oldAfter: { status: "canceled", replaced_by: null } }), k1().raises[1]] })), "fail");
-  assert.equal(v(k1(f1({ stop: { id: "s2", status: "rejected", filled_qty: "0" }, held: 1 }))), "fail");
-  assert.equal(v(k2({ moves: [{ ok: false, refused: true }], final: null })), "fail");
-  assert.equal(v(k2(f2({ stop: { id: "s1", status: "held" } }))), "fail", "the raised stop outlived the take-profit");
-  assert.equal(v(k2(f2({ held: 1 }))), "fail");
-  // not settled
-  for (const r of [k1({ final: null }), k1({ raises: [] }), k1(f1({ stop: { id: "s2", status: "held", filled_qty: "0" }, held: 1 })), k1(f1({ stop: { id: "s0", status: "filled", filled_qty: "1" } })), k1({ raises: [raise(), raise({ ok: false, refused: false, unclear: true })] }), k1(f1({ openLeft: null })), k1({ raises: [raise({ oldAfter: null }), k1().raises[1]] }), k1({ raises: [raise({ seenInForce: false }), k1().raises[1]] }), k2({ moves: [] }), k2(f2({ tp: { status: "new", filled_qty: "0" } })), k2({ cancelsSentBeforeFinal: 1 }), k2(f2({ stop: null }))])
-    assert.equal(v(r), "not settled");
-  // a trigger raise refused because the earlier raised stop was already selling is judged by that stop
-  assert.equal(v(k1({ raises: [raise(), k1().raises[1], raise({ ok: false, refused: true, alreadySelling: true })] })), "pass");
-});
-
-test("verdicts K4: only a partial fill can settle it", () => {
-  assert.equal(v(k4()), "pass");
-  const k = (x: any) => k4({ k4: { ...k4().k4, ...x } });
-  const fills = (...q: Array<[number, string]>) => q.map(([qty, at]) => ({ qty, at: `2026-12-01T16:40:0${at}Z` }));
-  assert.equal(v(k4({ k4: undefined })), "not settled");
-  assert.equal(v(k({ polledPartial: false, steps: [], fills: fills([3, "0.000"]) })), "not settled", "filled whole");
-  assert.equal(v(k({ polledPartial: false, steps: [], fills: fills([1, "0.000"], [2, "1.000"]) })), "pass", "a part too quick for a poll, the stop cancelled before the last part");
-  assert.equal(v(k({ polledPartial: false, steps: [], fills: fills([1, "0.000"], [2, "0.001"]) })), "not settled", "cancelled only after the last part, 1 ms later");
-  assert.equal(v(k({ steps: [], fills: [], stopAfter: { status: "canceled", canceled_at: "2026-12-01T16:40:03.000Z" } })), "not settled", "no fill times and never seen together");
-  assert.equal(v(k({ steps: [], fills: fills([1, "0.000"], [2, "6.000"]), stopAfter: { status: "canceled", canceled_at: "2026-12-01T16:40:06.002Z" } })), "fail", "the stop stayed through 6 s of a partial fill");
-  assert.equal(v(k({ steps: [{ at: "2026-12-01T16:40:06.000Z", stop: { status: "held" }, takeProfit: { filled: "1" } }], stopAfter: { status: "held" } })), "fail");
-  assert.equal(v(k({ steps: [{ at: "2026-12-01T16:40:02.000Z", stop: { status: "held" }, takeProfit: { filled: "1" } }], stopAfter: { status: "held" } })), "not settled");
-  assert.equal(v(k({ stopAfter: { status: "filled" } })), "fail");
-  assert.equal(v(k4({ raises: [raise({ ok: false, refused: true })] })), "fail");
-  assert.equal(v(k4({ cancelsSentBeforeFinal: 1 })), "not settled");
-});
-
-test("verdicts over a run: two symbols for K1 and K2, a fail anywhere is a fail, one key step not settled is never a pass", () => {
-  const all = [k1(), k1({ symbol: "B" }), k2(), k2({ symbol: "B" }), k4()];
-  assert.equal(T.overall(all).keySteps!.verdict, "pass");
-  assert.equal(T.overall(all.slice(1)).keySteps!.verdict, "not settled");
-  assert.equal(T.overall([k1(), k1(), ...all.slice(2)]).K1!.verdict, "not settled", "same symbol twice");
-  assert.equal(T.overall([...all, k1({ final: { ...k1().final, openLeft: 1 } })]).keySteps!.verdict, "fail");
-  assert.equal(T.overall(all.slice(0, 4)).keySteps!.verdict, "not settled", "no K4");
-  assert.equal(T.overall([...all, { ...k4(), k4: undefined }]).K4!.verdict, "pass", "a run that settled nothing does not undo one that did");
-  assert.equal(T.overall([...all, { event: "trial", trial: "K7", cleanup: { flat: false } }]).keySteps!.verdict, "fail", "a clean-up that was not flat");
-  assert.equal(T.overall(all).K5!.verdict, "pass");
-  assert.equal(T.overall([k1({ raises: [raise({ clientIdKept: false }), k1().raises[1]] })]).K5!.verdict, "fail");
-  assert.equal(T.overall([]).keySteps!.verdict, "not settled");
-});
-
-test("verdict K7: what a cancel during a raise may leave", () => {
-  const k7 = (o: any) => ({ event: "trial", trial: "K7", qty: 1, k7: { raise: { unclear: false }, cancel: { ok: true, unclear: false }, liveStops: 0, soldMeanwhile: false, ...o } });
-  assert.equal(v(k7({})), "pass");
-  assert.equal(v(k7({ liveStops: 1 })), "fail", "the cancel was accepted and a stop is still live");
-  assert.equal(v(k7({ cancel: { ok: false, refused: true }, liveStops: 1 })), "pass");
-  assert.equal(v(k7({ cancel: { ok: false, refused: true }, liveStops: 0 })), "fail", "the cancel was refused and no stop is left");
-  assert.equal(v(k7({ cancel: { ok: false, refused: true }, liveStops: 2 })), "fail");
-  assert.equal(v(k7({ cancel: { ok: false, unclear: true } })), "not settled");
-  assert.equal(v(k7({ liveStops: null })), "not settled");
-});
-
 // ---- whole runs against the fake ----
 test("a whole run: every trial, the key steps pass with a partial fill, the limits hold", async () => {
   const r = rig();
@@ -280,7 +168,7 @@ test("a whole run: every trial, the key steps pass with a partial fill, the limi
   flat(r);
   const kinds = r.trials().map((x) => x.trial);
   assert.deepEqual(kinds.slice(0, 12), T.PLAN.map((s) => s.kind));
-  assert.deepEqual(Object.entries(res.criteria).filter(([, x]: any) => x.verdict !== "pass"), [], r.said.join("\n"));
+  assert.deepEqual(Object.entries(res.criteria).filter(([, x]: any) => (x.verdict ? x.verdict !== "pass" : x.state !== "MET")), [], r.said.join("\n"));
   const end = r.end();
   assert.ok(end.elapsedMs <= T.MAX_RUN_MS, `${end.elapsedMs}`);
   assert.equal(end.stopReason, null);
@@ -295,18 +183,28 @@ test("a whole run: every trial, the key steps pass with a partial fill, the limi
   assert.ok(k1row.raises[0].baseline.open && k1row.raises[0].looks.length >= 3);
   assert.equal(k1row.raises[0].baseline.open.label, "absent", "a held stop is not in the open list, before or after");
   assert.equal(end.reads.absentWhereShownBefore, 0);
+  assert.equal(k1row.raises[0].baseline.open.misread, null, "the open list never lists the filled entry, so its misread is not known");
+  assert.ok(Number.isFinite(k1row.raises[0].looks[0].all.ms), "each read is timed");
+  assert.ok(k1row.orders.length >= 5, "every order of the trial is recorded");
   assert.equal(new Set(r.trials().filter((x) => x.trial === "K1").map((x) => x.symbol)).size, 2);
-  assert.ok(r.said.some((s) => /^KEY STEPS .*: pass$/.test(s)));
+  assert.ok(r.said.some((s) => /^UNCAPPED TEST STEPS: MET/.test(s)) && r.said.some((s) => /^CAPPED TRAIL STEPS: MET/.test(s)), r.said.join("\n"));
   // The records judge the same again.
   assert.deepEqual(T.overall(r.rows), res.criteria);
+  // Rows in order: a begin before each buy, its ids after it, the trial, and one end.
+  assert.equal(r.rows.filter((x) => x.event === "begin").length, kinds.length);
+  assert.equal(r.rows.filter((x) => x.event === "end").length, 1);
+  assert.equal(r.end().finalFlat, true);
 });
 
-test("a run with no partial fill: K4 is tried again, stays not settled, and the key steps are not a pass", async () => {
+test("a run with no partial fill: K4 is tried again, stays not settled; the uncapped steps are met by Michael's decision, the capped trail waits", async () => {
   const r = rig();
   const res = await r.runner.run();
   assert.equal(res.criteria.K4.verdict, "not settled");
   assert.equal(res.criteria.K1.verdict, "pass", r.said.join("\n"));
-  assert.equal(res.criteria.keySteps.verdict, "not settled");
+  assert.equal(res.criteria.K4.noPartialOnly, true, res.criteria.K4.why);
+  assert.equal(res.criteria.uncapped.state, "MET");
+  assert.ok(r.said.some((s) => /^UNCAPPED TEST STEPS: MET .*not settled, no partial fill seen: allowed by Michael's decision; not a pass/.test(s)));
+  assert.ok(r.said.some((s) => /^CAPPED TRAIL STEPS: waits for a real partial fill/.test(s)));
   assert.ok(r.trials().filter((x) => x.trial === "K4").length > 1);
   invariants(r);
   flat(r);
@@ -348,8 +246,15 @@ test("guards are checked again before each trial: a cleared stop, 11:13, or some
   flat(r);
   const late = rig({ start: Date.parse("2026-12-01T17:11:30Z") });
   await late.runner.run();
-  assert.match(late.runner.stopReason!, /11:13/);
-  assert.ok(buys(late).every((b) => b.t < Date.parse("2026-12-01T17:13:05Z")));
+  // 11:13 counts in the time left: K1, K2 and K4 (reserved) start only while there is time for them before it.
+  assert.ok(late.trials().length >= 1);
+  assert.ok(buys(late).every((b) => b.t < Date.parse("2026-12-01T17:13:00Z")));
+  const cut = rig({ start: Date.parse("2026-12-01T17:05:00Z") }); // 8 minutes before 11:13
+  await cut.runner.run();
+  const ck = cut.trials().map((x) => x.trial);
+  for (const k of ["K1", "K2", "K4"]) assert.ok(ck.includes(k), ck.join(" "));
+  assert.equal(ck.filter((k) => k === "K8").length >= 3, true, ck.join(" "));
+  assert.ok(buys(cut).every((b) => b.t < Date.parse("2026-12-01T17:13:00Z")));
   flat(late);
   invariants(late);
 });
@@ -394,8 +299,12 @@ test("no answer: a buy, a raise, a move or a pair that times out, applied or not
       r.runner.symbols = ["AAA"];
       const row = await r.runner.trial(kind, 1);
       assert.equal(T.judgeRow(row).verdict, "not settled", `${kind} ${what} ${row.ended} ${JSON.stringify(T.judgeRow(row).checks)}`);
-      assert.equal(row.cleanup.flat, true, `${kind} ${what} ${JSON.stringify(row.cleanupNotes)}`);
-      assert.equal(row.surprise, null);
+      // A buy that got no answer and was never found is not called flat: it may still land.
+      const lost = kind === "K1" && w({ method: "POST", body: { side: "buy" } }) && what !== "timeout-applied";
+      assert.equal(row.cleanup.flat, !lost, `${kind} ${what} ${JSON.stringify(row.cleanupNotes)}`);
+      if (lost) assert.match(row.cleanup.left, /may still land/);
+      else assert.equal(row.surprise, null);
+      if (w({ method: "POST", body: { side: "buy" } }) && kind === "K1") assert.match(r.runner.stopReason!, /buy got no clear answer/);
       invariants(r);
       flat(r);
     }
@@ -541,8 +450,10 @@ test("a stuck cancel: nothing is sold over it, the run stops and says not flat; 
   assert.equal(r.trials().length, 1);
   assert.match(r.runner.stopReason!, /not flat/);
   assert.ok(r.said.some((s) => /^NOT FLAT/.test(s)));
-  assert.ok(r.trials()[0].cleanupMs < 60_000, "the clean-up is bounded");
-  assert.equal(res.criteria.keySteps.verdict, "fail");
+  assert.ok(r.trials()[0].cleanupMs < 90_000, "the clean-up is bounded");
+  assert.equal(res.criteria.uncapped.state, "NOT MET");
+  assert.equal(res.criteria.capped.state, "NOT MET");
+  assert.ok(r.said.some((s) => /after K1 run 1: AAA: 1 share\(s\) left; its stop still rests/.test(s)), r.said.join("\n"));
   invariants(r);
   const slow = rig();
   slow.a.cancelMs = 5_000;
@@ -584,8 +495,8 @@ test("a lagging list that shows the old stop as replaced: today's checks would m
   run.symbols = ["AAA"];
   await run.trial("K2", 1);
   const s = T.readSummary(r.rows);
-  assert.ok(s.oldReplacedOnly > 0 && s.todaysChecksWouldMisread > 0);
-  assert.ok(s.lastOddReadMs !== null && s.lastOddReadMs < 1_500);
+  assert.ok(s.oldReplacedOnly > 0 && s.misreadLooks > 0 && s.lastMisreadMs < 1_500);
+  assert.ok(T.criteriaLines(r.rows).some((x) => /today's checks would have read the stop as missing in \d+ of \d+ looks, the last \d+ ms after the answer/.test(x)));
 });
 
 test("time: a slow broker and a price that never moves: no trial starts and no step runs past 15 minutes, the guaranteed trials all run", async () => {
@@ -631,7 +542,7 @@ test("the worker's sweep takes an unfilled buy: not run, nothing sent again, the
   r.a.sweepUnfilledBuys = true;
   r.runner.symbols = ["AAA"];
   const row = await r.runner.trial("K8", 1);
-  assert.match(row.ended, /not run/);
+  assert.match(row.notRun, /not run/);
   assert.equal(T.judgeRow(row).verdict, "not settled");
   assert.equal(row.cleanup.flat, true);
   assert.equal(r.runner.stopReason, null);
@@ -678,7 +589,7 @@ test("K2 and K6: the raised stop outliving the take-profit is a fail, and the cl
   r.a.stopSurvivesTakeProfit = true;
   r.runner.symbols = ["AAA"];
   const row = await r.runner.trial("K2", 1);
-  assert.equal(T.judgeRow(row).checks.raisedStopCancelledByAlpaca, false);
+  assert.equal(T.judgeRow(row).checks.raisedStopCancelled, false);
   assert.equal(T.judgeRow(row).verdict, "fail");
   assert.equal(row.cleanup.flat, true);
   flat(r);
@@ -767,12 +678,49 @@ test("command line: refuses bad arguments before anything else, and judges a rec
       assert.equal(r.status, 2, r.stdout + r.stderr);
       assert.match(r.stdout, re);
     }
-    writeFileSync(out, [k1(), k1({ symbol: "B" }), k2(), k2({ symbol: "B" })].map((x) => JSON.stringify({ ...x, run: 1, ended: "complete" })).join("\n") + "\n");
-    const r = cli("--criteria", "--out", out);
+    const write = (rows: any[], tail = "") => writeFileSync(out, rows.map((x) => JSON.stringify(x)).join("\n") + "\n" + tail);
+    const judge = () => cli("--criteria", "--out", out);
+    const good = [k1(), k1({ run: 2, symbol: "B" }), k2(), k2({ run: 2, symbol: "B" })];
+    write(whole(good));
+    let r = judge();
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stdout, /K1: pass \(2 pass of 2 run, 2 needed\)/);
-    assert.match(r.stdout, /K4: not settled \(0 pass of 0 run, 1 needed\)/);
-    assert.match(r.stdout, /KEY STEPS .*: not settled/);
+    assert.match(r.stdout, /K1 raise the stop twice, the raised stop sells: pass \(2 of 2 passed; 2 needed\)/);
+    assert.match(r.stdout, /K4 .*: not settled \(0 of 0 passed; 1 needed\): it never ran/);
+    assert.match(r.stdout, /UNCAPPED TEST STEPS: NOT SETTLED \(K4 not settled: it never ran; Michael decides\)/);
+    // A crash in the middle of a write, a trial that began and has no result, no end row: in words, never a stack, never a pass.
+    write([...whole([...good, k4()]).slice(0, -1), { event: "begin", trial: "K6", run: 1, symbol: "A" }], '{"event":"trial","trial":"K6","ra');
+    r = judge();
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stderr, "");
+    assert.match(r.stdout, /line 12 of the file is half written/);
+    assert.match(r.stdout, /K6 run 1 \(A\) began and has no result/);
+    assert.match(r.stdout, /no end record/);
+    assert.match(r.stdout, /UNCAPPED TEST STEPS: NOT SETTLED \(the clean-ups not settled/);
+    assert.match(r.stdout, /CAPPED TRAIL STEPS: NOT SETTLED/);
+    // Fail, mixed, and a time limit.
+    write(whole([...good, k4(), k2({ run: 3, final: { ...k2().final, held: 0, openConfirmed: 1, openLeft: 1 } })]));
+    assert.match(judge().stdout, /UNCAPPED TEST STEPS: NOT MET \(K2 failed\)/);
+    write(whole([k1(), k1({ run: 2, symbol: "B", final: null, ended: "the trial's time limit" }), ...good.slice(2), k4()]));
+    r = judge();
+    assert.match(r.stdout, /B, run 2: not settled \(.*it ended early: the trial's time limit/);
+    assert.match(r.stdout, /UNCAPPED TEST STEPS: NOT SETTLED \(K1 not settled; Michael decides\)/);
+    // Two runs in one file are refused, a check-only start beside a run is not.
+    write([{ event: "start" }, ...whole(good), { event: "start" }, ...whole(good)]);
+    r = judge();
+    assert.equal(r.status, 2);
+    assert.match(r.stdout, /more than one run/);
+    write([{ event: "start", checkOnly: true }, { event: "start", guards: ["x"] }, { event: "start", guards: [] }, ...whole([...good, k4()])]);
+    r = judge();
+    assert.equal(r.status, 0);
+    assert.match(r.stdout, /UNCAPPED TEST STEPS: MET \(K1, K2, K4 and the clean-ups pass\)/);
+    // A real run refuses a file that already holds one; check-only rows alone are fine (it then goes on to the next check, the self-check).
+    r = cli(...base);
+    assert.equal(r.status, 2);
+    assert.match(r.stdout, /already holds a run/);
+    write([{ event: "start", checkOnly: true }]);
+    assert.ok(!/already holds a run/.test(cli(...base).stdout));
+    // Nothing raw in what is printed.
+    assert.ok(!/idsLinked|[{}]/.test(r.stdout));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

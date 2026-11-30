@@ -60,6 +60,14 @@ export class FakeAlpaca {
   cancelMs = 200;
   stuckCancels = false; // a cancel stays pending_cancel for good
   listLagMs = 0; // open and all lists, and positions, show the account this long ago
+  openLagMs: number | null = null; // the open list alone, when set
+  posLagMs: number | null = null; // positions alone, when set
+  pendingReplaceMs = 0; // a replace takes effect this long after its 200; if the old order fills first, the new one is rejected
+  equity: unknown = "16000.00";
+  noShorting: unknown = true;
+  fillRecordsFrom = 0; // how many reads of the fill records come back empty first
+  dropStopAt: "raise" | "part-before" | null = null; // made-up misbehaviour
+  positionGone404 = { code: 40410000, message: "position does not exist" };
   remainingForced: number | null = null;
   partialQty = 0; // the next take-profit fill is of this many shares, the rest `restMs` later
   restMs = 2_500;
@@ -93,11 +101,11 @@ export class FakeAlpaca {
     this.due.push({ at: this.clock.t + ms, go });
   }
   private snap(): void {
-    if (this.listLagMs > 0) this.history.push({ t: this.clock.t, orders: structuredClone([...this.orders.values()]), pos: [...this.pos] });
+    if (this.listLagMs > 0 || this.openLagMs || this.posLagMs) this.history.push({ t: this.clock.t, orders: structuredClone([...this.orders.values()]), pos: [...this.pos] });
   }
-  private view(): { orders: Raw[]; pos: Map<string, number> } {
-    if (this.listLagMs <= 0) return { orders: [...this.orders.values()], pos: this.pos };
-    const at = this.clock.t - this.listLagMs;
+  private view(lag = this.listLagMs): { orders: Raw[]; pos: Map<string, number> } {
+    if (lag <= 0) return { orders: [...this.orders.values()], pos: this.pos };
+    const at = this.clock.t - lag;
     const h = this.history.filter((x) => x.t <= at);
     const last = h[h.length - 1];
     return last ? { orders: last.orders, pos: new Map(last.pos) } : { orders: [], pos: new Map() };
@@ -118,7 +126,8 @@ export class FakeAlpaca {
     return root === null ? [] : [...this.orders.values()].filter((x) => x.id !== o.id && x.side === "sell" && (x.parent === root || x.id === root));
   }
   private cancelSibling(o: Raw): void {
-    for (const x of this.group(o)) if (this.live(x)) this.set(x, "canceled", { canceled_at: this.iso(this.clock.t + 2) });
+    for (const x of this.group(o)) if (this.live(x) && x.replaces === o.id && x.status === "pending_new") this.set(x, "rejected");
+    else if (this.live(x)) this.set(x, "canceled", { canceled_at: this.iso(this.clock.t + 2) });
   }
   private fill(o: Raw, qty: number, px: number): void {
     if (!this.live(o)) return;
@@ -148,12 +157,13 @@ export class FakeAlpaca {
         d.go();
       }
       for (const o of [...this.orders.values()]) {
-        if (o.side !== "sell" || !["new", "held", "partially_filled"].includes(o.status) || o.busy) continue;
+        if (o.side !== "sell" || !["new", "held", "partially_filled", "pending_replace"].includes(o.status) || o.busy) continue;
         if (!this.pos.get(o.symbol)) continue;
         const bid = this.bid(o.symbol);
         if (o.type === "stop" && bid <= Number(o.stop_price)) {
           o.busy = true;
-          this.set(o, "new");
+          if (o.status === "pending_replace") o.prev = "new";
+          else this.set(o, "new");
           if (o.parent) this.cancelSibling(o);
           this.later(this.stopFillMs, () => this.fill(o, Number(o.qty) - Number(o.filled_qty), bid));
         } else if (o.type === "limit" && bid >= Number(o.limit_price)) {
@@ -183,8 +193,8 @@ export class FakeAlpaca {
     for (const l of this.orders.values()) if (l.parent === o.id && this.live(l)) this.set(l, "canceled", { canceled_at: this.iso() });
   }
   private out(o: Raw, all: Raw[]): Raw {
-    const { parent: _p, busy: _b, ...rest } = o;
-    const legs = all.filter((x) => x.parent === o.id && x.status !== "replaced").map((l) => this.out(l, all));
+    const { parent: _p, busy: _b, prev: _v, ...rest } = o;
+    const legs = all.filter((x) => x.parent === o.id && x.status !== "replaced" && x.status !== "pending_new" && !(x.status === "rejected" && x.replaces)).map((l) => this.out(l, all));
     return structuredClone({ ...rest, legs: legs.length ? legs : null });
   }
   private post(b: Raw): { status: number; json: any } {
@@ -213,7 +223,7 @@ export class FakeAlpaca {
   private patch(id: string, b: Raw): { status: number; json: any } {
     const o = this.orders.get(id);
     if (!o) return { status: 404, json: { message: "order not found" } };
-    if (!this.live(o) || o.status === "pending_cancel" || (o.busy && o.type === "stop")) return { status: 422, json: { message: `order is not open (${o.status})` } };
+    if (!this.live(o) || o.status === "pending_cancel" || o.status === "pending_replace" || (o.busy && o.type === "stop")) return { status: 422, json: { message: `order is not open (${o.status})` } };
     if (this.refuseOtoReplace && o.order_class === "oto") return { status: 422, json: { message: "order replacement is not supported for this order" } };
     const sib = this.group(o).find((x) => this.live(x));
     const limit = o.type === "limit" ? Number(b.limit_price ?? o.limit_price) : sib ? Number(sib.limit_price) : null;
@@ -225,13 +235,31 @@ export class FakeAlpaca {
       const nl = this.mk({ ...l, id: this.id(), replaces: l.id, parent: nu.id });
       this.set(l, "replaced", { replaced_by: nl.id, replaced_at: this.iso() });
     }
+    if (this.pendingReplaceMs > 0) {
+      nu.status = "pending_new";
+      o.prev = o.status;
+      this.set(o, "pending_replace");
+      const answer = this.out(nu, [...this.orders.values()]);
+      this.later(this.pendingReplaceMs, () => {
+        if (!this.live(o)) {
+          if (this.live(nu)) this.set(nu, "rejected");
+          return;
+        }
+        if (!this.live(nu)) return;
+        this.set(nu, o.status === "partially_filled" ? "partially_filled" : o.prev, { filled_qty: o.filled_qty, busy: false });
+        this.set(o, "replaced", { replaced_by: nu.id, replaced_at: this.iso() });
+      });
+      return { status: 200, json: answer };
+    }
     this.set(o, "replaced", { replaced_by: nu.id, replaced_at: this.iso() });
+    if (this.dropStopAt === "raise" && o.type === "stop") for (const x of this.group(nu)) if (this.live(x) && x.type === "limit") this.set(x, "canceled", { canceled_at: this.iso() });
+    if (this.dropStopAt === "part-before" && o.type === "limit") for (const x of this.group(nu)) if (this.live(x) && x.type === "stop") this.set(x, "canceled", { canceled_at: this.iso() });
     return { status: 200, json: this.out(nu, [...this.orders.values()]) };
   }
   private del(id: string): { status: number; json: any } {
     const o = this.orders.get(id);
     if (!o) return { status: 404, json: { message: "order not found" } };
-    if (!this.live(o) || o.status === "pending_cancel") return { status: 422, json: { message: `order is already in "${o.status}" state` } };
+    if (!this.live(o) || o.status === "pending_cancel" || o.status === "pending_replace") return { status: 422, json: { message: `order is already in "${o.status}" state` } };
     this.set(o, "pending_cancel");
     if (!this.stuckCancels)
       this.later(this.cancelMs, () => {
@@ -246,11 +274,14 @@ export class FakeAlpaca {
     const u = new URL(path, "https://x");
     const all = [...this.orders.values()];
     if (u.pathname === "/v2/clock") return { status: 200, json: { is_open: this.clockOpen } };
-    if (u.pathname === "/v2/positions") return { status: 200, json: [...this.view().pos].map(([symbol, q]) => ({ symbol, qty: String(q) })) };
+    if (u.pathname === "/v2/account") return { status: 200, json: { account_number: "SECRETACCT99", id: "acct-secret-id", equity: this.equity, cash: "1" } };
+    if (u.pathname === "/v2/account/configurations") return { status: 200, json: { no_shorting: this.noShorting } };
+    const posLag = this.posLagMs ?? this.listLagMs;
+    if (u.pathname === "/v2/positions") return { status: 200, json: [...this.view(posLag).pos].map(([symbol, q]) => ({ symbol, qty: String(q) })) };
     if (u.pathname.startsWith("/v2/positions/")) {
       const s = u.pathname.split("/").pop()!;
-      const q = this.view().pos.get(s);
-      if (q === undefined) return { status: 404, json: { message: "position does not exist" } };
+      const q = this.view(posLag).pos.get(s);
+      if (q === undefined) return { status: 404, json: this.positionGone404 };
       const reserved = Math.max(0, ...all.filter((o) => o.symbol === s && o.side === "sell" && this.live(o)).map((o) => Number(o.qty) - Number(o.filled_qty)));
       return { status: 200, json: { symbol: s, qty: String(q), qty_available: String(q - reserved) } };
     }
@@ -259,7 +290,7 @@ export class FakeAlpaca {
       return o ? { status: 200, json: this.out(o, all) } : { status: 404, json: { message: "order not found" } };
     }
     if (u.pathname === "/v2/orders") {
-      const v = this.view().orders;
+      const v = this.view(u.searchParams.get("status") === "open" ? (this.openLagMs ?? this.listLagMs) : this.listLagMs).orders;
       if (u.searchParams.get("status") === "open") {
         const top: Raw[] = [];
         for (const o of v) {
@@ -279,7 +310,7 @@ export class FakeAlpaca {
       const o = this.orders.get(u.pathname.split("/").pop()!);
       return o ? { status: 200, json: this.out(o, all) } : { status: 404, json: { message: "order not found" } };
     }
-    if (u.pathname === "/v2/account/activities/FILL") return { status: 200, json: [...this.fills].reverse() };
+    if (u.pathname === "/v2/account/activities/FILL") return { status: 200, json: this.fillRecordsFrom-- > 0 ? [] : [...this.fills].reverse() };
     return { status: 404, json: { message: "unknown path" } };
   }
   private data(path: string): { status: number; json: any } {

@@ -1,0 +1,377 @@
+// The trail trials' verdicts (tools/trail-trials.mjs): pure, from the recorded rows, the same for the run itself and for `--criteria`. The rules in
+// words are in trail-trials.mjs's header. Every check is true, false or null ("not seen"): any false is a fail, all true is a pass, anything
+// else is "not settled", which is never read as a pass. Times are Alpaca's own. Paper only. Research input for a human decision.
+
+// Alpaca's own times can differ by a few thousandths between two linked orders (measured: a stop cancelled about 2 ms after the fill).
+export const TOL_MS = 10;
+// A raised stop still live this long after the first part of a take-profit fill is a fail (the stack's 5 second rule).
+export const PARTIAL_MAX_MS = 5_000;
+// K1: how far apart the take-profit's cancel and the stop's own fill may be and still be one event (measured: 1.35 s), and how much a read's clock
+// (this Mac) may differ from Alpaca's before a read is used as evidence against it.
+export const TRIGGER_MS = 5_000;
+export const READ_SLACK_MS = 1_000;
+
+const EPS = 1e-9;
+const LIVE = new Set(["new", "accepted", "held", "pending_new", "partially_filled", "pending_replace", "pending_cancel", "accepted_for_bidding", "calculated"]);
+const STEADY = new Set(["new", "accepted", "held", "partially_filled"]); // live, with nothing on its way
+const ENDED_BADLY = ["rejected", "expired", "canceled", "done_for_day"];
+const when = (s) => (s ? Date.parse(s) : NaN);
+const verdict = (checks) => {
+  const v = Object.values(checks);
+  return v.some((x) => x === false) ? "fail" : v.length > 0 && v.every((x) => x === true) ? "pass" : "not settled";
+};
+const accepted = (r) => (!r ? null : r.ok ? true : r.refused ? false : null);
+// A raise answered 200 and then rejected because the stop it would have replaced had already filled: Alpaca worked correctly, and the order that
+// did fill is judged. (Alpaca: "If the order is filled before the replacement, the replacement is rejected.")
+const overtaken = (r) => Boolean(r?.ok && r.newAtEnd?.status === "rejected" && ["filled", "partially_filled"].includes(r.oldAfter?.status));
+const effective = (raises) => raises.filter((r) => r.ok && !overtaken(r));
+const linkOf = (r) => {
+  if (!r?.ok || overtaken(r)) return true; // judged by the other checks
+  if (r.replaces !== r.oldId || !r.newId || r.newId === r.oldId) return false;
+  const o = r.oldAfter;
+  if (!o) return null;
+  if (o.replaced_by !== null && o.replaced_by !== undefined && o.replaced_by !== r.newId) return false;
+  if (o.status === "replaced") return true;
+  // The old stop filled and the new one has not ended yet: Alpaca's rejection may still be on its way.
+  if (["filled", "partially_filled"].includes(o.status) && !(r.newAtEnd && ["filled", "canceled", "expired"].includes(r.newAtEnd.status))) return null;
+  return LIVE.has(o.status) ? null : false;
+};
+const allLinked = (raises) => {
+  if (!raises.some((r) => r.ok)) return null;
+  const v = raises.map(linkOf);
+  return v.includes(false) ? false : v.includes(null) ? null : true;
+};
+const inForce = (r) => (!r?.ok || overtaken(r) ? null : r.seenInForce ? true : r.newAtEnd && ["rejected", "expired"].includes(r.newAtEnd.status) ? false : null);
+const entryOk = (e) => (e?.ok ? true : e?.refused && [400, 422].includes(e.http) ? false : null);
+// The take-profit as the reads just after the raise showed it.
+const tpKept = (r) => (!r?.ok || !r.tpAfter ? null : STEADY.has(r.tpAfter.status) ? true : ENDED_BADLY.includes(r.tpAfter.status) ? false : null);
+// Nothing left: an order shown open by a list is a fail only when its own id confirms it (lists lag); a stale list or position is "not seen".
+const nothingLeft = (f) => (!f?.complete ? null : Number(f.openConfirmed) > 0 ? false : f.openLeft === 0 && f.held === 0 ? true : null);
+const noCleanupSale = (row) => (typeof row.cleanup?.sales === "number" ? row.cleanup.sales === 0 : null);
+const full = (row, o) => Boolean(o && o.status === "filled" && Number(o.filled_qty) === row.qty);
+
+export function judgeRow(row) {
+  const raises = row.raises ?? [];
+  const raisedIds = effective(raises).map((r) => r.newId);
+  const f = row.final ?? null;
+  const done = f?.complete ? f : null; // a look cut short is not a final state
+  const ours = row.cancelsSentBeforeFinal !== 0; // this tool had sent a cancel: whatever ended was not shown to be Alpaca's doing
+  const c = {};
+  const moveChecks = () => {
+    const moves = row.moves ?? [];
+    c.moveAccepted = accepted(moves[0]);
+    if (done && full(row, done.tp) && moves.some((m) => m.ok && m.newId === done.tp.id)) {
+      c.moveFilled = true;
+      c.raisedStopCancelled = stopCancelled();
+      c.nothingLeft = nothingLeft(f);
+      c.noCleanupSale = noCleanupSale(row);
+    } else c.moveFilled = done?.tp && !ours && ENDED_BADLY.includes(done.tp.status) && done.stop?.status !== "filled" ? false : null;
+  };
+  // The raised stop ended cancelled, by Alpaca, not before the take-profit filled, and it is a stop a raise gave.
+  const stopCancelled = () => {
+    const s = done.stop;
+    if (!s || ours) return null;
+    if (!raisedIds.includes(s.id) && !(row.trial === "K9" && done.stopFromRaise)) return row.trial === "K9" ? null : false;
+    if (s.status !== "canceled") return STEADY.has(s.status) || ["filled", "rejected", "expired"].includes(s.status) ? false : null;
+    const cancelled = when(s.canceled_at);
+    const filled = when(done.tp.filled_at);
+    if (!Number.isFinite(cancelled) || !Number.isFinite(filled)) return null;
+    return cancelled >= filled - TOL_MS;
+  };
+  switch (row.trial) {
+    case "K1": {
+      c.firstRaiseAccepted = accepted(raises[0]);
+      c.idsLinked = allLinked(raises);
+      c.firstRaiseInForce = inForce(raises[0]);
+      c.takeProfitKeptByRaise = tpKept(raises[0]);
+      const t = raises.slice(1).filter((r) => !r.alreadySelling && !overtaken(r));
+      c.secondRaiseAccepted = t.some((r) => r.ok) ? true : t.some((r) => r.refused && !r.nearPrice) ? false : null;
+      if (done && full(row, done.stop) && raisedIds.includes(done.stop.id)) {
+        c.raisedStopSold = true;
+        c.takeProfitCancelled = takeProfitCancelled(row, done, ours);
+        c.nothingLeft = nothingLeft(f);
+        c.noCleanupSale = noCleanupSale(row);
+      } else c.raisedStopSold = done?.stop && !ours && ENDED_BADLY.includes(done.stop.status) && done.tp?.status !== "filled" && Number(done.held) > 0 ? false : null;
+      break;
+    }
+    case "K2":
+    case "K3":
+    case "K6":
+    case "K9": {
+      if (row.trial === "K6") c.entryAcceptedAt20Percent = entryOk(row.entry);
+      // A 403 right after the buy can be the bought share not yet free: not settled.
+      if (row.trial === "K9") c.pairAccepted = row.pair?.http === 403 ? null : accepted(row.pair);
+      c.raiseAccepted = accepted(raises[0]);
+      c.idsLinked = allLinked(raises);
+      if (row.trial !== "K3") c.raiseInForce = inForce(raises[0]);
+      moveChecks();
+      break;
+    }
+    case "K4": {
+      c.raiseAccepted = accepted(raises[0]);
+      c.raiseInForce = inForce(raises[0]);
+      const p = judgePartial(row);
+      c.partialSeen = p.partial ? true : null;
+      c.raisedStopCancelledAtPartial = p.stop;
+      break;
+    }
+    case "K7": {
+      const k = row.k7;
+      if (!k || k.raise?.unclear || k.cancel?.unclear || typeof k.liveStops !== "number" || !k.settled || k.soldMeanwhile) c.outcome = null;
+      else c.outcome = k.liveStops === (k.cancel?.ok ? 0 : 1); // accepted: no stop may stay live; refused: exactly one must
+      break;
+    }
+    case "K8": {
+      c.entryAccepted = entryOk(row.entry);
+      c.raiseAccepted = accepted(raises[0]);
+      c.idsLinked = allLinked(raises.slice(0, 1));
+      c.raiseInForce = inForce(raises[0]);
+      break;
+    }
+    default:
+      c.known = null;
+  }
+  return { verdict: verdict(c), checks: c };
+}
+// K1: the take-profit cancelled by Alpaca, not before the last raise that took effect, and as part of the stop's trigger.
+function takeProfitCancelled(row, done, ours) {
+  const t = done.tp;
+  const s = done.stop;
+  if (!t || ours) return null;
+  if (t.status !== "canceled") return STEADY.has(t.status) || ["filled", "rejected", "expired"].includes(t.status) ? false : null;
+  const at = when(t.canceled_at);
+  const raisedAt = when(s.submitted_at); // Alpaca stamps a replacement's submitted_at with the replace time (measured 2026-11-23)
+  const soldAt = when(s.filled_at);
+  if (![at, raisedAt, soldAt].every(Number.isFinite)) return null;
+  if (at < raisedAt - TOL_MS) return false;
+  // A read that still showed the stop untriggered (held) after the take-profit was gone.
+  if ((row.watch ?? []).some((w) => w.stop === "held" && when(w.at) > at + READ_SLACK_MS)) return false;
+  return Math.abs(soldAt - at) <= TRIGGER_MS ? true : null;
+}
+// K4: what happened at a partial fill. `partial`: true seen, false surely none, null not known. `stop`: the check; `why` in words.
+export function judgePartial(row) {
+  const k = row.k4;
+  if (!k) return { partial: null, stop: null, why: "the trial ended before its take-profit step" };
+  const ours = row.cancelsSentBeforeFinal !== 0;
+  const fills = k.fills ?? [];
+  const total = fills.reduce((n, x) => n + x.qty, 0);
+  const first = fills[0] ?? null;
+  const t = k.tpAfter ?? null;
+  if (!k.polledPartial && !(first && first.qty < row.qty - EPS)) {
+    const sold = Number(t?.filled_qty);
+    const sure = Boolean(k.complete && t && (sold === 0 || (sold >= row.qty - EPS && total >= sold - EPS)));
+    return { partial: sure ? false : null, stop: null, why: sure ? "no partial fill" : "the take-profit's fill records are missing" };
+  }
+  const s = k.stopAfter ?? null;
+  const firstAt = when(first?.at);
+  // Looks carry this Mac's clock: compared with Alpaca's fill time they are given READ_SLACK_MS more; compared with the Mac's own first look, none.
+  const knownAt = Number.isFinite(firstAt) ? firstAt + READ_SLACK_MS : when(k.polledPartialAt);
+  const raisedIds = effective(row.raises ?? []).map((r) => r.newId);
+  const bad = (why) => ({ partial: true, stop: false, why });
+  const unknown = (why) => ({ partial: true, stop: null, why });
+  if ((k.steps ?? []).some((x) => x.stop && STEADY.has(x.stop.status) && when(x.at) - knownAt >= PARTIAL_MAX_MS)) return bad("the raised stop was still live 5 s after the first part");
+  if (t && ENDED_BADLY.includes(t.status) && !ours) return bad("the take-profit ended with shares unsold");
+  if (!s) return unknown("the raised stop was not read");
+  if (!raisedIds.includes(s.id)) return bad("the stop read is not one the raise gave");
+  if (["filled", "rejected", "expired"].includes(s.status)) return bad(`the raised stop ended ${s.status}`);
+  if (s.status !== "canceled" || ours) return unknown("the raised stop was not seen cancelled by Alpaca");
+  if (!t) return unknown("the take-profit was not read");
+  const cancelled = when(s.canceled_at);
+  if (!Number.isFinite(cancelled)) return unknown("the raised stop's cancel time is missing");
+  if (!Number.isFinite(firstAt)) return unknown("the first part's fill time is missing");
+  if (cancelled < firstAt - TOL_MS) return bad("the raised stop was cancelled before the first part");
+  if (cancelled > firstAt + PARTIAL_MAX_MS) return bad("the raised stop was cancelled more than 5 s after the first part");
+  const lastAt = total >= row.qty - EPS ? when(fills[fills.length - 1].at) : NaN;
+  const together = (k.steps ?? []).some((x) => x.stop?.status === "canceled" && x.takeProfit && Number(x.takeProfit.filled) > 0 && Number(x.takeProfit.filled) < row.qty);
+  if (together || (Number.isFinite(lastAt) && cancelled < lastAt) || t.status === "partially_filled") return { partial: true, stop: true, why: "cancelled at the partial fill" };
+  return unknown("the raised stop was cancelled only as the last part filled");
+}
+// K4's runs, sorted: only "no partial" (and "not run", where nothing was bought) are covered by Michael's decision 2.
+export function k4Category(row) {
+  const v = judgeRow(row);
+  if (v.verdict !== "not settled") return v.verdict;
+  if (row.notRun) return "not run";
+  const p = judgePartial(row);
+  return p.partial === false && v.checks.raiseAccepted === true && v.checks.raiseInForce === true && row.ended === "complete" ? "no partial" : "other";
+}
+// The K8 side question: did a raised stop-only stop trigger and sell?
+export function judgeK8Trigger(row) {
+  const raises = row.raises ?? [];
+  const t = raises.slice(1).filter((r) => !r.alreadySelling && !overtaken(r));
+  if (t.length === 0) return "not settled";
+  const c = { secondRaise: t.some((r) => r.ok) ? true : t.some((r) => r.refused && !r.nearPrice) ? false : null };
+  const s = row.final?.complete ? row.final.stop : null;
+  if (full(row, s) && effective(raises).some((r) => r.newId === s.id)) {
+    c.sold = true;
+    c.nothingLeft = nothingLeft(row.final);
+    c.noCleanupSale = noCleanupSale(row);
+  } else c.sold = null;
+  return verdict(c);
+}
+export function judgeK5(row) {
+  const r = (row.raises ?? [])[0];
+  if (!r?.ok || !r.lookup) return "not settled";
+  return verdict({ kept: r.clientIdGot ? r.clientIdGot === r.clientIdAsked : null, found: r.lookup.found === null ? null : r.lookup.found && r.lookup.id === r.newId });
+}
+// What is wrong with the record itself (a crash, a record that could not be written, a trial that began and has no result).
+export function recordProblems(rows) {
+  const out = [];
+  const trials = rows.filter((r) => r.event === "trial");
+  const begins = rows.filter((r) => r.event === "begin");
+  for (const b of begins) if (!trials.some((t) => t.trial === b.trial && t.run === b.run)) out.push(`${b.trial} run ${b.run} (${b.symbol}) began and has no result (a crash?)`);
+  const end = rows.find((r) => r.event === "end");
+  if ((trials.length || begins.length) && !end) out.push("the run has no end record (a crash?)");
+  if (end?.crashed) out.push(`the run ended by an error: ${end.crashed}`);
+  if (end?.guardUnread) out.push("a check between trials could not read the positions or open orders after a first buy");
+  if (end?.recordFailed) out.push("part of the record could not be written");
+  if (end && end.finalFlat === null && (trials.length || begins.length)) out.push("the last check that the account is flat could not be read");
+  return out;
+}
+// Over every recorded row of one run. `extraProblems`: what reading the file itself found (a half-written line).
+export function overall(rows, extraProblems = []) {
+  const trials = rows.filter((r) => r.event === "trial");
+  const of = (k) => trials.filter((r) => r.trial === k);
+  const step = (list, need, symbols = 0) => {
+    const v = list.map((r) => ({ v: judgeRow(r).verdict, s: r.symbol }));
+    const passes = v.filter((x) => x.v === "pass");
+    const enough = passes.length >= need && new Set(passes.map((x) => x.s)).size >= symbols;
+    return { verdict: v.some((x) => x.v === "fail") ? "fail" : enough ? "pass" : "not settled", passes: passes.length, runs: v.length, need };
+  };
+  const side = (v, need) => ({ verdict: v.includes("fail") ? "fail" : v.filter((x) => x === "pass").length >= need ? "pass" : "not settled", passes: v.filter((x) => x === "pass").length, runs: v.length, need });
+  const out = {
+    K1: step(of("K1"), 2, 2),
+    K2: step(of("K2"), 2, 2),
+    K3: step(of("K3"), 1),
+    K4: step(of("K4"), 1),
+    K5: side([...of("K1"), ...of("K2")].map(judgeK5), 2),
+    K6: step(of("K6"), 1),
+    K7: step(of("K7"), 1),
+    K8: step(of("K8"), 3),
+    "K8 trigger": side(of("K8").map(judgeK8Trigger), 1),
+    K9: step(of("K9"), 1),
+  };
+  // K4 not settled: was it only that no partial fill was ever seen?
+  const cats = of("K4").map(k4Category);
+  out.K4.noPartialOnly = out.K4.verdict === "not settled" && cats.includes("no partial") && cats.every((x) => x === "no partial" || x === "not run");
+  out.K4.why = out.K4.verdict !== "not settled" ? "" : out.K4.noPartialOnly ? "no partial fill seen" : cats.length === 0 ? "it never ran" : cats.every((x) => x === "not run") ? of("K4").map((r) => r.notRun)[0] : of("K4").filter((r) => k4Category(r) === "other").map((r) => (r.ended && r.ended !== "complete" ? `run ${r.run}: ${r.ended}` : `run ${r.run}: ${judgePartial(r).why}`)).join("; ");
+  const end = rows.find((r) => r.event === "end");
+  const problems = [...extraProblems, ...recordProblems(rows)];
+  const bad = trials.some((r) => r.cleanup?.flat !== true || r.surprise) || end?.finalFlat === false || end?.notFlatSeen;
+  out.cleanups = { verdict: bad ? "fail" : problems.length || !trials.length ? "not settled" : "pass", passes: trials.filter((r) => r.cleanup?.flat === true && !r.surprise).length, runs: trials.length, need: trials.length, problems };
+  const keys = ["K1", "K2", "K4", "cleanups"];
+  const failed = keys.filter((k) => out[k].verdict === "fail");
+  const open = ["K1", "K2", "cleanups"].filter((k) => out[k].verdict !== "pass");
+  const name = (k) => (k === "cleanups" ? "the clean-ups" : k);
+  const openText = open.map((k) => `${name(k)} not settled`);
+  // Michael's decision 2 (2026-11-30).
+  if (failed.length || out.K6.verdict === "fail") {
+    out.uncapped = { state: "NOT MET", text: [failed.length ? `${failed.map(name).join(", ")} failed` : "", out.K6.verdict === "fail" ? "the 20 percent take-profit (K6) failed: uncapped entries or their moves did not work; pending Michael" : ""].filter(Boolean).join("; ") };
+  } else if (open.length === 0 && out.K4.verdict === "pass") out.uncapped = { state: "MET", text: "K1, K2, K4 and the clean-ups pass" };
+  else if (open.length === 0 && out.K4.noPartialOnly) out.uncapped = { state: "MET", text: "K1, K2 and the clean-ups pass; K4 not settled, no partial fill seen: allowed by Michael's decision; not a pass" };
+  else out.uncapped = { state: "NOT SETTLED", text: [...openText, ...(out.K4.verdict === "pass" || out.K4.noPartialOnly ? [] : [`K4 not settled: ${out.K4.why}`])].join("; ") + "; Michael decides" };
+  if (failed.length) out.capped = { state: "NOT MET", text: `${failed.map(name).join(", ")} failed` };
+  else if (out.K4.verdict === "pass" && open.length === 0) out.capped = { state: "MET", text: "K1, K2, K4 and the clean-ups pass" };
+  else if (out.K4.verdict !== "pass") out.capped = { state: "waits for a real partial fill", text: openText.join("; ") };
+  else out.capped = { state: "NOT SETTLED", text: openText.join("; ") };
+  return out;
+}
+// What the reads after each raise showed, for the trail's design (reported, never part of a verdict).
+export function readSummary(rows) {
+  const out = { raisesWatched: 0, looks: 0, oldReplacedOnly: 0, oldLive: 0, absentWhereShownBefore: 0, misreadLooks: 0, unread: 0, lastMisreadMs: null, lastOddMs: null };
+  for (const row of rows.filter((r) => r.event === "trial"))
+    for (const r of row.raises ?? []) {
+      if (!r.looks?.length || !r.ok) continue;
+      out.raisesWatched++;
+      for (const l of r.looks) {
+        out.looks++;
+        let misread = false;
+        for (const s of ["byId", "open", "all"]) {
+          const v = l[s];
+          if (!v) {
+            out.unread++;
+            continue;
+          }
+          const odd = [];
+          if (v.label === "old replaced only") odd.push("oldReplacedOnly");
+          if (v.label === "old live") odd.push("oldLive");
+          if (v.label === "absent" && r.baseline?.[s] && r.baseline[s].label !== "absent") odd.push("absentWhereShownBefore");
+          for (const k of odd) out[k]++;
+          if (v.misread === true) misread = true;
+          if (odd.length || v.misread === true) out.lastOddMs = Math.max(out.lastOddMs ?? 0, l.msAfterAnswer);
+        }
+        if (misread) {
+          out.misreadLooks++;
+          out.lastMisreadMs = Math.max(out.lastMisreadMs ?? 0, l.msAfterAnswer);
+        }
+      }
+    }
+  return out;
+}
+
+// ---- in words, for Michael ----
+export const STEP_NAMES = {
+  K1: "K1 raise the stop twice, the raised stop sells",
+  K2: "K2 raise the stop, then a close-out move",
+  K3: "K3 a close-out move sent straight after a raise",
+  K4: "K4 raise the stop, then a part of the take-profit sells",
+  K5: "K5 the raised stop keeps our own order name",
+  K6: "K6 a take-profit 20 percent away (uncapped), raised and moved",
+  K7: "K7 a cancel sent while a raise is on its way",
+  K8: "K8 a stop-only entry's stop can be raised",
+  "K8 trigger": "K8 also: a raised stop-only stop sells",
+  K9: "K9 an exit pair's stop is raised, then its limit moved",
+  cleanups: "Clean-ups: every trial ended flat",
+};
+const CHECK_WORDS = {
+  firstRaiseAccepted: ["Alpaca refused the first raise", "the first raise got no clear answer"],
+  raiseAccepted: ["Alpaca refused the raise", "the raise was not sent or got no clear answer"],
+  idsLinked: ["the old and new stop orders were not linked as expected", "the link between the old and new stop orders was not seen"],
+  firstRaiseInForce: ["the raised stop never took effect", "the raised stop was not seen in force"],
+  raiseInForce: ["the raised stop never took effect", "the raised stop was not seen in force"],
+  takeProfitKeptByRaise: ["the take-profit was lost at the raise", "the take-profit was not read after the raise"],
+  secondRaiseAccepted: ["Alpaca refused the second raise", "no second raise took effect"],
+  raisedStopSold: ["the raised stop ended without selling", "the raised stop was not seen to sell"],
+  takeProfitCancelled: ["the take-profit was not cancelled by Alpaca at the stop's sale", "the take-profit's cancel was not fully seen"],
+  nothingLeft: ["an order was left open", "an empty order list and position were not both seen"],
+  noCleanupSale: ["the clean-up had to sell shares", "the clean-up was not seen"],
+  moveAccepted: ["Alpaca refused the move", "no move was sent or it got no clear answer"],
+  moveFilled: ["the moved take-profit ended without selling", "the moved take-profit was not seen to sell"],
+  raisedStopCancelled: ["the raised stop was not cancelled by Alpaca after the sale (or was cancelled too early)", "the raised stop's cancel was not fully seen"],
+  entryAcceptedAt20Percent: ["Alpaca refused the entry with a take-profit 20 percent away", "the entry got no clear answer"],
+  pairAccepted: ["Alpaca refused the exit pair", "the exit pair got no clear answer"],
+  partialSeen: ["", "no partial fill was seen"],
+  raisedStopCancelledAtPartial: ["the raised stop was not cancelled by Alpaca at the partial fill, within 5 s", "the raised stop's cancel at a partial fill was not seen"],
+  outcome: ["the cancel and the stops did not agree", "the result was not clear"],
+  entryAccepted: ["Alpaca refused the stop-only entry", "the entry got no clear answer"],
+  known: ["", "unknown trial"],
+};
+const K7_WORDS = {
+  raise: "the raise won: the raised stop stayed in force and the cancel did not take it away",
+  cancel: "the cancel won: no stop was left, as a sale that cancels first would expect",
+};
+export const K7_OLD = "neither (the old stop is still live)";
+const k7Words = (k) => (!k?.winner ? "the winner is not known" : (K7_WORDS[k.winner] ?? "neither took effect: the old stop stayed in force"));
+
+export function criteriaLines(rows, extraProblems = []) {
+  const trials = rows.filter((r) => r.event === "trial");
+  const o = overall(rows, extraProblems);
+  const lines = ['WHAT EACH STEP FOUND ("not settled" means the trial did not see enough to say yes or no; it is never a pass)'];
+  const runLine = (r) => {
+    const j = judgeRow(r);
+    const words = r.notRun ? [r.notRun] : Object.entries(j.checks).filter(([, v]) => v !== true).filter(([k, v]) => !(k === "raisedStopCancelledAtPartial" && v === null && j.checks.partialSeen !== true)).map(([k, v]) => CHECK_WORDS[k]?.[v === false ? 0 : 1] ?? k).filter(Boolean);
+    const end = r.ended && r.ended !== "complete" && r.ended !== r.notRun ? `; it ended early: ${r.ended}` : "";
+    return `   ${r.symbol ?? "no stock"}, run ${r.run}: ${j.verdict}${words.length ? ` (${words.join("; ")})` : ""}${r.trial === "K7" ? `; ${k7Words(r.k7)}` : ""}${end}${r.cleanup?.flat === true ? "" : "; NOT FLAT after it"}${r.surprise ? `; surprise: ${r.surprise}` : ""}`;
+  };
+  for (const [k, label] of Object.entries(STEP_NAMES)) {
+    const v = o[k];
+    lines.push(`${label}: ${v.verdict} (${v.passes} of ${v.runs} passed; ${k === "cleanups" ? "all" : v.need} needed)${k === "K4" && v.why ? `: ${v.why}` : ""}`);
+    if (k !== "cleanups" && k !== "K5" && k !== "K8 trigger") for (const r of trials.filter((x) => x.trial === k)) lines.push(runLine(r));
+  }
+  for (const p of o.cleanups.problems) lines.push(`   the record: ${p}`);
+  const s = readSummary(rows);
+  lines.push(s.raisesWatched === 0 ? "After a raise: no raise was watched." : s.misreadLooks === 0 ? `After a raise: today's checks would have read the stop correctly in all ${s.looks} looks.` : `After a raise: today's checks would have read the stop as missing in ${s.misreadLooks} of ${s.looks} looks, the last ${s.lastMisreadMs} ms after the answer.`);
+  if (s.oldLive || s.absentWhereShownBefore || s.oldReplacedOnly) lines.push(`   Orders shown late: the old stop as still live in ${s.oldLive} reads, the old stop only as replaced in ${s.oldReplacedOnly}, no stop where one was shown before in ${s.absentWhereShownBefore}; the last ${s.lastOddMs} ms after the answer.`);
+  lines.push(`UNCAPPED TEST STEPS: ${o.uncapped.state}${o.uncapped.text ? ` (${o.uncapped.text})` : ""}. The 20 percent take-profit (K6), which uncapped needs: ${o.K6.verdict}.`);
+  lines.push(`CAPPED TRAIL STEPS: ${o.capped.state}${o.capped.text ? ` (${o.capped.text})` : ""}.`);
+  return lines;
+}
