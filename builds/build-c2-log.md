@@ -10850,3 +10850,29 @@ K6's take-profit is 20 percent above the price seen just before the buy: a brack
 > Unchanged: the 10:15 AM post in commands saying whether the trial runs Tuesday or moves to Wednesday; 3 or more review rounds per group with all available time used; deploys only through the checker from a clean clone before 8:00 AM CT; market-hours deploys need Michael's written yes; no money-touching change beyond what was asked; every loop bounded with backoff; no tokens or keys printed; never skip the secret scan or touch git hooks; folder rule for you and every subagent; paper only.
 
 - **Builder's reading of item 3, for Michael to correct:** with step 1 "not settled", steps 2 and 4 must both be PASS (a step 4 "not settled" is then not enough); with step 4 "not settled, no partial fill seen", step 1 and step 2 must both be PASS (decision 2 of about 4:00 PM). Both not settled: does not ship.
+
+## Michael's answers to the three trail questions (2026-11-30, about 6:00 PM CT), saved verbatim
+
+> Michael's answers (2026-11-30, about 6:00 PM CT). Save verbatim in the C2 log and pass word for word to the trail builder, the trial-tool builder and all reviewers.
+>
+> The three trail questions, your recommendations accepted:
+> 1. Plain stop with a late list: B. After a partly filled exit pair has ended, the leftover shares are sold at market at once (no plain stop, no second pair), even if Alpaca's list still shows the old bracket. Same ending as my answer 3 for a partly filled pair.
+> 2. Stop: A. No raises while any stop flag is on (my stop, flatten or the loss stop). Stops stay where they are until resume; resume brings trailing back.
+> 3. Trail off, then on again: B. A later "trail on uncapped" the same day trails the earlier uncapped positions again, from where their stop stands, never down, under the same rules as any raise.
+>
+> Your two readings, confirmed:
+> 4. If trial steps 1 and 4 both end "not settled", nothing ships without my written yes that night. Post the results and wait.
+> 5. "No price fall" means the raised stop was still waiting untriggered and nothing sold. A slow sale, a missing time or an unclear answer is not covered by that allowance.
+>
+> Also:
+> 6. The 1 s cap on a safety sale's total wait (however many waits stack) is within what I approved. Every wait is stored.
+> 7. The one-exit-pair-per-position fix may ship on its own, off hours through the checker from a clean clone, once it passes both groups, even if the trail has not. Fix the 20 s remainder delay first.
+> 8. If the trail does not pass both groups in time, nothing from it ships and the uncapped test moves; post in commands which way it is going. Do not shorten reviews to make the deadline.
+>
+> Unchanged: 3 or more review rounds per group with all available time used; deploys only through the checker from a clean clone before 8:00 AM CT; market-hours deploys need my written yes; no money-touching change beyond what was asked; every loop bounded with backoff; no tokens or keys printed; never skip the secret scan or touch git hooks; folder rule for you and every subagent, including reviewers' test helpers (no /tmp); paper only.
+
+## The trailing stop and the pair fix: build and round 1 (2026-11-30, evening)
+
+- **Built** (branch `trail-2026-11-30`, `e436d87` the pair fix, `d923ed4` the trail; 1,303 tests pass; off until `trail on uncapped`), from main `3d9df75`. Not deployed.
+- **Round 1: group 1 and group 2 CHANGES REQUIRED**, nothing under checks 2, 7 or 10, no oversell in any probe. Group 1: (1) the pair fix awaits a store call in the order sync (with a silent database, a remainder's protection waited 20.6 s against 0.6 s); (2) `view` hides a really lost stop after the live updates drop during a raise (shares without a stop for a 5 minute run); (3) after a restart a lagging list cancels a healthy bracket; (4) the 1 s wait is exceeded (2.5 s) and part is not stored; (5) a raise may reuse a read. Group 2: stored times and exits wrong, waits not all stored, the restart loses the raise counts, `endedWhy`, the briefs, untrue replies, a stray `trail off`. All with the builder, with Michael's answers of 5:50 PM (raises counted apart).
+- **Reviewer slip (2026-11-30):** one helper wrote `/tmp/none` outside its folder, then removed it.
