@@ -11176,3 +11176,19 @@ Nothing under checks 2, 7 or 10; no oversell; 1,510 of 1,510 tests. Round 6's de
 - **For Michael (recommendations of group 1 and the coordinator):** (1) the hang: the 1 s limit on that lookup, or no lookup at all for a shown loss (the coordinator: the 1 s limit, since no lookup would replace healthy kept stops even when Alpaca answers; this is a choice that shifts which of the two risks Michael accepts); (2) the alone case and Infinity or 70 s (both: Infinity); (3) the changed-copy pace (leave at 9, 18, 36, 60); (4) the raised price in `trail_state` (the small change); (5) the text must list every known case.
 - **State of the branches:** `trail-2026-11-30-r7` = `be6e189`, pushed, both groups CHANGES REQUIRED; nothing deployed; Fly still runs v45. The trail resumes only on Michael's word (his plan: after the mid-day review).
 - The 5:30 AM wait (pid 67373) was stopped at 2:24 AM: all builder and reviewer work was already ended, committed and pushed. Nothing more is done until the 9:50 AM wait.
+
+## Michael's answers to the six trail questions (2026-12-01, about 5:10 AM CT), saved verbatim
+
+> Michael's answers to the six trail questions (2026-12-01, about 5:10 AM CT). Save verbatim in the C2 log, commit and push, then do nothing more until the 9:50 AM wait, as planned. Do not start building or reviewing now.
+>
+> 1. The hang: limit that lookup to 1 s (your recommendation).
+> 2. The fallback: Infinity. Never cancel a bracket because lookups go unanswered. Reason: during an outage, a cancel could take down a live stop with no way to place the replacement.
+> 3. The pace after a partial take-profit: leave it at up to 60 s.
+> 4. Store the raised price, so a restart never places a fresh stop below the raised stop in force. Money-touching: group 1.
+> 5. Outside traffic above 150 a minute: no cap.
+> 6. 30 positions partly filled at once: no change.
+>
+> These change the design, so the trail's three-in-a-row count restarts with them. The trail work resumes after Tuesday's mid-day review, in the new session after my restart. Each group may use up to 8 more rounds. If the trail cannot pass both groups in time for Tuesday night, nothing from it ships and Wednesday runs the percent bracket alone; say so in your 10:15 AM post.
+
+- **For the new session (coordinator's note, not a decision):** answer 2 and the code at `be6e189` differ in one case. A take-profit part filled whose raised stop Alpaca KEPT, with lookups unanswered, still has that live stop cancelled and replaced (group 1: 16 of 16 in a 60 s outage, 300 ms in the simulator), because the wait applies only while the copy shows the take-profit whole; without that, round 5's fault returns (a loss the copy shows waits for the whole outage). Alpaca has been seen to cancel the stop at the first piece, so the copy normally tells the truth. Ask Michael which he means before building; it was in the round 5 and 6 reports as a cost.
+- **Start of the new session:** base `trail-2026-11-30-r7` (`be6e189`, pushed). To build: the 1 s limit on that lookup; the raised price in `trail_state`; group 2's round 7 text (every known not-met case listed, not "the one known case"). `UNANSWERED_STARTS_MS` stays Infinity; the changed-copy pace, the caps and the 30-position case unchanged.
