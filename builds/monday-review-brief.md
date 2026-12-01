@@ -1,5 +1,7 @@
 # Monday 2026-11-09 session review brief
 
+**The C2 log is two files since 2026-12-01:** `builds/build-c2-log.md` (from "Michael's trailing-stop request (2026-11-30, about 12:55 PM CT), saved verbatim" onward) and `builds/build-c2-log-archive-1.md` (everything before it, with an index of headings). "The C2 log" below means both: a heading not found in the log is in the archive. Write new sections only in `builds/build-c2-log.md`, never in the archive.
+
 Written by the builder on Friday 2026-11-06, evening, at Michael's request ("write builds/monday-review-brief.md (same shape as Friday's, with this pass rule)"). The pass rule below is Michael's, word for word.
 
 ---
@@ -20,4 +22,4 @@ How to read it from the stack's records:
 3. The shadow loss-stop book against the 5 second account check: the largest gap and its time, the time since the last fill and since the book was set at that moment, the book's checks against later reads (`maxCheckCashGap`), times it had no estimate; whether Alpaca's position list lagged fills. Say whether it is ready to become the main loss stop.
 4. The rest of the day, the close-out, the summary matching the account, and Discord volume against Friday's (message count by channel).
 5. Anything that did not behave as designed.
-Write it to builds/build-c2-log.md and report in plain English, ending with recommended next steps.
+Write it to `builds/build-c2-log.md` (not the archive, `builds/build-c2-log-archive-1.md`) and report in plain English, ending with recommended next steps.
