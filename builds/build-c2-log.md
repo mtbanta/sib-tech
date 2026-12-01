@@ -1181,3 +1181,15 @@ A raise in flight at a restart whose state was not stored: when Alpaca's record 
 > Unchanged: all standing rules in CLAUDE.md. The trail comes first. Paper only.
 
 - **Acted on:** passed word for word to both reviewers of round 8 (running) and to the builder (which builds nothing until round 8's reports are in, except that item 2 is now asked for). Item 1 waits for group 1's figures. Item 6 is in the after-trail list: both scans read `.env.local` the same way, the commit scan's four points of 1:15 PM, the two leftovers, and a time limit on each scan that refuses; one commit of its own, group 2.
+
+## The trail: round 8, group 2 (on `3230fd7`, 2026-12-01, 2:29 PM CT): CHANGES REQUIRED
+
+Nothing under checks 2, 7 or 10; no oversell; 1,586 of 1,586 tests. Simulator figures.
+
+- **Blocking 1 (the list is not complete, and two sentences are untrue):** (a) stuck sales: all sells refused for 90 s, then allowed; from then to the last sale, off / answered / failing at once / hanging 31.5 s / round 7 hanging: 1 position 1 / 1 / 4 / 5 / 24.5 s; 6: 60 / 60 / 63.1 / 73 / 195.5; 12: 110 / 115.2 / 153.4 / **180** / 5 of 12 unsold after 300 s (delayed retries about 4 a minute against 6). (b) A lookup ANSWERED that cannot tell is asked again 0.5 s later also when the copy shows the loss: 0.5 s alone, 2.05 / 10.05 / 16.05 s with 1 / 5 / 8 others, 2.3 s alone when answers take 0.9 s; whether Alpaca answers so is not known. (c) Case 3 stands in the wrong place. (d) Case 13 also happens with a list that hides nothing, while a raise is not settled (2.0 / 10.0 s with 1 / 5 others). (e) A position that needs no lookup can be 2.0 s later behind another whose sale the lookup delayed.
+- **Blocking 2 (records after a restart):** a review cannot tell that the stored price set a stop, or which window was hit; a stored stop dropped after a rejection writes no row; a wrong `settledBy`. Logging only.
+- **Blocking 3 (tests):** 4 of 28 mutations to be caught (a fifth harmless).
+- **The random test hid one fault** (its allowance for standing behind another sale does not check whose sale went first): with it removed 1 of 488 hanging and 3 of 488 restart losses go over.
+- **Its choices:** case 13: (c), else (b); case 5: build it; the extension fair; the refused-unwritten spot: accept.
+- **The coordinator's questions to Michael left out,** by group 2's reading: the sums over 1 s (2.0, 2.2 and 4.0 s in the builder's random runs), the stuck-sale delay (a), and that a list hiding the stop is not the only way into case 13.
+- **Next:** the builder builds case 5 (Michael's 2:25 PM answer 2), then findings 2 and 3; finding 1 waits for group 1 and Michael's choice on the sale line.
