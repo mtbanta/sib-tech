@@ -4,7 +4,7 @@ import { test as nodeTest } from "node:test";
 import assert from "node:assert/strict";
 import { trailRig, type TrailRig } from "./trail-rig.ts";
 import { D, settle } from "./rig.ts";
-import { requestScope } from "../src/request-scope.ts";
+import { currentTag, requestScope } from "../src/request-scope.ts";
 import { Liquidator, SellGate, waitForRaise, RAISE_SALE_WAIT_MS } from "../src/sells.ts";
 import { ENDED_WHY, STOP_ASK_FIRST_MS, STOP_ASK_MAX_MS, STOP_ASK_SLACK_MS, TRAIL_PHASE, TRAIL_REQUESTS_PER_MINUTE, TRAIL_UNCAPPED_PHASE, trailStateKey } from "../src/trail.ts";
 
@@ -26,10 +26,15 @@ async function twelve(hide: boolean) {
   for (const s of TWELVE) await w.hold(s, 10, 100);
   await w.go(11_000, 1_000);
   w.sim.hideSuccessors = hide;
+  // (Twelve raises with hidden successors inside two minutes would not all be let through, the asks go first: for the setup they are.)
+  const trail: any = w.r.worker.trail;
+  trail.leavesAsksRoom = trail.requestRoom = () => true;
   for (const s of TWELVE) {
     await w.prints(s, 101);
     await w.go(6_000, 500);
   }
+  delete trail.leavesAsksRoom;
+  delete trail.requestRoom;
   await w.prints("LLL", 101);
   assert.equal(w.sim.replaceLog.length, 12);
   return w;
@@ -53,7 +58,7 @@ async function minutes(w: TrailRig, n: number) {
 }
 
 for (const kind of ["live", "down", "restart", "restart, then down"] as const) {
-  test(`the request ceiling, 12 raised positions whose successors the list hides (${kind}): at most 24 asks in the first minute and 14 a minute after, against today's requests; nothing sold, re-protected or alerted`, async () => {
+  test(`the request ceiling, 12 raised positions whose successors the list hides (${kind}): at most 36 asks in any minute (and 2 for each in the first after a restart), against today's requests; nothing sold, re-protected or alerted`, async () => {
     const run = async (hide: boolean) => {
       let w = await twelve(hide);
       if (kind === "down") await w.setLive(false);
@@ -72,8 +77,8 @@ for (const kind of ["live", "down", "restart", "restart, then down"] as const) {
     const hidden = await run(true);
     assert.equal(shown.got.reduce((n, x) => n + x.asks, 0), 0, "a list that shows them: nothing is ever asked");
     hidden.got.forEach((m, i) => {
-      assert.ok(m.asks <= (i === 0 ? 24 : 14), `minute ${i + 1}: ${m.asks} asks`);
-      assert.ok(m.requests <= shown.got[i]!.requests + (i === 0 ? 24 : 14), `minute ${i + 1}: ${m.requests} requests, ${shown.got[i]!.requests} when the list shows them`);
+      assert.ok(m.asks <= (i === 0 ? 60 : 36), `minute ${i + 1}: ${m.asks} asks`);
+      assert.ok(m.requests <= shown.got[i]!.requests + (i === 0 ? 60 : 36), `minute ${i + 1}: ${m.requests} requests, ${shown.got[i]!.requests} when the list shows them`);
       assert.ok(m.bare <= (i === 0 ? 12 : 0), `minute ${i + 1}: ${m.bare} bare_remainder rows`);
     });
     // All of them are tracked and still protected: a real loss of one (its list still hiding) is found as before, at the raised price.
@@ -105,7 +110,7 @@ test("after a restart with the successor hidden, the lookup's answer starts the 
   assert.equal(w.sim.sellLog.length + w.sim.stopLog.length, 0);
 });
 
-test("the rule's steps: asked 10 s after a raise never seen, then every 30 s, 60 s, 60 s; a list that shows it asks nothing; a lookup not answered is asked again 10 s later, then 20 s; nothing is sold or cancelled for 80 s of silence", async () => {
+test("the rule's steps: asked 10 s after a raise never seen, then every 20 s; a list that shows it asks nothing; a lookup not answered is asked again 10 s later; nothing is sold or cancelled for 29 s of silence, and after it the position is protected at its raised price", async () => {
   const { w } = await raised({ midday: false }, (x) => void (x.sim.hideSuccessors = true));
   const at: number[] = [];
   const g = w.sim.getOrderById.bind(w.sim);
@@ -114,9 +119,8 @@ test("the rule's steps: asked 10 s after a raise never seen, then every 30 s, 60
   await w.go(300_000, 500);
   const gaps = at.map((t, i) => Math.round((t - (i === 0 ? t0 : at[i - 1]!)) / 1_000));
   assert.ok(gaps[0]! <= 16, `${gaps}`);
-  assert.ok(gaps[1]! >= 30 && gaps[1]! <= 65, `${gaps}`);
-  assert.ok(gaps.slice(2).every((x) => x >= 60 && x <= 66), `${gaps}`);
-  assert.deepEqual([STOP_ASK_FIRST_MS, STOP_ASK_MAX_MS, STOP_ASK_SLACK_MS, TRAIL_REQUESTS_PER_MINUTE], [30_000, 60_000, 30_000, 36]);
+  assert.ok(gaps.slice(1).every((x) => x >= 20 && x <= 25), `${gaps}`);
+  assert.deepEqual([STOP_ASK_FIRST_MS, STOP_ASK_MAX_MS, STOP_ASK_SLACK_MS, TRAIL_REQUESTS_PER_MINUTE], [20_000, 20_000, 10_000, 36]);
   const n = at.length;
   const bare = w.rows("bare_remainder").length;
   (w.sim as any).getOrderById = async () => {
@@ -124,10 +128,13 @@ test("the rule's steps: asked 10 s after a raise never seen, then every 30 s, 60
     throw new Error("timeout (test)");
   };
   const last = at[n - 1]!;
-  await w.go(last + 84_000 - w.sim.simMs, 500);
+  await w.go(last + 29_500 - w.sim.simMs, 500);
   const tries = at.slice(n).map((t) => Math.round((t - last) / 1_000));
-  assert.ok(tries.length >= 2 && tries.length <= 3 && tries[0]! >= 60 && tries[1]! - tries[0]! >= 10, `${tries}`);
+  assert.ok(tries.length === 1 && tries[0]! >= 20, `${tries} (the next try is 10 s after it)`);
   assert.equal(w.sim.sellLog.length + w.sim.stopLog.length + w.rows("bare_remainder").length - bare, 0);
+  await w.go(12_000, 500);
+  assert.deepEqual(w.sim.stopLog.map((x) => [x.qty, x.stopPrice]), [[10, 99.98]], "two asks and two tries not answered: today's handling, at the raised price");
+  assert.equal(w.sim.oversellAttempts, 0);
 });
 
 test("the asks stand aside: under 100 of Alpaca's remaining, with a sell in the queue, and past the trail's own 36 requests a minute none is made; and raises leave room by the same count", async () => {
@@ -171,7 +178,7 @@ test("the asks stand aside: under 100 of Alpaca's remaining, with a sell in the 
 
 // The masking: the live updates connected but saying nothing, the list hiding the successor throughout, the stop seen open once.
 for (const both of [false, true]) {
-  test(`connected but silent live updates, the list hiding the successor: the raised stop ends unannounced ${both ? "with the take-profit" : "alone (its take-profit still shown open)"}: protected within ${both ? "16" : "86"} s, at the raised price or sold`, async () => {
+  test(`connected but silent live updates, the list hiding the successor: the raised stop ends unannounced ${both ? "with the take-profit" : "alone (its take-profit still shown open)"}: protected within ${both ? "16" : "41"} s, at the raised price or sold`, async () => {
     const { w, id } = await raised({ midday: false }, (x) => void (x.sim.hideSuccessors = true));
     await w.go(100_000, 1_000); // seen open; the asks have grown to a minute
     w.sim.onOrderEvent = null; // connected, silent
@@ -182,10 +189,10 @@ for (const both of [false, true]) {
       l.status = "canceled";
       l.canceledAt = l.updatedAt = new Date(t0).toISOString();
     }
-    await w.go(both ? 16_000 : 86_000, 500);
+    await w.go(both ? 16_000 : 41_000, 500);
     assert.ok(w.sim.sellLog.length + w.sim.stopLog.length >= 1, "protected");
     const at = [...w.sim.sellLog, ...w.sim.stopLog][0]!.at - t0;
-    assert.ok(at <= (both ? 16_000 : 86_000), `${at} ms`);
+    assert.ok(at <= (both ? 16_000 : 41_000), `${at} ms`);
     for (const s of w.sim.stopLog) assert.equal(s.stopPrice, 99.98);
     assert.equal(w.sim.oversellAttempts, 0);
   });
@@ -558,7 +565,7 @@ test("the freshness rule, piece by piece: the age, a copy that changed, what the
   p.checkedAtMs = -Infinity;
   p.askMs = STOP_ASK_FIRST_MS;
   const now = w.sim.simMs;
-  for (const [ask, age, yes] of [[30_000, 59_000, true], [30_000, 61_000, false], [60_000, 89_000, true], [60_000, 91_000, false]] as const) {
+  for (const [ask, age, yes] of [[20_000, 29_000, true], [20_000, 31_000, false]] as const) {
     p.askMs = ask;
     p.seenOpenAtMs = now - age;
     assert.equal(shown(copy), yes, `${ask} ${age}`);
@@ -646,6 +653,7 @@ test("a pass asks about at most 3 stops, one after the other, and never starts a
   assert.equal(trail.requests.length, 3);
   // A raise counts three, its own lookup one.
   trail.requests = [];
+  trail.hidesAtMs = -Infinity; // (with twelve hidden stops no raise has room)
   trail.d.lookup = async () => null;
   for (const p of trail.byEntry.values()) Object.assign(p, { seenOpenAtMs: w.sim.simMs, askedMs: w.sim.simMs, okSinceMs: w.sim.simMs });
   w.sim.refuseReplaceIf = () => 503;
@@ -760,3 +768,120 @@ for (const kind of ["live", "down", "restart", "restart, then down"] as const) {
     assert.equal(w.sim.sellLog.length + w.sim.stopLog.length, 0);
   });
 }
+
+test("the freshness asks and a raise's own lookup are made under the raise tag (outside the safety budget), and the asks are counted in the minute's statistics", async () => {
+  const { w } = await raised({ midday: false }, (x) => void (x.sim.hideSuccessors = true));
+  const trail: any = w.r.worker.trail;
+  const tags: string[] = [];
+  const lookup = trail.d.lookup;
+  trail.d.lookup = async (id: string) => (tags.push(currentTag()), lookup(id));
+  trail.takeMinute();
+  w.r.worker.budget.takeMinute();
+  trail.askStops(w.sim.simMs + 60_000);
+  await settle();
+  assert.deepEqual(tags, ["raise"]);
+  const sent = w.r.worker.budget.takeMinute().sent as Record<string, number>;
+  assert.deepEqual([sent.raise, sent.P1 ?? 0, sent.P2 ?? 0, sent.first ?? 0], [1, 0, 0, 0]);
+  assert.equal(trail.takeMinute().asks, 1);
+  assert.equal("asks" in trail.takeMinute(), false, "none: not there");
+  const p = [...trail.byEntry.values()][0];
+  w.sim.refuseReplaceIf = () => 503;
+  Object.assign(p, { okSinceMs: w.sim.simMs, demoted: false });
+  await w.prints("AAA", 104);
+  assert.ok(p.pending);
+  trail.requests = [];
+  p.pending.sentAtMs -= 3_000;
+  trail.tick();
+  await settle();
+  assert.equal(tags.at(-1), "raise");
+  assert.equal(tags.length, 2);
+});
+
+// ------------------------------------------------ the asks go first ------------------------------------------------
+test("the asks go first: with raises wanted all the time and hidden stops, no ask due is ever refused or kept waiting for room because of raises, at the minute's 36 and at the 5 s's 9; the trail's requests never pass either; with a list that shows the stops the raises keep their own 12", async () => {
+  for (const n of [1, 6, 12]) {
+    const w = await trailRig({ midday: false });
+    const names = TWELVE.slice(0, n);
+    for (const s of names) await w.hold(s, 10, 100);
+    await w.go(11_000, 1_000);
+    w.sim.hideSuccessors = true;
+    const trail: any = w.r.worker.trail;
+    const spent: number[] = [];
+    const spend = trail.spend.bind(trail);
+    trail.spend = (k: number) => {
+      for (let i = 0; i < k; i++) spent.push(w.sim.simMs);
+      spend(k);
+    };
+    let because = 0;
+    const room = trail.requestRoom.bind(trail);
+    trail.requestRoom = (k: number) => {
+      const ok = room(k);
+      const now = w.sim.simMs;
+      const raises = (ms: number) => trail.raiseRequests.filter((t: number) => now - t < ms).length;
+      const all = (ms: number) => trail.requests.filter((t: number) => now - t < ms).length;
+      if (!ok && k === 1 && all(60_000) - raises(60_000) + 1 <= 36 && all(5_000) - raises(5_000) + 1 <= 9) because++;
+      return ok;
+    };
+    let late = 0;
+    const px = names.map(() => 101);
+    for (let i = 0; i < 400; i++) {
+      for (let j = 0; j < 3; j++) {
+        const x = (i * 3 + j) % n;
+        if (px[x]! < 117) await w.prints(names[x]!, (px[x]! += n === 1 ? 0.1 : 0.4));
+      }
+      await w.go(500, 500);
+      for (const p of trail.byEntry.values()) if (trail.askable(p) && w.sim.simMs - p.listedAtMs > 15_000) late = Math.max(late, w.sim.simMs - trail.askDue(p));
+    }
+    assert.equal(because, 0, `${n}`);
+    assert.ok(late <= 5_500, `${n}: ${late} ms past its time (a pass is every 5 s)`);
+    for (const t of spent) {
+      assert.ok(spent.filter((x) => x >= t && x < t + 60_000).length <= 36);
+      assert.ok(spent.filter((x) => x >= t && x < t + 5_000).length <= 9);
+    }
+    assert.ok(w.sim.replaceLog.length >= 1);
+  }
+});
+
+test("the asks go first, at the limits: the raises' 36 a minute or 9 in 5 s as they would stand, with asks to come, hold a raise back; a list that has hidden nothing keeps no room", async () => {
+  const w = await twelve(true);
+  const trail: any = w.r.worker.trail;
+  const now = () => w.sim.simMs;
+  trail.requests = [];
+  trail.sends = [];
+  trail.raiseRequests = [];
+  const all = [...trail.byEntry.values()] as any[];
+  const hidden = (k: number, due: number) => all.forEach((p, i) => Object.assign(p, { listedAtMs: i < k ? -Infinity : now(), seenOpenAtMs: now() - 20_000 + due, askedMs: 0, askAfterMs: 0, askMs: 20_000 }));
+  trail.hidesAtMs = now();
+  for (const [k, sent, ok] of [[0, 30, true], [0, 31, false], [5, 15, true], [5, 16, false], [10, 0, true], [11, 0, false]] as const) {
+    hidden(k, 10_000); // due in 10, 30 and 50 s: three each, and the new stop's own three
+    trail.raiseRequests = Array.from({ length: sent }, () => now() - 30_000);
+    assert.equal(trail.leavesAsksRoom(), ok, `${k} hidden, ${sent} raise requests`);
+  }
+  for (const [k, sent, ok] of [[1, 3, true], [3, 3, true], [5, 3, true], [1, 6, false], [0, 6, true], [0, 7, false]] as const) {
+    hidden(k, 4_000);
+    if (k === 5) trail.raiseRequests = [];
+    trail.raiseRequests = Array.from({ length: sent }, () => now() - 1_000);
+    assert.equal(trail.leavesAsksRoom(), ok, `${k} due in 5 s, ${sent} in the last 5 s`);
+  }
+  hidden(0, 0);
+  trail.raiseRequests = Array.from({ length: 33 }, () => now() - 61_000);
+  assert.equal(trail.leavesAsksRoom(), true, "over a minute ago");
+  // What the list said: one read before the raise took over says nothing; one after it that shows the stop says it is not hidden.
+  const p0 = all[0];
+  const e = w.sim.orders.find((o) => o.symbol === p0.symbol && o.side === "buy")!;
+  const gone = { ...structuredClone(e), legs: structuredClone(e.legs).filter((l) => l.id !== p0.stopId) };
+  trail.hidesAtMs = -Infinity;
+  p0.askedMs = now() - 1_000;
+  trail.observe([gone], now() - 2_000);
+  assert.equal(trail.hidesAtMs, -Infinity);
+  trail.observe([gone], now());
+  assert.equal(trail.hidesAtMs, now());
+  p0.listedAtMs = -Infinity;
+  const real = (await w.sim.getOrderById(p0.stopId))!;
+  trail.observe([{ ...gone, legs: [...gone.legs, { ...real, legs: [] }] }], now());
+  assert.equal(p0.listedAtMs, now());
+  trail.hidesAtMs = now() - 60_000;
+  hidden(12, 0);
+  trail.raiseRequests = Array.from({ length: 33 }, () => now() - 30_000);
+  assert.equal(trail.leavesAsksRoom(), true, "nothing hidden in the last minute");
+});

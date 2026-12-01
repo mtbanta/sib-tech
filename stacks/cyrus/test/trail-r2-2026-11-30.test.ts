@@ -65,7 +65,7 @@ for (const mode of ["hidden", "both shown", "plain"] as const) {
   }
 }
 
-test("the invariant: view never shows the new stop open before it was itself seen open, nor longer than the freshness rule after it (60 s, 90 s at most), nor with a copy that shows its exits changed since", async () => {
+test("the invariant: view never shows the new stop open before it was itself seen open, nor longer than the freshness rule after it (30 s), nor with a copy that shows its exits changed since", async () => {
   const { w, id } = await raised({}, (x) => void (x.sim.hideSuccessors = true));
   const trail = w.r.worker.trail;
   const listed = async () => (await w.sim.listOrdersPaged("all", "2000-01-01T00:00:00Z")).orders.find((o) => o.clientOrderId === id)!;
@@ -77,9 +77,9 @@ test("the invariant: view never shows the new stop open before it was itself see
   assert.equal(await open(), true);
   (w.sim as any).getOrderById = async () => null; // never answered again
   await w.setLive(false);
-  await w.go(39_000, 1_000);
+  await w.go(29_000, 1_000);
   // (The walk's own ask, unanswered, sells nothing either while it stands.)
-  assert.equal(await open(), true, "seen open 39 s ago, its exits as they were");
+  assert.equal(await open(), true, "seen open 29 s ago, its exits as they were");
   const copy = await listed();
   copy.legs.find((l) => l.type === "limit")!.filledQty = 3;
   assert.equal(trail.view(copy).legs.some((l) => l.type === "stop" && l.status === "held"), false, "a copy that shows a change");
@@ -929,7 +929,7 @@ test("a raised stop seen by its id once is not looked up again at every sync (th
   const get = w.sim.getOrderById.bind(w.sim);
   (w.sim as any).getOrderById = async (x: string) => (looks++, get(x));
   await w.go(65_000, 1_000);
-  assert.ok(looks >= 1 && looks <= 3, `${looks} in 65 s: 10 s after the raise at the latest, then every 30 s, then 60 s`);
+  assert.ok(looks >= 1 && looks <= 5, `${looks} in 65 s: 10 s after the raise at the latest, then every 20 s`);
   assert.ok(w.rows("bare_remainder").length <= 1, "nor taken for bare at every sync");
 });
 

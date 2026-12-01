@@ -383,7 +383,7 @@ export interface RaiseSale {
 }
 // Michael's answer A1 of 2026-11-30 (about 8:00 PM CT), option B: "When a raise Alpaca was holding settles during a running sale, the sale sends one
 // more cancel of that stop by name. One cancel only, bounded and logged, through the existing sale path's limits; nothing else in the sale path
-// changes." Off (one line): no raise is watched, no request is made and no branch below is entered.
+// changes." Only while this switch is on. Off (one line): no raise is watched and no request is made.
 export const CANCEL_AFTER_SETTLE = { on: true };
 // A raise not settled when a sale began. `settledStop`: once it has settled, the stop in force then (the new one; the old one when the raise did not
 // take effect); null before, and when its outcome was never seen.
