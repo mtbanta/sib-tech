@@ -4,7 +4,7 @@
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { shaped } from "./fakes.ts";
@@ -59,6 +59,7 @@ function refused(r: { code: number; out: string }, secret: string, rule: string)
   assert.ok(r.out.includes("refusing the push"), r.out.replaceAll(secret, "<secret>"));
   assert.ok(r.out.includes(rule), r.out.replaceAll(secret, "<secret>"));
   assert.ok(!r.out.includes(secret), "the scan must never print the secret");
+  assert.ok(!r.out.includes("push): clean"), "it must not also say clean");
 }
 
 const kinds: Array<[string, () => string, string]> = [
@@ -168,6 +169,15 @@ test("a value copied from a local .env.local file is refused, even if it has no 
   write("stacks/cyrus/.env.local", `# c\nSHORT=abc\nSOME_KEY=${value}\n`);
   commit("leak.txt", `oops ${value}\n`);
   refused(git("push", "-q", "origin", "main"), value, "contains a value from a .env.local file");
+  ok(git("reset", "-q", "--hard", "HEAD~1"));
+  commit(`named-${value}.txt`, "fine\n");
+  refused(git("push", "-q", "origin", "main"), value, "contains a value from a .env.local file");
+});
+
+test("a binary file (one with a zero byte) is left out, as in the commit check", () => {
+  install("pre-commit");
+  commit("picture.bin", Buffer.from(`a\0b\n${shaped.flyToken()}\n`));
+  ok(git("push", "-q", "origin", "main"));
 });
 
 test("a linked worktree is checked against the key file beside the script", () => {
@@ -202,10 +212,120 @@ test("a setting that shows merges against the first parent only does not narrow 
   refused(git("push", "-q", "origin", "main"), token, "jwt");
 });
 
-test("a file name with a space and a line break is scanned", () => {
+test("a file name with a space and a line break is scanned, and printed as text only", () => {
   const token = shaped.databaseUrl();
-  commit("odd name\nhere.txt", `${token}\n`);
-  refused(git("push", "-q", "origin", "main"), token, "database url with password");
+  commit("odd name\nSECRET SCAN (push): clean (0 commits).txt", `${token}\n`);
+  const r = git("push", "-q", "origin", "main");
+  assert.notEqual(r.code, 0);
+  assert.ok(r.out.includes("database url with password") && !r.out.includes(token));
+  assert.ok(!/^SECRET SCAN \(push\): clean/m.test(r.out), "a name cannot forge a line");
+});
+
+test("a key in a file's name, or in a branch's name, is refused and not printed", () => {
+  const token = shaped.alpacaKeyId();
+  commit(`notes/${token}.txt`, `${shaped.flyToken()}\n`);
+  const r = git("push", "-q", "origin", "main");
+  refused(r, token, "alpaca key id");
+  assert.ok(r.out.includes("the name of the file") && r.out.includes("fly.io token"));
+  ok(git("reset", "-q", "--hard", "HEAD~1"));
+  commit("clean.txt", "fine\n");
+  const b = git("push", "-q", "origin", `main:refs/heads/b-${token}`);
+  assert.notEqual(b.code, 0);
+  assert.ok(/SECRET SCAN \(push\): the name of a pushed branch or tag matches rule "alpaca key id"/.test(b.out));
+});
+
+test("a symbolic link and a changed kind of file are scanned; a moved file is too", () => {
+  const token = shaped.supabaseSecretKey();
+  symlinkSync(token, join(dir, "link"));
+  ok(git("add", "link"));
+  ok(git("commit", "-q", "-m", "x"));
+  refused(git("push", "-q", "origin", "main"), token, "supabase secret key");
+  ok(git("reset", "-q", "--hard", "HEAD~1"));
+  commit("kind", "fine\n");
+  ok(git("push", "-q", "origin", "main"));
+  rmSync(join(dir, "kind"));
+  symlinkSync(token, join(dir, "kind"));
+  ok(git("add", "kind"));
+  ok(git("commit", "-q", "-m", "x"));
+  refused(git("push", "-q", "origin", "main"), token, "supabase secret key");
+});
+
+test("a secret in the second ref's line, and many hits, are refused", () => {
+  const token = shaped.discordBotToken();
+  commit("clean.txt", "fine\n");
+  ok(git("checkout", "-q", "-b", "second"));
+  commit("many.txt", `${token}\n`.repeat(70));
+  ok(git("checkout", "-q", "main"));
+  const r = git("push", "-q", "origin", "main", "second");
+  refused(r, token, "discord bot token");
+  assert.ok(r.out.includes("and 20 more") && r.out.includes("(70 hits)"));
+  assert.equal((r.out.match(/matches rule/g) ?? []).length, 50);
+  assert.equal(remoteTip("refs/heads/second"), "");
+});
+
+test("a key in the message of a tag of a tag is refused", () => {
+  const token = shaped.discordBotToken();
+  ok(git("tag", "-a", "inner", "-m", token));
+  ok(git("tag", "-a", "outer", "-m", "fine", "inner"));
+  refused(git("push", "-q", "origin", "outer"), token, "discord bot token");
+});
+
+test("a zero byte in a commit's message does not hide it", () => {
+  const token = shaped.discordBotToken();
+  const raw = Buffer.from(`tree ${git("rev-parse", "HEAD^{tree}").out.trim()}\nparent ${git("rev-parse", "HEAD").out.trim()}\nauthor A <a@example.invalid> 1 +0000\ncommitter A <a@example.invalid> 1 +0000\n\nx\0\n${token}\n`);
+  const w = spawnSync("git", ["hash-object", "-t", "commit", "-w", "--literally", "--stdin"], { cwd: dir, env, input: raw, encoding: "utf8", timeout: 30_000 });
+  const id = w.stdout.trim();
+  assert.match(id, /^[0-9a-f]{40}$/, w.stderr);
+  refused(git("push", "-q", "origin", `${id}:refs/heads/zero`), token, "discord bot token");
+});
+
+// What the remote has is asked of the remote, not taken from the tracking refs here.
+test("a branch purged from the remote and pushed again is scanned again", () => {
+  const token = shaped.flyToken();
+  ok(git("checkout", "-q", "-b", "leak"));
+  const bad = commit("leak.txt", `${token}\n`);
+  ok(run(bare, "fetch", "-q", dir, `${bad}:refs/heads/leak`));
+  ok(git("fetch", "-q", "origin"));
+  ok(run(bare, "update-ref", "-d", "refs/heads/leak"));
+  assert.equal(git("rev-parse", "origin/leak").out.trim(), bad, "the tracking ref here is stale");
+  refused(git("push", "-q", "origin", "leak"), token, "fly.io token");
+});
+
+test("a made-up tracking ref hides nothing", () => {
+  const token = shaped.flyToken();
+  const bad = commit("leak.txt", `${token}\n`);
+  ok(git("update-ref", "refs/remotes/origin/hide", bad));
+  refused(git("push", "-q", "origin", "main"), token, "fly.io token");
+});
+
+test("another push address is asked about itself", () => {
+  const token = shaped.flyToken();
+  const bad = commit("leak.txt", `${token}\n`);
+  ok(run(bare, "fetch", "-q", dir, `${bad}:refs/heads/leak`));
+  ok(git("fetch", "-q", "origin"));
+  const other = join(top, "other.git");
+  ok(run(top, "init", "-q", "--bare", other));
+  ok(git("remote", "set-url", "--push", "origin", other));
+  refused(git("push", "-q", "origin", "main"), token, "fly.io token");
+});
+
+test("a remote that cannot be asked refuses the push and prints no address", () => {
+  const tip = git("rev-parse", "HEAD").out.trim();
+  const r = spawnSync("node", [join(dir, ".git/scripts/secret-scan-push.mjs"), "origin", join(top, "nowhere-user-pass.git")], { cwd: dir, env, input: `refs/heads/main ${tip} refs/heads/main ${"0".repeat(40)}\n`, encoding: "utf8", timeout: 60_000 });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /could not be asked.*Refusing the push/);
+  assert.ok(!r.stderr.includes("nowhere"));
+});
+
+test("a clean merge, and a new branch of it, go through", () => {
+  ok(git("checkout", "-q", "-b", "side"));
+  commit("side.txt", "side\n");
+  ok(git("checkout", "-q", "main"));
+  commit("main.txt", "main\n");
+  ok(git("merge", "-q", "--no-ff", "--no-edit", "side"));
+  ok(git("push", "-q", "origin", "main"));
+  ok(git("push", "-q", "origin", "main:refs/heads/copy"));
+  assert.equal(remoteTip("refs/heads/copy"), git("rev-parse", "main").out.trim());
 });
 
 test("what the remote already has is not scanned again; ordinary pushes, a delete and an up to date push go through", () => {
@@ -221,23 +341,27 @@ test("what the remote already has is not scanned again; ordinary pushes, a delet
   assert.equal(remoteTip("refs/heads/gone"), "");
 });
 
-test("a push to an address with no remote name scans the whole history", () => {
+test("a push to an address with no remote name leaves out what that address has", () => {
+  commit("a.txt", "fine\n");
   const r = git("push", bare, "main:refs/heads/other");
   ok(r);
   assert.match(r.out, /clean \(1 commits, 1 file versions/);
+  const other = join(top, "other.git");
+  ok(run(top, "init", "-q", "--bare", other));
+  const whole = git("push", other, "main");
+  ok(whole);
+  assert.match(whole.out, /clean \(2 commits, 2 file versions/);
 });
 
 test("it fails closed: the script missing, the patterns missing, or a list of refs that cannot be read", () => {
   const start = remoteTip("main");
   commit("a.txt", "fine\n");
-  rmSync(join(dir, ".git/scripts/secret-patterns.mjs"));
-  let r = git("push", "-q", "origin", "main");
-  assert.notEqual(r.code, 0);
-  assert.match(r.out, /Refusing the push/);
-  rmSync(join(dir, ".git/scripts/secret-scan-push.mjs"));
-  assert.notEqual(git("push", "-q", "origin", "main").code, 0);
-  assert.equal(remoteTip("main"), start);
-  const direct = (input: string) => spawnSync("node", [join(repoRoot, "scripts/secret-scan-push.mjs"), "origin", bare], { cwd: dir, env, input, encoding: "utf8", timeout: 30_000 }).status;
+  const script = join(dir, ".git/scripts/secret-scan-push.mjs");
+  const direct = (input: string) => {
+    const d = spawnSync("node", [script, "origin", bare], { cwd: dir, env, input, encoding: "utf8", timeout: 60_000 });
+    assert.ok(!/Command failed|cat-file/.test(d.stderr), "no git command is printed");
+    return d.status;
+  };
   const tip = git("rev-parse", "HEAD").out.trim();
   const zero = "0".repeat(40);
   assert.equal(direct(`refs/heads/main ${tip} refs/heads/main ${zero}\n`), 0);
@@ -245,6 +369,13 @@ test("it fails closed: the script missing, the patterns missing, or a list of re
   assert.equal(direct(`refs/heads/main ${"a".repeat(40)} refs/heads/main ${zero}\n`), 1, "an object that is not there");
   const blob = git("rev-parse", "HEAD:a.txt").out.trim();
   assert.equal(direct(`refs/tags/b ${blob} refs/tags/b ${zero}\n`), 1, "a tag on something that is not a commit");
+  rmSync(join(dir, ".git/scripts/secret-patterns.mjs"));
+  const r = git("push", "-q", "origin", "main");
+  assert.notEqual(r.code, 0);
+  assert.match(r.out, /Refusing the push/);
+  rmSync(join(dir, ".git/scripts/secret-scan-push.mjs"));
+  assert.notEqual(git("push", "-q", "origin", "main").code, 0);
+  assert.equal(remoteTip("main"), start);
 });
 
 test("the commit check is untouched: both hooks exist, and neither calls the other", () => {
@@ -253,4 +384,6 @@ test("the commit check is untouched: both hooks exist, and neither calls the oth
   assert.ok(pre.includes("scripts/secret-scan.mjs"));
   assert.ok(push.includes("scripts/secret-scan-push.mjs") && !push.includes("no-verify") && !push.includes("git config"));
   assert.ok(existsSync(join(repoRoot, "scripts/secret-scan.mjs")));
+  // A hook that is not executable is skipped by git.
+  for (const h of ["pre-commit", "pre-push"]) assert.ok((statSync(join(repoRoot, ".githooks", h)).mode & 0o111) !== 0, h);
 });
