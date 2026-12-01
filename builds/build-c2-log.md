@@ -11394,3 +11394,20 @@ Counted from 6:00 PM CT Monday: `commands` 18 (5 of Michael's: `approve`, `pair 
 
 Research input for a human decision, never an instruction to act. Paper only.
 
+
+## Handoff before Michael's restart (Tuesday 2026-12-01, about 11:20 AM CT)
+
+Michael's request, saved verbatim:
+
+> Handoff before I restart this session (Michael, 2026-12-01, about 11:15 AM CT). Do not start any new work.
+>
+> 1. Bring PROJECT_STATE.md and the C2 log fully up to date: what is live (v45), the trial's full results and verdicts (including that K7 and K9 were not run, and why), the mid-day review and its one question, the trail's state (stopped at round 7, be6e189; my six answers of 5:10 AM and my 7:05 AM answer saved, not built), every open question for me with your recommendation, tonight's and Wednesday's plan.
+> 2. Write down, in PROJECT_STATE.md, every wait the new session must set again (at least the end-of-day review after the 3:05 PM daily summary), with its exact trigger and time limit.
+> 3. Stop every background process and wait you started, including the end-of-day wait, and list them. Confirm no builder or reviewer is running.
+> 4. Commit and push (secret scan on, hooks untouched).
+> 5. Reply "safe to restart" with the commit hash.
+
+- **Why K7 and K9 were not run in the trial (the record's `notRun`):** the tool's plan runs K7 and K9 last, after every K1, K2, K4, K6 and K8 slot ("K7 and K9 decide nothing: a K1 or K2 not settled is repeated before them"). The run ended at 841 s of its 900, with no stop reason stored, about 59 s left, and the last thing run was K8's third run. That no start left enough time for another trial is inferred from the plan and the time left, not stored as a reason. K7 and K9 stay unmeasured on paper: a cancel sent while a raise is on its way, and raising a pair's stop then moving its limit. K1 was tried 3 times.
+- **Stopped:** the end-of-day wait (`bn2nijj8o`, pid 51807), at 11:17 AM. Ended by themselves earlier: the 9:50 wake (pid 78620), the 10:30 wait (pid 51801), the wait for `stop`, the 1:42 wake (pid 67369). Stopped by the coordinator at 2:24 AM: the 5:30 wake (pid 67373). The trial process ended by itself. No test, mutant or wait process of this session is left (checked by process list at 11:17); no builder or reviewer is running. A peer session, "sib-tech-6a" (interactive, idle), was listed; it is not this session's.
+- **State at 11:17 AM CT (read only):** the day approved, 0 positions, 0 open orders, equity 16,166.65 (start 16,171.19), paused for the mid-day cycle and flat, the stop flag on from Michael's own `stop` at 10:33:58, `exitPair` on, bracket `stop 1.00 take 2.00`. The stack will not trade this afternoon unless Michael sends `resume` then `go`.
+- **Everything the new session needs is in PROJECT_STATE.md, "Update, 2026-12-01 (11:20 AM CT)".**
