@@ -11200,3 +11200,69 @@ Nothing under checks 2, 7 or 10; no oversell; 1,510 of 1,510 tests. Round 6's de
 > 1. Partly filled take-profit with lookups unanswered: B, keep it as built. Once a take-profit has partly filled, the position is treated as a loss and protected at once, because Alpaca cancels the stop at the first piece. This is the one exception to answer 2's "never cancel on unanswered lookups".
 >
 > 2. Restart plan: I will restart this session after today's mid-day review, not after the end-of-day review. The 9:50 and 10:30 waits will have fired by then. The new session re-creates the end-of-day wait (after the 3:05 PM daily summary). Before I restart, I will ask you for a handoff: PROJECT_STATE.md and the C2 log brought fully up to date, every builder and reviewer stopped at a clean boundary, every background process and wait listed and stopped, and the waits the new session must set again written down.
+
+## The trailing-stop trial, run (Tuesday 2026-12-01, 10:34 to 10:48 AM CT)
+
+Run from the clean clone of `17c2c33` (blobs core `fd4f79bb`, judge `0148e7d8`, runner `e8e48271`) after the 10:30 close-out was flat (10:30:14) and Michael's own `stop` (10:33:58). Record `trial-2026-12-01.jsonl` (32 rows). Every criteria line above was read in full before judging; the offline re-judge (`--criteria`) gave the same lines. The account was flat by the tool at the end and by a separate read at 10:49 (0 positions, 0 open orders). 459 requests, lowest remaining 184, 841 s, no surprise, no record failure.
+
+| Step | Result |
+| --- | --- |
+| K1 raise twice, the raised stop sells | **not settled, "no price fall"**: 1 of 3 passed (GEN, 1.94 s from the take-profit's cancel to the sale); JBS and NLY: raised stop still `held`, price never at the stop |
+| K2 raise then a close-out move | **pass**, 2 of 2 (NLY, LIND) |
+| K3 | not run (Michael's answer 4 of 5:50 PM) |
+| K4 a part of the take-profit sells | **pass**, 1 of 1 (GEN, 3 shares) |
+| K5 our own order name kept | pass, 5 of 5 |
+| K6 a take-profit 20 percent away | pass (JBS) |
+| K7 cancel on a raise on its way | not run, not settled |
+| K8 a stop-only entry's stop raised | pass, 3 of 3 (two ended early on request room); its trigger: not settled |
+| K9 an exit pair's stop raised | not run, not settled |
+| Clean-ups | pass, 10 of 10 |
+
+- **UNCAPPED TEST STEPS: MET** (K2, K4 and the clean-ups pass; K1 not settled for no price fall, allowed by Michael's decision of 5:50 PM; not a pass). K6 pass. **CAPPED TRAIL STEPS: NOT SETTLED** (K1).
+- **How long Alpaca holds a raise (Michael's 8:00 PM request, A1's figure):** by Alpaca's own stamp against the answer, from 0.00 s before it to 0.02 s after, on all 18 accepted raises, all 18 seen in force; the longest answer 0.08 s; no read showed `pending_replace`. So no raise was held. (The first reads that showed the raised stop came 0.05 to 1.60 s after the answer, which is when it was first read.)
+- After a raise, Alpaca's order reads showed the old stop as still live in 2 looks and no stop where one was shown before in 5, the last 2.0 s after the answer; "today's checks would have read the stop correctly in all 20 looks".
+- What was not measured: K7 (a cancel while a raise is on its way) and K9 (pairs), the request room ran out, so each stays unmeasured on paper. Stop and take-profit pairs, partial fills with a raise: one (K4).
+- Research input for a human decision, never an instruction to act. Paper only.
+
+The tool's printed lines:
+
+    symbols: GEN, JBS, NLY, LIND, TXT
+    K1 run 1 on GEN: pass; flat after it; 55 requests in 61 s
+    K1 run 2 on JBS: not settled; flat after it; 62 requests in 61 s
+    K2 run 1 on NLY: pass; flat after it; 34 requests in 8 s
+    K2 run 2 on LIND: pass; flat after it; 34 requests in 7 s
+    K4 run 1 on GEN: pass; flat after it; 33 requests in 10 s
+    K1 run 3 on NLY: not settled; flat after it; 56 requests in 45 s
+    K6 run 1 on JBS: pass; flat after it; 32 requests in 7 s
+    K8 run 1 on NLY: pass, ended: the trial's time limit (waiting for request room); flat after it; 59 requests in 43 s
+    K8 run 2 on LIND: pass, ended: the trial's time limit (waiting for request room); flat after it; 59 requests in 44 s
+    K8 run 3 on GEN: pass; flat after it; 28 requests in 7 s
+    WHAT EACH STEP FOUND (K1 to K9 are the trial's steps 1 to 9; "not settled" means the trial did not see enough to say yes or no; it is never a pass)
+    K1 raise the stop twice, the raised stop sells: not settled (1 of 3 passed; 2 needed): no price fall
+       GEN, run 1: pass; from the take-profit's cancel to the sale 1.94 s
+       JBS, run 2: not settled (the raised stop was not seen to sell; the price never fell to the raised stop)
+       NLY, run 3: not settled (the raised stop was not seen to sell; the price never fell to the raised stop)
+    K2 raise the stop, then a close-out move: pass (2 of 2 passed; 2 needed)
+       NLY, run 1: pass
+       LIND, run 2: pass
+    K3 a close-out move sent straight after a raise: not run (dropped by Michael's answer 4 of 5:50 PM; a move sent straight after a raise's answer stays unmeasured on paper)
+    K4 raise the stop, then a part of the take-profit sells: pass (1 of 1 passed; 1 needed)
+       GEN, run 1: pass
+    K5 the raised stop keeps our own order name: pass (5 of 5 passed; 2 needed)
+    K6 a take-profit 20 percent away (uncapped), raised and moved: pass (1 of 1 passed; 1 needed)
+       JBS, run 1: pass
+    K7 a cancel sent while a raise is on its way: not settled (0 of 0 passed; 1 needed)
+    K8 a stop-only entry's stop can be raised: pass (3 of 3 passed; 3 needed)
+       NLY, run 1: pass; it ended early: the trial's time limit (waiting for request room)
+       LIND, run 2: pass; it ended early: the trial's time limit (waiting for request room)
+       GEN, run 3: pass
+    K8 also: a raised stop-only stop sells: not settled (0 of 3 passed; 1 needed)
+    K9 an exit pair's stop is raised, then its limit moved: not settled (0 of 0 passed; 1 needed)
+    Clean-ups: every trial ended flat: pass (10 of 10 passed; all needed)
+    After a raise: today's checks would have read the stop correctly in all 20 looks.
+       Orders shown late: the old stop as still live in 2 reads, the old stop only as replaced in 0, no stop where one was shown before in 5; the last 2002 ms after the answer.
+    How long Alpaca held each raise (18 accepted raises, 18 seen in force): no read showed any raise still on its way; the first reads that showed the raised stop came 0.05 s to 1.60 s after the answer (we only know it was there by then).
+       The better figure, Alpaca's own stamp of the replace: from 0.00 s before the answer to 0.02 s after the answer (two clocks, so a few hundredths either way). The longest answer took 0.08 s; no read showed pending_replace.
+    UNCAPPED TEST STEPS: MET (K2, K4 and the clean-ups pass; step 1 not settled (no price fall): allowed by Michael's decision of 5:50 PM; not a pass). The 20 percent take-profit (K6), which uncapped needs: pass.
+    CAPPED TRAIL STEPS: NOT SETTLED (K1 not settled: no price fall).
+    done
