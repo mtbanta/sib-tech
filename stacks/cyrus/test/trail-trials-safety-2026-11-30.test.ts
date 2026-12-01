@@ -394,6 +394,58 @@ test("the final look waits 8 s for a slow list, and counts only steady live orde
   assert.equal(judged(live).verdict, "fail");
 });
 
+test("K1 with a price that never falls reads no price fall, by whole reads inside its limit; a stop the price reached that did not sell does not", async () => {
+  for (const lag of [0, 2_000]) {
+    const r = rig();
+    r.a.price = () => 50;
+    r.a.listLagMs = lag;
+    r.runner.symbols = ["AAA"];
+    const row = await r.runner.trial("K1", 1);
+    assert.equal(T.k1Category(row), "no fall", `${T.k1Why(row)} ${why(row)}`);
+    assert.ok(row.raises.length >= 2 && row.watch.length >= 3 && row.watch.every((x: any) => x.price > x.stopPrice));
+    assert.ok(row.bodyMs <= T.LIMIT_MS.K1! - T.CLEANUP_MS);
+    const finalAt = Date.parse(row.final.at);
+    assert.equal(r.a.log.filter((x) => x.path === "/v2/positions/AAA" && x.t <= finalAt).length, 1, "a waiting stop is a whole look: one is enough");
+    assert.equal(row.cleanup.flat, true);
+    invariants(r);
+    flat(r);
+  }
+  // The price falls through the raised stop and Alpaca (made up) does nothing.
+  const d = rig();
+  let raises = 0;
+  d.a.price = () => (raises >= 2 ? 49.5 : 50);
+  d.a.stopsIgnore = true;
+  const run = wrapped(d, (x, next) => {
+    if (x.method === "PATCH" && x.body.stop_price) raises++;
+    return next(x);
+  });
+  run.symbols = ["AAA"];
+  const row = await run.trial("K1", 1);
+  assert.equal(T.k1Category(row), "other", why(row));
+  assert.match(T.k1Why(row), /the price reached the raised stop and no sale was seen/);
+  flat(d);
+});
+
+test("a whole run with no price fall: K1 is tried 3 times and more, the uncapped steps follow K4", async () => {
+  for (const part of [1, 0]) {
+    const r = rig();
+    r.a.price = (s, t) => (s === "AAA" ? 50 : s === "BBB" ? 120 : 33) + 0.0001 * ((t - START) / 1_000);
+    const run = wrapped(r, (x, next) => {
+      if (x.method === "POST" && x.body.qty === "3") r.a.partialQty = part;
+      return next(x);
+    });
+    const res = await run.run();
+    assert.ok(r.trials().filter((x) => x.trial === "K1").length >= 3);
+    assert.ok(r.trials().filter((x) => x.trial === "K8").length >= 3);
+    assert.ok(r.trials().filter((x) => x.trial === "K8" && x.raises.length > 1).length <= 2, "the stop-only trigger is tried in at most the first two runs");
+    assert.equal(res.criteria.K1.noFallOnly, true, res.criteria.K1.why);
+    assert.equal(res.criteria.uncapped.state, part ? "MET" : "NOT SETTLED", res.criteria.uncapped.text);
+    if (part) assert.ok(r.said.some((x) => /^UNCAPPED TEST STEPS: MET .*step 1 not settled \(no price fall\): allowed by Michael's decision of 5:50 PM; not a pass/.test(x)));
+    invariants(r);
+    flat(r);
+  }
+});
+
 test("a K1 or K2 not settled is repeated after the reserved trials and before K7 and K9", async () => {
   const r = rig();
   r.a.quoteAgeMs = 30_000; // no fresh price while the first two K1 runs look for one
@@ -406,10 +458,11 @@ test("a K1 or K2 not settled is repeated after the reserved trials and before K7
   await run.run();
   const kinds = r.trials().map((x) => x.trial);
   const k1s = kinds.flatMap((k, i) => (k === "K1" ? [i] : []));
+  // The first two K1 runs bought nothing, the third (after K4) passed: a fourth comes before K7 and K9.
   assert.ok(k1s.length >= 4, kinds.join(" "));
-  assert.ok(k1s[2]! > kinds.lastIndexOf("K8"), kinds.join(" "));
+  assert.ok(k1s[3]! > kinds.lastIndexOf("K8"), kinds.join(" "));
   for (const k of ["K7", "K9"]) if (kinds.includes(k)) assert.ok(kinds.indexOf(k) > k1s[3]!, kinds.join(" "));
-  assert.equal(T.overall(r.rows).K1!.verdict, "pass");
+  assert.equal(T.overall(r.rows).K1!.passes >= 2, true);
   flat(r);
   const good = rig();
   await good.runner.run();
@@ -478,6 +531,106 @@ test("Alpaca misbehaving (made up): the take-profit dropped at a raise, the stop
     assert.equal(judged(mr).verdict, "fail", why(mr));
     assert.equal(mr.cleanup.flat, true);
     flat(m);
+  }
+});
+
+test("K4, K2: both exits dropped by Alpaca after a raise, the move then refused, or never sent: a fail, still flat, and a later passing run does not undo it", async () => {
+  for (const kind of ["K4", "K2", "K6"])
+    for (const how of ["refused", "no price", "price at the take-profit"] as const) {
+      const r = rig();
+      r.a.dropBothAt = "raise";
+      let raised = 0;
+      const run = wrapped(r, async (x, next) => {
+        if (x.method === "PATCH" && x.body.stop_price) raised = r.clock.t;
+        if (how === "no price" && raised && r.clock.t - raised > 1_000) r.a.quoteAgeMs = 60_000;
+        if (how === "price at the take-profit") r.a.price = (_s, t) => (raised && t - raised > 1_400 ? 61 : 50);
+        return next(x);
+      });
+      run.symbols = ["AAA"];
+      const row = await run.trial(kind, 1);
+      assert.equal(row.moves.some((m: any) => m.ok), false);
+      assert.equal(row.moves.length, how === "refused" ? 1 : 0, `${kind} ${how}`);
+      if (how === "no price") assert.equal(row.ended, "no fresh price");
+      assert.equal(judged(row).verdict, "fail", `${kind} ${how}: ${why(row)} ${JSON.stringify(row.k4)}`);
+      assert.equal(row.cleanup.flat, true);
+      flat(r);
+      if (kind !== "K4") continue;
+      r.a.dropBothAt = null;
+      r.a.quoteAgeMs = 500;
+      r.a.partialQty = 1;
+      r.a.price = (_s, t) => 33 + 0.06 * Math.sin(t / 1_300);
+      const again = rig();
+      again.a.partialQty = 1;
+      again.runner.symbols = ["AAA"];
+      const ok = await again.runner.trial("K4", 2);
+      assert.equal(judged(ok).verdict, "pass", why(ok));
+      assert.equal(T.overall([row, ok]).K4!.verdict, "fail");
+    }
+});
+
+test("both exits dropped, and the trial cut short (stopped, a 429) before its own reads: a fail, still flat; intact exits cut short: not settled", async () => {
+  for (const kind of ["K1", "K2", "K4"])
+    for (const drop of [true, false])
+      for (const how of ["stop", "429"] as const) {
+        const r = rig();
+        r.a.dropBothAt = drop ? "raise" : null;
+        r.a.price = () => 50;
+        let raised = 0;
+        const run = wrapped(r, (x, next) => {
+          if (x.method === "PATCH" && x.body.stop_price) raised ||= r.clock.t;
+          if (raised && r.clock.t - raised > 1_450 && !(run as any).stopReason) {
+            if (how === "stop") run.stop("interrupted (SIGHUP)");
+            else r.a.faults.push({ when: () => true, what: "429", times: 1 });
+          }
+          return next(x);
+        });
+        run.symbols = ["AAA"];
+        const row = await run.trial(kind, 1);
+        assert.notEqual(row.ended, "complete");
+        assert.equal(judged(row).verdict, drop ? "fail" : "not settled", `${kind} ${drop} ${how}: ${row.ended} ${JSON.stringify(row.beforeCleanup)} ${JSON.stringify(judged(row).checks)}`);
+        assert.equal(row.cleanup.flat, true);
+        flat(r);
+      }
+});
+
+test("a stop that reads ended only because the take-profit just sold is not a dropped stop", async () => {
+  const r = rig();
+  r.a.price = () => 50;
+  const run = wrapped(r, (x, next) => next(x));
+  run.symbols = ["AAA"];
+  const ctx: any = { row: { raises: [], moves: [], sends: [], cleanupNotes: [] }, known: new Map([["s", { id: "s", status: "canceled", filled_qty: "0" }], ["t", { id: "t", status: "new", filled_qty: "0" }]]), unclear: new Set(), stopIds: ["s"], tpIds: ["t"], cancelsSent: 0 };
+  (run as any).req = async () => ({ ok: true, json: { id: "t", status: "filled", filled_qty: "1" } });
+  await (run as any).beforeCleanup(ctx);
+  assert.equal(ctx.row.beforeCleanup.tp.filled_qty, "1", "the take-profit is read again after the ended stop");
+});
+
+test("K4: no price for its second step, after an accepted first move, is no early end; with no move at all it is", async () => {
+  for (const [after, want] of [[true, "no partial"], [false, "other"]] as const) {
+    const r = rig();
+    r.a.price = () => 50; // nothing sells
+    const run = wrapped(r, (x, next) => {
+      if (x.method === "PATCH" && (after ? x.body.limit_price : x.body.stop_price)) r.a.quoteAgeMs = 60_000;
+      return next(x);
+    });
+    run.symbols = ["AAA"];
+    const row = await run.trial("K4", 1);
+    assert.equal(row.moves.length, after ? 1 : 0);
+    assert.equal(T.k4Category(row), want, `${row.ended} ${JSON.stringify(row.k4)}`);
+    assert.equal(row.ended, after ? "complete" : "no fresh price");
+    flat(r);
+  }
+});
+
+test("K4's settling wait after a whole fill is 3 s: a stop cancelled 2 s later is seen, one not cancelled in it is a fail", async () => {
+  for (const [ms, want] of [[2_000, "no partial"], [8_000, "fail"]] as const) {
+    const r = rig();
+    r.a.siblingCancelMs = ms;
+    r.runner.symbols = ["AAA"];
+    const row = await r.runner.trial("K4", 1);
+    assert.equal(Number(row.k4.tpAfter.filled_qty), 3);
+    assert.equal(T.k4Category(row), want, JSON.stringify(row.k4));
+    assert.equal(row.cleanup.flat, true);
+    flat(r);
   }
 });
 

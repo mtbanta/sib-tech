@@ -5,6 +5,8 @@ export const STEP_NAMES: Record<string, string>;
 export function judgeRow(row: any): { verdict: "pass" | "fail" | "not settled"; checks: Record<string, boolean | null> };
 export function judgePartial(row: any): { partial: boolean | null; stop: boolean | null; why: string };
 export function k4Category(row: any): string;
+export function k1Why(row: any): string;
+export function k1Category(row: any): string;
 export function judgeK8Trigger(row: any): string;
 export function judgeK5(row: any): string;
 export function recordProblems(rows: any[]): string[];

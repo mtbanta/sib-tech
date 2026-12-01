@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AlpacaTrading } from "../src/alpaca-trading.ts";
@@ -113,6 +113,10 @@ test("budget: the whole plan fits 15 minutes at its limits, and the guaranteed t
   assert.ok(sum <= T.MAX_RUN_MS, `${sum}`);
   const g = T.PLAN.filter((s) => s.guaranteed).map((s) => s.kind);
   assert.deepEqual(g, ["K1", "K2", "K4", "K8", "K8", "K8"]);
+  assert.deepEqual(T.PLAN.map((s) => s.kind), ["K1", "K1", "K2", "K2", "K4", "K1", "K6", "K8", "K8", "K8", "K7", "K9"], "K3 dropped, a third K1 in its place (Michael, 5:50 PM)");
+  assert.equal(sum, 810_000);
+  assert.equal(T.PLAN.filter((s) => s.guaranteed).reduce((n, s) => n + T.LIMIT_MS[s.kind]!, 0), 400_000);
+  assert.equal(T.PLAN.filter((s) => s.guaranteed || s.reserve).reduce((n, s) => n + T.LIMIT_MS[s.kind]!, 0), 570_000);
   const walk = (cost: (k: string) => number, max: number) => {
     let left = max;
     let pending = [...T.PLAN];
@@ -126,9 +130,13 @@ test("budget: the whole plan fits 15 minutes at its limits, and the guaranteed t
     }
   };
   assert.deepEqual(walk((k) => T.LIMIT_MS[k]!, T.MAX_RUN_MS), T.PLAN.map((s) => s.kind));
-  const slow = walk((k) => T.LIMIT_MS[k]! * 1.4, T.MAX_RUN_MS);
+  const slow = walk((k) => T.LIMIT_MS[k]! * 1.25, T.MAX_RUN_MS);
+  assert.equal(slow.filter((k) => k === "K1").length, 3);
   for (const k of ["K1", "K2", "K4"]) assert.ok(slow.includes(k), k);
   assert.equal(slow.filter((k) => k === "K8").length, 3);
+  // 10 minutes: every guaranteed and reserved one; 8 minutes: every guaranteed one, the second K1 only if it fits beside them.
+  const ten = walk((k) => T.LIMIT_MS[k]!, 10 * 60_000);
+  assert.deepEqual([...ten].sort(), ["K1", "K1", "K1", "K2", "K4", "K8", "K8", "K8"]);
   // 8 minutes: only the guaranteed ones, in priority order (and a small one that fits beside them).
   const short = walk((k) => T.LIMIT_MS[k]!, 8 * 60_000);
   assert.deepEqual([...new Set(short)].filter((k) => ["K1", "K2", "K4", "K8"].includes(k)), ["K1", "K2", "K4", "K8"]);
@@ -168,25 +176,24 @@ test("a whole run: every trial, the key steps pass with a partial fill, the limi
   flat(r);
   const kinds = r.trials().map((x) => x.trial);
   assert.deepEqual(kinds.slice(0, 12), T.PLAN.map((s) => s.kind));
-  assert.deepEqual(Object.entries(res.criteria).filter(([, x]: any) => (x.verdict ? x.verdict !== "pass" : x.state !== "MET")), [], r.said.join("\n"));
+  assert.deepEqual(Object.entries(res.criteria).filter(([k]) => k !== "K3").filter(([, x]: any) => (x.verdict ? x.verdict !== "pass" : x.state !== "MET")), [], r.said.join("\n"));
   const end = r.end();
   assert.ok(end.elapsedMs <= T.MAX_RUN_MS, `${end.elapsedMs}`);
   assert.equal(end.stopReason, null);
   // Guards before the start and before every trial.
   assert.equal(r.dbReads(), kinds.length + 1);
-  // K3's move left within one answer of the raise's own.
-  const k3row = r.trials().find((x) => x.trial === "K3");
-  assert.equal(k3row.moves[0].msAfterRaiseAnswer, 0);
+  assert.ok(!kinds.includes("K3"), "dropped from the plan");
   // Records: ids, times, baselines, all three reads.
   const k1row = r.trials()[0];
   assert.equal(k1row.raises[0].replaces, k1row.raises[0].oldId);
-  assert.ok(k1row.raises[0].baseline.open && k1row.raises[0].looks.length >= 3);
+  assert.ok(k1row.raises[0].baseline.open && k1row.raises[0].looks.length >= 2);
   assert.equal(k1row.raises[0].baseline.open.label, "absent", "a held stop is not in the open list, before or after");
   assert.equal(end.reads.absentWhereShownBefore, 0);
   assert.equal(k1row.raises[0].baseline.open.misread, null, "the open list never lists the filled entry, so its misread is not known");
   assert.ok(Number.isFinite(k1row.raises[0].looks[0].all.ms), "each read is timed");
   assert.ok(k1row.orders.length >= 5, "every order of the trial is recorded");
-  assert.equal(new Set(r.trials().filter((x) => x.trial === "K1").map((x) => x.symbol)).size, 2);
+  assert.equal(new Set(r.trials().filter((x) => x.trial === "K1").map((x) => x.symbol)).size, 3);
+  assert.ok(r.said.some((x) => /^K3 .*: not run \(dropped by Michael's answer 4 of 5:50 PM; a move sent straight after a raise's answer stays unmeasured on paper\)/.test(x)));
   assert.ok(r.said.some((s) => /^UNCAPPED TEST STEPS: MET/.test(s)) && r.said.some((s) => /^CAPPED TRAIL STEPS: MET/.test(s)), r.said.join("\n"));
   // The records judge the same again.
   assert.deepEqual(T.overall(r.rows), res.criteria);
@@ -659,7 +666,7 @@ test("one send each: the runner refuses a second POST of an id, a second PATCH o
 
 // ---- the command line (no key file, no network: every case here ends before the key file is read) ----
 const TOOL = join(import.meta.dirname, "../tools/trail-trials.mjs");
-const cli = (...a: string[]) => spawnSync(process.execPath, [TOOL, ...a], { encoding: "utf8", timeout: 20_000, stdio: ["ignore", "pipe", "pipe"] });
+const cli = (...a: string[]) => spawnSync(process.execPath, [TOOL, ...a], { encoding: "utf8", timeout: 20_000, env: { ...process.env, GIT_CEILING_DIRECTORIES: realpathSync(tmpdir()) }, stdio: ["ignore", "pipe", "pipe"] });
 
 test("command line: refuses bad arguments before anything else, and judges a record file offline", () => {
   const dir = mkdtempSync(join(tmpdir(), "trail-cli-"));
@@ -679,6 +686,14 @@ test("command line: refuses bad arguments before anything else, and judges a rec
       assert.equal(r.status, 2, r.stdout + r.stderr);
       assert.match(r.stdout, re);
     }
+    // Beside a key file it refuses, and never reads or prints it (a made-up one, in this test's own folder).
+    const beside = join(dir, "beside");
+    mkdirSync(beside);
+    writeFileSync(join(beside, ".env.local"), "MADE_UP=marker-not-a-secret\n");
+    const kf = cli("--dir", beside, "--reviewed", "0000000", "--date", DATE, "--out", join(dir, "new.jsonl"));
+    assert.equal(kf.status, 2);
+    assert.match(kf.stdout, /the checkout holds a key file/);
+    assert.ok(!/marker-not-a-secret/.test(kf.stdout + kf.stderr));
     const write = (rows: any[], tail = "") => writeFileSync(out, rows.map((x) => JSON.stringify(x)).join("\n") + "\n" + tail);
     const judge = () => cli("--criteria", "--out", out);
     const good = [k1(), k1({ run: 2, symbol: "B" }), k2(), k2({ run: 2, symbol: "B" })];
@@ -704,7 +719,7 @@ test("command line: refuses bad arguments before anything else, and judges a rec
     write(whole([k1(), k1({ run: 2, symbol: "B", final: null, ended: "the trial's time limit" }), ...good.slice(2), k4()]));
     r = judge();
     assert.match(r.stdout, /B, run 2: not settled \(.*it ended early: the trial's time limit/);
-    assert.match(r.stdout, /UNCAPPED TEST STEPS: NOT SETTLED \(K1 not settled; Michael decides\)/);
+    assert.match(r.stdout, /UNCAPPED TEST STEPS: NOT SETTLED \(K1 not settled: run 2: the trial's time limit; Michael decides\)/);
     // Two runs in one file are refused, a check-only start beside a run is not.
     write([{ event: "start" }, ...whole(good), { event: "start" }, ...whole(good)]);
     r = judge();

@@ -67,6 +67,9 @@ export class FakeAlpaca {
   equity: unknown = "16000.00";
   noShorting: unknown = true;
   fillRecordsFrom = 0; // how many reads of the fill records come back empty first
+  stopsIgnore = false; // made up: stops never trigger
+  siblingCancelMs = 0; // how long after a take-profit's whole fill its stop is cancelled
+  dropBothAt: "raise" | null = null; // made up: both exits ended at once, 1.2 s after a raise
   dropStopAt: "raise" | "part-before" | null = null; // made-up misbehaviour
   positionGone404 = { code: 40410000, message: "position does not exist" };
   remainingForced: number | null = null;
@@ -141,7 +144,8 @@ export class FakeAlpaca {
     const whole = done >= Number(o.qty);
     this.set(o, whole ? "filled" : "partially_filled", { filled_qty: String(done), filled_avg_price: String(px), filled_at: whole ? this.iso() : null });
     if (o.side === "sell" && o.type === "limit") {
-      if (whole ? !this.stopSurvivesTakeProfit : this.partialCancelsStop) this.cancelSibling(o);
+      if (whole && this.siblingCancelMs > 0) this.later(this.siblingCancelMs, () => this.cancelSibling(o));
+      else if (whole ? !this.stopSurvivesTakeProfit : this.partialCancelsStop) this.cancelSibling(o);
     }
     if (o.side === "buy" && whole)
       for (const l of this.orders.values()) if (l.parent === o.id && l.status === "held" && (l.type === "limit" || o.order_class === "oto")) this.set(l, "new");
@@ -161,7 +165,7 @@ export class FakeAlpaca {
         if (o.side !== "sell" || !["new", "held", "partially_filled", "pending_replace"].includes(o.status) || o.busy) continue;
         if (!this.pos.get(o.symbol)) continue;
         const bid = this.bid(o.symbol);
-        if (o.type === "stop" && bid <= Number(o.stop_price)) {
+        if (o.type === "stop" && !this.stopsIgnore && bid <= Number(o.stop_price)) {
           // As measured: the take-profit is cancelled at the trigger; then the stop is stamped submitted and reads new; then it fills.
           o.busy = true;
           if (o.parent) this.cancelSibling(o);
@@ -258,6 +262,10 @@ export class FakeAlpaca {
       return { status: 200, json: answer };
     }
     this.set(o, "replaced", { replaced_by: nu.id, replaced_at: this.iso() });
+    if (this.dropBothAt === "raise" && o.type === "stop")
+      this.later(1_200, () => {
+        for (const x of [nu, ...this.group(nu)]) if (this.live(x)) this.set(x, "canceled", { canceled_at: this.iso() });
+      });
     if (this.dropStopAt === "raise" && o.type === "stop") for (const x of this.group(nu)) if (this.live(x) && x.type === "limit") this.set(x, "canceled", { canceled_at: this.iso() });
     if (this.dropStopAt === "part-before" && o.type === "limit") for (const x of this.group(nu)) if (this.live(x) && x.type === "stop") this.set(x, "canceled", { canceled_at: this.iso() });
     return { status: 200, json: this.out(nu, [...this.orders.values()]) };

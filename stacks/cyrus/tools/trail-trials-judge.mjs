@@ -45,6 +45,11 @@ const allLinked = (raises) => {
   return v.includes(false) ? false : v.includes(null) ? null : true;
 };
 const inForce = (r) => (!r?.ok || overtaken(r) ? null : r.seenInForce ? true : r.newAtEnd && ["rejected", "expired"].includes(r.newAtEnd.status) ? false : null);
+// Read before the clean-up cancelled anything (so also for a trial cut short): the stop ended by Alpaca with nothing sold left the shares bare.
+const droppedBeforeCleanup = (row) => {
+  const b = row.beforeCleanup;
+  return Boolean(b && b.cancelsSent === 0 && ENDED_BADLY.includes(b.stop?.status) && Number(b.stop.filled_qty) === 0 && b.tp && Number(b.tp.filled_qty) === 0);
+};
 const entryOk = (e) => (e?.ok ? true : e?.refused && [400, 422].includes(e.http) ? false : null);
 // A later raise Alpaca accepted, not overtaken, whose stop ended rejected or expired without ever being in force, is a fail, once the stop before it
 // was read and plainly had not filled (waiting, replaced or ended). Not read, or still settling (a stop that reads "new" may have triggered and be
@@ -85,9 +90,11 @@ export function judgeRow(row) {
       c.nothingLeft = nothingLeft(f);
       c.noCleanupSale = noCleanupSale(row);
     } else {
-      // The moved take-profit ended unsold: a fail only when the stop waits untriggered or ended unsold too (one that triggered is still selling).
+      // The take-profit ended unsold: a fail only when the stop waits untriggered or ended unsold too (one that triggered is still selling). And, whatever
+      // became of the move: the stop ended by Alpaca with nothing sold left the shares bare.
       const s = done?.stop?.status;
-      c.moveFilled = done?.tp && !ours && ENDED_BADLY.includes(done.tp.status) && (STEADY_STOP.has(s) || ENDED_BADLY.includes(s)) ? false : null;
+      const t = done?.tp;
+      c.moveFilled = t && !ours && ((ENDED_BADLY.includes(t.status) && (STEADY_STOP.has(s) || ENDED_BADLY.includes(s))) || (ENDED_BADLY.includes(s) && Number(t.filled_qty) === 0)) ? false : null;
     }
   };
   // The raised stop ended cancelled, by Alpaca, not before the take-profit filled, and it is a stop a raise gave.
@@ -161,6 +168,7 @@ export function judgeRow(row) {
     default:
       c.known = null;
   }
+  if (["K1", "K2", "K3", "K4", "K6", "K9"].includes(row.trial) && droppedBeforeCleanup(row)) c.exitsKept = false;
   return { verdict: verdict(c), checks: c };
 }
 // K1: nothing sold, and the stop still waiting untriggered (held) 10 s or more after Alpaca cancelled its take-profit.
@@ -205,21 +213,25 @@ export function judgePartial(row) {
   const fills = agree ? records : [];
   const first = fills[0] ?? null;
   if (!k.polledPartial && !(first && first.qty < row.qty - EPS)) {
-    if (!moves.some((m) => m.ok)) return none(null, moves.length ? "Alpaca refused the take-profit's move, or it got no clear answer" : "the take-profit was never moved (the price was not near enough)");
+    // First of all, before whether a move was sent or the reads ran their course: exits ended by Alpaca with nothing sold left the shares bare. (Read before
+    // any cancel of ours; the take-profit is read after the stop, so a sale that ended the stop would show.)
+    if (s && t && !ours && sold === 0) {
+      if (ENDED_BADLY.includes(s.status)) return none(false, "the raised stop was ended by Alpaca with nothing sold");
+      if (ENDED_BADLY.includes(t.status) && STEADY_STOP.has(s.status)) return none(false, "the take-profit was ended by Alpaca with nothing sold");
+    }
+    const noPartial = () => (moves.some((m) => m.ok) ? { partial: false, stop: null, why: "no partial fill" } : none(null, moves.length ? "Alpaca refused the take-profit's move, or it got no clear answer" : "the take-profit was never moved (no usable price)"));
     if (!k.complete || !t) return none(null, "the take-profit was not read to the end");
     if (!s) return none(null, "the raised stop was not read");
     if (!raisedIds.includes(s.id)) return none(false, "the stop read is not one the raise gave");
     if (sold === 0) {
-      if (!ours && ENDED_BADLY.includes(s.status)) return none(false, "the raised stop was ended by Alpaca with nothing sold");
-      if (!ours && ENDED_BADLY.includes(t.status) && STEADY_STOP.has(s.status)) return none(false, "the take-profit ended with nothing sold");
-      return STEADY_STOP.has(s.status) && STEADY.has(t.status) ? { partial: false, stop: null, why: "no partial fill" } : none(null, "the raised stop or the take-profit was still settling, or the stop sold");
+      return STEADY_STOP.has(s.status) && STEADY.has(t.status) ? noPartial() : none(null, "the raised stop or the take-profit was still settling, or the stop sold");
     }
     if (sold < row.qty - EPS || !first) return none(null, "the take-profit's fill records are missing or do not add up");
     // Filled whole at once: the raised stop's cancel is still checked, against that fill.
     const soldAt = when(first.at);
     if (["filled", "rejected", "expired"].includes(s.status) || STEADY_STOP.has(s.status)) return none(false, `the raised stop read ${s.status} after the take-profit sold whole`);
     if (!Number.isFinite(cancelled) || !Number.isFinite(soldAt)) return none(null, "the raised stop's cancel, or its time, was not seen");
-    return cancelled >= soldAt - TOL_MS ? { partial: false, stop: null, why: "no partial fill" } : none(false, "the raised stop was cancelled before the take-profit sold");
+    return cancelled >= soldAt - TOL_MS ? noPartial() : none(false, "the raised stop was cancelled before the take-profit sold");
   }
   const firstAt = when(first?.at);
   // Looks carry this Mac's clock: compared with Alpaca's fill time they are given READ_SLACK_MS more; compared with the Mac's own first look, none.
@@ -251,6 +263,37 @@ export function k4Category(row) {
   if (row.notRun) return "not run";
   const p = judgePartial(row);
   return p.partial === false && v.checks.raiseAccepted === true && v.checks.raiseInForce === true && row.ended === "complete" ? "no partial" : "other";
+}
+// K1 not settled: "" when only the price never fell to a raised stop (Michael's decision of 5:50 PM), else the reason. Told by recorded facts: every raise
+// accepted, linked and seen in force; nothing failed; every read complete; the last raised stop still held, unsold, with its take-profit live and the
+// share held; every watch read of the stop "held"; and prices read after each trigger raise, all above that raised stop.
+export function k1Why(row) {
+  if (row.notRun) return row.notRun;
+  if (row.ended !== "complete") return row.ended ?? "it did not end";
+  const f = row.final;
+  if (!f?.complete) return "the last look was cut short";
+  if (row.cancelsSentBeforeFinal !== 0) return "a cancel of the tool's own had been sent";
+  const c = judgeRow(row).checks;
+  const raises = row.raises ?? [];
+  if (!raises.every((r) => r.ok && !overtaken(r)) || raises.length < 2) return "a raise was refused, not sent, overtaken or got no clear answer";
+  if (![c.firstRaiseAccepted, c.idsLinked, c.firstRaiseInForce, c.laterRaisesInForce, c.takeProfitKeptByRaise].every((x) => x === true)) return "a raise, or the take-profit after it, was not fully seen";
+  const last = raises[raises.length - 1];
+  const inForceSeen = (r, i) => r.seenInForce || (r.newAtEnd?.status === "replaced" && raises[i + 1]?.oldId === r.newId);
+  if (!raises.every(inForceSeen)) return "a raised stop was not seen in force";
+  if (f.stop?.id !== last.newId || f.stop.status !== "held" || Number(f.stop.filled_qty) !== 0 || !f.tp || !STEADY.has(f.tp.status) || Number(f.tp.filled_qty) !== 0) return "the orders were still settling, or not as a waiting stop and take-profit should be, at the last look";
+  if (f.held !== row.qty || typeof f.openLeft !== "number") return "the position or the open list was not fully seen at the last look";
+  const watch = row.watch ?? [];
+  if (!watch.every((w) => w.stop === "held")) return "the raised stop was seen to trigger, and no sale was seen";
+  for (const r of raises.slice(1)) {
+    const w = watch.filter((x) => x.id === r.newId);
+    if (!w.some((x) => Number.isFinite(x.price))) return "the price was not seen after a raise";
+    if (w.some((x) => Number.isFinite(x.price) && x.price <= r.newStop + EPS)) return "the price reached the raised stop and no sale was seen (read the record)";
+  }
+  return "";
+}
+export function k1Category(row) {
+  const v = judgeRow(row).verdict;
+  return v !== "not settled" ? v : row.notRun ? "not run" : k1Why(row) === "" ? "no fall" : "other";
 }
 // The K8 side question: did a raised stop-only stop trigger and sell?
 export function judgeK8Trigger(row) {
@@ -308,6 +351,11 @@ export function overall(rows, extraProblems = []) {
     "K8 trigger": side(of("K8").map(judgeK8Trigger), 1),
     K9: step(of("K9"), 1),
   };
+  // K1 not settled: was it only that the price never fell to a raised stop?
+  const k1c = of("K1").map(k1Category);
+  out.K1.noFallOnly = out.K1.verdict === "not settled" && k1c.includes("no fall") && k1c.every((x) => ["pass", "no fall", "not run"].includes(x));
+  const k1others = of("K1").filter((r) => k1Category(r) === "other");
+  out.K1.why = out.K1.verdict !== "not settled" ? "" : out.K1.noFallOnly ? "no price fall" : k1c.length === 0 ? "it never ran" : k1others.length ? k1others.map((r) => `run ${r.run}: ${k1Why(r)}`).join("; ") : k1c.every((x) => x === "not run") ? of("K1")[0].notRun : "fewer than 2 passing runs on 2 different stocks";
   // K4 not settled: was it only that no partial fill was ever seen?
   const cats = of("K4").map(k4Category);
   out.K4.noPartialOnly = out.K4.verdict === "not settled" && cats.includes("no partial") && cats.every((x) => x === "no partial" || x === "not run");
@@ -320,13 +368,15 @@ export function overall(rows, extraProblems = []) {
   const failed = keys.filter((k) => out[k].verdict === "fail");
   const open = ["K1", "K2", "cleanups"].filter((k) => out[k].verdict !== "pass");
   const name = (k) => (k === "cleanups" ? "the clean-ups" : k);
-  const openText = open.map((k) => `${name(k)} not settled`);
-  // Michael's decision 2 (2026-11-30).
+  const openText = open.map((k) => `${name(k)} not settled${k === "K1" ? `: ${out.K1.why}` : ""}`);
+  const k4Text = out.K4.verdict === "pass" ? [] : [`K4 not settled: ${out.K4.why}`];
+  // Michael's decision 2 of 2026-11-30, and his answer 3 of about 5:50 PM CT that day.
   if (failed.length || out.K6.verdict === "fail") {
     out.uncapped = { state: "NOT MET", text: [failed.length ? `${failed.map(name).join(", ")} failed` : "", out.K6.verdict === "fail" ? "the 20 percent take-profit (K6) failed: uncapped entries or their moves did not work; pending Michael" : ""].filter(Boolean).join("; ") };
   } else if (open.length === 0 && out.K4.verdict === "pass") out.uncapped = { state: "MET", text: "K1, K2, K4 and the clean-ups pass" };
   else if (open.length === 0 && out.K4.noPartialOnly) out.uncapped = { state: "MET", text: "K1, K2 and the clean-ups pass; K4 not settled, no partial fill seen: allowed by Michael's decision; not a pass" };
-  else out.uncapped = { state: "NOT SETTLED", text: [...openText, ...(out.K4.verdict === "pass" || out.K4.noPartialOnly ? [] : [`K4 not settled: ${out.K4.why}`])].join("; ") + "; Michael decides" };
+  else if (open.length === 1 && out.K1.noFallOnly && out.K4.verdict === "pass") out.uncapped = { state: "MET", text: "K2, K4 and the clean-ups pass; step 1 not settled (no price fall): allowed by Michael's decision of 5:50 PM; not a pass" };
+  else out.uncapped = { state: "NOT SETTLED", text: [...openText, ...(out.K4.noPartialOnly && !open.includes("K1") ? [] : k4Text)].join("; ") + (out.K1.verdict === "not settled" && out.K4.verdict === "not settled" ? "; needs Michael's written yes; results posted, wait" : "; Michael decides") };
   if (failed.length) out.capped = { state: "NOT MET", text: `${failed.map(name).join(", ")} failed` };
   else if (out.K4.verdict === "pass" && open.length === 0) out.capped = { state: "MET", text: "K1, K2, K4 and the clean-ups pass" };
   else if (out.K4.verdict !== "pass") out.capped = { state: "waits for a real partial fill", text: openText.join("; ") };
@@ -394,7 +444,7 @@ const CHECK_WORDS = {
   nothingLeft: ["an order was left open", "an empty order list and position were not both seen"],
   noCleanupSale: ["the clean-up had to sell shares", "the clean-up was not seen"],
   moveAccepted: ["Alpaca refused the move", "no move was sent or it got no clear answer"],
-  moveFilled: ["the moved take-profit ended without selling", "the moved take-profit was not seen to sell"],
+  moveFilled: ["the take-profit or the raised stop was ended without selling", "the moved take-profit was not seen to sell"],
   raisedStopCancelled: ["the raised stop was not cancelled by Alpaca after the sale (or was cancelled too early)", "the raised stop's cancel was not fully seen"],
   entryAcceptedAt20Percent: ["Alpaca refused the entry with a take-profit 20 percent away", "the entry got no clear answer"],
   pairAccepted: ["Alpaca refused the exit pair", "the exit pair got no clear answer"],
@@ -402,6 +452,7 @@ const CHECK_WORDS = {
   raisedStopCancelledAtPartial: ["the raised stop was not cancelled by Alpaca at the take-profit's sale as it should be", "the raised stop's cancel at a partial fill was not seen"],
   outcome: ["the cancel and the stops did not agree", "the result was not clear"],
   entryAccepted: ["Alpaca refused the stop-only entry", "the entry got no clear answer"],
+  exitsKept: ["Alpaca had ended the stop with nothing sold, before the clean-up", ""],
   known: ["", "unknown trial"],
 };
 const K7_WORDS = {
@@ -417,13 +468,19 @@ export function criteriaLines(rows, extraProblems = []) {
   const lines = ['WHAT EACH STEP FOUND ("not settled" means the trial did not see enough to say yes or no; it is never a pass)'];
   const runLine = (r) => {
     const j = judgeRow(r);
-    const words = r.notRun ? [r.notRun] : Object.entries(j.checks).filter(([, v]) => v !== true).filter(([k, v]) => !(k === "raisedStopCancelledAtPartial" && v === null && j.checks.partialSeen !== true)).map(([k, v]) => CHECK_WORDS[k]?.[v === false ? 0 : 1] ?? k).filter(Boolean);
+    const words = r.notRun ? [r.notRun] : Object.entries(j.checks).filter(([, v]) => v !== true).filter(([k]) => !(r.trial === "K4" && (k === "raisedStopCancelledAtPartial" || k === "partialSeen"))).map(([k, v]) => CHECK_WORDS[k]?.[v === false ? 0 : 1] ?? k).filter(Boolean);
+    if (r.trial === "K4" && j.verdict !== "pass" && !r.notRun) words.push(judgePartial(r).why);
+    if (r.trial === "K1" && j.verdict === "not settled" && !r.notRun && r.ended === "complete") words.push(k1Why(r) || "the price never fell to the raised stop");
     const end = r.ended && r.ended !== "complete" && r.ended !== r.notRun ? `; it ended early: ${r.ended}` : "";
-    return `   ${r.symbol ?? "no stock"}, run ${r.run}: ${j.verdict}${words.length ? ` (${words.join("; ")})` : ""}${r.trial === "K7" ? `; ${k7Words(r.k7)}` : ""}${r.trial === "K1" && Number.isFinite(r.final?.spread?.cancelToSoldMs) ? `; from the take-profit's cancel to the sale ${(r.final.spread.cancelToSoldMs / 1000).toFixed(2)} s` : ""}${r.trial === "K4" && j.verdict !== "pass" && !r.notRun ? `; ${judgePartial(r).why}` : ""}${end}${r.cleanup?.flat === true ? "" : "; NOT FLAT after it"}${r.surprise ? `; surprise: ${r.surprise}` : ""}`;
+    return `   ${r.symbol ?? "no stock"}, run ${r.run}: ${j.verdict}${words.length ? ` (${words.join("; ")})` : ""}${r.trial === "K7" ? `; ${k7Words(r.k7)}` : ""}${r.trial === "K1" && Number.isFinite(r.final?.spread?.cancelToSoldMs) ? `; from the take-profit's cancel to the sale ${(r.final.spread.cancelToSoldMs / 1000).toFixed(2)} s` : ""}${end}${r.cleanup?.flat === true ? "" : "; NOT FLAT after it"}${r.surprise ? `; surprise: ${r.surprise}` : ""}`;
   };
   for (const [k, label] of Object.entries(STEP_NAMES)) {
     const v = o[k];
-    lines.push(`${label}: ${v.verdict} (${v.passes} of ${v.runs} passed; ${k === "cleanups" ? "all" : v.need} needed)${k === "K4" && v.why ? `: ${v.why}` : ""}`);
+    if (k === "K3" && v.runs === 0) {
+      lines.push(`${label}: not run (dropped by Michael's answer 4 of 5:50 PM; a move sent straight after a raise's answer stays unmeasured on paper)`);
+      continue;
+    }
+    lines.push(`${label}: ${v.verdict} (${v.passes} of ${v.runs} passed; ${k === "cleanups" ? "all" : v.need} needed)${(k === "K4" && v.why && (v.noPartialOnly || v.runs === 0)) || (k === "K1" && v.why && (v.noFallOnly || v.runs === 0)) ? `: ${v.why}` : ""}`);
     if (k !== "cleanups" && k !== "K5" && k !== "K8 trigger") for (const r of trials.filter((x) => x.trial === k)) lines.push(runLine(r));
   }
   for (const p of o.cleanups.problems) lines.push(`   the record: ${p}`);

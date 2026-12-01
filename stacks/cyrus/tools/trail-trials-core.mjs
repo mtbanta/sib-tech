@@ -35,23 +35,24 @@ export const LIMIT_MS = { K1: 85_000, K2: 60_000, K3: 60_000, K4: 75_000, K6: 60
 // The trading requests a trial is expected to need. The wait for that much room comes before the trial, while the account is flat, so pacing does
 // not hold a bought share up half way through (it still can, if a trial needs more; nothing then goes over the cap).
 export const NEED = { K1: 41, K2: 32, K3: 22, K4: 33, K6: 31, K7: 29, K8: 36, K9: 33 };
-export const NEED_REPEAT = { K1: 34, K4: 22, K8: 28 }; // a repeat reads less
+export const NEED_REPEAT = { K1: 38, K4: 22, K8: 28 }; // a repeat reads less
 export const needOf = (kind, run) => (run > 1 ? (NEED_REPEAT[kind] ?? NEED[kind]) : NEED[kind]);
-// The plan, in priority order. The guaranteed slots (one each of K1, K2, K4; three of K8) are reserved time; the others run only if the time
-// left covers them and every guaranteed slot not run yet.
+// The plan, in priority order. The guaranteed slots (one each of K1, K2, K4; three of K8) must run; the second and third K1 (Michael's answer 4 of 5:50 PM:
+// K3's time) are reserved too, and start only if every guaranteed slot not run yet still fits; the others start only if every guaranteed and reserved
+// slot not run yet still fits. K3 (a move sent straight after a raise) is dropped from the plan; its code is kept, unused, for a later trial.
 export const PLAN = [
   { kind: "K1", guaranteed: true },
-  { kind: "K1", guaranteed: false },
+  { kind: "K1", reserve: true },
   { kind: "K2", guaranteed: true },
-  { kind: "K2", guaranteed: false },
-  { kind: "K3", guaranteed: false },
+  { kind: "K2" },
   { kind: "K4", guaranteed: true },
-  { kind: "K6", guaranteed: false },
+  { kind: "K1", reserve: true },
+  { kind: "K6" },
   { kind: "K8", guaranteed: true },
   { kind: "K8", guaranteed: true },
   { kind: "K8", guaranteed: true },
-  { kind: "K7", guaranteed: false }, // K7 and K9 decide nothing: a K1 or K2 not settled is repeated before them
-  { kind: "K9", guaranteed: false },
+  { kind: "K7" }, // K7 and K9 decide nothing: a K1 or K2 not settled is repeated before them
+  { kind: "K9" },
 ];
 export const EXTRA_CAP = { K1: 2, K2: 2, K4: 8, K8: 2, K7: 1 };
 export const EXTRA_MOST = 10;
@@ -207,7 +208,7 @@ export function workerMisreads(orders, entryId, pair) {
 // `pending`: the plan's slots not run yet. `leftMs`: time left of the run. Returns the slot to run, or null when nothing fits.
 export function nextSlot(pending, leftMs) {
   for (const s of pending) {
-    const reserved = pending.filter((x) => x.guaranteed && x !== s).reduce((n, x) => n + LIMIT_MS[x.kind], 0);
+    const reserved = pending.filter((x) => (x.guaranteed || (x.reserve && !s.reserve)) && x !== s).reduce((n, x) => n + LIMIT_MS[x.kind], 0);
     if (s.guaranteed ? leftMs >= GUARANTEED_MIN_MS : leftMs >= LIMIT_MS[s.kind] + reserved) return s;
   }
   return null;
@@ -225,6 +226,8 @@ export const NO_FIT = "not run: no symbol fits the day's largest position";
 class TrialEnd extends Error {}
 // Ends a trial before anything was bought (nothing to judge, nothing to clean up).
 class NotRun extends TrialEnd {}
+// No move could be priced: the exits are still read to the end (they could have been dropped).
+class PriceEnd extends TrialEnd {}
 
 // ---- the runner ----
 // d: { http, clock: {now, sleep}, readDb, facts: {nyDate(nowMs), central(nowMs)}, record, say, scrub, date, maxMs, chosen }.
@@ -357,7 +360,7 @@ export class TrailRunner {
   async mustPrice(ctx) {
     this.checkGo(ctx);
     const p = await this.price(ctx.symbol);
-    if (!p) throw new TrialEnd("no fresh price");
+    if (!p) throw new PriceEnd("no fresh price");
     return p;
   }
   // Waits until `check` answers something truthy: at most `limitMs`, gaps growing from `firstMs` (doubling, at most `mostMs`, 2 s).
@@ -622,8 +625,8 @@ export class TrailRunner {
   }
   // A close-out move: the take-profit (or the pair's limit) to the price less 1 cent, as the stack's moved take-profit does; one replace.
   async move(ctx, label, price, limitPrice = floorCents(price.base - 0.01)) {
-    if (!(limitPrice >= ctx.stopPrice + 0.02 - EPS)) throw new TrialEnd("the price fell to the stop, so no move was possible");
-    if (!(limitPrice < ctx.tpPrice - EPS)) throw new TrialEnd("the price is at the take-profit, so no move was possible");
+    if (!(limitPrice >= ctx.stopPrice + 0.02 - EPS)) throw new PriceEnd("the price fell to the stop, so no move was possible");
+    if (!(limitPrice < ctx.tpPrice - EPS)) throw new PriceEnd("the price is at the take-profit, so no move was possible");
     const clientOrderId = testId(this.d.date, "m", ctx.symbol, this.stamp());
     const row = { label, oldId: ctx.tpId, oldLimit: ctx.tpPrice, newLimit: limitPrice, price, clientIdAsked: clientOrderId, msAfterRaiseAnswer: ctx.lastAnsweredAt === null ? null : this.now() - ctx.lastAnsweredAt };
     const r = await this.req("PATCH", `/v2/orders/${ctx.tpId}`, replaceBody({ limitPrice, clientOrderId }), { ctx });
@@ -667,6 +670,15 @@ export class TrailRunner {
     return f;
   }
   // The move, and (not filled: the price moved away) one second move at a fresh price, which is a new price and never a repeat of the first.
+  async priced(ctx, go) {
+    try {
+      return await go();
+    } catch (err) {
+      if (!(err instanceof PriceEnd)) throw err;
+      ctx.row.noMove = err.message;
+      return null;
+    }
+  }
   async moveUntilFilled(ctx, label, price) {
     const m = await this.move(ctx, label, price);
     if (!m.ok || (await this.fillOf(ctx, m, 5_000))) return;
@@ -698,6 +710,8 @@ export class TrailRunner {
         const mine = open === null ? null : open.filter((o) => o.symbol === ctx.symbol);
         Object.assign(f, { at: iso(this.now()), stop: pick(stop), tp: pick(tp), openLeft: mine === null ? null : mine.length, openShown: (mine ?? []).map((o) => ({ id: o.id, status: o.status, type: o.type })), held: held === null ? null : held.qty });
         ctx.row.cancelsSentBeforeFinal = ctx.cancelsSent;
+        // K1 with nothing triggered: a waiting stop, a live take-profit and the share held is a whole look; there is nothing to wait for.
+        if (ctx.kind === "K1" && stop?.status === "held" && tp && ["new", "accepted"].includes(tp.status) && f.held === ctx.row.qty && f.openLeft !== null) return true;
         return ended(stop) && (!ctx.tpIds.length || ended(tp)) && f.openLeft === 0 && f.held === 0;
       },
       FINAL_WAIT_MS,
@@ -775,14 +789,16 @@ export class TrailRunner {
           async () => {
             const at = this.now();
             const o = await this.filledOf(ctx, ctx.stopIds);
-            if (o) ctx.row.watch.push({ at: iso(at), id: o.id, stop: o.status });
+            // With the latest price (market data, outside the trading requests): how "the price never came" is told from a stop that did not act.
+            const p = await this.price(ctx.symbol);
+            if (o) ctx.row.watch.push({ at: iso(at), id: o.id, stop: o.status, stopPrice: ctx.stopPrice, price: p ? (p.trade ?? p.base) : null });
             if (o && ctx.tpId !== null && ["new", "partially_filled"].includes(o.status)) selling = true;
             return o && FINAL.has(o.status) && o.status !== "replaced" ? o : selling && most === TRIGGER_WATCH_MS ? o : null;
           },
           Math.min(most, Math.max(0, ctx.deadline - this.now() - FINAL_ROOM_MS)),
-          500,
+          2_000,
           ctx,
-          3_000,
+          4_000,
         );
       const seen = await watch(TRIGGER_WATCH_MS);
       const done = seen && selling && !FINAL.has(seen.status) ? await watch(SELL_WATCH_MS) : seen;
@@ -799,7 +815,7 @@ export class TrailRunner {
     switch (ctx.kind) {
       case "K1": {
         await this.enter(ctx, { qty: 1, takeProfitPct: 0.02 });
-        const r = await this.raise(ctx, "first", await onePercentUnder(), opts.run === 1 ? [0, 1_000, 3_000] : [1_000]);
+        const r = await this.raise(ctx, "first", await onePercentUnder(), opts.run === 1 ? [0, 2_000] : [1_000]);
         if (!r.ok) return;
         await this.lookup(ctx, r);
         await this.trigger(ctx);
@@ -811,7 +827,7 @@ export class TrailRunner {
         const r = await this.raise(ctx, "first", await onePercentUnder(), LOOKS);
         if (!r.ok) return;
         if (ctx.kind === "K2") await this.lookup(ctx, r);
-        await this.moveUntilFilled(ctx, "move", await this.mustPrice(ctx));
+        await this.priced(ctx, async () => this.moveUntilFilled(ctx, "move", await this.mustPrice(ctx)));
         return this.finalState(ctx);
       }
       case "K3": {
@@ -820,7 +836,7 @@ export class TrailRunner {
         const p = await this.mustPrice(ctx); // read before the raise, so nothing sits between its answer and the move
         const r = await this.raise(ctx, "first", await onePercentUnder(), null);
         if (!r.ok) return;
-        await this.moveUntilFilled(ctx, "move sent at once", p);
+        await this.priced(ctx, () => this.moveUntilFilled(ctx, "move sent at once", p));
         return this.finalState(ctx);
       }
       case "K4":
@@ -845,6 +861,7 @@ export class TrailRunner {
     await this.enter(ctx, { qty: 3, takeProfitPct: 0.02 });
     const r = await this.raise(ctx, "first", await onePercentUnder(), run === 1 ? [1_000] : null);
     if (!r.ok) return;
+    const k = (ctx.row.k4 = { complete: false, polledPartial: false, polledPartialAt: null, steps: [], fills: [], stopAfter: null, tpAfter: null });
     if (!r.seenInForce) {
       // A repeat reads less, so that more of them fit: the raised stop by its own id.
       r.seenInForce = Boolean(
@@ -859,11 +876,15 @@ export class TrailRunner {
         ),
       );
     }
-    const k = (ctx.row.k4 = { complete: false, polledPartial: false, polledPartialAt: null, steps: [], fills: [], stopAfter: null, tpAfter: null });
     let tp = null;
     // First at the ask (12 s), then at the bid (8 s): a resting sell near the market, which is where Alpaca fills parts.
     for (const step of ["ask", "bid"]) {
-      const p = await this.mustPrice(ctx);
+      const p = await this.priced(ctx, () => this.mustPrice(ctx));
+      if (!p) {
+        // No price for this step: the exits are still read below. After an accepted first move that is not an early end.
+        if (ctx.row.moves.some((m) => m.ok)) ctx.row.noMove = null;
+        break;
+      }
       const limit = step === "ask" ? floorCents(p.ask) : floorCents(p.base);
       if (Math.abs(limit - ctx.tpPrice) < 0.005 || limit >= ctx.tpPrice || limit < ctx.stopPrice + 0.02) continue;
       const m = await this.move(ctx, `take-profit to the ${step}`, p, limit);
@@ -1018,7 +1039,7 @@ export class TrailRunner {
     ctx.row.legsBefore = [o, ...o.legs].map(pick);
     const up = await this.raise(ctx, "first", floorCents(Math.min(q.base, (await this.price(ctx.symbol))?.base ?? Infinity) * 0.99), looks);
     if (!up.ok) return;
-    await this.moveUntilFilled(ctx, "move", await this.mustPrice(ctx));
+    await this.priced(ctx, async () => this.moveUntilFilled(ctx, "move", await this.mustPrice(ctx)));
     return this.finalState(ctx);
   }
   // ---- clean-up: this trial's own orders and shares only; never more than held; never cut short by the run's limits ----
@@ -1060,6 +1081,24 @@ export class TrailRunner {
     }
     return { unread, open: [...ctx.known.values()].filter((o) => !FINAL.has(o.status)) };
   }
+  // The exits as they stand before the clean-up cancels anything, so that a trial cut short still shows a stop Alpaca had already ended. When the stop
+  // reads ended, the take-profit is read once more after it, so a sale that ended the stop would show. Nothing is recorded after an unclear raise.
+  async beforeCleanup(ctx) {
+    if (!ctx.stopIds.length || !ctx.tpIds.length || ctx.unclear.size > 0 || ctx.row.raises.some((r) => r.unclear) || ctx.row.moves.some((m) => m.unclear)) return;
+    // The one that sold, if any (a later replace can be rejected because the order before it filled); else the newest.
+    const pickOf = (ids) => ids.map((x) => ctx.known.get(x)).find((o) => Number(o?.filled_qty) > 0) ?? ctx.known.get(ids[ids.length - 1]) ?? null;
+    const stop = pickOf(ctx.stopIds);
+    if (!stop) return;
+    if (ENDED_BADLY.includes(stop.status))
+      for (const id of ctx.tpIds.slice(-3)) {
+        const r = await this.req("GET", `/v2/orders/${id}?nested=true`);
+        if (!r.ok || !r.json?.id) return;
+        this.track(ctx, r.json);
+      }
+    const tp = pickOf(ctx.tpIds);
+    if (!tp) return;
+    ctx.row.beforeCleanup = { stop, tp, cancelsSent: ctx.cancelsSent };
+  }
   async cleanUp(ctx) {
     const notes = ctx.row.cleanupNotes;
     const sells = new Set(); // client ids of this clean-up's own sales
@@ -1088,6 +1127,7 @@ export class TrailRunner {
     for (let round = 1; round <= CLEANUP_ROUNDS; round++) {
       if (round > 1) await this.d.clock.sleep(1_000 * 2 ** (round - 2));
       let own = await this.refreshOwn(ctx);
+      if (round === 1) await this.beforeCleanup(ctx);
       const settled = async () => {
         own = await this.refreshOwn(ctx);
         return own.open.length === 0 && own.unread === 0 && ctx.unclear.size === 0;
@@ -1204,7 +1244,7 @@ export class TrailRunner {
     const ctx = (this.ctx = { kind, symbol, row, known: new Map(), unclear: new Set(), absent: new Map(), cancelsSent: 0, deadline: started + LIMIT_MS[kind] - CLEANUP_MS, entryId: null, stopId: null, tpId: null, stopPrice: null, tpPrice: null, pair: false, lastAnsweredAt: null, stopIds: [], tpIds: [], unclearBuy: null, listAfter: iso(started - 2_000) });
     try {
       await this.body(ctx, { ...opts, run });
-      row.ended = "complete";
+      row.ended = row.noMove ?? "complete";
     } catch (err) {
       if (err instanceof NotRun) row.notRun = err.message;
       row.ended = err instanceof TrialEnd ? err.message : `error: ${this.d.scrub(err?.message ?? "").slice(0, 200)}`;
@@ -1253,7 +1293,7 @@ export class TrailRunner {
         const choose = () => {
           const slot = nextSlot(pending, this.startLeftMs());
           // Once only trials that decide nothing are left in the plan, a K1 or K2 not settled comes first.
-          const key = slot && ["K7", "K9"].includes(slot.kind) && !pending.some((x) => x.guaranteed) ? extraKind(this.rows, extras, this.startLeftMs(), ["K1", "K2"]) : null;
+          const key = slot && ["K7", "K9"].includes(slot.kind) && !pending.some((x) => x.guaranteed || x.reserve) ? extraKind(this.rows, extras, this.startLeftMs(), ["K1", "K2"]) : null;
           if (key) return { slot: null, kind: key };
           return slot ? { slot, kind: slot.kind } : { slot: null, kind: pending.some((x) => x.guaranteed) ? null : extraKind(this.rows, extras, this.startLeftMs()) };
         };
@@ -1266,7 +1306,8 @@ export class TrailRunner {
         if (!kind) break;
         if (slot) pending = pending.filter((x) => x !== slot);
         else extras[kind] = (extras[kind] ?? 0) + 1;
-        const triggerToo = kind === "K8" && !runsOf("K8").some((r) => judgeK8Trigger(r) === "pass");
+        // The trigger is tried in the first two stop-only runs at most: it decides nothing, and the time is better spent on K4.
+        const triggerToo = kind === "K8" && runsOf("K8").length < 2 && !runsOf("K8").some((r) => judgeK8Trigger(r) === "pass");
         await this.trial(kind, runsOf(kind).length + 1, { triggerToo, delayMs: [25, 0, 50][runsOf("K7").length % 3] });
       }
     } catch (err) {
