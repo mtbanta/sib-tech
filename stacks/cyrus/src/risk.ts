@@ -11,7 +11,7 @@ import { DEFAULT_CLOSEOUT_MINUTES_BEFORE_CLOSE } from "./config.ts";
 import { CONTROL_STOP, type DayRecord, type OrderRecord, type StopFlag, type Store } from "./store.ts";
 import { OPEN_STATUSES, flattenLegs, openOrderIds, openSellQty, type LiquidateResult, type Liquidator, type Say } from "./sells.ts";
 import { exitPairOn, isExitPair, pairBroken, pairStopLeg, pairTakeProfitFor } from "./exit-pair.ts";
-import { stopInForce, type Trail } from "./trail.ts";
+import { stopInForce, UNANSWERED_STARTS_MS, type Trail } from "./trail.ts";
 import { cancelAfterSettle, waitForRaise } from "./sells.ts";
 
 export interface RiskDeps {
@@ -268,6 +268,10 @@ export class SyncMemory {
   readonly stuck = new Map<string, StuckEntry>();
   // The trailing stop: entries whose stop could not be told from Alpaca's records once (cleanupSale).
   readonly stopUnknown = new Set<string>();
+  // ... and those whose lookup Alpaca did not answer: since when, and when it is asked again (UNANSWERED_STARTS_MS, trail.ts).
+  // (Not for an entry whose stop or exits a live update reported cancelled: that is news of a loss, acted on as before.)
+  readonly liveLossTold = new Set<string>();
+  readonly stopUnanswered = new Map<string, { sinceMs: number; nextMs: number; delayMs: number; exits: string }>();
   // The trailing stop (2026-11-30, trail.ts): what is known of each raised stop. Unset (a test's own memory): no order is read differently.
   trail?: Trail;
   // Protect-first (Michael's night build request of 2026-11-16, item 2; protect-first.ts): told when the walk finds an entry without a
@@ -885,6 +889,8 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
   for (const id of [...mem.mustLook]) if (!activeIds.has(id)) mem.mustLook.delete(id);
   for (const id of [...mem.lateLogged]) if (!activeIds.has(id)) mem.lateLogged.delete(id);
   for (const id of [...mem.liveStopCancelled.keys()]) if (!activeIds.has(id)) mem.liveStopCancelled.delete(id);
+  for (const id of [...mem.liveLossTold]) if (!activeIds.has(id)) mem.liveLossTold.delete(id);
+  for (const id of [...mem.stopUnanswered.keys()]) if (!activeIds.has(id)) mem.stopUnanswered.delete(id);
   for (const id of [...mem.liveStopCancelSeenAt.keys()]) if (!activeIds.has(id)) mem.liveStopCancelSeenAt.delete(id);
   for (const id of [...mem.listLagLogged]) if (!activeIds.has(id)) mem.listLagLogged.delete(id);
   for (const id of [...mem.liveLagTries.keys()]) if (!activeIds.has(id)) mem.liveLagTries.delete(id);
@@ -1870,19 +1876,21 @@ function unknownStop(o: Order): string | null {
   const st = stopInForce(o.legs);
   return st && st.status === "replaced" ? (st.replacedBy ?? st.id) : null;
 }
-async function knownStop(d: RiskDeps, mem: SyncMemory, s: OrderRecord, o: Order, kind: string): Promise<{ o: Order; unknown: boolean; resolved: boolean }> {
+async function knownStop(d: RiskDeps, mem: SyncMemory, s: OrderRecord, o: Order, kind: string): Promise<{ o: Order; unknown: boolean; resolved: boolean; answered: boolean }> {
   const seen = new Set<string>();
   const copy = o;
   const chain: string[] = stopInForce(o.legs)?.status === "replaced" ? [stopInForce(o.legs)!.id] : []; // the stops found replaced on the way
   let resolved = false;
+  let answered = true; // the last lookup made (an error, a timeout or "no such order" is not an answer about the stop)
   for (let i = 0; i < 4; i++) {
     const id = mem.trail?.needsCheck(o) ?? unknownStop(o);
-    if (id === null) return { o, unknown: false, resolved };
+    if (id === null) return { o, unknown: false, resolved, answered };
     if (seen.has(id)) break;
     seen.add(id);
     try {
       const at = d.now().getTime();
       const x = await d.broker.getOrderById(id);
+      answered = x !== null;
       if (!x) break;
       resolved = true;
       mem.trail?.learn(x, "sale lookup", at, copy);
@@ -1895,14 +1903,15 @@ async function knownStop(d: RiskDeps, mem: SyncMemory, s: OrderRecord, o: Order,
       else mem.trail?.track(s, copy, x, chain, at);
       o = mem.trail?.view(o) ?? o;
     } catch (err) {
+      answered = false;
       d.log?.("cleanup_lookup_failed", { symbol: s.symbol, clientOrderId: s.clientOrderId, kind, error: (err as Error).message.slice(0, 120) });
       break;
     }
   }
   // Only a stop shown `replaced` stays unknown: one the copy shows ended, with no successor Alpaca could name open, is gone.
   const unknown = stopInForce(o.legs)?.status === "replaced" && (mem.trail?.needsCheck(o) ?? unknownStop(o)) !== null;
-  if (unknown) d.log?.("stop_raise_checked", { symbol: s.symbol, entry: s.clientOrderId, orderId: null, status: "not known", kind });
-  return { o, unknown, resolved };
+  if (unknown) d.log?.("stop_raise_checked", { symbol: s.symbol, entry: s.clientOrderId, orderId: null, status: "not known", kind, ...(answered ? {} : { unanswered: true }) });
+  return { o, unknown, resolved, answered };
 }
 
 async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: OrderRecord, listedCopy: Order, kind: "missing" | "bare", onSellSent?: (x: { symbol: string; qty: number; clientOrderId: string; atMs: number }) => void, extra: { stopPrice?: number | null; stopCancelledAt?: string | null; fast?: { fillAtMs: number }; alsoCancel?: string[]; alsoCancelStops?: string[]; alsoCancelBy?: string; learned?: LearnedGone; pairPart?: { sold: number } } = {}): Promise<{ attempted: boolean; stuck: boolean; recheckAt?: number }> {
@@ -1923,6 +1932,11 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
   // shared request budget (taken by the caller before the try starts); every request it sends is counted as it is sent, and it is never cut
   // short for lack of room.
   const timedOutTry = hasTimedOut(mem, s.clientOrderId);
+  // The trailing stop: this entry's stop could not be told and Alpaca did not answer about it; it is not time to ask again (no request).
+  const unanswered = extra.fast ? undefined : mem.stopUnanswered.get(s.clientOrderId);
+  // (Asked at once when its exits are shown otherwise than then.)
+  const exits = listedCopy.legs.map((l) => `${l.id} ${l.status} ${l.filledQty}`).join();
+  if (unanswered && !mem.liveLossTold.has(s.clientOrderId) && d.now().getTime() < unanswered.nextMs && unanswered.exits === exits && (mem.trail?.needsCheck(listedCopy) ?? unknownStop(listedCopy)) !== null) return { attempted: true, stuck: false };
   // Michael's ruling 1 of 2026-11-14 (night): a retry (a try for an entry already reported stuck) is one round, so it fits its reservation;
   // a first try keeps its 3 rounds (it is counted, never refused, decision 4).
   const ordinaryRetry = !timedOutTry && mem.stuck.has(s.clientOrderId);
@@ -1942,13 +1956,26 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
     d.log?.("cleanup_lookup_failed", { symbol: s.symbol, clientOrderId: s.clientOrderId, kind, error: (err as Error).message.slice(0, 120) });
   }
   // The trailing stop: a stop this copy shows `replaced` with no successor (or one the trail cannot vouch for) is NOT KNOWN, never gone: Alpaca is
-  // asked about it by id before anything is cancelled or sold. Not answered: once more half a second later, then today's handling.
+  // asked about it by id before anything is cancelled or sold. Answered, and still not told: once more half a second later, then today's handling.
+  // Not answered: nothing is cancelled or sold (UNANSWERED_STARTS_MS, trail.ts); asked again 0.5 s later, then 20, 40 and every 60 s.
   let stopResolved = false;
   if (!extra.fast) {
     // (Nothing to ask: no await either, so a sale with trailing off interleaves as it always has.)
-    const k = (mem.trail?.needsCheck(o) ?? unknownStop(o)) === null ? { o, unknown: false, resolved: false } : await knownStop(d, mem, s, o, kind);
+    const k = (mem.trail?.needsCheck(o) ?? unknownStop(o)) === null ? { o, unknown: false, resolved: false, answered: true } : await knownStop(d, mem, s, o, kind);
     o = k.o;
     stopResolved = k.resolved;
+    if (k.unknown && !k.answered && !mem.liveLossTold.has(s.clientOrderId)) {
+      const now = d.now().getTime();
+      const u = mem.stopUnanswered.get(s.clientOrderId) ?? { sinceMs: mem.trail?.seenOpenAt(s.clientOrderId) ?? now, nextMs: 0, delayMs: 0, exits };
+      u.exits = exits;
+      if (now - u.sinceMs < UNANSWERED_STARTS_MS.ms) {
+        u.delayMs = u.delayMs === 0 ? 500 : Math.min(60_000, Math.max(20_000, u.delayMs * 2));
+        u.nextMs = Math.min(now + u.delayMs, u.sinceMs + UNANSWERED_STARTS_MS.ms);
+        mem.stopUnanswered.set(s.clientOrderId, u);
+        if (mem.stopUnanswered.size > 2_000) mem.stopUnanswered.delete(mem.stopUnanswered.keys().next().value!);
+        return { attempted: true, stuck: false, ...(u.delayMs === 500 ? { recheckAt: u.nextMs } : {}) };
+      }
+    } else mem.stopUnanswered.delete(s.clientOrderId);
     if (k.unknown && !mem.stopUnknown.has(s.clientOrderId)) {
       mem.stopUnknown.add(s.clientOrderId);
       if (mem.stopUnknown.size > 2_000) mem.stopUnknown.delete(mem.stopUnknown.values().next().value!);

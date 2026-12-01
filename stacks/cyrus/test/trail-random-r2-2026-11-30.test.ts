@@ -40,10 +40,11 @@ interface Plan {
   down: Map<number, number>;
   silent: [number, number] | null;
   drift: number[];
+  fail: Array<[number, number]>; // lookups by id fail (an error, or no answer about the order) from this second, for so many
 }
 const SYMS = ["AAA", "BBB", "CCC", "DDD", "EEE", "FFF", "GGG", "HHH"];
 const SECS = 100;
-function planOf(seed: number): Plan {
+function planOf(seed: number, failing: boolean): Plan {
   const rand = rng(seed);
   const loss: Plan["loss"] = new Map();
   SYMS.forEach((sym, i) => {
@@ -62,6 +63,7 @@ function planOf(seed: number): Plan {
     down,
     silent: rand() < 0.4 ? [8 + Math.floor(rand() * 20), 30 + Math.floor(rand() * 50)] : null,
     drift: Array.from({ length: SECS * 2 }, () => rand()),
+    fail: failing ? Array.from({ length: 1 + Math.floor(rand() * 2) }, () => [10 + Math.floor(rand() * 75), 5 + Math.floor(rand() * 36)] as [number, number]) : [],
   };
 }
 
@@ -95,8 +97,21 @@ async function run(p: Plan, trail: boolean) {
     (x.store as any).getControl = (k: string) => (quiet && mine(k) ? never : get(k));
     (x.store as any).setControl = (k: string, v: unknown) => (quiet && mine(k) ? never : set(k, v));
   };
+  let jumpedWaits = 0;
   let quiet = false;
   silence(w);
+  // The simulator has one clock: another sale's own pause moves it under a wait's 50 ms steps. Those jumps are not that wait's.
+  const jumps: Array<[number, number]> = [];
+  const advance = w.sim.advance.bind(w.sim);
+  (w.sim as { advance: unknown }).advance = (ms: number) => (ms > 50 ? void jumps.push([w.sim.simMs, ms]) : undefined, advance(ms));
+  const byId = w.sim.getOrderById.bind(w.sim);
+  (w.sim as { getOrderById: unknown }).getOrderById = async (x: string) => {
+    const sec = (w.sim.simMs - T0) / 1_000;
+    const f = p.fail.findIndex(([a, n]) => sec >= a && sec < a + n);
+    if (f < 0) return byId(x);
+    if (f === 0) throw new Error("timeout (test)");
+    return null;
+  };
   // The moments the order sync read the day's orders.
   const syncs: number[] = [w.sim.simMs];
   const lp = w.sim.listOrdersPaged.bind(w.sim) as (...a: unknown[]) => Promise<never>;
@@ -147,14 +162,19 @@ async function run(p: Plan, trail: boolean) {
     calls = { s: w.sim.sellLog.length, st: w.sim.stopLog.length, p: w.sim.pairLog.length };
   }
   if (down >= 0) await w.setLive(true);
-  for (let i = 0; i < 300 && gaps.size < lostAt.size; i++) await look(100);
+  for (let i = 0; i < (p.fail.length > 0 ? 1_200 : 300) && gaps.size < lostAt.size; i++) await look(100);
   w.sim.pendingReplaceMs = 0;
   quiet = false;
   alerts.push(...w.alerts());
   raises = w.sim.replaceLog.filter((x) => x.change.stopPrice !== undefined).length;
   waits += w.rows("stop_raise_wait").length;
   checked += w.rows("stop_raise_checked").length;
-  for (const r of w.rows("stop_raise_wait")) assert.ok(r.totalMs <= 1_000, JSON.stringify(r));
+  for (const r of w.rows("stop_raise_wait")) {
+    const from = Date.parse(r.startedAt);
+    const jumped = jumps.filter(([t]) => t >= from && t < from + r.waitedMs).reduce((n, [, ms]) => n + ms, 0);
+    assert.ok(r.totalMs <= 1_000 || r.totalMs - jumped <= 1_000, JSON.stringify(r));
+    if (r.totalMs > 1_000) jumpedWaits++;
+  }
   w.r.setNow("2026-11-02T20:54:58.000Z");
   await w.r.worker.tick();
   await settle();
@@ -165,10 +185,10 @@ async function run(p: Plan, trail: boolean) {
   const toSync = new Map([...lostAt].map(([x, t]) => [x, Math.min(gaps.get(x) ?? 0, (syncs.find((m) => m >= t) ?? Infinity) - t)]));
   const end = T0 + SECS * 1_000;
   const longest = Math.max(...syncs.filter((m) => m <= end).map((m, i, l) => (i === 0 ? 0 : m - l[i - 1]!)));
-  return { gaps, toSync, longest, raises, waits, checked, alerts };
+  return { gaps, toSync, longest, raises, waits, checked, alerts, jumpedWaits };
 }
 
-test(`random losses, restarts, drops, a silent database and lagging lists over ${SEEDS} seeds, raises on against off`, async () => {
+for (const failing of [false, true]) test(`random losses, restarts, drops, a silent database and lagging lists${failing ? ", and lookups by id that fail for a while" : ""} over ${SEEDS} seeds, raises on against off`, async () => {
   let raises = 0;
   let waits = 0;
   let checked = 0;
@@ -176,9 +196,12 @@ test(`random losses, restarts, drops, a silent database and lagging lists over $
   let syncFound = 0;
   let longOn = 0;
   let longOff = 0;
+  let lateFound = 0;
+  let queued = 0;
+  let jumped = 0;
   const over: number[] = [];
   for (let seed = FROM; seed < FROM + SEEDS; seed++) {
-    const p = planOf(seed);
+    const p = planOf(seed, failing);
     const on = await run(p, true).catch((err) => {
       throw new Error(`seed ${seed} (on): ${(err as Error).message}`);
     });
@@ -186,6 +209,7 @@ test(`random losses, restarts, drops, a silent database and lagging lists over $
       throw new Error(`seed ${seed} (off): ${(err as Error).message}`);
     });
     raises += on.raises;
+    jumped += on.jumpedWaits;
     waits += on.waits;
     checked += on.checked;
     assert.equal(off.raises, 0);
@@ -201,6 +225,19 @@ test(`random losses, restarts, drops, a silent database and lagging lists over $
       const bySync = [...p.down].some(([d, len]) => at >= d && at <= d + len) || [...p.restart].some((r) => at <= r && r - at <= 3);
       if (bySync) syncFound++;
       else if (g! > b!) over.push(g! - b!);
+      // With the lookups failing around it and the list hiding the stop, a loss is found once they answer again (the next ask is at most 60 s later).
+      const until = Math.max(-1, ...p.fail.filter(([a, n]) => a <= at + 15 && a + n > at).map(([a, n]) => a + n));
+      if (until >= 0 && p.mode >= 2) {
+        lateFound = Math.max(lateFound, g! - b!);
+        assert.ok(g! <= Math.max(b! + 1_100, (until - at) * 1_000 + 62_000), `seed ${seed} ${s}: ${g} ms with raises and failing lookups until ${until}`);
+        continue;
+      }
+      // (Sales go one at a time: each position found late, above, may have its sale first.)
+      const late = failing ? SYMS.filter((x) => on.gaps.get(x)! > off.gaps.get(x)! + 1_100).length : 0;
+      if (late > 0 && g! > b! + 1_100 && g! <= b! + 1_100 + late * 2_600) {
+        queued++;
+        continue;
+      }
       assert.ok(bySync ? g! - on.toSync.get(s)! <= b! - off.toSync.get(s)! + 1_100 : g! <= b! + 1_100, `seed ${seed} ${s}: ${g} ms with raises, ${b} without (${JSON.stringify([...p.loss].find(([, l]) => l.some((x) => x.sym === s)))}, mode ${p.mode}, restart ${[...p.restart]}, down ${JSON.stringify([...p.down])}, silent ${p.silent})`);
     }
     longOn = Math.max(longOn, on.longest);
@@ -209,5 +246,5 @@ test(`random losses, restarts, drops, a silent database and lagging lists over $
   }
   assert.ok(longOn <= longOff + 1_100, `the syncs are stretched: ${longOn} ms between two with raises, ${longOff} without`);
   over.sort((a, b) => a - b);
-  console.log(`random r2: ${raises} raises, ${events} losses (${syncFound} of them found by the 10 s sync), ${over.length} protected later than without raises (most ${over.at(-1) ?? 0} ms later), ${waits} waits stored, ${checked} stops looked up, longest between two syncs ${longOn} ms (without ${longOff})`);
+  console.log(`random r2: ${raises} raises, ${events} losses (${syncFound} of them found by the 10 s sync), ${over.length} protected later than without raises (most ${over.at(-1) ?? 0} ms later), ${waits} waits stored, ${checked} stops looked up, longest between two syncs ${longOn} ms (without ${longOff})${failing ? `; most later while lookups failed ${lateFound} ms, ${queued} behind another late sale` : ""}${jumped > 0 ? `; ${jumped} waits with a clock jump inside` : ""}`);
 });

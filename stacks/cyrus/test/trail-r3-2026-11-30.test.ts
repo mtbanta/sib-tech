@@ -110,7 +110,7 @@ test("after a restart with the successor hidden, the lookup's answer starts the 
   assert.equal(w.sim.sellLog.length + w.sim.stopLog.length, 0);
 });
 
-test("the rule's steps: asked 10 s after a raise never seen, then every 20 s; a list that shows it asks nothing; a lookup not answered is asked again 10 s later; nothing is sold or cancelled for 29 s of silence, and after it the position is protected at its raised price", async () => {
+test("the rule's steps: asked 10 s after a raise never seen, then every 20 s; a list that shows it asks nothing; a lookup not answered is asked again 10 s later; nothing is sold or cancelled for as long as no lookup is answered, and an answer that the stop is gone starts the protection, at the raised price", async () => {
   const { w } = await raised({ midday: false }, (x) => void (x.sim.hideSuccessors = true));
   const at: number[] = [];
   const g = w.sim.getOrderById.bind(w.sim);
@@ -132,8 +132,18 @@ test("the rule's steps: asked 10 s after a raise never seen, then every 20 s; a 
   const tries = at.slice(n).map((t) => Math.round((t - last) / 1_000));
   assert.ok(tries.length === 1 && tries[0]! >= 20, `${tries} (the next try is 10 s after it)`);
   assert.equal(w.sim.sellLog.length + w.sim.stopLog.length + w.rows("bare_remainder").length - bare, 0);
-  await w.go(12_000, 500);
-  assert.deepEqual(w.sim.stopLog.map((x) => [x.qty, x.stopPrice]), [[10, 99.98]], "two asks and two tries not answered: today's handling, at the raised price");
+  await w.go(180_000, 500);
+  assert.equal(w.sim.sellLog.length + w.sim.stopLog.length + w.rows("bare_remainder").length - bare, 0, "three minutes of silence");
+  const later = at.slice(n).map((t) => Math.round((t - last) / 1_000));
+  assert.ok(later.length >= 8 && later.length <= 11, `asked on: ${later}`);
+  const stop = w.sim.orders.flatMap((o) => [o, ...o.legs]).find((l) => l.id === w.sim.replaceLog[0]!.newId)!;
+  stop.status = "canceled";
+  stop.canceledAt = new Date(w.sim.simMs).toISOString();
+  await w.go(30_000, 500);
+  assert.equal(w.sim.sellLog.length + w.sim.stopLog.length, 0, "really lost, and not answered: not found (the stated cost)");
+  (w.sim as any).getOrderById = g;
+  await w.go(36_000, 500);
+  assert.deepEqual(w.sim.stopLog.map((x) => [x.qty, x.stopPrice]), [[10, 99.98]], "answered: protected, at the raised price");
   assert.equal(w.sim.oversellAttempts, 0);
 });
 

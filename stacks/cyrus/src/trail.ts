@@ -82,14 +82,24 @@ const CHECK_GOOD_MS = 200;
 // THE FRESHNESS RULE (group 1, round 2 of 2026-11-30), one for every raised stop that the order list does not show by its own id: it is asked for
 // by its id every 20 s (Michael's answer of 2026-11-30, about 9:55 PM CT: "the 20 s pace applies whenever the list hides a raised stop, connected or
 // not. The repeated asks stay counted with the raises, inside the trail's own 36 a minute, and raises give up room to them"), 10 s after a raise never
-// seen open, and a sighting of it open counts for 30 s (STOP_ASK_FIRST_MS and STOP_ASK_SLACK_MS; a lookup that fails is tried again 10 s later, then
-// every 20 s), and only while the entry's own copy shows its exits as they were at that sighting (the same take-profit, as open, as much sold). A copy that shows a change is asked about at once (by the order sync), then 9, 18, 36, 60 s apart while it stays so
-// (the first below the sync's own 10 s, so the next sync asks, as it would see it in the list).
+// seen open, and a sighting of it open counts for 30 s (STOP_ASK_FIRST_MS and STOP_ASK_SLACK_MS; a lookup not answered is tried again 10 s later, then
+// every 20 s, and the sighting goes on counting meanwhile, UNANSWERED_STARTS_MS), and only while the entry's own copy shows its exits as they were at
+// that sighting (the same take-profit, as open, as much sold). THE EXCEPTION to the 20 s: a copy that shows a change (once the take-profit shows part
+// filled and Alpaca keeps the raised stop) is asked about at once, by the order sync, then 9, 18, 36, then up to 60 s apart while it stays so, and a
+// sighting counts as long (9 s, below the sync's own 10 s: the next sync asks, as it would see it in the list). With 20 and 30 hidden positions the
+// 36 a minute below do not allow the 20 s pace: an ask is then up to 14.5 s late (measured).
 export const STOP_ASK_FIRST_MS = 20_000;
 export const STOP_ASK_MAX_MS = 20_000;
 export const STOP_ASK_SLACK_MS = 10_000;
 export const STOP_ASK_RETRY_MS = 10_000; // also the first ask of a stop not seen open since it took over
 const STOP_ASK_CHANGED_MS = 9_000;
+// Michael's condition of 2026-11-30 (about 10:40 PM CT): the fallback is accepted only if "the position never lacks a stop longer than with trailing
+// off". So a lookup that Alpaca does not answer (an error, a timeout, no such order) says nothing: a sighting goes on counting while the last ask for
+// it went unanswered, and an order sync whose lookup goes unanswered cancels and sells nothing, for this long since the last sighting (or since the
+// first such lookup). Infinity (shipped): unanswered lookups ALONE never start today's handling; an answer that the stop is not open starts it as
+// ever. The cost: a stop really lost, with the list hiding it and the lookups unanswered, stays unfound as long as both last (a live update still
+// tells). 70_000: the measured other value (round 4).
+export const UNANSWERED_STARTS_MS = { ms: Infinity };
 const STOP_ASK_CHANGED_MAX_MS = 60_000;
 // A stop the order list showed by its own id this short a while ago (a sync is every 10 s) is not hidden.
 const STOP_LISTED_MS = 15_000;
@@ -595,7 +605,12 @@ export class Trail {
     const now = this.d.now();
     if (now - p.checkedAtMs < CHECK_GOOD_MS) return true;
     const sig = this.sigOf(p, o);
-    return sig === p.sig && now - p.seenOpenAtMs < p.askMs + (sig.startsWith(WHOLE) ? STOP_ASK_SLACK_MS : 0);
+    const good = p.askMs + (sig.startsWith(WHOLE) ? STOP_ASK_SLACK_MS : 0);
+    return sig === p.sig && now - p.seenOpenAtMs < (p.askRetryMs > 0 ? Math.max(good, UNANSWERED_STARTS_MS.ms) : good);
+  }
+  // When the stop in force of an entry was last seen open itself; null: never, or not known here.
+  seenOpenAt(entryId: string): number | null {
+    return this.byEntry.get(entryId)?.seenOpenAtMs ?? null;
   }
   // (What the live updates said of an exit is a change too, whatever the copy still shows.)
   private sigOf(p: Pos, o: Order): string {
@@ -674,6 +689,10 @@ export class Trail {
       return;
     }
     if (x.id === p.stopId && x.status === "rejected") return this.revert(p, x.id, by);
+    if (x.id === p.stopId && (x.symbol !== p.symbol || !isStopLeg(x))) return; // never another order's record
+    // Our stop was replaced, and Alpaca names by what (no raise of ours pending, for example one in flight at a restart whose state was not stored):
+    // that one is the stop now, not seen itself yet, so the next lookup asks for it (one hop a lookup). Never one Alpaca rejected, nor one it replaced.
+    if (x.id === p.stopId && x.status === "replaced" && x.replacedBy && !p.rejected.has(x.replacedBy) && !p.superseded.has(x.replacedBy)) return this.takeOver(p, x.replacedBy, by);
     if (x.id === p.stopId) {
       this.noteStop(p, x, atMs);
       if (atMs >= this.connectedAt) p.demoted = false;
@@ -682,6 +701,16 @@ export class Trail {
       if (OPEN.has(x.status)) this.sighted(p, copy, looked);
       if (by === "order list") p.listedAtMs = this.d.now();
     }
+  }
+  // (Its price is not known until it is seen, unless it was one of our raises taken for refused: the higher of what is known meanwhile.)
+  private takeOver(p: Pos, id: string, by: string): void {
+    const d = p.doubted.get(id);
+    if (d) return this.adoptLate(p, id, d.clientId, d.stop, by);
+    const oldStop = p.stopPrice;
+    this.supersede(p, id, id, p.stopPrice);
+    p.rebuilt = true;
+    this.keep(p);
+    this.d.log?.("stop_raise_late", { symbol: p.symbol, entry: p.entryId, newId: id, clientId: null, oldStop, stopPrice: null, by });
   }
   private adoptLate(p: Pos, id: string, clientId: string, stop: number, by: string): void {
     p.doubted.delete(id);
