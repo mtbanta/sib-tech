@@ -1087,7 +1087,7 @@ Michael's request, saved verbatim:
 - **What was found (told to Michael):** git does not run the pre-commit hook on a merge commit, so the merge `d24363a` (branch `trail-2026-12-01-r8`) was pushed before it was scanned; the whole branch was scanned by hand after it (`--tree`, 333 files, clean). Earlier merges were made the same way.
 - **A slip by the coordinator (told to Michael):** it listed the names of earlier sessions' scratch folders, listed the contents and read the git state of the old trail build folder, and read two scripts the handoff named. Nothing was changed.
 
-## The pre-push secret scan: build and group 2 round 1 (2026-12-01, about 12:35 to 1:15 PM CT; branch `pre-push-scan-2026-12-01`)
+## The pre-push secret scan: build and group 2 round 1 (2026-12-01, about 12:30 to 1:08 PM CT; branch `pre-push-scan-2026-12-01`)
 
 - **Built** (`4023209`): `.githooks/pre-push`, `scripts/secret-scan-push.mjs`, tests. The pre-commit hook, its script, the patterns and the hooks path are unchanged. Commit and tag messages are scanned too (the builder's addition: Michael's rule bans keys there).
 - **Real data:** the merge range that was pushed unscanned (`be6e189` to `d24363a`, 12 commits) is clean. All of `main`'s history: none of the 14 local key values; 33 key-shaped strings, all in five test files of 2026-10-30, already on GitHub.
@@ -1095,3 +1095,19 @@ Michael's request, saved verbatim:
 - **Round 2 (`5d115be`):** asks the remote itself (`git ls-remote` on the push's own address, at most 30 s, refuses on any failure); file, branch and tag names scanned and never printed when they trip; 59 tests; in review. What bounds it: one request a push with a 30 s limit, never retried; everything else is local work over the commits being sent.
 - **For Michael, found by group 2, not changed (they are the existing commit check's):** it prints a file's path as it is (a key in a file name would be shown in its output) and does not read names; a value written in quotes in `.env.local` is compared with its quotes, so the bare value would be missed; a file it cannot read is skipped.
 - **Procedure from the merge on:** pushes only from the main checkout on a branch that has the hook, with the line "SECRET SCAN (push): clean" in the output; otherwise a hand scan first.
+
+## Michael's message on the history scan, the commit scan follow-up and archiving the log (2026-12-01, about 1:15 PM CT), saved verbatim
+
+> Michael (2026-12-01, about 1:15 PM CT). Save verbatim in the C2 log.
+>
+> 1. Now, read only (no file changed, nothing printed): scan the whole git history of the repo, every branch on GitHub, for the stack's keys, comparing each value from .env.local both with and without its quotes, and also scanning file names. Report only "clean" or how many commits match and on which branches, never the value or the matching text. If anything matches, stop and tell me; do nothing else about it.
+>
+> 2. Yes to the follow-up, after the trail: tighten the existing pre-commit scan so it scans file names, never prints a path or name that holds a key, compares quoted .env.local values without their quotes, and refuses (does not skip) a file it cannot read. Stricter only: it must not switch off, loosen or bypass anything, and must not change the hooks path. Group 2 reviews it on its own commit.
+>
+> 3. Add to CLAUDE.md as a standing rule, saved word for word: "Archive older sections of builds/build-c2-log.md at every session restart, or when it passes about 2,500 lines, whichever comes first. Keep in the live log the open work and every decision of Michael's still in force; move the rest to the next numbered archive file with a heading index; prove with a script that the archive's body plus the log's body equal the old file byte for byte."
+>
+> Unchanged: all standing rules in CLAUDE.md. The trail comes first. Paper only.
+
+- **1, the history scan: clean.** All 78 branches GitHub lists (their tips asked of GitHub, every one available here; no tags or other refs): 786 commits, 2,817 file versions (binary ones too), 786 commit texts, 2,728 folder lists, 363 whole paths, and the branch names. 14 key values compared, with and without quotes (none of the 14 is quoted today). Nothing written, no fetch. Not a check of copies encoded another way, and no known match was planted as a control.
+- **2 is for after the trail** (backlog: the pre-commit scan tightened, stricter only, its own commit, group 2).
+- **3 is in CLAUDE.md**, word for word.
