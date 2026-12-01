@@ -1,0 +1,123 @@
+// Secret scan of a push. Run by the pre-push hook (Michael, 2026-12-01: "runs the same secret scan on every commit about to be pushed, merges
+// included, and refuses the push if it finds a key"). It is a second check beside the pre-commit scan, which it does not touch: git does not run
+// the pre-commit hook on a merge commit, so a merge reached GitHub unscanned.
+// The same rules: (1) every value in any stacks/*/.env.local, (2) the key-shaped patterns from secret-patterns.mjs. No exemption marker. It never
+// prints a matched secret, only the commit, file, line number and rule name.
+// What it scans: for every commit being sent that the remote does not have, every file version that commit holds and some parent does not (for a
+// merge: against each parent), and the commit's own text (message and names). An annotated tag's text too. A key added in one commit and removed
+// in a later one is still found. Any error refuses the push (it fails closed).
+// Usage (git calls it): secret-scan-push.mjs <remote name> <remote address>, with "<local ref> <local id> <remote ref> <remote id>" lines on stdin.
+import { execFileSync } from "node:child_process";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const MAX_PRINTED = 50;
+const MAX_TAG_DEPTH = 20;
+const here = dirname(fileURLToPath(import.meta.url));
+const say = (s) => console.error(`SECRET SCAN (push): ${s}`);
+
+// Replacement objects are switched off, so what is read is what is sent.
+const env = { ...process.env, GIT_NO_REPLACE_OBJECTS: "1" };
+const gitBytes = (...args) => execFileSync("git", args, { env, maxBuffer: 512 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+const git = (...args) => gitBytes(...args).toString("utf8");
+const works = (...args) => {
+  try {
+    gitBytes(...args);
+    return true;
+  } catch {
+    return false;
+  }
+};
+const isNone = (id) => /^0+$/.test(id);
+const isId = (id) => /^[0-9a-f]{40,64}$/.test(id);
+
+async function run() {
+  const { PATTERNS } = await import(pathToFileURL(join(here, "secret-patterns.mjs")).href);
+
+  // Values from every local key file: of the checkout being pushed from, and of the one this script is in (a linked worktree has no key file of its
+  // own). Short values (under 12 characters) are skipped to avoid false hits, as in the pre-commit scan.
+  const secretValues = new Set();
+  for (const root of new Set([git("rev-parse", "--show-toplevel").trim(), join(here, "..")])) {
+    const stacksDir = join(root, "stacks");
+    if (!existsSync(stacksDir)) continue;
+    for (const stack of readdirSync(stacksDir)) {
+      const file = join(stacksDir, stack, ".env.local");
+      if (!existsSync(file)) continue;
+      for (const line of readFileSync(file, "utf8").split("\n")) {
+        if (line.startsWith("#")) continue;
+        const eq = line.indexOf("=");
+        if (eq < 1) continue;
+        const value = line.slice(eq + 1).trim();
+        if (value.length >= 12) secretValues.add(value);
+      }
+    }
+  }
+
+  let hits = 0;
+  const hit = (where, what) => {
+    hits++;
+    if (hits <= MAX_PRINTED) say(`${where} ${what}`);
+  };
+  const scan = (text, where) => {
+    if (text.includes("\0")) return; // binary
+    text.split("\n").forEach((line, i) => {
+      for (const v of secretValues) if (line.includes(v)) hit(`${where}:${i + 1}`, "contains a value from a .env.local file");
+      for (const [name, re] of PATTERNS) if (re.test(line)) hit(`${where}:${i + 1}`, `matches rule "${name}"`);
+    });
+  };
+
+  // What the remote already has: its own tracking refs here, and each pushed ref's old tip.
+  const remote = process.argv[2] ?? "";
+  const known = remote !== "" && works("remote", "get-url", remote) ? [`--remotes=${remote}`] : [];
+  const refs = readFileSync(0, "utf8").split("\n").filter(Boolean);
+  const commits = new Set();
+  for (const line of refs) {
+    const parts = line.split(" ");
+    const localId = parts.at(-3) ?? "";
+    const remoteId = parts.at(-1) ?? "";
+    if (parts.length < 4 || !isId(localId) || !isId(remoteId)) throw new Error("git's list of refs could not be read");
+    if (isNone(localId)) continue; // a delete sends nothing
+    let id = localId;
+    for (let depth = 0; git("cat-file", "-t", id).trim() === "tag"; depth++) {
+      if (depth >= MAX_TAG_DEPTH) throw new Error("a tag of tags too deep");
+      const text = git("cat-file", "tag", id);
+      scan(text, `tag ${id.slice(0, 10)}`);
+      id = /^object ([0-9a-f]+)$/m.exec(text)[1];
+    }
+    if (git("cat-file", "-t", id).trim() !== "commit") throw new Error("a ref that is not a commit");
+    const old = !isNone(remoteId) && works("cat-file", "-e", `${remoteId}^{commit}`) ? [remoteId] : [];
+    const not = [...known, ...old];
+    for (const c of git("rev-list", id, ...(not.length > 0 ? ["--not", ...not] : [])).split("\n").filter(Boolean)) commits.add(c);
+  }
+
+  const seen = new Set(); // file versions scanned (path and content id)
+  for (const c of commits) {
+    const short = c.slice(0, 10);
+    scan(git("cat-file", "commit", c), `commit ${short}, its own text`);
+    // One record a changed file: ":<old mode> <new mode> <old id> <new id> <status>", then the path. A merge is compared with each parent.
+    const fields = git("diff-tree", "-r", "--root", "--diff-merges=separate", "--no-commit-id", "--no-renames", "--no-abbrev", "--raw", "-z", c).split("\0");
+    for (let i = 0; i + 1 < fields.length; i += 2) {
+      const m = /^:\d+ (\d+) [0-9a-f]+ ([0-9a-f]+) ([A-Z])/.exec(fields[i]);
+      if (!m) throw new Error("git's list of changed files could not be read");
+      if (m[3] === "D" || m[1] === "160000") continue; // deleted, or a pointer to another repository
+      const path = fields[i + 1];
+      const key = `${m[2]} ${path}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      scan(git("cat-file", "blob", m[2]), `commit ${short}, ${path}`);
+    }
+  }
+
+  if (hits > 0) {
+    if (hits > MAX_PRINTED) say(`... and ${hits - MAX_PRINTED} more`);
+    say(`refusing the push (${hits} hit${hits === 1 ? "" : "s"}). Nothing was sent. Stop and tell Michael: removing it in a later commit is not enough, because the earlier commit would still be sent.`);
+    process.exit(1);
+  }
+  say(`clean (${commits.size} commits, ${seen.size} file versions, ${secretValues.size} local secret values checked)`);
+}
+
+run().catch((err) => {
+  say(`could not finish (${String(err?.message ?? err).split("\n")[0].slice(0, 160)}). Refusing the push.`);
+  process.exit(1);
+});
