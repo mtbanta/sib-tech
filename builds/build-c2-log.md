@@ -11055,4 +11055,4 @@ Case 5a (Michael, about 9:55 PM CT): "the 20 s pace applies whenever the list hi
 >
 > Unchanged: never fewer than 3 review rounds per group; every round is a full verdict on a named commit; deploys only through the checker from a clean clone before 8:00 AM CT; market-hours deploys need my written yes; no money-touching change beyond what was asked; every loop bounded with backoff; every test or wait has a time limit; no tokens or keys printed; never skip the secret scan or touch git hooks; folder rule for you and every subagent; paper only. Do not restart this session.
 
-- **Overnight waits (2026-11-30, 10:40 PM CT):** 1:42 AM wake (wake-142.mjs) and, added by the coordinator so that the 6:00 AM stop is kept, a 5:30 AM wake (wake-530.mjs); both end by themselves (by 2:15 and 7:00 AM); pids 67369 67373 67388 67395 67397 . Tuesday's three waits are unchanged.
+- **Overnight waits (2026-11-30, 10:40 PM CT):** 1:42 AM wake (wake-142.mjs) and, added by the coordinator so that the 6:00 AM stop is kept, a 5:30 AM wake (wake-530.mjs); both end by themselves (by 2:15 and 7:00 AM); pids 67369 (1:42) and 67373 (5:30). Tuesday's three waits are unchanged.
