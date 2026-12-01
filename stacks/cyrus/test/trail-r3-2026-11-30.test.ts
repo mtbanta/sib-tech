@@ -4,7 +4,7 @@ import { test as nodeTest } from "node:test";
 import assert from "node:assert/strict";
 import { trailRig, type TrailRig } from "./trail-rig.ts";
 import { D, settle } from "./rig.ts";
-import { requestScope } from "../src/request-scope.ts";
+import { currentTag, requestScope } from "../src/request-scope.ts";
 import { Liquidator, SellGate, waitForRaise, RAISE_SALE_WAIT_MS } from "../src/sells.ts";
 import { ENDED_WHY, STOP_ASK_FIRST_MS, STOP_ASK_MAX_MS, STOP_ASK_SLACK_MS, TRAIL_PHASE, TRAIL_REQUESTS_PER_MINUTE, TRAIL_UNCAPPED_PHASE, trailStateKey } from "../src/trail.ts";
 
@@ -760,3 +760,31 @@ for (const kind of ["live", "down", "restart", "restart, then down"] as const) {
     assert.equal(w.sim.sellLog.length + w.sim.stopLog.length, 0);
   });
 }
+
+test("the freshness asks and a raise's own lookup are made under the raise tag (outside the safety budget), and the asks are counted in the minute's statistics", async () => {
+  const { w } = await raised({ midday: false }, (x) => void (x.sim.hideSuccessors = true));
+  const trail: any = w.r.worker.trail;
+  const tags: string[] = [];
+  const lookup = trail.d.lookup;
+  trail.d.lookup = async (id: string) => (tags.push(currentTag()), lookup(id));
+  trail.takeMinute();
+  w.r.worker.budget.takeMinute();
+  trail.askStops(w.sim.simMs + 60_000);
+  await settle();
+  assert.deepEqual(tags, ["raise"]);
+  const sent = w.r.worker.budget.takeMinute().sent as Record<string, number>;
+  assert.deepEqual([sent.raise, sent.P1 ?? 0, sent.P2 ?? 0, sent.first ?? 0], [1, 0, 0, 0]);
+  assert.equal(trail.takeMinute().asks, 1);
+  assert.equal("asks" in trail.takeMinute(), false, "none: not there");
+  const p = [...trail.byEntry.values()][0];
+  w.sim.refuseReplaceIf = () => 503;
+  Object.assign(p, { okSinceMs: w.sim.simMs, demoted: false });
+  await w.prints("AAA", 104);
+  assert.ok(p.pending);
+  trail.requests = [];
+  p.pending.sentAtMs -= 3_000;
+  trail.tick();
+  await settle();
+  assert.equal(tags.at(-1), "raise");
+  assert.equal(tags.length, 2);
+});

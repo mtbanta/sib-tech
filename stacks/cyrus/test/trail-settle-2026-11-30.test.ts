@@ -85,6 +85,11 @@ for (const shape of [true, false]) for (const [kind, pending, most] of CASES) {
   });
 }
 
+test("the loss stop's row says which of its sales sent the cancel: its first sale, or its later check", async () => {
+  assert.deepEqual(rows((await run("loss", 4_000)).w).map((r) => r.sale), ["daily loss stop"]);
+  assert.deepEqual(rows((await run("loss", 12_000)).w).map((r) => r.sale), ["daily loss stop (retry)"]);
+});
+
 test("no raise pending: not one request more, the same moments, with the switch on or off", async () => {
   for (const kind of ["flatten", "loss", "midday", "regular"] as const) {
     const runs = [];

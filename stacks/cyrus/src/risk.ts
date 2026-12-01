@@ -2550,7 +2550,7 @@ async function retryLossStopCheck(d: RiskDeps, day: DayRecord, mem: LossStopMemo
       }
       if (hit429) break;
     } else if (!(openMine > 1e-6)) {
-      // Option B (Michael, 2026-11-30; sells.ts, CANCEL_AFTER_SETTLE): shares held with nothing shown open, and a raise that was not settled when the
+      // Option B (Michael, 2026-11-30; only while sells.ts's CANCEL_AFTER_SETTLE is on): shares held with nothing shown open, and a raise that was not settled when the
       // loss stop's sale began has settled since: its stop's one cancel, inside this check's own requests; the sale follows on the next check.
       const w = d.liquidator.lossWatch.find((x) => !x.sent && x.symbol === p.symbol && x.settledStop() !== null); // (empty with the switch off)
       if (w && canSpend(1)) {

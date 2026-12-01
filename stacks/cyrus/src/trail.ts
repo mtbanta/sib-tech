@@ -9,9 +9,11 @@
 //   - Only whole filled entries with both legs open and nothing sold; normal days only (never a load day or a load window).
 //   - Each raise goes through the full sell gate (Alpaca's open orders, then positions, then the replace: 3 requests), only when the sell queue
 //     is empty, one at a time in the account, at most 12 a minute and 3 in 5 s, with Alpaca's remaining at 100 or more when it starts. It is
-//     counted APART from the shared safety budget (Michael's answer of 2026-11-30, about 5:50 PM CT): it reserves nothing there, so no P1 or
-//     P2 try is ever admitted differently because of it. Without room it is DROPPED, never left waiting. It is never retried. The one lookup
-//     of a raise whose outcome is not known is bounded the same way.
+//     counted APART from the shared safety budget (Michael's answer of 2026-11-30, about 5:50 PM CT): it reserves and counts nothing in our own
+//     budget. But the floors of P1 and P2 tries read Alpaca's shared remaining, which a raise uses like any request, so on a day near that
+//     limit a try can wait for it. Michael's rule (A2, about 8:00 PM CT): "Raises never draw on the stack's safety budget. At Alpaca's shared
+//     200 a minute they can delay a safety try only on a day already running near that limit." Without room a raise is DROPPED, never left
+//     waiting. It is never retried. The one lookup of a raise whose outcome is not known is bounded the same way.
 //   - A raise counts only once a live update, the order list or a lookup shows the new stop in force. Until then the higher of the two stops is
 //     assumed for pricing. "Accepted" is not "in force" (Alpaca's page).
 //   - Guard: once a position's take-profit has filled part, its stop is never raised again and today's remainder handling takes over. (So an
@@ -63,7 +65,7 @@ export const RAISES_PER_5S = 3;
 // Michael's rule (A2 of 2026-11-30, about 8:00 PM CT; the floor stays at 100): "Raises never draw on the stack's safety budget. At Alpaca's shared
 // 200 a minute they can delay a safety try only on a day already running near that limit."
 export const RAISE_MIN_REMAINING = 100;
-// A raise's most requests: the gate's open orders and positions, and the replace (fewer when the gate reuses its own under-a-second read).
+// A raise's requests: the gate's open orders and positions, always read afresh, and the replace (fewer only when it is dropped before the replace).
 export const RAISE_REQUESTS = 3;
 export const RAISE_TIMEOUT_MS = 1_000;
 // How long after its replace was sent a raise counts as in flight (a sale then waits for it, at most RAISE_SALE_WAIT_MS, 1 s, in all: sells.ts).
@@ -476,6 +478,7 @@ export class Trail {
   private sends: number[] = [];
   private requests: number[] = []; // when each of the trail's own requests was asked for (the last minute)
   private asking = false;
+  private asks = 0; // the freshness rule's asks since the last statistics
   private gone = new Set<string>(); // entries whose ended row this process has written
   private readonly saleWaits = new Map<string, { sale: RaiseSale; atMs: number }>(); // what a symbol's coming sale already waited (a cancel report held)
   private held = new Map<string, number>(); // raises held back, by reason, since the last statistics
@@ -536,7 +539,7 @@ export class Trail {
     for (const p of this.byEntry.values()) if (p.pending && !p.pending.done && p.pending.newId && (!symbols || symbols.has(p.symbol))) out.push(p.pending.newId);
     return out;
   }
-  // Option B of A1 (Michael, 2026-11-30): the raises of these symbols (null: any) not settled now, and what each settles as (sells.ts).
+  // Option B of A1 (Michael, 2026-11-30; asked only while CANCEL_AFTER_SETTLE is on): the raises of these symbols (null: any) not settled now, and what each settles as (sells.ts).
   pendingRaises(symbols: ReadonlySet<string> | null): PendingRaise[] {
     const out: PendingRaise[] = [];
     for (const p of this.byEntry.values()) {
@@ -1269,6 +1272,7 @@ export class Trail {
         const asked = this.d.now();
         p.askedMs = asked;
         this.spend(1);
+        this.asks++; // statistics only
         let answered = false;
         try {
           const x = await requestScope.run({ tag: "raise", reservation: new RaiseRequests() }, () => this.d.lookup(id));
@@ -1462,12 +1466,14 @@ export class Trail {
 
   // ---- statistics ----
 
-  // Raises held back since the last call, by reason (null: nothing), and positions tracked now.
-  takeMinute(): { tracked: number; heldBack: Record<string, number> } | null {
+  // Raises held back since the last call, by reason (null: nothing), positions tracked now, and the freshness rule's asks (when any).
+  takeMinute(): { tracked: number; heldBack: Record<string, number>; asks?: number } | null {
     const heldBack = Object.fromEntries([...this.held].sort((a, b) => b[1] - a[1]).slice(0, 15));
     this.held.clear();
-    if (this.byEntry.size === 0 && Object.keys(heldBack).length === 0) return null;
-    return { tracked: this.byEntry.size, heldBack };
+    const asks = this.asks;
+    this.asks = 0;
+    if (this.byEntry.size === 0 && Object.keys(heldBack).length === 0 && asks === 0) return null;
+    return { tracked: this.byEntry.size, heldBack, ...(asks > 0 ? { asks } : {}) };
   }
   // For tests.
   position(entryId: string): Readonly<Pos> | null {
