@@ -10957,3 +10957,10 @@ K6's take-profit is 20 percent above the price seen just before the buy: a brack
 > Everything else unchanged.
 
 - **Before judging Tuesday's trial: read every line of "The trial tool's pass criteria, written before the run" in this log, in full, untruncated.**
+
+## Release v45: the one-exit-pair fix (2026-11-30, 9:04 PM CT)
+
+- **Round 3 (on `32e13f9`): group 1 PASS and group 2 PASS, no blocking finding** (both: it may ship alone tonight). Group 1: 24 seeded off-comparisons identical to main except the `pair_tried` key on pair days; its random whole-worker runs: 0 second pairs (main 35 and 36), 0 oversells, the longest time without a stop 38.3 s (main 60.9 s) and 12.5 s (main 32.7 s), alerts 15 (main 128) and 20 (main 132); 21 of 22 mutations caught (the one left, `pairPart ? null :` in `remainderStop`, needs a test, not a reason to hold). Group 2's notes for the trail's round or later: the delay of a part-filled pair's rest should be judged from the pair's end in Alpaca's records, not `late_notice`'s `lagMs`; `unprotected_position` is still logged on the late-list route, count by `pairPart`; a first pair becomes a plain stop until the day's set is read.
+- **What bounds the new loop:** the day's pair set is read or written one at a time, never waited on, retried 5 s doubling to 60 s, and counted late at 30 s. The sale keeps the existing stuck-retry limits.
+- **The commit message of `32e13f9` says "WIP, not reviewed"** because it was saved after the usage limit cut the builder off; this entry records its reviews.
+- **Deployed at 9:04 PM CT (03:04Z 2026-12-01)** by the off-hours tool from a clean local clone (`offhours-deploy.mjs` blob 4fbd02c12f64, committed at that commit; checks passed: market closed, no positions, no open orders, stop flag off). Fly machine 847319a2d79518 at version 45; `worker_started` (deploy true) at 03:03:58Z, no other event in the first minute. `main` merged (`stacks/cyrus` and the two briefs identical to the reviewed commit). Rollback: `rollback-v44` at `1a06aa2`.
