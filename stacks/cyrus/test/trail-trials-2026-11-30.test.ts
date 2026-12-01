@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AlpacaTrading } from "../src/alpaca-trading.ts";
@@ -672,6 +672,8 @@ test("command line: refuses bad arguments before anything else, and judges a rec
   const dir = mkdtempSync(join(tmpdir(), "trail-cli-"));
   try {
     const out = join(dir, "o.jsonl");
+    const plain = join(dir, "plain");
+    mkdirSync(plain);
     const base = ["--dir", join(import.meta.dirname, ".."), "--reviewed", "0000000", "--date", DATE, "--out", out];
     for (const [a, re] of [
       [[], /required/],
@@ -679,7 +681,7 @@ test("command line: refuses bad arguments before anything else, and judges a rec
       [[...base, "--max-minutes", "16"], /1 to 15/],
       [[...base, "--max-minutes", "0"], /1 to 15/],
       [[...base, "--symbols", "AAA,b.b"], /1 to 6 symbols/],
-      [["--dir", dir, "--reviewed", "0000000", "--date", DATE, "--out", out], /not in a git checkout/],
+      [["--dir", plain, "--reviewed", "0000000", "--date", DATE, "--out", out], /not in a git checkout/],
       [["--criteria", "--out", join(dir, "none.jsonl")], /existing record file/],
     ] as Array<[string[], RegExp]>) {
       const r = cli(...a);
@@ -694,6 +696,13 @@ test("command line: refuses bad arguments before anything else, and judges a rec
     assert.equal(kf.status, 2);
     assert.match(kf.stdout, /the checkout holds a key file/);
     assert.ok(!/marker-not-a-secret/.test(kf.stdout + kf.stderr));
+    // The paths are checked before --out is read: inside the repo refuses, also through a link, even when it already holds a run.
+    const repoIn = join(import.meta.dirname, "trail-trials-rig.ts");
+    const rp = cli("--dir", join(import.meta.dirname, ".."), "--reviewed", "0000000", "--date", DATE, "--out", repoIn);
+    assert.match(rp.stdout, /--out must be outside the repo/);
+    symlinkSync(import.meta.dirname, join(dir, "link"));
+    assert.match(cli("--dir", join(import.meta.dirname, ".."), "--reviewed", "0000000", "--date", DATE, "--out", join(dir, "link", "x.jsonl")).stdout, /--out must be outside the repo/);
+    assert.match(cli(...base.slice(0, -1), join(dir, "nowhere", "x.jsonl")).stdout, /folder does not exist/);
     const write = (rows: any[], tail = "") => writeFileSync(out, rows.map((x) => JSON.stringify(x)).join("\n") + "\n" + tail);
     const judge = () => cli("--criteria", "--out", out);
     const good = [k1(), k1({ run: 2, symbol: "B" }), k2(), k2({ run: 2, symbol: "B" })];

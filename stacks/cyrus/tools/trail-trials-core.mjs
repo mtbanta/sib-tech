@@ -20,6 +20,7 @@ export const REQUEST_TIMEOUT_MS = 5_000;
 export const FINAL_WAIT_MS = 8_000;
 export const TRIGGER_WATCH_MS = 12_000; // how long a raised stop is watched to trigger (at most 3 raises)
 export const SELL_WATCH_MS = 25_000; // and, once it has triggered, to sell (measured 2026-11-30: median 2.0 s, 9 in 10 within 4.2 s)
+export const TRIGGER_LOOK_MS = 12_000; // a stop held after its take-profit's cancel is looked at until this long after it
 export const FINAL_ROOM_MS = 11_000; // kept free of both for the final look
 export const CLEANUP_MS = 15_000; // the clean-up's share of each trial's limit (a clean-up may run over; it is never cut short by time)
 export const CLEANUP_ROUNDS = 4;
@@ -169,6 +170,20 @@ export function usablePrice(snap, nowMs) {
   return { base, from: tradeOk ? (near ? "bid" : "trade") : "bid (no fresh trade)", bid: quoteOk ? bid : null, ask: quoteOk && ask > base && ask - base <= base * 0.003 ? ask : floorCents(base + 0.01), trade: tradeOk ? trade : null, quoteAgeMs, tradeAgeMs };
 }
 
+// The price in K1's watch, for "no price fall": a trade only when its own time is after the raise's answer (CLOCK_MARGIN_MS more, as the two clocks can
+// differ) and at most 10 s old; else the bid of a quote at most 10 s old and narrow; else none. Never a trade from before the raise.
+export const CLOCK_MARGIN_MS = 1_000;
+export function watchPrice(snap, nowMs, answeredAtMs) {
+  const p = Number(snap?.latestTrade?.p);
+  const at = when(snap?.latestTrade?.t);
+  if (p > 0 && nowMs - at <= 10_000 && at > answeredAtMs + CLOCK_MARGIN_MS) return { price: p, from: "trade", at: iso(at) };
+  const bid = Number(snap?.latestQuote?.bp);
+  const ask = Number(snap?.latestQuote?.ap);
+  const qAt = when(snap?.latestQuote?.t);
+  if (bid > 0 && ask >= bid && nowMs - qAt <= 10_000 && ask - bid <= Math.max(0.02, bid * 0.002) + EPS) return { price: bid, from: "bid", at: iso(qAt) };
+  return null;
+}
+
 // ---- what a read shows of the stop leg ----
 const pick = (o) =>
   o && typeof o === "object"
@@ -220,6 +235,16 @@ export function extraKind(rows, extras, leftMs, only = null) {
   const noFit = rows.some((r) => r.event === "trial" && r.trial === "K4" && r.notRun === NO_FIT);
   const want = [...["K1", "K2", "K8", "K4"].filter((k) => o[k].verdict === "not settled" && !(k === "K4" && noFit)), "K7"];
   return want.find((k) => (!only || only.includes(k)) && (extras[k] ?? 0) < EXTRA_CAP[k] && leftMs >= LIMIT_MS[k]) ?? null;
+}
+
+// The next trial: the plan's next slot that fits; once every must-run trial has run and only trials that decide nothing (K7, K9) are left to choose from the
+// plan, a K1 or K2 not settled comes first; after the plan, the repeats. `slot` is null for a repeat; `kind` null when nothing fits.
+export function chooseTrial(pending, rows, extras, leftMs) {
+  const slot = nextSlot(pending, leftMs);
+  const must = pending.some((x) => x.guaranteed);
+  const key = slot && ["K7", "K9"].includes(slot.kind) && !must ? extraKind(rows, extras, leftMs, ["K1", "K2"]) : null;
+  if (key) return { slot: null, kind: key };
+  return slot ? { slot, kind: slot.kind } : { slot: null, kind: extraKind(rows, extras, leftMs) };
 }
 
 export const NO_FIT = "not run: no symbol fits the day's largest position";
@@ -636,7 +661,10 @@ export class TrailRunner {
       ctx.unclear.add(clientOrderId);
       throw new TrialEnd("a move's answer was unclear");
     }
-    if (!row.ok) return row;
+    if (!row.ok) {
+      row.oldAfter = pick(await this.get(ctx, row.oldId)); // was it already ended or sold?
+      return row;
+    }
     this.track(ctx, r.json);
     Object.assign(row, { newId: r.json.id, replaces: r.json.replaces ?? null, clientIdGot: r.json.client_order_id ?? null, statusAnswered: r.json.status });
     ctx.tpId = r.json.id;
@@ -718,6 +746,29 @@ export class TrailRunner {
       600,
       ctx,
     );
+    // A take-profit cancelled with its stop still held can be the stop's trigger (measured: up to 7.7 s): looked at until 12 s after that cancel, inside the limit.
+    const heldAfterCancel = () => tp?.status === "canceled" && stop?.status === "held";
+    if (heldAfterCancel()) {
+      const left = Math.min(when(tp.canceled_at) + TRIGGER_LOOK_MS - this.now(), ctx.deadline - this.now() - 4_000);
+      if (left > 0)
+        await this.until(
+          async () => {
+            stop = (await this.filledOf(ctx, ctx.stopIds)) ?? stop;
+            Object.assign(f, { at: iso(this.now()), stop: pick(stop) });
+            return !heldAfterCancel();
+          },
+          left,
+          2_000,
+          ctx,
+          4_000,
+        );
+      if (ended(stop)) {
+        const open = await this.openFor(ctx);
+        const mine = open === null ? null : open.filter((o) => o.symbol === ctx.symbol);
+        const h = await this.held(ctx);
+        Object.assign(f, { openLeft: mine === null ? null : mine.length, openShown: (mine ?? []).map((o) => ({ id: o.id, status: o.status, type: o.type })), held: h === null ? null : h.qty });
+      }
+    }
     // The lists lag; an order they still show counts as left open only when its own id says so.
     let live = 0;
     for (const o of f.openShown.slice(0, 4)) {
@@ -790,8 +841,9 @@ export class TrailRunner {
             const at = this.now();
             const o = await this.filledOf(ctx, ctx.stopIds);
             // With the latest price (market data, outside the trading requests): how "the price never came" is told from a stop that did not act.
-            const p = await this.price(ctx.symbol);
-            if (o) ctx.row.watch.push({ at: iso(at), id: o.id, stop: o.status, stopPrice: ctx.stopPrice, price: p ? (p.trade ?? p.base) : null });
+            const snap = await this.data(`/v2/stocks/snapshots?symbols=${ctx.symbol}&feed=iex`);
+            const p = watchPrice(snap?.[ctx.symbol], this.now(), ctx.lastAnsweredAt);
+            if (o) ctx.row.watch.push({ at: iso(at), id: o.id, stop: o.status, stopPrice: ctx.stopPrice, price: p?.price ?? null, priceFrom: p?.from ?? null, priceAt: p?.at ?? null });
             if (o && ctx.tpId !== null && ["new", "partially_filled"].includes(o.status)) selling = true;
             return o && FINAL.has(o.status) && o.status !== "replaced" ? o : selling && most === TRIGGER_WATCH_MS ? o : null;
           },
@@ -909,7 +961,7 @@ export class TrailRunner {
       await this.until(
         async () => {
           const at = this.now();
-          const x = await this.chase(ctx, ctx.stopId);
+          const x = await this.filledOf(ctx, ctx.stopIds);
           const t = await this.filledOf(ctx, ctx.tpIds);
           k.steps.push({ at: iso(at), stop: x ? { id: x.id, status: x.status, qty: x.qty, canceledAt: x.canceled_at ?? null } : null, takeProfit: t ? { id: t.id, status: t.status, filled: t.filled_qty } : null });
           if (x) k.stopAfter = pick(x);
@@ -926,7 +978,8 @@ export class TrailRunner {
     if (!k.stopAfter)
       await this.until(
         async () => {
-          const x = await this.chase(ctx, ctx.stopId);
+          const x = await this.filledOf(ctx, ctx.stopIds);
+          k.stopReadAt = iso(this.now());
           if (x) k.stopAfter = pick(x);
           return x && (!(Number(tp?.filled_qty) > 0) || (FINAL.has(x.status) && x.status !== "replaced"));
         },
@@ -936,6 +989,23 @@ export class TrailRunner {
       );
     tp = (await this.filledOf(ctx, ctx.tpIds)) ?? tp;
     k.tpAfter = pick(tp);
+    // The take-profit cancelled with nothing sold and the stop still held: perhaps its trigger. Looked at until 12 s after that cancel, inside the limit.
+    if (tp?.status === "canceled" && Number(tp.filled_qty) === 0 && k.stopAfter?.status === "held") {
+      const left = Math.min(when(tp.canceled_at) + TRIGGER_LOOK_MS - this.now(), ctx.deadline - this.now() - 4_000);
+      if (left > 0)
+        await this.until(
+          async () => {
+            const x = await this.filledOf(ctx, ctx.stopIds);
+            k.stopReadAt = iso(this.now());
+            if (x) k.stopAfter = pick(x);
+            return k.stopAfter.status !== "held";
+          },
+          left,
+          2_000,
+          ctx,
+          4_000,
+        );
+    }
     // Alpaca's own fill times (a part can be too quick for a poll to see); the records can come a moment late: at most 3 reads, 1 s and 2 s apart.
     if (Number(tp?.filled_qty) > 0)
       await this.until(
@@ -1081,23 +1151,21 @@ export class TrailRunner {
     }
     return { unread, open: [...ctx.known.values()].filter((o) => !FINAL.has(o.status)) };
   }
-  // The exits as they stand before the clean-up cancels anything, so that a trial cut short still shows a stop Alpaca had already ended. When the stop
-  // reads ended, the take-profit is read once more after it, so a sale that ended the stop would show. Nothing is recorded after an unclear raise.
+  // Every one of the trial's stops and take-profits as it stands before the clean-up cancels anything, so that a trial cut short still shows exits Alpaca had
+  // already ended. When every stop reads ended, the take-profits are read once more after them, so a sale that ended the stop would show. Nothing is
+  // recorded after an unclear answer.
   async beforeCleanup(ctx) {
     if (!ctx.stopIds.length || !ctx.tpIds.length || ctx.unclear.size > 0 || ctx.row.raises.some((r) => r.unclear) || ctx.row.moves.some((m) => m.unclear)) return;
-    // The one that sold, if any (a later replace can be rejected because the order before it filled); else the newest.
-    const pickOf = (ids) => ids.map((x) => ctx.known.get(x)).find((o) => Number(o?.filled_qty) > 0) ?? ctx.known.get(ids[ids.length - 1]) ?? null;
-    const stop = pickOf(ctx.stopIds);
-    if (!stop) return;
-    if (ENDED_BADLY.includes(stop.status))
-      for (const id of ctx.tpIds.slice(-3)) {
+    const of = (ids) => ids.map((x) => ctx.known.get(x) ?? null);
+    const stops = of(ctx.stopIds);
+    if (stops.every((o) => o && FINAL.has(o.status)))
+      for (const id of ctx.tpIds) {
         const r = await this.req("GET", `/v2/orders/${id}?nested=true`);
         if (!r.ok || !r.json?.id) return;
         this.track(ctx, r.json);
       }
-    const tp = pickOf(ctx.tpIds);
-    if (!tp) return;
-    ctx.row.beforeCleanup = { stop, tp, cancelsSent: ctx.cancelsSent };
+    const brief = (o) => (o ? { id: o.id, status: o.status, filled_qty: o.filled_qty, replaced_by: o.replaced_by ?? null } : null);
+    ctx.row.beforeCleanup = { stops: stops.map(brief), tps: of(ctx.tpIds).map(brief), cancelsSent: ctx.cancelsSent };
   }
   async cleanUp(ctx) {
     const notes = ctx.row.cleanupNotes;
@@ -1290,13 +1358,7 @@ export class TrailRunner {
     try {
       // Bounded: at most the plan's slots plus EXTRA_MOST turns.
       for (let i = 0; i < PLAN.length + EXTRA_MOST && !this.stopReason; i++) {
-        const choose = () => {
-          const slot = nextSlot(pending, this.startLeftMs());
-          // Once only trials that decide nothing are left in the plan, a K1 or K2 not settled comes first.
-          const key = slot && ["K7", "K9"].includes(slot.kind) && !pending.some((x) => x.guaranteed || x.reserve) ? extraKind(this.rows, extras, this.startLeftMs(), ["K1", "K2"]) : null;
-          if (key) return { slot: null, kind: key };
-          return slot ? { slot, kind: slot.kind } : { slot: null, kind: pending.some((x) => x.guaranteed) ? null : extraKind(this.rows, extras, this.startLeftMs()) };
-        };
+        const choose = () => chooseTrial(pending, this.rows, extras, this.startLeftMs());
         // Wait for room while flat, then choose again with the time that is left.
         const first = choose();
         if (!first.kind) break;

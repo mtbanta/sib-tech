@@ -2,7 +2,7 @@
 // minutes. Include the stop-only (OTO) raise test, repeated at least 3 times, not once."; proposal builds/c2-proposal-2026-11-30-trailing-stop.md,
 // sections 6, 9 and 10). One or 3 shares, PAPER only. The working parts are in trail-trials-core.mjs; this file checks, reads the key file, and runs.
 //
-// THE TRIALS, in priority order
+// THE TRIALS, in priority order (K1 to K9 are the trial's steps 1 to 9; only K names are used below, except in Michael's words and the two lines printed from them)
 //   K1 (key) bracket: raise the stop twice, the second to just under the price so it triggers; the raised stop sells; Alpaca cancels the take-profit.
 //   K2 (key) bracket: raise once (1 percent under the price), then a close-out move: the take-profit to the bid less 1 cent; it fills; Alpaca cancels the raised stop.
 //   K3 (dropped from Tuesday's trial, Michael's answer 4 of 5:50 PM; its code is kept, unused): as K2, the move sent straight after the raise's answer. A move sent straight after a
@@ -58,15 +58,17 @@
 //      NO PRICE FALL (not settled, the case Michael's answer 3 of 5:50 PM allows), told from a FAIL by recorded facts. A FAIL is a raised stop Alpaca refused, ended, dropped or did not
 //      honour, or that was still `held` 11 s after a cancelled take-profit (above). NO PRICE FALL needs all of: the run ended complete, its last look whole, no cancel of ours; at least
 //      2 raises, every one accepted, linked and seen in force, the take-profit live after the first; at the last look the last raised stop `held` and unsold, its take-profit live and
-//      unsold, the share held, the open list read; every watch read of the stop `held`; and after each trigger raise at least one fresh price read (the latest trade, else the bid),
-//      all of them above that raised stop. Anything else not settled has its own reason (a time limit, a 429, an unclear answer, an error, orders settling, a look cut short, a
+//      unsold, the share held, the open list read; every watch read of the stop `held`; and after each trigger raise at least one price read, all of them
+//      above that raised stop: the latest trade only when its own time is more than 1 s after the raise's answer (the two clocks' margin) and it is at most 10 s old; else the bid of a
+//      quote at most 10 s old and narrow; else no price. One read that shows the stop settling (pending), even if later reads say held, loses the allowance (on the safe side). Anything else not settled has its own reason (a time limit, a 429, an unclear answer, an error, orders settling, a look cut short, a
 //      price that reached the stop with no sale seen, a slow sale, a missing time): not covered.
 //      THE ODDS: a run settles only if the price falls 1 cent or more under a fresh price within 12 s of a raise, at most 3 times a run (then up to 25 s more for the stop to sell,
-//      inside the 85 s limit), on 2 different stocks. On 2026-11-23, of 3 stocks, APG's stop sold, CGNX's did not trigger in 15 s, and UMC's move was refused (the same price).
+//      inside the 85 s limit; no raise is sent over a stop already seen to have triggered, but one can still meet a stop that triggers as it is sent: Alpaca then refuses or rejects it), on 2 different stocks. On 2026-11-23, of 3 stocks, APG's stop sold, CGNX's did not trigger in 15 s, and UMC's move was refused (the same price).
 //   K2 run: the raise is accepted, linked and in force as above; the first move is accepted; a take-profit a move gave FILLS in full (within 5 s, or after one second move at a fresh
 //      price); the final stop is one a raise gave and reads `canceled`, by Alpaca, its canceled_at not before the take-profit's filled_at; nothing open, 0 held, no sale by the clean-up.
-//      FAIL: a refused raise or first move; not linked; the raised stop never in force; after the sale the stop still waiting (held or accepted), filled, rejected, expired or cancelled
-//      early, or not one a raise gave; a take-profit that ended unsold while the stop waits untriggered or ended unsold too; the stop ended by Alpaca with nothing sold, whatever
+//      FAIL: a refused raise or first move (not when the refused move's take-profit reads cancelled or being cancelled, as when its stop triggers, or sold or
+//      selling); not linked; the raised stop never in force; after the sale the stop still waiting (held or accepted), filled, rejected, expired or cancelled
+//      early, or not one a raise gave; a take-profit that ended unsold while the stop ended unsold too, or waits untriggered (cancelled: only from 11 s after, as in K1); the stop ended by Alpaca with nothing sold, whatever
 //      became of the move (also when no move could be priced). NOT SETTLED: the price never there; a take-profit
 //      cancelled because the raised stop triggered (the stop `new` or sold). K2 step: 2 passing runs on 2 stocks, none failed. The fill time is recorded only.
 //   K4 run: the raise is accepted and in force; a PARTIAL fill of the take-profit is seen (a poll, or Alpaca's fill records); the raised stop reads `canceled`, by Alpaca, not before the
@@ -77,8 +79,10 @@
 //      did not give; the take-profit ended with shares unsold. (On 2026-11-18 the stop was cancelled about 2 ms after the first part.)
 //      NO PARTIAL FILL (not settled, the case Michael's decision 2 allows) only if a move was accepted and either nothing sold and the raised stop still waits, or the whole order
 //      sold at once and the raised stop was cancelled not before that fill. With no partial fill it is a FAIL when the raised stop, or the take-profit, or both, were ended by Alpaca
-//      with nothing sold (checked first of all: it beats "the move was refused or never sent" and a trial cut short, once both were read before any cancel of ours; the clean-up's
-//      first read, made before it cancels anything, counts too, for K1, K2, K4, K6 and K9), or when, after a whole fill, the stop still waits, sold too, ended otherwise or was cancelled early. With the exits intact, a refused or absent move: not settled, with its reason, as is anything
+//      with nothing sold (checked first of all: it beats "the move was refused or never sent" and a trial cut short, once both were read before any cancel of ours; a take-profit
+//      that reads canceled with its stop still held can be the stop's trigger, so only from 11 s after that cancel; the clean-up's first read, made before it cancels anything, counts too,
+//      for K1, K2, K4, K6 and K9, but only when EVERY stop of the trial was read and is over, nothing sold: the newest read ended (canceled, rejected or expired), each one before it ended or replaced by another of
+//      the trial's; one that reads new or pending, is unread, or was replaced by one the trial does not know means no drop was shown), or when, after a whole fill, the stop still waits, sold too, ended otherwise or was cancelled early. With the exits intact, a refused or absent move: not settled, with its reason, as is anything
 //      unread. K4 step: 1 passing run, none failed. No stock that fits three shares in the day's largest position: not run.
 //   K3, K9: as K2 (K3 without the "in force" reads; K9 with the pair accepted first, a 403 right after the buy not settled, and its final stop linked back to a raise). K6: as K2, and the
 //      entry is accepted (a 400 or 422 refusal of it is a fail).
@@ -95,17 +99,18 @@
 //   UNCAPPED TEST STEPS: NOT MET on any fail of K1, K2, K4 or the clean-ups, or of K6 (the builder's addition: "uncapped entries or their moves did not work", pending Michael). MET when K2,
 //      K4 and the clean-ups pass and K1 passes, or is not settled only for no price fall: every K1 run passed, read NO PRICE FALL or bought nothing, and at least one read NO PRICE FALL
 //      (printed "step 1 not settled (no price fall): allowed by Michael's decision of 5:50 PM; not a pass"). Also MET when K1, K2 and the clean-ups pass and K4 is not settled only because no partial fill was seen: every K4 run either ended complete with its raise in force and no partial fill, or bought nothing,
-//      and at least one was the first kind. K1 and K4 both not settled: NOT SETTLED, "needs Michael's written yes; results posted, wait". K1 or K4 not
+//      and at least one was the first kind. K1 and K4 both not settled: NOT SETTLED, "steps 1 and 4 both not settled: nothing ships without Michael's written yes tonight;
+//      post the results and wait". K1 or K4 not
 //      settled for any other reason, or K2 or the clean-ups not settled: NOT SETTLED, with the reason; Michael decides (not shipped by the written rule). K6's own verdict is printed beside it.
 //   CAPPED TRAIL STEPS: NOT MET on any fail of K1, K2, K4 or the clean-ups. MET when K1, K2, K4 and the clean-ups pass. While K4 has not passed: waits for a real partial fill. Else NOT SETTLED.
 // What the order reads show of the stop right after each raise (by id, the open list, the all list, each timed; with a reading taken just before the raise to compare) is recorded and
 // summed up, and is never part of a verdict. The open list never lists a filled entry, so what today's checks would make of that list is "not known".
 //
-// THE 15 MINUTES. From the first buy; --max-minutes 1 to 15. Whole-trial limits, the guards and 15 s of clean-up included: K1 85 s, K2 60, K3 60, K4 75, the others 60.
+// THE 15 MINUTES. From the first buy; --max-minutes 1 to 15. Whole-trial limits, the guards and 15 s of clean-up included: K1 85 s, K4 75, the others 60.
 // The plan is K1 K1 K2 K2 K4 K1 K6 K8 K8 K8 K7 K9, 810 s if every trial takes its whole limit. Must run: one K1, one K2, one K4 and three K8 (400 s). Reserved too: the second and third
 // K1 (570 s in all); they start only if every must-run trial not run yet still fits. Any other trial starts only if every must-run and reserved trial not run yet still fits; 11:13 AM Central counts as an end of that time, so a start after about 10:57 is cut by it. The request cap
-// is what paces the run (against the fake broker a trial took about 20 to 65 requests, and a run about 400 to 540; never over 60 in any 60 s): the wait for a trial's room comes before its guards and
-// its buy, while flat. Once the must-run and reserved trials have run, a K1 or K2 not settled is repeated before K7 and K9, which decide nothing. What is left goes to repeats of what is not
+// is what paces the run (against the fake broker a trial took about 20 to 65 requests, and a run about 390 to 550; never over 60 in any 60 s): the wait for a trial's room comes before its guards and
+// its buy, while flat. Once every must-run trial has run, and before K7 or K9, which decide nothing, the reserved K1s run, or if one no longer fits a K1 or K2 not settled is repeated. What is left goes to repeats of what is not
 // settled (K1, K2, K8, K4, then K7; at most 10).
 // The stop-only trigger is tried in at most the first two K8 runs. A trial's steps stop at its limit or at the 15 minutes; its clean-up
 // always runs, as does a last look at the account.
@@ -133,7 +138,7 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
-import { resolve, sep } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { toolSelfCheck } from "./self-check.mjs";
 import { criteriaLines, MAX_RUN_MS, requestUrl, TrailRunner } from "./trail-trials-core.mjs";
 import { loadSettings } from "../src/config.ts";
@@ -184,6 +189,20 @@ const maxArg = args.includes("--max-minutes") ? Number(value("--max-minutes")) :
 if (!(maxArg >= 1 && maxArg <= MAX_RUN_MS / 60_000)) refuse("--max-minutes must be 1 to 15");
 const chosen = args.includes("--symbols") ? [...new Set((value("--symbols") ?? "").split(",").map((x) => x.trim().toUpperCase()).filter(Boolean))] : null;
 if (chosen !== null && (chosen.length < 1 || chosen.length > 6 || chosen.some((x) => !/^[A-Z]{1,5}$/.test(x)))) refuse("--symbols takes 1 to 6 symbols, comma separated");
+// The paths first (by their real places, links followed), then whether --out already holds a run; neither needs the checkout.
+const realOf = (p) => {
+  try {
+    return realpathSync(p);
+  } catch {
+    return null;
+  }
+};
+const outFolder = realOf(dirname(out));
+if (!outFolder) refuse("--out's folder does not exist");
+const outReal = join(outFolder, basename(out));
+const inside = (folder) => Boolean(folder) && (outReal + sep).startsWith(folder + sep);
+const realDir = realOf(dir);
+if (inside(realDir) || (realDir?.endsWith(join(sep, "stacks", "cyrus")) && inside(realOf(join(realDir, "..", "..")))) || outReal.includes("/Projects/sib-tech/")) refuse("--out must be outside the repo");
 if (existsSync(out)) {
   const { rows, problems } = readRecord();
   if (rows.length || problems.length) refuse("--out already holds a run; give a new file");
@@ -191,7 +210,7 @@ if (existsSync(out)) {
 if (existsSync(`${dir}/.env.local`)) refuse("the checkout holds a key file");
 const root = (spawnSync("git", ["-C", dir, "rev-parse", "--show-toplevel"], { encoding: "utf8" }).stdout || "").trim();
 if (!root) refuse("--dir is not in a git checkout");
-if (out.startsWith(root + sep) || out.startsWith(realpathSync(dir) + sep) || out.startsWith(dir + sep) || out.includes("/Projects/sib-tech/")) refuse("--out must be outside the repo");
+if (inside(realOf(root))) refuse("--out must be outside the repo");
 const self = toolSelfCheck(import.meta.url, dir, "trail-trials.mjs");
 say(`tool: trail-trials.mjs blob ${self.blob.slice(0, 12)} (committed at HEAD: ${self.committed.slice(0, 12)})`);
 if (self.problems.length) refuse(self.problems.join("; "));

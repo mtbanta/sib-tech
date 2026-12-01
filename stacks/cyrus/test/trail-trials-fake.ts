@@ -255,7 +255,16 @@ export class FakeAlpaca {
           if (this.live(nu)) this.set(nu, "rejected");
           return;
         }
-        if (!this.live(nu)) return;
+        if (!this.live(nu)) {
+          if (o.status === "pending_replace") this.set(o, o.prev); // its replacement ended first: it goes on as it was
+          return;
+        }
+        // The stop has triggered meanwhile and is selling: the replacement is rejected, the stop goes on.
+        if (o.busy && o.type === "stop") {
+          this.set(nu, "rejected");
+          if (o.status === "pending_replace") this.set(o, "new");
+          return;
+        }
         this.set(nu, o.status === "partially_filled" ? "partially_filled" : o.prev, { filled_qty: o.filled_qty, busy: false, created_at: this.iso() });
         this.set(o, "replaced", { replaced_by: nu.id, replaced_at: this.iso() });
       });

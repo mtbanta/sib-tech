@@ -593,15 +593,127 @@ test("both exits dropped, and the trial cut short (stopped, a 429) before its ow
       }
 });
 
-test("a stop that reads ended only because the take-profit just sold is not a dropped stop", async () => {
+test("a stop that reads ended only because the take-profit just sold is not a dropped stop: the take-profits are read again after the stops", async () => {
   const r = rig();
-  r.a.price = () => 50;
-  const run = wrapped(r, (x, next) => next(x));
+  const o = (id: string, status: string) => [id, { id, status, filled_qty: "0", replaced_by: null }] as const;
+  const ctx: any = { row: { raises: [], moves: [], sends: [], cleanupNotes: [] }, known: new Map([o("s", "canceled"), o("t", "new")]), unclear: new Set(), stopIds: ["s"], tpIds: ["t"], cancelsSent: 0 };
+  (r.runner as any).req = async () => ({ ok: true, json: { id: "t", status: "filled", filled_qty: "1" } });
+  await (r.runner as any).beforeCleanup(ctx);
+  assert.equal(ctx.row.beforeCleanup.tps[0].filled_qty, "1");
+  assert.equal(ctx.row.beforeCleanup.stops[0].status, "canceled");
+});
+
+test("K1's third raise overtaken by its stop, the sale still working when the trial ends, or cut by a 429 mid-sale: never a drop, not settled, still flat (the true drop is the test above)", async () => {
+  for (const how of ["slow sale", "429"] as const) {
+    const r = rig();
+    r.a.stopFillMs = how === "slow sale" ? 600_000 : 60_000;
+    let raises = 0;
+    let t0 = 0;
+    let third = Infinity;
+    r.a.price = (_s, t) => (t - third > 500 ? 49.5 : raises < 2 ? 50 : 50 + Math.min(0.5, ((t - (t0 ||= t)) / 1_000) * 0.02));
+    const run = wrapped(r, async (x, next) => {
+      if (x.method === "PATCH" && x.body.stop_price && ++raises === 3) (r.a.pendingReplaceMs = 3_000), (third = r.clock.t); // the stop triggers before this one takes effect
+      if (how === "429" && raises === 3 && !(run as any).stopReason && x.method === "GET" && [...r.a.orders.values()].some((o: any) => o.status === "rejected")) r.a.faults.push({ when: () => true, what: "429", times: 1 });
+      return next(x);
+    });
+    run.symbols = ["AAA"];
+    const row = await run.trial("K1", 1);
+    assert.equal(raises, 3);
+    assert.ok([...r.a.orders.values()].some((o: any) => o.status === "rejected"), "the third was overtaken");
+    assert.notEqual(judged(row).verdict, "fail", `${how}: ${why(row)} ${JSON.stringify(row.beforeCleanup)}`);
+    assert.notEqual(T.k1Category(row), "no fall");
+    assert.equal(row.cleanup.flat, true, JSON.stringify(row.cleanupNotes));
+    flat(r);
+  }
+});
+
+test("a move refused because the stop had just triggered (its take-profit already cancelled) is not a refusal of the move", async () => {
+  const r = rig();
+  r.a.stopFillMs = 3_000;
+  let raised = 0;
+  r.a.price = (_s, t) => (raised && t - raised > 1_700 && t - raised < 1_900 ? 49.4 : 50); // dips to the raised stop for a moment, just before the move
+  const run = wrapped(r, (x, next) => {
+    if (x.method === "PATCH" && x.body.stop_price) raised = r.clock.t;
+    return next(x);
+  });
   run.symbols = ["AAA"];
-  const ctx: any = { row: { raises: [], moves: [], sends: [], cleanupNotes: [] }, known: new Map([["s", { id: "s", status: "canceled", filled_qty: "0" }], ["t", { id: "t", status: "new", filled_qty: "0" }]]), unclear: new Set(), stopIds: ["s"], tpIds: ["t"], cancelsSent: 0 };
-  (run as any).req = async () => ({ ok: true, json: { id: "t", status: "filled", filled_qty: "1" } });
-  await (run as any).beforeCleanup(ctx);
-  assert.equal(ctx.row.beforeCleanup.tp.filled_qty, "1", "the take-profit is read again after the ended stop");
+  const row = await run.trial("K2", 1);
+  assert.equal(row.moves.length, 1);
+  assert.equal(row.moves[0].refused, true);
+  assert.equal(row.moves[0].oldAfter.status, "canceled");
+  assert.equal(judged(row).verdict, "not settled", why(row));
+  flat(r);
+});
+
+test("K1's early whole look needs a live take-profit and the share held", async () => {
+  for (const what of ["take-profit", "share"] as const) {
+    const r = rig();
+    r.a.price = () => 50;
+    let n = 0;
+    const run = wrapped(r, async (x, next) => {
+      const a = await next(x);
+      const f = (run as any).ctx?.row.final;
+      if (what === "share" && x.path === "/v2/positions/AAA" && ++n === 1) return { ...a, status: 404, json: { code: 40410000, message: "position does not exist" } };
+      if (what === "take-profit" && f && !f.complete && a.json?.type === "limit" && a.json.side === "sell" && ++n === 1) return { ...a, json: { ...a.json, status: "pending_cancel" } };
+      return a;
+    });
+    run.symbols = ["AAA"];
+    const row = await run.trial("K1", 1);
+    assert.equal(row.final.held, 1, what);
+    assert.equal(row.final.tp.status, "new", what);
+    assert.equal(T.k1Category(row), "no fall", `${what} ${T.k1Why(row)}`);
+    flat(r);
+  }
+});
+
+test("11 s are kept for K1's final look: a stop that triggers late and does not sell still gets a whole last look inside the limit", async () => {
+  const r = rig();
+  r.a.stopFillMs = 600_000;
+  // The stop of the last raise triggers at about 38 s of the trial's 70 s: the watch for its sale would run into the limit.
+  r.a.price = (_s, t) => (t - START > 37_500 ? 49.5 : 50);
+  r.runner.symbols = ["AAA"];
+  const row = await r.runner.trial("K1", 2);
+  assert.equal(row.final?.complete, true, `${row.ended} ${row.bodyMs}`);
+  assert.equal(row.ended, "complete");
+  assert.ok(row.bodyMs <= T.LIMIT_MS.K1! - T.CLEANUP_MS);
+  assert.equal(judged(row).verdict, "not settled", why(row));
+  flat(r);
+});
+
+test("only a price end is taken as no move: an unclear move ends the trial at once", async () => {
+  const r = rig();
+  r.a.faults.push({ when: (x) => x.method === "PATCH" && Boolean(x.body.limit_price), what: "timeout", times: 1 });
+  r.runner.symbols = ["AAA"];
+  const row = await r.runner.trial("K2", 1);
+  assert.equal(row.ended, "a move's answer was unclear");
+  assert.equal(row.final, null);
+  assert.equal(row.noMove, undefined);
+  flat(r);
+});
+
+test("K2, K4: the take-profit cancelled by its stop's trigger, the stop read held for up to 7.7 s, is never a fail; held 11 s with nothing sold is", async () => {
+  for (const kind of ["K2", "K4"]) {
+    const r = rig();
+    r.a.triggerSubmitMs = 7_671;
+    let raised = 0;
+    r.a.price = (_s, t) => (raised && t - raised > 1_900 ? 49.4 : 50); // falls to the raised stop just before the move
+    const run = wrapped(r, (x, next) => {
+      if (x.method === "PATCH" && x.body.stop_price) raised = r.clock.t;
+      return next(x);
+    });
+    run.symbols = ["AAA"];
+    const row = await run.trial(kind, 1);
+    assert.notEqual(judged(row).verdict, "fail", `${kind}: ${why(row)} ${JSON.stringify(row.k4)} ${JSON.stringify(row.moves)}`);
+    assert.equal(row.cleanup.flat, true);
+    flat(r);
+    const d = rig();
+    d.a.dropStopAt = "raise"; // only the take-profit goes, the stop stays
+    d.a.price = () => 50;
+    d.runner.symbols = ["AAA"];
+    const dr = await d.runner.trial(kind, 1);
+    assert.equal(judged(dr).verdict, "fail", `${kind}: ${why(dr)} ${JSON.stringify(dr.k4)}`);
+    flat(d);
+  }
 });
 
 test("K4: no price for its second step, after an accepted first move, is no early end; with no move at all it is", async () => {

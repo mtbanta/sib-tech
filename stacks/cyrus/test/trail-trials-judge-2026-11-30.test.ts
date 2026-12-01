@@ -227,8 +227,9 @@ test("K4's reasons: no partial fill is told apart from anything else not settled
     "nothing sold, both exits ended, no move sent": np({ ...nothing, stopAfter: { id: "s1", status: "canceled", canceled_at: at(0) }, tpAfter: { status: "canceled", filled_qty: "0" } }, { moves: [] }),
     "nothing sold, the stop ended, no move sent, cut short": np({ ...nothing, complete: false, stopAfter: { id: "s1", status: "canceled", canceled_at: at(0) } }, { moves: [], ended: "the trial's time limit" }),
     "nothing sold, the stop expired, the move refused": np({ ...nothing, stopAfter: { id: "s1", status: "expired" } }, { moves: [{ ok: false, refused: true }] }),
-    "nothing sold, only the take-profit ended, no move sent": np({ ...nothing, tpAfter: { status: "canceled", filled_qty: "0" } }, { moves: [] }),
-    "nothing sold, the take-profit ended": np({ ...nothing, tpAfter: { status: "canceled", filled_qty: "0" } }),
+    "nothing sold, only the take-profit ended, the stop still held 11 s after, no move sent": np({ ...nothing, tpAfter: { status: "canceled", filled_qty: "0", canceled_at: at(0) }, stopReadAt: at(11_000) }, { moves: [] }),
+    "nothing sold, only the take-profit expired": np({ ...nothing, tpAfter: { status: "expired", filled_qty: "0" } }, { moves: [] }),
+    "nothing sold, the take-profit ended": np({ ...nothing, tpAfter: { status: "rejected", filled_qty: "0" } }),
     "a stop the raise did not give": np({ ...nothing, stopAfter: { id: "s0", status: "held" } }),
   })) {
     assert.equal(cat(r), "fail", what);
@@ -250,6 +251,9 @@ test("K4's reasons: no partial fill is told apart from anything else not settled
     "the stop ended, the take-profit unread": np({ ...nothing, stopAfter: { id: "s1", status: "canceled" }, tpAfter: null }, { moves: [] }),
     "the take-profit cancelled by the stop's trigger (the stop new), no move sent": np({ ...nothing, stopAfter: { id: "s1", status: "new" }, tpAfter: { status: "canceled", filled_qty: "0" } }, { moves: [] }),
     "sold whole unmoved, all in order": np({}, { moves: [] }),
+    "only the take-profit cancelled, the stop held 10.99 s after (perhaps its trigger)": np({ ...nothing, tpAfter: { status: "canceled", filled_qty: "0", canceled_at: at(0) }, stopReadAt: at(10_990) }, { moves: [] }),
+    "only the take-profit cancelled, no time": np({ ...nothing, tpAfter: { status: "canceled", filled_qty: "0" }, stopReadAt: at(60_000) }, { moves: [] }),
+    "the raise accepted, then rejected: the stop before it is read": np({ ...nothing, stopAfter: { id: "s0", status: "held" } }, { raises: [raise({ newAtEnd: { status: "rejected" } })] }),
     "no move": np(nothing, { moves: [] }),
     "a refused move": np(nothing, { moves: [{ ok: false, refused: true }] }),
     "a partial fill seen, the rest not": kk({ stopAfter: null }),
@@ -310,6 +314,7 @@ test("K1 not settled for no price fall is told from a fail, and from anything el
     "position gone": f({ held: 0 }),
     "open list unread": f({ openLeft: null }),
     "a read showed it triggered": w({ stop: "new" }),
+    "a read showed it settling (pending), later reads held": noFall({ watch: [{ ...noFall().watch[0], stop: "pending_new" }, ...noFall().watch] }),
     "no price read": w({ price: null }),
     "prices only for an earlier stop": w({ id: "s1" }),
     "the price at the raised stop": w({ price: 49.9 }),
@@ -319,6 +324,8 @@ test("K1 not settled for no price fall is told from a fail, and from anything el
     assert.equal(T.k1Category(r), "other", what);
     assert.ok(T.k1Why(r).length > 0, what);
   }
+  assert.match(T.k1Why(noFall({ watch: [{ ...noFall().watch[0], stop: "pending_new" }, ...noFall().watch] })), /still settling in a read/);
+  assert.match(T.k1Why(w({ stop: "new" })), /seen to trigger/);
   assert.equal(T.k1Category(noFall({ notRun: "not run: the entry did not fill within 8 s", raises: [], final: null })), "not run");
   assert.match(T.criteriaLines(whole([noFall()])).join("\n"), /A, run 1: not settled \(.*the price never fell to the raised stop\)/);
 });
@@ -338,8 +345,8 @@ test("the table of Michael's 5:50 PM answer: K1 not settled for no price fall is
   is(line([...pass1, ...k2s, noPartial()]), "MET", /no partial fill seen: allowed/, "K4 no partial fill");
   is(line([...nf, ...k2s, k4()]), "MET", /step 1 not settled \(no price fall\): allowed by Michael's decision of 5:50 PM; not a pass/, "K1 no fall, K4 pass");
   is(line([k1(), ...nf.slice(1), ...k2s, k4()]), "MET", /no price fall/, "one K1 pass and no falls");
-  is(line([...nf, ...k2s, noPartial()]), "NOT SETTLED", /K1 not settled: no price fall; K4 not settled: no partial fill seen; needs Michael's written yes; results posted, wait$/, "both not settled");
-  is(line([...nf.slice(0, 2), noFall({ run: 3, ended: "x" }), ...k2s, noPartial({ ended: "y" })]), "NOT SETTLED", /needs Michael's written yes; results posted, wait$/, "both not settled, for other reasons");
+  is(line([...nf, ...k2s, noPartial()]), "NOT SETTLED", /K1 not settled: no price fall; K4 not settled: no partial fill seen; steps 1 and 4 both not settled: nothing ships without Michael's written yes tonight; post the results and wait$/, "both not settled");
+  is(line([...nf.slice(0, 2), noFall({ run: 3, ended: "x" }), ...k2s, noPartial({ ended: "y" })]), "NOT SETTLED", /steps 1 and 4 both not settled: nothing ships without Michael's written yes tonight; post the results and wait$/, "both not settled, for other reasons");
   is(line([...nf, ...k2s]), "NOT SETTLED", /K4 not settled: it never ran/, "K4 never ran");
   is(line([...nf, k2(), k4()]), "NOT SETTLED", /K2 not settled/, "K2 not settled");
   is(line([...nf, ...k2s, k2({ run: 3, moves: [{ ok: false, refused: true }], final: null }), k4()]), "NOT MET", /K2 failed/, "K2 fail");
@@ -417,26 +424,81 @@ test("a broken record is never a pass: a crash, a missing end, a lost row, a sec
   assert.equal(T.overall([end()]).cleanups!.verdict, "not settled", "nothing ran");
 });
 
-test("a trial cut short still fails when the stop read ended, with nothing sold, before the clean-up cancelled anything", () => {
-  const b = (o: any = {}) => ({ stop: { status: "canceled", filled_qty: "0" }, tp: { status: "canceled", filled_qty: "0" }, cancelsSent: 0, ...o });
-  const cut: Array<[string, (x: any) => any]> = [["K1", (x) => k1({ final: null, ...x })], ["K2", (x) => k2({ final: null, ...x })], ["K4", (x) => k4({ k4: undefined, ...x })], ["K6", (x) => k2({ trial: "K6", entry: { ok: true }, final: null, ...x })]];
+test("a trial cut short still fails when every stop read ended, with nothing sold, before the clean-up cancelled anything", () => {
+  const o = (id: string, status: string, x: any = {}) => ({ id, status, filled_qty: "0", replaced_by: null, ...x });
+  const chain = [o("s0", "replaced", { replaced_by: "s1" }), o("s1", "canceled")];
+  const b = (x: any = {}) => ({ stops: chain, tps: [o("t0", "canceled")], cancelsSent: 0, ...x });
+  const cut: Array<[string, (x: any) => any]> = [["K1", (x) => k1({ final: null, ...x })], ["K2", (x) => k2({ final: null, ...x })], ["K4", (x) => k4({ k4: undefined, ...x })], ["K6", (x) => k2({ trial: "K6", entry: { ok: true }, final: null, ...x })], ["K9", (x) => k2({ trial: "K9", pair: { ok: true }, final: null, ...x })]];
   for (const [kind, mk] of cut) {
     assert.equal(v(mk({ ended: "the trial's time limit" })), "not settled", kind);
     assert.equal(v(mk({ ended: "the trial's time limit", beforeCleanup: b() })), "fail", kind);
+    assert.equal(v(mk({ ended: "x", beforeCleanup: b({ tps: [o("t0", "new")] }) })), "fail", `${kind}: only the stop dropped`);
+    assert.equal(v(mk({ ended: "x", beforeCleanup: b({ stops: [o("s0", "replaced", { replaced_by: "s1" }), o("s1", "rejected")] }) })), "fail", `${kind}: replaced, then its replacement rejected: no stop is left`);
+    assert.equal(v(mk({ ended: "x", beforeCleanup: b({ stops: [...chain.slice(0, 1), o("s1", "replaced"), o("s2", "canceled")] }) })), "fail", `${kind}: a link not shown on an older one`);
     for (const [what, x] of Object.entries({
       "a cancel of ours was sent": b({ cancelsSent: 1 }),
-      "the take-profit sold": b({ tp: { status: "filled", filled_qty: "1" } }),
-      "the stop sold": b({ stop: { status: "filled", filled_qty: "1" } }),
-      "the stop waits": b({ stop: { status: "held", filled_qty: "0" } }),
-      "the stop is selling": b({ stop: { status: "new", filled_qty: "0" } }),
-      "take-profit unread": b({ tp: null }),
+      "the take-profit sold": b({ tps: [o("t0", "replaced", { replaced_by: "t1" }), o("t1", "filled", { filled_qty: "1" })] }),
+      "an earlier take-profit sold": b({ tps: [o("t0", "filled", { filled_qty: "1" }), o("t1", "rejected")] }),
+      "the stop sold": b({ stops: [o("s1", "filled", { filled_qty: "1" })] }),
+      "the stop waits": b({ stops: [o("s1", "held")] }),
+      "the stop is selling": b({ stops: [o("s1", "new")] }),
+      "overtaken: the newest rejected, the one before it selling": b({ stops: [chain[0], o("s1", "new"), o("s2", "rejected")] }),
+      "overtaken: the newest rejected, the one before it sold": b({ stops: [chain[0], o("s1", "filled", { filled_qty: "1" }), o("s2", "rejected")] }),
+      "a stop pending": b({ stops: [chain[0], o("s1", "pending_cancel")] }),
+      "a stop unread": b({ stops: [chain[0], null, o("s2", "canceled")] }),
+      "replaced by a stop this trial does not know": b({ stops: [o("s0", "replaced", { replaced_by: "zz" }), o("s1", "canceled")] }),
+      "the newest reads replaced, an older one ended": b({ stops: [o("s0", "canceled"), o("s1", "replaced")] }),
+      "the newest reads replaced": b({ stops: [chain[0], o("s1", "replaced")] }),
+      "only replaced ones": b({ stops: [chain[0]] }),
+      "take-profit unread": b({ tps: [null] }),
     }))
       assert.equal(v(mk({ ended: "x", beforeCleanup: x })), "not settled", `${kind}: ${what}`);
   }
   assert.equal(T.overall([k4({ k4: undefined, ended: "x", beforeCleanup: b() }), k4({ run: 2 })]).K4!.verdict, "fail", "a later pass does not undo it");
   // Every ordinary run carries the record without harm.
-  assert.equal(v(k1({ beforeCleanup: b({ stop: { status: "filled", filled_qty: "1" } }) })), "pass");
-  assert.equal(v(k2({ beforeCleanup: b({ tp: { status: "filled", filled_qty: "1" } }) })), "pass");
+  assert.equal(v(k1({ beforeCleanup: b({ stops: [chain[0], o("s1", "filled", { filled_qty: "1" })] }) })), "pass");
+  assert.equal(v(k2({ beforeCleanup: b({ tps: [o("t1", "filled", { filled_qty: "1" })] }) })), "pass");
+});
+
+test("a refused move: a fail, unless its take-profit had already been ended by its stop's trigger or had sold", () => {
+  const m = (oldAfter: any) => k2({ moves: [{ ok: false, refused: true, oldAfter }], final: null });
+  assert.equal(v(m({ status: "new" })), "fail");
+  assert.equal(v(m(null)), "fail");
+  for (const st of ["canceled", "pending_cancel", "filled", "partially_filled"]) assert.equal(v(m({ status: st })), "not settled", st);
+  // The take-profit cancelled, its stop still held: not settled until 11 s after that cancel, then a fail.
+  const held = (ms: number) => k2({ moves: [], final: { ...k2().final, at: at(ms), tp: { id: "t0", status: "canceled", filled_qty: "0", canceled_at: at(0) }, stop: { id: "s1", status: "held", filled_qty: "0" }, held: 1 } });
+  assert.equal(v(held(10_990)), "not settled");
+  assert.equal(v(held(11_000)), "fail");
+});
+
+test("the price in K1's watch: a trade only from after the raise's answer, else a fresh narrow quote's bid, else none", () => {
+  const now = Date.parse("2026-12-01T16:40:20Z");
+  const ans = now - 5_000;
+  const t = (ago: number) => new Date(now - ago).toISOString();
+  const snap = (trade: any, quote: any) => ({ latestTrade: trade, latestQuote: quote });
+  const q = (bp: number, ap: number, ago = 1_000) => ({ bp, ap, t: t(ago) });
+  assert.deepEqual(T.watchPrice(snap({ p: 50, t: t(2_000) }, q(49.9, 49.91)), now, ans), { price: 50, from: "trade", at: t(2_000) }, "both fresh: the trade");
+  assert.equal(T.watchPrice(snap({ p: 49.5, t: t(6_000) }, q(50.1, 50.11)), now, ans)!.price, 50.1, "a trade from before the raise is not a price after it: the bid (a rising price)");
+  assert.equal(T.watchPrice(snap({ p: 49.5, t: t(4_100) }, q(50.1, 50.11)), now, ans)!.from, "bid", "within the 1 s margin of the answer");
+  assert.equal(T.watchPrice(snap({ p: 49.5, t: t(3_990) }, q(50.1, 50.11)), now, ans)!.from, "trade");
+  assert.equal(T.watchPrice(snap({ p: 49.5, t: t(6_000) }, q(50.1, 50.11, 11_000)), now, ans), null, "no fresh quote either");
+  assert.equal(T.watchPrice(snap({ p: 49.5, t: t(6_000) }, q(48, 52)), now, ans), null, "a wide quote is no price");
+  assert.equal(T.watchPrice(snap({ p: 50, t: t(11_000) }, q(0, 0)), now, now - 60_000), null);
+  assert.equal(T.watchPrice(undefined, now, ans), null);
+});
+
+test("the next trial: K7 and K9 give way to a K1 or K2 not settled, also when a reserved K1 no longer fits; the must-run trials come first", () => {
+  const k7 = { kind: "K7" };
+  const third = { kind: "K1", reserve: true };
+  const open = [noFall(), k2()];
+  assert.equal(T.chooseTrial([k7, { kind: "K9" }], open, {}, 200_000).kind, "K1");
+  assert.equal(T.chooseTrial([third, k7], open, {}, 200_000).slot, third, "the reserved K1 itself first");
+  assert.equal(T.chooseTrial([third, k7], open, {}, 70_000).kind, "K2", "the reserved K1 no longer fits: a K2 not settled before K7");
+  assert.equal(T.chooseTrial([k7], [k1(), k1({ run: 2, symbol: "B" }), k2(), k2({ run: 2, symbol: "B" })], {}, 200_000).slot, k7, "nothing to repeat");
+  const k8 = { kind: "K8", guaranteed: true };
+  assert.equal(T.chooseTrial([k7, k8], open, {}, 70_000).slot, k8);
+  assert.equal(T.chooseTrial([k7, k8], open, {}, 200_000).slot, k7, "no repeat while a must-run trial is still to come");
+  assert.equal(T.chooseTrial([k8], open, {}, 10_000).kind, null);
 });
 
 test("K5, K7, K8 and the K8 trigger", () => {
