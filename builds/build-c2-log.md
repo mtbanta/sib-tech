@@ -1075,3 +1075,14 @@ Michael's request, saved verbatim:
 - **Answer 6, for today's end-of-day review:** especially any exit pair moved at the 2:45 close-out, close-out moves on percent brackets, and stops during slow fills (answer 3's measurement, the morning's 10 entries included).
 - **Answer 4 (Wednesday, not tonight):** the trial tool reordered so K7, K9 and K8's sale run first, with the owed `k1Why` test; both groups; the run at Thursday 2026-12-03's mid-day pause with Michael's `stop`; K1 retries in it only if the trail has not shipped.
 - **Answer 9, the two idle sessions (read only; not touched):** "Project state catch-up" (background, process 39853, started Monday 2026-11-30 about 11:05 AM CT, session `3ee9e50e`, a forked copy of an earlier session of this project) and "sib-tech-6a" (interactive, process 86893 in a terminal, a resumed session of 2026-11-21, window about 9 days old). Each has one child: its own Playwright browser helper (idle; pids 39898 and 3855). Neither has a wait, test, shell or worker process running.
+
+## Michael's message on the merge scan, the old scratch folders and the idle sessions (2026-12-01, about 12:30 PM CT), saved verbatim
+
+> Michael (2026-12-01, about 12:30 PM CT). Save verbatim in the C2 log.
+>
+> 1. Merge-commit scan gap: yes, add a pre-push check that runs the same secret scan on every commit about to be pushed, merges included, and refuses the push if it finds a key. It adds a check; it must not switch off, replace or bypass the existing pre-commit hook, and must not change the hooks path. Group 2 reviews it (on its own commit, separate from the trail). Until it is live, scan by hand before every merge push, as you said. Never skip either.
+> 2. Old scratch folders: stay out of them, names included, unless I say so.
+> 3. The idle sessions: I will close the ones that are not this session myself. Do not touch them.
+
+- **What was found (told to Michael):** git does not run the pre-commit hook on a merge commit, so the merge `d24363a` (branch `trail-2026-12-01-r8`) was pushed before it was scanned; the whole branch was scanned by hand after it (`--tree`, 333 files, clean). Earlier merges were made the same way.
+- **A slip by the coordinator (told to Michael):** it listed the names of earlier sessions' scratch folders, listed the contents and read the git state of the old trail build folder, and read two scripts the handoff named. Nothing was changed.
