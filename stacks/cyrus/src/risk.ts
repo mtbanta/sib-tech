@@ -269,7 +269,9 @@ export class SyncMemory {
   // The trailing stop: entries whose stop could not be told from Alpaca's records once (cleanupSale).
   readonly stopUnknown = new Set<string>();
   // ... and those whose lookup Alpaca did not answer: since when, and when it is asked again (UNANSWERED_STARTS_MS, trail.ts).
-  readonly stopUnanswered = new Map<string, { sinceMs: number; nextMs: number; delayMs: number }>();
+  // (Not for an entry whose stop or exits a live update reported cancelled: that is news of a loss, acted on as before.)
+  readonly liveLossTold = new Set<string>();
+  readonly stopUnanswered = new Map<string, { sinceMs: number; nextMs: number; delayMs: number; exits: string }>();
   // The trailing stop (2026-11-30, trail.ts): what is known of each raised stop. Unset (a test's own memory): no order is read differently.
   trail?: Trail;
   // Protect-first (Michael's night build request of 2026-11-16, item 2; protect-first.ts): told when the walk finds an entry without a
@@ -887,6 +889,8 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
   for (const id of [...mem.mustLook]) if (!activeIds.has(id)) mem.mustLook.delete(id);
   for (const id of [...mem.lateLogged]) if (!activeIds.has(id)) mem.lateLogged.delete(id);
   for (const id of [...mem.liveStopCancelled.keys()]) if (!activeIds.has(id)) mem.liveStopCancelled.delete(id);
+  for (const id of [...mem.liveLossTold]) if (!activeIds.has(id)) mem.liveLossTold.delete(id);
+  for (const id of [...mem.stopUnanswered.keys()]) if (!activeIds.has(id)) mem.stopUnanswered.delete(id);
   for (const id of [...mem.liveStopCancelSeenAt.keys()]) if (!activeIds.has(id)) mem.liveStopCancelSeenAt.delete(id);
   for (const id of [...mem.listLagLogged]) if (!activeIds.has(id)) mem.listLagLogged.delete(id);
   for (const id of [...mem.liveLagTries.keys()]) if (!activeIds.has(id)) mem.liveLagTries.delete(id);
@@ -1930,7 +1934,9 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
   const timedOutTry = hasTimedOut(mem, s.clientOrderId);
   // The trailing stop: this entry's stop could not be told and Alpaca did not answer about it; it is not time to ask again (no request).
   const unanswered = extra.fast ? undefined : mem.stopUnanswered.get(s.clientOrderId);
-  if (unanswered && d.now().getTime() < unanswered.nextMs && (mem.trail?.needsCheck(listedCopy) ?? unknownStop(listedCopy)) !== null) return { attempted: true, stuck: false };
+  // (Asked at once when its exits are shown otherwise than then.)
+  const exits = listedCopy.legs.map((l) => `${l.id} ${l.status} ${l.filledQty}`).join();
+  if (unanswered && !mem.liveLossTold.has(s.clientOrderId) && d.now().getTime() < unanswered.nextMs && unanswered.exits === exits && (mem.trail?.needsCheck(listedCopy) ?? unknownStop(listedCopy)) !== null) return { attempted: true, stuck: false };
   // Michael's ruling 1 of 2026-11-14 (night): a retry (a try for an entry already reported stuck) is one round, so it fits its reservation;
   // a first try keeps its 3 rounds (it is counted, never refused, decision 4).
   const ordinaryRetry = !timedOutTry && mem.stuck.has(s.clientOrderId);
@@ -1958,9 +1964,10 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
     const k = (mem.trail?.needsCheck(o) ?? unknownStop(o)) === null ? { o, unknown: false, resolved: false, answered: true } : await knownStop(d, mem, s, o, kind);
     o = k.o;
     stopResolved = k.resolved;
-    if (k.unknown && !k.answered) {
+    if (k.unknown && !k.answered && !mem.liveLossTold.has(s.clientOrderId)) {
       const now = d.now().getTime();
-      const u = mem.stopUnanswered.get(s.clientOrderId) ?? { sinceMs: mem.trail?.seenOpenAt(s.clientOrderId) ?? now, nextMs: 0, delayMs: 0 };
+      const u = mem.stopUnanswered.get(s.clientOrderId) ?? { sinceMs: mem.trail?.seenOpenAt(s.clientOrderId) ?? now, nextMs: 0, delayMs: 0, exits };
+      u.exits = exits;
       if (now - u.sinceMs < UNANSWERED_STARTS_MS.ms) {
         u.delayMs = u.delayMs === 0 ? 500 : Math.min(60_000, Math.max(20_000, u.delayMs * 2));
         u.nextMs = Math.min(now + u.delayMs, u.sinceMs + UNANSWERED_STARTS_MS.ms);

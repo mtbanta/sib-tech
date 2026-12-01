@@ -2027,6 +2027,7 @@ export class Worker {
         this.d.log?.("info", "stop_cancelled_at_partial_take_profit", { symbol: info.symbol });
         // Item 1 of 2026-11-13 (afternoon): the order sync takes this live report over an order list that may still show the stop open.
         this.syncMemory.liveStopCancelled.set(info.clientOrderId, info.atMs);
+        this.syncMemory.liveLossTold.add(info.clientOrderId);
         // Michael's decision 2 of 2026-11-23 (logging only): when this worker received the report, on its own clock (the first only).
         if (!this.syncMemory.liveStopCancelSeenAt.has(info.clientOrderId)) this.syncMemory.liveStopCancelSeenAt.set(info.clientOrderId, this.d.now().getTime());
         this.protectFirst.mark(info.clientOrderId, info.symbol, "a remainder's stop was cancelled");
@@ -2093,6 +2094,7 @@ export class Worker {
       // runs: the exits were most likely cancelled by that sale itself, and the check is off then anyway.
       onExitsLost: (info) => {
         this.syncMemory.mustLook.add(info.clientOrderId);
+        this.syncMemory.liveLossTold.add(info.clientOrderId);
         if (this.closingOut || this.liquidator.isLiquidatingOthers()) return;
         this.d.log?.("info", "exits_lost", { symbol: info.symbol });
         this.protectFirst.mark(info.clientOrderId, info.symbol, "both exits lost");
