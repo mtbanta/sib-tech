@@ -251,7 +251,7 @@ export function judgePartial(row) {
       if (ENDED_BADLY.includes(s.status)) return none(false, "the raised stop was ended by Alpaca with nothing sold");
       if (ENDED_BADLY.includes(t.status) && (t.status !== "canceled" ? STEADY_STOP.has(s.status) : s.status === "held" && when(k.stopReadAt) - when(t.canceled_at) >= TRIGGER_HELD_MS + READ_SLACK_MS)) return none(false, "the take-profit was ended by Alpaca with nothing sold");
     }
-    const noPartial = () => (moves.some((m) => m.ok) ? { partial: false, stop: null, why: "no partial fill" } : none(null, moves.length ? "Alpaca refused the take-profit's move, or it got no clear answer" : "the take-profit was never moved (no usable price)"));
+    const noPartial = () => (moves.some((m) => m.ok) ? { partial: false, stop: null, why: "no partial fill" } : none(null, moves.length ? (moves[0].refused ? (moveOk(moves[0]) === false ? "Alpaca refused the take-profit's move" : REFUSED_MOVE) : "the take-profit's move got no clear answer") : "the take-profit was never moved (no usable price)"));
     if (!k.complete || !t) return none(null, "the take-profit was not read to the end");
     if (!s) return none(null, "the raised stop was not read");
     if (!raisedIds.includes(s.id)) return (row.raises ?? []).some((r) => r.ok && r.newAtEnd?.status === "rejected") ? none(null, "the raise was rejected after it was accepted") : none(false, "the stop read is not one the raise gave");
@@ -299,17 +299,22 @@ export function k4Category(row) {
 // K1 not settled: "" when only the price never fell to a raised stop (Michael's decision of 5:50 PM), else the reason. Told by recorded facts: every raise
 // accepted, linked and seen in force; nothing failed; every read complete; the last raised stop still held, unsold, with its take-profit live and the
 // share held; every watch read of the stop "held"; and prices read after each trigger raise, all above that raised stop.
+// The words for a clear refusal that settles nothing (also used in k1Why).
+const REFUSED_RAISE = "Alpaca refused the raise, but its stop had already triggered, ended or sold (or could not be read)";
+const REFUSED_MOVE = "Alpaca refused the move, but its take-profit had already been cancelled or sold (or could not be read)";
 export function k1Why(row) {
   if (row.notRun) return row.notRun;
   if (row.ended !== "complete") return row.ended ?? "it did not end";
   const f = row.final;
-  if (!f?.complete) return "the last look was cut short";
+  if (row.raises?.[0]?.refused) return raiseOk(row.raises[0]) === false ? "Alpaca refused the first raise" : REFUSED_RAISE;
+  if (!f) return "no last look was taken";
+  if (!f.complete) return "the last look was cut short";
   if (Number(f.tp?.filled_qty) > 0) return "the take-profit sold";
   if (Number(f.stop?.filled_qty) > 0) return "a raised stop sold, but slowly, or with a time or read that does not settle it";
   if (row.cancelsSentBeforeFinal !== 0) return "a cancel of the tool's own had been sent";
   const c = judgeRow(row).checks;
   const raises = row.raises ?? [];
-  if (!raises.every((r) => r.ok && !overtaken(r)) || raises.length < 2) return "a raise was refused, not sent, overtaken or got no clear answer";
+  if (!raises.every((r) => r.ok && !overtaken(r)) || raises.length < 2) return (raises[0]?.ok ? causeOf(row, "secondRaiseAccepted") : causeOf(row, "firstRaiseAccepted")) || "a raise did not take effect";
   if (![c.firstRaiseAccepted, c.idsLinked, c.firstRaiseInForce, c.laterRaisesInForce, c.takeProfitKeptByRaise].every((x) => x === true)) return "a raise, or the take-profit after it, was not fully seen";
   const last = raises[raises.length - 1];
   const inForceSeen = (r, i) => r.seenInForce || (r.newAtEnd?.status === "replaced" && raises[i + 1]?.oldId === r.newId);
@@ -423,7 +428,7 @@ export function readSummary(rows) {
   const out = { raisesWatched: 0, looks: 0, oldReplacedOnly: 0, oldLive: 0, absentWhereShownBefore: 0, misreadLooks: 0, unread: 0, lastMisreadMs: null, lastOddMs: null };
   for (const row of rows.filter((r) => r.event === "trial"))
     for (const r of row.raises ?? []) {
-      if (!r.looks?.length || !r.ok) continue;
+      if (!r?.looks?.length || !r.ok) continue;
       out.raisesWatched++;
       for (const l of r.looks) {
         out.looks++;
@@ -455,21 +460,28 @@ export function readSummary(rows) {
 export function holdSummary(rows) {
   const holds = rows
     .filter((r) => r.event === "trial")
-    .flatMap((t) => [...(t.raises ?? []).filter((r) => r.hold).map((r) => ({ ...r.hold, where: `${t.trial} run ${t.run} on ${t.symbol}, ${r.label}` })), ...(t.k7?.hold ? [{ ...t.k7.hold, where: `${t.trial} run ${t.run} on ${t.symbol}` }] : [])]);
+    .flatMap((t) => [...(t.raises ?? []).filter((r) => r?.hold).map((r) => ({ ...r.hold, where: `${t.trial} run ${t.run} on ${t.symbol}, ${r.label}` })), ...(t.k7?.hold ? [{ ...t.k7.hold, where: `${t.trial} run ${t.run} on ${t.symbol}` }] : [])]);
   const most = (list, f) => list.filter((h) => Number.isFinite(f(h))).sort((a, b) => f(b) - f(a))[0] ?? null;
   const seen = holds.filter((h) => h.inForceMs !== null);
-  const longest = most(seen, (h) => h.inForceMs);
+  // Held: a read really showed it not in force yet. The longest, by the last read that really showed it not in force.
+  const held = holds.filter((h) => h.lastNotInForceMs !== null);
+  const longest = most(held, (h) => h.lastNotInForceMs);
   const answer = most(holds, (h) => h.answerMs);
-  const replaced = most(holds.map((h) => ({ ...h, replacedMs: when(h.oldReplacedAt) - when(h.sentAt) })), (h) => h.replacedMs);
+  const stamps = holds.map((h) => when(h.oldReplacedAt) - when(h.answeredAt)).filter(Number.isFinite);
   const pending = holds.filter((h) => h.pendingReplaceReads > 0);
+  const firsts = seen.map((h) => h.inForceMs);
   return {
     raises: holds.length,
     seenInForce: seen.length,
+    heldRaises: held.length,
+    longestLastNotMs: longest?.lastNotInForceMs ?? null,
     longestMs: longest?.inForceMs ?? null,
     longestWhere: longest?.where ?? null,
-    longestLastNotMs: longest?.lastNotInForceMs ?? null,
+    firstReadMinMs: firsts.length ? Math.min(...firsts) : null,
+    firstReadMaxMs: firsts.length ? Math.max(...firsts) : null,
     longestAnswerMs: answer?.answerMs ?? null,
-    longestReplacedMs: replaced?.replacedMs ?? null,
+    stampMinMs: stamps.length ? Math.min(...stamps) : null,
+    stampMaxMs: stamps.length ? Math.max(...stamps) : null,
     pendingReplaceReads: pending.reduce((n, h) => n + h.pendingReplaceReads, 0),
     pendingReplaceRaises: pending.length,
     longestPendingMs: most(pending.map((h) => ({ ...h, span: when(h.pendingReplaceLastAt) - when(h.answeredAt) })), (h) => h.span)?.span ?? null,
@@ -478,11 +490,17 @@ export function holdSummary(rows) {
 export function holdLines(rows) {
   const h = holdSummary(rows);
   if (h.raises === 0) return ["How long Alpaca held each raise: no accepted raise was recorded."];
-  const s = (ms) => `${(ms / 1000).toFixed(2)} s`;
-  const longest = h.longestMs === null ? "none was seen in force" : `the longest from Alpaca's answer until the raised stop was seen in force was ${s(h.longestMs)} (${h.longestWhere}${h.longestLastNotMs === null ? "; its first read already showed it" : `; a read ${s(h.longestLastNotMs)} after the answer still did not show it`})`;
+  const s = (ms) => `${(Math.abs(ms) / 1000).toFixed(2)} s`;
+  const n = (x, one, many) => `${x} ${x === 1 ? one : many}`;
+  const rel = (ms) => `${s(ms)} ${ms < 0 ? "before" : "after"} the answer`;
+  const held =
+    h.heldRaises === 0
+      ? `no read showed any raise still on its way; ${h.firstReadMinMs === null ? "and none was read in force" : `the first reads that showed the raised stop came ${s(h.firstReadMinMs)}${h.firstReadMinMs === h.firstReadMaxMs ? "" : ` to ${s(h.firstReadMaxMs)}`} after the answer (we only know it was there by then)`}`
+      : `${n(h.heldRaises, "raise was", "raises were")} read still on ${h.heldRaises === 1 ? "its" : "their"} way. The longest (${h.longestWhere}): not in force ${s(h.longestLastNotMs)} after the answer, ${h.longestMs === null ? "and not seen in force after that" : `in force by ${s(h.longestMs)} (between those two)`}`;
+  const stamp = h.stampMinMs === null ? "Alpaca's own time of the replace was not read" : `the better figure, Alpaca's own stamp of the replace: ${h.stampMinMs === h.stampMaxMs ? rel(h.stampMinMs) : `from ${rel(h.stampMinMs)} to ${rel(h.stampMaxMs)}`} (two clocks, so a few hundredths either way)`;
   return [
-    `How long Alpaca held each raise (${h.seenInForce} of ${h.raises} accepted raises seen in force; a read decides it, so each time is at most this long): ${longest}.`,
-    `   The longest answer took ${h.longestAnswerMs === null ? "an unknown time" : s(h.longestAnswerMs)}; ${h.longestReplacedMs === null ? "Alpaca's own time of the replace was not read" : `Alpaca stamped the replace at most ${s(h.longestReplacedMs)} after the raise was sent (two clocks)`}; ${h.pendingReplaceReads === 0 ? "no read showed pending_replace" : `${h.pendingReplaceReads} reads, on ${h.pendingReplaceRaises} raises, still showed pending_replace, the last ${s(h.longestPendingMs)} after an answer`}.`,
+    `How long Alpaca held each raise (${n(h.raises, "accepted raise", "accepted raises")}, ${h.seenInForce} seen in force): ${held}.`,
+    `   ${stamp[0].toUpperCase()}${stamp.slice(1)}. The longest answer took ${h.longestAnswerMs === null ? "an unknown time" : s(h.longestAnswerMs)}; ${h.pendingReplaceReads === 0 ? "no read showed pending_replace" : `${n(h.pendingReplaceReads, "read", "reads")}, on ${n(h.pendingReplaceRaises, "raise", "raises")}, still showed pending_replace, the last ${rel(h.longestPendingMs)}`}.`,
   ];
 }
 
@@ -525,6 +543,83 @@ const CHECK_WORDS = {
   exitsKept: ["Alpaca had ended the stop with nothing sold, before the clean-up", ""],
   known: ["", "unknown trial"],
 };
+// Why a check that was not seen was not seen, in words that agree with what is recorded. "" where another check's words already say it.
+function causeOf(row, key) {
+  const raises = (row.raises ?? []).filter(Boolean);
+  const moves = (row.moves ?? []).filter(Boolean);
+  const r = raises[0];
+  const f = row.final;
+  const last = (words) => (!f ? "" : !f.complete ? "the last look was cut short" : words); // no look at all is said once, by the line itself
+  switch (key) {
+    case "firstRaiseAccepted":
+    case "raiseAccepted":
+      return !r ? "no raise was sent" : r.refused ? REFUSED_RAISE : "the raise got no clear answer";
+    case "secondRaiseAccepted": {
+      const t = raises.slice(1);
+      if (!r?.ok) return "";
+      if (!t.length) return "no second raise was sent";
+      const n = t.findIndex((x) => !x.ok || overtaken(x));
+      if (n < 0) return "";
+      const x = t[n];
+      const name = n === 0 ? "the second raise" : "a later raise";
+      if (x.refused) return raiseOk(x) !== false ? REFUSED_RAISE.replace("the raise", name) : x.nearPrice ? `Alpaca refused ${name} close to the price (that can be the price itself)` : `Alpaca refused ${name}`;
+      return x.ok ? `${name} was overtaken by the sale of the stop before it` : `${name} got no clear answer`;
+    }
+    case "idsLinked":
+      return r?.ok ? "the old stop order was not read replaced by the new one" : "";
+    case "firstRaiseInForce":
+    case "raiseInForce":
+      if (!r?.ok) return "";
+      return ["rejected", "expired"].includes(r.newAtEnd?.status) ? "the raise was accepted, then ended; the stop before it had sold, or may have been selling, or could not be read" : "the raised stop was not seen in force";
+    case "laterRaisesInForce":
+      return "a later raise was accepted, then ended; the stop before it may have been selling, or could not be read";
+    case "takeProfitKeptByRaise":
+      if (!r?.ok) return "";
+      return !r.tpAfter ? "the take-profit was not read after the raise" : ENDED_BADLY.includes(r.tpAfter.status) ? "the take-profit had ended after the raise, with its stop triggered or still settling" : `the take-profit read ${r.tpAfter.status} after the raise`;
+    case "raisedStopSold":
+      if (!raises.some((x) => x.ok)) return Number(f?.stop?.filled_qty) > 0 ? "the stop from before any raise sold" : "";
+      return last(Number(f?.tp?.filled_qty) > 0 ? "the take-profit sold instead" : f?.stop?.status === "new" ? "the stop had triggered and was still selling" : Number(f?.stop?.filled_qty) > 0 ? "a stop no raise gave sold, or only a part" : "the raised stop was not seen to sell");
+    case "takeProfitCancelled": {
+      const t = f?.tp;
+      if (row.cancelsSentBeforeFinal !== 0) return "a cancel of the tool's own had been sent";
+      if (!t) return "the take-profit was not read at the end";
+      if (STEADY.has(t.status)) return "the take-profit still read live, but not more than 1 s after the sale";
+      if (t.status !== "canceled") return `the take-profit still read ${t.status}`;
+      if (!Number.isFinite(when(t.canceled_at)) || !Number.isFinite(when(f.stop?.filled_at))) return "the take-profit's cancel time or the sale's time is missing";
+      if ((row.watch ?? []).some((w) => w?.stop === "held" && when(w.at) > when(t.canceled_at) + READ_SLACK_MS)) return "a read still showed the stop held more than 1 s after the take-profit's cancel";
+      return Math.abs(when(f.stop.filled_at) - when(t.canceled_at)) > TRIGGER_MS ? "the sale came more than 5 s from the take-profit's cancel" : "the time the raise took effect is missing, or its two records differ";
+    }
+    case "raisedStopCancelled": {
+      const s = f?.stop;
+      if (row.cancelsSentBeforeFinal !== 0) return "a cancel of the tool's own had been sent";
+      if (!s) return "the raised stop was not read at the end";
+      if (!effective(raises).some((x) => x.newId === s.id) && !f.stopFromRaise) return "the stop read at the end was not linked to the raise";
+      if (STEADY_STOP.has(s.status)) return "the raised stop still read waiting, but not more than 1 s after the sale";
+      return s.status !== "canceled" ? `the raised stop still read ${s.status}` : "the raised stop's cancel time or the sale's time is missing";
+    }
+    case "moveAccepted":
+      if (!moves.length) return r?.ok || !r ? (row.noMove ? `no move was sent (${row.noMove})` : r ? "no move was sent" : "") : "";
+      return moves[0].refused ? REFUSED_MOVE : "the move got no clear answer";
+    case "moveFilled":
+      if (!moves.some((m) => m.ok)) return Number(f?.tp?.filled_qty) > 0 ? "the take-profit sold without a move" : "";
+      return last(f?.stop?.status === "new" ? "the take-profit's stop had triggered and was still selling" : Number(f?.stop?.filled_qty) > 0 ? "the raised stop sold instead" : "the moved take-profit was not seen to sell");
+    case "entryAcceptedAt20Percent":
+    case "entryAccepted":
+      return !row.entry ? "no entry was sent" : row.entry.refused ? `Alpaca refused the entry (HTTP ${row.entry.http}), not for its prices` : "the entry got no clear answer";
+    case "pairAccepted":
+      return !row.pair ? "no exit pair was sent" : row.pair.refused ? "Alpaca refused the exit pair right after the buy (the share may not have been free yet)" : "the exit pair got no clear answer";
+    case "outcome": {
+      const k = row.k7;
+      if (!k) return "the trial ended before its raise and cancel were sent";
+      if (k.raise?.unclear) return "the raise got no clear answer";
+      if (k.cancel?.unclear) return "the cancel got no clear answer";
+      if (k.soldMeanwhile) return "shares sold while it ran";
+      return "the stops were still settling, or not read, at the last look";
+    }
+    default:
+      return CHECK_WORDS[key]?.[1] ?? key;
+  }
+}
 const K7_WORDS = {
   raise: "the raise won: the raised stop stayed in force and the cancel did not take it away",
   cancel: "the cancel won: no stop was left, as a sale that cancels first would expect",
@@ -538,11 +633,15 @@ export function criteriaLines(rows, extraProblems = []) {
   const lines = ['WHAT EACH STEP FOUND (K1 to K9 are the trial\'s steps 1 to 9; "not settled" means the trial did not see enough to say yes or no; it is never a pass)'];
   const runLine = (r) => {
     const j = judgeRow(r);
-    const words = r.notRun ? [r.notRun] : Object.entries(j.checks).filter(([, v]) => v !== true).filter(([k]) => !(r.trial === "K4" && (k === "raisedStopCancelledAtPartial" || k === "partialSeen"))).map(([k, v]) => CHECK_WORDS[k]?.[v === false ? 0 : 1] ?? k).filter(Boolean);
+    // What failed first, then what was not seen; each said once.
+    const own = Object.entries(j.checks).filter(([k]) => !(r.trial === "K4" && (k === "raisedStopCancelledAtPartial" || k === "partialSeen")));
+    const words = r.notRun ? [r.notRun] : [...own.filter(([, v]) => v === false).map(([k]) => CHECK_WORDS[k]?.[0] ?? k), ...own.filter(([, v]) => v === null).map(([k]) => causeOf(r, k))];
     if (r.trial === "K4" && j.verdict !== "pass" && !r.notRun) words.push(judgePartial(r).why);
     if (r.trial === "K1" && j.verdict === "not settled" && !r.notRun && r.ended === "complete") words.push(k1Why(r) || "the price never fell to the raised stop");
+    if (!r.final && !r.notRun && ["K1", "K2", "K3", "K4", "K6", "K9"].includes(r.trial) && j.verdict !== "pass") words.push("no last look was taken");
+    const said = [...new Set(words.filter(Boolean))];
     const end = r.ended && r.ended !== "complete" && r.ended !== r.notRun ? `; it ended early: ${r.ended}` : "";
-    return `   ${r.symbol ?? "no stock"}, run ${r.run}: ${j.verdict}${words.length ? ` (${words.join("; ")})` : ""}${r.trial === "K7" ? `; ${k7Words(r.k7)}` : ""}${r.trial === "K1" && Number.isFinite(r.final?.spread?.cancelToSoldMs) ? `; from the take-profit's cancel to the sale ${(r.final.spread.cancelToSoldMs / 1000).toFixed(2)} s` : ""}${end}${r.cleanup?.flat === true ? "" : "; NOT FLAT after it"}${r.surprise ? `; surprise: ${r.surprise}` : ""}`;
+    return `   ${r.symbol ?? "no stock"}, run ${r.run}: ${j.verdict}${said.length ? ` (${said.join("; ")})` : ""}${r.trial === "K7" ? `; ${k7Words(r.k7)}` : ""}${r.trial === "K1" && Number.isFinite(r.final?.spread?.cancelToSoldMs) ? `; from the take-profit's cancel to the sale ${(r.final.spread.cancelToSoldMs / 1000).toFixed(2)} s` : ""}${end}${r.cleanup?.flat === true ? "" : "; NOT FLAT after it"}${r.surprise ? `; surprise: ${r.surprise}` : ""}`;
   };
   for (const [k, label] of Object.entries(STEP_NAMES)) {
     const v = o[k];

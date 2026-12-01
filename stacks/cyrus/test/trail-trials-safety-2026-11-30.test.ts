@@ -831,6 +831,39 @@ test("K1's watch counts the very quote a raise was priced from while it still st
   flat(r);
 });
 
+test("K1's watch never counts the standing quote of a raise priced from a trade", { timeout: 120_000 }, async () => {
+  const r = rig();
+  r.a.price = (_s, t) => (t - START < 1_500 ? 49.7 : 50); // the trade (9.5 s old) is far under the bid, so the raise is priced from the trade
+  r.a.quoteEveryMs = 8_000;
+  r.a.tradeAgeMs = 9_500;
+  r.runner.symbols = ["AAA"];
+  const row = await r.runner.trial("K1", 2);
+  const t = row.raises.filter((x: any) => x.ok && x.label.startsWith("trigger"));
+  assert.ok(t.some((x: any) => x.price.from === "trade"), JSON.stringify(t.map((x: any) => x.price)));
+  for (const x of t.filter((y: any) => y.price.from === "trade"))
+    for (const w of row.watch.filter((y: any) => y.id === x.newId && y.priceFrom === "bid")) assert.ok(Date.parse(w.priceAt) > Date.parse(x.answeredAt) + 1_000, JSON.stringify(w));
+  flat(r);
+});
+
+test("looks are stamped when their read is sent: K4's second read of the stop, and the final look's", { timeout: 120_000 }, async () => {
+  const k4 = rig();
+  k4.a.siblingCancelMs = 8_000;
+  k4.a.latencyMs = 300;
+  k4.runner.symbols = ["AAA"];
+  const a = await k4.runner.trial("K4", 1);
+  const reads = (r: Rig, id: string) => r.a.log.filter((x) => x.method === "GET" && x.path.startsWith(`/v2/orders/${id}`)).map((x) => x.t);
+  assert.ok(reads(k4, a.k4.stopAfter.id).includes(Date.parse(a.k4.stopReadAt)), `${a.k4.stopReadAt}`);
+  const k2 = rig();
+  k2.a.latencyMs = 300;
+  k2.a.stopSurvivesTakeProfit = true;
+  k2.runner.symbols = ["AAA"];
+  const b = await k2.runner.trial("K2", 1);
+  assert.ok(reads(k2, b.final.stop.id).includes(Date.parse(b.final.stopReadAt)));
+  assert.ok(reads(k2, b.final.tp.id).includes(Date.parse(b.final.tpReadAt)));
+  flat(k4);
+  flat(k2);
+});
+
 test("K1's trigger raise refused because the raised stop had just triggered: no further raise over it, its sale is watched, never a fail", { timeout: 120_000 }, async () => {
   for (const submit of [40, 5_000]) {
     const r = rig();
@@ -856,14 +889,15 @@ test("K1's trigger raise refused because the raised stop had just triggered: no 
 });
 
 test("holds: every accepted raise records its times and the reads that showed pending_replace; the longest is printed in words; no request is added", { timeout: 120_000 }, async () => {
-  const one = async (ms: number, kind: string) => {
+  const one = async (ms: number, kind: string, set: (r: Rig) => void = () => undefined) => {
     const r = rig();
     r.a.pendingReplaceMs = ms;
     r.a.price = () => 50;
+    set(r);
     r.runner.symbols = ["AAA"];
     const row = await r.runner.trial(kind, 2, { delayMs: 50 });
     flat(r);
-    return { row, rows: r.rows };
+    return { row, rows: r.rows, r };
   };
   for (const ms of [0, 1_200]) {
     const { row, rows } = await one(ms, "K1");
@@ -872,21 +906,25 @@ test("holds: every accepted raise records its times and the reads that showed pe
       assert.deepEqual([h.oldId, h.newId, h.sentAt, h.answeredAt], [x.oldId, x.newId, x.sentAt, x.answeredAt]);
       assert.ok(h.oldReplacedAt, "the old order's replaced_at");
       assert.ok(h.inForceMs >= ms - 150, `${h.inForceMs}`);
-      assert.equal(h.pendingReplaceReads > 0, ms > 0 && h.lastNotInForceMs !== null, JSON.stringify(h));
+      if (ms === 0) assert.equal(h.lastNotInForceMs, null, "nothing was held: no read showed it on its way");
+      else if (h.lastNotInForceMs !== null) assert.ok(h.lastNotInForceMs < h.inForceMs && h.lastNotInForceMs <= ms + 150, JSON.stringify(h));
       if (h.pendingReplaceReads) assert.ok(Date.parse(h.pendingReplaceFirstAt) <= Date.parse(h.pendingReplaceLastAt) && Date.parse(h.pendingReplaceLastAt) < Date.parse(h.inForceAt));
     }
     const s = T.holdSummary(rows);
     assert.equal(s.raises, row.raises.length);
-    assert.equal(s.longestMs, Math.max(...row.raises.map((x: any) => x.hold.inForceMs)));
-    assert.equal(s.pendingReplaceReads > 0, ms > 0);
     const text = T.holdLines(rows).join("\n");
-    assert.match(text, /How long Alpaca held each raise \(\d+ of \d+ accepted raises seen in force.*the longest from Alpaca's answer until the raised stop was seen in force was \d+\.\d\d s \(K1 run 2 on AAA/);
-    assert.match(text, ms > 0 ? /\d+ reads, on \d+ raises, still showed pending_replace, the last \d+\.\d\d s after an answer/ : /no read showed pending_replace/);
+    assert.match(text, /How long Alpaca held each raise \(\d+ accepted raises, \d+ seen in force\)/);
+    assert.match(text, /The better figure, Alpaca's own stamp of the replace: /);
+    if (ms === 0) {
+      assert.match(text, /no read showed any raise still on its way; the first reads that showed the raised stop came \d+\.\d\d s( to \d+\.\d\d s)? after the answer \(we only know it was there by then\)/);
+      assert.match(text, /no read showed pending_replace/);
+      assert.ok(!/still did not|The longest \(/.test(text), text);
+    } else {
+      assert.match(text, /read still on (its|their) way\. The longest \(K1 run 2 on AAA, .*\): not in force \d+\.\d\d s after the answer, in force by \d+\.\d\d s \(between those two\)/);
+      assert.match(text, /\d+ reads?, on \d+ raises?, still showed pending_replace, the last \d+\.\d\d s after the answer/);
+    }
     assert.ok(T.criteriaLines(rows).some((l) => l.startsWith("How long Alpaca held each raise")));
   }
-  const k7 = await one(300, "K7");
-  assert.ok(k7.row.k7.hold.pendingReplaceReads >= 0 && k7.row.k7.hold.sentAt);
-  assert.match(T.holdLines([])[0]!, /no accepted raise was recorded/);
   // Recording only: the same trial sends exactly the same requests with the recording taken out.
   const count = async (off: boolean) => {
     const r = rig();
@@ -897,6 +935,115 @@ test("holds: every accepted raise records its times and the reads that showed pe
     return r.a.log.map((x) => `${x.t} ${x.method} ${x.path}`);
   };
   assert.deepEqual(await count(false), await count(true));
+});
+
+test("holds in K7: an immediate replace is never said to have been held; a 1 s and a 2 s one are, between the right bounds", { timeout: 120_000 }, async () => {
+  for (const ms of [0, 300, 1_000, 2_000]) {
+    const r = rig();
+    r.a.pendingReplaceMs = ms;
+    r.a.price = () => 50;
+    r.a.faults.push({ when: (x) => x.method === "DELETE", what: "refuse", times: 1 }); // the cancel is refused, so the raise stands
+    r.runner.symbols = ["AAA"];
+    const row = await r.runner.trial("K7", 1, { delayMs: 0 });
+    const h = row.k7.hold;
+    const text = T.holdLines(r.rows).join("\n");
+    assert.ok(h.inForceMs !== null && h.inForceMs >= ms - 200, `${ms}: ${JSON.stringify(h)}`);
+    if (ms === 0) {
+      assert.equal(h.lastNotInForceMs, null, JSON.stringify(h));
+      assert.equal(h.readsNotInForce, 0);
+      assert.match(text, /no read showed any raise still on its way/);
+    } else if (ms >= 1_000) {
+      assert.ok(h.lastNotInForceMs !== null && h.lastNotInForceMs <= ms + 150 && h.inForceMs > h.lastNotInForceMs, `${ms}: ${JSON.stringify(h)}`);
+      assert.match(text, /1 raise was read still on its way\. The longest \(K7 run 1 on AAA\): not in force /);
+    }
+    flat(r);
+  }
+});
+
+test("holds: with slow answers the bounds still hold the true time, however slow the reads", { timeout: 120_000 }, async () => {
+  for (const latency of [80, 300, 700])
+    for (const ms of [1_000, 2_000]) {
+      const r = rig();
+      r.a.pendingReplaceMs = ms;
+      r.a.latencyMs = latency;
+      r.a.price = () => 50;
+      r.a.faults.push({ when: (x) => x.method === "DELETE", what: "refuse", times: 1 });
+      r.runner.symbols = ["AAA"];
+      const h = (await r.runner.trial("K7", 1, { delayMs: 0 })).k7.hold;
+      // The fake takes the replace half a request before its answer: in force `ms` after that.
+      const really = ms - latency / 2;
+      assert.ok(h.lastNotInForceMs === null || h.lastNotInForceMs <= really, `${latency} ${ms}: ${JSON.stringify(h)}`);
+      assert.ok(h.inForceMs >= really, `${latency} ${ms}: ${JSON.stringify(h)}`);
+      if (h.pendingReplaceLastAt) assert.ok(Date.parse(h.pendingReplaceLastAt) - Date.parse(h.answeredAt) <= really);
+      flat(r);
+    }
+});
+
+test("holds, read by read: what counts as in force, as not yet in force, and as neither", { timeout: 120_000 }, () => {
+  const r = rig();
+  const run = r.runner as any;
+  const ctx: any = { holds: [] };
+  const h = run.newHold(ctx, { oldId: "a", newId: "b", sentAt: new Date(START).toISOString(), answeredAt: new Date(START).toISOString(), answerMs: 10, statusAnswered: "held" });
+  const o = (id: string, status: string, x: any = {}) => ({ id, status, ...x });
+  const see = (ms: number, ...orders: any[]) => ((r.clock as any).t = START + ms, run.observe(ctx, orders, START + ms - 40)); // sent 40 ms before it answers
+  see(100, o("a", "replaced", { replaced_at: "2026-12-01T16:32:00.050Z" }));
+  assert.deepEqual([h.readsNotInForce, h.inForceMs, h.oldReplacedAt], [0, null, "2026-12-01T16:32:00.050Z"], "the old one replaced, alone: says nothing");
+  see(150, o("z", "held"));
+  see(160, o("a", "replaced"), o("b", "pending_new"));
+  assert.equal(h.readsNotInForce, 0, "the old one reads replaced: never counted as not in force");
+  see(200, o("a", "canceled"));
+  see(210, o("b", "rejected"));
+  assert.deepEqual([h.readsNotInForce, h.lastNotInForceMs], [0, null], "ended ones say nothing");
+  see(300, o("a", "held"));
+  assert.deepEqual([h.readsNotInForce, h.lastNotInForceMs], [1, 260], "the old one still standing");
+  see(400, o("a", "pending_replace"));
+  assert.deepEqual([h.readsNotInForce, h.lastNotInForceMs, h.pendingReplaceReads], [2, 360, 1]);
+  see(500, o("b", "pending_replace"));
+  assert.deepEqual([h.readsNotInForce, h.pendingReplaceReads, h.pendingReplaceLastAt], [3, 2, new Date(START + 460).toISOString()], "pending_replace on the new one counts too");
+  see(600, { id: "e", status: "filled", legs: [o("b", "held")] });
+  assert.deepEqual([h.inForceMs, h.lastNotInForceMs], [600, 460], "in force, inside its entry");
+  see(700, o("a", "held"));
+  assert.equal(h.readsNotInForce, 3, "nothing is counted after it was seen in force");
+  // Being replaced, or replaced, by a later raise: it was in force by then; that pending_replace belongs to the later one.
+  for (const st of ["replaced", "pending_replace"]) {
+    const c2: any = { holds: [] };
+    const first = run.newHold(c2, { oldId: "a", newId: "b", sentAt: h.sentAt, answeredAt: h.answeredAt, answerMs: 1, statusAnswered: "held" });
+    const second = run.newHold(c2, { oldId: "b", newId: "c", sentAt: h.sentAt, answeredAt: h.answeredAt, answerMs: 1, statusAnswered: "held" });
+    (r.clock as any).t = START + 900;
+    run.observe(c2, [o("b", st)], START + 850);
+    assert.equal(first.inForceMs, 900, st);
+    assert.equal(first.pendingReplaceReads, 0);
+    assert.equal(second.pendingReplaceReads, st === "pending_replace" ? 1 : 0);
+  }
+});
+
+test("the open list feeds the hold record (recording only)", { timeout: 120_000 }, async () => {
+  const r = rig();
+  const run = r.runner as any;
+  const ctx: any = { holds: [], deadline: START + 60_000, row: { sends: [] } };
+  const h = run.newHold(ctx, { oldId: "a", newId: "b", sentAt: new Date(START).toISOString(), answeredAt: new Date(START).toISOString(), answerMs: 1, statusAnswered: "new" });
+  run.req = async () => ({ ok: true, json: [{ id: "b", status: "new" }] });
+  await run.openFor(ctx);
+  assert.ok(h.inForceMs !== null);
+});
+
+test("holds in words: singular and plural, before and after the answer, held and never seen, nothing recorded", { timeout: 120_000 }, () => {
+  const at0 = "2026-12-01T16:40:00.000Z";
+  const t = (ms: number) => new Date(Date.parse(at0) + ms).toISOString();
+  const hold = (x: any = {}) => ({ oldId: "a", newId: "b", sentAt: t(-60), answeredAt: at0, answerMs: 60, oldReplacedAt: t(-20), pendingReplaceReads: 0, pendingReplaceFirstAt: null, pendingReplaceLastAt: null, readsNotInForce: 0, lastNotInForceMs: null, inForceMs: 1_580, ...x });
+  const rows = (...hs: any[]) => [{ event: "trial", trial: "K8", run: 2, symbol: "CCC", raises: hs.map((h) => ({ label: "first", hold: h })) }];
+  const text = (...hs: any[]) => T.holdLines(rows(...hs)).join("\n");
+  assert.match(text(hold()), /\(1 accepted raise, 1 seen in force\): no read showed any raise still on its way; the first reads that showed the raised stop came 1\.58 s after the answer/);
+  assert.match(text(hold()), /The better figure, Alpaca's own stamp of the replace: 0\.02 s before the answer \(two clocks/);
+  assert.ok(!/at most -/.test(text(hold())));
+  assert.match(text(hold(), hold({ oldReplacedAt: t(1_040) })), /from 0\.02 s before the answer to 1\.04 s after the answer/);
+  assert.match(text(hold({ pendingReplaceReads: 1, pendingReplaceLastAt: t(700), lastNotInForceMs: 700, readsNotInForce: 1 })), /1 raise was read still on its way\. The longest \(K8 run 2 on CCC, first\): not in force 0\.70 s after the answer, in force by 1\.58 s \(between those two\).*\n.*1 read, on 1 raise, still showed pending_replace, the last 0\.70 s after the answer/);
+  assert.match(text(hold({ lastNotInForceMs: 400, inForceMs: 500 }), hold({ lastNotInForceMs: 900, inForceMs: 950 }), hold({ inForceMs: 5_000 })), /2 raises were read still on their way\. The longest .*not in force 0\.90 s after the answer, in force by 0\.95 s/, "a late first read of one that was never held is not a hold");
+  assert.match(text(hold({ lastNotInForceMs: 400, inForceMs: 5_000 }), hold({ lastNotInForceMs: 1_900, inForceMs: 2_000 })), /not in force 1\.90 s after the answer, in force by 2\.00 s/, "the longest really seen, not the sparsest reads");
+  assert.match(text(hold({ lastNotInForceMs: 2_000, inForceMs: null })), /not in force 2\.00 s after the answer, and not seen in force after that/);
+  assert.match(text(hold({ inForceMs: null })), /no read showed any raise still on its way; and none was read in force/);
+  assert.match(text(hold({ oldReplacedAt: null })), /Alpaca's own time of the replace was not read/);
+  assert.match(T.holdLines([])[0]!, /no accepted raise was recorded/);
 });
 
 test("K8's first raise refused because its stop had triggered: looked at until it sold, not settled; refused with the stop still waiting: a fail", { timeout: 120_000 }, async () => {

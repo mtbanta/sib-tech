@@ -479,13 +479,15 @@ export class TrailRunner {
   }
   // ---- order records ----
   // How long Alpaca holds a raise (Michael, about 8:00 PM CT: "Tuesday's trial records how long Alpaca holds each raise"). Recording only, from the reads the
-  // trial makes anyway; no request and no verdict depends on it. Times are this Mac's, taken when a read answers, so "in force" is an upper bound.
+  // trial makes anyway; no request and no verdict depends on it. Times are this Mac's: "in force" when a read answered, "not yet in force" when it was sent.
   newHold(ctx, o) {
-    const hold = { ...o, pendingReplaceReads: 0, pendingReplaceFirstAt: null, pendingReplaceLastAt: null, oldReplacedAt: null, readsBeforeInForce: 0, lastNotInForceMs: null, inForceAt: null, inForceMs: null };
+    const hold = { ...o, pendingReplaceReads: 0, pendingReplaceFirstAt: null, pendingReplaceLastAt: null, oldReplacedAt: null, readsNotInForce: 0, lastNotInForceMs: null, inForceAt: null, inForceMs: null };
     ctx.holds.push(hold);
     return hold;
   }
-  observe(ctx, orders) {
+  // `sentAt`: when the read was sent. What it did not show in force yet is stamped then (the state can be no later shown than that); what it showed in force, when
+  // it was answered.
+  observe(ctx, orders, sentAt) {
     if (!ctx.holds?.length) return;
     const at = this.now();
     const all = orders.filter(Boolean).flatMap(walk);
@@ -498,28 +500,31 @@ export class TrailRunner {
       const later = ctx.holds.some((x) => x !== h && x.oldId === h.newId);
       if (old?.status === "pending_replace" || (nu?.status === "pending_replace" && !later)) {
         h.pendingReplaceReads++;
-        h.pendingReplaceFirstAt ??= iso(at);
-        h.pendingReplaceLastAt = iso(at);
+        h.pendingReplaceFirstAt ??= iso(sentAt);
+        h.pendingReplaceLastAt = iso(sentAt);
       }
       if (h.inForceAt !== null) continue;
-      if (nu && IN_FORCE.has(nu.status)) {
+      // In force: the new order in force, or already replaced (or being replaced) by a later raise, which it must have been in force for.
+      // Not in force yet: only a read that really shows it, the old order still standing or being replaced, or the new order still on its way. A read that
+      // shows the old order replaced, or that does not hold the new order and could not, says nothing either way (Michael's figures rest on this).
+      if (nu && (IN_FORCE.has(nu.status) || (later && ["replaced", "pending_replace"].includes(nu.status)))) {
         h.inForceAt = iso(at);
         h.inForceMs = at - Date.parse(h.answeredAt);
-      } else {
-        h.readsBeforeInForce++;
-        h.lastNotInForceMs = at - Date.parse(h.answeredAt);
+      } else if (old?.status !== "replaced" && ((old && LIVE.has(old.status)) || (nu && LIVE.has(nu.status)))) {
+        h.readsNotInForce++;
+        h.lastNotInForceMs = sentAt - Date.parse(h.answeredAt);
       }
     }
   }
-  track(ctx, o) {
+  track(ctx, o, sentAt) {
     if (!o || typeof o !== "object" || !o.id) return;
-    this.observe(ctx, [o]);
+    this.observe(ctx, [o], sentAt);
     for (const x of walk(o)) if (x?.id) ctx.known.set(x.id, pick(x));
   }
   async get(ctx, id) {
     const r = await this.req("GET", `/v2/orders/${id}?nested=true`, null, { ctx });
     if (!r.ok || !r.json?.id) return null;
-    this.track(ctx, r.json);
+    this.track(ctx, r.json, r.sentAt);
     return r.json;
   }
   // The order, or the one that replaced it (at most 5 steps). Null when nothing could be read.
@@ -537,7 +542,7 @@ export class TrailRunner {
   }
   async openFor(ctx) {
     const r = await this.req("GET", "/v2/orders?status=open&limit=500&nested=true", null, { ctx });
-    if (r.ok && Array.isArray(r.json)) this.observe(ctx, r.json);
+    if (r.ok && Array.isArray(r.json)) this.observe(ctx, r.json, r.sentAt);
     return r.ok && Array.isArray(r.json) ? r.json : null;
   }
   async held(ctx, body = true) {
@@ -559,7 +564,7 @@ export class TrailRunner {
     const r = await this.req("POST", "/v2/orders", body, { ctx, firstBuy: true });
     ctx.row.entry = { clientOrderId: body.client_order_id, orderClass: body.order_class ?? "simple", qty: body.qty, stop: body.stop_loss?.stop_price ?? null, takeProfit: body.take_profit?.limit_price ?? null, sentAt: iso(r.sentAt), answeredAt: iso(r.sentAt + r.ms), http: r.status, ok: r.ok && Boolean(r.json?.id), refused: r.refused, error: r.error, id: r.json?.id ?? null };
     this.rec({ event: "ids", trial: ctx.kind, run: ctx.row.run, symbol: ctx.symbol, clientOrderId: body.client_order_id, http: r.status, id: r.json?.id ?? null, legs: (r.json?.legs ?? []).map((l) => ({ id: l.id, type: l.type })) });
-    if (r.ok && r.json?.id) this.track(ctx, r.json);
+    if (r.ok && r.json?.id) this.track(ctx, r.json, r.sentAt);
     else if (r.refused) throw new NotRun("not run: the entry was refused");
     else {
       // Never assumed not to have landed: the run stops, and the clean-up looks for it for longer. (A 429 is Alpaca's definite "not taken".)
@@ -619,7 +624,7 @@ export class TrailRunner {
     const open = view(await this.openFor(ctx), t);
     t = this.now();
     const r = await this.req("GET", `/v2/orders?status=all&limit=500&nested=true&direction=asc&after=${encodeURIComponent(ctx.listAfter)}`, null, { ctx });
-    if (r.ok && Array.isArray(r.json)) this.observe(ctx, r.json);
+    if (r.ok && Array.isArray(r.json)) this.observe(ctx, r.json, r.sentAt);
     const all = view(r.ok && Array.isArray(r.json) ? r.json : null, t);
     return { look: { byId, open, all }, tp: one ? pick(ctx.pair ? one : (one.legs ?? []).find(isLimit)) : null };
   }
@@ -649,7 +654,7 @@ export class TrailRunner {
       row.oldAfter = pick(await this.get(ctx, row.oldId));
       return row;
     }
-    this.track(ctx, r.json);
+    this.track(ctx, r.json, r.sentAt);
     Object.assign(row, { newId: r.json.id, replaces: r.json.replaces ?? null, clientIdGot: r.json.client_order_id ?? null, statusAnswered: r.json.status, seenInForce: false, tpAfter: null });
     ctx.stopId = r.json.id;
     ctx.stopIds.push(r.json.id);
@@ -708,7 +713,7 @@ export class TrailRunner {
       row.oldAfter = pick(await this.get(ctx, row.oldId)); // was it already ended or sold?
       return row;
     }
-    this.track(ctx, r.json);
+    this.track(ctx, r.json, r.sentAt);
     Object.assign(row, { newId: r.json.id, replaces: r.json.replaces ?? null, clientIdGot: r.json.client_order_id ?? null, statusAnswered: r.json.status });
     ctx.tpId = r.json.id;
     ctx.tpIds.push(r.json.id);
@@ -1144,7 +1149,7 @@ export class TrailRunner {
     const brief = (x) => ({ ok: x.ok, refused: x.refused, unclear: x.unclear, http: x.status, error: x.error, sentAt: iso(x.sentAt), answeredAt: iso(x.sentAt + x.ms) });
     const k = (ctx.row.k7 = { delayMs, oldId, newStop: target, clientIdAsked, raise: { ...brief(r), newId: r.json?.id ?? null }, cancel: brief(c), steps: [], settled: false, liveStops: null, soldMeanwhile: null, winner: null });
     if (r.ok) {
-      this.track(ctx, r.json);
+      this.track(ctx, r.json, r.sentAt);
       k.hold = this.newHold(ctx, { oldId, newId: r.json?.id ?? null, sentAt: k.raise.sentAt, answeredAt: k.raise.answeredAt, answerMs: r.ms, statusAnswered: r.json?.status ?? null });
     } else if (r.unclear) ctx.unclear.add(clientIdAsked);
     const read = async () => {
@@ -1190,7 +1195,7 @@ export class TrailRunner {
       if (!r.refused) ctx.unclear.add(clientOrderId);
       throw new TrialEnd(r.refused ? "the pair was refused" : "the pair's answer was unclear");
     }
-    this.track(ctx, r.json);
+    this.track(ctx, r.json, r.sentAt);
     ctx.entryId = r.json.id;
     ctx.tpId = r.json.id;
     ctx.tpPrice = limit;
@@ -1229,7 +1234,7 @@ export class TrailRunner {
     for (const id of [...ctx.unclear]) {
       const r = await this.req("GET", `/v2/orders:by_client_order_id?client_order_id=${encodeURIComponent(id)}`);
       if (r.ok && r.json?.id) {
-        this.track(ctx, r.json);
+        this.track(ctx, r.json, r.sentAt);
         ctx.unclear.delete(id);
       } else if (r.status === 404) {
         // Taken as never landed only when Alpaca has said so in ABSENT_READS reads at least 1 s apart, over ABSENT_MS. A buy never is (see cleanUp).
@@ -1250,7 +1255,7 @@ export class TrailRunner {
       const id = o.status === "replaced" ? o.replaced_by : o.id;
       asked.add(id);
       const r = await this.req("GET", `/v2/orders/${id}?nested=true`);
-      if (r.ok && r.json?.id) this.track(ctx, r.json);
+      if (r.ok && r.json?.id) this.track(ctx, r.json, r.sentAt);
       else unread++;
     }
     return { unread, open: [...ctx.known.values()].filter((o) => !FINAL.has(o.status)) };
@@ -1266,7 +1271,7 @@ export class TrailRunner {
       for (const id of ctx.tpIds) {
         const r = await this.req("GET", `/v2/orders/${id}?nested=true`);
         if (!r.ok || !r.json?.id) return;
-        this.track(ctx, r.json);
+        this.track(ctx, r.json, r.sentAt);
       }
     const brief = (o) => (o ? { id: o.id, status: o.status, filled_qty: o.filled_qty, replaced_by: o.replaced_by ?? null } : null);
     ctx.row.beforeCleanup = { stops: stops.map(brief), tps: of(ctx.tpIds).map(brief), cancelsSent: ctx.cancelsSent };
@@ -1340,7 +1345,7 @@ export class TrailRunner {
           sells.add(id);
           const s = await this.req("POST", "/v2/orders", sellBody(ctx.symbol, qty, id));
           notes.push(`round ${round}: sale of ${qty} sent (${s.status || "no answer"}${s.error ? ` ${s.error.slice(0, 80)}` : ""})`);
-          if (s.ok && s.json?.id) this.track(ctx, s.json);
+          if (s.ok && s.json?.id) this.track(ctx, s.json, s.sentAt);
           else if (!s.refused) ctx.unclear.add(id);
           if (!(await this.until(settled, 10_000, 400))) {
             notes.push(`round ${round}: the sale is not final yet`);

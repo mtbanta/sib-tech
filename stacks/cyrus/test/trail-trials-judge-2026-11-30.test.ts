@@ -599,6 +599,113 @@ test("K5, K7, K8 and the K8 trigger", { timeout: 120_000 }, () => {
   assert.equal(tr(k8({ final: { ...k1().final, complete: false } })), "not settled");
 });
 
+test("the printed causes agree with the recorded facts: refusals, missing looks, what sold, what was read", { timeout: 120_000 }, () => {
+  const says = (r: any) => T.criteriaLines(whole([{ entry: { ok: true }, ...r }])).find((x) => /^ {3}A, run 1/.test(x)) ?? "";
+  const no = (o: any = {}) => raise({ ok: false, refused: true, unclear: false, oldAfter: { status: "filled", filled_qty: "1" }, tpAtRefusal: { status: "canceled" }, ...o });
+  const unclear = raise({ ok: false, refused: false, unclear: true });
+  const REFUSED = /Alpaca refused the raise, but its stop had already triggered, ended or sold \(or could not be read\)/;
+  const REFUSED_MOVE = /Alpaca refused the move, but its take-profit had already been cancelled or sold \(or could not be read\)/;
+  const check = (what: string, r: any, yes: RegExp[], not: RegExp[] = []) => {
+    const l = says(r);
+    for (const x of yes) assert.match(l, x, what);
+    for (const x of [/no clear answer/, /cut short/, /refused/, ...not]) if (!yes.some((y) => y.source === x.source) && !yes.some((y) => x.test(y.source.replace(/\\/g, "")))) assert.ok(!x.test(l), `${what}: ${x} in ${l}`);
+    const said = (/\((.*)\)/.exec(l)?.[1] ?? "").split("; ");
+    assert.equal(new Set(said).size, said.length, `${what}: each cause once in ${l}`);
+  };
+  // A refused first raise whose stop had sold, in each kind.
+  check("K1 refused", k1({ raises: [no()], final: null }), [REFUSED, /no last look was taken/]);
+  check("K2 refused", k2({ raises: [no()], moves: [], final: null }), [REFUSED, /no last look was taken/], [/no move was sent/]);
+  check("K6 refused", k2({ trial: "K6", raises: [no()], moves: [], final: null }), [REFUSED, /no last look was taken/]);
+  check("K9 refused", k2({ trial: "K9", pair: { ok: true }, raises: [no()], moves: [], final: null }), [REFUSED]);
+  check("K4 refused", k4({ raises: [no()], k4: undefined, moves: [] }), [REFUSED, /the trial ended before its take-profit step/]);
+  check("K8 refused, it sold", { ...k1({ trial: "K8" }), raises: [no({ tpAtRefusal: null })], final: null }, [REFUSED]);
+  check("K1 refused, unread", k1({ raises: [no({ oldAfter: null })], final: null }), [REFUSED]);
+  // A true refusal is a fail and says so.
+  const plain = no({ oldAfter: { status: "held" }, tpAtRefusal: { status: "new" } });
+  check("K1 refused, waiting", k1({ raises: [plain], final: null }), [/fail \(Alpaca refused the first raise/], [/but its stop/]);
+  check("K2 refused, waiting", k2({ raises: [plain], moves: [], final: null }), [/fail \(Alpaca refused the raise;/], [/but its stop/]);
+  // Both exits dropped before the raise: the fail's own words come first.
+  const dropped = { stops: [{ id: "s0", status: "canceled", filled_qty: "0", replaced_by: null }], tps: [{ id: "t0", status: "canceled", filled_qty: "0", replaced_by: null }], cancelsSent: 0 };
+  for (const [kind, r] of [["K1", k1({ raises: [no({ oldAfter: { status: "canceled", filled_qty: "0" } })], final: null, beforeCleanup: dropped })], ["K2", k2({ raises: [no({ oldAfter: { status: "canceled", filled_qty: "0" } })], moves: [], final: null, beforeCleanup: dropped })]] as const)
+    check(`${kind} dropped`, r, [/A, run 1: fail \(Alpaca had ended the stop with nothing sold, before the clean-up; Alpaca refused the raise, but its stop/]);
+  // Unclear, and not sent.
+  check("K1 unclear", k1({ raises: [unclear], final: null, ended: "a raise's answer was unclear" }), [/the raise got no clear answer/, /it ended early: a raise's answer was unclear/]);
+  check("K2 unclear", k2({ raises: [unclear], moves: [], final: null, ended: "x" }), [/the raise got no clear answer/]);
+  check("K2, no raise", k2({ raises: [], moves: [], final: null, ended: "no fresh price" }), [/no raise was sent/, /it ended early: no fresh price/]);
+  check("K1, no raise", k1({ raises: [], final: null, ended: "x" }), [/no raise was sent/], [/no second raise/]);
+  check("K1, a time limit", k1({ final: null, ended: "the trial's time limit" }), [/no last look was taken/, /it ended early: the trial's time limit/]);
+  check("K1, a look cut short", k1({ final: { ...k1().final, complete: false }, ended: "x" }), [/the last look was cut short/], [/no last look/]);
+  // The second raise.
+  check("K1, one raise", f1({}, { raises: [raise()] }), [/no second raise was sent/]);
+  check("K1, second refused near the price", f1({ stop: { id: "s1", status: "held", filled_qty: "0" }, tp: { id: "t0", status: "new", filled_qty: "0" } }, { raises: [raise(), no({ nearPrice: true, oldAfter: { status: "held" }, tpAtRefusal: { status: "new" } })] }), [/Alpaca refused the second raise close to the price \(that can be the price itself\)/]);
+  check("K1, second refused, triggered", f1({ stop: { id: "s1", status: "filled", filled_qty: "1" } }, { raises: [raise(), no({ nearPrice: true })] }), [/Alpaca refused the second raise, but its stop had already triggered, ended or sold/]);
+  check("K1, third refused near the price", f1({ stop: { id: "s2", status: "held", filled_qty: "0" }, tp: { id: "t0", status: "new", filled_qty: "0" } }, { raises: [raise(), second, no({ nearPrice: true, oldAfter: { status: "held" }, tpAtRefusal: { status: "new" } })] }), [/Alpaca refused a later raise close to the price/]);
+  check("K1, second unclear", k1({ raises: [raise(), unclear], final: null, ended: "x" }), [/the second raise got no clear answer/]);
+  check("K1, second overtaken", k1({ raises: [raise(), raise({ oldId: "s1", newId: "s2", replaces: "s1", oldAfter: { status: "filled" }, newAtEnd: { status: "rejected" } })] }), [/the second raise was overtaken by the sale of the stop before it/]);
+  // What sold, what was read.
+  check("K1, the take-profit sold", f1({ tp: { id: "t0", status: "filled", filled_qty: "1" }, stop: { id: "s2", status: "canceled", filled_qty: "0" }, held: 0 }), [/the take-profit sold instead/]);
+  check("K1, still selling", f1({ stop: { id: "s2", status: "new", filled_qty: "0" }, held: 1 }), [/the stop had triggered and was still selling/]);
+  check("K1, slow", f1({ stop: { ...k1().final.stop, filled_at: at(30_000) } }, { watch: [] }), [/the sale came more than 5 s from the take-profit's cancel/]);
+  check("K1, held read", k1({ final: { ...k1().final, tp: { status: "canceled", canceled_at: at(15_500) } } }), [/a read still showed the stop held more than 1 s after the take-profit's cancel/]);
+  check("K1, no times", tp1({ canceled_at: null }), [/the take-profit's cancel time or the sale's time is missing/]);
+  check("K1, no raise time", f1({ stop: { ...k1().final.stop, created_at: null } }), [/the time the raise took effect is missing, or its two records differ/]);
+  check("K1, live too early", f1({ tpReadAt: at(20_500), tp: { id: "t0", status: "new" } }), [/the take-profit still read live, but not more than 1 s after the sale/]);
+  check("K1, pending", tp1({ status: "pending_cancel" }), [/the take-profit still read pending_cancel/]);
+  check("K1, take-profit ended after the raise, triggered", f1({ stop: { id: "s2", status: "new", filled_qty: "0" }, held: 1 }, { raises: [raise({ tpAfter: { status: "canceled" } }), second] }), [/the take-profit had ended after the raise, with its stop triggered or still settling/]);
+  check("K1, ours", k1({ cancelsSentBeforeFinal: 1 }), [/a cancel of the tool's own had been sent/]);
+  check("K1, ours, unsold", f1({ stop: { id: "s2", status: "held", filled_qty: "0" }, tp: { id: "t0", status: "canceled", filled_qty: "0", canceled_at: null }, held: 1 }, { cancelsSentBeforeFinal: 1 }), [/a cancel of the tool's own had been sent/]);
+  check("K2, a move refused, cancelled", k2({ moves: [{ ok: false, refused: true, oldAfter: { status: "canceled" } }], final: { ...k2().final, tp: { id: "t0", status: "canceled", filled_qty: "0", canceled_at: at(1) }, stop: { id: "s1", status: "filled", filled_qty: "1" } } }), [REFUSED_MOVE]);
+  check("K2, a move refused, live", k2({ moves: [{ ok: false, refused: true, oldAfter: { status: "new" } }], final: null }), [/fail \(Alpaca refused the move/], [/but its take-profit/]);
+  check("K2, a move unclear", k2({ moves: [{ ok: false, refused: false, unclear: true }], final: null, ended: "x" }), [/the move got no clear answer/]);
+  check("K2, no price", k2({ moves: [], noMove: "no fresh price", ended: "no fresh price", final: { ...k2().final, tp: { id: "t0", status: "new", filled_qty: "0" }, stop: { id: "s1", status: "held" }, held: 1 } }), [/no move was sent \(no fresh price\)/]);
+  check("K2, not filled", f2({ tp: { id: "t1", status: "new", filled_qty: "0" }, stop: { id: "s1", status: "held" }, held: 1 }), [/the moved take-profit was not seen to sell/]);
+  check("K2, stop sold instead", f2({ tp: { id: "t1", status: "canceled", filled_qty: "0", canceled_at: at(0) }, stop: { id: "s1", status: "filled", filled_qty: "1" } }), [/the raised stop sold instead/]);
+  check("K2, read too early", f2({ stopReadAt: at(9_900), stop: { id: "s1", status: "held" } }), [/the raised stop still read waiting, but not more than 1 s after the sale/]);
+  check("K2, pending", st2({ status: "pending_cancel" }), [/the raised stop still read pending_cancel/]);
+  check("K2, no time", st2({ canceled_at: null }), [/the raised stop's cancel time or the sale's time is missing/]);
+  check("K2, stale list", f2({ openLeft: 1, openConfirmed: 0 }), [/an empty order list and position were not both seen/]);
+  check("K2, first raise overtaken", k2({ raises: [raise({ seenInForce: false, newAtEnd: { status: "rejected" }, oldAfter: { status: "new" } })], moves: [], final: null, ended: "x" }), [/the raise was accepted, then ended; the stop before it had sold, or may have been selling, or could not be read/]);
+  check("K9, 403", k2({ trial: "K9", pair: { ok: false, refused: true, http: 403 }, raises: [], moves: [], final: null, ended: "the pair was refused" }), [/Alpaca refused the exit pair right after the buy/]);
+  check("K6, 403", k2({ trial: "K6", entry: { ok: false, refused: true, http: 403 }, raises: [], moves: [], final: null, ended: "x" }), [/Alpaca refused the entry \(HTTP 403\)/]);
+  check("K4, move refused", k4({ moves: [{ ok: false, refused: true, oldAfter: { status: "new" } }], k4: { ...noPartial().k4, fills: [], tpAfter: { status: "new", filled_qty: "0" }, stopAfter: { id: "s1", status: "held" } } }), [/Alpaca refused the take-profit's move/]);
+  check("K4, move refused, cancelled", k4({ moves: [{ ok: false, refused: true, oldAfter: { status: "canceled" } }], k4: { ...noPartial().k4, fills: [], tpAfter: { status: "new", filled_qty: "0" }, stopAfter: { id: "s1", status: "held" } } }), [REFUSED_MOVE]);
+  check("K4, move unclear", k4({ moves: [{ ok: false, refused: false, unclear: true }], k4: { ...noPartial().k4, fills: [], tpAfter: { status: "new", filled_qty: "0" }, stopAfter: { id: "s1", status: "held" } } }), [/the take-profit's move got no clear answer/]);
+  check("K7", { ...k1({ trial: "K7" }), k7: { raise: {}, cancel: { unclear: true }, liveStops: 0, settled: true } }, [/the cancel got no clear answer/]);
+  check("K7 sold", { ...k1({ trial: "K7" }), k7: { raise: {}, cancel: { ok: true }, liveStops: 0, settled: true, soldMeanwhile: true } }, [/shares sold while it ran/]);
+  check("K7 settling", { ...k1({ trial: "K7" }), k7: { raise: {}, cancel: { ok: true }, liveStops: 1, settled: false } }, [/the stops were still settling, or not read, at the last look/]);
+  check("K7 none", { ...k1({ trial: "K7" }), k7: undefined }, [/the trial ended before its raise and cancel were sent/]);
+  // Every other cause, one line each.
+  const held = { stop: { id: "s2", status: "held", filled_qty: "0" }, tp: { id: "t0", status: "new", filled_qty: "0" }, held: 1 };
+  const heldK2 = { stop: { id: "s1", status: "held", filled_qty: "0" }, tp: { id: "t0", status: "new", filled_qty: "0" }, held: 1 };
+  check("K1, the old one unread", k1({ raises: [raise({ oldAfter: null }), second] }), [/the old stop order was not read replaced by the new one/]);
+  check("K1, not seen in force", k1({ raises: [raise({ seenInForce: false, newAtEnd: { status: "replaced" } }), second] }), [/not settled \(the raised stop was not seen in force/]);
+  check("K1, a later raise ended", k1({ raises: [raise(), raise({ oldId: "s1", newId: "s2", replaces: "s1", seenInForce: false, newAtEnd: { status: "rejected" }, oldAfter: { status: "new", replaced_by: null } })] }), [/a later raise was accepted, then ended; the stop before it may have been selling, or could not be read/]);
+  check("K1, the take-profit unread", k1({ raises: [raise({ tpAfter: null }), second] }), [/the take-profit was not read after the raise/]);
+  check("K1, the take-profit pending", k1({ raises: [raise({ tpAfter: { status: "pending_cancel" } }), second] }), [/the take-profit read pending_cancel after the raise/]);
+  check("K1, sold before any raise", f1({ stop: { id: "s0", status: "filled", filled_qty: "1", filled_at: at(1) }, held: 0 }, { raises: [no()] }), [REFUSED, /the stop from before any raise sold/]);
+  check("K1, another stop sold", f1({ stop: { id: "s0", status: "filled", filled_qty: "1", filled_at: at(1) }, held: 0 }), [/a stop no raise gave sold, or only a part/]);
+  check("K1, unsold", f1(held), [/the raised stop was not seen to sell/]);
+  check("K1, no take-profit read at the end", f1({ tp: null }), [/the take-profit was not read at the end/]);
+  check("K2, ours", k2({ cancelsSentBeforeFinal: 1 }), [/not settled \(a cancel of the tool's own had been sent/]);
+  check("K2, no stop read at the end", f2({ stop: null }), [/the raised stop was not read at the end/]);
+  check("K9, not linked", k2({ trial: "K9", pair: { ok: true }, final: { ...k2().final, stop: { id: "zz", status: "held", filled_qty: "0" }, stopFromRaise: false } }), [/the stop read at the end was not linked to the raise/], [/still read waiting/]);
+  check("K2, no move", k2({ moves: [], final: { ...k2().final, ...heldK2 } }), [/not settled \(no move was sent\)/]);
+  check("K2, sold unmoved", k2({ moves: [], noMove: "x", final: { ...k2().final, tp: { id: "t0", status: "filled", filled_qty: "1", filled_at: at(1) } } }), [/the take-profit sold without a move/]);
+  check("K2, selling", f2({ stop: { id: "s1", status: "new", filled_qty: "0" }, tp: { id: "t1", status: "canceled", filled_qty: "0", canceled_at: at(1) }, held: 1 }), [/the take-profit's stop had triggered and was still selling/]);
+  check("K6, no entry", k2({ trial: "K6", entry: null }), [/no entry was sent/]);
+  check("K6, unclear entry", k2({ trial: "K6", entry: { ok: false, refused: false } }), [/the entry got no clear answer/]);
+  check("K9, no pair", k2({ trial: "K9", pair: undefined, final: { ...k2().final, stopFromRaise: true } }), [/no exit pair was sent/]);
+  check("K9, unclear pair", k2({ trial: "K9", pair: { ok: false, refused: false }, final: { ...k2().final, stopFromRaise: true } }), [/the exit pair got no clear answer/]);
+  check("K7, unclear raise", { ...k1({ trial: "K7" }), k7: { raise: { unclear: true }, cancel: { ok: true }, liveStops: 0, settled: true } }, [/the raise got no clear answer/]);
+  check("K1, third refused, plain", f1(held, { raises: [raise(), second, no({ oldAfter: { status: "held" }, tpAtRefusal: { status: "new" } })] }), [/Alpaca refused a later raise/], [/but its stop/, /close to the price/]);
+  check("K1, second refused near the price, its take-profit cancelled", f1(held, { raises: [raise(), no({ nearPrice: true, oldAfter: { status: "held" }, tpAtRefusal: { status: "canceled" } })] }), [/Alpaca refused the second raise, but its stop had already triggered/], [/close to the price/]);
+  // k1Why's own words.
+  assert.equal(T.k1Why(k1({ final: { ...k1().final, complete: false } })), "the last look was cut short");
+  assert.equal(T.k1Why(k1({ raises: [raise(), second], final: null })), "no last look was taken");
+  assert.match(T.k1Why(k1({ raises: [no()], final: null })), REFUSED);
+  assert.equal(T.k1Why(k1({ raises: [plain], final: null })), "Alpaca refused the first raise");
+});
+
 test("the summary is in words: step names, what not settled means, no raw rows", { timeout: 120_000 }, () => {
   const lines = T.criteriaLines(whole([k1(), k1({ run: 2, symbol: "B", raises: [raise({ ok: false, refused: true, oldAfter: { status: "held" }, tpAtRefusal: { status: "new" } })], final: null, ended: "complete" }), k2(), noPartial(), { event: "trial", trial: "K9", run: 1, symbol: null, notRun: "not run: no symbol with a fresh price", ended: "not run: no symbol with a fresh price", cleanup: { flat: true, sales: 0 } }]));
   const all = lines.join("\n");

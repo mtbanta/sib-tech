@@ -133,8 +133,9 @@
 // free. Not flat, or shares that are not this trial's: the run stops and says what is left. Client ids: ptest-<date>-..., and cyrus-t-<date>-<symbol>-... on raised stops. The trial
 // keeps a raised stop 3 cents under the take-profit; the live trail stays further away (the larger of 10 cents or 0.5 percent).
 // HOLDS (Michael, about 8:00 PM CT: "Tuesday's trial records how long Alpaca holds each raise"): for every accepted raise, when it was sent and answered, the old order's
-// replaced_at, the reads that showed pending_replace on either order (how many, first and last), and the time from the answer until a read showed the new stop in force. The longest is
-// printed in words. From the reads the trial makes anyway; never part of a verdict.
+// replaced_at (Alpaca's own stamp, the better figure), the reads that showed pending_replace on either order (how many, first and last), and two bounds from the reads: the last
+// read that really showed it not yet in force and the first that showed it in force. A read that shows the old stop replaced, or that does not hold the new one and could not, is never
+// counted as "not in force". The longest is printed only among raises read still on their way. From the reads the trial makes anyway; never part of a verdict.
 // RECORDS: a "begin" row before each buy (no row, no buy), an "ids" row after it, one row a trial, one end row.
 //
 // Run from the clean checkout of the reviewed commit (a fresh clone with no node_modules link: a link shows as an untracked file and is refused):
