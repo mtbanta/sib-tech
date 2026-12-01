@@ -298,6 +298,23 @@ export class SyncMemory {
   // Michael's answer of 2026-11-21 (afternoon): "at most one pair try per position. If the pair is refused once, later retries skip it and go
   // straight to the plain stop, then the market sale." Entries (client ids) whose pair Alpaca refused once. At most PAIR_REFUSED_KEPT.
   readonly pairRefusedEntries = new Set<string>();
+  // Michael's decision 3 of 2026-11-30 ("one pair per position, tried once, even with a delayed order list"): entries (client ids) an exit
+  // pair was ever asked for (marked just before it is sent, so an unclear answer counts too), found protecting, or shown in any order list.
+  // Such an entry never gets another: its later protection is the plain stop, then the market sale. Kept for the day (a restart loads it from
+  // the database, control key `pair_tried:<date>`; until that read has worked no pair is asked for, only the plain stop). At most
+  // PAIR_REFUSED_KEPT.
+  readonly pairTriedEntries = new Set<string>();
+  // Michael's answer of 2026-11-30 (about 6:00 PM CT): "After a partly filled exit pair has ended, the leftover shares are sold at market at once (no
+  // plain stop, no second pair), even if Alpaca's list still shows the old bracket." Entries (client ids) whose pair's take-profit is known to have
+  // filled part: their walk always ends in the missing-exit sale (answer 3 of 2026-11-21), whatever exits of the bracket a lagging list still shows.
+  // Forgotten at a new trading day; bounded like `pairTriedEntries`.
+  readonly pairPartEntries = new Set<string>();
+  pairTriedDay: string | null = null;
+  pairTriedLoaded = false;
+  pairTriedDirty = false;
+  pairTriedAt = 0; // the backoff of the read and the write (rule 6: 5 s doubling to a minute)
+  pairTriedDelayMs = 0;
+  pairTriedBusySince: number | null = null; // a read or write under way (never waited on)
   // Ruling B of 2026-11-12: fresh stops that were not confirmed within 15 seconds (the stop's client id to its entry's). They are never
   // taken as protection again: if one shows up working later, its entry's missing-exit sale cancels it, waits for Alpaca's cancel, sells.
   readonly timedOutStops = new Map<string, string>();
@@ -412,6 +429,7 @@ async function startupProtectionCheck(d: RiskDeps, mem: SyncMemory, tradeDate: s
             // A pair's parent is its limit: its stop price is on its stop leg (when listed), its take-profit price is the parent's limit.
             const pair = isExitPair(x);
             mem.pairPartFilled.delete(entry.clientOrderId); // messaging only: newly protected, so a later lost stop is not that pair's rest (group 1, round 2)
+            if (pair) notePairTried(mem, entry.clientOrderId);
             mem.freshStops.set(entry.clientOrderId, { symbol: p.symbol, entryClientOrderId: entry.clientOrderId, stopClientOrderId: x.clientOrderId, orderId: x.id, qty: x.qty - x.filledQty, stopPrice: (pair ? pairStopLeg(x)?.stopPrice : x.stopPrice) ?? 0, placedAt: nowMs, status: x.status, lookedAt: nowMs, ...(pair ? { takeProfitPrice: x.limitPrice ?? 0 } : {}) });
             d.log?.("startup_fresh_stop_confirmed", { symbol: p.symbol, clientOrderId: entry.clientOrderId, stopClientOrderId: x.clientOrderId, status: x.status });
           } else if (!working) {
@@ -582,11 +600,124 @@ function notePairRefused(mem: SyncMemory, entryClientOrderId: string): void {
   if (mem.pairRefusedEntries.size > PAIR_REFUSED_KEPT) mem.pairRefusedEntries.delete(mem.pairRefusedEntries.values().next().value!);
 }
 
+// Michael's decision 3 of 2026-11-30: one exit pair per position, tried once, whatever the order list shows.
+export const pairTriedKey = (tradeDate: string): string => `pair_tried:${tradeDate}`;
+export function notePairTried(mem: SyncMemory, entryClientOrderId: string): void {
+  if (mem.pairTriedEntries.has(entryClientOrderId)) return;
+  mem.pairTriedEntries.add(entryClientOrderId);
+  mem.pairTriedDirty = true;
+  if (mem.pairTriedEntries.size > PAIR_REFUSED_KEPT) mem.pairTriedEntries.delete(mem.pairTriedEntries.values().next().value!);
+}
+// An entry whose exit pair's take-profit has filled part (see `pairPartEntries`).
+export function notePairPart(mem: SyncMemory, entryClientOrderId: string): void {
+  if (mem.pairPartEntries.has(entryClientOrderId)) return;
+  mem.pairPartEntries.add(entryClientOrderId);
+  mem.pairTriedDirty = true; // kept with the pairs tried
+  if (mem.pairPartEntries.size > PAIR_REFUSED_KEPT) mem.pairPartEntries.delete(mem.pairPartEntries.values().next().value!);
+}
+// The shares an entry's own pairs have sold, as an order list shows them (a pair belongs to the newest open entry on its symbol filled before it).
+function pairSoldOf(entry: OrderRecord, orders: readonly Order[], active: readonly OrderRecord[]): number {
+  return pairOwners(orders, active).filter(([, s]) => s.clientOrderId === entry.clientOrderId).reduce((n, [o]) => n + o.filledQty, 0);
+}
+// Every pair of ours an order list shows (open or ended) marks its entry: the newest open entry on the symbol that had filled before the pair
+// was created (both Alpaca's times; an entry the list does not show: the time the stack stored for it). A second source, beside the mark
+// made before the send, for a worker that restarted.
+export function notePairsListed(mem: SyncMemory, orders: readonly Order[], active: readonly OrderRecord[]): void {
+  for (const [o, s] of pairOwners(orders, active)) {
+    notePairTried(mem, s.clientOrderId);
+    if (o.filledQty > 1e-9) notePairPart(mem, s.clientOrderId); // known after a restart too
+  }
+}
+function pairOwners(orders: readonly Order[], active: readonly OrderRecord[]): Array<[Order, OrderRecord]> {
+  const pairs = orders.filter((o) => o.clientOrderId.startsWith("cyrus-p-") && isExitPair(o));
+  if (pairs.length === 0) return [];
+  const byId = new Map(orders.map((o) => [o.clientOrderId, o]));
+  const ms = (iso: string | null | undefined): number => (iso ? Date.parse(iso) : NaN);
+  const from = (s: OrderRecord): number => {
+    const t = ms(byId.get(s.clientOrderId)?.filledAt);
+    const c = Number.isFinite(t) ? t : ms(s.createdAt);
+    return Number.isFinite(c) ? c : -Infinity;
+  };
+  const out: Array<[Order, OrderRecord]> = [];
+  for (const o of pairs) {
+    const at = ms(o.createdAt);
+    let mine: OrderRecord | null = null;
+    for (const s of active) if (s.symbol === o.symbol && !(from(s) > at) && (mine === null || from(s) > from(mine))) mine = s;
+    if (mine) out.push([o, mine]);
+  }
+  return out;
+}
+
+// Loads and saves the day's set, only once pairs are on that day, or a pair was noted and is not saved yet (a day with pairs never on does
+// neither). NEVER waited on (group 1 of 2026-11-30: a database that does not answer would have held the sync up to 20 s, and with it every
+// other position's protection): a read or write is started and finishes on its own, one at a time; until the read has worked `pairTriedLoaded`
+// keeps every pair from being asked for. A failure, or one not finished in PAIR_STORE_LATE_MS, is tried again on one backoff (5 s doubling to a
+// minute). Never throws.
+export const PAIR_STORE_LATE_MS = 30_000;
+function pairTriedStore(d: RiskDeps, mem: SyncMemory, day: DayRecord): void {
+  const nowMs = d.now().getTime();
+  const date = day.tradeDate;
+  if (mem.pairTriedDay !== date) {
+    if (mem.pairTriedDay !== null) {
+      mem.pairTriedEntries.clear();
+      mem.pairTriedDirty = false;
+    }
+    mem.pairTriedDay = date;
+    mem.pairTriedLoaded = false;
+    mem.pairTriedAt = 0;
+    mem.pairTriedDelayMs = 0;
+    mem.pairTriedBusySince = null;
+  }
+  const failed = (why: string): void => {
+    mem.pairTriedDelayMs = mem.pairTriedDelayMs > 0 ? Math.min(mem.pairTriedDelayMs * 2, START_RETRY_MAX_MS) : START_RETRY_FIRST_MS;
+    mem.pairTriedAt = d.now().getTime() + mem.pairTriedDelayMs;
+    d.log?.("pair_tried_store_failed", { loaded: mem.pairTriedLoaded, error: why.slice(0, 160), retryInMs: mem.pairTriedDelayMs });
+  };
+  if (mem.pairTriedBusySince !== null) {
+    if (nowMs - mem.pairTriedBusySince < PAIR_STORE_LATE_MS) return;
+    mem.pairTriedBusySince = null; // it may still finish later; its answer is then used as any other
+    if (mem.pairTriedLoaded) mem.pairTriedDirty = true;
+    failed(`not finished in ${PAIR_STORE_LATE_MS / 1000} s`);
+  }
+  if (nowMs < mem.pairTriedAt || (mem.pairTriedLoaded && !mem.pairTriedDirty)) return;
+  const token = nowMs;
+  mem.pairTriedBusySince = token;
+  void (async () => {
+    try {
+      if (!mem.pairTriedLoaded) {
+        const stored = await d.store.getControl<{ entries?: string[]; part?: string[] }>(pairTriedKey(date));
+        if (mem.pairTriedDay !== date) return;
+        const known = [...mem.pairTriedEntries];
+        const knownPart = [...mem.pairPartEntries];
+        for (const id of stored?.part ?? []) mem.pairPartEntries.add(id);
+        for (const id of stored?.entries ?? []) mem.pairTriedEntries.add(id);
+        mem.pairTriedLoaded = true;
+        mem.pairTriedDirty = known.some((id) => !(stored?.entries ?? []).includes(id)) || knownPart.some((id) => !(stored?.part ?? []).includes(id));
+      }
+      if (mem.pairTriedDirty) {
+        mem.pairTriedDirty = false;
+        try {
+          await d.store.setControl(pairTriedKey(date), { entries: [...mem.pairTriedEntries], part: [...mem.pairPartEntries] });
+        } catch (err) {
+          if (mem.pairTriedDay === date) mem.pairTriedDirty = true;
+          throw err;
+        }
+      }
+      if (mem.pairTriedDay === date && mem.pairTriedBusySince === token) mem.pairTriedDelayMs = 0;
+    } catch (err) {
+      if (mem.pairTriedDay === date && mem.pairTriedBusySince === token) failed((err as Error).message);
+    } finally {
+      if (mem.pairTriedBusySince === token) mem.pairTriedBusySince = null;
+    }
+  })();
+}
+
 // The exit pair, answer 3: remembers a broken pair's client id (bounded: the oldest is forgotten past BROKEN_PAIRS_KEPT).
 export const BROKEN_PAIRS_KEPT = 2_000;
 // Messaging only (Michael's answer 5 of 2026-11-30): marks the entry whose pair's take-profit filled part (see `pairPartFilled`).
 export function notePairPartFilled(mem: SyncMemory, entryClientOrderId: string): void {
   mem.pairPartFilled.add(entryClientOrderId);
+  notePairPart(mem, entryClientOrderId);
   if (mem.pairPartFilled.size > BROKEN_PAIRS_KEPT) mem.pairPartFilled.delete(mem.pairPartFilled.values().next().value!);
 }
 // Decision 4 of 2026-11-24 (logging): `nowMs`, when the worker learned the pair was broken (the live update's arrival, or the moment the read
@@ -627,6 +758,7 @@ export function forgetOldBrokenPairs(mem: SyncMemory, tradeDate: string): void {
   if (mem.brokenPairsDay !== null) {
     mem.brokenPairIds.clear();
     mem.pairPartFilled.clear();
+    mem.pairPartEntries.clear();
     mem.pairWaitLogged.clear();
   }
   mem.brokenPairsDay = tradeDate;
@@ -703,6 +835,7 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
   const mem = d.syncMemory ?? fallbackSync;
   mem.streamLive = opts.streamLive === true;
   forgetOldBrokenPairs(mem, day.tradeDate); // decision 4 of 2026-11-24
+  if (exitPairOn(day) || mem.pairTriedDirty) pairTriedStore(d, mem, day); // Michael's decision 3 of 2026-11-30; never waited on
   // The redesign of 2026-11-14, group 1 round 1 (rule 6): a list-lag recheck is asked for afresh by each sync's walk (at its end); one the
   // last sync asked for is dropped here, so a sync that returns early (no open entry) or fails never leaves a stale recheck to fire again.
   mem.lagRecheck = undefined;
@@ -767,6 +900,8 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
   await settleAwaiting(d, mem, listed.orders, activeIds);
   // Decision 4 of 2026-11-24: remembered broken pairs the list shows ended are forgotten (logging the ids).
   { const gone = forgetEndedBrokenPairs(mem, listed.orders); if (gone.length > 0) d.log?.("exit_pair_forgotten", { pairClientOrderIds: gone.slice(0, 20), by: "order list" }); }
+  // Michael's decision 3 of 2026-11-30: one exit pair per position: any pair the list shows is noted before the walk.
+  notePairsListed(mem, listed.orders, active);
   mark("settleAwaiting");
   // Item 3: open entries made before the window read above are looked up by id, a few per sync, oldest look first.
   if (opts.streamLive) {
@@ -981,6 +1116,7 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
   mark("walk");
   if (!listed.complete) d.log?.("order_list_incomplete", { since, pages: listed.pages });
   if (FRESH_STOP_LIMIT.on) await persistTimedOutStops(d, mem, day.tradeDate, d.now().getTime());
+  if (mem.pairTriedDirty) pairTriedStore(d, mem, day); // never waited on
   mark("save");
   const totalMs = d.now().getTime() - syncStartMs;
   if (totalMs >= SLOW_SYNC_MS) d.log?.("sync_slow", { totalMs, steps, active: active.length, listed: listed.orders.length, pages: listed.pages, cleanups: cleanupsThisSync, cleanupMs: cleanupMsThisSync, olderLookups: lookedUp.size, streamLive: opts.streamLive === true });
@@ -1107,8 +1243,12 @@ async function protectEntry(ctx: WalkCtx, s: OrderRecord, o: Order): Promise<voi
       freshEnded = { status: fresh.status, stopClientOrderId: fresh.stopClientOrderId, msFromSent: nowMs - fresh.placedAt, covering };
     }
   }
-  if (brokenMine && hasLiveExit(o)) pairWait("the order list still shows a live exit of the bracket"); // decision 4, logging only
-  if (!hasLiveExit(o)) {
+  // Michael's answer of 2026-11-30 (about 6:00 PM CT): the entry's pair filled part: its leftover shares go the missing-exit way (the pair's rest
+  // cancelled, the shares sold at market), also while a lagging list still shows an exit of the old bracket open. Only then does it differ
+  // from before: with no exit shown the same path is taken as always.
+  const pairPart = mem.pairPartEntries.has(id) && hasLiveExit(o) && held.has(s.symbol);
+  if (brokenMine && hasLiveExit(o) && !pairPart) pairWait("the order list still shows a live exit of the bracket"); // decision 4, logging only
+  if (!hasLiveExit(o) || pairPart) {
     // Item 2 of 2026-11-13: an entry whose timed-out stop is known open with its cancel accepted or pending waits for that stop to end
     // (status checks, no sale tries); one known to have ended is tried at once.
     if (hasTimedOut(mem, s.clientOrderId)) {
@@ -1133,7 +1273,7 @@ async function protectEntry(ctx: WalkCtx, s: OrderRecord, o: Order): Promise<voi
     // It still gets its fresh stop (the remainder's sale, with the stop price), not a market sale. Only before any fresh stop was recorded for
     // it (group 1, rulings round 1): a fresh stop that existed and then ended is sold at market as before; never for a timed-out stop (ruling B).
     const stRem = mem.stuck.get(id);
-    const remainderStop = stRem?.protecting === true && stRem.freshStopRecorded !== true && !hasTimedOut(mem, id) ? (stopLeg(o)?.stopPrice ?? s.stopPrice) : null;
+    const remainderStop = pairPart ? null : stRem?.protecting === true && stRem.freshStopRecorded !== true && !hasTimedOut(mem, id) ? (stopLeg(o)?.stopPrice ?? s.stopPrice) : null;
     mem.protectFirst?.mark(s.clientOrderId, s.symbol, "no live exit");
     d.log?.("unprotected_position", { symbol: s.symbol, clientOrderId: s.clientOrderId, listAgeMs: listAgeMs(), ...(remainderStop !== null ? { asRemainder: true } : {}) });
     const endedAt = flattenLegs(o).filter((l) => l.side === "sell" && !OPEN_STATUSES.has(l.status)).map((l) => l.canceledAt ?? l.updatedAt ?? "").filter((x) => Number.isFinite(Date.parse(x))).sort().at(-1) ?? null;
@@ -1167,7 +1307,7 @@ async function protectEntry(ctx: WalkCtx, s: OrderRecord, o: Order): Promise<voi
       if (!stillProtect()) return;
       const c = remainderStop !== null && timedOutIds.length === 0 && pairIds.length === 0
         ? await inTry(d, mem, s, due.go, "remainder", () => timedCleanup(d, day, mem, s, o, "bare", undefined, { stopPrice: remainderStop, stopCancelledAt: stopLeg(o)?.canceledAt ?? null, learned: learnedGone(mem, s.clientOrderId, mem.bareSeen.get(s.clientOrderId) ?? nowMs) }))
-        : await inTry(d, mem, s, due.go, "missing-exit sale", () => timedCleanup(d, day, mem, s, o, "missing", undefined, timedOutIds.length > 0 || pairIds.length > 0 ? { alsoCancel: [...timedOutIds, ...pairIds], alsoCancelStops: timedOutShown.map((x) => x.clientOrderId) } : {}));
+        : await inTry(d, mem, s, due.go, "missing-exit sale", () => timedCleanup(d, day, mem, s, o, "missing", undefined, { ...(timedOutIds.length > 0 || pairIds.length > 0 ? { alsoCancel: [...timedOutIds, ...pairIds], alsoCancelStops: timedOutShown.map((x) => x.clientOrderId) } : {}), ...(pairPart ? { pairPart: { sold: pairSoldOf(s, listed.orders, [...ctx.latestPerSymbol.values()]) } } : {}) }));
       if (c.attempted) (ctx.unprotected.push(s.symbol), mem.protectFirst?.mark(s.clientOrderId, s.symbol, "the order sync found it unprotected"));
       return c.recheckAt !== undefined ? { recheckAt: c.recheckAt, ...(c.room ? { room: c.room } : {}) } : undefined;
     });
@@ -1679,13 +1819,14 @@ export function learnedGone(mem: Pick<SyncMemory, "liveStopCancelSeenAt">, clien
 // started and ended, its rounds, its timed
 // reads (SaleRead, at most 40, `readsMore`), its looks, pauses, polls and market sales (SaleChecks, sells.ts), its cancels sent and answered,
 // and what it sold. Built only from what the sale returned: no request, no wait; never throws.
-function logMissingExitChecks(d: Pick<RiskDeps, "log" | "now">, s: Pick<OrderRecord, "symbol" | "clientOrderId">, r: LiquidateResult, alsoCancel: readonly string[]): void {
+function logMissingExitChecks(d: Pick<RiskDeps, "log" | "now">, s: Pick<OrderRecord, "symbol" | "clientOrderId">, r: LiquidateResult, alsoCancel: readonly string[], pairPart = false): void {
   try {
     const c = r.checks;
     d.log?.("missing_exit_sale_checks", {
       symbol: s.symbol,
       clientOrderId: s.clientOrderId,
       ...(alsoCancel.length > 0 ? { alsoCancel: alsoCancel.slice(0, 5).map((x) => x.slice(0, 8)) } : {}),
+      ...(pairPart ? { pairPart: true } : {}), // the rest of a partly filled pair, sold although the list still showed the old bracket
       startedAt: r.startedAt ?? null,
       endedAt: d.now().toISOString(),
       rounds: c?.rounds ?? null,
@@ -1709,7 +1850,7 @@ function logMissingExitChecks(d: Pick<RiskDeps, "log" | "now">, s: Pick<OrderRec
   }
 }
 
-async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: OrderRecord, listedCopy: Order, kind: "missing" | "bare", onSellSent?: (x: { symbol: string; qty: number; clientOrderId: string; atMs: number }) => void, extra: { stopPrice?: number | null; stopCancelledAt?: string | null; fast?: { fillAtMs: number }; alsoCancel?: string[]; alsoCancelStops?: string[]; alsoCancelBy?: string; learned?: LearnedGone } = {}): Promise<{ attempted: boolean; stuck: boolean; recheckAt?: number }> {
+async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: OrderRecord, listedCopy: Order, kind: "missing" | "bare", onSellSent?: (x: { symbol: string; qty: number; clientOrderId: string; atMs: number }) => void, extra: { stopPrice?: number | null; stopCancelledAt?: string | null; fast?: { fillAtMs: number }; alsoCancel?: string[]; alsoCancelStops?: string[]; alsoCancelBy?: string; learned?: LearnedGone; pairPart?: { sold: number } } = {}): Promise<{ attempted: boolean; stuck: boolean; recheckAt?: number }> {
   let o = listedCopy;
   // Group 1, round 5: a live update during this try that the entry's timed-out stop ended overrides any backoff this try would set.
   const tryStartMs = d.now().getTime();
@@ -1741,10 +1882,11 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
   } catch (err) {
     d.log?.("cleanup_lookup_failed", { symbol: s.symbol, clientOrderId: s.clientOrderId, kind, error: (err as Error).message.slice(0, 120) });
   }
-  const ownShares = o.filledQty - exitFilledQty(o);
+  // (After a partly filled pair seen through a lagging list, what the pair itself sold is not this entry's to sell any more.)
+  const ownShares = o.filledQty - exitFilledQty(o) - (extra.pairPart?.sold ?? 0);
   // A5: at the moment the entry's fill arrives, Alpaca has not cancelled its exits yet, so they still look live: the sale goes ahead and
   // waits for that cancel in sells.ts (if Alpaca keeps the exits, nothing is sold).
-  const stillNeeded = extra.fast ? true : kind === "missing" ? !hasLiveExit(o) : bareRemainder(o) !== null;
+  const stillNeeded = extra.fast || extra.pairPart ? true : kind === "missing" ? !hasLiveExit(o) : bareRemainder(o) !== null;
   if (!(ownShares > EPS_QTY) || !stillNeeded) {
     d.log?.("cleanup_skipped", { symbol: s.symbol, clientOrderId: s.clientOrderId, kind, ownShares, liveExit: hasLiveExit(o) });
     await resolveStuck(d, mem, s.clientOrderId, ownShares > EPS_QTY ? "it has a live exit again" : "its own exit orders sold the shares");
@@ -1771,7 +1913,11 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
   // limit at the bracket's original take-profit price (answer 1). Not when that price is unknown or not at least 1 cent above the stop.
   // Michael's answer of 2026-11-21 (afternoon): at most one pair try per position; once refused, later tries go straight to the plain stop.
   const pairRefusedEarlier = protectAt !== null && exitPairOn(day) && mem.pairRefusedEntries.has(s.clientOrderId); // logging (group 2, round 1)
-  const pairTp = protectAt !== null && exitPairOn(day) && !pairRefusedEarlier ? pairTakeProfitFor(o, s.takeProfitPrice, protectAt) : null;
+  // Michael's decision 3 of 2026-11-30: one pair per position, tried once, whatever the order list shows (a lagging list can show the bracket's
+  // take-profit still open after a pair partly filled and its rest ended, and the entry then comes down this path again). The plain stop goes
+  // in the same round instead, then the market sale.
+  const pairTriedEarlier = protectAt !== null && exitPairOn(day) && mem.pairTriedEntries.has(s.clientOrderId);
+  const pairTp = protectAt !== null && exitPairOn(day) && !pairRefusedEarlier && !pairTriedEarlier && mem.pairTriedLoaded && mem.pairTriedDay === day.tradeDate ? pairTakeProfitFor(o, s.takeProfitPrice, protectAt) : null;
   // The Alpaca client's own retries inside this sale are charged to the caller's reservation like any other request (request-scope.ts).
   const r = await d.liquidator.flatten({
     reason,
@@ -1787,7 +1933,8 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
     endWhenHiddenHold: !extra.fast,
     onSellSent: sent,
     ...(protectAt !== null ? { protectWithStop: { [s.symbol]: protectAt } } : {}),
-    ...(protectAt !== null && pairTp !== null ? { protectWithPair: { [s.symbol]: { takeProfitPrice: pairTp } } } : {}),
+    ...(protectAt !== null && pairTp !== null ? { protectWithPair: { [s.symbol]: { takeProfitPrice: pairTp } }, onPairAsk: () => notePairTried(mem, s.clientOrderId) } : {}),
+    ...(pairTriedEarlier && !pairRefusedEarlier ? { freshStopNote: { pairTriedEarlier: true } } : {}),
     // Michael's decision 2 of 2026-11-23 (logging only): the fresh stop's times start from these.
     ...(protectAt !== null ? { protectTimes: { [s.symbol]: { stopGoneAt: extra.stopCancelledAt ?? null, learnedAt: extra.learned && Number.isFinite(extra.learned.atMs) ? new Date(extra.learned.atMs).toISOString() : null, learnedBy: extra.learned?.by ?? null } } } : {}),
     ...(mem.brokenPairIds.size > 0 ? { notProtection: [...mem.brokenPairIds.entries()].filter(([, b]) => b.symbol === s.symbol).map(([cid]) => cid) } : {}),
@@ -1803,7 +1950,7 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
     ...(timedOutTry ? { waitCancelMs: 500 } : {}),
     ...(extra.fast ? { waitForAlpacaCancel: true, waitCancelMs: FAST_LOST_EXIT_WAIT_MS } : {}),
   });
-  if (kind === "missing" && !extra.fast) logMissingExitChecks(d, s, r, extra.alsoCancel ?? []);
+  if (kind === "missing" && !extra.fast) logMissingExitChecks(d, s, r, extra.alsoCancel ?? [], extra.pairPart !== undefined);
   const soldQty = r.sold.filter((x) => x.symbol === s.symbol).reduce((n, x) => n + x.qty, 0);
   const now = d.now().getTime();
   if (r.pairRefused) notePairRefused(mem, s.clientOrderId); // one pair try per position (Michael, 2026-11-21)
@@ -1812,7 +1959,7 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
   for (const b of mem.brokenPairIds.values()) if (b.orderId && r.cancelsAccepted?.includes(b.orderId)) b.cancelled = true;
   // Messaging only (Michael's answer 5 of 2026-11-30): this sale is of shares left by an exit pair whose take-profit filled part. Only a pair
   // of this entry, known to have filled part; any other unconfirmed stop keeps its alert.
-  const pairRest = kind === "missing" && d.onPairRestSold !== undefined && mem.pairPartFilled.has(s.clientOrderId);
+  const pairRest = kind === "missing" && d.onPairRestSold !== undefined && (mem.pairPartFilled.has(s.clientOrderId) || extra.pairPart !== undefined);
   let newlyBroken = false;
   for (const b of r.brokenPairsSeen ?? []) {
     if (b.symbol !== s.symbol) continue;
@@ -1868,7 +2015,7 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
     const cancelled = extra.stopCancelledAt ? Date.parse(extra.stopCancelledAt) : NaN;
     // Ruling B: its time to confirm is Alpaca's answer to the order itself (`msToConfirm`). The exit pair: `pair` and its take-profit price;
     // a plain stop placed after a refused pair says so, with the time the extra step took (`afterPairRefusedMs`).
-    d.log?.("fresh_stop", { symbol: s.symbol, clientOrderId: s.clientOrderId, stopClientOrderId: f.clientOrderId, qty: f.qty, stopPrice: f.stopPrice, msFromStopCancel: Number.isFinite(cancelled) ? now - cancelled : null, msToConfirm: f.answerMs, confirmedBy: "answer", ...(f.pair ? { pair: true, takeProfitPrice: f.pair.takeProfitPrice } : {}), ...(r.pairRefused ? { afterPairRefused: true, afterPairRefusedReason: r.pairRefused, afterPairRefusedMs: f.afterPairRefusedMs ?? null } : {}), ...(pairRefusedEarlier ? { pairRefusedEarlier: true } : {}), times: f.times ?? null });
+    d.log?.("fresh_stop", { symbol: s.symbol, clientOrderId: s.clientOrderId, stopClientOrderId: f.clientOrderId, qty: f.qty, stopPrice: f.stopPrice, msFromStopCancel: Number.isFinite(cancelled) ? now - cancelled : null, msToConfirm: f.answerMs, confirmedBy: "answer", ...(f.pair ? { pair: true, takeProfitPrice: f.pair.takeProfitPrice } : {}), ...(r.pairRefused ? { afterPairRefused: true, afterPairRefusedReason: r.pairRefused, afterPairRefusedMs: f.afterPairRefusedMs ?? null } : {}), ...(pairRefusedEarlier ? { pairRefusedEarlier: true } : pairTriedEarlier ? { pairTriedEarlier: true } : {}), times: f.times ?? null });
     try {
       d.onFreshStop?.({ symbol: s.symbol, shares: f.qty });
     } catch {
@@ -1950,6 +2097,7 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
     // (group 1, round 1 of 2026-11-21): a pair keeps its identity (its take-profit price, its stop from its leg), so a later partial fill is
     // still recognised (answer 3); a broken pair never reaches here (the sale does not take it as protection).
     mem.pairPartFilled.delete(s.clientOrderId); // messaging only: newly protected, so a later lost stop is not that pair's rest (group 1, round 2)
+    if (heldBy.takeProfitPrice != null) notePairTried(mem, s.clientOrderId);
     mem.freshStops.set(s.clientOrderId, { symbol: s.symbol, entryClientOrderId: s.clientOrderId, stopClientOrderId: heldBy.clientOrderId, orderId: heldBy.orderId, qty: heldBy.qty, stopPrice: heldBy.stopPrice ?? 0, placedAt: now, status: heldBy.status, lookedAt: now, ...(heldBy.takeProfitPrice != null ? { takeProfitPrice: heldBy.takeProfitPrice } : {}) });
     { const stRec = mem.stuck.get(s.clientOrderId); if (stRec) stRec.freshStopRecorded = true; }
     d.log?.("fresh_stop_recovered", { symbol: s.symbol, clientOrderId: s.clientOrderId, stopClientOrderId: heldBy.clientOrderId, by: "sale" });
