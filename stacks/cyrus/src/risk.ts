@@ -1819,13 +1819,14 @@ export function learnedGone(mem: Pick<SyncMemory, "liveStopCancelSeenAt">, clien
 // started and ended, its rounds, its timed
 // reads (SaleRead, at most 40, `readsMore`), its looks, pauses, polls and market sales (SaleChecks, sells.ts), its cancels sent and answered,
 // and what it sold. Built only from what the sale returned: no request, no wait; never throws.
-function logMissingExitChecks(d: Pick<RiskDeps, "log" | "now">, s: Pick<OrderRecord, "symbol" | "clientOrderId">, r: LiquidateResult, alsoCancel: readonly string[]): void {
+function logMissingExitChecks(d: Pick<RiskDeps, "log" | "now">, s: Pick<OrderRecord, "symbol" | "clientOrderId">, r: LiquidateResult, alsoCancel: readonly string[], pairPart = false): void {
   try {
     const c = r.checks;
     d.log?.("missing_exit_sale_checks", {
       symbol: s.symbol,
       clientOrderId: s.clientOrderId,
       ...(alsoCancel.length > 0 ? { alsoCancel: alsoCancel.slice(0, 5).map((x) => x.slice(0, 8)) } : {}),
+      ...(pairPart ? { pairPart: true } : {}), // the rest of a partly filled pair, sold although the list still showed the old bracket
       startedAt: r.startedAt ?? null,
       endedAt: d.now().toISOString(),
       rounds: c?.rounds ?? null,
@@ -1949,7 +1950,7 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
     ...(timedOutTry ? { waitCancelMs: 500 } : {}),
     ...(extra.fast ? { waitForAlpacaCancel: true, waitCancelMs: FAST_LOST_EXIT_WAIT_MS } : {}),
   });
-  if (kind === "missing" && !extra.fast) logMissingExitChecks(d, s, r, extra.alsoCancel ?? []);
+  if (kind === "missing" && !extra.fast) logMissingExitChecks(d, s, r, extra.alsoCancel ?? [], extra.pairPart !== undefined);
   const soldQty = r.sold.filter((x) => x.symbol === s.symbol).reduce((n, x) => n + x.qty, 0);
   const now = d.now().getTime();
   if (r.pairRefused) notePairRefused(mem, s.clientOrderId); // one pair try per position (Michael, 2026-11-21)
