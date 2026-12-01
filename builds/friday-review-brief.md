@@ -1,5 +1,7 @@
 # Friday 2026-11-06 session review brief
 
+**The C2 log is two files since 2026-12-01:** `builds/build-c2-log.md` (from "Michael's trailing-stop request (2026-11-30, about 12:55 PM CT), saved verbatim" onward) and `builds/build-c2-log-archive-1.md` (everything before it, with an index of headings). "The C2 log" below means both: a heading not found in the log is in the archive. Write new sections only in `builds/build-c2-log.md`, never in the archive.
+
 Saved verbatim from Michael on Thursday 2026-11-05, evening. Do not edit.
 
 ---
