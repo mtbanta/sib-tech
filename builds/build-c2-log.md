@@ -11022,3 +11022,10 @@ A1 (settled, Michael, about 8:00 PM CT, option B): when a raise Alpaca was holdi
 A2 (settled, Michael, about 8:00 PM CT, option A, floor 100): "Raises never draw on the stack's safety budget. At Alpaca's shared 200 a minute they can delay a safety try only on a day already running near that limit." Raises reserve and count nothing in our own budget; the floors of P1 and P2 tries read Alpaca's shared remaining.
 
 Case 5a (Michael, about 9:55 PM CT): "the 20 s pace applies whenever the list hides a raised stop, connected or not. The repeated asks stay counted with the raises, inside the trail's own 36 a minute, and raises give up room to them." Neither kind of lookup reserves from the 75.
+
+## The trial tool passed both groups: round 7 on `17c2c33` (2026-11-30, about 10:40 PM CT)
+
+- **Group 1 PASS, group 2 PASS, same commit** (blobs core `fd4f79bb`, judge `0148e7d8`, runner `e8e48271`), no blocking finding, nothing under checks 2, 7 or 10. 1,355 of 1,355 tests.
+- **Group 1:** 1,160 paired whole runs (round 6 against round 7 code): 0 differences in trading requests, recorded rows (the hold record aside) and verdicts; recording on and off in 290: 0 differences; 140,000 altered rows: 0 differences; 0 oversells, 0 buys over 250 dollars, at most 623 requests, lowest remaining 140. Mutations 105 of 110 (4 harmless; 1, in `k1Why`, should get a test before the tool changes again). One K9 run of 290 in a harsher no-fault spread read FAIL on both versions (group 1's inference: the fake's late pair replace; K9 decides nothing).
+- **Group 2:** 60,000 altered rows read for printed causes, 120,000 judged the same, 28 hold runs, 2,394 fuzzed trials, 25 of 25 mutations.
+- **For judging Tuesday, read the stamp:** with Alpaca's lists behind, the hold record's lower bound and the last `pending_replace` time can be late (38 of 768 runs with lists 2 to 4 s behind, worst 1.75 s by group 1; up to the whole lag by group 2). Alpaca's own stamp of the replace was right in every run. Fix later, if the tool changes: take both from reads by id only. The header's "about 390 to 600" requests: the longest seen was 623.
