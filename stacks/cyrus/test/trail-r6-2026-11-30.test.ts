@@ -296,14 +296,14 @@ test("the one alert of a wait: at 5 minutes, mentioning Michael, never saying th
   for (const [i, s] of ["AAA", "BBB"].entries()) {
     const p = got.find((x) => x.text.includes(s))!;
     assert.ok(p.mention === true, `${i}`);
-    assert.match(p.text, new RegExp(`^\\*\\*Michael: I can't confirm a protective stop for ${s}: Alpaca is not answering lookups\\*\\* \\(for 5 minutes; last confirmed or first asked at \\d+:\\d\\d [AP]M CT\\)\\. I change nothing while that lasts, and I keep asking\\. Please check ${s} in Alpaca's dashboard\\. I will post again when it ends\\.`));
+    assert.match(p.text, new RegExp(`^\\*\\*Michael: I can't confirm a protective stop for ${s}: Alpaca's lookups do not tell whether it has one\\*\\* \\(for 5 minutes; last confirmed or first asked at \\d+:\\d\\d [AP]M CT\\)\\. I do not act on that alone, and I keep asking\\. Please check ${s} in Alpaca's dashboard\\. I will post again when it ends\\.`));
     assert.ok(!/no stop|without a stop|unprotected|has lost/.test(p.text));
   }
   await w.go(until - w.sim.simMs + 60_000, 1_000);
   const after = posts().slice(n0 + 2);
   assert.equal(after.length, 2);
   for (const p of after) {
-    assert.match(p.text, /^(AAA|BBB): the wait for Alpaca's answer about its protective stop is over after \d+ minutes \(answered: its stop is held \(lookup\)\)\./);
+    assert.match(p.text, /^(AAA|BBB): I no longer wait for Alpaca's answer about its protective stop \(\d+ minutes\): Alpaca answered that its stop is in place\./);
     assert.ok(!p.mention);
   }
   await w.go(60_000, 1_000);

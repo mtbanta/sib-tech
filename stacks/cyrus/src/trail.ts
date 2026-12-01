@@ -644,7 +644,7 @@ export class Trail {
     this.waits.delete(entryId);
     const ms = this.d.now() - x.startedMs;
     this.d.log?.("stop_unanswered_wait_ended", { entry: entryId, symbol: x.symbol, ms, how, alerted: x.alerted });
-    if (x.alerted) this.d.say?.(`${x.symbol}: the wait for Alpaca's answer about its protective stop is over after ${Math.round(ms / 60_000)} minutes (${how}).`, false);
+    if (x.alerted) this.d.say?.(`${x.symbol}: I no longer wait for Alpaca's answer about its protective stop (${Math.round(ms / 60_000)} minutes): ${inPlainWords(how)}.`, false);
   }
   // Every pass: a wait of WAIT_ALERT_MS has its one alert; one of an earlier day has ended.
   private checkWaits(now: number): void {
@@ -656,7 +656,7 @@ export class Trail {
       }
       if (x.alerted || now - x.startedMs < WAIT_ALERT_MS) continue;
       x.alerted = true;
-      this.d.say?.(`**Michael: I can't confirm a protective stop for ${x.symbol}: Alpaca is not answering lookups** (for ${Math.round((now - x.startedMs) / 60_000)} minutes; last confirmed or first asked at ${centralClock(new Date(x.sinceMs))}). I change nothing while that lasts, and I keep asking. Please check ${x.symbol} in Alpaca's dashboard. I will post again when it ends.`, true);
+      this.d.say?.(`**Michael: I can't confirm a protective stop for ${x.symbol}: Alpaca's lookups do not tell whether it has one** (for ${Math.round((now - x.startedMs) / 60_000)} minutes; last confirmed or first asked at ${centralClock(new Date(x.sinceMs))}). I do not act on that alone, and I keep asking. Please check ${x.symbol} in Alpaca's dashboard. I will post again when it ends.`, true);
     }
   }
   // When the stop in force of an entry was last seen open itself; null: never, or not known here.
@@ -1611,6 +1611,17 @@ export class Trail {
   }
 }
 
+// The end of a wait for the alert's closing line (the stored row keeps `how`).
+function inPlainWords(how: string): string {
+  const status = /^answered: its stop is (\S+) \(/.exec(how)?.[1];
+  if (status) return OPEN.has(status) ? "Alpaca answered that its stop is in place" : `Alpaca answered that its stop is no longer open (${status})`;
+  if (how.startsWith("answered")) return "Alpaca answered, without telling which stop is in place, and I handle it as a position whose stop is not confirmed";
+  if (how.startsWith("a live update")) return how.includes("cancelled") ? "Alpaca reported that its stop was cancelled, and I handle that" : "Alpaca reported what became of its stop";
+  if (how === "its copy shows the loss") return "Alpaca's record now shows that its exits changed, and I handle that";
+  if (how === "the position is gone") return "the position is closed";
+  if (how === "the day ended") return "the trading day ended";
+  return how;
+}
 export const NOT_ANSWERED = "error/timeout";
 export const NO_SUCH_ORDER = "no such order";
 // Whether a copy shows the take-profit whole: open, and nothing sold. (Only then does an unanswered lookup of the stop wait: UNANSWERED_STARTS_MS.)

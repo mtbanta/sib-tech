@@ -1,7 +1,9 @@
 // Round 2's random runs (group 1's request): the same losses at the same moments with raises on and off: part of a take-profit filled, both exits
 // lost, losses during a raise, while the live updates are down, around a restart, with a lagging list that hides successors, and with a database that
-// does not answer the trail's and the pairs' own records. No position is without a stop longer than with raises off by more than the approved second
-// (and, where the stop has to be looked up first, that look), nothing is sold or re-protected that was not lost, no oversell, flat at the close.
+// does not answer the trail's and the pairs' own records; and again with lookups by id that fail for a while. Every loss here is shown by the entry's
+// own copy, so no position is without a stop longer than with raises off by more than 1.1 s (the approved second; a loss found by the 10 s sync may be
+// compared from that sync instead), failing lookups or not; nothing is sold or re-protected that was not lost, no oversell, flat at the close. (A stop
+// lost ALONE, its take-profit whole, is not in these runs: test/trail-r6 checks it apart.) Seed 100 is always run too (round 6's finding).
 // TRAIL_SEEDS: how many seeds (default 24).
 import { test as nodeTest } from "node:test";
 import assert from "node:assert/strict";
@@ -198,7 +200,9 @@ for (const failing of [false, true]) test(`random losses, restarts, drops, a sil
   let longOff = 0;
   let jumped = 0;
   const over: number[] = [];
-  for (let seed = FROM; seed < FROM + SEEDS; seed++) {
+  const seeds = Array.from({ length: SEEDS }, (_, i) => FROM + i);
+  if (!seeds.includes(100)) seeds.push(100); // the regression of round 6: a loss its copy shows, lookups failing, another lost meanwhile
+  for (const seed of seeds) {
     const p = planOf(seed, failing);
     const on = await run(p, true).catch((err) => {
       throw new Error(`seed ${seed} (on): ${(err as Error).message}`);

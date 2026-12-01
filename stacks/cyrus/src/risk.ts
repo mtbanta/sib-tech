@@ -1965,7 +1965,7 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
   // The trailing stop: a stop this copy shows `replaced` with no successor (or one the trail cannot vouch for) is NOT KNOWN, never gone: Alpaca is
   // asked about it by id before anything is cancelled or sold. Answered, and still not told: once more half a second later, then today's handling.
   // Not answered, and the copy shows the take-profit whole: nothing is cancelled or sold (UNANSWERED_STARTS_MS, trail.ts); asked again 0.5 s later, then
-  // 20, 40 and every 60 s. Not answered, and the copy shows a loss: as an answer that could not tell.
+  // 20, 40 and every 60 s. Not answered, and the copy shows a loss or a live update told of it: today's handling at once.
   let stopResolved = false;
   if (!extra.fast) {
     // (Nothing to ask: no await either, so a sale with trailing off interleaves as it always has.)
@@ -1990,7 +1990,10 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
       mem.stopUnanswered.delete(s.clientOrderId);
       if (mem.trail?.waiting(s.clientOrderId)) mem.trail.waitEnded(s.clientOrderId, mem.liveLossTold.has(s.clientOrderId) ? "a live update told" : !takeWhole(o) ? "its copy shows the loss" : k.unknown ? "answered: which stop is in force was not told" : "answered");
     }
-    if (k.unknown && !mem.stopUnknown.has(s.clientOrderId)) {
+    // (Asked once more only where an answer may tell: not when Alpaca did not answer about a loss its copy shows or a live update told; that is handled now,
+    // as fast as with trailing off.)
+    const lossKnown = !k.answered && (!takeWhole(o) || mem.liveLossTold.has(s.clientOrderId));
+    if (k.unknown && !lossKnown && !mem.stopUnknown.has(s.clientOrderId)) {
       mem.stopUnknown.add(s.clientOrderId);
       if (mem.stopUnknown.size > 2_000) mem.stopUnknown.delete(mem.stopUnknown.values().next().value!);
       return { attempted: true, stuck: false, recheckAt: d.now().getTime() + 500 };
