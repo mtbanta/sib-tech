@@ -10946,3 +10946,14 @@ K6's take-profit is 20 percent above the price seen just before the buy: a brack
 - **Recovery (8:50 to 8:57 PM CT):** 60 git copies in 37 scratch folders, every HEAD on the remote; no mutant left behind (249 mutations in the trail builder's lists all have their original text in its tree, no mutant text; the trial tool's 425 listed changes: 415 originals present, 10 since rewritten by the builder itself); saved uncommitted, unreviewed work: `wip-tool-r6` `aced79d`, `wip-trail-r3` `db9a497`, `wip-pair-r3` `32e13f9`; lost: the builders' final reports. The trail reviewers' 8 s replies were acknowledgements, not verdicts. No leftover process. Tuesday's waits (9:50 AM, 10:30:15 AM, 3:05:30 PM) running.
 
 - **Trial tool, round 5 (on `fa14d52`):** group 2 PASS; group 1 CHANGES REQUIRED (R5-1: a healthy K4 run could read FAIL, 2 of 138 runs without faults). Round 6 (built before the usage limit, saved at `aced79d`) fixes it, takes both groups' notes and Michael's raise-hold recording; the criteria above are its text, written by the builder; earlier texts are in git at `3d9df75`, `21b8ef9`, `dcd509e` and `b98b530`.
+
+## Michael's two additions to the recovery plan (2026-11-30, about 9:00 PM CT), saved verbatim
+
+> Recovery report received (Michael, 2026-11-30, about 9:00 PM CT). Carry on with the plan. Two additions:
+>
+> 1. Leave ~/Projects/sib-tech-wt-cap60 and the other old worktrees and scratch copies as they are. Do not open, prune or delete them. Cleanup waits for my yes after the freeze.
+> 2. Before you judge Tuesday's trial, read the trial's pass criteria in the log in full, every line, not in part.
+>
+> Everything else unchanged.
+
+- **Before judging Tuesday's trial: read every line of "The trial tool's pass criteria, written before the run" in this log, in full, untruncated.**
