@@ -617,9 +617,9 @@ export class Trail {
     if (sig !== p.sig) return false;
     const age = now - p.seenOpenAtMs;
     if (age < good) return true;
-    // Kept longer (UNANSWERED_STARTS_MS) only while the copy shows the take-profit whole, the last ask went unanswered, and the next one is not overdue
+    // Kept longer (UNANSWERED_STARTS_MS) only while the copy shows the take-profit whole, the last ask went unanswered (`askAfterMs` is 0 otherwise) and the next is not overdue
     // (asks that stand aside, for example with Alpaca's remaining under 100, keep nothing: the order sync then asks by itself).
-    if (!sig.startsWith(WHOLE) || p.askRetryMs === 0 || now >= p.askAfterMs + STOP_ASK_SLACK_MS || age >= UNANSWERED_STARTS_MS.ms) return false;
+    if (!sig.startsWith(WHOLE) || now >= p.askAfterMs + STOP_ASK_SLACK_MS || age >= UNANSWERED_STARTS_MS.ms) return false;
     this.waitStarted(p.entryId, p.symbol, "ask", p.seenOpenAtMs, p.askSaid);
     return true;
   }
@@ -644,7 +644,7 @@ export class Trail {
     this.waits.delete(entryId);
     const ms = this.d.now() - x.startedMs;
     this.d.log?.("stop_unanswered_wait_ended", { entry: entryId, symbol: x.symbol, ms, how, alerted: x.alerted });
-    if (x.alerted) this.d.say?.(`${x.symbol}: ${how} (${Math.max(1, Math.round(ms / 60_000))} minutes after I reported that I could not confirm its protective stop because Alpaca was not answering lookups, counted from the start of that wait).`, false);
+    if (x.alerted) this.d.say?.(`${x.symbol}: the wait for Alpaca's answer about its protective stop is over after ${Math.round(ms / 60_000)} minutes (${how}).`, false);
   }
   // Every pass: a wait of WAIT_ALERT_MS has its one alert; one of an earlier day has ended.
   private checkWaits(now: number): void {
@@ -934,6 +934,7 @@ export class Trail {
     const p = this.start(s, o, x, o.legs.find((l) => l.side === "sell" && l.type === "limit" && l.status !== "replaced"), atMs, chain);
     if (!p) return;
     this.bySymbol.set(p.symbol, p.entryId);
+    this.waitEnded(p.entryId, `answered: its stop is ${x.status} (sale lookup)`);
     if (!p.sig.startsWith(WHOLE)) p.askMs = STOP_ASK_CHANGED_MS;
     const sold = o.legs.filter((l) => l.side === "sell").reduce((n, l) => n + l.filledQty, 0);
     const take = o.legs.find((l) => l.id === p.takeId)!;
