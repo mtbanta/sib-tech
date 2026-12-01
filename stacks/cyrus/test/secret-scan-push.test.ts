@@ -3,7 +3,7 @@
 // Every token is assembled at run time (see fakes.ts), so this file never holds a token shape.
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -258,6 +258,8 @@ test("a secret in the second ref's line, and many hits, are refused", () => {
   ok(git("checkout", "-q", "main"));
   const r = git("push", "-q", "origin", "main", "second");
   refused(r, token, "discord bot token");
+  ok(git("branch", "zz-clean", "main"));
+  refused(git("push", "-q", "origin", "second", "zz-clean"), token, "discord bot token"); // the dirty one first
   assert.ok(r.out.includes("and 20 more") && r.out.includes("(70 hits)"));
   assert.equal((r.out.match(/matches rule/g) ?? []).length, 50);
   assert.equal(remoteTip("refs/heads/second"), "");
@@ -307,6 +309,76 @@ test("another push address is asked about itself", () => {
   ok(run(top, "init", "-q", "--bare", other));
   ok(git("remote", "set-url", "--push", "origin", other));
   refused(git("push", "-q", "origin", "main"), token, "fly.io token");
+});
+
+// Three local settings under which the question would go to another repository (group 2, round 2): refused, not answered by the wrong one.
+for (const kind of ["insteadOf", "pushInsteadOf", "a remote's name"]) {
+  test(`a setting that would ask another repository than the one pushed to refuses the push: ${kind}`, () => {
+    const token = shaped.flyToken();
+    const bad = commit("leak.txt", `${token}\n`);
+    const other = join(top, "other.git");
+    ok(run(top, "init", "-q", "--bare", other));
+    ok(run(other, "fetch", "-q", dir, `${bad}:refs/heads/leak`)); // the wrong one has it already
+    if (kind === "a remote's name") {
+      ok(run(top, "clone", "-q", "--bare", bare, join(dir, "backup")));
+      write(".git/info/exclude", "backup/\n");
+      ok(git("remote", "add", "backup", other));
+      ok(git("remote", "add", "up", "backup"));
+    } else {
+      ok(git("remote", "add", "up", "zzz:foo"));
+      ok(git("config", `url.${bare}.${kind}`, "zzz:foo"));
+      ok(git("config", `url.${other}.insteadOf`, bare));
+    }
+    const r = git("push", "up", "main:refs/heads/leak");
+    assert.notEqual(r.code, 0, r.out.replaceAll(token, "<token>"));
+    assert.match(r.out, /would ask another repository.*Refusing the push/);
+    assert.ok(!r.out.includes("push): clean"));
+    assert.equal(remoteTip("refs/heads/leak"), "");
+  });
+}
+
+test("a remote that never answers is refused at the limit, and the helper is not left running", async () => {
+  const pidFile = join(top, "helper.pid");
+  write("../ssh.sh", `#!/bin/sh\necho $$ > '${pidFile}'\nsleep 25 &\nwait\n`);
+  chmodSync(join(top, "ssh.sh"), 0o755);
+  const tip = git("rev-parse", "HEAD").out.trim();
+  const at = Date.now();
+  const r = spawnSync("node", [join(dir, ".git/scripts/secret-scan-push.mjs"), "origin", "ssh://nowhere.invalid/x.git"], { cwd: dir, env: { ...env, GIT_SSH_COMMAND: join(top, "ssh.sh"), SECRET_SCAN_LIST_MS: "1500" }, input: `refs/heads/main ${tip} refs/heads/main ${"0".repeat(40)}\n`, encoding: "utf8", timeout: 20_000 });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /could not be asked what it has \(at most 1\.5 s\).*Refusing the push/);
+  assert.ok(Date.now() - at < 15_000);
+  const pid = Number(readFileSync(pidFile, "utf8"));
+  await new Promise((s) => setTimeout(s, 300));
+  assert.throws(() => process.kill(pid, 0), "the helper is gone");
+  // The setting can only shorten the limit.
+  assert.ok(readFileSync(join(dir, ".git/scripts/secret-scan-push.mjs"), "utf8").includes("Math.min(30_000"));
+});
+
+test("stopped during the wait (Control-C), it ends at once, refuses, and leaves nothing running", async () => {
+  const pidFile = join(top, "helper.pid");
+  write("../ssh.sh", `#!/bin/sh\necho $$ > '${pidFile}'\nsleep 25 &\nwait\n`);
+  chmodSync(join(top, "ssh.sh"), 0o755);
+  const tip = git("rev-parse", "HEAD").out.trim();
+  const p = spawn("node", [join(dir, ".git/scripts/secret-scan-push.mjs"), "origin", "ssh://nowhere.invalid/x.git"], { cwd: dir, env: { ...env, GIT_SSH_COMMAND: join(top, "ssh.sh") }, stdio: ["pipe", "ignore", "ignore"] });
+  const over = new Promise<number | null>((s) => p.on("exit", (code) => s(code)));
+  p.stdin.end(`refs/heads/main ${tip} refs/heads/main ${"0".repeat(40)}\n`);
+  for (let i = 0; i < 100 && !existsSync(pidFile); i++) await new Promise((s) => setTimeout(s, 100));
+  await new Promise((s) => setTimeout(s, 200));
+  const pid = Number(readFileSync(pidFile, "utf8"));
+  p.kill("SIGINT");
+  assert.equal(await over, 1);
+  await new Promise((s) => setTimeout(s, 300));
+  assert.throws(() => process.kill(pid, 0), "the helper is gone");
+});
+
+test("a pointer to another repository: its name is scanned, and a push that sends nothing asks nobody", () => {
+  const token = shaped.alpacaKeyId();
+  ok(git("update-index", "--add", "--cacheinfo", `160000,${git("rev-parse", "HEAD").out.trim()},sub-${token}`));
+  ok(git("commit", "-q", "-m", "x"));
+  refused(git("push", "-q", "origin", "main"), token, "alpaca key id");
+  const zero = "0".repeat(40);
+  const none = spawnSync("node", [join(dir, ".git/scripts/secret-scan-push.mjs"), "origin", join(top, "nowhere.git")], { cwd: dir, env, input: `(delete) ${zero} refs/heads/x ${git("rev-parse", "HEAD").out.trim()}\n`, encoding: "utf8", timeout: 20_000 });
+  assert.equal(none.status, 0, none.stderr);
 });
 
 test("a remote that cannot be asked refuses the push and prints no address", () => {
