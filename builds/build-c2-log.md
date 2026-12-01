@@ -1161,8 +1161,23 @@ The 70 s value: healthy brackets replaced in a 60 s outage 2 of 3, 8 of 18 and 1
 
 A raise in flight at a restart whose state was not stored: when Alpaca's record of our stop says it was replaced and by what, that order is taken over as not yet seen and asked for next, so a healthy bracket is not cancelled and no fresh stop goes in lower.
 
-## The pre-push secret scan is live (2026-12-01, about 2:10 PM CT)
+## The pre-push secret scan is live (2026-12-01, about 1:58 PM CT)
 
 - **Group 2, round 3 (on `ba10d31`): PASS,** no blocking finding; nothing under checks 2, 7 or 10. Rounds 1 and 2 fixed; the pre-commit hook, its script, the patterns and the hooks path unchanged (no difference). 1,282 of 1,282 tests. Merged to `main` with the commit scan run on the merge; the first push went through it ("SECRET SCAN (push): clean"). The earlier 0.6 s run against GitHub used the script itself.
 - **Notes left for the after-trail follow-up (item 2 of Michael's 1:15 PM message; same commit or its own, his scope says the commit scan: ask before widening):** the check's Control-C handlers stay on during the scan, so with a very long line (80,000 characters) it ran on 15 s after Control-C and printed "clean" although git was dead and nothing was sent (a "clean" line after a Control-C is not a push); a SIGKILL during the question leaves git's helper until the remote answers; a hand-made `receivepack` setting or an empty folder named by a key gets through (near zero here); the push scan copies the commit scan's reading of `.env.local`, so a change of one must change both.
 - **Procedure:** in CLAUDE.md, Credentials. While a trail branch without the hook is checked out no push check runs, so branches are pushed by name with `main` checked out.
+
+## Michael's answers on the trail's four questions and the scans (2026-12-01, about 2:25 PM CT), saved verbatim
+
+> Michael's answers (2026-12-01, about 2:25 PM CT). Save verbatim in the C2 log and pass word for word to the trail builder and both trail reviewers.
+>
+> 1. The sale line: decided after group 1's view, not now. When group 1 reports, bring me (b) and (c) side by side with its figures, including what happens under (c) if the replacement stop is refused during an outage, and how long the position is without a stop. Keep the code as it is meanwhile.
+> 2. Yes: a loss told by a live update after a restart is acted on even when the list hides it and lookups go unanswered.
+> 3. Yes, keep the builder's extra: a lookup in progress is dropped when a loss becomes known, and the position is looked at again at once.
+> 4. Yes, accept up to 60 s on a refused raise's higher price after a restart.
+> 5. The abandoned lookups (26 rate-limit answers against 4): group 1 decides whether they delay any safety step. If they do, it is blocking, and they need a limit and a backoff like every other loop.
+> 6. The after-trail scan follow-up covers both the commit scan and the push scan, kept identical in how they read .env.local, plus the two leftovers. Add a time limit to each scan: past it, the scan refuses (never skips) and says so. Stricter only; never switch off, loosen or bypass a hook or change the hooks path. Group 2 reviews it on its own commit.
+>
+> Unchanged: all standing rules in CLAUDE.md. The trail comes first. Paper only.
+
+- **Acted on:** passed word for word to both reviewers of round 8 (running) and to the builder (which builds nothing until round 8's reports are in, except that item 2 is now asked for). Item 1 waits for group 1's figures. Item 6 is in the after-trail list: both scans read `.env.local` the same way, the commit scan's four points of 1:15 PM, the two leftovers, and a time limit on each scan that refuses; one commit of its own, group 2.
