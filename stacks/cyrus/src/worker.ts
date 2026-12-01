@@ -623,6 +623,12 @@ export class Worker {
       budget: this.budget,
       // Item 3 of the night build: first tries wait for room (at most 3 s) with the worker's own clock.
       ...(this.d.sleep ? { sleep: this.d.sleep } : {}),
+      // The trailing stop's one timer in a sale (risk.ts, StopLookupLimit); never keeps the process alive.
+      timer: (fn: () => void, ms: number) => {
+        const h = (this.d.setTimer ?? setTimeout)(fn, ms);
+        (h as { unref?: () => void })?.unref?.();
+        return () => (this.d.clearTimer ?? ((x: unknown) => clearTimeout(x as ReturnType<typeof setTimeout>)))(h);
+      },
       onRemainderSold: (symbol: string, shares: number) => void this.remainderSales.push({ symbol, shares }),
       // Michael's answer 5 of 2026-11-30 (messaging only): the sale of a partly filled exit pair's rest is counted in the 5-minute line.
       onPairRestSold: () => this.digest.count("pair_sale"),
@@ -2028,7 +2034,7 @@ export class Worker {
         this.d.log?.("info", "stop_cancelled_at_partial_take_profit", { symbol: info.symbol });
         // Item 1 of 2026-11-13 (afternoon): the order sync takes this live report over an order list that may still show the stop open.
         this.syncMemory.liveStopCancelled.set(info.clientOrderId, info.atMs);
-        this.syncMemory.liveLossTold.add(info.clientOrderId);
+        this.syncMemory.tellLoss(info.clientOrderId);
         this.trail.waitEnded(info.clientOrderId, "a live update told that its stop was cancelled");
         // Michael's decision 2 of 2026-11-23 (logging only): when this worker received the report, on its own clock (the first only).
         if (!this.syncMemory.liveStopCancelSeenAt.has(info.clientOrderId)) this.syncMemory.liveStopCancelSeenAt.set(info.clientOrderId, this.d.now().getTime());
@@ -2096,7 +2102,7 @@ export class Worker {
       // runs: the exits were most likely cancelled by that sale itself, and the check is off then anyway.
       onExitsLost: (info) => {
         this.syncMemory.mustLook.add(info.clientOrderId);
-        this.syncMemory.liveLossTold.add(info.clientOrderId);
+        this.syncMemory.tellLoss(info.clientOrderId);
         this.trail.waitEnded(info.clientOrderId, "a live update told that its exits were cancelled");
         if (this.closingOut || this.liquidator.isLiquidatingOthers()) return;
         this.d.log?.("info", "exits_lost", { symbol: info.symbol });
