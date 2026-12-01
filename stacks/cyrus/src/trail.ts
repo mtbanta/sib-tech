@@ -80,15 +80,20 @@ export const CLOSEOUT_QUIET_MS = 10_000;
 // A lookup of a stop by its id vouches for it, whatever the copy at hand says, only for the decision that asked (a moment).
 const CHECK_GOOD_MS = 200;
 // THE FRESHNESS RULE (group 1, round 2 of 2026-11-30), one for every raised stop that the order list does not show by its own id: it is asked for
-// by its id every STOP_ASK_FIRST_MS, doubling to STOP_ASK_MAX_MS while nothing changes, and a sighting of it open counts until then and
-// STOP_ASK_SLACK_MS more (so 60 to 90 s; a lookup that fails is tried again 10 s later, then 20 s), and only while the entry's own copy shows its exits as they were at that sighting (the same take-profit,
-// as open, as much sold). A copy that shows a change is asked about at once (by the order sync), then 9, 18, 36, 60 s apart while it stays so
+// by its id every 20 s (Michael's answer of 2026-11-30, about 9:55 PM CT: "the 20 s pace applies whenever the list hides a raised stop, connected or
+// not. The repeated asks stay counted with the raises, inside the trail's own 36 a minute, and raises give up room to them"), 10 s after a raise never
+// seen open, and a sighting of it open counts for 30 s (STOP_ASK_FIRST_MS and STOP_ASK_SLACK_MS; a lookup that fails is tried again 10 s later, then
+// every 20 s), and only while the entry's own copy shows its exits as they were at that sighting (the same take-profit, as open, as much sold). A copy that shows a change is asked about at once (by the order sync), then 9, 18, 36, 60 s apart while it stays so
 // (the first below the sync's own 10 s, so the next sync asks, as it would see it in the list).
-export const STOP_ASK_FIRST_MS = 30_000;
-export const STOP_ASK_MAX_MS = 60_000;
-export const STOP_ASK_SLACK_MS = 30_000;
+export const STOP_ASK_FIRST_MS = 20_000;
+export const STOP_ASK_MAX_MS = 20_000;
+export const STOP_ASK_SLACK_MS = 10_000;
 export const STOP_ASK_RETRY_MS = 10_000; // also the first ask of a stop not seen open since it took over
 const STOP_ASK_CHANGED_MS = 9_000;
+const STOP_ASK_CHANGED_MAX_MS = 60_000;
+// A stop the order list showed by its own id this short a while ago (a sync is every 10 s) is not hidden.
+const STOP_LISTED_MS = 15_000;
+const HIDES_MS = 60_000;
 // The trail's own requests (raises, their lookups, and these), in all: what the 12 raises a minute and 3 in 5 s may use (36 a minute, 9 in 5 s).
 export const TRAIL_REQUESTS_PER_MINUTE = 36;
 export const TRAIL_REQUESTS_PER_5S = 9;
@@ -416,6 +421,7 @@ interface Pos {
   checkedAtMs: number; // when a lookup by id last showed the stop in force (good for CHECK_GOOD_MS)
   askMs: number; // the freshness rule: how long until the stop in force is asked for by its id again
   askedMs: number; // when it was last asked for, or took over
+  listedAtMs: number; // when the order list last showed the stop in force by its own id
   askRetryMs: number; // the wait after an ask not answered (0: the last one was)
   askAfterMs: number;
   sig: string; // how the entry's copy showed its exits at the last sighting of the stop in force
@@ -477,6 +483,8 @@ export class Trail {
   private connectedAt = 0; // when the live updates last (re)connected; Infinity while they are down
   private sends: number[] = [];
   private requests: number[] = []; // when each of the trail's own requests was asked for (the last minute)
+  private raiseRequests: number[] = []; // of them, the raises' (and their own lookups')
+  private hidesAtMs = -Infinity; // when an order list last hid a raised stop
   private asking = false;
   private asks = 0; // the freshness rule's asks since the last statistics
   private gone = new Set<string>(); // entries whose ended row this process has written
@@ -599,7 +607,7 @@ export class Trail {
     if (sig !== p.sig) {
       p.sig = sig;
       p.askMs = sig.startsWith(WHOLE) ? STOP_ASK_FIRST_MS : STOP_ASK_CHANGED_MS;
-    } else if (asked) p.askMs = Math.min(STOP_ASK_MAX_MS, p.askMs * 2);
+    } else if (asked) p.askMs = Math.min(sig.startsWith(WHOLE) ? STOP_ASK_MAX_MS : STOP_ASK_CHANGED_MAX_MS, p.askMs * 2);
   }
   // The order (an entry's own copy, from a list or a lookup) as it really stands. With nothing ever raised on that entry: the same object. A
   // rejected replacement is left out; a replaced stop is left out beside its successor; where the copy does not show the successor, it is shown in
@@ -672,6 +680,7 @@ export class Trail {
       const looked = by === "sale lookup" || by === "lookup";
       if (looked) p.checkedAtMs = p.askedMs = this.d.now();
       if (OPEN.has(x.status)) this.sighted(p, copy, looked);
+      if (by === "order list") p.listedAtMs = this.d.now();
     }
   }
   private adoptLate(p: Pos, id: string, clientId: string, stop: number, by: string): void {
@@ -780,6 +789,8 @@ export class Trail {
         continue;
       }
       if (!known) continue;
+      const p = this.byEntry.get(o.clientOrderId)!;
+      if (this.askable(p) && readMs > p.askedMs && !o.legs.some((l) => l.id === p.stopId)) this.hidesAtMs = this.d.now();
       // The replaced order before its replacement would leave the raise unsettled for a moment; the replacement first.
       for (const l of [...o.legs].sort((a, b) => Number(Boolean(b.replaces)) - Number(Boolean(a.replaces)))) if (isStopLeg(l)) this.learn(l, "order list", readMs, o);
     }
@@ -821,7 +832,7 @@ export class Trail {
   // A position seen for the first time by this process. `chain`: stop ids a lookup found replaced on the way to the one in force.
   private start(s: OrderRecord, o: Order, stop: Order | undefined, take: Order | undefined, readMs: number, chain: readonly string[]): Pos | null {
     if (!(o.status === "filled" && o.filledQty > 0 && Math.abs(o.filledQty - o.qty) < EPS) || o.filledAvgPrice === null || !stop || !take || stop.stopPrice === null || take.limitPrice === null) return null;
-    const p: Pos = { entryId: s.clientOrderId, symbol: s.symbol, groupId: o.groupId ?? null, qty: o.filledQty, avgFill: o.filledAvgPrice, uncapped: isUncappedEntry(this.d.day(), s), createdAtMs: s.createdAt ? Date.parse(s.createdAt) : NaN, stopId: stop.id, stopClientId: stop.clientOrderId, stopPrice: stop.stopPrice, firstStop: stop.stopPrice, takeId: take.id, takeProfit: take.limitPrice, okSinceMs: 0, superseded: new Set(), rejected: new Set(), doubted: new Map(), prev: null, live: { status: stop.status, filledQty: stop.filledQty, filledAvgPrice: stop.filledAvgPrice, canceledAt: stop.canceledAt ?? null }, demoted: false, checkedAtMs: -Infinity, askMs: STOP_ASK_FIRST_MS, askedMs: readMs, askRetryMs: 0, askAfterMs: 0, sig: signature(o), seenOpenAtMs: OPEN.has(stop.status) ? readMs : null, pending: null, sent: 0, inForce: 0, refusals: 0, unclear: 0, reverted: 0, rebuilt: false, missed: false, refused: null, dropWaitMs: 0, dropUntil: 0, endedWhy: null, legGone: false, gapFromMs: null, gapMs: 0, exits: new Map(), lastHeld: "", heldTrades: "", endCounted: "" };
+    const p: Pos = { entryId: s.clientOrderId, symbol: s.symbol, groupId: o.groupId ?? null, qty: o.filledQty, avgFill: o.filledAvgPrice, uncapped: isUncappedEntry(this.d.day(), s), createdAtMs: s.createdAt ? Date.parse(s.createdAt) : NaN, stopId: stop.id, stopClientId: stop.clientOrderId, stopPrice: stop.stopPrice, firstStop: stop.stopPrice, takeId: take.id, takeProfit: take.limitPrice, okSinceMs: 0, superseded: new Set(), rejected: new Set(), doubted: new Map(), prev: null, live: { status: stop.status, filledQty: stop.filledQty, filledAvgPrice: stop.filledAvgPrice, canceledAt: stop.canceledAt ?? null }, demoted: false, checkedAtMs: -Infinity, askMs: STOP_ASK_FIRST_MS, askedMs: readMs, listedAtMs: -Infinity, askRetryMs: 0, askAfterMs: 0, sig: signature(o), seenOpenAtMs: OPEN.has(stop.status) ? readMs : null, pending: null, sent: 0, inForce: 0, refusals: 0, unclear: 0, reverted: 0, rebuilt: false, missed: false, refused: null, dropWaitMs: 0, dropUntil: 0, endedWhy: null, legGone: false, gapFromMs: null, gapMs: 0, exits: new Map(), lastHeld: "", heldTrades: "", endCounted: "" };
     // Rebuilt after a restart: a stop leg that replaced another is a raise already in force.
     for (const l of o.legs) if (isStopLeg(l) && l.id !== stop.id) (l.status === "rejected" ? p.rejected : p.superseded).add(l.id);
     if (stop.replaces) p.superseded.add(stop.replaces);
@@ -1073,6 +1084,7 @@ export class Trail {
     if (this.sends.length >= RAISES_PER_MINUTE) return "12 a minute";
     if (this.sends.filter((t) => now - t < 5_000).length >= RAISES_PER_5S) return "3 in 5 s";
     if (!this.requestRoom(RAISE_REQUESTS)) return "the trail's own 36 requests a minute (9 in 5 s)";
+    if (!this.leavesAsksRoom()) return "room for the asks of hidden stops";
     if (!this.d.gate().idle()) return "the sell queue is not empty";
     if (this.d.remaining() < RAISE_MIN_REMAINING) return "Alpaca's remaining under 100";
     return null;
@@ -1085,6 +1097,33 @@ export class Trail {
   }
   private spend(n: number): void {
     for (let i = 0; i < n; i++) this.requests.push(this.d.now());
+  }
+  private spendRaise(n: number): void {
+    this.spend(n);
+    for (let i = 0; i < n; i++) this.raiseRequests.push(this.d.now());
+  }
+  // The asks go first inside the one shared limit (Michael: "raises give up room to them"): from the moment an order list has hidden a raised stop (and
+  // for HIDES_MS after the last time), a raise starts only if, with the raises' requests of the last minute and its own three, every ask that can come
+  // due in the next minute (its own new stop's too, three) and in the next 5 s still has its room. While the list shows every stop nothing is kept.
+  private leavesAsksRoom(): boolean {
+    const now = this.d.now();
+    if (now - this.hidesAtMs >= HIDES_MS) return true;
+    this.raiseRequests = this.raiseRequests.filter((t) => now - t < 60_000);
+    let minute = 3;
+    let five = 0;
+    for (const p of this.byEntry.values()) {
+      if (!this.askable(p) || now - p.listedAtMs < STOP_LISTED_MS) continue;
+      const due = Math.max(now, this.askDue(p));
+      if (due < now + 60_000) minute += 1 + Math.floor((now + 59_999 - due) / p.askMs);
+      if (due < now + 5_000) five++;
+    }
+    return this.raiseRequests.length + RAISE_REQUESTS + minute <= TRAIL_REQUESTS_PER_MINUTE && this.raiseRequests.filter((t) => now - t < 5_000).length + RAISE_REQUESTS + Math.min(five, STOP_ASKS_PER_PASS) <= TRAIL_REQUESTS_PER_5S;
+  }
+  private askable(p: Pos): boolean {
+    return p.superseded.size > 0 && !p.pending && !p.legGone && !ENDED.has(p.live.status) && p.sig.startsWith(WHOLE);
+  }
+  private askDue(p: Pos): number {
+    return Math.max(p.seenOpenAtMs === null ? p.askedMs + STOP_ASK_RETRY_MS : Math.max(p.seenOpenAtMs, p.askedMs) + p.askMs, p.askAfterMs);
   }
 
   private consider(p: Pos): void {
@@ -1123,7 +1162,7 @@ export class Trail {
     if (why) return void this.hold(why, p, plan.newStop);
     const remaining = this.d.remaining();
     this.sends.push(this.d.now());
-    this.spend(RAISE_REQUESTS);
+    this.spendRaise(RAISE_REQUESTS);
     const req = new RaiseRequests();
     await requestScope.run({ tag: "raise", reservation: req }, () => this.raise(p, req, remaining));
   }
@@ -1228,7 +1267,7 @@ export class Trail {
       if (r.lookedUp || this.limits(p) !== null) continue;
       r.lookedUp = true;
       this.sends.push(now);
-      this.spend(1);
+      this.spendRaise(1);
       void requestScope
         .run({ tag: "raise", reservation: new RaiseRequests() }, async () => {
           const asked = this.d.now();
@@ -1260,7 +1299,7 @@ export class Trail {
   private askStops(now: number): void {
     if (this.asking) return;
     const due = [...this.byEntry.values()]
-      .filter((p) => p.superseded.size > 0 && !p.pending && !p.legGone && !ENDED.has(p.live.status) && p.sig.startsWith(WHOLE) && now - Math.max(p.seenOpenAtMs ?? -Infinity, p.askedMs) >= (p.seenOpenAtMs === null ? STOP_ASK_RETRY_MS : p.askMs) && now >= p.askAfterMs)
+      .filter((p) => this.askable(p) && now >= this.askDue(p))
       .sort((a, b) => (a.seenOpenAtMs ?? 0) - (b.seenOpenAtMs ?? 0))
       .slice(0, STOP_ASKS_PER_PASS);
     if (due.length === 0) return;
@@ -1282,7 +1321,7 @@ export class Trail {
           // Not answered: the order sync asks by itself once the last sighting is too old.
           this.d.log?.("stop_raise_lookup_failed", { symbol: p.symbol, entry: p.entryId, error: (err as Error).message.slice(0, 120) });
         }
-        // Not answered: again 10 s later, doubling to a minute (not a whole interval later).
+        // Not answered: again 10 s later, then every 20 s (not a whole interval later).
         p.askRetryMs = answered ? 0 : Math.min(STOP_ASK_MAX_MS, p.askRetryMs > 0 ? p.askRetryMs * 2 : STOP_ASK_RETRY_MS);
         p.askAfterMs = answered ? 0 : asked + p.askRetryMs;
         if (!answered) p.askedMs = -Infinity;
@@ -1302,6 +1341,7 @@ export class Trail {
     p.seenOpenAtMs = null;
     p.askMs = STOP_ASK_FIRST_MS;
     p.askedMs = this.d.now();
+    p.listedAtMs = -Infinity;
     this.ofId.set(newId, p.entryId);
   }
   private confirm(p: Pos, newId: string, by: string): void {
