@@ -1436,3 +1436,24 @@ Research input for a human decision, never an instruction to act. Paper only.
 - **B2:** fixed (asks at about 23, 73, 133, 223, 343, 463 s again). **Records, tests, list (15 cases):** done but for the sale line.
 - **Under (b)** the sale queue's calls change (cancels, share count, price and pair at the sale's turn; places given back on early returns). **Under (c)** one condition; cases 1, 14, 15 and most of 13, and the first tries' extra requests, end.
 - **Reviews of round 9 wait for the choice,** so that a round is not spent on code the choice replaces.
+
+## Michael's answers on the sale line, the additions and the end-of-day review (2026-12-01, about 4:25 PM CT), saved verbatim
+
+> Michael's answers (2026-12-01, about 4:25 PM CT). Save verbatim in the C2 log and pass the trail items word for word to the trail builder and both trail reviewers.
+>
+> TRAIL
+> 1. Sale line: (c). Once a loss is shown, do not ask Alpaca about the raised stop; protect at once from the stored raised price. If the replacement stop is refused, today's market sale follows. In round 9, both groups measure, with figures: the stuck-sale table (1, 6, 12 positions, shown by the list and told after a restart) under (c) against trailing off; rate-limit answers and close-out retry times at 12 positions; and how long a position is without a stop when Alpaca had kept the stop, including during an outage. If (c) leaves any safety step later than trailing off, say how much.
+> 2. Yes to both additions for my answer 2: an unclear report is kept and judged again (at most 4 an entry, 200 in all), and a raise Alpaca confirms after a restart becomes the stored price. Group 1 judges both.
+> 3. Send round 9 to both groups on one commit now. Each group may use up to 8 more rounds. Nothing ships unless both pass before 8:00 AM CT; a shipped trail stays off until I send "trail on uncapped".
+>
+> END-OF-DAY REVIEW
+> 4. The 5-second findings at 2:45 (5.36 to 5.91 s, about 3 s of it Alpaca's cancel hold): your reading of my November 11 and 18 rulings is right, a pass. No build. Keep measuring Alpaca's 2:45 hold in the reviews.
+> 5. Stops during slow fills: keep measuring read only in every review. After the trail, write a proposal (no code): what Alpaca does with a bracket's stop while its entry is partly filled (from Alpaca's documentation and our records), the options (for example cancelling an entry's unfilled rest after a few seconds), what each costs in fills and requests, and how to test each on paper. Nothing is built until I approve.
+> 6. The exit pair's move at a close-out stays untested live; keep it in the reviews.
+>
+> DONE ON MY SIDE
+> 7. I sent approve and "bracket stop 1% take 2%" for Wednesday. I will send pair on (and trail on uncapped only if it shipped) on Wednesday morning.
+>
+> Unchanged: all standing rules in CLAUDE.md. Paper only.
+
+- **Acted on:** the trail items passed word for word to the builder (which builds (c) on `cd793d5`) and to both reviewers of round 9 in their instructions. Read with the noon answer, "up to 8 more rounds" is counted from round 9. Items 4 and 6: the reviews keep both. Item 5: an after-trail proposal (no code), on the list with the scan follow-up.
