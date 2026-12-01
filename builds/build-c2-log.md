@@ -1027,7 +1027,7 @@ Michael's request, saved verbatim:
 - **State at 11:17 AM CT (read only):** the day approved, 0 positions, 0 open orders, equity 16,166.65 (start 16,171.19), paused for the mid-day cycle and flat, the stop flag on from Michael's own `stop` at 10:33:58, `exitPair` on, bracket `stop 1.00 take 2.00`. The stack will not trade this afternoon unless Michael sends `resume` then `go`.
 - **Everything the new session needs is in PROJECT_STATE.md, "Update, 2026-12-01 (11:20 AM CT)".**
 
-## New session: waits, the log split, and the trial record read again (Tuesday 2026-12-01, about 11:35 AM CT)
+## New session: waits, the log split, and the trial record read again (Tuesday 2026-12-01, about 11:30 AM CT)
 
 Michael's request, saved verbatim:
 
@@ -1052,3 +1052,19 @@ Michael's request, saved verbatim:
   - **Why K7 and K9 did not run (a correction to the two entries above, which say "the request room ran out" and "the 15 minutes ran out"; both had a part):** after K8's third run ended (10:47:46) about 116 s of the 900 were left; the tool's rule then puts a repeat of the unsettled K1 ahead of K7 and K9 (its own choosing function, run on the record: K1 from 85 s up). The record then shows nothing until its end row at 10:48:44: by the code, the wait for request room (the tool holds itself to 48 requests a minute for a trial's own steps; Alpaca's remaining was never under 184). About 59 s were left, and K7 and K9 each need 60 s. So neither was started, by about 1 to 2 s. That the pause was that wait is read from the code, not stored.
 - **Read only, for the trail:** at `be6e189` the trail follows an entry only once it is completely filled, so it would not raise a stop on a slow-filling entry before its last piece. `main` and `be6e189` still merge without conflict after the split (`git merge-tree`).
 - **Other sessions listed (not this one's, left alone):** "Project state catch-up" (background, idle, 1 day old) and "sib-tech-6a" (idle).
+
+## Michael's answers on the trail, the trial rerun, the reviews and the waits (2026-12-01, about noon CT), saved verbatim
+
+> Michael's answers (2026-12-01, about noon CT). Save verbatim in the C2 log, commit and push.
+>
+> 1. Yes, resume the trail now: the 1 s lookup limit, the stored raised price, and the full list of known not-met cases. Before building, confirm in one line whether answer 2 ("Infinity": never cancel a bracket because lookups go unanswered, except after a partial take-profit per my 7:05 AM answer) is already in the code at be6e189. If not, it is a fourth item. Each group may use up to 8 more rounds; the three-in-a-row count restarted with my 5:10 AM answers. Nothing ships unless both groups pass before 8:00 AM CT; a shipped trail stays switched off until I send "trail on uncapped".
+> 2. Yes, I accept the 1 s limit's remainder.
+> 3. Yes: the mid-day and end-of-day reviews measure, read only, whether a stop can trigger while its entry is still filling (IEX trades below the stop during the fill, and whether it fired), with the evidence strength stated.
+> 4. I want K7, K9 and K8's missing sale run again. Not tonight: the trail comes first. On Wednesday during the day, reorder the trial tool so K7, K9 and K8's sale run first (with the owed k1Why test), both groups review it, and the run is at Thursday's mid-day pause with my stop. K1 retries go in that run only if the trail has not shipped.
+> 5. If the trail ships, the reviews count live K1 cases: every raised stop that sells under trail on uncapped, from the stored raise rows, with Alpaca's times.
+> 6. I will trade this afternoon (resume, then go). The end-of-day review reports especially: any exit pair moved at the 2:45 close-out, close-out moves on percent brackets, and stops during slow fills.
+> 7. Yes, set Wednesday's mid-day and end-of-day waits, each time-limited and recorded by process id.
+> 8. Backlog stays on hold until after the trail.
+> 9. The two idle sessions: list what each is and whether either has a running process or wait. Do not touch them; tell me.
+>
+> Unchanged: all standing rules in CLAUDE.md. Paper only.
