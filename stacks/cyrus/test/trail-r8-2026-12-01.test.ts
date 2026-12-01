@@ -125,6 +125,12 @@ for (const moment of [300, 4_000, 12_000, 21_000]) for (const kind of ["part fil
       await settle();
       await w.go(30_000, STEP);
       assert.equal(w.sim.oversellAttempts, 0);
+      if (on) {
+        const row = w.events.find((e) => e.event === "stop_raise_checked" && e.data.symbol === "AAA" && e.data.cut && e.at >= t0)!;
+        assert.equal(row.data.cutWhy, "its loss became known");
+        // Left for that reason, it is not a wait for an answer: no row, no alert clock.
+        assert.equal(w.events.filter((e) => e.event === "stop_unanswered_wait" && e.data.symbol === "AAA" && e.at >= t0 && e.at <= row.at).length, 0);
+      }
       assert.equal(acted(w, "BBB"), null);
       return (acted(w, "AAA") ?? Infinity) - t0;
     };
@@ -214,7 +220,7 @@ test("the first lookup answered (replaced, naming the next), the second hanging:
     assert.ok(did - asked >= STOP_LOOKUP_LIMIT_MS - STEP && did - asked <= STOP_LOOKUP_LIMIT_MS + 900, `${answerMs}: ${did - asked} ms after the first was asked`);
     assert.equal(w.sim.oversellAttempts, 0);
     const row = w.rows("stop_raise_checked").find((r) => r.unanswered);
-    assert.deepEqual([row.cut, row.said, row.status], [true, "error/timeout", "not known"]);
+    assert.deepEqual([row.cut, row.cutWhy, row.said, row.status], [true, "1 s", "error/timeout", "not known"]);
   }
 });
 
@@ -265,6 +271,21 @@ test("what an abandoned lookup answers later (open, replaced, filled, rejected, 
     assert.deepEqual(unhandled, []);
   } finally {
     process.off("unhandledRejection", onUnhandled);
+  }
+});
+
+test("a lookup that failed at once, or said no such order, with a loss known: its row says nothing of a cut", async () => {
+  for (const how of ["error", "null"] as const) {
+    const w = await hidden(1, true);
+    await w.setLive(false);
+    (w.sim as any).getOrderById = async () => {
+      if (how === "error") throw new Error("timeout (test)");
+      return null;
+    };
+    lose(w, "AAA", "part filled", false);
+    await w.go(14_000, STEP);
+    const rows = w.rows("stop_raise_checked").filter((r) => r.unanswered);
+    assert.ok(rows.length >= 1 && rows.every((r) => r.cut === undefined && r.cutWhy === undefined), JSON.stringify(rows));
   }
 });
 
@@ -437,7 +458,8 @@ test("healthy brackets in outages of 10 to 300 s, lookups failing, empty or hang
 
 // ------------------------------------------------ what a lost second costs in the one-at-a-time sale queue ------------------------------------------------
 // X (raised, hidden, its lookup hanging) lost together with positions that need no lookup (never raised): they start their sales in X's second. Measured
-// and printed; asserted only: X is protected, at most its second and the sales of the others later, the others no later than with trailing off.
+// and printed; asserted: X is protected, at most its second and the sales of the others later (X's own sale is out of the others' way meanwhile, so
+// each of them is no later than with trailing off plus one step).
 test("X's lookup hanging, 1, 3, 5 and 8 others that need no lookup lost with it, at the same moment or 0.1 to 0.9 s after: how much later X is (the figures)", async () => {
   for (const restart of [false, true]) for (const live of [false, true]) for (const kind of ["part filled", "both exits gone"] as const) for (const others of WIDE ? [1, 3, 5, 8] : [1, 5]) for (const after of live ? (WIDE ? [0, 100, 500, 900] : [0, 500]) : [0]) {
     const run = async (on: boolean) => {
@@ -469,6 +491,7 @@ test("X's lookup hanging, 1, 3, 5 and 8 others that need no lookup lost with it,
     const off = await run(false);
     TABLE.push(`mixed ${restart ? "restart " : ""}${live ? "told" : "shown"} | ${kind} | ${others} others ${after} ms after | X on ${on[0]} off ${off[0]} | later ${on[0]! - off[0]!}`);
     assert.ok(on[0]! <= off[0]! + STOP_LOOKUP_LIMIT_MS + 2 * STEP + others * 2_100, `${on} against ${off}`);
+    if (!restart) for (let i = 1; i <= others; i++) assert.ok(on[i]! <= off[i]! + STEP, `other ${i}: ${on} against ${off}`);
   }
 });
 

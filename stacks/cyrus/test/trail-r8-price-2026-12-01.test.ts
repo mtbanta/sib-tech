@@ -200,13 +200,16 @@ test("the raise whose replacement Alpaca rejects after the restart (told live, i
   assert.equal(ask(), 101.96);
   await w.r.orderUpdate({ event: "rejected", order: { ...structuredClone(working(w, "AAA")), id: newId, status: "rejected" }, positionQty: null, atMs: w.sim.simMs, price: null, fillQty: null } as any);
   assert.equal(ask(), 99.98);
-  assert.equal(w.rows("stop_raise").filter((r) => r.afterRestart && r.outcome === "refused").length, 1);
+  const row = w.rows("stop_raise").filter((r) => r.afterRestart && r.outcome === "refused");
+  assert.deepEqual(row.map((r) => [r.settledBy, r.cause, r.countsToward3, r.why, r.newId]), [["live update", "rejected by Alpaca", true, "the replacement was rejected", newId]]);
+  assert.equal(w.rows("stop_raise_reverted").length, 0);
   await w.go(6_000, 500);
   assert.deepEqual([(await stored(w.store))[id1(w)].pending, (await stored(w.store))[id1(w)].refusals], [undefined, 1]);
   // The stop in force itself rejected after all (told live): not used either.
   const s1 = (await stored(w.store))[id1(w)].stopId;
   await w.r.orderUpdate({ event: "rejected", order: { ...structuredClone(working(w, "AAA")), id: s1, status: "rejected" }, positionQty: null, atMs: w.sim.simMs, price: null, fillQty: null } as any);
   assert.equal(ask(), null);
+  assert.deepEqual(w.rows("stop_raise_reverted").map((r) => [r.symbol, r.newId, r.storedPrice, r.by, r.afterRestart]), [["AAA", s1, 99.98, "live update", true]]);
   await w.go(6_000, 500);
   assert.deepEqual([(await stored(w.store))[id1(w)].stop, (await stored(w.store))[id1(w)].stopId], [undefined, undefined]);
 });
@@ -223,6 +226,7 @@ test("a raise counted in force and reverted (rejected after all): the store goes
   await w.go(1_000, 500);
   assert.equal((await stored(w.store))[id1(w)].stop, 99.98);
   assert.equal(t.stopPriceFor(id1(w)), 99.98);
+  assert.equal(w.rows("stop_raise_reverted").length, 1, "one row, from the position itself");
 });
 
 // ------------------------------------------------ a list that still shows the stop of before the raise ------------------------------------------------
@@ -255,6 +259,9 @@ test("a list still showing the first stop open after the restart: tracked, price
   assert.deepEqual([p.stopPrice, p.stored?.price, t.stopPriceFor(id1(w))], [99, 99.98, 99.98]);
   p.pending = { newStop: 99.5, done: true }; // (a raise not settled, lower than what is stored)
   assert.equal(t.stopPriceFor(id1(w)), 99.98);
+  p.pending = { newStop: 99.5, done: false };
+  const rec = t.priceRecord({ clientOrderId: id1(w), symbol: "AAA", tradeDate: D });
+  assert.deepEqual([rec.storedPending, rec.unseen, rec.tracked, rec.storedPrice], [99.5, 99.98, true, 99.98]);
   p.pending = null;
   const sends = w.sim.replaceLog.length;
   await w.prints("AAA", 104);
@@ -415,7 +422,10 @@ for (const how of ["seen in a list", "a lookup says the first one is open", "a l
     const s = p.stored.id;
     assert.equal(t.stopPriceFor(id1(w)), 99.98);
     const leg = structuredClone(frozen[0]!.legs.find((l: any) => l.type === "stop"));
-    if (how === "seen in a list") t.learn(structuredClone(working(w, "AAA")), "order list", w.sim.simMs);
+    if (how === "seen in a list") {
+      t.learn(structuredClone(working(w, "AAA")), "order list", w.sim.simMs);
+      assert.equal(p.inForce, 1, "counted once");
+    }
     else if (how === "a lookup says the first one is open") {
       t.learn({ ...leg, status: "pending_replace" }, "lookup", w.sim.simMs);
       assert.equal(p.stored?.id, s, "pending_replace does not tell");
@@ -430,6 +440,8 @@ for (const how of ["seen in a list", "a lookup says the first one is open", "a l
     assert.equal(p.stored, null);
     const want = how === "seen in a list" ? 99.98 : how === "the next one replaced it" ? 101 : 99;
     assert.equal(t.stopPriceFor(id1(w)) ?? p.stopPrice, want);
+    assert.deepEqual(w.rows("stop_raise_reverted").map((r) => [r.newId, r.by]), how === "a lookup says it was rejected" ? [[s, "lookup"]] : []);
+    if (how === "the next one replaced it") assert.equal(p.inForce, 2);
   });
 }
 test("kept by this process before the stored state was read: the stored price still counts (and is written again)", async () => {
@@ -449,6 +461,8 @@ test("kept by this process before the stored state was read: the stored price st
   await w.go(1_000, 250);
   assert.equal(t.stopPriceFor(id1(w)), 99.98);
   assert.deepEqual([(await stored(w.store))[id1(w)].stop, p.endedWhy], [99.98, ENDED_WHY.guard]);
+  t.learn(structuredClone(working(w, "AAA")), "order list", w.sim.simMs);
+  assert.deepEqual([p.inForce, t.stopPriceFor(id1(w))], [1, 99.98], "seen: counted, and still the price");
 });
 
 // ------------------------------------------------ the named windows, and a price above the market ------------------------------------------------

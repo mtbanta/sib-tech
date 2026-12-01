@@ -99,15 +99,17 @@ const STOP_ASK_CHANGED_MS = 9_000;
 // order) says nothing: a sighting goes on counting while the last ask for it went unanswered and the next is not overdue, and an order sync whose lookup
 // goes unanswered cancels and sells nothing, for this long since the last sighting (or since the first such lookup). Infinity (shipped): unanswered
 // lookups ALONE never start today's handling of such an entry; an answer that the stop is not open, a live update, or a copy that shows the loss
-// starts it as ever (but case 5 below; a lookup still open 1 s after the loss is known counts as not answered: STOP_LOOKUP_LIMIT_MS). Settled by Michael on 2026-12-01: Infinity,
+// starts it as ever (a lookup still open 1 s after the loss is known counts as not answered: STOP_LOOKUP_LIMIT_MS). Settled by Michael on 2026-12-01: Infinity,
 // with one exception (7:05 AM): once a take-profit has partly filled, the position is a loss and is protected at once. 70_000: the other value measured.
 // NOT met, every known case in which a position can lack a stop longer than with trailing off (the figures and who measured them: both review briefs):
 //  1. a lookup of the stop that hangs with a loss known: at most 1 s more a try (accepted); with a raise in flight 2 s, behind another's
-//     sale that began in that second 2.2 s, all three 4 s once, a restart inside it 1.7 s (the builder's random runs)
+//     sale that began in that second 2.2 s, all three 4 s once, a restart inside it 1.7 s (the builder's random runs);
+//     never on a stuck retry (round 9)
 //  2. a stop lost ALONE (its take-profit whole), the list hiding it, lookups unanswered, the updates silent or down: as long as both last (settled)
-//  3. the same after one failed ask with Alpaca's remaining under 100: 19.5 s (no ruling of its own)
-//  4. lost alone, the list hiding it, lookups answered: up to 25.5 s (accepted, the 20 s pace)
-//  5. lost alone and TOLD, its entry not tracked since a restart, lookups unanswered: not acted on (found in round 8; not ruled on)
+//  3. lost alone, the list hiding it, lookups answered: up to 25.5 s, 38 to 41 in group 1's round 8 (accepted, the 20 s pace)
+//  4. the same as 3 after one failed ask with Alpaca's remaining under 100: 19.5 s (no ruling of its own)
+//  5. lost alone and TOLD, its entry not tracked since a restart, lookups unanswered: fixed in round 9 (Michael's answer 2 of 2026-12-01, 2:25 PM; hiddenStopEnded):
+//     at most 1 s more; left: a report while the worker is down, before its first sync or its next look, or about a raise in flight at the restart that nothing tells of
 //  6. part filled, its stop kept, then lost alone, the updates silent: up to 60 s, 72.5 at 20 positions (settled)
 //  7. part filled, its stop kept, lookups unanswered: replaced, 300 ms in the simulator, more on paper (settled, the exception above)
 //  8. a loss during a raise in flight: at most 1 s (approved)
@@ -115,9 +117,14 @@ const STOP_ASK_CHANGED_MS = 9_000;
 // 10. 30 hidden positions all part filled: a loss-stop re-sell up to 4.25 s more (settled)
 // 11. over 130 requests a minute from outside the governor: a stuck retry 34 s or more (settled, no cap)
 // 12. not proven: a list 4 s late with both exits lost, 1.5 s more
-// 13. lost together with others that need no lookup, the list hiding its stop: behind the sales those begin in its lookup, answered or not (sales go one at
-//     a time): 2.1, 6.1, 10.1 and 16.1 s more with 1, 3, 5 and 8 others (the builder's round 8, round 7 the same; not ruled on)
-// And a price, not a time: after a restart, the stored raised stop's windows (both briefs, "The price after a restart").
+// 13. lost together with others that need no lookup, the list hiding its stop: behind the sales those begin in its lookup, answered or not, a 404 too (sales go one at
+//     a time): 2.1, 6.1, 10.1 and 16.1 s more with 1, 3, 5 and 8 others (the builder's round 8, round 7 the same; open: Michael
+//     decides after group 1's figures); so too, with a list that hides nothing, while its raise is not settled; answered for some and hanging for
+//     others, 2.9 s more at 3 positions, 5.7 at 6 (group 1)
+// 14. a lookup answered that does not tell: asked once more half a second later (no ruling of its own)
+// 15. a position that needs no lookup behind another whose sale its lookup delayed: 2 s more (open with 13)
+// And a price, not a time: after a restart, the stored raised stop's windows (both briefs, "The price after a restart"); a refused raise's higher price for up to 60 s is
+// accepted (Michael's answer 4 of 2026-12-01, 2:25 PM).
 export const UNANSWERED_STARTS_MS = { ms: Infinity };
 const STOP_ASK_CHANGED_MAX_MS = 60_000;
 // Michael's answer 1 of 2026-12-01: "The hang: limit that lookup to 1 s" (risk.ts, StopLookupLimit).
@@ -135,6 +142,8 @@ export const STOP_ASKS_PER_PASS = 3;
 const EXITS_KEPT = 40;
 const EXITS_STORED = 10;
 const SAVED_KEPT = 2_000;
+const TOLD_LATER_KEPT = 200;
+const TOLD_LATER_PER_ENTRY = 4;
 const SALE_AFTER_HOLD_MS = 5_000;
 const STOP_FLAG_LATE_MS = 2_000;
 const STATE_LATE_MS = 30_000;
@@ -511,6 +520,8 @@ export interface TrailDeps {
   after: (ms: number, fn: () => void) => void;
   // A line in `alerts` (never waited on).
   say?: (text: string, mention: boolean) => void;
+  // A live report of a stop's end that could not be judged when it came (hiddenStopEnded), to be judged again.
+  toldAgain?: (entryId: string, x: Order, event: string) => void;
   log?: (event: string, data?: Record<string, unknown>) => void;
 }
 
@@ -540,6 +551,8 @@ export class Trail {
   private stateDirty = false;
   private stateAt = 0;
   private stateDelayMs = 0;
+  private readonly toldLater: Array<{ entryId: string; x: Order; event: string }> = []; // live reports not to be judged yet (hiddenStopEnded)
+  private stateFailures = 0; // of the stored state's reads and writes in a row (the record only)
   private stateBusySince: number | null = null;
   private flagUntil = 0;
   private flagWaitMs = 0;
@@ -572,17 +585,72 @@ export class Trail {
     const price = Math.max(storedStop(x)?.price ?? 0, positive(x.pending?.newStop) ?? 0);
     return price > 0 ? price : null;
   }
+  // Whether a live report says that the raised stop in force of an entry NOT tracked has ended, its copy (the last one seen) hiding it: that copy shows
+  // the stop only as `replaced`. The order must be the stored raised stop; with none stored, the store not read yet, or the copy showing the stored one itself replaced, the one the copy names as the
+  // replaced stop's successor, or one that says it replaced it. Cancelled or expired only: never a rejected one, whatever the event's name (it was never in force), never one the copy
+  // shows or that was itself replaced, never while a raise in flight at the restart is not settled (its old stop's end may be the raise taking effect,
+  // and its new stop may never have taken effect).
+  hiddenStopEnded(entryId: string, copy: Order, x: Order, event: string): boolean {
+    const day = this.d.day();
+    if (!trailUsed(day) || this.byEntry.has(entryId)) return false;
+    if ((event !== "canceled" && event !== "expired") || x.status === "replaced" || x.status === "rejected" || x.replacedBy || !isStopLeg(x) || x.symbol !== copy.symbol) return false;
+    const st = stopInForce(copy.legs);
+    if (!st || st.status !== "replaced" || x.id === st.id) return false;
+    const read = this.stateLoaded && this.stateDay === day!.tradeDate;
+    const s = read ? this.saved.get(entryId) : undefined;
+    const next = x.id === st.replacedBy || x.replaces === st.id; // what the copy says replaced the stop it shows
+    const yes = !s?.pending && (s?.stopId && s.stopId !== st.id ? x.id === s.stopId : next);
+    // Not to be told (yet): the stored state not read, a raise in flight at the restart, or a copy behind the report: judged again (`toldAgain`).
+    if (!yes && this.toldLater.filter((r) => r.entryId === entryId).length < TOLD_LATER_PER_ENTRY && this.toldLater.length < TOLD_LATER_KEPT && !this.toldLater.some((r) => r.x.id === x.id)) this.toldLater.push({ entryId, x, event });
+    return yes;
+  }
+  // The reports that could not be judged, once more (of one entry: a newer copy of it was seen; of all: the stored state was read, or a stored raise was
+  // settled by what Alpaca says of it). Nothing is sent or waited for by it.
+  toldAgain(entryId: string | null = null): void {
+    if (this.toldLater.length === 0) return;
+    const again = this.toldLater.filter((r) => entryId === null || r.entryId === entryId);
+    for (const r of again) {
+      this.toldLater.splice(this.toldLater.indexOf(r), 1);
+      this.d.toldAgain?.(r.entryId, r.x, r.event);
+    }
+  }
+  // A raise in flight at a restart, its entry not tracked: a live update says its old stop was replaced, so its new one is the raised stop in force.
+  private storedReplaced(u: TradeUpdate): void {
+    const o = u.order;
+    if (u.event !== "replaced" && o.status !== "replaced") return;
+    for (const [entry, x] of this.saved) {
+      const id = o.replacedBy ?? x.pending?.newId;
+      if (!x.pending || x.pending.oldId !== o.id || !id || this.byEntry.has(entry)) continue;
+      x.stop = x.pending.newStop;
+      x.stopId = id;
+      x.inForce++;
+      this.settleStored(entry, x, { outcome: "in force", by: "live update", atMs: this.d.now() });
+      this.toldAgain();
+    }
+  }
+  // The record only (group 2, round 8): what a fresh stop's price came from, for an entry that may have been raised. Null with trailing never on that day.
+  priceRecord(s: Pick<OrderRecord, "clientOrderId" | "symbol" | "tradeDate">): Record<string, unknown> | null {
+    if (!trailUsed(this.d.day())) return null;
+    const p = this.byEntry.get(s.clientOrderId);
+    const x = this.saved.get(s.clientOrderId);
+    if (!p && !x && this.stateLoaded) return null;
+    const st = x ? storedStop(x) : null;
+    return { tracked: !!p, storedPrice: st?.price ?? null, storedId: st?.id ?? null, storedPending: positive((p?.pending && !p.pending.done ? p.pending : x?.pending)?.newStop), unseen: p?.stored?.price ?? null, stateRead: this.stateLoaded, stateReadAt: this.stateLoaded ? iso(this.stateLoadedAtMs) : null, writePending: this.stateLoaded && (this.stateDirty || this.stateBusySince !== null), stateFailures: this.stateFailures };
+  }
   // Alpaca's record says this replacement was rejected: it was never in force, and no stored price of it counts any more.
-  private unstore(id: string): void {
+  private unstore(id: string, by: string): void {
     for (const [entry, x] of this.saved) {
       if (x.stopId === id) {
+        // (Counted in force before a restart. A tracked one whose stop in force it is has its row from `revert`.)
+        if (this.byEntry.get(entry)?.stopId !== id) this.d.log?.("stop_raise_reverted", { symbol: x.symbol, entry, newId: id, stopPrice: null, storedPrice: x.stop ?? null, by, afterRestart: true });
         delete x.stop;
         delete x.stopId;
         this.stateDirty = true;
       }
       if (x.pending?.newId === id && !this.byEntry.has(entry)) {
         x.refusals++;
-        this.settleStored(entry, x, { outcome: "refused", by: "Alpaca's record", why: "the replacement was rejected", cause: "rejected by Alpaca", counts: true, atMs: this.d.now() });
+        this.settleStored(entry, x, { outcome: "refused", by, why: "the replacement was rejected", cause: "rejected by Alpaca", counts: true, atMs: this.d.now() });
+        this.toldAgain();
       }
     }
     for (const p of this.byEntry.values()) if (p.stored?.id === id) p.stored = null;
@@ -760,7 +828,7 @@ export class Trail {
   }
   // The answer of such a lookup (or of the raise's own one): what Alpaca's record of one order says. `atMs`: when it was asked.
   learn(x: Order, by: string, atMs: number, copy: Order | null = null): void {
-    if (x.status === "rejected") this.unstore(x.id);
+    if (x.status === "rejected") this.unstore(x.id, by);
     const p = this.byEntry.get(this.ofId.get(x.id) ?? this.ofId.get(x.replaces ?? "") ?? "");
     if (!p) return;
     const r = p.pending;
@@ -1018,6 +1086,7 @@ export class Trail {
       for (const [oid, e] of this.ofId) if (e === id) this.ofId.delete(oid);
     }
     for (const id of [...this.waits.keys()]) if (!active.has(id)) this.waitEnded(id, "the position is gone");
+    for (let k = this.toldLater.length - 1; k >= 0; k--) if (!active.has(this.toldLater[k]!.entryId)) this.toldLater.splice(k, 1);
     // A position kept from before a restart that is no longer open and was never seen by this process: closed while the worker was down. Its row
     // has what was kept; the rest is Alpaca's to tell. (A raise of it in flight gets its own row first, `tick`.)
     if (this.stateLoaded && this.stateDay === this.d.day()?.tradeDate) {
@@ -1051,7 +1120,8 @@ export class Trail {
   // replacement that never took effect, or it waits for a raise to settle). Whatever the event's name.
   onUpdate(u: TradeUpdate): boolean {
     const o = u.order;
-    if (u.event === "rejected" || o.status === "rejected") this.unstore(o.id);
+    if (u.event === "rejected" || o.status === "rejected") this.unstore(o.id, "live update");
+    this.storedReplaced(u);
     if (this.byEntry.size === 0 || o.side !== "sell") return false;
     const p = this.byEntry.get(this.ofId.get(o.id) ?? this.ofId.get(o.replaces ?? "") ?? "") ?? this.byGroup(o.groupId ?? null) ?? this.bySymbolOf(o);
     if (!p) return false;
@@ -1425,6 +1495,7 @@ export class Trail {
     if (this.stateLoaded && now - this.stateLoadedAtMs >= RAISE_UNSETTLED_MAX_MS) {
       for (const [id, s] of this.saved) {
         if (!s.pending || this.byEntry.has(id)) continue;
+        for (let k = this.toldLater.length - 1; k >= 0; k--) if (this.toldLater[k]!.entryId === id) this.toldLater.splice(k, 1); // (nothing told which stop was in force)
         this.settleStored(id, s, { outcome: "not known", by: "never seen", why: "in flight at a restart; its entry was not seen open again", atMs: now });
       }
     }
@@ -1491,7 +1562,7 @@ export class Trail {
     p.stopId = newId;
     p.stopClientId = clientId;
     p.stopPrice = stop;
-    p.inForce++;
+    p.inForce = p.stored?.id === newId ? Math.max(1, p.inForce) : p.inForce + 1; // (the stored one, first shown after a restart, is counted already)
     // Not "held": the new stop itself has not been seen yet.
     p.live = { status: UNSEEN, filledQty: 0, filledAvgPrice: null, canceledAt: null };
     p.seenOpenAtMs = null;
@@ -1636,6 +1707,7 @@ export class Trail {
       this.stateLoaded = false;
       for (const id of [...this.saved.keys()]) if (!this.byEntry.has(id)) this.saved.delete(id);
       this.gone.clear();
+      this.toldLater.length = 0;
       this.stateAt = 0;
       this.stateDelayMs = 0;
       this.stateBusySince = null;
@@ -1655,8 +1727,11 @@ export class Trail {
         }
         this.stateLoaded = true;
         this.stateLoadedAtMs = this.d.now();
+        this.stateFailures = 0;
         this.stateDelayMs = 0;
         for (const p of this.byEntry.values()) this.restore(p);
+        this.d.log?.("trail_state_read", { entries: Object.keys(got ?? {}).length, withStop: Object.values(got ?? {}).filter((s) => storedStop(s) !== null).length, withPending: Object.values(got ?? {}).filter((s) => s.pending).length });
+        this.toldAgain();
       })
       .catch(() => {
         if (this.stateBusySince === now) this.stateFailed();
@@ -1673,7 +1748,10 @@ export class Trail {
     this.stateDirty = false;
     void this.d
       .saveState(date, Object.fromEntries(this.saved))
-      .then(() => void (this.stateDelayMs = 0))
+      .then(() => {
+        this.stateDelayMs = 0;
+        this.stateFailures = 0;
+      })
       .catch(() => {
         this.stateDirty = true;
         if (this.stateBusySince === now) this.stateFailed();
@@ -1686,6 +1764,8 @@ export class Trail {
   // Rule 6: the read and the write wait 5 s, doubling to a minute, after a failure.
   private stateFailed(): void {
     this.stateDelayMs = this.stateDelayMs > 0 ? Math.min(this.stateDelayMs * 2, 60_000) : 5_000;
+    this.stateFailures++;
+    this.d.log?.("trail_state_failed", { what: this.stateLoaded ? "write" : "read", inARow: this.stateFailures, again: iso(this.d.now() + this.stateDelayMs) });
     this.stateAt = this.d.now() + this.stateDelayMs;
   }
 

@@ -62,6 +62,10 @@ export const STORED_INFO_EVENTS = new Set([
   "stop_raise_late",
   "stop_raise_reverted",
   "stop_raise_checked",
+  "hidden_stop_ended",
+  "fresh_stop_price",
+  "trail_state_read",
+  "trail_state_failed",
   // The day's bracket set (Michael's answer 4 of 2026-11-30).
   "bracket_set",
   "move_phase_skipped",

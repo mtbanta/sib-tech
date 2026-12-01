@@ -198,6 +198,8 @@ export interface FreeDeps {
   // Group 1 review, round 1: an exit leg of a filled entry of ours was cancelled, expired or rejected. The worker has the next sync
   // look that entry up even if it is older than the sync's 10 minute read (risk.ts SyncMemory.mustLook).
   onExitEnded?: (clientOrderId: string) => void;
+  // The same report with the leg itself, after both exits lost has been told, if so (the trailing stop, Michael's answer 2 of 2026-12-01, 2:25 PM CT).
+  onLegEnded?: (clientOrderId: string, x: Order, event: string) => void;
   // Michael's decision 1 of 2026-11-06: BOTH exits of a filled entry of ours have ended (cancelled, expired or rejected) and neither
   // filled anything, so its shares have no exit at all. (On 2026-11-06 paper did this 6 times: the load window's 5 second cancel
   // reached Alpaca as the entry filled.) The worker runs the order sync at once; its missing-exit check sells the shares.
@@ -359,6 +361,7 @@ export class OrderUpdateHandler {
       ended.set(o.id, o.filledQty);
       this.endedLegs.set(g, ended);
       this.checkLostExits(g, o.symbol, u.atMs);
+      if (info && info.filledQty > 0) this.d.onLegEnded?.(info.clientOrderId, o, u.event);
     }
     // A bracket's stop cancelled while the take-profit has partly filled: shares are left without a stop (release A, fix 1). Only
     // that case is reported: a stop cancelled because the take-profit filled completely, or by one of our own sales, is not.

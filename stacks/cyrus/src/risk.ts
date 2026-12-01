@@ -1093,6 +1093,7 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
     }
     mem.lastSeen.set(s.clientOrderId, o);
     mem.trail?.observeEntry(s, o, nowMs);
+    mem.trail?.toldAgain(s.clientOrderId); // (live reports that an earlier copy could not place)
     if (s.status === "intent" && o.status !== "filled" && o.status !== "canceled" && o.status !== "expired" && o.status !== "rejected") {
       await d.store.updateOrder(s.clientOrderId, { status: "submitted", alpacaOrderId: o.id, note: null });
     }
@@ -1213,8 +1214,9 @@ async function protectEntry(ctx: WalkCtx, s: OrderRecord, o: Order): Promise<voi
   // The redesign of 2026-11-14, part 2: an entry whose action is running is decided again when it ends (the loop keeps its wake).
   if (ctx.loop.busy(id)) {
     // The trailing stop: its action still waits for a lookup of its stop, begun with a copy that showed the take-profit whole, and this copy shows a
-    // loss (or needs no lookup any more): that lookup is left now and the entry is looked at again at once (StopLookupLimit).
-    if (mem.stopLookups.has(id) && (!takeWhole(o) || (mem.trail?.needsCheck(o) ?? unknownStop(o)) === null)) mem.stopLookups.get(id)!();
+    // loss (or shows its stop ended, known since, so that no lookup is needed): that lookup is left now and the entry is looked at again at once
+    // (StopLookupLimit). Never because the trail vouches for a healthy stop again (group 1, round 8, B2).
+    if (mem.stopLookups.has(id) && (!takeWhole(o) || ((mem.trail?.needsCheck(o) ?? unknownStop(o)) === null && !OPEN_STATUSES.has(stopInForce(o.legs)?.status ?? "")))) mem.stopLookups.get(id)!();
     return pairWait("its own action is still running");
   }
   const wake = (at: number, room?: RoomNeed): void => ctx.loop.wake(id, at, "protect", room ? { room } : {});
@@ -1889,7 +1891,8 @@ function logMissingExitChecks(d: Pick<RiskDeps, "log" | "now">, s: Pick<OrderRec
 // first. One still open then is left and counts as not answered; what it answers later changes nothing (it is not learned from, and its error is
 // taken), and the client's own attempts of it (at most 3, each at most 10 s) go on, counted as ever. No limit while nothing but a whole copy is known
 // (his answer 2). A loss that becomes known while the lookup of a whole copy runs (`mem.tellLoss`, or a later look that finds the action busy) ends that
-// lookup at once (`late`): the entry is looked at again, and the try that follows has its own second. One timer at most, cleared when the lookups end;
+// lookup at once (`late`; Michael's answer 3 of 2026-12-01, 2:25 PM: "a lookup in progress is dropped when a loss becomes known, and the position is looked
+// at again at once"): the entry is looked at again, and the try that follows has its own second. One timer at most, cleared when the lookups end;
 // nothing is made with nothing to ask (trailing off).
 class StopLookupLimit {
   cut = false;
@@ -1973,7 +1976,7 @@ async function knownStop(d: RiskDeps, mem: SyncMemory, s: OrderRecord, o: Order,
   // Only a stop shown `replaced` stays unknown: one the copy shows ended, with no successor Alpaca could name open, is gone.
   const unknown = stopInForce(o.legs)?.status === "replaced" && (mem.trail?.needsCheck(o) ?? unknownStop(o)) !== null;
   // (Each lookup that failed or was empty is in this row too, with which it was.)
-  if (unknown || !answered) d.log?.("stop_raise_checked", { symbol: s.symbol, entry: s.clientOrderId, orderId: null, status: unknown ? "not known" : "told otherwise", kind, ...(answered ? {} : { unanswered: true, said, ...(limit.cut ? { cut: true } : {}) }) });
+  if (unknown || !answered) d.log?.("stop_raise_checked", { symbol: s.symbol, entry: s.clientOrderId, orderId: null, status: unknown ? "not known" : "told otherwise", kind, ...(answered ? {} : { unanswered: true, said, ...(limit.cut ? { cut: true, cutWhy: limit.late ? "its loss became known" : "1 s" } : {}) }) });
   return { o, unknown, resolved, answered, said };
 }
 
@@ -2025,7 +2028,12 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
   if (!extra.fast) {
     // (Nothing to ask: no await either, so a sale with trailing off interleaves as it always has.)
     // (The limit: Michael's answer 1 of 2026-12-01, StopLookupLimit.)
-    const ask = (mem.trail?.needsCheck(o) ?? unknownStop(o)) === null ? null : new StopLookupLimit(d, mem, s.clientOrderId, !takeWhole(o) || mem.liveLossTold.has(s.clientOrderId));
+    const needed = (mem.trail?.needsCheck(o) ?? unknownStop(o)) !== null;
+    const loss = !takeWhole(o) || mem.liveLossTold.has(s.clientOrderId);
+    // Not on a stuck retry once the loss is known (group 1, round 8, B1; Michael's answer 5 of 2026-12-01, 2:25 PM: the abandoned lookups "need a limit and a
+    // backoff like every other loop"): at most the first try of a known loss asks (its 1 s); a retry goes straight to today's handling, and sends none.
+    const skip = needed && loss && mem.stuck.has(s.clientOrderId);
+    const ask = needed && !skip ? new StopLookupLimit(d, mem, s.clientOrderId, loss) : null;
     const k = ask === null ? { o, unknown: false, resolved: false, answered: true, said: "" } : await knownStop(d, mem, s, o, kind, ask).finally(() => ask.done());
     // Its loss became known while the lookup ran: this try's own copy is older than the loss, so the entry is looked at again at once.
     if (ask?.cut && ask.late) return { attempted: false, stuck: false, recheckAt: d.now().getTime() };
@@ -2092,6 +2100,9 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
   // Michael's answer 4 of 2026-12-01: never below the raised stop stored before a restart (an entry not tracked; a tracked one's is in stopPriceFor).
   const bareStop = tracked ? copyStop : Math.max(copyStop ?? 0, mem.trail?.storedStopFor(s) ?? 0) || copyStop;
   const protectAt = kind === "bare" && extra.stopPrice != null && extra.stopPrice > 0 && bareStop != null ? bareStop : null;
+  // Logging only (group 2, round 8): where the price of the fresh stop (or pair) this try may place came from.
+  const priceRecord = protectAt !== null ? (mem.trail?.priceRecord(s) ?? null) : null;
+  if (priceRecord) d.log?.("fresh_stop_price", { symbol: s.symbol, clientOrderId: s.clientOrderId, price: protectAt, copyPrice: copyStop ?? null, ...priceRecord });
   // The exit pair (Michael's approval of 2026-11-21): with the day's switch on, the remainder gets an exit pair instead of the stop alone, its
   // limit at the bracket's original take-profit price (answer 1). Not when that price is unknown or not at least 1 cent above the stop.
   // Michael's answer of 2026-11-21 (afternoon): at most one pair try per position; once refused, later tries go straight to the plain stop.

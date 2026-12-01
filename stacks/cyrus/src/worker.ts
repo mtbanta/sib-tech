@@ -398,6 +398,7 @@ export class Worker {
         h?.unref?.();
       },
       say: (text, mention) => void this.say("alerts", text, mention ? { mentionOwner: true } : undefined).catch(() => undefined),
+      toldAgain: (id, x, event) => this.hiddenStopEnded(id, x, event),
       log: (e, data) => deps.log?.("info", e, data),
     });
     this.syncMemory.trail = this.trail;
@@ -460,6 +461,22 @@ export class Worker {
   readonly moveWatch: MoveWatch;
   // The trailing stop (2026-11-30).
   readonly trail: Trail;
+
+  // The trailing stop (Michael's answer 2 of 2026-12-01, about 2:25 PM CT): "a loss told by a live update after a restart is acted on even when the list
+  // hides it and lookups go unanswered". An entry the trail does not track, whose raised stop the list hides, and a live report that this stop ended
+  // (which order counts: Trail.hiddenStopEnded). Not while a close-out or another sale owns the selling, nor from this entry's own running action (its
+  // cancels are our own), unless that action still waits for its stop's lookup (it has cancelled nothing yet). The next look then acts as for any loss
+  // told; nothing is sent or woken here.
+  private hiddenStopEnded(clientOrderId: string, x: Order, event: string): void {
+    const s = this.sessionForSync;
+    const copy = this.syncMemory.lastSeen.get(clientOrderId);
+    if (!s || !copy || !this.protectNow(s.closeAt) || this.syncMemory.liveLossTold.has(clientOrderId)) return; // (told already: nothing new)
+    if (this.loop.busy(clientOrderId) && !this.syncMemory.stopLookups.has(clientOrderId)) return;
+    if (!this.trail.hiddenStopEnded(clientOrderId, copy, x, event)) return;
+    this.d.log?.("info", "hidden_stop_ended", { symbol: x.symbol, clientOrderId, orderId: x.id, event });
+    this.syncMemory.tellLoss(clientOrderId);
+    this.trail.waitEnded(clientOrderId, "a live update told that its stop was cancelled");
+  }
 
   // The trailing stop: why no raise may go out now for this position, or null (no request, no wait). Never from CLOSEOUT_QUIET_MS before a
   // close-out is due until it has finished, nor while any sale runs or waits (a close-out, `flatten`, the loss stop, a carried sale, one entry's
@@ -2030,6 +2047,7 @@ export class Worker {
       dropPosition: (symbol) => this.view.dropPosition(symbol),
       setPosition: (symbol, qty, price) => this.view.setPositionFromUpdate(symbol, qty, price),
       onExitEnded: (clientOrderId) => this.syncMemory.mustLook.add(clientOrderId),
+      onLegEnded: (clientOrderId, x, event) => this.hiddenStopEnded(clientOrderId, x, event),
       onStopCancelled: (info) => {
         this.d.log?.("info", "stop_cancelled_at_partial_take_profit", { symbol: info.symbol });
         // Item 1 of 2026-11-13 (afternoon): the order sync takes this live report over an order list that may still show the stop open.
