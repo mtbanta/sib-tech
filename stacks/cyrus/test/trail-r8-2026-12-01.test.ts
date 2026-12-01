@@ -1,13 +1,13 @@
-// The trailing stop, round 8, item 1 (Michael's answer 1 of 2026-12-01, about 5:10 AM CT: "The hang: limit that lookup to 1 s"): once an entry's loss is
-// known (its copy shows it, or a live update told of it), all the lookups of its stop in one try together get 1 s; then the try goes on. What an
-// abandoned lookup answers later changes nothing. A copy that shows the take-profit whole has no limit (his answer 2).
-// Allowances: the lookup's 1 s, and one step of these tests' clock (STEP); nothing else.
+// The trailing stop: no stop lookup in a sale once an entry's loss is known (its fresh copy shows it, or a live update told of it): Michael's choice (c) of
+// 2026-12-01, about 4:25 PM CT ("Once a loss is shown, do not ask Alpaca about the raised stop; protect at once from the stored raised price"; it took
+// the place of round 8's 1 s limit). A copy that shows the take-profit whole, nothing told, is asked about with no limit (his answer 2), and a lookup in
+// progress is left when the loss becomes known (his answer 3 of 2:25 PM); what it answers later changes nothing.
+// Allowance: one step of these tests' clock (STEP); nothing else.
 import { test as nodeTest } from "node:test";
 import assert from "node:assert/strict";
 import { trailRig, type TrailRig } from "./trail-rig.ts";
 import { settle } from "./rig.ts";
 import { hangLookups } from "./hang.ts";
-import { STOP_LOOKUP_LIMIT_MS } from "../src/trail.ts";
 
 const test = (name: string, fn: () => void | Promise<void>): void => void nodeTest(name, { timeout: 300_000 }, fn);
 const STEP = 100;
@@ -58,8 +58,6 @@ function lose(w: TrailRig, sym: string, kind: Kind, tell: boolean) {
 }
 const TABLE: string[] = [];
 
-test("the limit is 1 s, Michael's number", () => assert.equal(STOP_LOOKUP_LIMIT_MS, 1_000));
-
 // The losses at the same moments with trailing on and off; each position at most 1 s later. `moment`: how long the outage has lasted at the loss.
 async function losses(o: { n: number; kind: Kind; hangMs: number; live: boolean; moment: number; restart?: boolean }): Promise<{ on: number[]; off: number[]; most: number; attempts: number }> {
   const run = async (on: boolean) => {
@@ -88,18 +86,18 @@ async function losses(o: { n: number; kind: Kind; hangMs: number; live: boolean;
   return { on: on.at, off: off.at, most: on.most, attempts: on.attempts };
 }
 for (const live of [false, true]) for (const kind of ["part filled", "both exits gone"] as const) for (const hangMs of [10_000, 30_750, Infinity]) {
-  test(`${kind}, ${live ? "told by live updates" : "shown by its copy, the updates down"}, lookups hanging ${hangMs / 1_000} s: 1, 3, 6 and 12 positions at most 1 s later than with trailing off`, async () => {
+  test(`${kind}, ${live ? "told by live updates" : "shown by its copy, the updates down"}, lookups hanging ${hangMs / 1_000} s: 1, 3, 6 and 12 positions as soon as with trailing off`, async () => {
     for (const n of [1, 3, 6, 12]) for (const moment of n <= 3 ? [2_000, 5_300, 8_700] : [5_300]) {
       const x = await losses({ n, kind, hangMs, live, moment });
-      x.on.forEach((g, i) => assert.ok(Number.isFinite(g) && g <= x.off[i]! + STOP_LOOKUP_LIMIT_MS + STEP, `${n} positions, moment ${moment}, ${NAMES[i]}: ${x.on} against ${x.off}`));
+      x.on.forEach((g, i) => assert.ok(Number.isFinite(g) && g <= x.off[i]! + STEP, `${n} positions, moment ${moment}, ${NAMES[i]}: ${x.on} against ${x.off}`));
       TABLE.push(`${live ? "told" : "shown"} | ${kind} | hang ${hangMs / 1_000} | ${n} | moment ${moment} | on max ${Math.max(...x.on)} off max ${Math.max(...x.off)} | most later ${Math.max(...x.on.map((g, i) => g - x.off[i]!))} | in the air ${x.most}`);
     }
   });
 }
-test("after a restart (not tracked), told or shown, lookups hanging 30.75 s: at most 1 s later than with trailing off", async () => {
+test("after a restart (not tracked), told or shown, lookups hanging 30.75 s: as soon as with trailing off", async () => {
   for (const live of [false, true]) for (const kind of ["part filled", "both exits gone"] as const) for (const n of [1, 6]) for (const moment of [3_000, 24_000]) {
     const x = await losses({ n, kind, hangMs: 30_750, live, moment, restart: true });
-    x.on.forEach((g, i) => assert.ok(Number.isFinite(g) && g <= x.off[i]! + STOP_LOOKUP_LIMIT_MS + STEP, `${live} ${kind} ${n} ${moment} ${NAMES[i]}: ${x.on} against ${x.off}`));
+    x.on.forEach((g, i) => assert.ok(Number.isFinite(g) && g <= x.off[i]! + STEP, `${live} ${kind} ${n} ${moment} ${NAMES[i]}: ${x.on} against ${x.off}`));
     TABLE.push(`restart ${live ? "told" : "shown"} | ${kind} | hang 30.75 | ${n} | moment ${moment} | on max ${Math.max(...x.on)} off max ${Math.max(...x.off)} | most later ${Math.max(...x.on.map((g, i) => g - x.off[i]!))}`);
   }
 });
@@ -114,7 +112,7 @@ async function wholeHanging(on: boolean, hangMs = 30_750): Promise<TrailRig> {
   return trailRig({ store: u.store, sim: u.sim, start: new Date(u.sim.simMs + 1_000).toISOString(), midday: false, trail: on });
 }
 for (const moment of [300, 4_000, 12_000, 21_000]) for (const kind of ["part filled", "both exits gone"] as const) for (const told of [true, false]) {
-  test(`${kind}, ${told ? "told" : "shown by the next list"} ${moment} ms into a whole copy's hanging lookup: at most 1 s later than with trailing off, the other kept`, async () => {
+  test(`${kind}, ${told ? "told" : "shown by the next list"} ${moment} ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept`, async () => {
     const run = async (on: boolean) => {
       const w = await wholeHanging(on);
       if (!told) await w.setLive(false);
@@ -126,9 +124,10 @@ for (const moment of [300, 4_000, 12_000, 21_000]) for (const kind of ["part fil
       await w.go(30_000, STEP);
       assert.equal(w.sim.oversellAttempts, 0);
       if (on) {
-        const row = w.events.find((e) => e.event === "stop_raise_checked" && e.data.symbol === "AAA" && e.data.cut && e.at >= t0)!;
-        assert.equal(row.data.cutWhy, "its loss became known");
-        // Left for that reason, it is not a wait for an answer: no row, no alert clock.
+        const rows = w.events.filter((e) => e.event === "stop_raise_checked" && e.data.symbol === "AAA" && e.at >= t0);
+        assert.deepEqual(rows.map((e) => [e.data.cut, e.data.unanswered]), [[true, true]], "left, and nothing asked after");
+        const row = rows[0]!;
+        // It is not a wait for an answer: no row, no alert clock.
         assert.equal(w.events.filter((e) => e.event === "stop_unanswered_wait" && e.data.symbol === "AAA" && e.at >= t0 && e.at <= row.at).length, 0);
       }
       assert.equal(acted(w, "BBB"), null);
@@ -137,7 +136,7 @@ for (const moment of [300, 4_000, 12_000, 21_000]) for (const kind of ["part fil
     const on = await run(true);
     const off = await run(false);
     TABLE.push(`mid-hang ${told ? "told" : "shown"} | ${kind} | ${moment} ms in | on ${on} off ${off}`);
-    assert.ok(on <= off + STOP_LOOKUP_LIMIT_MS + 2 * STEP, `${on} against ${off}`);
+    assert.ok(on <= off + 2 * STEP, `${on} against ${off}`);
   });
 }
 test("the raised stop's own end told while a whole copy's lookup hangs (a tracked entry): looked at again at the next sync, not at the hang's end", async () => {
@@ -158,7 +157,7 @@ test("the raised stop's own end told while a whole copy's lookup hangs (a tracke
   assert.ok(h.inAir >= 1, "the lookup itself still hangs");
 });
 
-test("told by a live update while the (frozen) list still shows the take-profit whole, lookups hanging: handled 1 s after the first look", async () => {
+test("told by a live update while the (frozen) list still shows the take-profit whole, lookups hanging: handled at the first look", async () => {
   const u = await hidden(1, true);
   (u.r.worker as any).stop();
   hangLookups(u.sim, 30_750);
@@ -170,91 +169,43 @@ test("told by a live update while the (frozen) list still shows the take-profit 
   await settle();
   await w.go(8_000, STEP);
   const tried = w.events.find((e) => /^(sale_blocked|liquidation_result|fresh_stop)$/.test(e.event) && e.at >= t0)!;
-  const sale = w.events.find((e) => e.event === "stop_raise_checked" && e.data.cut && e.at > t0 + 500)!;
-  assert.ok(tried && sale && sale.at - t0 <= STOP_LOOKUP_LIMIT_MS + 2 * STEP && tried.at >= sale.at, `${sale && sale.at - t0} ${tried && tried.at - t0}`);
-});
-
-// ------------------------------------------------ the whole step, up to four lookups, has the one second ------------------------------------------------
-// Runs `fn` `ms` later on the simulator's clock.
-function later(u: TrailRig, ms: number, fn: () => void): void {
-  const at = u.sim.simMs + ms;
-  const advance = (u.sim as any).advance;
-  let done = false;
-  (u.sim as any).advance = (x: number) => {
-    advance(x);
-    if (!done && u.sim.simMs >= at) {
-      done = true;
-      fn();
-    }
-  };
-}
-test("the first lookup answered (replaced, naming the next), the second hanging: 1 s in all for both, the price not below what is known, the row says cut", async () => {
-  for (const answerMs of [0, 700]) {
-    const u = await hidden(1, true);
-    const entry = buy(u, "AAA").clientOrderId;
-    const first = u.sim.replaceLog[0]!.id; // the original stop, `replaced`, as the list shows it
-    (u.r.worker as any).stop();
-    const at: number[] = [];
-    const h = hangLookups(u.sim, 30_750, { when: (id) => (at.push(u.sim.simMs), id !== first) });
-    const inner = (u.sim as any).getOrderById;
-    if (answerMs > 0) (u.sim as any).getOrderById = (id: string) => (id === first ? new Promise((r) => (at.push(u.sim.simMs), later(u, answerMs, () => inner(id).then(r)))) : inner(id));
-    const bare = (o: any) => {
-      if (o?.clientOrderId === entry) for (const l of o.legs) if (l.status === "replaced") l.replacedBy = null;
-      return o;
-    };
-    const list = u.sim.listOrdersPaged.bind(u.sim);
-    (u.sim as any).listOrdersPaged = async (a: any, b: any, c: any) => {
-      const r = await list(a, b, c);
-      r.orders.forEach(bare);
-      return r;
-    };
-    const find = u.sim.findOrderByClientId.bind(u.sim);
-    (u.sim as any).findOrderByClientId = async (x: string) => bare(await find(x));
-    part(u, "AAA");
-    end(u, stopOf(u, "AAA"));
-    const w = await trailRig({ store: u.store, sim: u.sim, start: new Date(u.sim.simMs + 1_000).toISOString(), midday: false });
-    await w.go(12_000, STEP);
-    const asked = at[0]!;
-    assert.ok(h.asked.length >= 1, "the second was asked for, and hung");
-    const did = acted(w, "AAA")!;
-    assert.ok(did - asked >= STOP_LOOKUP_LIMIT_MS - STEP && did - asked <= STOP_LOOKUP_LIMIT_MS + 900, `${answerMs}: ${did - asked} ms after the first was asked`);
-    assert.equal(w.sim.oversellAttempts, 0);
-    const row = w.rows("stop_raise_checked").find((r) => r.unanswered);
-    assert.deepEqual([row.cut, row.cutWhy, row.said, row.status], [true, "1 s", "error/timeout", "not known"]);
-  }
+  assert.ok(tried && tried.at - t0 <= 6_500, `${tried && tried.at - t0}`); // (the frozen list still holds the shares: the sale's own waits)
+  assert.equal(w.events.filter((e) => e.event === "stop_raise_checked" && e.data.cut !== true && e.at >= t0).length, 0, "nothing asked");
 });
 
 // ------------------------------------------------ late answers ------------------------------------------------
-test("what an abandoned lookup answers later (open, replaced, filled, rejected, no such order, an error) changes nothing: the same sales, stops, rows and alerts as one that never answers, and no rejection is left unhandled", async () => {
+test("what a left lookup answers later (open, replaced, filled, rejected, no such order, an error) changes nothing: the same sales, stops, rows and alerts as one that never answers, and no rejection is left unhandled", async () => {
   const unhandled: unknown[] = [];
   const onUnhandled = (e: unknown): void => void unhandled.push(e);
   process.on("unhandledRejection", onUnhandled);
   try {
     for (const kind of ["part filled", "both exits gone"] as const) for (const refuse of [false, true]) {
       const run = async (late: string) => {
-        const w = await hidden(2, true);
-        await w.setLive(false);
-        (w.r.worker.trail as any).askStops = () => undefined; // (the asks' own lookups are not a sale's)
+        const u = await hidden(2, true);
+        (u.r.worker as any).stop();
         const of = async (id: string) => {
           if (late === "error") throw new Error("late error (test)");
           if (late === "null") return null;
-          const x = structuredClone(stopById(w, id)) as any;
+          const x = structuredClone(stopById(u, id)) as any;
           if (late === "open") return { ...x, status: "held", canceledAt: null };
           if (late === "replaced") return { ...x, status: "replaced", replacedBy: "00000000-0000-0000-0000-00000000abcd" };
           if (late === "filled") return { ...x, status: "filled", filledQty: 10, filledAvgPrice: 99.9, canceledAt: null };
           return { ...x, status: "rejected" };
         };
-        const h = hangLookups(w.sim, late === "never" ? Infinity : 2_400, { late: of });
+        const h = hangLookups(u.sim, late === "never" ? Infinity : 4_400, { late: of });
+        const w = await trailRig({ store: u.store, sim: u.sim, start: new Date(u.sim.simMs + 1_000).toISOString(), midday: false });
         await w.go(2_000, STEP);
+        assert.equal((w.r.worker as any).syncMemory.stopLookups.size, 2, "both asked, whole");
         if (refuse) {
           w.sim.refuseStops = true;
           w.sim.refuseSellIf = () => true;
         }
-        for (const s of ["AAA", "BBB"]) lose(w, s, kind, false);
+        for (const s of ["AAA", "BBB"]) lose(w, s, kind, true);
+        await settle();
         const t0 = w.sim.simMs;
         await w.go(25_000, STEP);
         if (late !== "never") assert.ok(h.ended.length >= 2, "they did answer, late");
-        const p = [...(w.r.worker.trail as any).byEntry.values()].map((x: any) => ({ id: x.entryId, stopId: x.stopId, stopPrice: x.stopPrice, live: x.live.status, seen: x.seenOpenAtMs, sig: x.sig, endedWhy: x.endedWhy, superseded: [...x.superseded], rejected: [...x.rejected] }));
+        const p = [...(w.r.worker.trail as any).byEntry.values()].length;
         return JSON.stringify({
           sold: w.sim.sellLog,
           stops: w.sim.stopLog.map((x) => [x.symbol, x.qty, x.stopPrice, x.at]),
@@ -274,51 +225,61 @@ test("what an abandoned lookup answers later (open, replaced, filled, rejected, 
   }
 });
 
-test("a lookup that failed at once, or said no such order, with a loss known: its row says nothing of a cut", async () => {
-  for (const how of ["error", "null"] as const) {
-    const w = await hidden(1, true);
-    await w.setLive(false);
-    (w.sim as any).getOrderById = async () => {
-      if (how === "error") throw new Error("timeout (test)");
-      return null;
+test("a loss its copy shows, or told: nothing is asked of Alpaca by id, whatever it would answer (an error, no such order, the truth), shown to a tracked entry and to one not tracked", async () => {
+  for (const tracked of [true, false]) for (const told of [true, false]) for (const how of ["error", "null", "real"] as const) {
+    let w = await hidden(1, true);
+    if (!tracked) (w.r.worker as any).stop();
+    const asked: string[] = [];
+    const real = w.sim.getOrderById.bind(w.sim);
+    (w.sim as any).getOrderById = async (id: string) => {
+      asked.push(id);
+      if (how === "error" || !tracked) throw new Error("timeout (test)");
+      return how === "null" ? null : real(id);
     };
-    lose(w, "AAA", "part filled", false);
+    if (!tracked) w = await trailRig({ store: w.store, sim: w.sim, start: new Date(w.sim.simMs + 1_000).toISOString(), midday: false });
+    else (w.r.worker.trail as any).askStops = () => undefined; // (the asks of healthy stops are not a sale's)
+    if (!told) await w.setLive(false);
+    const n = asked.length;
+    lose(w, "AAA", "part filled", told);
+    await settle();
     await w.go(14_000, STEP);
-    const rows = w.rows("stop_raise_checked").filter((r) => r.unanswered);
-    assert.ok(rows.length >= 1 && rows.every((r) => r.cut === undefined && r.cutWhy === undefined), JSON.stringify(rows));
+    assert.equal(asked.length, n, `${tracked} ${told} ${how}`);
+    assert.deepEqual(w.sim.stopLog.map((x) => [x.qty, x.stopPrice]), [[7, 99.98]], `${tracked} ${told} ${how}`);
+  }
+});
+
+test("an answer on the way that itself shows a loss (the replaced stop had sold part), the next lookup not answered, or not telling: judged in that same try, no wait and no repeat", async () => {
+  for (const next of ["error", "cannot tell"] as const) {
+    const u = await hidden(1, true);
+    (u.r.worker as any).stop();
+    const s = stopOf(u, "AAA");
+    (u.sim as any).positionsMap.set("AAA", { qty: 7, avg: 100 });
+    (u.sim as any).cash += 299;
+    const asked: Array<[string, number]> = [];
+    (u.sim as any).getOrderById = async (id: string) => {
+      asked.push([id, u.sim.simMs]);
+      if (id === s.id) return { ...structuredClone(s), status: "replaced", replacedBy: "00000000-0000-0000-0000-00000000abcd", filledQty: 3 };
+      if (next === "error") throw new Error("timeout (test)");
+      return { ...structuredClone(s), id, status: "replaced", replacedBy: null, filledQty: 3 };
+    };
+    const w = await trailRig({ store: u.store, sim: u.sim, start: new Date(u.sim.simMs + 1_000).toISOString(), midday: false });
+    await w.go(3_000, STEP);
+    // (The entry's own rule then: its stop has sold part, so nothing is bare, and nothing is done.)
+    assert.deepEqual([asked.length, w.rows("cleanup_skipped").length, w.rows("stop_unanswered_wait").length], [2, 1, 0], next);
   }
 });
 
 // ------------------------------------------------ what must not change ------------------------------------------------
-function countTimers(w: TrailRig): { made: number; cleared: number; fired: number } {
-  const n = { made: 0, cleared: 0, fired: 0 };
-  const worker = w.r.worker as any;
-  const deps = worker.riskDeps.bind(worker);
-  worker.riskDeps = () => {
-    const d = deps();
-    return {
-      ...d,
-      timer: (fn: () => void, ms: number) => {
-        n.made++;
-        assert.ok(ms > 0 && ms <= STOP_LOOKUP_LIMIT_MS);
-        const c = d.timer(() => (n.fired++, fn()), ms);
-        return () => (n.cleared++, c());
-      },
-    };
-  };
-  return n;
-}
-test("a copy that shows the take-profit whole, nothing told: no limit, no timer; an answer after 8 s is used and nothing is cancelled or sold", async () => {
+test("a copy that shows the take-profit whole, nothing told: no limit; an answer after 8 s is used and nothing is cancelled or sold", async () => {
   const u = await hidden(1, true);
   (u.r.worker as any).stop();
   hangLookups(u.sim, 8_000, { late: async (id) => structuredClone(stopById(u, id)) });
   const w = await trailRig({ store: u.store, sim: u.sim, start: new Date(u.sim.simMs + 1_000).toISOString(), midday: false });
-  const n = countTimers(w);
   assert.equal((w.r.worker as any).syncMemory.stopLookups.size, 1);
   await w.go(6_500, STEP);
   assert.equal((w.r.worker as any).syncMemory.stopLookups.size, 1, "still waiting for its answer");
   await w.go(30_000, STEP);
-  assert.deepEqual([n.made, acted(w, "AAA"), w.sim.oversellAttempts], [0, null, 0]);
+  assert.deepEqual([acted(w, "AAA"), w.sim.oversellAttempts], [null, 0]);
   assert.ok(w.rows("stop_raise_checked").some((r) => r.status === "held"));
   assert.equal((w.r.worker.trail as any).byEntry.size, 1, "tracked from the answer");
 });
@@ -367,20 +328,8 @@ test("the loss told in the moment the first lookup is answered: no second reques
   assert.deepEqual(asked, [first]);
   assert.equal((v.r.worker as any).syncMemory.stopLookups.size, 0);
 });
-test("an answer in time: one timer a try, cleared; nothing left; no row says cut", async () => {
-  const w = await hidden(1, true);
-  await w.setLive(false);
-  (w.r.worker.trail as any).askStops = () => undefined; // (else an ask hears of it first)
-  const n = countTimers(w);
-  lose(w, "AAA", "part filled", false);
-  await w.go(14_000, STEP);
-  assert.ok(n.made >= 1 && n.made === n.cleared && n.fired === 0, JSON.stringify(n));
-  assert.equal((w.r.worker as any).syncMemory.stopLookups.size, 0);
-  assert.ok(w.rows("stop_raise_checked").length >= 1 && w.rows("stop_raise_checked").every((r) => r.cut === undefined));
-});
-test("trailing off: no lookup by id, no limit made, no timer of it, for losses shown and told", async () => {
+test("trailing off: no lookup by id, for losses shown and told", async () => {
   const w = await hidden(3, false);
-  const n = countTimers(w);
   let limits = 0;
   const m = (w.r.worker as any).syncMemory.stopLookups;
   m.set = (...a: any[]) => (limits++, Map.prototype.set.apply(m, a as any));
@@ -388,13 +337,14 @@ test("trailing off: no lookup by id, no limit made, no timer of it, for losses s
   lose(w, "AAA", "part filled", true);
   await w.setLive(false);
   lose(w, "BBB", "both exits gone", false);
+  end(w, stopOf(w, "CCC")); // its stop alone: the take-profit stays whole
   await w.go(30_000, STEP);
-  assert.ok(acted(w, "AAA") !== null && acted(w, "BBB") !== null);
-  assert.deepEqual([n.made, limits, h.asked.length], [0, 0, 0]);
+  assert.ok(acted(w, "AAA") !== null && acted(w, "BBB") !== null && acted(w, "CCC") !== null);
+  assert.deepEqual([limits, h.asked.length], [0, 0]);
 });
 
 // ------------------------------------------------ what the abandoned lookups cost ------------------------------------------------
-test("the abandoned lookups' cost, every sell and stop refused so that the tries go on: how many are in the air, what they send a minute, and what the budgeted minute sees", async () => {
+test("every sell and stop refused, lookups hanging: no lookup of a sale, as many tries as with trailing off, the budgeted minute the same", async () => {
   for (const n of [1, 6, 12]) {
     const run = async (on: boolean) => {
       const w = await hidden(n, on);
@@ -421,9 +371,9 @@ test("the abandoned lookups' cost, every sell and stop refused so that the tries
     const off = await run(false);
     console.log(`COST8 ${n} positions, 5 minutes: on ${JSON.stringify(on)} off ${JSON.stringify(off)}`);
     assert.equal(on.over, 0);
-    // (What bounds them: the client's 3 attempts, and the tries themselves, one at a time a position, paced by the stuck retry and the budget.)
-    assert.ok(on.most <= 10 * n + 4 && on.left === on.sale, `${on.most} in the air`);
-    assert.ok(on.sale <= off.tries + 5 && on.peak <= off.peak + 10, "no more tries than without, the budgeted minute about the same");
+    assert.deepEqual([on.sale, on.left, on.after], [0, 0, 0]);
+    assert.deepEqual([on.tries, on.peak], [off.tries, off.peak]);
+    assert.ok(on.r429 <= off.r429 + 4, `${on.r429} against ${off.r429}`); // (the healthy stops' own asks of before the loss share Alpaca's 200 a minute)
   }
 });
 
@@ -456,11 +406,9 @@ test("healthy brackets in outages of 10 to 300 s, lookups failing, empty or hang
   console.log(`HEALTHY8 ${rows} outages, ${replaced} replaced`);
 });
 
-// ------------------------------------------------ what a lost second costs in the one-at-a-time sale queue ------------------------------------------------
-// X (raised, hidden, its lookup hanging) lost together with positions that need no lookup (never raised): they start their sales in X's second. Measured
-// and printed; asserted: X is protected, at most its second and the sales of the others later (X's own sale is out of the others' way meanwhile, so
-// each of them is no later than with trailing off plus one step).
-test("X's lookup hanging, 1, 3, 5 and 8 others that need no lookup lost with it, at the same moment or 0.1 to 0.9 s after: how much later X is (the figures)", async () => {
+// ------------------------------------------------ the one-at-a-time sale queue (case 13, ended by (c)) ------------------------------------------------
+// X (raised, hidden, lookups hanging) lost together with positions that need no lookup (never raised): X keeps its place, every position as with trailing off.
+test("X's lookup hanging, 1, 3, 5 and 8 others that need no lookup lost with it, at the same moment or 0.1 to 0.9 s after: X and the others as with trailing off (the figures)", async () => {
   for (const restart of [false, true]) for (const live of [false, true]) for (const kind of ["part filled", "both exits gone"] as const) for (const others of WIDE ? [1, 3, 5, 8] : [1, 5]) for (const after of live ? (WIDE ? [0, 100, 500, 900] : [0, 500]) : [0]) {
     const run = async (on: boolean) => {
       let w = await trailRig({ midday: false, trail: on });
@@ -490,11 +438,14 @@ test("X's lookup hanging, 1, 3, 5 and 8 others that need no lookup lost with it,
     const on = await run(true);
     const off = await run(false);
     TABLE.push(`mixed ${restart ? "restart " : ""}${live ? "told" : "shown"} | ${kind} | ${others} others ${after} ms after | X on ${on[0]} off ${off[0]} | later ${on[0]! - off[0]!}`);
-    assert.ok(on[0]! <= off[0]! + STOP_LOOKUP_LIMIT_MS + 2 * STEP + others * 2_100, `${on} against ${off}`);
-    if (!restart) for (let i = 1; i <= others; i++) assert.ok(on[i]! <= off[i]! + STEP, `other ${i}: ${on} against ${off}`);
+    // (Restarted and shown: X's own whole copy's lookup was still under way when the list showed the loss; it is left, and X looked at again after the same
+    // look has begun the others' sales: X stands behind them, 2.0 s each, counted from the same sync. Told: X first, as with trailing off.)
+    const left = restart && !live;
+    if (left) assert.ok(on[0]! - on[1]! <= others * 2_000 + 600, `X: ${on}`);
+    else for (let i = 0; i <= others; i++) assert.ok(on[i]! <= off[i]! + STEP, `${i}: ${on} against ${off}`);
   }
 });
 
-test("the table (round 8)", () => {
+test("the table (round 9, choice (c))", () => {
   for (const x of TABLE) console.log(`TABLE8 ${x}`);
 });

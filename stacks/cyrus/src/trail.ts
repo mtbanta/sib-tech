@@ -85,9 +85,9 @@ const CHECK_GOOD_MS = 200;
 // not. The repeated asks stay counted with the raises, inside the trail's own 36 a minute, and raises give up room to them"), 10 s after a raise never
 // seen open, and a sighting of it open counts for 30 s (STOP_ASK_FIRST_MS and STOP_ASK_SLACK_MS; a lookup not answered is tried again 10 s later, then
 // every 20 s, and the sighting goes on counting meanwhile, UNANSWERED_STARTS_MS), and only while the entry's own copy shows its exits as they were at
-// that sighting (the same take-profit, as open, as much sold). THE EXCEPTION to the 20 s: a copy that shows a change (once the take-profit shows part
-// filled and Alpaca keeps the raised stop) is asked about at once, by the order sync, then 9, 18, 36, then up to 60 s apart while it stays so, and a
-// sighting counts as long (9 s, below the sync's own 10 s: the next sync asks, as it would see it in the list). With 20 and 30 hidden positions the
+// that sighting (the same take-profit, as open, as much sold). A copy that shows a loss is not asked about (Michael's choice (c) of 2026-12-01, 4:25 PM: it is
+// protected at once). THE EXCEPTION to the 20 s, where a live update told that one exit ended and the copy still shows the take-profit whole: asked by the
+// order sync at once, then 9, 18, 36, then up to 60 s apart, and a sighting counts as long (9 s, below the sync's own 10 s). With 20 and 30 hidden positions the
 // 36 a minute below do not allow the 20 s pace: an ask is then up to 14.5 s late (measured).
 export const STOP_ASK_FIRST_MS = 20_000;
 export const STOP_ASK_MAX_MS = 20_000;
@@ -99,36 +99,33 @@ const STOP_ASK_CHANGED_MS = 9_000;
 // order) says nothing: a sighting goes on counting while the last ask for it went unanswered and the next is not overdue, and an order sync whose lookup
 // goes unanswered cancels and sells nothing, for this long since the last sighting (or since the first such lookup). Infinity (shipped): unanswered
 // lookups ALONE never start today's handling of such an entry; an answer that the stop is not open, a live update, or a copy that shows the loss
-// starts it as ever (a lookup still open 1 s after the loss is known counts as not answered: STOP_LOOKUP_LIMIT_MS). Settled by Michael on 2026-12-01: Infinity,
+// starts it at once, with nothing asked about the stop (Michael's choice (c) of 2026-12-01, 4:25 PM). Settled by Michael on 2026-12-01: Infinity,
 // with one exception (7:05 AM): once a take-profit has partly filled, the position is a loss and is protected at once. 70_000: the other value measured.
 // NOT met, every known case in which a position can lack a stop longer than with trailing off (the figures and who measured them: both review briefs):
-//  1. a lookup of the stop that hangs with a loss known: at most 1 s more a try (accepted); with a raise in flight 2 s, behind another's
-//     sale that began in that second 2.2 s, all three 4 s once, a restart inside it 1.7 s (the builder's random runs);
-//     never on a stuck retry (round 9)
+//  1. ended by choice (c): a sale asks nothing about the stop once its loss is known (a lookup that hangs delayed it)
 //  2. a stop lost ALONE (its take-profit whole), the list hiding it, lookups unanswered, the updates silent or down: as long as both last (settled)
 //  3. lost alone, the list hiding it, lookups answered: up to 25.5 s, 38 to 41 in group 1's round 8 (accepted, the 20 s pace)
 //  4. the same as 3 after one failed ask with Alpaca's remaining under 100: 19.5 s (no ruling of its own)
 //  5. lost alone and TOLD, its entry not tracked since a restart, lookups unanswered: fixed in round 9 (Michael's answer 2 of 2026-12-01, 2:25 PM; hiddenStopEnded):
-//     at most 1 s more; left: a report while the worker is down, before its first sync or its next look, or about a raise in flight at the restart that nothing tells of
-//  6. part filled, its stop kept, then lost alone, the updates silent: up to 60 s, 72.5 at 20 positions (settled)
-//  7. part filled, its stop kept, lookups unanswered: replaced, 300 ms in the simulator, more on paper (settled, the exception above)
+//     as off; left: a report while the worker is down, before its first sync or its next look, or about a raise in flight at the restart that nothing tells of
+//  6. ended by choice (c): part filled, its stop kept, then lost alone (there is none to lose: 7)
+//  7. part filled, its stop kept: always replaced (settled, (c) and the exception above): 0.33 s without a stop in the simulator, 1.4 to 5.6 s as paper fresh
+//     stops took; 5.3 to 101 s while every stop and sale is refused 5 to 60 s, 22 to 79 s while none is answered (1 and 6 positions); off does nothing
 //  8. a loss during a raise in flight: at most 1 s (approved)
 //  9. a raise Alpaca holds 12 s or more: another stock of the same sale about 6 s more (A1, settled)
 // 10. 30 hidden positions all part filled: a loss-stop re-sell up to 4.25 s more (settled)
 // 11. over 130 requests a minute from outside the governor: a stuck retry 34 s or more (settled, no cap)
 // 12. not proven: a list 4 s late with both exits lost, 1.5 s more
-// 13. lost together with others that need no lookup, the list hiding its stop: behind the sales those begin in its lookup, answered or not, a 404 too (sales go one at
-//     a time): 2.1, 6.1, 10.1 and 16.1 s more with 1, 3, 5 and 8 others (the builder's round 8, round 7 the same; open: Michael
-//     decides after group 1's figures); so too, with a list that hides nothing, while its raise is not settled; answered for some and hanging for
-//     others, 2.9 s more at 3 positions, 5.7 at 6 (group 1)
-// 14. a lookup answered that does not tell: asked once more half a second later (no ruling of its own)
-// 15. a position that needs no lookup behind another whose sale its lookup delayed: 2 s more (open with 13)
+// 13. ended by choice (c) (a place in the sale queue lost to a lookup), but for a position not tracked whose whole copy's lookup is under way when the LIST shows
+//     the loss: it stands behind the sales the same look began, about 2 s each
+// 14. a lookup of a whole copy answered that does not tell: asked once more half a second later (no ruling of its own)
+// 15. ended by choice (c): behind another whose sale its lookup delayed
+// 16. Alpaca's shared requests that the healthy hidden stops' asks (and whole copies' lookups after a restart) used before the loss: at 12 positions with every
+//     sale refused, the last sold 2 to 9 s later on average (the briefs)
 // And a price, not a time: after a restart, the stored raised stop's windows (both briefs, "The price after a restart"); a refused raise's higher price for up to 60 s is
 // accepted (Michael's answer 4 of 2026-12-01, 2:25 PM).
 export const UNANSWERED_STARTS_MS = { ms: Infinity };
 const STOP_ASK_CHANGED_MAX_MS = 60_000;
-// Michael's answer 1 of 2026-12-01: "The hang: limit that lookup to 1 s" (risk.ts, StopLookupLimit).
-export const STOP_LOOKUP_LIMIT_MS = 1_000;
 // A stop the order list showed by its own id this short a while ago (a sync is every 10 s) is not hidden.
 const STOP_LISTED_MS = 15_000;
 const HIDES_MS = 60_000;

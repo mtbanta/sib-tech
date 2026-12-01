@@ -5,7 +5,7 @@
 // compared from that sync instead), failing lookups or not; nothing is sold or re-protected that was not lost, no oversell, flat at the close. (A stop
 // lost ALONE, its take-profit whole, is not in these runs: test/trail-r6 checks it apart.) Seed 100 is always run too (round 6's finding).
 // Round 8 (2026-12-01): and with lookups by id that HANG for a while (10 s, 30.75 s, or for good; the client's own attempts charged, test/hang.ts), where
-// a loss gets at most one second more than that (Michael's answer 1: the stop's lookup is limited to 1 s); and with one to three restarts at random
+// a loss is compared with trailing off like any other (Michael's choice (c): no lookup once it is known); and with one to three restarts at random
 // moments, the list hiding every raised stop, lookups failing or hanging, a database silent for a while: no fresh stop or exit pair is ever placed below
 // the raised stop in force at Alpaca when its shares were lost, except in the two named windows (its state not written when the worker died; the
 // stored state not read yet), each counted.
@@ -319,10 +319,11 @@ for (const how of ["plain", "failing", "hanging", "restarts", "refused"] as cons
       if (bySync) syncFound++;
       else if (g! > b!) over.push(g! - b!);
       // (With lookups failing too: every loss here is shown by the entry's own copy, so it is compared with trailing off like any other.)
-      // Runs with hanging lookups (round 8): what each second may come from is taken from the records of that position between its loss and its
-      // protection, nothing else: the wait for a raise in flight as stored (at most its 1 s), the stop's lookup cut (its 1 s, Michael's accepted remainder),
-      // a restart inside it (the new worker's own lookup, again 1 s at most), and, for each OTHER position whose own sale or fresh stop the records show
-      // ending between this one's first look and its protection (it went first in the one-at-a-time queue), SALE_MS or STOP_MS.
+      // Runs with hanging lookups: no sale asks once the loss is known (Michael's choice (c)), so what a position may be later comes from the records between
+      // its loss and its protection, nothing else: the wait for a raise in flight as stored (at most its 1 s), and, for each OTHER position whose own sale or
+      // fresh stop the records show ending between this one's first look and its protection (it went first in the one-at-a-time queue: a whole copy's lookup
+      // was left for this one meanwhile, or a raise was waited for), SALE_MS or STOP_MS; one step for a lookup left (the look that follows it), and a restart inside it (a raise's second waited
+      // by the worker that died, at most 1 s, has no row).
       const t0 = on.lostAt.get(s)!;
       const mine = on.events.filter((e) => e.at >= t0 && e.at <= t0 + g!);
       const waited = Math.min(1_000, Math.max(0, ...mine.filter((e) => e.event === "stop_raise_wait" && (e.data.saleSymbol === s || e.data.raiseSymbol === s)).map((e) => e.data.totalMs as number)));
@@ -334,16 +335,17 @@ for (const how of ["plain", "failing", "hanging", "restarts", "refused"] as cons
       const ahead = first.reduce((n, e) => n + (e.event === "fresh_stop" ? STOP_MS : SALE_MS), 0);
       // Refused sales (round 9, B1): the tries go on at the stuck retry's own pace within the shared budget, so once any sale was refused the moment of one
       // position's next try differs either way by many seconds (measured: from 39 s sooner to 17 s later): from then on it is the AVERAGE that is
-      // compared (below), and a known loss is asked about once in each worker, never on a stuck retry.
+      // compared (below), and a loss told is never asked about (one only shown is known from the next list on: a whole copy's lookup may end before it).
       const overlapped = p.refuse.some(([a]) => on.T0 + a * 1_000 <= t0 + Math.max(g!, b!));
       if (p.refuse.length > 0) {
-        const times = mine.filter((e) => e.event === "stop_raise_checked" && e.data.symbol === s && e.data.unanswered === true && e.data.cutWhy !== "its loss became known").length;
-        assert.ok(times <= 1 + (again ? p.restart.size : 0), `seed ${seed} ${s}: asked about ${times} times`);
+        const told = mine.findIndex((e) => e.data.symbol === s && /^(exits_lost|stop_cancelled_at_partial_take_profit|hidden_stop_ended)$/.test(e.event));
+        const times = told < 0 ? 0 : mine.slice(told).filter((e) => e.event === "stop_raise_checked" && e.data.symbol === s && e.data.cut !== true).length;
+        assert.equal(times, 0, `seed ${seed} ${s}: asked about ${times} times after it was told`);
         if (overlapped) refusedLate.push(g! - b!);
       }
-      const most = (overlapped ? Infinity : 0) + (p.hang.length === 0 ? 1_100 : 100 + waited + (cut ? 1_000 : 0) + (again ? 1_000 : 0) + ahead);
+      const most = (overlapped ? Infinity : 0) + (p.hang.length === 0 ? 1_100 : 100 + waited + (cut ? 100 : 0) + (again ? 1_000 : 0) + ahead);
       const late = Math.min(g! - b!, bySync ? g! - on.toSync.get(s)! - (b! - off.toSync.get(s)!) : Infinity);
-      if (late > 1_100) sums.push([late, waited > 0 ? "raise" : "", cut ? "lookup" : "", again ? "restart" : "", behind ? "another's sale" : ""].filter(Boolean).join(" + "));
+      if (late > 1_100) sums.push([late, waited > 0 ? "raise" : "", cut ? "a lookup left" : "", again ? "restart" : "", behind ? "another's sale" : ""].filter(Boolean).join(" + "));
       assert.ok(late <= most, `seed ${seed} ${s}: ${g} ms with raises, ${b} without, at most ${most} later allowed (${JSON.stringify([...p.loss].find(([, l]) => l.some((x) => x.sym === s)))}, mode ${p.mode}, restart ${[...p.restart]}, down ${JSON.stringify([...p.down])}, silent ${p.silent}, hang ${JSON.stringify(p.hang)})`);
     }
     longOn = Math.max(longOn, on.longest);

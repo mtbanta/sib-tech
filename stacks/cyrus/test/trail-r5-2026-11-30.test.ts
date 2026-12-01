@@ -284,7 +284,7 @@ test("not answered by the order sync's lookups: asked again 0.5 s later, then 20
   (v.sim as any).positionsMap.set("AAA", { qty: 9, avg: 100 });
   (v.sim as any).cash += 101;
   await v.go(11_000, 500);
-  assert.ok(at.length > k, "asked at the next sync");
+  assert.equal(at.length, k, "a loss its copy shows: nothing is asked (Michael's choice (c) of 2026-12-01)");
   assert.deepEqual(v.sim.stopLog.map((x) => x.qty), [9], "and not waited for");
   assert.equal(v.sim.oversellAttempts, 0);
   mem.liveLossTold.add(id);

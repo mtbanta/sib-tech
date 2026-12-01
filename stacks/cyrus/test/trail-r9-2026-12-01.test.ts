@@ -1,12 +1,12 @@
 // The trailing stop, round 9, step 1 (Michael's answer 2 of 2026-12-01, about 2:25 PM CT: "a loss told by a live update after a restart is acted on even
 // when the list hides it and lookups go unanswered"): an entry not tracked since a restart, its raised stop hidden by the list, its stop's end told live.
-// Allowances: the stop's lookup, 1 s, and one step of these tests' clock.
+// Allowance: one step of these tests' clock (no lookup is made once the loss is told: Michael's choice (c)).
 import { test as nodeTest } from "node:test";
 import assert from "node:assert/strict";
 import { trailRig, type TrailRig } from "./trail-rig.ts";
 import { D, settle } from "./rig.ts";
 import { hangLookups } from "./hang.ts";
-import { STOP_LOOKUP_LIMIT_MS, trailStateKey } from "../src/trail.ts";
+import { trailStateKey } from "../src/trail.ts";
 import { STORED_INFO_EVENTS } from "../src/run-log.ts";
 
 const test = (name: string, fn: () => void | Promise<void>): void => void nodeTest(name, { timeout: 300_000 }, fn);
@@ -53,7 +53,7 @@ async function restarted(o: { on?: boolean; how?: "error" | "null" | number; rai
 const TABLE: string[] = [];
 
 for (const [how, event] of [["error", "canceled"], ["null", "canceled"], [10_000, "canceled"], [30_750, "canceled"], [Infinity, "canceled"], ["error", "expired"]] as const) {
-  test(`its stop alone ${event}, told, lookups ${typeof how === "number" ? `hanging ${how / 1_000} s` : how}: protected at the raised price, at most 1 s later than with trailing off; the other kept`, async () => {
+  test(`its stop alone ${event}, told, lookups ${typeof how === "number" ? `hanging ${how / 1_000} s` : how}: protected at the raised price, no later than with trailing off; the other kept`, async () => {
     for (const moment of process.env.TRAIL_WIDE === "1" ? [1_000, 12_300, 24_700, 38_200] : [1_000, 24_700]) {
       const run = async (on: boolean) => {
         const w = await restarted({ on, how });
@@ -73,7 +73,7 @@ for (const [how, event] of [["error", "canceled"], ["null", "canceled"], [10_000
       const on = await run(true);
       const off = await run(false);
       TABLE.push(`${how} ${event} ${moment}: on ${on} off ${off}`);
-      assert.ok(on <= off + STOP_LOOKUP_LIMIT_MS + STEP, `${moment}: ${on} against ${off}`);
+      assert.ok(on <= off + STEP, `${moment}: ${on} against ${off}`);
     }
   });
 }
@@ -417,7 +417,7 @@ test("the stored state not read (its read never answers): the fresh stop's row s
   assert.equal(pend(), false, "not read: nothing is written");
 });
 
-// ------------------------------------------------ step 3, B1: no lookup on a stuck retry of a known loss ------------------------------------------------
+// ------------------------------------------------ step 3, B1, ended by choice (c): no lookup of a known loss ------------------------------------------------
 // n positions raised, hidden, both exits gone (shown by the copy, or told after a restart), every sell and stop refused for `refuse` s; from then to the
 // last one sold. `traffic`: that much of Alpaca's 200 a minute is used by others.
 type Mode = "off" | "hang" | "503" | "404" | "answered";
@@ -472,14 +472,13 @@ async function refused(o: { mode: Mode; n: number; refuse: number; traffic: numb
 }
 const WIDE = process.env.TRAIL_WIDE === "1";
 for (const told of [false, true]) for (const n of WIDE ? [1, 6, 12] : [1, 6]) {
-  test(`sells and stops refused, ${n} position${n === 1 ? "" : "s"} ${told ? "told after a restart" : "shown"}: one lookup step for each known loss and none on a stuck retry; from the end of the refusals to the last one sold as with trailing off (the figures)`, async () => {
+  test(`sells and stops refused, ${n} position${n === 1 ? "" : "s"} ${told ? "told after a restart" : "shown"}: no lookup by id; from the end of the refusals to the last one sold as with trailing off (the figures)`, async () => {
     for (const refuse of WIDE ? [40, 80, 160] : [40]) for (const traffic of WIDE ? [0, 100] : [0]) {
       const off = await refused({ mode: "off", n, refuse, traffic, told });
       for (const mode of ["hang", "503", "404", "answered"] as const) {
         const on = await refused({ mode, n, refuse, traffic, told });
         TABLE.push(`B1 ${told ? "told" : "shown"} n ${n} refused ${refuse} traffic ${traffic} ${mode}: last ${on.last} off ${off.last}; asked ${on.asked}, attempts ${on.attempts}, tries ${on.tries} off ${off.tries}, 429 ${on.r429} off ${off.r429}`);
-        // One a position (two where a whole copy's own lookup was under way and was left when the loss was told; two steps, each up to two requests, answered).
-        assert.ok(on.asked <= n * (mode === "answered" ? 4 : told ? 2 : 1), `${mode}: ${JSON.stringify(on)}`);
+        assert.equal(on.asked, 0, `${mode}: ${JSON.stringify(on)}`);
         assert.ok(on.last < Infinity && off.last < Infinity, `${mode}: ${JSON.stringify(on)} ${JSON.stringify(off)}`);
       }
     }
@@ -529,14 +528,14 @@ for (const n of [1, 6, 12]) {
         gaps.forEach((g, i) => assert.ok(g >= [30_750, 50_000, 70_000][i]! - 1_000 || (i > 2 && g >= 89_000), `${n} ${live}: ${at}`));
         assert.ok(at.length <= 9, `${at.length} in 10 minutes`);
       }
-      assert.ok(w.rows("stop_raise_checked").every((r) => r.cutWhy === undefined));
+      assert.ok(w.rows("stop_raise_checked").every((r) => r.cut === undefined));
       assert.deepEqual([w.sim.sellLog, w.sim.stopLog, w.sim.positionsCount()], [[], [], n]);
     }
   });
 }
 
 // ------------------------------------------------ step 3: the limit goes by the fresh copy ------------------------------------------------
-test("the list still shows the take-profit whole, the entry's own fresh copy shows it part filled, lookups hanging: 1 s, not the hang", async () => {
+test("the list still shows the take-profit whole, the entry's own fresh copy shows it part filled, lookups hanging: nothing is asked, it is protected at once", async () => {
   const u = await trailRig({ midday: false });
   await u.hold("AAA", 10, 100);
   await u.go(11_000, 1_000);
@@ -558,10 +557,11 @@ test("the list still shows the take-profit whole, the entry's own fresh copy sho
   (u.sim as any).cash += 303;
   stop.status = "canceled";
   const w = await trailRig({ store: u.store, sim: u.sim, start: new Date(u.sim.simMs + 5_000).toISOString(), midday: false });
-  const t0 = h.asked.find((x) => x.tag !== "raise")!.at;
+  const t0 = w.sim.simMs;
   await w.go(8_000, STEP);
+  assert.equal(h.asked.filter((x) => x.tag !== "raise").length, 0);
   assert.deepEqual(w.sim.stopLog.map((x) => [x.qty, x.stopPrice]), [[7, 99.98]]);
-  assert.ok(w.sim.stopLog[0]!.at - t0 <= STOP_LOOKUP_LIMIT_MS + 900, `${w.sim.stopLog[0]!.at - t0}`);
+  assert.ok(w.sim.stopLog[0]!.at - t0 <= 900, `${w.sim.stopLog[0]!.at - t0}`);
 });
 
 test("the table (round 9, step 1)", () => {

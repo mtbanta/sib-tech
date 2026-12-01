@@ -135,8 +135,8 @@ test("told by a live update while the (frozen) list still shows the take-profit 
   assert.equal(w.rows("exits_lost").length, 1);
   const looks = w.events.filter((e) => e.event === "stop_raise_checked").slice(n);
   const tried = w.events.find((e) => /^(sale_blocked|liquidation_result|fresh_stop)$/.test(e.event) && e.at >= t0)!;
-  assert.ok(looks.length >= 1 && tried, "looked at and handled");
-  assert.equal(looks.filter((e) => e.at <= tried.at).length, 1, "one look before it was handled, not two half a second apart");
+  assert.ok(tried, "handled");
+  assert.equal(looks.length, 0, "and nothing asked (Michael's choice (c) of 2026-12-01)");
 });
 
 test("with the other value (70 s), a whole copy and nothing told: after the 70 s it is asked once more half a second later, as before", async () => {
@@ -185,7 +185,7 @@ test("the closing line of an alerted wait is in plain words, for each way it end
   }
 });
 
-test("answered, and still not told: nothing on the first look, asked once more half a second later, then handled (as before), also with a copy that shows a loss", async () => {
+test("answered, and still not told: nothing on the first look, asked once more half a second later, then handled (as before); with a copy that shows a loss nothing is asked and it is handled at once (Michael's choice (c) of 2026-12-01)", async () => {
   for (const loss of [false, true]) {
     const w = await hidden(1, true);
     const id = buy(w, "AAA").clientOrderId;
@@ -209,6 +209,11 @@ test("answered, and still not told: nothing on the first look, asked once more h
     if (loss) part(w, "AAA");
     const v = await trailRig({ store: w.store, sim: w.sim, start: new Date(w.sim.simMs + 1_000).toISOString(), midday: false });
     await v.go(8_000, 100);
+    if (loss) {
+      assert.equal(asked.length, 0);
+      assert.ok(acted(v, "AAA") !== null && acted(v, "AAA")! - w.sim.simMs <= 0);
+      continue;
+    }
     assert.ok(asked.length >= 2 && asked[1]! - asked[0]! >= 500 && asked[1]! - asked[0]! <= 700, `${loss}: ${asked.map((t) => t - asked[0]!)}`);
     const at = acted(v, "AAA");
     assert.ok(at !== null && at >= asked[1]!, "after the second");

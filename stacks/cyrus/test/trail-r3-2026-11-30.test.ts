@@ -619,7 +619,7 @@ test("the freshness rule, piece by piece: the age, a copy that changed, what the
   assert.equal(p.seenOpenAtMs, now);
 });
 
-test("a take-profit partly filled whose raised stop Alpaca keeps (the live updates down, the list hiding it): asked 9, 18, 36, 60 s apart, so at most 8 times in 5 minutes; not sold; once the stop ends, protected", async () => {
+test("a take-profit partly filled whose raised stop Alpaca keeps (the live updates down, the list hiding it): nothing is asked; it is replaced at once by a fresh stop at the raised price (Michael's choice (c) of 2026-12-01), once", async () => {
   const { w, id } = await raised({ midday: false }, (x) => void (x.sim.hideSuccessors = true));
   await w.go(12_000, 500);
   await w.setLive(false);
@@ -630,15 +630,11 @@ test("a take-profit partly filled whose raised stop Alpaca keeps (the live updat
   (w.sim as any).cash += 3 * 101;
   let asks = 0;
   const g = w.sim.getOrderById.bind(w.sim);
-  (w.sim as any).getOrderById = async (x: string) => (asks++, g(x));
+  (w.sim as any).getOrderById = async (x: string) => (currentTag() === "raise" ? 0 : asks++, g(x)); // (a healthy stop's own ask, before the sync saw the loss, aside)
   await w.go(300_000, 500);
-  assert.ok(asks >= 3 && asks <= 8, `${asks}`);
-  assert.equal(w.sim.sellLog.length + w.sim.stopLog.length, 0);
-  const stop = w.sim.orders.flatMap((o) => [o, ...o.legs]).find((l) => l.id === w.sim.replaceLog[0]!.newId)!;
-  stop.status = take.status = "canceled";
-  stop.canceledAt = take.canceledAt = new Date(w.sim.simMs).toISOString();
-  await w.go(16_000, 500);
-  assert.ok(w.sim.sellLog.length + w.sim.stopLog.length >= 1);
+  assert.equal(asks, 0);
+  assert.deepEqual([w.sim.sellLog.length, w.sim.stopLog.map((x) => [x.qty, x.stopPrice]), w.sim.oversellAttempts], [0, [[7, 99.98]], 0]);
+  assert.equal(w.sim.orders.flatMap((o) => [o, ...o.legs]).find((l) => l.id === w.sim.replaceLog[0]!.newId)!.status, "canceled", "the kept one went with the take-profit");
 });
 
 test("a pass asks about at most 3 stops, one after the other, and never starts a second round while one waits", async () => {
@@ -758,7 +754,7 @@ test("an entry that cannot be tracked (its stop found by a lookup): its remainde
 });
 
 for (const kind of ["live", "down", "restart", "restart, then down"] as const) {
-  test(`the request ceiling when every one of 12 hidden raised stops' take-profits shows part filled and Alpaca keeps the stops (${kind}): at most 76 requests for them in the first minute and 24 a minute after; nothing sold`, async () => {
+  test(`the request ceiling when every one of 12 hidden raised stops' take-profits shows part filled and Alpaca keeps the stops (${kind}): no lookup for them (the healthy asks before aside), each gets one fresh stop at the raised price, nothing is sold`, async () => {
     let w = await twelve(true);
     if (kind === "down") await w.setLive(false);
     for (const s of TWELVE) {
@@ -773,9 +769,12 @@ for (const kind of ["live", "down", "restart", "restart, then down"] as const) {
       w = await trailRig({ store: w.store, sim: w.sim, start: new Date(w.sim.simMs + 1_000).toISOString(), midday: false });
       if (kind !== "restart") await w.setLive(false);
     }
+    const before = w.rows("stop_raise_checked").length;
     const got = await minutes(w, 5);
-    got.forEach((m, i) => assert.ok(m.asks <= (i === 0 ? 76 : 24) && m.requests <= (i === 0 ? 140 : 100), `minute ${i + 1}: ${JSON.stringify(m)}`));
-    assert.equal(w.sim.sellLog.length + w.sim.stopLog.length, 0);
+    console.log(`KEPT12 ${kind}: ${JSON.stringify(got)}`);
+    got.forEach((m, i) => assert.ok(m.asks <= (i === 0 ? 24 : 0), `minute ${i + 1}: ${JSON.stringify(m)}`));
+    assert.equal(w.rows("stop_raise_checked").length, before, "no sale asked");
+    assert.deepEqual([w.sim.sellLog.length, w.sim.stopLog.map((x) => `${x.symbol} ${x.qty} ${x.stopPrice}`).sort(), w.sim.oversellAttempts], [0, TWELVE.map((s) => `${s} 7 99.98`).sort(), 0]);
   });
 }
 
