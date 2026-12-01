@@ -10724,9 +10724,12 @@ These are the rules in the tool's header and in its code (`judgeRow` and `overal
 - All "yes": the run is **PASS**.
 - Anything else: **NOT SETTLED**. Examples: the price never came, the buy did not fill, a time limit, a rate-limit answer (429), an unclear answer, a last look cut short. NOT SETTLED is never read as a pass.
 - "Refused" means Alpaca gave a definite no (an answer in the 400s, other than 408 and 429).
+- **A refused raise** is a FAIL only when the stop was then read waiting (held or accepted) with its take-profit live. One that had triggered, ended or sold, or could not be read, settles nothing by itself: the exits' own rules decide. On a stop-only entry (K8) `new` can be waiting, so there it is looked at for up to 25 s first.
 - "By Alpaca" means before the tool itself had sent any cancel in that trial.
 
-**Times.** Every time compared is Alpaca's own, from its order and fill records, except the moment of a look (this Mac's clock), which is given 1 s where it is compared with one of Alpaca's. Two linked orders can be stamped a few thousandths of a second apart, so each "not before" rule allows **10 ms**. A missing time is NOT SETTLED.
+**Times.** Every time compared is Alpaca's own, from its order and fill records, except the moment of a look (this Mac's clock), which is given 1 s where it is compared with one of Alpaca's. Two linked orders can be stamped a few thousandths of a second apart, so each "not before" rule allows **10 ms**. A missing time is NOT SETTLED. Every look is stamped **before** its read (only the Mac's first sight of a part in K4 is stamped after it; that is the safe side).
+
+**The order of the reads.** Two orders cannot be read at the same moment. So an order read still live counts against a sale only when that read was made **more than 1 s after Alpaca's own time of the sale**; otherwise NOT SETTLED. The stop is read again after a take-profit that sold (up to 3 s in K4, 8 s in the last look of the others), and the take-profit again after a stop that ended.
 
 **What was measured first** (Alpaca's own records, read only, by the builder; 2026-11-30 unless dated):
 - 148 full stop exits: the stop's `submitted_at` came 4 ms to 7.7 s after the take-profit's `canceled_at` (median 11 ms, 9 in 10 within 68 ms), never before it. Alpaca stamps it when the stop **triggers**, so it is never used as the time of a raise.
@@ -10745,7 +10748,7 @@ These are the rules in the tool's header and in its code (`judgeRow` and `overal
 - If its own id says it has ended, or the open list or the position is still not empty or could not be read after the 8 seconds: NOT SETTLED.
 - **Still settling** at that last look: pending_cancel, pending_replace, replaced, or a stop that has triggered and reads `new` while it sells. Never "left open" and never a FAIL by itself: NOT SETTLED. One exception, in K4: a stop that still reads live, `new` included, past the 5 s after a first part was not cancelled in time (below).
 - If the look is cut short (a 429, Ctrl-C, a time limit), it does not count as the last look: NOT SETTLED.
-- A replace Alpaca accepted and then rejected because the order before it had already filled is Alpaca working correctly. The order that filled is judged.
+- A replace Alpaca accepted and then rejected because the order before it had already filled is Alpaca working correctly. The order that filled is judged. The same for a raise still on its way when the take-profit sold (both its stops cancelled, never in force): not a broken link.
 - A 404 counts as "0 shares" only when it is Alpaca's definite "position does not exist". Any other 404 is "not read".
 
 **K1: raise the stop twice, the raised stop sells.** One run:
@@ -10760,12 +10763,12 @@ These are the rules in the tool's header and in its code (`judgeRow` and `overal
   - The take-profit is cancelled by Alpaca, not early (above), and within 5 s of the sale, with no read showing the stop still `held` more than 1 s after that cancel.
   - No order is left, no share is left, and the clean-up sold nothing.
 - **FAIL:** any of these:
-  - The first raise is refused, or a second raise is refused 0.2 percent or more under the price.
+  - The first raise is refused, or a second raise is refused 0.2 percent or more under the price (the stop read waiting, its take-profit live, as under "A refused raise" above).
   - The orders are not linked as above.
-  - Any raise is accepted but that stop ends rejected or expired without ever taking effect (and not because the stop before it had filled; while the stop before it may still be selling, or could not be read, it is NOT SETTLED).
+  - Any raise is accepted but that stop ends rejected or expired without ever taking effect (and not because the stop before it had filled; while the stop before it may still be selling, as when it reads `held` with its take-profit ended, or could not be read, it is NOT SETTLED; the new order is read first, then the old one again).
   - The raised stop ends rejected, expired or cancelled while the shares are still held.
   - Note: a raise 1 cent under the price that Alpaca accepts and then rejects is a FAIL as written (the trail itself never raises that close). Read the record before calling the trail broken.
-  - The take-profit is cancelled early (above); or, when a raised stop sold, stays live, also fills, or ends rejected or expired.
+  - The take-profit is cancelled early (above); or, when a raised stop sold, stays live (read more than 1 s after the sale), also fills, or ends rejected or expired.
   - Nothing sold and the stop stood untriggered 11 s or more after its take-profit was cancelled (as above).
   - After a raised stop sold: an order is confirmed open by its own id, or the clean-up had to sell. (When nothing sold, the clean-up cancels and sells as it should; that is no FAIL.)
 - **NOT SETTLED:** anything else. Examples: the price never reached the raised stop; only one raise took effect; a second raise was refused closer than 0.2 percent to the price (that can be the price itself: the tool then tries once more, 1 s later, 0.3 percent under a fresh price, as Michael allowed for the trial only); the cancel and the sale are more than 5 s apart, or a read showed the stop still `held` more than 1 s after the cancel (the spread is recorded and printed).
@@ -10774,9 +10777,9 @@ These are the rules in the tool's header and in its code (`judgeRow` and `overal
   - At least 2 raises, every one accepted, linked and seen in force, with the take-profit still live after the first.
   - At the last look, the last raised stop is `held` and unsold, its take-profit live and unsold, the share held, and the open list was read.
   - Every read of the stop while watching it said `held`.
-  - After each raise made to trigger it, at least one price was read, and all of them were above that raised stop. The price is the latest trade on the free feed only when the trade's own time is more than 1 s after the raise's answer (the margin for the two clocks) and it is at most 10 s old. Else it is the bid of a quote that is at most 10 s old and narrow (at most 2 cents or 0.2 percent wide). Else there is no price.
+  - After each raise made to trigger it, at least one price was read, and all of them were above that raised stop. The price is the latest trade on the free feed only when the trade's own time is more than 1 s after the raise's answer (the margin for the two clocks) and it is at most 10 s old. Else it is the bid of a quote that is at most 10 s old and narrow (at most 2 cents or 0.2 percent wide), and whose own time is after the raise's answer by the same margin, or that is the very quote the raise was priced from. Else there is no price.
   - Even one read that shows the stop settling (pending) loses the allowance, also when later reads say `held`. That errs on the safe side.
-- **NOT SETTLED for any other reason** is not covered, and is printed: a slow sale, a missing time, a time limit, a 429, an unclear answer, an error, a refused second raise, orders still settling, a look cut short, the price not read, or the price reached the raised stop and no sale was seen (read the record: the free feed is one exchange).
+- **NOT SETTLED for any other reason** is not covered, and is printed: a slow sale, a missing time, a time limit, a 429, an unclear answer, an error, a refused second raise, orders still settling, a look cut short, the take-profit sold, the price not read, or the price reached the raised stop and no sale was seen (read the record: the free feed is one exchange).
 - **Step K1:** PASS with 2 passing runs on 2 different stocks and no failed run. FAIL with any failed run. Else NOT SETTLED. "No price fall" for the step: every K1 run passed, read no price fall, or bought nothing, and at least one read no price fall. K1 has 3 tries planned, and more if time is left. **For Michael to know:** a K1 run that bought nothing is not counted when another read no price fall, so one real try can be enough for the allowance.
 - **The odds:** a run settles only if the price falls 1 cent or more under a fresh price within 12 s of a raise, at most 3 times a run (then up to 25 s more for the stop to sell, inside the run's 85 s limit; no raise is sent over a stop already seen to have triggered, but one can still meet a stop that triggers as it is sent, and Alpaca then refuses or rejects it), and that on 2 different stocks. On 2026-11-23, of 3 stocks, APG's stop sold, CGNX's did not trigger in 15 s, and UMC's move was refused (the same price). So NOT SETTLED is quite possible.
 
@@ -10788,9 +10791,9 @@ These are the rules in the tool's header and in its code (`judgeRow` and `overal
   - The final stop is one a raise gave, and is cancelled by Alpaca, not early (above).
   - No order is left, no share is left, and the clean-up sold nothing.
 - **FAIL:** any of these:
-  - The raise or the first move is refused (a refused move whose take-profit reads cancelled or being cancelled, as when its stop triggers, or sold or selling, is not a refusal: the exits' own rules below decide).
+  - The raise is refused (the stop read waiting, its take-profit live, as under "A refused raise" above), or the first move is refused (a refused move whose take-profit reads cancelled or being cancelled, as when its stop triggers, or sold or selling, or could not be read afterwards, is not a refusal: the exits' own rules below decide).
   - The orders are not linked, or the raised stop never took effect (as in K1).
-  - After the sale the raised stop is cancelled early, still waits (held or accepted), also fills, or ends rejected or expired; or the final stop is one no raise gave.
+  - After the sale the raised stop is cancelled early, still waits (held or accepted, read more than 1 s after Alpaca's time of the sale), also fills, or ends rejected or expired; or the final stop is one no raise gave.
   - The take-profit ends without selling and the stop has ended unsold too, or still waits untriggered. A cancelled take-profit can be its stop's trigger, which can read `held` for up to 7.7 s: then only when the stop is still `held` 11 s after that cancel, as in K1 (the tool looks until 12 s).
   - The raised stop is ended by Alpaca with nothing sold, whatever became of the move (also when no move could be priced).
   - After the moved take-profit sold: an order is confirmed open by its own id, or the clean-up had to sell.
@@ -10805,13 +10808,13 @@ These are the rules in the tool's header and in its code (`judgeRow` and `overal
   - It was cancelled while the rest was still unsold (one look showing both, the take-profit not yet ended; the take-profit still partly filled at the last read; or its cancel time before the last part's fill time).
 - **Alpaca's fill records** count only when they add up to at least what the last read showed sold, and agree with the partial fill a read saw. A single record of 3 after a read saw 1, or a whole fill with only the last part recorded: NOT SETTLED.
 - **FAIL:** any of these:
-  - The raise is refused, or the raised stop never took effect.
+  - The raise is refused (the stop read waiting, its take-profit live, as under "A refused raise" above), or the raised stop never took effect.
   - The raised stop is cancelled before the first part, or more than 5 s after it (Alpaca's times).
   - It is still live in a look 6 s or more after the first part, unless Alpaca's own cancel time is inside the 5 s, which beats a look. (5 s, plus 1 s because a look carries this Mac's clock and the fill time is Alpaca's. When Alpaca's fill time is missing: 5 s after the Mac's own first sight of the part.)
   - It fills, is rejected or expires, or is one the raise did not give.
   - The take-profit ends (cancelled, rejected or expired) with shares unsold.
   - **Exits dropped with nothing sold:** the raised stop, or the take-profit while the stop waits, or both at once, were ended by Alpaca with nothing sold. (A cancelled take-profit with its stop still `held` can be the stop's trigger: a FAIL only when it is still `held` 11 s after that cancel; the tool looks until 12 s, inside the trial's limit.) This is checked first of all. It beats "the move was refused or never sent" and a trial cut short, once both were read before any cancel of the tool's own. The clean-up's first read, made before it cancels anything, counts too, but only when EVERY stop of the trial was read and is over, and no stop or take-profit had sold anything: the newest stop read ended (cancelled, rejected or expired), and each one before it ended or replaced by another of the trial's. A stop that reads `new` (selling) or pending, is unread, or was replaced by one the trial does not know, means no drop was shown. A later passing run does not undo it. **The same holds in K1, K2, K6 and K9,** even when the trial was cut short.
-  - With no partial fill, after the whole order sold at once, the raised stop still waits, sold too, ended otherwise, or was cancelled early.
+  - With no partial fill, after the whole order sold at once, the raised stop still waits (read more than 1 s after Alpaca's time of that sale), sold too, ended otherwise, or was cancelled early.
 - **NOT SETTLED, "no partial fill seen"** (the case Michael's decision 2 allows): a move was accepted, and either nothing sold and the raised stop still waits, or the whole order sold at once and the raised stop was cancelled not before that fill.
 - **NOT SETTLED for another reason**, which is printed: the exits were intact but the move was refused or never sent; the stop was cancelled only as the last part filled; a time, a read or the fill records are missing or do not agree; an order still settling; a time limit. If no stock fits three shares within the day's largest position, K4 is "not run".
 - **Step K4:** PASS with 1 passing run and no failed run. FAIL with any failed run. Else NOT SETTLED.
@@ -10840,6 +10843,8 @@ These are the rules in the tool's header and in its code (`judgeRow` and `overal
 - **MET:** K1, K2, K4 and the clean-ups all PASS.
 - **Waits for a real partial fill:** K4 has not passed, and nothing above failed.
 - **NOT SETTLED:** K4 passed and K1, K2 or the clean-ups are not settled. (The 5:50 PM allowance is for the uncapped test only.)
+
+**Recorded, never judged: how long Alpaca holds each raise** (Michael, about 8:00 PM CT). For every accepted raise: when it was sent and answered; the old order's `replaced_at`; how many reads showed `pending_replace` on either order, and the first and last of them; and the time from the answer until a read showed the new stop in force. A read decides it, so that time is at most this long. The summary prints the longest in words. It adds no request.
 
 **Limits the tool's buys respect.**
 - The day's largest position: quantity times the highest price seen, plus half a percent, checked right before every buy.
@@ -10901,3 +10906,43 @@ K6's take-profit is 20 percent above the price seen just before the buy: a brack
 - **Round 3 of the trial tool (on `330ac1f`): group 1 PASS; group 2 CHANGES REQUIRED** (one: K4 with the exits dropped and the move refused read NOT SETTLED and a later run could make it pass). Round 4 changes it and Michael's answers of 5:50 and 6:00 PM; the criteria above were rewritten for it. The earlier texts are in git at `3d9df75` and `21b8ef9`.
 
 - **Round 4 of the trial tool (on `71f0a0d`): group 1 CHANGES REQUIRED and group 2 CHANGES REQUIRED** (verdicts only, no safety finding): the same rare K1 false fail (both); "no price fall" refused on a trade older than the raise; the written-yes line; five untested rules. Group 1 corrected its rounds 2 and 3: its mutation counts were wrong (its copies were not git checkouts, so every mutant looked caught); its suites, fuzz runs and probes stand. The criteria above were rewritten for round 5; earlier texts are in git at `3d9df75`, `21b8ef9` and `dcd509e`.
+
+## Michael's answers on A1 and A2 (2026-11-30, about 8:00 PM CT), saved verbatim
+
+> Michael's answers (2026-11-30, about 8:00 PM CT). Save verbatim in the C2 log and pass word for word to the trail builder and all reviewers.
+>
+> A1: Option B. When a raise Alpaca was holding settles during a running sale, the sale sends one more cancel of that stop by name. One cancel only, bounded and logged, through the existing sale path's limits; nothing else in the sale path changes. Tuesday's trial records how long Alpaca holds each raise. If B has not passed both groups by the deadline but the rest of the trail has, the trail ships without B (switched out, not half built) and B follows in a later release.
+>
+> A2: Option A. The floor stays at 100 remaining. Write the rule plainly in the log as: "Raises never draw on the stack's safety budget. At Alpaca's shared 200 a minute they can delay a safety try only on a day already running near that limit." Then in one line: why "raises pause while any P1 or P2 try is waiting or was just refused for room" was not among the options (no change needed if it adds nothing).
+>
+> Unchanged: 3 or more review rounds per group with all available time used; deploys only through the checker from a clean clone before 8:00 AM CT; market-hours deploys need my written yes; no money-touching change beyond what was asked; every loop bounded with backoff; every test or wait, reviewers' included, has a time limit; no tokens or keys printed; never skip the secret scan or touch git hooks; folder rule for you and every subagent; paper only.
+
+- **A2's rule, in Michael's words:** "Raises never draw on the stack's safety budget. At Alpaca's shared 200 a minute they can delay a safety try only on a day already running near that limit."
+- **Why "raises pause while any P1 or P2 try is waiting or was just refused for room" was not among the options:** it was in the trail builder's round 2 report; the coordinator left it out by mistake. Not measured; group 1 measures it in round 3. No change if it adds nothing.
+- **Round 2 of the trail and the pair fix (on `00e9d1b` and `84f7249`):** the pair fix PASS in both groups (a third round follows, Michael's rule); the trail CHANGES REQUIRED in both groups: lookups without a limit (208 requests a minute with 12 hidden successors), a second raise stacking a safety sale's wait to 1.25 s, a close-out move in pieces counted as the partial-fill guard; A1 and A2 to Michael (answered above). Nothing under checks 2, 7 or 10. Round 5 of the trial tool (on `fa14d52`): group 2 PASS; group 1 CHANGES REQUIRED on one verdict fault (a healthy K4 run could read FAIL); round 6 in build.
+
+## Michael's recovery instructions after the usage limit (2026-11-30, about 8:50 PM CT), saved verbatim
+
+> Recovery after the usage limit (Michael, 2026-11-30, about 8:50 PM CT). The limit is reset. Do these in order and post the recovery report (step 6) before resuming builds or reviews.
+>
+> 1. Re-read CLAUDE.md, PROJECT_STATE.md and the C2 log from "Michael's trailing-stop request (2026-11-30...)" to the end, including my answers of 4:00, 4:15, 4:25, 5:50, 6:00 and 8:00 PM.
+>
+> 2. Inventory every working copy (the main checkout, every clone or worktree in your scratch folder, each subagent's copy). For each: path, branch, HEAD commit, whether HEAD is pushed, and uncommitted changes (git --no-optional-locks status, diff stat). Do not reset, discard, stash, delete or overwrite anything yet.
+>
+> 3. Mutation tests: the agent running mutate2.py was cut off. Check every copy it touched for a mutated source file left behind: compare each against its own branch HEAD and against the mutation tool's original. Restore only exact originals, and only where the difference is provably the mutation. Say which files you checked and the result. If anything is uncertain, stop and ask me.
+>
+> 4. Interrupted work, each one: what it had done, what is committed, what is uncommitted and still sound, what is lost: trial-tool builder, round 6 (after fa14d52); trail builder, round 3: option B behind its switch, my 8:00 PM answers (after 00e9d1b); pair fix, the extra tests and brief lines (after 84f7249); group 1 and group 2 trail reviews that "finished" in 8 s: treat as NO verdict unless a full report with a verdict exists; if so, quote where it is. Keep sound uncommitted work by committing it to its own branch (secret scan on, hooks untouched, labelled "work in progress, not reviewed"). Redo anything lost from the log; nothing is reconstructed from memory.
+>
+> 5. Processes: list every process and background shell you or any subagent started. Tuesday's three waits must still be set: confirm each by its own marker, not pgrep on its own name, and state the time each fires. Stop any leftover test, mutation or review processes, and remove stray files they wrote (inside the repo or scratch only).
+>
+> 6. Post the recovery report to me: the inventory, the mutation check, what was kept and what was lost and will be redone, the waits' status, and the plan below with times.
+>
+> 7. Then resume without waiting for me, unless step 3 or 4 found something uncertain: a. Pair fix: finish its tests and brief lines, round 3 with both groups. Deploy before 8:00 AM CT only if both pass, through the checker from a clean clone. b. Trial tool: round 6 fixes, then both groups on the same commit, in time for the 10:15 AM post. c. Trail: option B behind its constant switch (off must leave the code unchanged, proven), group 1's measurement of the "raises pause while a safety try waits" option, then round 3 with both groups. It ships Tuesday night only under my existing conditions. Every review round starts fresh on a named commit. A review that ends without a full verdict does not count as a round.
+>
+> 8. If another limit is likely: commit each subagent's work to its branch at every sound step, so a cut-off loses minutes, not rounds. Do not lower review rounds to save usage. Do not restart this session (it ends Tuesday's waits); the update can wait until after Tuesday's end-of-day review.
+>
+> Unchanged: 3 or more review rounds per group with all available time used; deploys only through the checker from a clean clone before 8:00 AM CT; market-hours deploys need my written yes; no money-touching change beyond what was asked; every loop bounded with backoff; every test or wait has a time limit; no tokens or keys printed; never skip the secret scan or touch git hooks; folder rule for you and every subagent (no /tmp); paper only.
+
+- **Recovery (8:50 to 8:57 PM CT):** 60 git copies in 37 scratch folders, every HEAD on the remote; no mutant left behind (249 mutations in the trail builder's lists all have their original text in its tree, no mutant text; the trial tool's 425 listed changes: 415 originals present, 10 since rewritten by the builder itself); saved uncommitted, unreviewed work: `wip-tool-r6` `aced79d`, `wip-trail-r3` `db9a497`, `wip-pair-r3` `32e13f9`; lost: the builders' final reports. The trail reviewers' 8 s replies were acknowledgements, not verdicts. No leftover process. Tuesday's waits (9:50 AM, 10:30:15 AM, 3:05:30 PM) running.
+
+- **Trial tool, round 5 (on `fa14d52`):** group 2 PASS; group 1 CHANGES REQUIRED (R5-1: a healthy K4 run could read FAIL, 2 of 138 runs without faults). Round 6 (built before the usage limit, saved at `aced79d`) fixes it, takes both groups' notes and Michael's raise-hold recording; the criteria above are its text, written by the builder; earlier texts are in git at `3d9df75`, `21b8ef9`, `dcd509e` and `b98b530`.
