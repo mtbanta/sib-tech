@@ -378,7 +378,7 @@ export class Worker {
     this.sellGate = new SellGate({ broker: deps.broker, say: (c, t, o) => this.say(c, t, o), log: (e, data) => deps.log?.("info", e, data), nowMs: () => deps.now().getTime(), onRaiseWait: (w) => {
       const r = this.trail.raiseOf(w.raiseSymbol);
       // The raise's outcome is known a moment after its replace answers, so the row is written just after.
-      return (endedAtMs) => void setImmediate(() => this.trail.noteWait({ reason: w.reason, where: "sell gate", raiseSymbol: w.raiseSymbol, saleSymbol: w.saleSymbol, startedAtMs: w.startedAtMs, waitedMs: Math.max(0, endedAtMs - w.startedAtMs), fromMs: r?.fromMs ?? w.startedAtMs, outcome: r?.outcome() ?? null }));
+      return (x) => void setImmediate(() => this.trail.noteWait({ reason: w.reason, where: "sell gate", raiseSymbol: w.raiseSymbol, saleSymbol: w.saleSymbol, startedAtMs: w.startedAtMs, waitedMs: x.waitedMs, totalMs: x.totalMs, outcome: r?.outcome() ?? null }));
     } });
     // The trailing stop (Michael's approvals of 2026-11-30, trail.ts): off until that day's record says otherwise.
     this.trail = new Trail({
@@ -410,7 +410,7 @@ export class Worker {
       // The moved take-profit (Michael's decision of 2026-11-18): each replace only with room for one more request above the urgent floor.
       ...(latestQuotes ? { moves: { quotes: (symbols: string[]) => latestQuotes(symbols), stopsFor: (legs: Array<{ legId: string; groupId: string; symbol: string }>) => this.stopsForMoves(legs), watch: this.moveWatch, room: () => this.budget.urgentRoom(1), live: () => this.orderStreamLive(), isRaisedStop: (o: Order) => this.trail.isRaisedStop(o) } } : {}),
       // The trailing stop: a sale waits for a raise in flight (at most 1 s, stored).
-      raise: { inFlight: (symbols) => this.trail.inFlight(symbols), unsettledIds: (symbols) => this.trail.unsettledIds(symbols), noteWait: (row) => this.trail.noteWait(row) },
+      raise: { inFlight: (symbols) => this.trail.inFlight(symbols), unsettledIds: (symbols) => this.trail.unsettledIds(symbols), pendingRaises: (symbols) => this.trail.pendingRaises(symbols), noteWait: (row) => this.trail.noteWait(row) },
       ownSalesMayRun: () => {
       const s = this.sessionForSync;
       return !s || this.protectNow(s.closeAt);
@@ -476,6 +476,9 @@ export class Worker {
     if (this.liquidator.isLiquidating()) return "a sale is running or waiting";
     const m = this.syncMemory;
     if (this.loop.busy(entryId) || m.stuck.has(entryId) || m.freshStops.has(entryId) || m.bareSeen.has(entryId) || m.liveStopCancelled.has(entryId) || this.stopCancelPending.has(entryId) || this.lostExitsPending.has(entryId) || this.loop.pendingWakes().has(entryId) || [...m.timedOutStops.values()].includes(entryId)) return "protection work on this position";
+    // Group 1, round 2: nor while ANY entry's protection work runs or waits (an action of the protection loop, a wake or a wait for room of it, a
+    // stuck sale, an unclear fresh stop, a lost exit or a cancelled stop not dealt with yet): its sale must not find another position's raise in its way.
+    if (this.loop.actionsRunning() > 0 || this.loop.pendingWakes().size > 0 || this.loop.waitingForRoom() > 0 || m.stuck.size > 0 || this.stopCancelPending.size > 0 || this.lostExitsPending.size > 0 || [...m.freshStops.values()].some((f) => f.status === "unclear")) return "protection work on another position";
     void symbol;
     return null;
   }

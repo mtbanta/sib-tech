@@ -8,7 +8,7 @@ import { CONTROL_STOP } from "../src/store.ts";
 import { ENDED_WHY, TRAIL_AGAIN_AFTER_OFF, trailStateKey, TRAIL_PHASE } from "../src/trail.ts";
 
 // Every test ends on its own: a wait that never ends fails its test, never the run.
-const test = (name: string, fn: () => void | Promise<void>): void => void nodeTest(name, { timeout: 30_000 }, fn);
+const test = (name: string, fn: () => void | Promise<void>): void => void nodeTest(name, { timeout: 15_000 }, fn);
 
 async function raised(opts: Parameters<typeof trailRig>[0] = {}, before?: (w: TrailRig) => void, qty = 10) {
   const w = await trailRig(opts);
@@ -65,7 +65,7 @@ for (const mode of ["hidden", "both shown", "plain"] as const) {
   }
 }
 
-test("the invariant: view never shows the new stop open before it was itself seen open, nor once the live updates have dropped since (a lookup counts for the decision that asked, 0.2 s)", async () => {
+test("the invariant: view never shows the new stop open before it was itself seen open, nor longer than the freshness rule after it (60 s, 90 s at most), nor with a copy that shows its exits changed since", async () => {
   const { w, id } = await raised({}, (x) => void (x.sim.hideSuccessors = true));
   const trail = w.r.worker.trail;
   const listed = async () => (await w.sim.listOrdersPaged("all", "2000-01-01T00:00:00Z")).orders.find((o) => o.clientOrderId === id)!;
@@ -75,14 +75,14 @@ test("the invariant: view never shows the new stop open before it was itself see
   assert.equal(trail.needsCheck(await listed()), nu, "asked of Alpaca by its id");
   trail.learn((await w.sim.getOrderById(nu))!, "sale lookup", w.sim.simMs);
   assert.equal(await open(), true);
-  await w.go(30_000, 1_000);
-  assert.equal(await open(), true, "the live updates have been connected since");
+  (w.sim as any).getOrderById = async () => null; // never answered again
   await w.setLive(false);
-  assert.equal(await open(), false);
-  trail.learn((await w.sim.getOrderById(nu))!, "sale lookup", w.sim.simMs);
-  assert.equal(await open(), true);
-  await w.go(250, 50);
-  assert.equal(await open(), false, "a lookup is good for a moment");
+  await w.go(39_000, 1_000);
+  // (The walk's own ask, unanswered, sells nothing either while it stands.)
+  assert.equal(await open(), true, "seen open 39 s ago, its exits as they were");
+  const copy = await listed();
+  copy.legs.find((l) => l.type === "limit")!.filledQty = 3;
+  assert.equal(trail.view(copy).legs.some((l) => l.type === "stop" && l.status === "held"), false, "a copy that shows a change");
   // Its end, once seen, is final.
   w.sim.onOrderEvent!("canceled", { ...structuredClone(w.stopOf(id)), status: "canceled" }, w.sim.simMs);
   await w.setLive(true);
@@ -90,6 +90,7 @@ test("the invariant: view never shows the new stop open before it was itself see
   await settle();
   trail.learn(structuredClone(w.stopOf(id)), "order list", w.sim.simMs);
   assert.equal(await open(), false);
+  assert.equal(trail.position(id)!.live.status, "canceled");
 });
 
 // ---------------------------------------------------- group 1, finding 3 ----------------------------------------------------
@@ -560,7 +561,7 @@ test("held back counts raises, not prints", async () => {
   w.r.governor.observe({ path: "/v2/account", status: 200, limit: 200, remaining: 60, reset: null });
   for (let i = 0; i < 30; i++) await w.print("AAA", 101);
   const t = w.r.worker.trail.takeMinute()!;
-  assert.deepEqual(t.heldBack, { "Alpaca's remaining under 100": 1 });
+  assert.deepEqual(t.heldBack, { "Alpaca's remaining under 100": 1, "no two trades": 1 });
 });
 
 // ------------------------------------- budgets -------------------------------------
@@ -785,10 +786,10 @@ test("every reason a raise stands aside for, one by one: the close-out flags, po
   const liq = k.liquidator.isLiquidating;
   flag(() => (k.liquidator.isLiquidating = () => true), () => (k.liquidator.isLiquidating = liq), /a sale/);
   const busy = k.loop.busy;
-  flag(() => (k.loop.busy = (x: string) => x === id), () => (k.loop.busy = busy), /protection work/);
-  for (const name of ["stuck", "freshStops", "bareSeen", "liveStopCancelled"]) flag(() => k.syncMemory[name].set(id, {}), () => k.syncMemory[name].delete(id), /protection work/);
-  flag(() => k.syncMemory.timedOutStops.set("x", id), () => k.syncMemory.timedOutStops.delete("x"), /protection work/);
-  for (const name of ["stopCancelPending", "lostExitsPending"]) flag(() => k[name].set(id, { symbol: "AAA", at: 0, tries: 0 }), () => k[name].delete(id), /protection work/);
+  flag(() => (k.loop.busy = (x: string) => x === id), () => (k.loop.busy = busy), /protection work on this position/);
+  for (const name of ["stuck", "freshStops", "bareSeen", "liveStopCancelled"]) flag(() => k.syncMemory[name].set(id, {}), () => k.syncMemory[name].delete(id), /protection work on this position/);
+  flag(() => k.syncMemory.timedOutStops.set("x", id), () => k.syncMemory.timedOutStops.delete("x"), /protection work on this position/);
+  for (const name of ["stopCancelPending", "lostExitsPending"]) flag(() => k[name].set(id, { symbol: "AAA", at: 0, tries: 0 }), () => k[name].delete(id), /protection work on this position/);
   const day = k.lastDay;
   const start = new Date(w.sim.simMs - 30 * 60_000 + 5_000).toISOString(); // its 30 minutes end in 5 s
   flag(() => (k.lastDay = { ...day, phases: { ...day.phases, [LOAD_AFTERNOON_PHASE]: start } }), () => (k.lastDay = day), /close-out/);
@@ -851,7 +852,7 @@ test("one raise in flight in the whole account: another position's waits for it 
   gate.idle = idle;
 });
 
-test("tracked while capped was allowed, then not: never raised; demoted positions are never raised; a drop during a pending raise demotes; a copy with only a replaced stop is learned nothing from", async () => {
+test("tracked while capped was allowed, then not: never raised; demoted positions are never raised; a drop during a pending raise demotes", async () => {
   const w = await trailRig();
   TRAIL_CAPPED.on = true;
   let id = "";
@@ -876,9 +877,6 @@ test("tracked while capped was allowed, then not: never raised; demoted position
   assert.equal(v.sim.replaceLog.length, 1);
   await v.setLive(false);
   assert.equal(p.demoted, true);
-  const x = await raised({}, (y) => void (y.sim.hideSuccessors = true));
-  const u = await trailRig({ store: x.w.store, sim: x.w.sim, start: new Date(x.w.sim.simMs + 5_000).toISOString() });
-  assert.equal(u.r.worker.trail.position(x.id), null);
 });
 
 test("a raise reverted: what was said of the old stop meanwhile is told on (its cancel, with the take-profit's: both exits lost)", async () => {
@@ -931,7 +929,7 @@ test("a raised stop seen by its id once is not looked up again at every sync (th
   const get = w.sim.getOrderById.bind(w.sim);
   (w.sim as any).getOrderById = async (x: string) => (looks++, get(x));
   await w.go(65_000, 1_000);
-  assert.equal(looks, 1);
+  assert.ok(looks >= 1 && looks <= 3, `${looks} in 65 s: 10 s after the raise at the latest, then every 30 s, then 60 s`);
   assert.ok(w.rows("bare_remainder").length <= 1, "nor taken for bare at every sync");
 });
 

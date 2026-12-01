@@ -20,7 +20,7 @@ import { rig, D, settle } from "./rig.ts";
 import { MemoryStore, setPhase, type DayRecord } from "../src/store.ts";
 
 // Every test ends on its own: a wait that never ends fails its test, never the run.
-const test = (name: string, fn: () => void | Promise<void>): void => void nodeTest(name, { timeout: 30_000 }, fn);
+const test = (name: string, fn: () => void | Promise<void>): void => void nodeTest(name, { timeout: 15_000 }, fn);
 
 const NOW = Date.UTC(2026, 10, 2, 15, 0);
 const DEF = { uncapped: true, distancePct: null, startPct: 0.5, stepPct: 0.25 };
@@ -330,7 +330,7 @@ const row = (n: number, sym: string, tp2: number, o: Record<string, unknown> = {
 test("`trail on uncapped`, `status`, `trail off`, `status`: the reply explains start, distance and step; stored in today's record only, with the span; the positions and entries left over are named", async () => {
   const r = await tradingDay({ [BRACKET_PHASE]: "stop 1.00 take 2.00" });
   const on = await ask(r, "trail on uncapped", "15:00:00");
-  assert.equal(on, "Trailing on for today: uncapped (take-profit 20%), distance 1% (the bracket's stop), start 0.5%, step 0.25%. Entries sent from now on get a take-profit 20% away instead of 2%; only uncapped entries are trailed. Start: the stop is first raised once the price is 0.5% above the buy price. Distance: it is set 1% below the price. Step: each raise is at least 0.25% of the buy price. Not in a load window. Off again at the start of the next trading day, or with `trail off`.");
+  assert.equal(on, "Trailing on for today: uncapped (take-profit 20%), distance 1% (the bracket's stop), start 0.5%, step 0.25%. Entries sent from now on get a take-profit 20% away instead of 2%; only uncapped entries are trailed. Start: the stop is first raised once the price is 0.5% above the buy price. Distance: it is set 1% below the price. Step: each raise is at least 0.25% of the buy price. No stop is raised while a stop flag is on; raises come back after `resume` (the first may be up to 60 seconds later). Not in a load window. Off again at the start of the next trading day, or with `trail off`.");
   const d = (await r.store.getDay(D))!;
   assert.equal(d.phases[TRAIL_PHASE], "on uncapped distance day start 0.50 step 0.25");
   assert.match(d.phases[TRAIL_UNCAPPED_PHASE]!, /^2026-11-02T15:00:0\d\.\d{3}Z>$/);

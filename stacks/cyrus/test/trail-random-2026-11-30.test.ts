@@ -3,10 +3,13 @@
 //      raises on than off, beyond the approved wait of at most 1 s.
 //   B. Anything at once (odd and lagging lists, lagging positions, pending_replace, 200 then rejected, refusals, unclear answers, live updates
 //      dropping): no oversell, nothing sold, re-protected or alerted about on a position whose stop Alpaca holds, flat at the end.
-import { test } from "node:test";
+import { test as nodeTest } from "node:test";
 import assert from "node:assert/strict";
 import { trailRig, type TrailRig } from "./trail-rig.ts";
 import { settle } from "./rig.ts";
+
+// Every test ends on its own: a wait that never ends fails its test, never the run.
+const test = (name: string, fn: () => void | Promise<void>): void => void nodeTest(name, { timeout: 600_000 }, fn);
 
 function rng(seed: number) {
   let s = seed >>> 0;

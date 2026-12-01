@@ -52,6 +52,7 @@ export const STORED_INFO_EVENTS = new Set([
   "trail_switch",
   "stop_raise",
   "stop_raise_dropped",
+  "stop_raise_cancel_after_settle",
   "stop_raise_failed",
   "stop_raise_lookup_failed",
   "stop_raise_ended",

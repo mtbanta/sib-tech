@@ -10,7 +10,7 @@ import { CONTROL_STOP } from "../src/store.ts";
 import { TRAIL_AGAIN_AFTER_OFF, TRAIL_CAPPED, trailStateKey } from "../src/trail.ts";
 
 // Every test ends on its own: a wait that never ends fails its test, never the run.
-const test = (name: string, fn: () => void | Promise<void>): void => void nodeTest(name, { timeout: 30_000 }, fn);
+const test = (name: string, fn: () => void | Promise<void>): void => void nodeTest(name, { timeout: 15_000 }, fn);
 
 // Nothing the trail must never cause: a market sale, a fresh stop, a pair, an oversell, a short-sale refusal, an alert, a missing-exit row.
 function quiet(w: TrailRig, why: string) {
@@ -115,10 +115,8 @@ for (const [name, set] of [
     quiet(w, name);
     const listedEntry = (await w.sim.listOrdersPaged("all", "2000-01-01T00:00:00Z")).orders.find((o) => o.clientOrderId === id)!;
     const seen = w.r.worker.trail.view(listedEntry).legs.filter((l) => l.type === "stop");
-    // (A list still showing the old stop open, the new one not seen itself: left as the list shows it, as a lagging list reads today; its price is
-    // the raised one wherever the stack prices anything.)
-    const lags = name.startsWith("every list");
-    assert.deepEqual(seen.map((l) => [l.id, l.stopPrice, l.status]), lags ? [[w.sim.replaceLog[0]!.id, 99, "held"]] : [[w.sim.replaceLog[0]!.newId, 99.98, "held"]], "one stop, the one in force");
+    // (Where the list does not show it by its own id, it was asked for by that id: the freshness rule.)
+    assert.deepEqual(seen.map((l) => [l.id, l.stopPrice, l.status]), [[w.sim.replaceLog[0]!.newId, 99.98, "held"]], "one stop, the one in force");
     assert.equal(w.r.worker.trail.stopPriceFor(id), 99.98);
     assert.equal(w.sim.heldQty("AAA"), 10);
     w.sim.thaw();
@@ -1055,7 +1053,7 @@ async function gateWorld() {
     submitSell: async (s: any) => (calls.push(`sell ${s.qty}`), { id: "s", clientOrderId: s.clientOrderId }),
   };
   const waits: any[] = [];
-  const gate = new SellGate({ broker, say: async () => true, nowMs: () => t, onRaiseWait: (x) => (ended) => void waits.push({ ...x, waitedMs: ended - x.startedAtMs }) });
+  const gate = new SellGate({ broker, say: async () => true, nowMs: () => t, onRaiseWait: (x) => (w) => void waits.push({ ...x, waitedMs: w.waitedMs, totalMs: w.totalMs }) });
   const req = (decide: any = () => ({ stopPrice: 99.5 })) => ({ orderId: "o", symbol: "AAA", qty: 10, clientOrderId: "cyrus-t-1", reason: "raise", timeoutMs: 1_000, decide });
   return { gate, calls, waits, req, answer: (v: any) => answer(v), setT: (x: number) => void (t = x), readWait: (p: Promise<void> | null) => void (readGate = p) };
 }
@@ -1075,7 +1073,7 @@ test("sell gate: a raise makes the gate's two reads and one replace (1 s limit, 
   w.answer({ id: "n", clientOrderId: "cyrus-t-1", status: "new" });
   assert.equal((await r).status, "sent");
   await s;
-  assert.deepEqual(w.waits, [{ reason: "daily loss stop (retry)", saleSymbol: "BBB", raiseSymbol: "AAA", startedAtMs: 0, waitedMs: 640 }]);
+  assert.deepEqual(w.waits, [{ reason: "daily loss stop (retry)", saleSymbol: "BBB", raiseSymbol: "AAA", startedAtMs: 0, waitedMs: 640, totalMs: 640 }]);
   assert.ok(w.calls.at(-1) === "sell 1");
   assert.equal(w.gate.idle(), true);
 });

@@ -2,7 +2,7 @@
 // exit pair (one pair per position, tried once, even with a delayed order list)."). On main, a lagging list showing the bracket's take-profit
 // still open after a pair partly filled and its rest ended sent the entry down the remainder path again, with a second pair. Later protection
 // is the plain stop, in the same round, then the market sale.
-import { test } from "node:test";
+import { test as nodeTest } from "node:test";
 import assert from "node:assert/strict";
 import { Liquidator, SellGate } from "../src/sells.ts";
 import { MoveWatch } from "../src/moved-take-profit.ts";
@@ -13,7 +13,10 @@ import { clientOrderIdFor } from "../src/gate.ts";
 import { EXIT_PAIR_PHASE } from "../src/exit-pair.ts";
 import { SimBroker } from "./sim-broker.ts";
 import { order } from "./helpers.ts";
-import { D } from "./rig.ts";
+import { D, rig, settle } from "./rig.ts";
+
+// Every test ends on its own: a wait that never ends fails its test, never the run.
+const test = (name: string, fn: () => void | Promise<void>): void => void nodeTest(name, { timeout: 30_000 }, fn);
 
 const MID = Date.UTC(2026, 10, 2, 15, 0);
 
@@ -400,4 +403,92 @@ test("a restart with only the database knowing the pair (the list hides it), and
   await syncOrders(v.risk, dd, { protect: true });
   assert.equal(v.sim.pairLog.length, 1);
   assert.deepEqual(v.sim.stopLog.map((x) => x.qty), [7]);
+});
+
+// The whole worker: the pair's part fill is known from its live update alone (the order list never shows the pair), and the list lags.
+test("a pair's part fill told by the live update alone, with a list that hides the pair and still shows the old bracket: the rest is sold at market once (no plain stop, no second pair), its row says pairPart", async () => {
+  const sim = new SimBroker(Date.UTC(2026, 10, 1, 22, 0));
+  const rows: Array<{ event: string; data: any }> = [];
+  const r = rig<SimBroker>({ broker: sim, sleep: sim.sleep, simClock: sim, orderStream: true, midday: false, log: (_l, event, data) => void rows.push({ event, data }) });
+  sim.onOrderEvent = (event, o, atMs) => void r.orderUpdate({ event, order: o, positionQty: event === "fill" || event === "partial_fill" ? sim.heldQty(o.symbol) : null, atMs, price: o.filledAvgPrice, fillQty: null }).catch(() => undefined);
+  await r.at("2026-11-01T22:10:00Z");
+  r.ownerSays("trades 20\nposition 300\napprove", "2026-11-01T22:20:00Z");
+  await r.at("2026-11-01T22:20:10Z");
+  await setPhase(r.store, D, EXIT_PAIR_PHASE, "on");
+  for (const t of ["14:15:00", "14:25:00", "14:30:05"]) await r.at(t);
+  const go = async (ms: number) => {
+    const end = sim.simMs + ms;
+    for (let i = 0; i < 1_000 && sim.simMs < end; i++) {
+      r.setNow(new Date(Math.min(end, sim.simMs + 500)).toISOString());
+      await settle();
+      if (i % 10 === 0) await r.worker.tick();
+      await settle();
+    }
+  };
+  const id = clientOrderIdFor(D, "QXO", 1);
+  await sim.submitEntry({ symbol: "QXO", qty: 10, stopPrice: 13.37, takeProfitPrice: 13.58, referencePrice: 13.5, clientOrderId: id });
+  sim.fillEntry(id, 13.5);
+  await r.store.insertOrder({ clientOrderId: id, tradeDate: D, symbol: "QXO", qty: 10, referencePrice: 13.5, stopPrice: 13.37, takeProfitPrice: 13.58, status: "filled", alpacaOrderId: null, filledQty: 10, filledAvgPrice: 13.5, note: null, createdAt: new Date(sim.simMs).toISOString() });
+  await go(11_000);
+  sim.partialTakeProfit(id, 3, 13.58);
+  await go(12_000);
+  assert.equal(sim.pairLog.length, 1);
+  const pair = sim.orders.find((o) => o.orderClass === "oco")!;
+  // From now on Alpaca's list and lookup hide the pair and show the bracket's take-profit open.
+  sim.hiddenFromListing.add(pair.clientOrderId);
+  lagTakeProfit({ sim } as World, id);
+  const memory = (r.worker as any).syncMemory;
+  const f = [...memory.freshStops.values()][0] as any;
+  // It is already noted broken (its stop's end was seen first, with nothing filled): the fill's own note is the only one.
+  f.pairBroken = true;
+  sim.fillPairTakeProfit("QXO", 2);
+  pair.status = "partially_filled";
+  await r.orderUpdate({ event: "partial_fill", order: structuredClone(pair), positionQty: 5, atMs: sim.simMs, price: 13.58, fillQty: 2 });
+  endPairRest({ sim } as World, "QXO");
+  assert.ok(memory.pairPartEntries.has(id), "known from the live update alone");
+  await go(30_000);
+  assert.deepEqual(sim.sellLog.map((x) => x.qty), [5]);
+  assert.equal(sim.pairLog.length, 1);
+  assert.equal(sim.stopLog.length, 0);
+  assert.equal(sim.oversellAttempts, 0);
+  assert.deepEqual(rows.filter((x) => x.event === "missing_exit_sale_checks").map((x) => [x.data.pairPart, x.data.sold]), [[true, 5]]);
+});
+
+test("a partly filled pair whose shares are all gone, with a list still showing the old bracket: not taken for unprotected, nothing asked of Alpaca for it", async () => {
+  const w = world();
+  const dd = await pairDay(w);
+  const id = await remainder(w, "QXO", 13.5, 1, dd);
+  w.sim.fillPairTakeProfit("QXO", 2);
+  await syncOrders(w.risk, dd, { protect: () => false });
+  assert.ok(w.memory.pairPartEntries.has(id));
+  w.sim.fillPairTakeProfit("QXO", 5);
+  endPairRest(w, "QXO");
+  lagTakeProfit(w, id);
+  w.memory.freshStops.clear(); // (the fresh stop's own record is gone too)
+  const from = w.events.length;
+  let lookups = 0;
+  const find = w.sim.findOrderByClientId.bind(w.sim);
+  (w.sim as any).findOrderByClientId = async (x: string) => (lookups++, find(x));
+  // At once (the entry filled a few seconds ago, so it is not closed as gone yet), then later.
+  for (let i = 0; i < 4; i++) {
+    await syncOrders(w.risk, dd, { protect: true });
+    w.sim.advance(i === 0 ? 1_000 : 10_000);
+  }
+  assert.equal(w.events.slice(from).filter((e) => e.event === "unprotected_position").length, 0);
+  assert.equal(lookups, 0);
+  assert.equal(w.sim.sellLog.length, 0);
+});
+
+test("an ordinary missing-exit sale's row has no pairPart", async () => {
+  const w = world();
+  const dd = await pairDay(w);
+  const id = clientOrderIdFor(D, "QXO", 1);
+  await w.sim.submitEntry({ symbol: "QXO", qty: 10, stopPrice: 13.37, takeProfitPrice: 13.58, referencePrice: 13.5, clientOrderId: id });
+  w.sim.fillEntry(id, 13.5);
+  await w.store.insertOrder({ clientOrderId: id, tradeDate: D, symbol: "QXO", qty: 10, referencePrice: 13.5, stopPrice: 13.37, takeProfitPrice: 13.58, status: "filled", alpacaOrderId: null, filledQty: 10, filledAvgPrice: 13.5, note: null, createdAt: new Date(w.sim.simMs - 1000).toISOString() });
+  for (const l of w.sim.orders.find((o) => o.clientOrderId === id)!.legs) l.status = "canceled";
+  w.sim.advance(1_000);
+  await syncOrders(w.risk, dd, { protect: true });
+  const row = w.events.find((e) => e.event === "missing_exit_sale_checks")!;
+  assert.ok(row && row.data.sold === 10 && !("pairPart" in row.data));
 });

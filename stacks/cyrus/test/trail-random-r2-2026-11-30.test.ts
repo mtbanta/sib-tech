@@ -3,12 +3,15 @@
 // does not answer the trail's and the pairs' own records. No position is without a stop longer than with raises off by more than the approved second
 // (and, where the stop has to be looked up first, that look), nothing is sold or re-protected that was not lost, no oversell, flat at the close.
 // TRAIL_SEEDS: how many seeds (default 24).
-import { test } from "node:test";
+import { test as nodeTest } from "node:test";
 import assert from "node:assert/strict";
 import { trailRig, type TrailRig } from "./trail-rig.ts";
 import { D, settle } from "./rig.ts";
 import { trailStateKey } from "../src/trail.ts";
 import { pairTriedKey } from "../src/risk.ts";
+
+// Every test ends on its own: a wait that never ends fails its test, never the run.
+const test = (name: string, fn: () => void | Promise<void>): void => void nodeTest(name, { timeout: 600_000 }, fn);
 
 const SEEDS = Number(process.env.TRAIL_SEEDS ?? 24);
 const FROM = Number(process.env.TRAIL_FROM ?? 1);

@@ -12,7 +12,7 @@ import { CONTROL_STOP, type DayRecord, type OrderRecord, type StopFlag, type Sto
 import { OPEN_STATUSES, flattenLegs, openOrderIds, openSellQty, type LiquidateResult, type Liquidator, type Say } from "./sells.ts";
 import { exitPairOn, isExitPair, pairBroken, pairStopLeg, pairTakeProfitFor } from "./exit-pair.ts";
 import { stopInForce, type Trail } from "./trail.ts";
-import { waitForRaise } from "./sells.ts";
+import { cancelAfterSettle, waitForRaise } from "./sells.ts";
 
 export interface RiskDeps {
   broker: Broker;
@@ -1832,13 +1832,14 @@ export function learnedGone(mem: Pick<SyncMemory, "liveStopCancelSeenAt">, clien
 // started and ended, its rounds, its timed
 // reads (SaleRead, at most 40, `readsMore`), its looks, pauses, polls and market sales (SaleChecks, sells.ts), its cancels sent and answered,
 // and what it sold. Built only from what the sale returned: no request, no wait; never throws.
-function logMissingExitChecks(d: Pick<RiskDeps, "log" | "now">, s: Pick<OrderRecord, "symbol" | "clientOrderId">, r: LiquidateResult, alsoCancel: readonly string[]): void {
+function logMissingExitChecks(d: Pick<RiskDeps, "log" | "now">, s: Pick<OrderRecord, "symbol" | "clientOrderId">, r: LiquidateResult, alsoCancel: readonly string[], pairPart = false): void {
   try {
     const c = r.checks;
     d.log?.("missing_exit_sale_checks", {
       symbol: s.symbol,
       clientOrderId: s.clientOrderId,
       ...(alsoCancel.length > 0 ? { alsoCancel: alsoCancel.slice(0, 5).map((x) => x.slice(0, 8)) } : {}),
+      ...(pairPart ? { pairPart: true } : {}), // the rest of a partly filled pair, sold although the list still showed the old bracket
       startedAt: r.startedAt ?? null,
       endedAt: d.now().toISOString(),
       rounds: c?.rounds ?? null,
@@ -1869,8 +1870,10 @@ function unknownStop(o: Order): string | null {
   const st = stopInForce(o.legs);
   return st && st.status === "replaced" ? (st.replacedBy ?? st.id) : null;
 }
-async function knownStop(d: RiskDeps, mem: SyncMemory, s: Pick<OrderRecord, "symbol" | "clientOrderId">, o: Order, kind: string): Promise<{ o: Order; unknown: boolean; resolved: boolean }> {
+async function knownStop(d: RiskDeps, mem: SyncMemory, s: OrderRecord, o: Order, kind: string): Promise<{ o: Order; unknown: boolean; resolved: boolean }> {
   const seen = new Set<string>();
+  const copy = o;
+  const chain: string[] = stopInForce(o.legs)?.status === "replaced" ? [stopInForce(o.legs)!.id] : []; // the stops found replaced on the way
   let resolved = false;
   for (let i = 0; i < 4; i++) {
     const id = mem.trail?.needsCheck(o) ?? unknownStop(o);
@@ -1882,11 +1885,14 @@ async function knownStop(d: RiskDeps, mem: SyncMemory, s: Pick<OrderRecord, "sym
       const x = await d.broker.getOrderById(id);
       if (!x) break;
       resolved = true;
-      mem.trail?.learn(x, "sale lookup", at);
+      mem.trail?.learn(x, "sale lookup", at, copy);
       d.log?.("stop_raise_checked", { symbol: s.symbol, entry: s.clientOrderId, orderId: id, status: x.status, kind });
       const st = stopInForce(o.legs);
       // (A position the trail knows is read through `view`; the copy of another is put right here, never by a replacement Alpaca rejected.)
       if (st && st.status === "replaced" && !mem.trail?.knows(s.clientOrderId) && x.status !== "rejected") o = { ...o, legs: o.legs.map((l) => (l.id !== st.id ? l : x.id === st.id ? { ...l, status: x.status, replacedBy: x.replacedBy ?? null, filledQty: x.filledQty, canceledAt: x.canceledAt ?? null } : { ...x, legs: [] })) };
+      // After a restart this is the first the trail hears of the entry: the stop in force found, it is tracked from here on.
+      if (mem.trail && x.status === "replaced") chain.push(x.id);
+      else mem.trail?.track(s, copy, x, chain, at);
       o = mem.trail?.view(o) ?? o;
     } catch (err) {
       d.log?.("cleanup_lookup_failed", { symbol: s.symbol, clientOrderId: s.clientOrderId, kind, error: (err as Error).message.slice(0, 120) });
@@ -1926,7 +1932,8 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
   const cheap = cheapRetryApplies({ ordinaryRetry, kind, fast: !!extra.fast, streamLive: mem.streamLive, alsoCancel: extra.alsoCancel?.length ?? 0, listedCopy });
   // The trailing stop: a raise of this symbol in flight is waited for here, before the entry is looked up (at most what is left of its one second,
   // stored; the sale below then waits no more).
-  if (mem.trail?.inFlight(new Set([s.symbol]))) await waitForRaise(mem.trail, new Set([s.symbol]), kind === "missing" ? "missing-exit sale" : "remainder", d.sleep ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms))), () => d.now().getTime());
+  const raiseSale = mem.trail?.saleFor(s.symbol);
+  if (mem.trail?.inFlight(new Set([s.symbol]))) await waitForRaise(mem.trail, new Set([s.symbol]), kind === "missing" ? "missing-exit sale" : "remainder", d.sleep ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms))), () => d.now().getTime(), raiseSale!);
   if (!extra.fast && !timedOutTry && !cheap) try {
     const fresh = await d.broker.findOrderByClientId(s.clientOrderId);
     if (fresh) o = mem.trail?.view(fresh) ?? fresh;
@@ -2018,10 +2025,11 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
     ...((extra.alsoCancel?.length ?? 0) > 0 ? { endOnCancelFail: true } : {}),
     // Item 2 of 2026-11-13: such a try waits half a second for Alpaca's cancel (a cancel usually lands in about 0.2 s), so a whole try (at
     // most about 13 requests) fits; after that the stop's status checks take over (timedOutWait).
+    ...(raiseSale ? { raiseSale } : {}),
     ...(timedOutTry ? { waitCancelMs: 500 } : {}),
     ...(extra.fast ? { waitForAlpacaCancel: true, waitCancelMs: FAST_LOST_EXIT_WAIT_MS } : {}),
   });
-  if (kind === "missing" && !extra.fast) logMissingExitChecks(d, s, r, extra.alsoCancel ?? []);
+  if (kind === "missing" && !extra.fast) logMissingExitChecks(d, s, r, extra.alsoCancel ?? [], extra.pairPart !== undefined);
   const soldQty = r.sold.filter((x) => x.symbol === s.symbol).reduce((n, x) => n + x.qty, 0);
   const now = d.now().getTime();
   if (r.pairRefused) notePairRefused(mem, s.clientOrderId); // one pair try per position (Michael, 2026-11-21)
@@ -2541,6 +2549,14 @@ async function retryLossStopCheck(d: RiskDeps, day: DayRecord, mem: LossStopMemo
         }
       }
       if (hit429) break;
+    } else if (!(openMine > 1e-6)) {
+      // Option B (Michael, 2026-11-30; sells.ts, CANCEL_AFTER_SETTLE): shares held with nothing shown open, and a raise that was not settled when the
+      // loss stop's sale began has settled since: its stop's one cancel, inside this check's own requests; the sale follows on the next check.
+      const w = d.liquidator.lossWatch.find((x) => !x.sent && x.symbol === p.symbol && x.settledStop() !== null); // (empty with the switch off)
+      if (w && canSpend(1)) {
+        spend(1);
+        await cancelAfterSettle(w, "daily loss stop (retry)", d.broker, d.log, () => d.now().getTime());
+      }
     }
   }
   mem.turn = n > 0 ? (first + looked) % n : 0; // the next check starts where this one stopped

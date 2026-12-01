@@ -162,6 +162,7 @@ export function afternoonStatusLine(day: DayRecord, now: Date, pause: MiddayPaus
   return `Afternoon load window: ran from ${centralClock(w.start)} to ${centralClock(w.end)} (${exits}); ${closeTxt}, ${state}`;
 }
 
+const RAISES_PAUSE = "No stop is raised while a stop flag is on; raises come back after `resume` (the first may be up to 60 seconds later).";
 const LOAD_AFTERNOON_HELP = "`load afternoon` while flat, during the mid-day pause or after `stop` or `flatten`, which it clears, before 1:30 PM CT (or the last entry, if earlier): a load window of at most 30 minutes (1 share churn, 75 dollars a position, up to 150 orders a minute even above today's approved limit), then entries pause and a close-out sells to flat. `load afternoon stop 5 take 3`: that window only (stop 2 to 10 cents, take 1 to 10; default 2, 1). On a normal morning the cheap-symbol screen runs first (a few minutes; `stop`, `flatten` or `go` meanwhile cancels it: after `stop` or `flatten` send `load afternoon` again, after a `go` first `stop` or `flatten`).";
 const LOAD_AFTERNOON_OFF_HELP = "`load afternoon` is switched off in this release while a fix to it is finished; it changes nothing.";
 export const LOAD_AFTERNOON_OFF = "`load afternoon` is switched off in this release while a fix to it is finished, so nothing changed. `go` still resumes a normal afternoon.";
@@ -903,19 +904,23 @@ export class CommandProcessor {
     const take = s.uncapped ? UNCAPPED_TAKE_PCT : (b?.takePct ?? Infinity);
     if (!(take > s.startPct)) why.push(`the take-profit (${take}%) is not above the start (${s.startPct}%), so no stop would ever be raised`);
     if (why.length > 0 || !b) return void (await this.say(`Trailing not switched on: ${why.join("; and ")}.`));
+    // What an earlier `trail on uncapped` of the day left, trailed again (TRAIL_AGAIN_AFTER_OFF).
+    const again = !was && s.uncapped ? uncappedLeft(day, await this.d.store.listOrders(date)) : null;
+    const lastEntryAt = day.closeAt ? addMinutes(day.closeAt, -MIN_MINUTES_BEFORE_CLOSE) : null;
+    const noEntries = lastEntryAt !== null && now >= lastEntryAt;
     const written = await setPhase(this.d.store, date, TRAIL_PHASE, formatTrail(s), { [TRAIL_UNCAPPED_PHASE]: nextSpans(day, s.uncapped, now) });
     this.d.dayWritten?.(written);
     this.d.log?.("trail_switch", { date, on: true, was: was !== null, uncapped: s.uncapped, distancePct: s.distancePct, startPct: s.startPct, stepPct: s.stepPct });
     await this.say(
-      `Trailing on for today${was ? " (it was already on)" : ""}: ${trailInWords(s, b.stopPct)}.${s.uncapped ? ` Entries sent from now on get a take-profit ${UNCAPPED_TAKE_PCT}% away instead of ${b.takePct}%; only uncapped entries are trailed.` : ""} ${trailExplained(s, b.stopPct)} Not in a load window. Off again at the start of the next trading day, or with \`trail off\`.`,
+      `Trailing on for today${was ? " (it was already on)" : ""}: ${trailInWords(s, b.stopPct)}.${noEntries ? ` No entries are left today (last entry ${centralClock(lastEntryAt!)}), so no new position will be trailed.` : s.uncapped ? ` Entries sent from now on get a take-profit ${UNCAPPED_TAKE_PCT}% away instead of ${b.takePct}%; only uncapped entries are trailed.` : ""}${again ? ` Trailed again from where their stops stand: ${again}.` : ""} ${trailExplained(s, b.stopPct)} ${RAISES_PAUSE} Not in a load window. Off again at the start of the next trading day, or with \`trail off\`.`,
     );
   }
 
   // The status line: on (its settings), or off with what it left over; nothing on a day it was never on.
-  private trailStatus(day: DayRecord, orders: OrderRecord[]): string {
+  private trailStatus(day: DayRecord, orders: OrderRecord[], stopOn: boolean): string {
     const on = trailLine(day);
     const left = uncappedLeft(day, orders);
-    if (on) return `${on.replace(/^7\. trail: /, "Trail today: ")}${isLoadDay(day) && left ? ` (${left})` : ""}`;
+    if (on) return `${on.replace(/^7\. trail: /, "Trail today: ")}${isLoadDay(day) && left ? ` (${left})` : ""}${stopOn ? "; no stop is raised while the stop flag is on (raises come back after `resume`, the first up to 60 seconds later)" : ""}`;
     return trailUsed(day) ? `Trail today: off since \`trail off\`${left ? `; ${left} (their stops stay as they are, take-profit ${UNCAPPED_TAKE_PCT}% away)` : ""}` : "";
   }
 
@@ -955,7 +960,7 @@ export class CommandProcessor {
       day ? `Today (${day.tradeDate}): ${day.status}${day.isTradingDay ? `, limits: ${describeLimits(day.limits)}` : ""}` : "Today: not set up yet",
       day && day.isTradingDay ? loadLine(day).replace(/^5\. mode: /, "Mode today: ") : "",
       day && day.isTradingDay && day.status !== "pending" ? (bracketLine(day) ?? "").replace(/^6\. bracket: /, "Bracket today: ") : "",
-      day && day.isTradingDay && day.status !== "pending" ? this.trailStatus(day, orders) : "",
+      day && day.isTradingDay && day.status !== "pending" ? this.trailStatus(day, orders, flag?.on === true) : "",
       day && afternoonLoadWindow(day) ? afternoonStatusLine(day, now, await readPause(this.d.store, day.tradeDate).catch(() => null), this.d.settings.closeoutMinutesBeforeClose) : "",
       day && day.status === "pending" ? limitLines(day) : "",
       `Live list: ${day?.liveList ? day.liveList.join(" ") || "(empty)" : "not built yet"}`,
