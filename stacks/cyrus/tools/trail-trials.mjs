@@ -43,16 +43,21 @@
 //      empty after the 8 s, not settled.
 //   STILL SETTLING at the last look (pending_cancel, pending_replace, replaced, or a stop that has triggered and reads `new` while it sells): never "left open" and never a fail by
 //      itself; not settled. (One exception, in K4: a stop that still reads live, `new` included, past the 5 s after a first part was not cancelled in time.)
-//   A 200 THEN REJECTED: a replace Alpaca accepted and then rejected because the order before it had filled is Alpaca working correctly: the order that filled is judged.
+//   ORDER OF THE READS: a look is stamped before its read (only K4's first sight of a part after it, the safe side). An order read still live counts against a sale only when that read was made more than 1 s after Alpaca's time of the sale (the
+//      two clocks); the order that sold and the one it should have ended are each read again after the other; otherwise not settled.
+//   A REFUSED RAISE is a fail only when the stop was then read waiting (held or accepted) with its take-profit live; one that had triggered, ended or sold, or could not be read, settles
+//      nothing here and the exits' own rules decide. A refused move whose take-profit could not be read afterwards: not settled.
+//   A 200 THEN REJECTED: a replace Alpaca accepted and then rejected because the order before it had filled is Alpaca working correctly: the order that filled is judged. The same for a
+//      raise still on its way when the take-profit sold (both its stops cancelled, never in force): not a broken link.
 //   K1 run: the first raise is accepted; each raise's answer is a new order whose `replaces` is the old id, and the old order reads `replaced` (a `replaced_by`, when shown, is the new
 //      id); the first raised stop is seen in force (held, new, accepted or filled) under its new id; no later raise that Alpaca accepted ends rejected or expired without ever being in
 //      force (not settled when the stop before it was not read, or may be selling); the take-profit is still live in the reads after the first raise (excused when a raised stop sold: then its time decides); a second raise is accepted and not rejected; a
 //      raised stop FILLS in full; the take-profit reads `canceled`, by Alpaca, not before the raise that gave that stop took effect; nothing open, 0 held, no sale by the clean-up.
-//      FAIL on any of those seen otherwise (nothing open, 0 held and no clean-up sale are judged only once a raised stop sold), and: nothing sold and the stop still `held` 11 s or more after its take-profit was cancelled (10 s, plus 1 s because a look
+//      FAIL on any of those seen otherwise (a refused raise only as above; nothing open, 0 held and no clean-up sale are judged only once a raised stop sold), and: nothing sold and the stop still `held` 11 s or more after its take-profit was cancelled (10 s, plus 1 s because a look
 //      carries this Mac's clock); a raised stop that ends rejected, expired
 //      or cancelled with the shares held (a raise 1 cent under the price that Alpaca accepts and then rejects is therefore a FAIL as written: read the record before calling the
 //      trail broken); a take-profit that stays live, fills or ends any other way than cancelled when the stop sold. NOT SETTLED: a read that showed the stop `held`
-//      more than 1 s after that cancel, or a sale more than 5 s from it (on 2026-11-30 that was 13 of 148, none of 37 entries after 10:00 AM; the spread is recorded and printed).
+//      more than 1 s after that cancel, the take-profit sold, or a sale more than 5 s from it (on 2026-11-30 that was 13 of 148, none of 37 entries after 10:00 AM; the spread is recorded and printed).
 //      A second raise refused 0.2 percent or more under the price is a fail; one refused closer than that can be the price itself: the tool tries once more, 1 s later, 0.3 percent
 //      under a fresh price. K1 step: 2 passing runs on 2 different stocks, and no failed run.
 //      NO PRICE FALL (not settled, the case Michael's answer 3 of 5:50 PM allows), told from a FAIL by recorded facts. A FAIL is a raised stop Alpaca refused, ended, dropped or did not
@@ -60,13 +65,13 @@
 //      2 raises, every one accepted, linked and seen in force, the take-profit live after the first; at the last look the last raised stop `held` and unsold, its take-profit live and
 //      unsold, the share held, the open list read; every watch read of the stop `held`; and after each trigger raise at least one price read, all of them
 //      above that raised stop: the latest trade only when its own time is more than 1 s after the raise's answer (the two clocks' margin) and it is at most 10 s old; else the bid of a
-//      quote at most 10 s old and narrow; else no price. One read that shows the stop settling (pending), even if later reads say held, loses the allowance (on the safe side). Anything else not settled has its own reason (a time limit, a 429, an unclear answer, an error, orders settling, a look cut short, a
+//      quote at most 10 s old and narrow, its own time after the raise's answer by the same margin, or the very quote the raise was priced from; else no price. One read that shows the stop settling (pending), even if later reads say held, loses the allowance (on the safe side). Anything else not settled has its own reason (a time limit, a 429, an unclear answer, an error, orders settling, a look cut short, a
 //      price that reached the stop with no sale seen, a slow sale, a missing time): not covered.
 //      THE ODDS: a run settles only if the price falls 1 cent or more under a fresh price within 12 s of a raise, at most 3 times a run (then up to 25 s more for the stop to sell,
 //      inside the 85 s limit; no raise is sent over a stop already seen to have triggered, but one can still meet a stop that triggers as it is sent: Alpaca then refuses or rejects it), on 2 different stocks. On 2026-11-23, of 3 stocks, APG's stop sold, CGNX's did not trigger in 15 s, and UMC's move was refused (the same price).
 //   K2 run: the raise is accepted, linked and in force as above; the first move is accepted; a take-profit a move gave FILLS in full (within 5 s, or after one second move at a fresh
 //      price); the final stop is one a raise gave and reads `canceled`, by Alpaca, its canceled_at not before the take-profit's filled_at; nothing open, 0 held, no sale by the clean-up.
-//      FAIL: a refused raise or first move (not when the refused move's take-profit reads cancelled or being cancelled, as when its stop triggers, or sold or
+//      FAIL: a refused raise (as above) or first move (not when the refused move's take-profit reads cancelled or being cancelled, as when its stop triggers, or sold or
 //      selling); not linked; the raised stop never in force; after the sale the stop still waiting (held or accepted), filled, rejected, expired or cancelled
 //      early, or not one a raise gave; a take-profit that ended unsold while the stop ended unsold too, or waits untriggered (cancelled: only from 11 s after, as in K1); the stop ended by Alpaca with nothing sold, whatever
 //      became of the move (also when no move could be priced). NOT SETTLED: the price never there; a take-profit
@@ -109,7 +114,7 @@
 // THE 15 MINUTES. From the first buy; --max-minutes 1 to 15. Whole-trial limits, the guards and 15 s of clean-up included: K1 85 s, K4 75, the others 60.
 // The plan is K1 K1 K2 K2 K4 K1 K6 K8 K8 K8 K7 K9, 810 s if every trial takes its whole limit. Must run: one K1, one K2, one K4 and three K8 (400 s). Reserved too: the second and third
 // K1 (570 s in all); they start only if every must-run trial not run yet still fits. Any other trial starts only if every must-run and reserved trial not run yet still fits; 11:13 AM Central counts as an end of that time, so a start after about 10:57 is cut by it. The request cap
-// is what paces the run (against the fake broker a trial took about 20 to 65 requests, and a run about 390 to 550; never over 60 in any 60 s): the wait for a trial's room comes before its guards and
+// is what paces the run (against the fake broker a trial took about 20 to 65 requests, and a run about 390 to 600; never over 60 in any 60 s): the wait for a trial's room comes before its guards and
 // its buy, while flat. Once every must-run trial has run, and before K7 or K9, which decide nothing, the reserved K1s run, or if one no longer fits a K1 or K2 not settled is repeated. What is left goes to repeats of what is not
 // settled (K1, K2, K8, K4, then K7; at most 10).
 // The stop-only trigger is tried in at most the first two K8 runs. A trial's steps stop at its limit or at the 15 minutes; its clean-up
@@ -127,6 +132,9 @@
 // shows the earlier one final, refused or unknown to it (4 reads over 6 s). It cancels only this trial's orders, and sells the least of its own shares, the shares held and the shares
 // free. Not flat, or shares that are not this trial's: the run stops and says what is left. Client ids: ptest-<date>-..., and cyrus-t-<date>-<symbol>-... on raised stops. The trial
 // keeps a raised stop 3 cents under the take-profit; the live trail stays further away (the larger of 10 cents or 0.5 percent).
+// HOLDS (Michael, about 8:00 PM CT: "Tuesday's trial records how long Alpaca holds each raise"): for every accepted raise, when it was sent and answered, the old order's
+// replaced_at, the reads that showed pending_replace on either order (how many, first and last), and the time from the answer until a read showed the new stop in force. The longest is
+// printed in words. From the reads the trial makes anyway; never part of a verdict.
 // RECORDS: a "begin" row before each buy (no row, no buy), an "ids" row after it, one row a trial, one end row.
 //
 // Run from the clean checkout of the reviewed commit (a fresh clone with no node_modules link: a link shows as an untracked file and is refused):
@@ -136,7 +144,7 @@
 // Exit codes: 0 done, 2 refused, 3 not flat, a surprise, an error or a record that could not be written. Ctrl-C (or a closed window) ends the trial, cleans up and stops. Never prints a key.
 // Paper only. Research input for a human decision, never an instruction to act.
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync, realpathSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { toolSelfCheck } from "./self-check.mjs";
@@ -197,6 +205,11 @@ const realOf = (p) => {
     return null;
   }
 };
+try {
+  if (lstatSync(out).isSymbolicLink()) refuse("--out is a link; give a plain new file");
+} catch {
+  // no such file: the usual case
+}
 const outFolder = realOf(dirname(out));
 if (!outFolder) refuse("--out's folder does not exist");
 const outReal = join(outFolder, basename(out));

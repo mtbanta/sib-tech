@@ -11,5 +11,7 @@ export function judgeK8Trigger(row: any): string;
 export function judgeK5(row: any): string;
 export function recordProblems(rows: any[]): string[];
 export function overall(rows: any[], extraProblems?: string[]): Record<string, any>;
+export function holdSummary(rows: any[]): any;
+export function holdLines(rows: any[]): string[];
 export function readSummary(rows: any[]): any;
 export function criteriaLines(rows: any[], extraProblems?: string[]): string[];

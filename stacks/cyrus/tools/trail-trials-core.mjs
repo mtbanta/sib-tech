@@ -167,20 +167,21 @@ export function usablePrice(snap, nowMs) {
   const narrow = quoteOk && ask - bid <= Math.max(0.02, bid * 0.002) + EPS;
   const base = tradeOk ? (near ? bid : trade) : narrow ? bid : null;
   if (base === null || !(base >= MIN_PRICE && base <= MAX_PRICE)) return null;
-  return { base, from: tradeOk ? (near ? "bid" : "trade") : "bid (no fresh trade)", bid: quoteOk ? bid : null, ask: quoteOk && ask > base && ask - base <= base * 0.003 ? ask : floorCents(base + 0.01), trade: tradeOk ? trade : null, quoteAgeMs, tradeAgeMs };
+  return { base, from: tradeOk ? (near ? "bid" : "trade") : "bid (no fresh trade)", bid: quoteOk ? bid : null, ask: quoteOk && ask > base && ask - base <= base * 0.003 ? ask : floorCents(base + 0.01), trade: tradeOk ? trade : null, quoteAgeMs, tradeAgeMs, quoteAt: quoteOk ? (snap?.latestQuote?.t ?? null) : null };
 }
 
 // The price in K1's watch, for "no price fall": a trade only when its own time is after the raise's answer (CLOCK_MARGIN_MS more, as the two clocks can
-// differ) and at most 10 s old; else the bid of a quote at most 10 s old and narrow; else none. Never a trade from before the raise.
+// differ) and at most 10 s old; else the bid of a quote at most 10 s old and narrow, its own time after
+// the raise's answer by the same margin, or the very quote the raise was priced from (still standing); else none. Never a price from before the raise.
 export const CLOCK_MARGIN_MS = 1_000;
-export function watchPrice(snap, nowMs, answeredAtMs) {
+export function watchPrice(snap, nowMs, answeredAtMs, pricedQuoteAt = null) {
   const p = Number(snap?.latestTrade?.p);
   const at = when(snap?.latestTrade?.t);
   if (p > 0 && nowMs - at <= 10_000 && at > answeredAtMs + CLOCK_MARGIN_MS) return { price: p, from: "trade", at: iso(at) };
   const bid = Number(snap?.latestQuote?.bp);
   const ask = Number(snap?.latestQuote?.ap);
   const qAt = when(snap?.latestQuote?.t);
-  if (bid > 0 && ask >= bid && nowMs - qAt <= 10_000 && ask - bid <= Math.max(0.02, bid * 0.002) + EPS) return { price: bid, from: "bid", at: iso(qAt) };
+  if (bid > 0 && ask >= bid && nowMs - qAt <= 10_000 && ask - bid <= Math.max(0.02, bid * 0.002) + EPS && (qAt > answeredAtMs + CLOCK_MARGIN_MS || (pricedQuoteAt !== null && qAt === when(pricedQuoteAt)))) return { price: bid, from: "bid", at: iso(qAt) };
   return null;
 }
 
@@ -477,8 +478,42 @@ export class TrailRunner {
     return [...new Set([...ranked.slice(0, 8), ...fits.slice(0, 4)])];
   }
   // ---- order records ----
+  // How long Alpaca holds a raise (Michael, about 8:00 PM CT: "Tuesday's trial records how long Alpaca holds each raise"). Recording only, from the reads the
+  // trial makes anyway; no request and no verdict depends on it. Times are this Mac's, taken when a read answers, so "in force" is an upper bound.
+  newHold(ctx, o) {
+    const hold = { ...o, pendingReplaceReads: 0, pendingReplaceFirstAt: null, pendingReplaceLastAt: null, oldReplacedAt: null, readsBeforeInForce: 0, lastNotInForceMs: null, inForceAt: null, inForceMs: null };
+    ctx.holds.push(hold);
+    return hold;
+  }
+  observe(ctx, orders) {
+    if (!ctx.holds?.length) return;
+    const at = this.now();
+    const all = orders.filter(Boolean).flatMap(walk);
+    for (const h of ctx.holds) {
+      const old = all.find((x) => x?.id === h.oldId);
+      const nu = h.newId ? all.find((x) => x?.id === h.newId) : undefined;
+      if (!old && !nu) continue;
+      if (old?.replaced_at) h.oldReplacedAt = old.replaced_at;
+      // On the new order only until a later raise replaces it in turn (that pending_replace is the later raise's).
+      const later = ctx.holds.some((x) => x !== h && x.oldId === h.newId);
+      if (old?.status === "pending_replace" || (nu?.status === "pending_replace" && !later)) {
+        h.pendingReplaceReads++;
+        h.pendingReplaceFirstAt ??= iso(at);
+        h.pendingReplaceLastAt = iso(at);
+      }
+      if (h.inForceAt !== null) continue;
+      if (nu && IN_FORCE.has(nu.status)) {
+        h.inForceAt = iso(at);
+        h.inForceMs = at - Date.parse(h.answeredAt);
+      } else {
+        h.readsBeforeInForce++;
+        h.lastNotInForceMs = at - Date.parse(h.answeredAt);
+      }
+    }
+  }
   track(ctx, o) {
     if (!o || typeof o !== "object" || !o.id) return;
+    this.observe(ctx, [o]);
     for (const x of walk(o)) if (x?.id) ctx.known.set(x.id, pick(x));
   }
   async get(ctx, id) {
@@ -502,6 +537,7 @@ export class TrailRunner {
   }
   async openFor(ctx) {
     const r = await this.req("GET", "/v2/orders?status=open&limit=500&nested=true", null, { ctx });
+    if (r.ok && Array.isArray(r.json)) this.observe(ctx, r.json);
     return r.ok && Array.isArray(r.json) ? r.json : null;
   }
   async held(ctx, body = true) {
@@ -583,6 +619,7 @@ export class TrailRunner {
     const open = view(await this.openFor(ctx), t);
     t = this.now();
     const r = await this.req("GET", `/v2/orders?status=all&limit=500&nested=true&direction=asc&after=${encodeURIComponent(ctx.listAfter)}`, null, { ctx });
+    if (r.ok && Array.isArray(r.json)) this.observe(ctx, r.json);
     const all = view(r.ok && Array.isArray(r.json) ? r.json : null, t);
     return { look: { byId, open, all }, tp: one ? pick(ctx.pair ? one : (one.legs ?? []).find(isLimit)) : null };
   }
@@ -606,13 +643,19 @@ export class TrailRunner {
       row.looks = [{ msAfterAnswer: 0, ...(await this.look(ctx, { oldId: row.oldId, newId: null })).look }];
       throw new TrialEnd("a raise's answer was unclear");
     }
-    if (!row.ok) return row;
+    if (!row.ok) {
+      // Refused: was the stop still waiting? (The take-profit first: it is cancelled before a triggered stop changes.)
+      row.tpAtRefusal = ctx.tpId ? pick(await this.get(ctx, ctx.tpId)) : null;
+      row.oldAfter = pick(await this.get(ctx, row.oldId));
+      return row;
+    }
     this.track(ctx, r.json);
     Object.assign(row, { newId: r.json.id, replaces: r.json.replaces ?? null, clientIdGot: r.json.client_order_id ?? null, statusAnswered: r.json.status, seenInForce: false, tpAfter: null });
     ctx.stopId = r.json.id;
     ctx.stopIds.push(r.json.id);
     ctx.stopPrice = target;
     ctx.lastAnsweredAt = this.now();
+    row.hold = this.newHold(ctx, { oldId: row.oldId, newId: row.newId, sentAt: row.sentAt, answeredAt: row.answeredAt, answerMs: row.ms, statusAnswered: row.statusAnswered });
     if (looks) {
       row.looks = [];
       const at = [...looks];
@@ -725,18 +768,24 @@ export class TrailRunner {
     let stop = null;
     await this.until(
       async () => {
-        if (ctx.tpIds.length && !ended(tp)) tp = await this.filledOf(ctx, ctx.tpIds);
+        // Every time is stamped before its read, so a look is never taken to be later than it was.
+        const at = this.now();
+        if (ctx.tpIds.length && !ended(tp)) {
+          f.tpReadAt = iso(this.now());
+          tp = await this.filledOf(ctx, ctx.tpIds);
+        }
         if (!ended(stop)) {
+          f.stopReadAt = iso(this.now());
           stop = await this.filledOf(ctx, ctx.stopIds);
           // A pair's own move may give its stop leg a new id: follow the leg Alpaca shows under the moved order.
           const leg = ctx.pair && tp ? (tp.legs ?? []).find(isStop) : null;
-          if (leg && stop && stop.status === "replaced" && leg.id !== stop.id) stop = leg;
+          if (leg && stop && stop.status === "replaced" && leg.id !== stop.id) stop = (await this.get(ctx, leg.id)) ?? leg; // as it stands now, not as it stood in the pair's read
           f.stopFromRaise = stop ? await this.fromRaise(ctx, stop.id) : null;
         }
         const open = await this.openFor(ctx);
         const held = await this.held(ctx);
         const mine = open === null ? null : open.filter((o) => o.symbol === ctx.symbol);
-        Object.assign(f, { at: iso(this.now()), stop: pick(stop), tp: pick(tp), openLeft: mine === null ? null : mine.length, openShown: (mine ?? []).map((o) => ({ id: o.id, status: o.status, type: o.type })), held: held === null ? null : held.qty });
+        Object.assign(f, { at: iso(at), stop: pick(stop), tp: pick(tp), openLeft: mine === null ? null : mine.length, openShown: (mine ?? []).map((o) => ({ id: o.id, status: o.status, type: o.type })), held: held === null ? null : held.qty });
         ctx.row.cancelsSentBeforeFinal = ctx.cancelsSent;
         // K1 with nothing triggered: a waiting stop, a live take-profit and the share held is a whole look; there is nothing to wait for.
         if (ctx.kind === "K1" && stop?.status === "held" && tp && ["new", "accepted"].includes(tp.status) && f.held === ctx.row.qty && f.openLeft !== null) return true;
@@ -746,6 +795,12 @@ export class TrailRunner {
       600,
       ctx,
     );
+    // The stop was read after the take-profit: if it has ended and the take-profit had not, the take-profit is read once more (its sale may be what ended it).
+    if (ended(stop) && ctx.tpIds.length && !ended(tp)) {
+      f.tpReadAt = iso(this.now());
+      tp = (await this.filledOf(ctx, ctx.tpIds)) ?? tp;
+      f.tp = pick(tp);
+    }
     // A take-profit cancelled with its stop still held can be the stop's trigger (measured: up to 7.7 s): looked at until 12 s after that cancel, inside the limit.
     const heldAfterCancel = () => tp?.status === "canceled" && stop?.status === "held";
     if (heldAfterCancel()) {
@@ -753,8 +808,9 @@ export class TrailRunner {
       if (left > 0)
         await this.until(
           async () => {
+            const at = iso(this.now());
             stop = (await this.filledOf(ctx, ctx.stopIds)) ?? stop;
-            Object.assign(f, { at: iso(this.now()), stop: pick(stop) });
+            Object.assign(f, { at, stopReadAt: at, stop: pick(stop) });
             return !heldAfterCancel();
           },
           left,
@@ -799,8 +855,9 @@ export class TrailRunner {
   async endOfRaises(ctx) {
     for (const r of ctx.row.raises) {
       if (!r.ok) continue;
-      if (!r.oldAfter || !FINAL.has(r.oldAfter.status)) r.oldAfter = pick(await this.get(ctx, r.oldId)) ?? r.oldAfter ?? null;
+      // The new order first, then the old one (unless it was already read ended or replaced): if its fill is why the new one was rejected, it shows.
       r.newAtEnd = ctx.known.has(r.newId) && FINAL.has(ctx.known.get(r.newId).status) ? ctx.known.get(r.newId) : pick(await this.get(ctx, r.newId));
+      if (!r.oldAfter || !FINAL.has(r.oldAfter.status)) r.oldAfter = pick(await this.get(ctx, r.oldId)) ?? null;
       if (r.newAtEnd && IN_FORCE.has(r.newAtEnd.status)) r.seenInForce = true;
     }
   }
@@ -816,15 +873,31 @@ export class TrailRunner {
         if (refusedNear) await this.d.clock.sleep(1_000); // a moment before the one further try
         const r = await this.raise(ctx, `trigger ${i + 1}`, target, null, refusedNear);
         r.price = p;
+        if (r.ok) ctx.pricedQuoteAt = p.from.startsWith("bid") ? p.quoteAt : null;
         // Within 0.2 percent of the price seen: a refusal there can be the price itself (a stop must sit under the market), so it settles nothing.
         r.nearPrice = target > p.base * 0.998;
         if (!r.ok) {
           // Refused because it had already triggered? Then the earlier raised stop is selling, and that is judged by its own fill.
-          const s = await this.get(ctx, r.oldId);
-          r.oldAfter = pick(s);
+          const s = r.oldAfter;
           r.alreadySelling = Boolean(s && (["filled", "partially_filled"].includes(s.status) || Number(s.filled_qty) > 0));
           if (!r.alreadySelling) {
             // One more, 0.3 percent under a fresh price (a new price, not a repeat): a refusal there is a fail.
+            // Not when the stop may have triggered (its take-profit ended, or it reads new on a bracket): that is watched below, as a sale.
+            if (ctx.tpId !== null && (s?.status === "new" || (r.tpAtRefusal && FINAL.has(r.tpAtRefusal.status)))) {
+              await this.until(
+                async () => {
+                  const at = this.now();
+                  const o = await this.get(ctx, r.oldId);
+                  if (o) ctx.row.watch.push({ at: iso(at), id: o.id, stop: o.status, stopPrice: ctx.stopPrice, price: null, priceFrom: null, priceAt: null });
+                  return o && FINAL.has(o.status);
+                },
+                Math.min(SELL_WATCH_MS, Math.max(0, ctx.deadline - this.now() - FINAL_ROOM_MS)),
+                2_000,
+                ctx,
+                4_000,
+              );
+              return;
+            }
             if (!r.nearPrice || !s || FINAL.has(s.status)) return;
             refusedNear = true;
             continue;
@@ -842,7 +915,7 @@ export class TrailRunner {
             const o = await this.filledOf(ctx, ctx.stopIds);
             // With the latest price (market data, outside the trading requests): how "the price never came" is told from a stop that did not act.
             const snap = await this.data(`/v2/stocks/snapshots?symbols=${ctx.symbol}&feed=iex`);
-            const p = watchPrice(snap?.[ctx.symbol], this.now(), ctx.lastAnsweredAt);
+            const p = watchPrice(snap?.[ctx.symbol], this.now(), ctx.lastAnsweredAt, ctx.pricedQuoteAt);
             if (o) ctx.row.watch.push({ at: iso(at), id: o.id, stop: o.status, stopPrice: ctx.stopPrice, price: p?.price ?? null, priceFrom: p?.from ?? null, priceAt: p?.at ?? null });
             if (o && ctx.tpId !== null && ["new", "partially_filled"].includes(o.status)) selling = true;
             return o && FINAL.has(o.status) && o.status !== "replaced" ? o : selling && most === TRIGGER_WATCH_MS ? o : null;
@@ -898,7 +971,20 @@ export class TrailRunner {
       case "K8": {
         await this.enter(ctx, { qty: 1 });
         const r = await this.raise(ctx, "first", await onePercentUnder(), opts.run === 1 ? LOOKS : [1_500]);
-        if (!r.ok) return;
+        if (!r.ok) {
+          // On a stop-only entry `new` can be waiting or selling: looked at again until it has ended, or the time for a sale is up.
+          await this.until(
+            async () => {
+              r.oldAfter = pick(await this.get(ctx, r.oldId)) ?? r.oldAfter;
+              return r.oldAfter && FINAL.has(r.oldAfter.status);
+            },
+            Math.min(SELL_WATCH_MS, Math.max(0, ctx.deadline - this.now() - 1_000)),
+            2_000,
+            ctx,
+            4_000,
+          );
+          return;
+        }
         if (!opts.triggerToo) return this.endOfRaises(ctx);
         await this.trigger(ctx);
         return this.finalState(ctx);
@@ -964,7 +1050,7 @@ export class TrailRunner {
           const x = await this.filledOf(ctx, ctx.stopIds);
           const t = await this.filledOf(ctx, ctx.tpIds);
           k.steps.push({ at: iso(at), stop: x ? { id: x.id, status: x.status, qty: x.qty, canceledAt: x.canceled_at ?? null } : null, takeProfit: t ? { id: t.id, status: t.status, filled: t.filled_qty } : null });
-          if (x) k.stopAfter = pick(x);
+          if (x) Object.assign(k, { stopAfter: pick(x), stopReadAt: iso(at) });
           if (t) tp = t;
           return x && FINAL.has(x.status) && x.status !== "replaced";
         },
@@ -974,20 +1060,34 @@ export class TrailRunner {
       );
     }
     ctx.row.cancelsSentBeforeFinal = ctx.cancelsSent;
-    // Sold whole, or nothing sold: the raised stop as it stands (given up to 3 s to settle after a sale).
+    // Sold whole, or nothing sold: the raised stop as it stands.
     if (!k.stopAfter)
       await this.until(
         async () => {
+          const at = iso(this.now());
           const x = await this.filledOf(ctx, ctx.stopIds);
-          k.stopReadAt = iso(this.now());
-          if (x) k.stopAfter = pick(x);
-          return x && (!(Number(tp?.filled_qty) > 0) || (FINAL.has(x.status) && x.status !== "replaced"));
+          if (x) Object.assign(k, { stopAfter: pick(x), stopReadAt: at });
+          return x;
         },
         3_000,
         500,
         ctx,
       );
     tp = (await this.filledOf(ctx, ctx.tpIds)) ?? tp;
+    // The take-profit's last read shows a sale, and the stop was read before it: read the stop again (up to 3 s), so each is seen after the other's doing.
+    const over = (o) => Boolean(o) && FINAL.has(o.status) && o.status !== "replaced";
+    if (Number(tp?.filled_qty) > 0 && k.stopAfter && !over(k.stopAfter))
+      await this.until(
+        async () => {
+          const at = iso(this.now());
+          const x = await this.filledOf(ctx, ctx.stopIds);
+          if (x) Object.assign(k, { stopAfter: pick(x), stopReadAt: at });
+          return over(x);
+        },
+        3_000,
+        500,
+        ctx,
+      );
     k.tpAfter = pick(tp);
     // The take-profit cancelled with nothing sold and the stop still held: perhaps its trigger. Looked at until 12 s after that cancel, inside the limit.
     if (tp?.status === "canceled" && Number(tp.filled_qty) === 0 && k.stopAfter?.status === "held") {
@@ -995,9 +1095,9 @@ export class TrailRunner {
       if (left > 0)
         await this.until(
           async () => {
+            const at = iso(this.now());
             const x = await this.filledOf(ctx, ctx.stopIds);
-            k.stopReadAt = iso(this.now());
-            if (x) k.stopAfter = pick(x);
+            if (x) Object.assign(k, { stopAfter: pick(x), stopReadAt: at });
             return k.stopAfter.status !== "held";
           },
           left,
@@ -1043,17 +1143,21 @@ export class TrailRunner {
     const c = await cancelling;
     const brief = (x) => ({ ok: x.ok, refused: x.refused, unclear: x.unclear, http: x.status, error: x.error, sentAt: iso(x.sentAt), answeredAt: iso(x.sentAt + x.ms) });
     const k = (ctx.row.k7 = { delayMs, oldId, newStop: target, clientIdAsked, raise: { ...brief(r), newId: r.json?.id ?? null }, cancel: brief(c), steps: [], settled: false, liveStops: null, soldMeanwhile: null, winner: null });
-    if (r.ok) this.track(ctx, r.json);
-    else if (r.unclear) ctx.unclear.add(clientIdAsked);
+    if (r.ok) {
+      this.track(ctx, r.json);
+      k.hold = this.newHold(ctx, { oldId, newId: r.json?.id ?? null, sentAt: k.raise.sentAt, answeredAt: k.raise.answeredAt, answerMs: r.ms, statusAnswered: r.json?.status ?? null });
+    } else if (r.unclear) ctx.unclear.add(clientIdAsked);
     const read = async () => {
-      const o = await this.get(ctx, ctx.entryId);
+      const at = iso(this.now());
       const old = await this.get(ctx, oldId);
-      if (!o || !old) return null;
+      if (!old) return null;
       const nuId = (r.ok ? r.json?.id : null) ?? old.replaced_by ?? null;
       const nu = nuId ? await this.get(ctx, nuId) : null;
       if (nuId && !nu) return null;
+      const o = await this.get(ctx, ctx.entryId); // last, so a sale that ended a stop shows; its legs are the newest reads
+      if (!o) return null;
       const stops = [...new Map([old, nu, ...(o.legs ?? []).filter(isStop)].filter(Boolean).map((x) => [x.id, x])).values()];
-      const step = { at: iso(this.now()), stops: stops.map(pick), tp: pick((o.legs ?? []).find(isLimit)), misread: workerMisreads(o, ctx.entryId, false) };
+      const step = { at, stops: stops.map(pick), tp: pick((o.legs ?? []).find(isLimit)), misread: workerMisreads(o, ctx.entryId, false) };
       k.steps.push(step);
       k.liveStops = stops.filter((x) => LIVE.has(x.status)).length;
       k.soldMeanwhile = stops.some((x) => Number(x.filled_qty) > 0) || Number(step.tp?.filled_qty) > 0;
@@ -1309,7 +1413,7 @@ export class TrailRunner {
       row.cleanup = { flat: true, rounds: 0, sales: 0, nothingSent: true };
       return this.finish(row);
     }
-    const ctx = (this.ctx = { kind, symbol, row, known: new Map(), unclear: new Set(), absent: new Map(), cancelsSent: 0, deadline: started + LIMIT_MS[kind] - CLEANUP_MS, entryId: null, stopId: null, tpId: null, stopPrice: null, tpPrice: null, pair: false, lastAnsweredAt: null, stopIds: [], tpIds: [], unclearBuy: null, listAfter: iso(started - 2_000) });
+    const ctx = (this.ctx = { kind, symbol, row, known: new Map(), unclear: new Set(), absent: new Map(), cancelsSent: 0, deadline: started + LIMIT_MS[kind] - CLEANUP_MS, entryId: null, stopId: null, tpId: null, stopPrice: null, tpPrice: null, pair: false, lastAnsweredAt: null, pricedQuoteAt: null, holds: [], stopIds: [], tpIds: [], unclearBuy: null, listAfter: iso(started - 2_000) });
     try {
       await this.body(ctx, { ...opts, run });
       row.ended = row.noMove ?? "complete";

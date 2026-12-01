@@ -36,7 +36,7 @@ export function usablePrice(snap: any, nowMs: number): any;
 export function stopView(orders: any, ids: { symbol: string; entryId: string | null; oldId: string; newId: string | null }): { label: string; parentListed: boolean; stops: any[] };
 export function workerMisreads(orders: any, entryId: string, pair: boolean): boolean | null;
 export function nextSlot(pending: Slot[], leftMs: number): Slot | null;
-export function watchPrice(snap: any, nowMs: number, answeredAtMs: number): { price: number; from: string; at: string } | null;
+export function watchPrice(snap: any, nowMs: number, answeredAtMs: number, pricedQuoteAt?: string | null): { price: number; from: string; at: string } | null;
 export const CLOCK_MARGIN_MS: number;
 export const FINAL_ROOM_MS: number;
 export function chooseTrial(pending: Slot[], rows: any[], extras: Record<string, number>, leftMs: number): { slot: Slot | null; kind: string | null };

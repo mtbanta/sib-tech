@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as T from "../tools/trail-trials-core.mjs";
+import { fuzzTrial } from "./trail-trials-fuzz.ts";
 import { buys, flat, invariants, rig, sells, START, type Rig } from "./trail-trials-rig.ts";
 
 // A runner on the rig's fake with its requests wrapped.
@@ -16,7 +17,7 @@ const judged = (row: any) => T.judgeRow(row);
 const why = (row: any) => `${row.ended} ${JSON.stringify(judged(row).checks)} ${JSON.stringify(row.final)}`;
 
 // ---- B1: the day's largest position ----
-test("position limit: exactly at the limit is allowed, one cent over is not", async () => {
+test("position limit: exactly at the limit is allowed, one cent over is not", { timeout: 120_000 }, async () => {
   const p = { base: 50, ask: 50.02, trade: 50.01 };
   assert.equal(T.buyCost(p, 1), 50.28, "the ask plus half a percent, rounded up to the cent");
   assert.ok(Math.abs(T.buyCost(p, 3) - 150.84) < 1e-9);
@@ -33,7 +34,7 @@ test("position limit: exactly at the limit is allowed, one cent over is not", as
   }
 });
 
-test("position limit: K4 takes a stock that fits three shares; when none fits it is not run, and not a fail", async () => {
+test("position limit: K4 takes a stock that fits three shares; when none fits it is not run, and not a fail", { timeout: 120_000 }, async () => {
   const r = rig();
   r.db.day = { ...r.db.day, limits: { ...r.db.day.limits, maxPositionUsd: 140 } }; // 3 of AAA (50) cost 151, 3 of CCC (33) cost 100
   await r.runner.run();
@@ -53,7 +54,7 @@ test("position limit: K4 takes a stock that fits three shares; when none fits it
   flat(none);
 });
 
-test("position limit: lowered during the run, or the price rising between the choice and the buy, stops the buy", async () => {
+test("position limit: lowered during the run, or the price rising between the choice and the buy, stops the buy", { timeout: 120_000 }, async () => {
   const r = rig();
   let n = 0;
   const run = wrapped(r, (x, next) => next(x), {
@@ -79,7 +80,7 @@ test("position limit: lowered during the run, or the price rising between the ch
 });
 
 // ---- B2: the loss stop ----
-test("loss stop: a stored event today, or a loss at the limit, or anything unreadable, refuses, before the start and between trials", async () => {
+test("loss stop: a stored event today, or a loss at the limit, or anything unreadable, refuses, before the start and between trials", { timeout: 120_000 }, async () => {
   const cases: Array<[(r: Rig) => void, RegExp]> = [
     [(r) => (r.db.lossStopEvents = 1), /loss stop was reached/],
     [(r) => (r.db.lossStopEvents = null), /events could not/],
@@ -121,7 +122,7 @@ test("loss stop: a stored event today, or a loss at the limit, or anything unrea
 });
 
 // ---- B4: unclear buys, crashes, records, the last look ----
-test("an unclear buy that lands late (6 s and 12 s after) is found, cleaned up, and the run stops; a 429 on a buy is Alpaca's definite no", async () => {
+test("an unclear buy that lands late (6 s and 12 s after) is found, cleaned up, and the run stops; a 429 on a buy is Alpaca's definite no", { timeout: 120_000 }, async () => {
   for (const late of [1_000, 7_000]) {
     const r = rig();
     let n = 0;
@@ -156,7 +157,7 @@ test("an unclear buy that lands late (6 s and 12 s after) is found, cleaned up, 
   assert.equal((await limited.runner.run()).notFlat, false);
 });
 
-test("the last look: shares that appear after the last trial, or that a guard finds between trials, are NOT FLAT", async () => {
+test("the last look: shares that appear after the last trial, or that a guard finds between trials, are NOT FLAT", { timeout: 120_000 }, async () => {
   const r = rig({ maxMs: 100_000 });
   const run = wrapped(r, (x, next) => next(x), {
     record: (x: any) => {
@@ -216,7 +217,7 @@ test("the last look: shares that appear after the last trial, or that a guard fi
   assert.equal(wres.criteria.cleanups.verdict, "not settled");
 });
 
-test("records: no begin row, no buy; a row that cannot be written stops the run and is never a pass", async () => {
+test("records: no begin row, no buy; a row that cannot be written stops the run and is never a pass", { timeout: 120_000 }, async () => {
   const b = rig({ recordFails: (x) => x.event === "begin" });
   const br = await b.runner.run();
   assert.equal(buys(b).length, 0);
@@ -235,7 +236,7 @@ test("records: no begin row, no buy; a row that cannot be written stops the run 
   assert.match((await s.runner.run()).refused.join(), /record could not be written/);
 });
 
-test("a crash in the middle: the run still ends with its last look and an end row that says so, never a pass", async () => {
+test("a crash in the middle: the run still ends with its last look and an end row that says so, never a pass", { timeout: 120_000 }, async () => {
   const r = rig();
   let n = 0;
   const run = wrapped(r, (x, next) => next(x), {
@@ -253,7 +254,7 @@ test("a crash in the middle: the run still ends with its last look and an end ro
 });
 
 // ---- group 2, 2: no false fails when Alpaca works correctly but slowly ----
-test("lists and positions 1 to 6 s behind: no trial fails, every one ends flat, nothing is sold twice", async () => {
+test("lists and positions 1 to 6 s behind: no trial fails, every one ends flat, nothing is sold twice", { timeout: 120_000 }, async () => {
   for (const [open, pos] of [[1_000, 1_000], [3_500, 0], [0, 3_500], [5_000, 5_000], [6_000, 6_000], [6_000, 0], [0, 6_000]] as const)
     for (const kind of ["K1", "K2", "K3", "K4", "K6", "K8", "K9"]) {
       const r = rig();
@@ -270,7 +271,7 @@ test("lists and positions 1 to 6 s behind: no trial fails, every one ends flat, 
     }
 });
 
-test("a replace that takes effect late (0.3 to 4 s): no trial fails, every one ends flat", async () => {
+test("a replace that takes effect late (0.3 to 4 s): no trial fails, every one ends flat", { timeout: 300_000 }, async () => {
   for (const ms of [300, 1_200, 4_000])
     for (const kind of ["K1", "K2", "K3", "K4", "K6", "K7", "K8", "K9"]) {
       const r = rig();
@@ -285,7 +286,7 @@ test("a replace that takes effect late (0.3 to 4 s): no trial fails, every one e
     }
 });
 
-test("200, then rejected because the order before it filled first: the one that filled is judged", async () => {
+test("200, then rejected because the order before it filled first: the one that filled is judged", { timeout: 120_000 }, async () => {
   // K2: the first move fills while the second is on its way.
   const r = rig();
   r.a.limitFillMs = 6_400; // the first move rests past its 5 s wait and fills as the second settles
@@ -321,7 +322,7 @@ test("200, then rejected because the order before it filled first: the one that 
   flat(k);
 });
 
-test("a triggered stop, as measured: stamped submitted after its take-profit's cancel (4 ms to 7.7 s), sold up to 10 s later; never a fail, and watched until it sells", async () => {
+test("a triggered stop, as measured: stamped submitted after its take-profit's cancel (4 ms to 7.7 s), sold up to 10 s later; never a fail, and watched until it sells", { timeout: 120_000 }, async () => {
   for (const [submit, sell, want] of [[4, 2_000, "pass"], [70, 4_200, "pass"], [2_500, 2_000, null], [7_671, 2_000, null], [40, 10_000, "not settled"], [40, 20_000, "not settled"]] as const) {
     const r = rig();
     r.a.triggerSubmitMs = submit;
@@ -346,7 +347,7 @@ test("a triggered stop, as measured: stamped submitted after its take-profit's c
   }
 });
 
-test("a triggered stop that does not sell in the watch time: no raise is sent over it, the clean-up ends it, not settled", async () => {
+test("a triggered stop that does not sell in the watch time: no raise is sent over it, the clean-up ends it, not settled", { timeout: 120_000 }, async () => {
   const r = rig();
   r.a.stopFillMs = 600_000;
   let raises = 0;
@@ -365,7 +366,7 @@ test("a triggered stop that does not sell in the watch time: no raise is sent ov
   flat(r);
 });
 
-test("the final look waits 8 s for a slow list, and counts only steady live orders as left open", async () => {
+test("the final look waits 8 s for a slow list, and counts only steady live orders as left open", { timeout: 120_000 }, async () => {
   const run1 = async (clearsAfterMs: number, status?: string) => {
     const r = rig();
     let stale: any = null;
@@ -394,7 +395,7 @@ test("the final look waits 8 s for a slow list, and counts only steady live orde
   assert.equal(judged(live).verdict, "fail");
 });
 
-test("K1 with a price that never falls reads no price fall, by whole reads inside its limit; a stop the price reached that did not sell does not", async () => {
+test("K1 with a price that never falls reads no price fall, by whole reads inside its limit; a stop the price reached that did not sell does not", { timeout: 120_000 }, async () => {
   for (const lag of [0, 2_000]) {
     const r = rig();
     r.a.price = () => 50;
@@ -402,10 +403,10 @@ test("K1 with a price that never falls reads no price fall, by whole reads insid
     r.runner.symbols = ["AAA"];
     const row = await r.runner.trial("K1", 1);
     assert.equal(T.k1Category(row), "no fall", `${T.k1Why(row)} ${why(row)}`);
-    assert.ok(row.raises.length >= 2 && row.watch.length >= 3 && row.watch.every((x: any) => x.price > x.stopPrice));
+    assert.ok(row.raises.length >= 2 && row.watch.length >= 3 && row.watch.every((x: any) => x.price === null || x.price > x.stopPrice) && row.watch.some((x: any) => x.price !== null));
     assert.ok(row.bodyMs <= T.LIMIT_MS.K1! - T.CLEANUP_MS);
-    const finalAt = Date.parse(row.final.at);
-    assert.equal(r.a.log.filter((x) => x.path === "/v2/positions/AAA" && x.t <= finalAt).length, 1, "a waiting stop is a whole look: one is enough");
+    const firstCancel = r.a.log.find((x) => x.method === "DELETE")!.t;
+    assert.equal(r.a.log.filter((x) => x.path === "/v2/positions/AAA" && x.t < firstCancel).length, 1, "a waiting stop is a whole look: one is enough");
     assert.equal(row.cleanup.flat, true);
     invariants(r);
     flat(r);
@@ -426,7 +427,7 @@ test("K1 with a price that never falls reads no price fall, by whole reads insid
   flat(d);
 });
 
-test("a whole run with no price fall: K1 is tried 3 times and more, the uncapped steps follow K4", async () => {
+test("a whole run with no price fall: K1 is tried 3 times and more, the uncapped steps follow K4", { timeout: 120_000 }, async () => {
   for (const part of [1, 0]) {
     const r = rig();
     r.a.price = (s, t) => (s === "AAA" ? 50 : s === "BBB" ? 120 : 33) + 0.0001 * ((t - START) / 1_000);
@@ -446,7 +447,7 @@ test("a whole run with no price fall: K1 is tried 3 times and more, the uncapped
   }
 });
 
-test("a K1 or K2 not settled is repeated after the reserved trials and before K7 and K9", async () => {
+test("a K1 or K2 not settled is repeated after the reserved trials and before K7 and K9", { timeout: 120_000 }, async () => {
   const r = rig();
   r.a.quoteAgeMs = 30_000; // no fresh price while the first two K1 runs look for one
   const run = wrapped(r, (x, next) => next(x), {
@@ -469,7 +470,7 @@ test("a K1 or K2 not settled is repeated after the reserved trials and before K7
   assert.deepEqual(good.trials().map((x) => x.trial).slice(0, 12), T.PLAN.map((s) => s.kind), "nothing to repeat: the plan as written");
 });
 
-test("an entry partly filled when its 8 s end is not called not run", async () => {
+test("an entry partly filled when its 8 s end is not called not run", { timeout: 120_000 }, async () => {
   const r = rig();
   r.a.fillMs = 30_000;
   const run = wrapped(r, async (x, next) => {
@@ -484,7 +485,7 @@ test("an entry partly filled when its 8 s end is not called not run", async () =
   assert.equal(T.k4Category(row), "other");
 });
 
-test("a final look cut short (a 429, an interruption, the time limit) is not a final state: not settled", async () => {
+test("a final look cut short (a 429, an interruption, the time limit) is not a final state: not settled", { timeout: 120_000 }, async () => {
   for (const how of ["429", "stop", "time"] as const) {
     const r = rig();
     r.a.stopSurvivesTakeProfit = true; // would be a fail if this half look counted
@@ -506,7 +507,7 @@ test("a final look cut short (a 429, an interruption, the time limit) is not a f
   }
 });
 
-test("Alpaca misbehaving (made up): the take-profit dropped at a raise, the stop dropped at a move, are fails, still flat", async () => {
+test("Alpaca misbehaving (made up): the take-profit dropped at a raise, the stop dropped at a move, are fails, still flat", { timeout: 120_000 }, async () => {
   const r = rig();
   r.a.dropStopAt = "raise";
   r.runner.symbols = ["AAA"];
@@ -534,7 +535,7 @@ test("Alpaca misbehaving (made up): the take-profit dropped at a raise, the stop
   }
 });
 
-test("K4, K2: both exits dropped by Alpaca after a raise, the move then refused, or never sent: a fail, still flat, and a later passing run does not undo it", async () => {
+test("K4, K2: both exits dropped by Alpaca after a raise, the move then refused, or never sent: a fail, still flat, and a later passing run does not undo it", { timeout: 120_000 }, async () => {
   for (const kind of ["K4", "K2", "K6"])
     for (const how of ["refused", "no price", "price at the take-profit"] as const) {
       const r = rig();
@@ -568,7 +569,7 @@ test("K4, K2: both exits dropped by Alpaca after a raise, the move then refused,
     }
 });
 
-test("both exits dropped, and the trial cut short (stopped, a 429) before its own reads: a fail, still flat; intact exits cut short: not settled", async () => {
+test("both exits dropped, and the trial cut short (stopped, a 429) before its own reads: a fail, still flat; intact exits cut short: not settled", { timeout: 120_000 }, async () => {
   for (const kind of ["K1", "K2", "K4"])
     for (const drop of [true, false])
       for (const how of ["stop", "429"] as const) {
@@ -593,7 +594,7 @@ test("both exits dropped, and the trial cut short (stopped, a 429) before its ow
       }
 });
 
-test("a stop that reads ended only because the take-profit just sold is not a dropped stop: the take-profits are read again after the stops", async () => {
+test("a stop that reads ended only because the take-profit just sold is not a dropped stop: the take-profits are read again after the stops", { timeout: 120_000 }, async () => {
   const r = rig();
   const o = (id: string, status: string) => [id, { id, status, filled_qty: "0", replaced_by: null }] as const;
   const ctx: any = { row: { raises: [], moves: [], sends: [], cleanupNotes: [] }, known: new Map([o("s", "canceled"), o("t", "new")]), unclear: new Set(), stopIds: ["s"], tpIds: ["t"], cancelsSent: 0 };
@@ -603,7 +604,7 @@ test("a stop that reads ended only because the take-profit just sold is not a dr
   assert.equal(ctx.row.beforeCleanup.stops[0].status, "canceled");
 });
 
-test("K1's third raise overtaken by its stop, the sale still working when the trial ends, or cut by a 429 mid-sale: never a drop, not settled, still flat (the true drop is the test above)", async () => {
+test("K1's third raise overtaken by its stop, the sale still working when the trial ends, or cut by a 429 mid-sale: never a drop, not settled, still flat (the true drop is the test above)", { timeout: 120_000 }, async () => {
   for (const how of ["slow sale", "429"] as const) {
     const r = rig();
     r.a.stopFillMs = how === "slow sale" ? 600_000 : 60_000;
@@ -627,7 +628,7 @@ test("K1's third raise overtaken by its stop, the sale still working when the tr
   }
 });
 
-test("a move refused because the stop had just triggered (its take-profit already cancelled) is not a refusal of the move", async () => {
+test("a move refused because the stop had just triggered (its take-profit already cancelled) is not a refusal of the move", { timeout: 120_000 }, async () => {
   const r = rig();
   r.a.stopFillMs = 3_000;
   let raised = 0;
@@ -645,7 +646,7 @@ test("a move refused because the stop had just triggered (its take-profit alread
   flat(r);
 });
 
-test("K1's early whole look needs a live take-profit and the share held", async () => {
+test("K1's early whole look needs a live take-profit and the share held", { timeout: 120_000 }, async () => {
   for (const what of ["take-profit", "share"] as const) {
     const r = rig();
     r.a.price = () => 50;
@@ -666,7 +667,7 @@ test("K1's early whole look needs a live take-profit and the share held", async 
   }
 });
 
-test("11 s are kept for K1's final look: a stop that triggers late and does not sell still gets a whole last look inside the limit", async () => {
+test("11 s are kept for K1's final look: a stop that triggers late and does not sell still gets a whole last look inside the limit", { timeout: 120_000 }, async () => {
   const r = rig();
   r.a.stopFillMs = 600_000;
   // The stop of the last raise triggers at about 38 s of the trial's 70 s: the watch for its sale would run into the limit.
@@ -680,7 +681,245 @@ test("11 s are kept for K1's final look: a stop that triggers late and does not 
   flat(r);
 });
 
-test("only a price end is taken as no move: an unclear move ends the trial at once", async () => {
+test("R5-1, seed 16: K4's take-profit sells whole between the stop's read and its own: the stop is read again, and the run is not a fail", { timeout: 120_000 }, async () => {
+  for (const cancelMs of [2, 1_500, 8_000]) {
+    const r = rig();
+    r.a.siblingCancelMs = cancelMs;
+    r.a.limitFillMs = 600_000; // it sells only when the test says
+    r.a.price = () => 50;
+    let armed = false;
+    const run = wrapped(r, async (x, next) => {
+      const k = (run as any).ctx?.row.k4;
+      const a = await next(x);
+      // The moment the stop has been read (held), the take-profit becomes sellable and sells before its own read.
+      if (!armed && k && !k.polledPartial && a.json?.type === "stop" && a.json.status === "held" && !k.stopAfter && (run as any).ctx.row.moves.length >= 1) {
+        armed = true;
+        for (const o of r.a.orders.values()) if ((o as any).type === "limit" && (o as any).status === "new") (r.a as any).fill(o, 3, 50);
+      }
+      return a;
+    });
+    run.symbols = ["AAA"];
+    const row = await run.trial("K4", 1);
+    assert.equal(armed, true);
+    assert.equal(row.k4.tpAfter.filled_qty, "3");
+    assert.equal(T.k4Category(row), cancelMs <= 1_500 ? "no partial" : "fail", `${cancelMs}: ${JSON.stringify(row.k4.stopAfter)} ${row.k4.stopReadAt}`);
+    flat(r);
+  }
+});
+
+test("the order of the reads in the final look: a stop that ended because the take-profit sold after its own read is not a drop (the take-profit is read again)", { timeout: 120_000 }, async () => {
+  const r = rig();
+  r.a.price = () => 50;
+  let last = 0;
+  const run = wrapped(r, async (x, next) => {
+    const f = (run as any).ctx?.row.final;
+    if (f && !(run as any).ctx.cleared) ((run as any).ctx.cleared = true), ((run as any).sent = []); // room for the whole 8 s
+    // Until the last look the stop reads held; then the take-profit sells just after its own read.
+    const a = await next(x);
+    if (f && !f.complete && a.json?.type === "limit" && a.json.side === "sell" && a.json.status === "new" && r.clock.t - ((run as any).ctx.finalSince ??= r.clock.t) > 7_500 && !last++)
+      for (const o of r.a.orders.values()) if ((o as any).id === a.json.id) (r.a as any).fill(o, 1, 50);
+    return a;
+  });
+  run.symbols = ["AAA"];
+  r.a.limitFillMs = 600_000; // the move never fills by itself
+  const row = await run.trial("K2", 1);
+  assert.equal(last, 1, why(row));
+  assert.equal(row.final.tp.status, "filled", why(row));
+  assert.notEqual(judged(row).verdict, "fail", why(row));
+  flat(r);
+});
+
+test("the 12 s look after a take-profit's cancel stays inside the trial's limit, and the look stays whole", { timeout: 120_000 }, async () => {
+  const r = rig();
+  r.a.price = () => 50;
+  const run = wrapped(r, async (x, next) => {
+    const a = await next(x);
+    if (x.method === "PATCH" && x.body.limit_price) {
+      await r.clock.sleep(27_000); // a very slow answer uses up the trial's time
+      const o: any = r.a.orders.get(a.json.id);
+      Object.assign(o, { status: "canceled", canceled_at: new Date(r.clock.t).toISOString() });
+    }
+    return a;
+  });
+  run.symbols = ["AAA"];
+  const row = await run.trial("K2", 1);
+  assert.equal(row.final?.complete, true, `${row.ended} ${row.bodyMs}`);
+  assert.equal(row.final.stop.status, "held");
+  assert.ok(row.bodyMs <= T.LIMIT_MS.K2! - T.CLEANUP_MS, `${row.bodyMs}`);
+  assert.equal(judged(row).verdict, "not settled", why(row));
+  flat(r);
+});
+
+test("a refused move: the runner reads its take-profit afterwards (live: a fail; unread: not settled)", { timeout: 120_000 }, async () => {
+  for (const unread of [false, true]) {
+    const r = rig();
+    r.a.price = () => 50;
+    let refused = 0;
+    r.a.faults.push({ when: (x) => x.method === "PATCH" && Boolean(x.body.limit_price), what: "refuse", times: 1 });
+    const run = wrapped(r, async (x, next) => {
+      const a = await next(x);
+      if (x.method === "PATCH" && x.body.limit_price) refused = 1;
+      else if (refused === 1 && unread) {
+        refused = 2;
+        return { ...a, status: 500, json: null };
+      } else if (refused === 1) refused = 2;
+      return a;
+    });
+    run.symbols = ["AAA"];
+    const row = await run.trial("K2", 1);
+    assert.equal(row.moves[0].refused, true);
+    assert.equal(row.moves[0].oldAfter?.status ?? null, unread ? null : "new");
+    assert.equal(judged(row).verdict, unread ? "not settled" : "fail", why(row));
+    flat(r);
+  }
+});
+
+test("K1's watch price through the runner: a trade older than its quote, a rising price, reads no price fall; a trade from before the raise never counts", { timeout: 120_000 }, async () => {
+  const r = rig();
+  r.a.tradeAgeMs = 8_000; // the latest trade is always 8 s old (its price from then), the quote 0.5 s
+  r.a.price = (_s, t) => 50 + Math.round(((t - START) / 1_000) * 1) / 100; // up 1 cent a second
+  r.runner.symbols = ["AAA"];
+  const row = await r.runner.trial("K1", 1);
+  assert.ok(row.watch.some((w: any) => w.priceFrom === "bid"), JSON.stringify(row.watch));
+  for (const w of row.watch) if (w.priceFrom === "trade") assert.ok(Date.parse(w.priceAt) > Date.parse(row.raises.find((x: any) => x.newId === w.id).answeredAt) + 1_000);
+  assert.equal(T.k1Category(row), "no fall", T.k1Why(row));
+  flat(r);
+});
+
+test("a raise rejected because the stop before it filled, the fill landing between the last reads of the two orders: not a fail (the new order is read first, then the old)", { timeout: 120_000 }, async () => {
+  const r = rig();
+  r.a.price = () => 50;
+  const o = (id: string, status: string, x: any = {}) => ({ id, symbol: "AAA", side: "sell", type: "stop", status, qty: "1", filled_qty: "0", replaced_by: null, ...x });
+  const row: any = { raises: [{ ok: true, oldId: "a", newId: "b", seenInForce: false, oldAfter: { status: "held", filled_qty: "0" } }] };
+  const ctx: any = { row, known: new Map(), holds: [], deadline: START + 60_000 };
+  let filled = false;
+  // The old stop (it triggered, still reading held) fills right after whichever order is read first; Alpaca then rejects the new one.
+  (r.runner as any).get = async (_c: any, id: string) => {
+    const a = id === "a" ? o("a", filled ? "filled" : "held", filled ? { filled_qty: "1" } : {}) : o("b", "rejected");
+    filled = true;
+    return a;
+  };
+  await (r.runner as any).endOfRaises(ctx);
+  assert.equal(row.raises[0].newAtEnd.status, "rejected");
+  assert.equal(row.raises[0].oldAfter.status, "filled");
+  // And a replaced read from before is not trusted when the new one was rejected: the old one is read again.
+  const two: any = { raises: [{ ok: true, oldId: "a", newId: "b", seenInForce: false, oldAfter: { status: "pending_replace" } }] };
+  await (r.runner as any).endOfRaises({ ...ctx, row: two });
+  assert.equal(two.raises[0].oldAfter.status, "filled");
+});
+
+test("K9: the pair's stop leg is read again after its take-profit sold, not taken from that earlier read", { timeout: 120_000 }, async () => {
+  const r = rig();
+  r.a.siblingCancelMs = 3_000;
+  r.a.hideLegReplacedBy = true; // the new leg is found only under the moved pair
+  r.a.price = () => 50;
+  r.runner.symbols = ["AAA"];
+  const row = await r.runner.trial("K9", 1);
+  assert.equal(row.final.stop.status, "canceled", why(row));
+  assert.equal(judged(row).verdict, "pass", why(row));
+  flat(r);
+});
+
+test("K1's watch counts the very quote a raise was priced from while it still stands", { timeout: 120_000 }, async () => {
+  const r = rig();
+  r.a.price = () => 50;
+  r.a.quoteEveryMs = 8_000;
+  r.a.tradeAgeMs = 9_500; // never from after a raise
+  r.runner.symbols = ["AAA"];
+  const row = await r.runner.trial("K1", 1);
+  assert.ok(row.watch.some((w: any) => w.priceFrom === "bid" && Date.parse(w.priceAt) < Date.parse(row.raises.find((x: any) => x.newId === w.id).answeredAt)), JSON.stringify(row.watch));
+  flat(r);
+});
+
+test("K1's trigger raise refused because the raised stop had just triggered: no further raise over it, its sale is watched, never a fail", { timeout: 120_000 }, async () => {
+  for (const submit of [40, 5_000]) {
+    const r = rig();
+    r.a.stopFillMs = 6_000;
+    r.a.triggerSubmitMs = submit;
+    let raises = 0;
+    let fell = Infinity;
+    r.a.price = (_s, t) => (t >= fell - 200 && t < fell + 600 ? 49.3 : 50); // a dip through the raised stop, then back up
+    const run = wrapped(r, (x, next) => {
+      if (x.method === "PATCH" && x.body.stop_price && ++raises === 2) fell = r.clock.t; // just as the second raise is sent
+      return next(x);
+    });
+    run.symbols = ["AAA"];
+    const row = await run.trial("K1", 1);
+    assert.equal(row.raises.length, 2, why(row));
+    assert.equal(row.raises[1].refused, true);
+    assert.equal(row.final.stop.status, "filled", why(row));
+    assert.notEqual(judged(row).verdict, "fail", why(row));
+    assert.notEqual(T.k1Category(row), "no fall");
+    assert.equal(row.cleanup.sales, 0);
+    flat(r);
+  }
+});
+
+test("holds: every accepted raise records its times and the reads that showed pending_replace; the longest is printed in words; no request is added", { timeout: 120_000 }, async () => {
+  const one = async (ms: number, kind: string) => {
+    const r = rig();
+    r.a.pendingReplaceMs = ms;
+    r.a.price = () => 50;
+    r.runner.symbols = ["AAA"];
+    const row = await r.runner.trial(kind, 2, { delayMs: 50 });
+    flat(r);
+    return { row, rows: r.rows };
+  };
+  for (const ms of [0, 1_200]) {
+    const { row, rows } = await one(ms, "K1");
+    for (const x of row.raises) {
+      const h = x.hold;
+      assert.deepEqual([h.oldId, h.newId, h.sentAt, h.answeredAt], [x.oldId, x.newId, x.sentAt, x.answeredAt]);
+      assert.ok(h.oldReplacedAt, "the old order's replaced_at");
+      assert.ok(h.inForceMs >= ms - 150, `${h.inForceMs}`);
+      assert.equal(h.pendingReplaceReads > 0, ms > 0 && h.lastNotInForceMs !== null, JSON.stringify(h));
+      if (h.pendingReplaceReads) assert.ok(Date.parse(h.pendingReplaceFirstAt) <= Date.parse(h.pendingReplaceLastAt) && Date.parse(h.pendingReplaceLastAt) < Date.parse(h.inForceAt));
+    }
+    const s = T.holdSummary(rows);
+    assert.equal(s.raises, row.raises.length);
+    assert.equal(s.longestMs, Math.max(...row.raises.map((x: any) => x.hold.inForceMs)));
+    assert.equal(s.pendingReplaceReads > 0, ms > 0);
+    const text = T.holdLines(rows).join("\n");
+    assert.match(text, /How long Alpaca held each raise \(\d+ of \d+ accepted raises seen in force.*the longest from Alpaca's answer until the raised stop was seen in force was \d+\.\d\d s \(K1 run 2 on AAA/);
+    assert.match(text, ms > 0 ? /\d+ reads, on \d+ raises, still showed pending_replace, the last \d+\.\d\d s after an answer/ : /no read showed pending_replace/);
+    assert.ok(T.criteriaLines(rows).some((l) => l.startsWith("How long Alpaca held each raise")));
+  }
+  const k7 = await one(300, "K7");
+  assert.ok(k7.row.k7.hold.pendingReplaceReads >= 0 && k7.row.k7.hold.sentAt);
+  assert.match(T.holdLines([])[0]!, /no accepted raise was recorded/);
+  // Recording only: the same trial sends exactly the same requests with the recording taken out.
+  const count = async (off: boolean) => {
+    const r = rig();
+    r.a.price = () => 50;
+    if (off) (r.runner as any).observe = () => undefined;
+    r.runner.symbols = ["AAA"];
+    await r.runner.trial("K2", 1);
+    return r.a.log.map((x) => `${x.t} ${x.method} ${x.path}`);
+  };
+  assert.deepEqual(await count(false), await count(true));
+});
+
+test("K8's first raise refused because its stop had triggered: looked at until it sold, not settled; refused with the stop still waiting: a fail", { timeout: 120_000 }, async () => {
+  for (const fell of [true, false]) {
+    const r = rig();
+    r.a.stopFillMs = 9_000;
+    let bought = false;
+    r.a.price = () => (bought && fell ? 48.5 : 50);
+    if (!fell) r.a.refuseOtoReplace = true;
+    const run = wrapped(r, (x, next) => {
+      if (x.method === "PATCH") bought = true;
+      return next(x);
+    });
+    run.symbols = ["AAA"];
+    const row = await run.trial("K8", 1);
+    assert.equal(row.raises[0].refused, true, why(row));
+    assert.equal(row.raises[0].oldAfter.status, fell ? "filled" : "new");
+    assert.equal(judged(row).verdict, fell ? "not settled" : "fail", why(row));
+    flat(r);
+  }
+});
+
+test("only a price end is taken as no move: an unclear move ends the trial at once", { timeout: 120_000 }, async () => {
   const r = rig();
   r.a.faults.push({ when: (x) => x.method === "PATCH" && Boolean(x.body.limit_price), what: "timeout", times: 1 });
   r.runner.symbols = ["AAA"];
@@ -691,7 +930,7 @@ test("only a price end is taken as no move: an unclear move ends the trial at on
   flat(r);
 });
 
-test("K2, K4: the take-profit cancelled by its stop's trigger, the stop read held for up to 7.7 s, is never a fail; held 11 s with nothing sold is", async () => {
+test("K2, K4: the take-profit cancelled by its stop's trigger, the stop read held for up to 7.7 s, is never a fail; held 11 s with nothing sold is", { timeout: 120_000 }, async () => {
   for (const kind of ["K2", "K4"]) {
     const r = rig();
     r.a.triggerSubmitMs = 7_671;
@@ -716,7 +955,7 @@ test("K2, K4: the take-profit cancelled by its stop's trigger, the stop read hel
   }
 });
 
-test("K4: no price for its second step, after an accepted first move, is no early end; with no move at all it is", async () => {
+test("K4: no price for its second step, after an accepted first move, is no early end; with no move at all it is", { timeout: 120_000 }, async () => {
   for (const [after, want] of [[true, "no partial"], [false, "other"]] as const) {
     const r = rig();
     r.a.price = () => 50; // nothing sells
@@ -733,7 +972,7 @@ test("K4: no price for its second step, after an accepted first move, is no earl
   }
 });
 
-test("K4's settling wait after a whole fill is 3 s: a stop cancelled 2 s later is seen, one not cancelled in it is a fail", async () => {
+test("K4's settling wait after a whole fill is 3 s: a stop cancelled 2 s later is seen, one not cancelled in it is a fail", { timeout: 120_000 }, async () => {
   for (const [ms, want] of [[2_000, "no partial"], [8_000, "fail"]] as const) {
     const r = rig();
     r.a.siblingCancelMs = ms;
@@ -747,7 +986,7 @@ test("K4's settling wait after a whole fill is 3 s: a stop cancelled 2 s later i
 });
 
 // ---- group 2, 3 and the non-blocking points ----
-test("an open list that never catches up is not a fail: its orders are final by their own ids; the account's error text is never kept", async () => {
+test("an open list that never catches up is not a fail: its orders are final by their own ids; the account's error text is never kept", { timeout: 120_000 }, async () => {
   const r = rig();
   let stale: any = null;
   const run = wrapped(r, async (x, next) => {
@@ -764,7 +1003,7 @@ test("an open list that never catches up is not a fail: its orders are final by 
   for (const path of ["/v2/account", "/v2/account/configurations"]) assert.ok(!/SECRETACCT99/.test((await e.runner.req("GET", path)).error));
 });
 
-test("a cheap stock low in the ranking is kept for K4", async () => {
+test("a cheap stock low in the ranking is kept for K4", { timeout: 120_000 }, async () => {
   const r = rig();
   const dear = "ABCDEFGHI".split("").map((x) => `D${x}`);
   r.a.price = (s) => (s === "CHEAP" ? 33 : 200);
@@ -775,7 +1014,7 @@ test("a cheap stock low in the ranking is kept for K4", async () => {
   flat(r);
 });
 
-test("a 404 that is not Alpaca's definite no-position answer is not 0 shares", async () => {
+test("a 404 that is not Alpaca's definite no-position answer is not 0 shares", { timeout: 120_000 }, async () => {
   const r = rig();
   r.a.positionGone404 = { code: 1, message: "not found" };
   r.runner.symbols = ["AAA"];
@@ -784,7 +1023,7 @@ test("a 404 that is not Alpaca's definite no-position answer is not 0 shares", a
   assert.equal(judged(row).verdict, "not settled", why(row));
 });
 
-test("N1: the position 2 s behind after a partial fill is not a surprise", async () => {
+test("N1: the position 2 s behind after a partial fill is not a surprise", { timeout: 120_000 }, async () => {
   const r = rig();
   r.a.posLagMs = 2_000;
   r.a.partialQty = 1;
@@ -799,7 +1038,7 @@ test("N1: the position 2 s behind after a partial fill is not a surprise", async
   flat(r);
 });
 
-test("a run that is stopped ends the trial it is in at once: at most one wait later, and nothing more is sent but its clean-up", async () => {
+test("a run that is stopped ends the trial it is in at once: at most one wait later, and nothing more is sent but its clean-up", { timeout: 120_000 }, async () => {
   const r = rig();
   r.a.price = () => 50; // the raised stop is never reached: the trial would watch for 30 s
   let stoppedAt = 0;
@@ -818,7 +1057,7 @@ test("a run that is stopped ends the trial it is in at once: at most one wait la
   flat(r);
 });
 
-test("a trial's own steps stop at 48 requests in 60 s; its clean-up may use the rest", async () => {
+test("a trial's own steps stop at 48 requests in 60 s; its clean-up may use the rest", { timeout: 120_000 }, async () => {
   const r = rig();
   r.runner.symbols = ["AAA"];
   r.runner.sent = Array(44).fill(START); // with the guard's own 5, the trial's first step has no room
@@ -840,7 +1079,7 @@ test("a trial's own steps stop at 48 requests in 60 s; its clean-up may use the 
   invariants(c);
 });
 
-test("pacing never waits past a trial's limit: the trial ends and its clean-up starts", async () => {
+test("pacing never waits past a trial's limit: the trial ends and its clean-up starts", { timeout: 120_000 }, async () => {
   const r = rig();
   r.runner.symbols = ["AAA"];
   const run = wrapped(r, (x, next) => {
@@ -853,13 +1092,13 @@ test("pacing never waits past a trial's limit: the trial ends and its clean-up s
   assert.ok(row.bodyMs < 10_000, `${row.bodyMs}`);
 });
 
-test("shares are counted once: a replaced order's fills belong to the order that replaced it", () => {
+test("shares are counted once: a replaced order's fills belong to the order that replaced it", { timeout: 120_000 }, () => {
   const r = rig();
   const o = (id: string, side: string, status: string, filled: string) => [id, { id, side, status, filled_qty: filled }] as const;
   assert.equal(r.runner.ownNet({ known: new Map([o("b", "buy", "filled", "3"), o("t0", "sell", "replaced", "1"), o("t1", "sell", "canceled", "1")]) }), 2);
 });
 
-test("the clean-up's own sale is waited for, never cancelled; an exit's second cancel comes at least 4 s after its first", async () => {
+test("the clean-up's own sale is waited for, never cancelled; an exit's second cancel comes at least 4 s after its first", { timeout: 120_000 }, async () => {
   const r = rig();
   r.a.faults.push({ when: (x) => x.method === "PATCH", what: "refuse", times: 1 });
   const run = wrapped(r, (x, next) => {
@@ -885,7 +1124,7 @@ test("the clean-up's own sale is waited for, never cancelled; an exit's second c
   invariants(s);
 });
 
-test("a raise only goes upward, and stays at least 3 cents under the take-profit", async () => {
+test("a raise only goes upward, and stays at least 3 cents under the take-profit", { timeout: 120_000 }, async () => {
   const dip = rig();
   let bought = false;
   dip.a.price = () => (bought ? 49.2 : 50); // 1.6 percent down after the entry: 1 percent under that is below the old stop
@@ -921,7 +1160,7 @@ test("a raise only goes upward, and stays at least 3 cents under the take-profit
   assert.equal(tight.a.log.length, 0);
 });
 
-test("more shares sold than bought is a surprise", async () => {
+test("more shares sold than bought is a surprise", { timeout: 120_000 }, async () => {
   const r = rig();
   const run = wrapped(r, async (x, next) => {
     const a = await next(x);
@@ -934,7 +1173,7 @@ test("more shares sold than bought is a surprise", async () => {
   assert.match(run.stopReason!, /surprise/);
 });
 
-test("K1 and K2 look the raised stop up by its client id; K6 asks for 20 percent; a second move is tried at a new price", async () => {
+test("K1 and K2 look the raised stop up by its client id; K6 asks for 20 percent; a second move is tried at a new price", { timeout: 120_000 }, async () => {
   for (const kind of ["K1", "K2"]) {
     const r = rig();
     r.runner.symbols = ["AAA"];
@@ -965,7 +1204,7 @@ test("K1 and K2 look the raised stop up by its client id; K6 asks for 20 percent
   assert.equal(row.moves[0].filledAt, undefined);
 });
 
-test("looks: more of them while a list still shows the old stop; a pair's lost stop leg is counted as today's checks would read it", async () => {
+test("looks: more of them while a list still shows the old stop; a pair's lost stop leg is counted as today's checks would read it", { timeout: 120_000 }, async () => {
   const count = async (lag: number) => {
     const r = rig();
     r.a.listLagMs = lag;
@@ -991,7 +1230,7 @@ test("looks: more of them while a list still shows the old stop; a pair's lost s
   assert.ok(T.readSummary(p.rows).misreadLooks > 0);
 });
 
-test("records keep Alpaca's error text, HTTP status and answers; a 429 on a raise is not a refusal", async () => {
+test("records keep Alpaca's error text, HTTP status and answers; a 429 on a raise is not a refusal", { timeout: 120_000 }, async () => {
   const r = rig();
   r.a.faults.push({ when: (x) => x.method === "PATCH", what: "refuse", message: "a reason in words", times: 1 });
   r.runner.symbols = ["AAA"];
@@ -1018,7 +1257,7 @@ test("records keep Alpaca's error text, HTTP status and answers; a 429 on a rais
   assert.equal(judged(kr).verdict, "pass", JSON.stringify(kr.k4));
 });
 
-test("K7: shares sold while it ran are not judged", async () => {
+test("K7: shares sold while it ran are not judged", { timeout: 120_000 }, async () => {
   const r = rig();
   let cancels = 0;
   const run = wrapped(r, async (x, next) => {
@@ -1033,7 +1272,7 @@ test("K7: shares sold while it ran are not judged", async () => {
   flat(r);
 });
 
-test("K9: the pair goes straight after the fill (no price read in between); a 403 right after the buy is not settled", async () => {
+test("K9: the pair goes straight after the fill (no price read in between); a 403 right after the buy is not settled", { timeout: 120_000 }, async () => {
   const r = rig();
   r.runner.symbols = ["AAA"];
   const row = await r.runner.trial("K9", 1);
@@ -1051,7 +1290,7 @@ test("K9: the pair goes straight after the fill (no price read in between); a 40
   flat(f);
 });
 
-test("command line structure: SIGHUP ends the run like Ctrl-C; a dropped database connection cannot end the process; the events query is the worker's own event name", () => {
+test("command line structure: SIGHUP ends the run like Ctrl-C; a dropped database connection cannot end the process; the events query is the worker's own event name", { timeout: 120_000 }, () => {
   const main = readFileSync(join(import.meta.dirname, "../tools/trail-trials.mjs"), "utf8");
   assert.match(main, /\["SIGINT", "SIGTERM", "SIGHUP"\]/);
   assert.match(main, /db\.on\("error"/);
@@ -1059,4 +1298,23 @@ test("command line structure: SIGHUP ends the run like Ctrl-C; a dropped databas
   assert.match(main, /event = 'daily_loss_stop' and at >= /, "a range on the column itself, so its index serves it");
   assert.match(readFileSync(join(import.meta.dirname, "../src/risk.ts"), "utf8"), /addEvent\("warn", "daily_loss_stop"/);
   assert.match(main, /trail-trials-judge\.mjs/);
+});
+
+// ---- fuzz (trail-trials-fuzz.ts) ----
+test("fuzz: 560 runs with no fault (slow answers, late lists, late replaces, partial fills, any price) never read FAIL, and every one ends flat", { timeout: 300_000 }, async () => {
+  const seen: Record<string, number> = {};
+  for (let seed = 1; seed <= 70; seed++)
+    for (const kind of ["K1", "K2", "K3", "K4", "K6", "K7", "K8", "K9"]) {
+      const { r, row } = await fuzzTrial(seed, kind);
+      const j = judged(row);
+      seen[`${kind} ${j.verdict}`] = (seen[`${kind} ${j.verdict}`] ?? 0) + 1;
+      assert.notEqual(j.verdict, "fail", `${kind} seed ${seed}: ${why(row)} ${JSON.stringify(row.k4)} ${JSON.stringify(row.k7)} ${JSON.stringify(row.beforeCleanup)}`);
+      if (kind === "K8") assert.notEqual(T.judgeK8Trigger(row), "fail", `K8 trigger seed ${seed}: ${why(row)}`);
+      assert.equal(row.cleanup.flat, true, `${kind} seed ${seed}: ${JSON.stringify(row.cleanupNotes)}`);
+      assert.equal(row.surprise, null, `${kind} seed ${seed}: ${row.surprise}`);
+      invariants(r);
+      flat(r);
+    }
+  // The fuzz reaches passes in every kind, so it is not only failing to get anywhere.
+  for (const kind of ["K1", "K2", "K3", "K4", "K6", "K7", "K8", "K9"]) assert.ok((seen[`${kind} pass`] ?? 0) > 0, JSON.stringify(seen));
 });

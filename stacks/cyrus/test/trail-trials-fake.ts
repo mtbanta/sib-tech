@@ -67,6 +67,7 @@ export class FakeAlpaca {
   equity: unknown = "16000.00";
   noShorting: unknown = true;
   fillRecordsFrom = 0; // how many reads of the fill records come back empty first
+  hideLegReplacedBy = false; // a pair's move: its old stop leg reads replaced with no link to the new one
   stopsIgnore = false; // made up: stops never trigger
   siblingCancelMs = 0; // how long after a take-profit's whole fill its stop is cancelled
   dropBothAt: "raise" | null = null; // made up: both exits ended at once, 1.2 s after a raise
@@ -83,6 +84,8 @@ export class FakeAlpaca {
   clockOpen = true;
   price: (symbol: string, t: number) => number;
   quoteAgeMs = 500;
+  quoteEveryMs = 0; // when set, the quote changes only this often (its time is that of the last change)
+  tradeAgeMs: number | null = null; // the latest trade's age when it differs from the quote's (its price is from then)
   clock: VirtualClock;
   private n = 0;
   private due: Array<{ at: number; go: () => void }> = [];
@@ -243,7 +246,7 @@ export class FakeAlpaca {
     const nu = this.mk({ ...o, id: this.id(), busy: false, client_order_id: b.client_order_id && this.keepsReplaceClientId ? b.client_order_id : `alpaca-r${this.n}`, replaces: o.id, replaced_by: null, submitted_at: this.iso(), created_at: this.iso(), ...(b.limit_price ? { limit_price: b.limit_price } : {}), ...(b.stop_price ? { stop_price: b.stop_price } : {}) });
     if (o.order_class === "oco" && o.parent === null) for (const l of this.orders.values()) if (l.parent === o.id && this.live(l)) {
       const nl = this.mk({ ...l, id: this.id(), replaces: l.id, parent: nu.id });
-      this.set(l, "replaced", { replaced_by: nl.id, replaced_at: this.iso() });
+      this.set(l, "replaced", { replaced_by: this.hideLegReplacedBy ? null : nl.id, replaced_at: this.iso() });
     }
     if (this.pendingReplaceMs > 0) {
       nu.status = "pending_new";
@@ -339,8 +342,8 @@ export class FakeAlpaca {
   private data(path: string): { status: number; json: any } {
     const u = new URL(path, "https://x");
     const t = this.clock.t;
-    const at = new Date(t - this.quoteAgeMs).toISOString();
-    return { status: 200, json: Object.fromEntries((u.searchParams.get("symbols") ?? "").split(",").map((s, i) => [s, { latestQuote: { bp: this.bid(s), ap: r2(this.bid(s) + 0.02), t: at }, latestTrade: { p: this.price(s, t), t: at }, dailyBar: { n: 1000 - i } }])) };
+    const at = new Date(this.quoteEveryMs > 0 ? t - (t % this.quoteEveryMs) - 1 : t - this.quoteAgeMs).toISOString();
+    return { status: 200, json: Object.fromEntries((u.searchParams.get("symbols") ?? "").split(",").map((s, i) => [s, { latestQuote: { bp: this.bid(s), ap: r2(this.bid(s) + 0.02), t: at }, latestTrade: { p: this.price(s, t - (this.tradeAgeMs ?? this.quoteAgeMs)), t: new Date(t - (this.tradeAgeMs ?? this.quoteAgeMs)).toISOString() }, dailyBar: { n: 1000 - i } }])) };
   }
   http = async (r: { host: "trade" | "data"; method: string; path: string; body: any; timeoutMs: number }): Promise<{ status: number; json: any; remaining: number | null }> => {
     const entry = { t: this.clock.t, host: r.host, method: r.method, path: r.path, body: r.body, status: 0 };

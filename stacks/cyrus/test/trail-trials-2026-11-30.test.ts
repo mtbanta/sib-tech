@@ -14,7 +14,7 @@ import { buys, DATE, DAY, flat, invariants, rig, sells, START, STOP, type Rig } 
 import { k1, k2, k4, raise, v, whole } from "./trail-trials-rows.ts";
 
 // ---- the pure parts ----
-test("bodies: the tool's entries, pair and replaces are exactly what the worker's client sends", async () => {
+test("bodies: the tool's entries, pair and replaces are exactly what the worker's client sends", { timeout: 120_000 }, async () => {
   const bodies: any[] = [];
   const settings = loadSettings(FAKE_ENV);
   const client = new AlpacaTrading(settings, {
@@ -38,7 +38,7 @@ test("bodies: the tool's entries, pair and replaces are exactly what the worker'
   assert.deepEqual(T.sellBody("AAA", 2, "ptest-12345"), bodies.pop());
 });
 
-test("addresses: the paper host and the data host only, /v2/ paths only", () => {
+test("addresses: the paper host and the data host only, /v2/ paths only", { timeout: 120_000 }, () => {
   assert.equal(T.requestUrl("trade", "/v2/positions").hostname, "paper-api.alpaca.markets");
   assert.equal(T.requestUrl("data", "/v2/stocks/snapshots").hostname, "data.alpaca.markets");
   assert.throws(() => T.requestUrl("trade", "/v1/x"));
@@ -46,7 +46,7 @@ test("addresses: the paper host and the data host only, /v2/ paths only", () => 
   assert.throws(() => T.requestUrl("trade", "@evil.example/v2/"));
 });
 
-test("guards: each one refuses by itself", () => {
+test("guards: each one refuses by itself", { timeout: 120_000 }, () => {
   const ok = { nyDate: DATE, central: { hour: 10, minute: 32 }, day: DAY, stop: STOP, lossStopEvents: 0, equity: "15501", noShorting: true, clockOpen: true, positions: [], open: [] };
   assert.deepEqual(T.guardProblems(ok, DATE), []);
   assert.deepEqual(T.guardProblems({ ...ok, stop: { on: true, reason: "owner command (flatten)" } }, DATE), []);
@@ -93,7 +93,7 @@ test("guards: each one refuses by itself", () => {
   }
 });
 
-test("symbols: entered today, 10 to 249 dollars, ranked by trades with a narrow live quote; prices only when fresh", () => {
+test("symbols: entered today, 10 to 249 dollars, ranked by trades with a narrow live quote; prices only when fresh", { timeout: 120_000 }, () => {
   assert.deepEqual(T.acceptedSymbols([{ symbol: "A", px: 9.99 }, { symbol: "B", px: 10 }, { symbol: "C", px: 250 }, { symbol: "BRK.B", px: 400 }, { symbol: "D", px: 249 }]), ["B", "D"]);
   const now = START;
   const at = new Date(now - 1_000).toISOString();
@@ -108,7 +108,7 @@ test("symbols: entered today, 10 to 249 dollars, ranked by trades with a narrow 
   assert.equal(T.usablePrice(undefined, now), null);
 });
 
-test("budget: the whole plan fits 15 minutes at its limits, and the guaranteed trials run even when the others overrun", () => {
+test("budget: the whole plan fits 15 minutes at its limits, and the guaranteed trials run even when the others overrun", { timeout: 120_000 }, () => {
   const sum = T.PLAN.reduce((n, s) => n + T.LIMIT_MS[s.kind]!, 0);
   assert.ok(sum <= T.MAX_RUN_MS, `${sum}`);
   const g = T.PLAN.filter((s) => s.guaranteed).map((s) => s.kind);
@@ -145,7 +145,7 @@ test("budget: the whole plan fits 15 minutes at its limits, and the guaranteed t
   assert.equal(T.nextSlot([...T.PLAN], 29_000), null);
 });
 
-test("views: what a read shows of the stop leg, and what today's worker code makes of it", () => {
+test("views: what a read shows of the stop leg, and what today's worker code makes of it", { timeout: 120_000 }, () => {
   const entry = (legs: any[]) => ({ id: "e", client_order_id: "ptest-x", symbol: "A", side: "buy", qty: "1", filled_qty: "1", status: "filled", type: "market", order_class: "bracket", legs });
   const tp = { id: "t", symbol: "A", side: "sell", type: "limit", qty: "1", filled_qty: "0", status: "new", limit_price: "52" };
   const st = (id: string, status: string) => ({ id, symbol: "A", side: "sell", type: "stop", qty: "1", filled_qty: "0", status, stop_price: "49" });
@@ -161,7 +161,7 @@ test("views: what a read shows of the stop leg, and what today's worker code mak
 });
 
 // ---- whole runs against the fake ----
-test("a whole run: every trial, the key steps pass with a partial fill, the limits hold", async () => {
+test("a whole run: every trial, the key steps pass with a partial fill, the limits hold", { timeout: 120_000 }, async () => {
   const r = rig();
   // The next limit fill of a 3 share take-profit is 1 share.
   const post = r.a.http;
@@ -203,7 +203,7 @@ test("a whole run: every trial, the key steps pass with a partial fill, the limi
   assert.equal(r.end().finalFlat, true);
 });
 
-test("a run with no partial fill: K4 is tried again, stays not settled; the uncapped steps are met by Michael's decision, the capped trail waits", async () => {
+test("a run with no partial fill: K4 is tried again, stays not settled; the uncapped steps are met by Michael's decision, the capped trail waits", { timeout: 120_000 }, async () => {
   const r = rig();
   const res = await r.runner.run();
   assert.equal(res.criteria.K4.verdict, "not settled");
@@ -217,7 +217,7 @@ test("a run with no partial fill: K4 is tried again, stays not settled; the unca
   flat(r);
 });
 
-test("check only: every guard, nothing sent; and a refused guard sends nothing", async () => {
+test("check only: every guard, nothing sent; and a refused guard sends nothing", { timeout: 120_000 }, async () => {
   const r = rig();
   const res = await r.runner.run({ checkOnly: true });
   assert.equal(res.checked, true);
@@ -239,7 +239,7 @@ test("check only: every guard, nothing sent; and a refused guard sends nothing",
   assert.equal(held.a.log.filter((x) => x.method !== "GET").length, 0);
 });
 
-test("guards are checked again before each trial: a cleared stop, 11:13, or someone else's position ends the run", async () => {
+test("guards are checked again before each trial: a cleared stop, 11:13, or someone else's position ends the run", { timeout: 120_000 }, async () => {
   const r = rig();
   const http = r.a.http;
   let n = 0;
@@ -266,7 +266,7 @@ test("guards are checked again before each trial: a cleared stop, 11:13, or some
   invariants(late);
 });
 
-test("refused: an entry, a first raise, a move, a stop-only raise, a pair; each trial still ends flat and the run goes on", async () => {
+test("refused: an entry, a first raise, a move, a stop-only raise, a pair; each trial still ends flat and the run goes on", { timeout: 120_000 }, async () => {
   const cases: Array<[string, (r: Rig) => void, string, string]> = [
     ["K1", (r) => r.a.faults.push({ when: (x) => x.method === "POST" && x.body.side === "buy", what: "refuse", times: 1 }), "not settled", "entry"],
     ["K1", (r) => r.a.faults.push({ when: (x) => x.method === "PATCH" && Boolean(x.body.stop_price), what: "refuse", times: 1 }), "fail", "raise"],
@@ -290,7 +290,7 @@ test("refused: an entry, a first raise, a move, a stop-only raise, a pair; each 
   }
 });
 
-test("no answer: a buy, a raise, a move or a pair that times out, applied or not, is never sent again and ends flat", async () => {
+test("no answer: a buy, a raise, a move or a pair that times out, applied or not, is never sent again and ends flat", { timeout: 120_000 }, async () => {
   const when: Array<[string, (x: any) => boolean]> = [
     ["K1", (x) => x.method === "POST" && x.body.side === "buy"],
     ["K1", (x) => x.method === "PATCH" && Boolean(x.body.stop_price)],
@@ -317,7 +317,7 @@ test("no answer: a buy, a raise, a move or a pair that times out, applied or not
     }
 });
 
-test("the clean-up's own sale: refused, or no answer (applied or not), still ends flat without selling twice", async () => {
+test("the clean-up's own sale: refused, or no answer (applied or not), still ends flat without selling twice", { timeout: 120_000 }, async () => {
   for (const what of ["timeout", "timeout-applied", "refuse", "500"] as const) {
     const r = rig();
     r.a.faults.push({ when: (x) => x.method === "PATCH", what: "refuse", times: 1 }); // ends the trial holding 1 share
@@ -342,7 +342,7 @@ test("the clean-up's own sale: refused, or no answer (applied or not), still end
   invariants(r);
 });
 
-test("the clean-up's sale lands late (1.2 s after no answer): it is found, and not sold again", async () => {
+test("the clean-up's sale lands late (1.2 s after no answer): it is found, and not sold again", { timeout: 120_000 }, async () => {
   const r = rig();
   const http = r.a.http;
   let late = 0;
@@ -361,7 +361,7 @@ test("the clean-up's sale lands late (1.2 s after no answer): it is found, and n
   flat(r);
 });
 
-test("shares sold by something else (held 0, this trial's records say 1): nothing is sold, and the run stops as a surprise", async () => {
+test("shares sold by something else (held 0, this trial's records say 1): nothing is sold, and the run stops as a surprise", { timeout: 120_000 }, async () => {
   const r = rig();
   const http = r.a.http;
   const run = new T.TrailRunner({ ...(r.runner as any).d, http: async (x: any) => {
@@ -378,7 +378,7 @@ test("shares sold by something else (held 0, this trial's records say 1): nothin
   assert.match(row.surprise, /sold by something else/);
 });
 
-test("a position that shows up late (4 s behind): flat is not believed while the trial's own shares are unsold", async () => {
+test("a position that shows up late (4 s behind): flat is not believed while the trial's own shares are unsold", { timeout: 120_000 }, async () => {
   const r = rig();
   r.a.listLagMs = 4_000;
   r.a.faults.push({ when: (x) => x.method === "PATCH", what: "refuse", times: 1 });
@@ -391,7 +391,7 @@ test("a position that shows up late (4 s behind): flat is not believed while the
   flat(r);
 });
 
-test("guards: a stale open order in the first read is given time, and a lasting one refuses", async () => {
+test("guards: a stale open order in the first read is given time, and a lasting one refuses", { timeout: 120_000 }, async () => {
   for (const [stale, ok] of [[2, true], [99, false]] as const) {
     const r = rig();
     const http = r.a.http;
@@ -405,7 +405,7 @@ test("guards: a stale open order in the first read is given time, and a lasting 
   }
 });
 
-test("the run's limit cuts a trial's steps short even inside the trial's own limit", async () => {
+test("the run's limit cuts a trial's steps short even inside the trial's own limit", { timeout: 120_000 }, async () => {
   const r = rig({ maxMs: 8_000 });
   r.a.price = () => 50; // the raised stop is never reached, so the trial would watch for 30 s
   r.runner.symbols = ["AAA"];
@@ -415,7 +415,7 @@ test("the run's limit cuts a trial's steps short even inside the trial's own lim
   flat(r);
 });
 
-test("429: the run stops, the clean-up still ends flat, no more buys", async () => {
+test("429: the run stops, the clean-up still ends flat, no more buys", { timeout: 120_000 }, async () => {
   for (const w of [(x: any) => x.method === "PATCH", (x: any) => x.method === "POST" && x.body.side === "buy", (x: any) => x.method === "GET" && /status=all/.test(x.path)]) {
     const r = rig();
     r.a.faults.push({ when: w, what: "429", times: 1 });
@@ -428,7 +428,7 @@ test("429: the run stops, the clean-up still ends flat, no more buys", async () 
   }
 });
 
-test("remaining under 100: the run stops after a flat clean-up", async () => {
+test("remaining under 100: the run stops after a flat clean-up", { timeout: 120_000 }, async () => {
   const r = rig();
   const http = r.a.http;
   let n = 0;
@@ -447,7 +447,7 @@ test("remaining under 100: the run stops after a flat clean-up", async () => {
   assert.equal(low.a.log.filter((x) => x.method !== "GET").length, 0);
 });
 
-test("a stuck cancel: nothing is sold over it, the run stops and says not flat; a slow cancel (5 s) is waited out", async () => {
+test("a stuck cancel: nothing is sold over it, the run stops and says not flat; a slow cancel (5 s) is waited out", { timeout: 120_000 }, async () => {
   const r = rig();
   r.a.faults.push({ when: (x) => x.method === "PATCH", what: "refuse", times: 1 });
   r.a.stuckCancels = true;
@@ -472,7 +472,7 @@ test("a stuck cancel: nothing is sold over it, the run stops and says not flat; 
   flat(slow);
 });
 
-test("lagging lists (2 s behind): no false stop, no second sale; what they showed after a raise is counted", async () => {
+test("lagging lists (2 s behind): no false stop, no second sale; what they showed after a raise is counted", { timeout: 120_000 }, async () => {
   const r = rig();
   r.a.listLagMs = 2_000;
   const res = await r.runner.run();
@@ -484,7 +484,7 @@ test("lagging lists (2 s behind): no false stop, no second sale; what they showe
   assert.equal(r.trials().filter((x) => x.trial === "K8").length >= 3, true);
 });
 
-test("a lagging list that shows the old stop as replaced: today's checks would misread it, and it is counted", async () => {
+test("a lagging list that shows the old stop as replaced: today's checks would misread it, and it is counted", { timeout: 120_000 }, async () => {
   const r = rig();
   const http = r.a.http;
   // For 1 s after a replace the all list shows the old stop, replaced, in place of the new one.
@@ -506,7 +506,7 @@ test("a lagging list that shows the old stop as replaced: today's checks would m
   assert.ok(T.criteriaLines(r.rows).some((x) => /today's checks would have read the stop as missing in \d+ of \d+ looks, the last \d+ ms after the answer/.test(x)));
 });
 
-test("time: a slow broker and a price that never moves: no trial starts and no step runs past 15 minutes, the guaranteed trials all run", async () => {
+test("time: a slow broker and a price that never moves: no trial starts and no step runs past 15 minutes, the guaranteed trials all run", { timeout: 120_000 }, async () => {
   const r = rig();
   r.a.latencyMs = 700;
   r.a.price = (s) => (s === "AAA" ? 50 : s === "BBB" ? 120 : 33); // the raised stop is never reached
@@ -530,7 +530,7 @@ test("time: a slow broker and a price that never moves: no trial starts and no s
   flat(s);
 });
 
-test("interrupted: the trial ends, its clean-up runs, nothing more is bought", async () => {
+test("interrupted: the trial ends, its clean-up runs, nothing more is bought", { timeout: 120_000 }, async () => {
   const r = rig();
   const http = r.a.http;
   const run = new T.TrailRunner({ ...(r.runner as any).d, http: async (x: any) => {
@@ -543,7 +543,7 @@ test("interrupted: the trial ends, its clean-up runs, nothing more is bought", a
   flat(r);
 });
 
-test("the worker's sweep takes an unfilled buy: not run, nothing sent again, the run goes on", async () => {
+test("the worker's sweep takes an unfilled buy: not run, nothing sent again, the run goes on", { timeout: 120_000 }, async () => {
   const r = rig();
   r.a.fillMs = 5_000;
   r.a.sweepUnfilledBuys = true;
@@ -557,7 +557,7 @@ test("the worker's sweep takes an unfilled buy: not run, nothing sent again, the
   flat(r);
 });
 
-test("shares that are not the trial's: only its own are sold, and the run stops as a surprise", async () => {
+test("shares that are not the trial's: only its own are sold, and the run stops as a surprise", { timeout: 120_000 }, async () => {
   const r = rig();
   const http = r.a.http;
   const run = new T.TrailRunner({ ...(r.runner as any).d, http: async (x: any) => {
@@ -576,7 +576,7 @@ test("shares that are not the trial's: only its own are sold, and the run stops 
   assert.match(run.stopReason!, /surprise/);
 });
 
-test("K7: the raise wins or the cancel wins, recorded either way; both sends left within the delay", async () => {
+test("K7: the raise wins or the cancel wins, recorded either way; both sends left within the delay", { timeout: 120_000 }, async () => {
   for (const [patchLatencyMs, winner] of [[20, "raise"], [600, "cancel"]] as const) {
     const r = rig();
     r.a.patchLatencyMs = patchLatencyMs;
@@ -591,7 +591,7 @@ test("K7: the raise wins or the cancel wins, recorded either way; both sends lef
   }
 });
 
-test("K2 and K6: the raised stop outliving the take-profit is a fail, and the clean-up takes it away", async () => {
+test("K2 and K6: the raised stop outliving the take-profit is a fail, and the clean-up takes it away", { timeout: 120_000 }, async () => {
   const r = rig();
   r.a.stopSurvivesTakeProfit = true;
   r.runner.symbols = ["AAA"];
@@ -602,7 +602,7 @@ test("K2 and K6: the raised stop outliving the take-profit is a fail, and the cl
   flat(r);
 });
 
-test("K4 when Alpaca leaves the raised stop in place: a fail, still flat", async () => {
+test("K4 when Alpaca leaves the raised stop in place: a fail, still flat", { timeout: 120_000 }, async () => {
   const r = rig();
   r.a.partialCancelsStop = false;
   r.a.partialQty = 1;
@@ -615,7 +615,7 @@ test("K4 when Alpaca leaves the raised stop in place: a fail, still flat", async
   flat(r);
 });
 
-test("K1's trigger raise refused near the price: tried once more 0.3 percent under; refused there too, a fail; the first raise refused, a fail", async () => {
+test("K1's trigger raise refused near the price: tried once more 0.3 percent under; refused there too, a fail; the first raise refused, a fail", { timeout: 120_000 }, async () => {
   for (const [times, want, sells2] of [[1, "pass", true], [99, "fail", false]] as const) {
     const r = rig();
     let n = 0;
@@ -634,10 +634,10 @@ test("K1's trigger raise refused near the price: tried once more 0.3 percent und
     flat(r);
   }
   assert.equal(v(k1({ raises: [raise(), raise({ ok: false, refused: true, nearPrice: true })] })), "not settled");
-  assert.equal(v(k1({ raises: [raise(), raise({ ok: false, refused: true, nearPrice: false })] })), "fail");
+  assert.equal(v(k1({ raises: [raise(), raise({ ok: false, refused: true, nearPrice: false, oldAfter: { status: "held" }, tpAtRefusal: { status: "new" } })] })), "fail");
 });
 
-test("K5: a client id Alpaca does not keep is a fail of K5 only", async () => {
+test("K5: a client id Alpaca does not keep is a fail of K5 only", { timeout: 120_000 }, async () => {
   const r = rig();
   r.a.keepsReplaceClientId = false;
   r.runner.symbols = ["AAA"];
@@ -647,7 +647,7 @@ test("K5: a client id Alpaca does not keep is a fail of K5 only", async () => {
   flat(r);
 });
 
-test("one send each: the runner refuses a second POST of an id, a second PATCH of an order (but for the one exception), a third DELETE", async () => {
+test("one send each: the runner refuses a second POST of an id, a second PATCH of an order (but for the one exception), a third DELETE", { timeout: 120_000 }, async () => {
   const r = rig();
   await r.runner.req("POST", "/v2/orders", { client_order_id: "ptest-20261201-x", symbol: "AAA", qty: "1", side: "buy", type: "market" });
   await assert.rejects(() => r.runner.req("POST", "/v2/orders", { client_order_id: "ptest-20261201-x" }), /again/);
@@ -668,7 +668,7 @@ test("one send each: the runner refuses a second POST of an id, a second PATCH o
 const TOOL = join(import.meta.dirname, "../tools/trail-trials.mjs");
 const cli = (...a: string[]) => spawnSync(process.execPath, [TOOL, ...a], { encoding: "utf8", timeout: 20_000, env: { ...process.env, GIT_CEILING_DIRECTORIES: realpathSync(tmpdir()) }, stdio: ["ignore", "pipe", "pipe"] });
 
-test("command line: refuses bad arguments before anything else, and judges a record file offline", () => {
+test("command line: refuses bad arguments before anything else, and judges a record file offline", { timeout: 120_000 }, () => {
   const dir = mkdtempSync(join(tmpdir(), "trail-cli-"));
   try {
     const out = join(dir, "o.jsonl");
@@ -702,6 +702,8 @@ test("command line: refuses bad arguments before anything else, and judges a rec
     assert.match(rp.stdout, /--out must be outside the repo/);
     symlinkSync(import.meta.dirname, join(dir, "link"));
     assert.match(cli("--dir", join(import.meta.dirname, ".."), "--reviewed", "0000000", "--date", DATE, "--out", join(dir, "link", "x.jsonl")).stdout, /--out must be outside the repo/);
+    symlinkSync(join(dir, "elsewhere.jsonl"), join(dir, "linked.jsonl"));
+    assert.match(cli(...base.slice(0, -1), join(dir, "linked.jsonl")).stdout, /--out is a link/);
     assert.match(cli(...base.slice(0, -1), join(dir, "nowhere", "x.jsonl")).stdout, /folder does not exist/);
     const write = (rows: any[], tail = "") => writeFileSync(out, rows.map((x) => JSON.stringify(x)).join("\n") + "\n" + tail);
     const judge = () => cli("--criteria", "--out", out);
@@ -751,7 +753,7 @@ test("command line: refuses bad arguments before anything else, and judges a rec
   }
 });
 
-test("structure: one fetch, in the command line file, through requestUrl; the core has none, no live address, and no retrying client call", () => {
+test("structure: one fetch, in the command line file, through requestUrl; the core has none, no live address, and no retrying client call", { timeout: 120_000 }, () => {
   const main = readFileSync(TOOL, "utf8");
   const core = readFileSync(join(import.meta.dirname, "../tools/trail-trials-core.mjs"), "utf8");
   assert.equal(main.match(/fetch\(/g)!.length, 1);
