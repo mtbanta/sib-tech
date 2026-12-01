@@ -13,7 +13,7 @@ import { chargeFromScope } from "../src/request-scope.ts";
 import { noteSafetyCall } from "./tag-audit.ts";
 import { order } from "./helpers.ts";
 
-const OPEN = new Set(["new", "accepted", "pending_new", "partially_filled", "held", "pending_cancel"]);
+const OPEN = new Set(["new", "accepted", "pending_new", "partially_filled", "held", "pending_cancel", "pending_replace"]);
 const CANCEL_MS = 200;
 
 interface Pending {
@@ -82,6 +82,100 @@ export class SimBroker implements FullBroker {
   // Told about each order event as the live updates would report it (a test connects it to the worker's handlers).
   onOrderEvent: ((event: string, o: Order, atMs: number) => void) | null = null;
   private replacedOrders: Order[] = [];
+  // ---- the trailing stop (2026-11-30), every part opt-in (the older tests run unchanged) ----
+  //   - `pendingReplaceMs`: a replaced STOP stays `pending_replace` this long before the new one is in force (Alpaca's page: it "will reject
+  //     cancel request while in this state"; the real client counts that 422 as done, so a cancel sent then does nothing and says nothing);
+  //     if the old stop is no longer working when it would take effect, the replacement is rejected
+  //   - `rejectReplaceAfterMs`: 200, then the replacement is rejected that much later and the old stop works on (or filled)
+  //   - `keepReplacedLegs`: the entry's nested legs keep the old stop, `replaced`, beside its replacement; `hideSuccessors`: they keep the old
+  //     one and do NOT show the replacement (a lagging nested list)
+  //   - `freeze()`: every order list and lookup by client id answers as of now until `thaw()` (a lagging list); `freezePositions()` the same
+  // `tellOwnFills`: the stack's own market sales and fresh stops are told to the live updates when they fill.
+  tellOwnFills = false;
+  pendingReplaceMs = 0;
+  rejectReplaceAfterMs = -1;
+  keepReplacedLegs = false;
+  hideSuccessors = false;
+  cancelsRefusedPendingReplace = 0;
+  private frozen: Order[] | null = null;
+  private frozenPositions: Position[] | null = null;
+  private replaceEffects: Array<{ at: number; run: () => void }> = [];
+  private readonly hiddenLegs = new Map<string, Order[]>(); // entry id -> the replaced legs its nested list still shows
+  freeze(): void {
+    this.frozen = structuredClone(this.shown());
+  }
+  thaw(): void {
+    this.frozen = null;
+    this.frozenPositions = null;
+  }
+  async freezePositions(): Promise<void> {
+    const on = this.bucketOn;
+    this.bucketOn = false;
+    this.frozenPositions = await this.listPositions();
+    this.bucketOn = on;
+  }
+  // The orders as Alpaca's lists and lookups show them (nested legs included).
+  private shown(): Order[] {
+    if (this.hiddenLegs.size === 0) return this.orders;
+    return this.orders.map((o) => {
+      const old = this.hiddenLegs.get(o.id);
+      if (!old || old.length === 0) return o;
+      const ids = new Set(old.map((x) => x.id));
+      return { ...o, legs: [...o.legs.filter((l) => !(this.hideSuccessors && l.replaces && (ids.has(l.replaces) || l.type === "stop"))), ...old] };
+    });
+  }
+  private listed(): Order[] {
+    return this.frozen ?? this.shown();
+  }
+  // An entry's working stop fills at `price`; Alpaca cancels the take-profit (told to the live updates).
+  triggerBracketStop(clientOrderId: string, price: number): void {
+    const o = this.orders.find((x) => x.clientOrderId === clientOrderId)!;
+    const leg = o.legs.find((l) => l.type === "stop" && OPEN.has(l.status));
+    if (!leg) return;
+    leg.status = "filled";
+    leg.filledQty = leg.qty;
+    leg.filledAvgPrice = price;
+    leg.filledAt = new Date(this.simMs).toISOString();
+    this.removeShares(o.symbol, leg.qty, price);
+    this.onOrderEvent?.("fill", structuredClone(leg), this.simMs);
+    for (const other of o.legs) if (other !== leg && OPEN.has(other.status)) this.setStatus(other.id, "canceled");
+  }
+  // A partial take-profit as Alpaca does it: the fill, then the working stop cancelled about 2 ms later, both told to the live updates.
+  partialTakeProfitLive(clientOrderId: string, qty: number, price: number): void {
+    const o = this.orders.find((x) => x.clientOrderId === clientOrderId)!;
+    const tp = o.legs.find((l) => l.type === "limit" && OPEN.has(l.status))!;
+    const stop = o.legs.find((l) => l.type === "stop" && OPEN.has(l.status));
+    tp.filledQty += qty;
+    tp.filledAvgPrice = price;
+    tp.status = tp.filledQty >= tp.qty - 1e-9 ? "filled" : "partially_filled";
+    this.removeShares(o.symbol, qty, price);
+    this.onOrderEvent?.(tp.status === "filled" ? "fill" : "partial_fill", structuredClone(tp), this.simMs);
+    if (stop) this.setStatus(stop.id, "canceled");
+  }
+  // The stop leg's replacement takes effect (or is rejected).
+  private effectReplace(parent: Order, leg: Order, nu: Order, was: string): void {
+    const ok = leg.status === "pending_replace" || leg.status === was;
+    if (!ok || this.rejectReplaceAfterMs >= 0) {
+      if (leg.status === "pending_replace") leg.status = was;
+      nu.status = "rejected";
+      this.replacedOrders.push(nu);
+      this.onOrderEvent?.("rejected", structuredClone(nu), this.simMs);
+      return;
+    }
+    leg.status = "replaced";
+    leg.replacedBy = nu.id;
+    this.replacedOrders.push(leg);
+    if (this.keepReplacedLegs || this.hideSuccessors) this.hiddenLegs.set(parent.id, [leg]);
+    parent.legs = parent.legs.map((l) => (l.id === leg.id ? nu : l));
+    this.onOrderEvent?.("replaced", structuredClone(leg), this.simMs);
+  }
+  private runReplaceEffects(): void {
+    for (const e of [...this.replaceEffects]) {
+      if (this.simMs < e.at) continue;
+      this.replaceEffects = this.replaceEffects.filter((x) => x !== e);
+      e.run();
+    }
+  }
   private limitChecks: Array<{ id: string; at: number }> = [];
   private sellFills: Array<{ id: string; at: number }> = [];
   // A4: fresh stops placed, and whether Alpaca refuses them.
@@ -108,6 +202,7 @@ export class SimBroker implements FullBroker {
     if (this.openShape20261118) return this.advanceInOrder(ms);
     this.simMs += ms;
     this.refill(ms);
+    this.runReplaceEffects();
     for (const c of [...this.cancels]) {
       if (this.simMs >= c.doneAt) {
         this.cancels = this.cancels.filter((x) => x !== c);
@@ -145,6 +240,10 @@ export class SimBroker implements FullBroker {
         ...this.limitChecks.filter((c) => c.at <= end).map((c) => ({ at: c.at, run: () => {
           this.limitChecks = this.limitChecks.filter((x) => x !== c);
           this.fillLegIfMarketable(c.id);
+        } })),
+        ...this.replaceEffects.filter((e) => e.at <= end).map((e) => ({ at: e.at, run: () => {
+          this.replaceEffects = this.replaceEffects.filter((x) => x !== e);
+          e.run();
         } })),
       ].sort((a, b) => a.at - b.at);
       const next = due[0];
@@ -329,6 +428,7 @@ export class SimBroker implements FullBroker {
     o.filledAvgPrice = price;
     o.filledAt = new Date(this.simMs).toISOString();
     this.removeShares(o.symbol, o.qty, price);
+    if (this.tellOwnFills) this.onOrderEvent?.("fill", structuredClone(o), this.simMs);
   }
 
   // ---- the Broker interface ----
@@ -362,6 +462,7 @@ export class SimBroker implements FullBroker {
   }
   async listPositions(): Promise<Position[]> {
     this.spend();
+    if (this.frozenPositions) return structuredClone(this.frozenPositions);
     return [...this.positionsMap].map(([symbol, p]) => {
       const price = this.prices.get(symbol) ?? p.avg;
       return { symbol, qty: p.qty, qtyAvailable: this.reportQtyAvailable ? Math.max(0, p.qty - this.reservedBySells(symbol) - (this.staleHeld.get(symbol) ?? 0)) : undefined, marketValue: p.qty * price, avgEntryPrice: p.avg, unrealizedPl: (price - p.avg) * p.qty };
@@ -369,10 +470,11 @@ export class SimBroker implements FullBroker {
   }
   async listOrders(status: "open" | "closed" | "all", afterIso?: string): Promise<Order[]> {
     this.spend();
-    let rows = this.orders.filter((o) => (status === "all" ? true : status === "open" ? OPEN.has(o.status) || (!this.hideFilledParents && o.legs.some((l) => OPEN.has(l.status))) : !OPEN.has(o.status)));
+    const src = this.listed();
+    let rows = src.filter((o) => (status === "all" ? true : status === "open" ? OPEN.has(o.status) || (!this.hideFilledParents && o.legs.some((l) => OPEN.has(l.status))) : !OPEN.has(o.status)));
     if (status === "open" && this.openShape20261118) {
       // 2026-11-18: a filled bracket shows as its open take-profit leg alone (top level, no legs); the held stop is not listed.
-      rows = this.orders.flatMap((o) => {
+      rows = src.flatMap((o) => {
         if (OPEN.has(o.status)) return [o];
         if (o.side !== "buy") return [];
         return o.legs.filter((l) => OPEN.has(l.status) && l.type === "limit").map((l) => ({ ...l, legs: [] }));
@@ -436,7 +538,7 @@ export class SimBroker implements FullBroker {
   async findOrderByClientId(id: string): Promise<Order | null> {
     this.spend();
     this.findCalls++;
-    return structuredClone(this.orders.find((o) => o.clientOrderId === id) ?? null);
+    return structuredClone(this.listed().find((o) => o.clientOrderId === id) ?? null);
   }
   async getOrderById(id: string): Promise<Order | null> {
     this.spend();
@@ -543,11 +645,20 @@ export class SimBroker implements FullBroker {
     nu.replaces = leg.id;
     nu.status = leg.status === "held" ? "held" : "new";
     nu.createdAt = new Date(this.simMs).toISOString();
-    leg.status = "replaced";
-    this.replacedOrders.push(leg);
-    parent.legs = parent.legs.map((l) => (l.id === id ? nu : l));
     this.replaceLog.push({ id, newId: nu.id, at: this.simMs, change });
-    this.onOrderEvent?.("replaced", structuredClone(leg), this.simMs);
+    if (leg.type === "stop" && (this.pendingReplaceMs > 0 || this.rejectReplaceAfterMs >= 0 || this.keepReplacedLegs || this.hideSuccessors)) {
+      const was = leg.status;
+      const wait = Math.max(this.pendingReplaceMs, this.rejectReplaceAfterMs);
+      if (wait > 0) {
+        leg.status = "pending_replace";
+        this.replaceEffects.push({ at: this.simMs + wait, run: () => this.effectReplace(parent, leg, nu, was) });
+      } else this.effectReplace(parent, leg, nu, was);
+    } else {
+      leg.status = "replaced";
+      this.replacedOrders.push(leg);
+      parent.legs = parent.legs.map((l) => (l.id === id ? nu : l));
+      this.onOrderEvent?.("replaced", structuredClone(leg), this.simMs);
+    }
     if (nu.type === "limit" && nu.status === "new") this.limitChecks.push({ id: nu.id, at: this.simMs + this.replaceFillDelayMs });
     if (this.replaceAnswerMs > 0) {
       if (this.replaceAnswerMs > timeoutMs) {
@@ -627,6 +738,10 @@ export class SimBroker implements FullBroker {
   private startCancel(id: string) {
     const o = this.all().find((x) => x.id === id);
     if (!o || !OPEN.has(o.status) || o.status === "pending_cancel") return;
+    if (o.status === "pending_replace") {
+      this.cancelsRefusedPendingReplace++;
+      return;
+    }
     o.status = "pending_cancel";
     this.cancels.push({ id, doneAt: this.simMs + this.cancelMs });
     // The exit pair: cancelling its parent cancels its stop leg with it (assumed; checked by Monday's trials' clean-ups).
@@ -638,7 +753,7 @@ export class SimBroker implements FullBroker {
     // the stop's own cancel was answered "already cancelling with its sibling").
     if (this.openShape20261118) {
       const parent = this.orders.find((p) => p.legs.some((l) => l.id === id));
-      for (const sib of parent?.legs ?? []) if (sib.id !== id && OPEN.has(sib.status) && sib.status !== "pending_cancel") {
+      for (const sib of parent?.legs ?? []) if (sib.id !== id && OPEN.has(sib.status) && sib.status !== "pending_cancel" && sib.status !== "pending_replace") {
         sib.status = "pending_cancel";
         this.cancels.push({ id: sib.id, doneAt: this.simMs + this.cancelMs });
       }

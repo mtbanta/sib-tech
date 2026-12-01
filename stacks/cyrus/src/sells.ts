@@ -77,6 +77,18 @@ export function openOrderIds(orders: Order[], symbols: ReadonlySet<string>): str
 // The moved take-profit (2026-11-18): what a replace through the gate did. `unclear`: no clear answer came back (a network error, a timeout,
 // a 5xx), so the replace may have happened; `notSent`: stopped before any request.
 export type ReplaceResult = { status: "sent"; order: Order } | { status: "refused"; reason: string } | { status: "error"; reason: string; httpStatus?: number; unclear: boolean; notSent?: true };
+// The trailing stop (2026-11-30): what a raise through the gate did. `dropped`: nothing was sent (never retried, never left waiting).
+export type RaiseResult = ReplaceResult | { status: "dropped"; why: string };
+export interface RaiseRequest {
+  orderId: string;
+  symbol: string;
+  qty: number;
+  clientOrderId: string;
+  reason: string;
+  timeoutMs: number;
+  // Asked with the gate's own reads of Alpaca's open orders and positions right before the replace is sent: the new stop price, or why not.
+  decide: (view: { positions: Position[]; open: Order[] }) => { stopPrice: number } | { drop: string };
+}
 export type SellResult = { status: "sent"; order: Order } | { status: "refused"; reason: string } | { status: "error"; reason: string; httpStatus?: number; notSent?: true };
 
 export interface SellGateDeps {
@@ -85,6 +97,9 @@ export interface SellGateDeps {
   log?: (event: string, data?: Record<string, unknown>) => void;
   // Milliseconds now. The tests use a simulated clock.
   nowMs?: () => number;
+  // The trailing stop (logging only): told when a sell or replace asked while a raise's replace was being sent had to wait for its answer.
+  // Returns what to call when the wait is over (with the moment).
+  onRaiseWait?: (w: { reason: string; saleSymbol: string; raiseSymbol: string; startedAtMs: number }) => ((endedAtMs: number) => void) | undefined;
 }
 
 // What the gate reads again at most this often. Inside a burst of sells (a liquidation of many positions) one read
@@ -100,6 +115,9 @@ export class SellGate {
   private chain: Promise<unknown> = Promise.resolve();
   private view: { positions: Position[]; open: Order[]; at: number } | null = null;
   private sent: Array<{ symbol: string; qty: number; at: number }> = [];
+  // Sells and replaces asked for and not finished; and the raise going through the gate, with what it is doing.
+  private queued = 0;
+  private raising: { symbol: string; phase: "reads" | "sending"; gone: boolean; leave: () => void } | null = null;
 
   constructor(deps: SellGateDeps) {
     this.d = deps;
@@ -114,9 +132,96 @@ export class SellGate {
   // `time` (item 1 of 2026-11-21, logging only): the sale's timer for the gate's own reads, when this sell makes them.
   // `takeProfitPrice` (the exit pair, 2026-11-21), with `stopPrice`: one OCO order of a limit at that price and the stop; the same check.
   sell(req: { symbol: string; qty: number; clientOrderId: string; reason: string; stopPrice?: number; takeProfitPrice?: number }, time?: GateReadTimer): Promise<SellResult> {
-    const run = this.chain.then(() => this.run(req, time));
+    const behind = this.behindRaise(req.reason, req.symbol);
+    const run = this.chain.then(() => (behind?.(), this.run(req, time)));
     this.chain = run.catch(() => undefined);
+    return this.counted(run);
+  }
+
+  // The trailing stop (Michael's approval of 2026-11-30). A sell or replace asked while a raise still only READS makes it leave the queue at
+  // once (it sends nothing), so the sell waits for nothing; asked while its replace is being sent, it waits for that answer, at most
+  // RAISE_TIMEOUT_MS (1 s), and the wait is reported.
+  private behindRaise(reason: string, saleSymbol: string): (() => void) | null {
+    const r = this.raising;
+    if (!r) return null;
+    if (r.phase === "reads") {
+      this.abandonRaise();
+      return null;
+    }
+    let over: ((endedAtMs: number) => void) | undefined;
+    try {
+      over = this.d.onRaiseWait?.({ reason, saleSymbol, raiseSymbol: r.symbol, startedAtMs: this.nowMs() });
+    } catch {
+      /* logging only */
+    }
+    return () => {
+      try {
+        over?.(this.nowMs());
+      } catch {
+        /* logging only */
+      }
+    };
+  }
+  // True when nothing is going through this queue (the trailing stop raises only then).
+  idle(): boolean {
+    return this.queued === 0 && this.raising === null;
+  }
+  private counted<T>(run: Promise<T>): Promise<T> {
+    this.queued++;
+    const done = () => void this.queued--;
+    run.then(done, done);
+    return run; // the same promise: a sell's own timing is unchanged
+  }
+  // A sale is being asked for (the liquidator, before it queues): a raise that has not sent its replace yet is dropped.
+  abandonRaise(): void {
+    const r = this.raising;
+    if (!r || r.phase !== "reads") return;
+    r.gone = true;
+    r.leave();
+  }
+
+  // The trailing stop: raise one resting stop, through the same checks as any replace, ALWAYS read afresh from Alpaca (open orders, then
+  // positions; Michael: "each raise still goes through the full sell gate asking Alpaca (3 requests)"). Only when nothing is in this queue; dropped otherwise. One replace, no retry.
+  // It holds the queue only from the moment the replace is sent to its answer.
+  raise(req: RaiseRequest): Promise<RaiseResult> {
+    if (!this.idle()) return Promise.resolve({ status: "dropped", why: "the sell queue is not empty" });
+    let leave: () => void = () => undefined;
+    const left = new Promise<void>((r) => (leave = r));
+    const state = { symbol: req.symbol, phase: "reads" as "reads" | "sending", gone: false, leave };
+    this.raising = state;
+    const run = this.chain.then(() => this.runRaise(req, state)).finally(() => {
+      if (this.raising === state) this.raising = null;
+    });
+    this.chain = Promise.race([run.then(() => undefined, () => undefined), left]);
     return run;
+  }
+
+  private async runRaise(req: RaiseRequest, state: { phase: "reads" | "sending"; gone: boolean }): Promise<RaiseResult> {
+    const gone: RaiseResult = { status: "dropped", why: "a sale was asked for" };
+    let v: { positions: Position[]; open: Order[] };
+    try {
+      if (state.gone) return gone;
+      // Open orders first, then positions, as `read`; one page (a raise is three requests); not kept as the gate's view (a sale may have taken the
+      // queue meanwhile).
+      const listed = await this.d.broker.listOrdersPaged("open", FAR_PAST, 1);
+      if (state.gone) return gone;
+      if (!listed.complete) return { status: "dropped", why: "the list of open orders is longer than one page" };
+      const positions = await this.d.broker.listPositions();
+      v = { positions, open: listed.orders };
+    } catch (err) {
+      return { status: "dropped", why: `could not read the position: ${(err as Error).message.slice(0, 100)}` };
+    }
+    if (state.gone) return gone;
+    const why = replaceWhyNot(v, req);
+    if (why) {
+      this.d.log?.("replace_refused", { symbol: req.symbol, orderId: req.orderId, qty: req.qty, held: v.positions.find((p) => p.symbol === req.symbol)?.qty ?? 0, reason: req.reason, why });
+      return { status: "dropped", why };
+    }
+    const d = req.decide(v);
+    if ("drop" in d) return { status: "dropped", why: d.drop };
+    // Nothing is awaited between here and the send.
+    state.phase = "sending";
+    return this.sendRaise(req.orderId, { stopPrice: d.stopPrice, clientOrderId: req.clientOrderId }, req.timeoutMs);
   }
 
   // The moved take-profit (Michael's decision of 2026-11-18): the only way to replace a resting sell (a take-profit leg now; the stepped stop
@@ -130,9 +235,10 @@ export class SellGate {
   // replace adds no shares (Alpaca keeps the order's own quantity, already held against the position), so a read a few seconds old cannot let
   // it oversell. It saves the gate's reads during a sale's moves. `timeoutMs`: the replace's own time limit (unclear after it).
   replace(req: { orderId: string; symbol: string; qty: number; limitPrice?: number; stopPrice?: number; clientOrderId?: string; reason: string; timeoutMs?: number }, view?: { positions: Position[]; open: Order[]; atMs: number; maxAgeMs?: number }, time?: GateReadTimer): Promise<ReplaceResult> {
-    const run = this.chain.then(() => this.runReplace(req, view, time));
+    const behind = this.behindRaise(req.reason, req.symbol);
+    const run = this.chain.then(() => (behind?.(), this.runReplace(req, view, time)));
     this.chain = run.catch(() => undefined);
-    return run;
+    return this.counted(run);
   }
 
   private async runReplace(req: { orderId: string; symbol: string; qty: number; limitPrice?: number; stopPrice?: number; clientOrderId?: string; reason: string; timeoutMs?: number }, given?: { positions: Position[]; open: Order[]; atMs: number; maxAgeMs?: number }, time?: GateReadTimer): Promise<ReplaceResult> {
@@ -144,15 +250,7 @@ export class SellGate {
       return { status: "error", reason: `could not read the position to check the replace: ${(err as Error).message.slice(0, 120)}`, unclear: false, notSent: true };
     }
     const held = v.positions.find((p) => p.symbol === req.symbol)?.qty ?? 0;
-    const target = v.open.flatMap((o) => [o, ...flattenLegs(o)]).find((x) => x.id === req.orderId);
-    const why =
-      !(req.qty > 0) || req.qty > held + EPS
-        ? `${req.qty} ${req.symbol} named, ${held} held`
-        : target && (target.side !== "sell" || target.symbol !== req.symbol)
-          ? `the order is not a sell of ${req.symbol}`
-          : target && Math.abs(remaining(target) - req.qty) > EPS
-            ? `the order covers ${remaining(target)} shares, not ${req.qty}`
-            : null;
+    const why = replaceWhyNot(v, req);
     if (why) {
       this.d.log?.("replace_refused", { symbol: req.symbol, orderId: req.orderId, qty: req.qty, held, reason: req.reason, why });
       this.view = null;
@@ -163,11 +261,25 @@ export class SellGate {
       return { status: "sent", order };
     } catch (err) {
       this.view = null;
-      const status = err instanceof AlpacaError ? err.status : undefined;
-      const notSent = status === 0;
-      const unclear = !notSent && (status === undefined || status >= 500);
-      return { status: "error", reason: (err as Error).message.slice(0, 200), ...(status !== undefined ? { httpStatus: status } : {}), unclear, ...(notSent ? { notSent: true as const } : {}) };
+      return this.replaceFailed(err);
     }
+  }
+
+  // A raise's one replace, never retried here or in the client. The gate's kept view is untouched (a replace adds no shares).
+  private async sendRaise(orderId: string, change: { stopPrice: number; clientOrderId: string }, timeoutMs: number): Promise<ReplaceResult> {
+    try {
+      const order = await this.d.broker.replaceOrder(orderId, change, timeoutMs);
+      return { status: "sent", order };
+    } catch (err) {
+      return this.replaceFailed(err);
+    }
+  }
+
+  private replaceFailed(err: unknown): ReplaceResult {
+    const status = err instanceof AlpacaError ? err.status : undefined;
+    const notSent = status === 0;
+    const unclear = !notSent && (status === undefined || status >= 500);
+    return { status: "error", reason: (err as Error).message.slice(0, 200), ...(status !== undefined ? { httpStatus: status } : {}), unclear, ...(notSent ? { notSent: true as const } : {}) };
   }
 
   // True when the next sell will first read the broker again (2 requests: open orders, then positions). The loss stop's retry
@@ -238,6 +350,44 @@ export class SellGate {
       if (req.stopPrice === undefined) this.d.log?.("sell_failed", { symbol: req.symbol, qty: req.qty, reason: req.reason, error: msg, status: err instanceof AlpacaError ? err.status : null });
       return { status: "error", reason: msg, httpStatus: err instanceof AlpacaError ? err.status : undefined };
     }
+  }
+}
+
+// A replace's check (SellGate.replace and SellGate.raise): why this order may not be replaced, or null. The shares named are no more than the
+// shares held, and the order, when the open list shows it, is a sell of that symbol for those shares.
+function replaceWhyNot(v: { positions: Position[]; open: Order[] }, req: { orderId: string; symbol: string; qty: number }): string | null {
+  const held = v.positions.find((p) => p.symbol === req.symbol)?.qty ?? 0;
+  const target = v.open.flatMap((o) => [o, ...flattenLegs(o)]).find((x) => x.id === req.orderId);
+  return !(req.qty > 0) || req.qty > held + EPS
+    ? `${req.qty} ${req.symbol} named, ${held} held`
+    : target && (target.side !== "sell" || target.symbol !== req.symbol)
+      ? `the order is not a sell of ${req.symbol}`
+      : target && Math.abs(remaining(target) - req.qty) > EPS
+        ? `the order covers ${remaining(target)} shares, not ${req.qty}`
+        : null;
+}
+
+// The trailing stop: the one second anything may wait because of a raise, in all (Michael: "the up-to-1 s wait for a safety sale during a raise"),
+// counted on one clock from the first thing that waits (trail.ts).
+export const RAISE_SALE_WAIT_MS = 1_000;
+const RAISE_WAIT_STEP_MS = 50;
+type RaiseOutcome = "in force" | "refused" | "not known";
+export interface RaiseWaits {
+  inFlight(symbols: ReadonlySet<string> | null): { symbol: string; leftMs: number; fromMs: number; settled: Promise<void>; outcome: () => RaiseOutcome | null } | null;
+  unsettledIds(symbols: ReadonlySet<string> | null): string[];
+  noteWait(w: { reason: string; where: "sale" | "sell gate" | "cancel report"; raiseSymbol: string; saleSymbol: string; startedAtMs: number; waitedMs: number; fromMs: number; outcome: RaiseOutcome | null }): void;
+}
+// Waits for a raise in flight on these symbols (null: any) to settle, at most what is left of its one second, in steps of 50 ms, and stores the
+// wait. Nothing in flight, or nothing left: no wait.
+export async function waitForRaise(d: RaiseWaits, symbols: ReadonlySet<string> | null, reason: string, sleep: (ms: number) => Promise<void>, nowMs: () => number): Promise<void> {
+  const f = d.inFlight(symbols);
+  if (!f) return;
+  const from = nowMs();
+  for (let i = 0; i < RAISE_SALE_WAIT_MS / RAISE_WAIT_STEP_MS && f.outcome() === null && nowMs() - from < f.leftMs; i++) await Promise.race([f.settled, Promise.resolve().then(() => sleep(Math.min(RAISE_WAIT_STEP_MS, f.leftMs - (nowMs() - from))))]);
+  try {
+    d.noteWait({ reason, where: "sale", raiseSymbol: f.symbol, saleSymbol: symbols ? [...symbols].join(",") : "whole account", startedAtMs: from, waitedMs: Math.max(0, nowMs() - from), fromMs: f.fromMs, outcome: f.outcome() });
+  } catch {
+    /* logging only */
   }
 }
 
@@ -553,7 +703,12 @@ export interface LiquidatorDeps {
     room?: () => boolean;
     // Whether the live order updates are connected (stored on each row, so a reader knows whether "not seen" can mean "did not happen").
     live?: () => boolean;
+    // The trailing stop: whether an order is a raised stop (never counted as a second open sell beside its own bracket's take-profit).
+    isRaisedStop?: (o: Order) => boolean;
   };
+  // The trailing stop (2026-11-30): the raise in flight a sale of these symbols (null: the whole account) waits for, and where each wait is told.
+  // `unsettledIds`: the new stops, where known, of raises not settled, which a sale cancels by name.
+  raise?: RaiseWaits;
 }
 
 // At most MAX_EARLY_WAKES early wake-ups in one liquidation, so a burst of updates cannot turn the waits into a run of extra looks (5
@@ -645,6 +800,7 @@ export class Liquidator {
   flatten(o: LiquidateOptions): Promise<LiquidateResult> {
     this.running++;
     const other = !o.ownEntryOnly;
+    this.d.gate.abandonRaise(); // the trailing stop: a raise that has not sent its replace yet is dropped, so this sale waits for nothing
     if (other) this.runningOthers++;
     if (other) this.d.onWholeAccountAsk?.();
     if (o.priority) this.priorityPending++;
@@ -897,7 +1053,7 @@ export class Liquidator {
     const movePhaseInner = async (held: Position[], open: Order[], readAtMs: number): Promise<number> => {
       const mv = this.d.moves!;
       mv.watch.reset();
-      const structuralR = structuralCandidates(held, open);
+      const structuralR = structuralCandidates(held, open, undefined, mv.isRaisedStop);
       phaseSkips.push(...structuralR.skipped);
       const structural = structuralR.candidates;
       if (structural.length === 0) return 0;
@@ -1069,6 +1225,11 @@ export class Liquidator {
       this.d.log?.("liquidation_stood_aside", { reason: o.reason, only: o.only ?? null, for: standAside });
       return done();
     }
+    // The trailing stop (Michael's answer 2 of 2026-11-30: "Approved: the up-to-1 s wait for a safety sale during a raise. Log every such wait").
+    // Alpaca refuses to cancel an order it is still replacing, so a sale first waits for a raise in flight (one entry's own sale: only for a
+    // raise of its own symbol), at most RAISE_SALE_WAIT_MS. Nothing in flight: no wait, no await.
+    if (this.d.raise && this.d.raise.inFlight(only)) await waitForRaise(this.d.raise, only, o.reason, this.sleep, () => this.d.now().getTime());
+    const unsettledStops = this.d.raise?.unsettledIds(only) ?? [];
     for (let round = 1; round <= rounds; round++) {
       readRound = round; // item 1 of 2026-11-21 (logging only); a round started again after the moves keeps its number
       if (checks) checks.rounds = round; // decision 2 of 2026-11-25 (logging only)
@@ -1185,6 +1346,15 @@ export class Liquidator {
           const r = await this.d.broker.cancelAllOrders();
           steps.cancelsAnsweredAt.push(stamp());
           if (r.failed.length > 0) result.errors.push(`round ${round}: cancel answers: ${r.failed.slice(0, 3).join("; ").slice(0, 200)}`);
+          // The trailing stop: a raise still not settled after its wait: its new stop is named too (Alpaca's answer to "cancel every order" may
+          // have been about the old one). One request, once.
+          for (const id of unsettledStops.splice(0)) {
+            try {
+              await this.d.broker.cancelOrder(id);
+            } catch (err) {
+              result.errors.push(`round ${round}: cancel of a raised stop: ${(err as Error).message.slice(0, 100)}`);
+            }
+          }
           // Every order it covered is now awaited; a later "cancel every order" for hidden holds waits 2 s, then 4 s, at most twice more.
           if (round === 1 || fresh.length > 0) this.cancelAll = { at: nowMs, waitMs: CANCEL_RESULT_WAIT_MS, resends: 0, lookups: 0 };
           else this.cancelAll = { at: nowMs, waitMs: this.cancelAll.waitMs * 2, resends: this.cancelAll.resends + 1, lookups: 0 };
@@ -1271,11 +1441,13 @@ export class Liquidator {
           // In an `only` sale, the ids the caller named are cancelled too (Alpaca's open list may not show a filled bracket's
           // legs). The client treats "already filled or cancelled" (404, 422) as done.
           // Part B (one entry only): just that entry's own exits; from round 2, only those still shown open.
-          const ids = [...new Set(round === 1 ? cancelIds : openOrderIds(others, targets).filter((id) => cancelIds.includes(id)))];
+          const named = round === 1 ? unsettledStops.splice(0) : []; // a raised stop not settled: cancelled too, but the pause never waits for its confirmation
+          const ids = [...new Set(round === 1 ? [...cancelIds, ...named] : openOrderIds(others, targets).filter((id) => cancelIds.includes(id)))];
           for (const id of ids) {
-            cancelled = true;
+            const byName = named.includes(id) && !cancelIds.includes(id);
+            if (!byName) cancelled = true; // (the pause after the cancels is for what this sale itself had to cancel)
             cancelledInAttempt = true;
-            ownCancelAsked.push(id);
+            if (!byName) ownCancelAsked.push(id);
             steps.cancelsSentAt.push(stamp());
             (result.cancelsTried ??= []).push(id);
             await this.d.broker.cancelOrder(id);

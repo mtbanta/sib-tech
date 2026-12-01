@@ -215,6 +215,9 @@ export interface FreeDeps {
   // leg's fills are never counted twice (a replacement's filled quantity includes the old order's).
   onAnyUpdate?: (u: TradeUpdate) => void;
   replacedOf?: (o: Order) => string | null;
+  // The trailing stop (2026-11-30): true when this update must not be acted on (it is about a stop a raise replaced, about a replacement that
+  // never took effect, or it waits for a raise to settle and is then handed to `apply`). It never sends anything.
+  heldByTrail?: (u: TradeUpdate) => boolean;
   now: () => number;
   log?: (event: string, data?: Record<string, unknown>) => void;
 }
@@ -306,6 +309,16 @@ export class OrderUpdateHandler {
     } catch {
       /* the moves' record must never break the handler */
     }
+    try {
+      if (this.d.heldByTrail?.(u)) return;
+    } catch {
+      /* the trail's record must never break the handler */
+    }
+    await this.apply(u);
+  }
+
+  // What an update means for the entries and their exits (called again by the trail for an update it had held).
+  async apply(u: TradeUpdate): Promise<void> {
     const o = u.order;
     const g = o.groupId ?? null;
     const isFill = u.event === "fill" || u.event === "partial_fill";

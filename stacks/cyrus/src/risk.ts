@@ -11,6 +11,8 @@ import { DEFAULT_CLOSEOUT_MINUTES_BEFORE_CLOSE } from "./config.ts";
 import { CONTROL_STOP, type DayRecord, type OrderRecord, type StopFlag, type Store } from "./store.ts";
 import { OPEN_STATUSES, flattenLegs, openOrderIds, openSellQty, type LiquidateResult, type Liquidator, type Say } from "./sells.ts";
 import { exitPairOn, isExitPair, pairBroken, pairStopLeg, pairTakeProfitFor } from "./exit-pair.ts";
+import { stopInForce, type Trail } from "./trail.ts";
+import { waitForRaise } from "./sells.ts";
 
 export interface RiskDeps {
   broker: Broker;
@@ -264,6 +266,10 @@ export class SyncMemory {
   readonly mustLook = new Set<string>();
   // Release 1 of 2026-11-09: entries (client ids) whose cleanup sale could not sell their shares, with the retry and alert state.
   readonly stuck = new Map<string, StuckEntry>();
+  // The trailing stop: entries whose stop could not be told from Alpaca's records once (cleanupSale).
+  readonly stopUnknown = new Set<string>();
+  // The trailing stop (2026-11-30, trail.ts): what is known of each raised stop. Unset (a test's own memory): no order is read differently.
+  trail?: Trail;
   // Protect-first (Michael's night build request of 2026-11-16, item 2; protect-first.ts): told when the walk finds an entry without a
   // confirmed stop, when it finds one protected, and what its own positions read showed. Unset (a test's own memory): nothing is told.
   protectFirst?: { mark(entryClientOrderId: string, symbol: string, why: string): void; protectedNow(entryClientOrderId: string): void; positionsRead(heldQty: ReadonlyMap<string, number>, readStartedMs: number): void };
@@ -803,7 +809,8 @@ const exitFilledQty = (o: Order): number => flattenLegs(o).filter((l) => l.side 
 
 // Kept for older callers and tests: the protective stop leg, if Alpaca shows one.
 export function stopLeg(o: Order): Order | undefined {
-  return o.legs.find((l) => l.side === "sell" && (l.type === "stop" || l.stopPrice !== null));
+  // The trailing stop: with a replaced stop beside its replacement, the one in force (with none, the first, as before).
+  return stopInForce(o.legs);
 }
 
 export interface SyncOptions {
@@ -867,10 +874,12 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
     mem.bareSeen.clear();
     mem.lastSeen.clear();
     for (const id of [...mem.freshStops.keys()]) dropFreshStop(d, mem, id, "its entry is no longer open", syncStartMs);
+    mem.trail?.prune(new Set());
     mem.lastSyncAt = d.now().getTime();
     return { unprotected: [], incomplete: false };
   }
   const activeIds = new Set(active.map((o) => o.clientOrderId));
+  mem.trail?.prune(activeIds);
   for (const id of [...mem.lastSeen.keys()]) if (!activeIds.has(id)) mem.lastSeen.delete(id);
   for (const id of [...mem.oldLookedAt.keys()]) if (!activeIds.has(id)) mem.oldLookedAt.delete(id);
   for (const id of [...mem.mustLook]) if (!activeIds.has(id)) mem.mustLook.delete(id);
@@ -894,6 +903,7 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
   mark("orderListAndPositions");
   // Logging only (Michael's decision of 2026-11-09): how old this order list and these positions are when the sync acts on them.
   const listedAtMs = d.now().getTime();
+  mem.trail?.observe(listed.orders, nowMs); // the trailing stop: raises confirmed or rejected by the list, before the walk reads it
   const listAgeMs = () => d.now().getTime() - listedAtMs;
   const byClientId = new Map(listed.orders.map((o) => [o.clientOrderId, o]));
   // Fix C of 2026-11-10: a sale reported as "not filled yet" that has now filled gets its closing line.
@@ -1012,7 +1022,8 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
   // The exit pair, answer 3: a pair whose take-profit has filled part, or whose stop leg is shown ended (now or earlier: `pairBroken` in the
   // memory is sticky), never counts here either: the walk reaches its entry, whose missing-exit sale cancels the pair's rest and sells.
   const brokenPairs = new Set([...mem.brokenPairIds.keys(), ...[...mem.freshStops.values()].filter((f) => f.pairBroken).map((f) => f.stopClientOrderId)]);
-  const sellingSymbols = new Set(listed.orders.filter((x) => x.side === "sell" && OPEN_STATUSES.has(x.status) && !mem.timedOutStops.has(x.clientOrderId) && !(isExitPair(x) && (pairBroken(x) || brokenPairs.has(x.clientOrderId))) && (!x.clientOrderId.startsWith("cyrus-p-") || (!(FRESH_STOP_LIMIT.on && x.status === "pending_cancel") && x.qty - x.filledQty >= (heldQty.get(x.symbol) ?? 0) - 1e-9))).map((x) => x.symbol));
+  // The trailing stop: a raised stop listed on its own is its entry's stop, never a sale already working on the symbol.
+  const sellingSymbols = new Set(listed.orders.filter((x) => x.side === "sell" && OPEN_STATUSES.has(x.status) && !mem.trail?.isRaisedStop(x) && !mem.timedOutStops.has(x.clientOrderId) && !(isExitPair(x) && (pairBroken(x) || brokenPairs.has(x.clientOrderId))) && (!x.clientOrderId.startsWith("cyrus-p-") || (!(FRESH_STOP_LIMIT.on && x.status === "pending_cancel") && x.qty - x.filledQty >= (heldQty.get(x.symbol) ?? 0) - 1e-9))).map((x) => x.symbol));
   const unprotected: string[] = [];
   // Item 2 of 2026-11-13 (group 1, round 1 of the weekend build): a timed-out stop the sync's own list shows ended is noted before the
   // 5 minute alerts below, so they never give an older reason; its entry's sale is then tried in the walk.
@@ -1058,7 +1069,8 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
   mem.lastListPages = Math.max(1, listed.pages);
   for (const s of walk) {
     if (opts.only && !opts.only.has(s.clientOrderId)) continue;
-    const o = byClientId.get(s.clientOrderId);
+    const raw = byClientId.get(s.clientOrderId);
+    const o = raw && mem.trail ? mem.trail.view(raw) : raw; // the trailing stop: which stop is in force
     if (!o) {
       // Decision 4 of 2026-11-24 (logging only): an entry with a broken pair that this look could not see (older than the order list's window
       // and not looked up in this look) is left for a later look.
@@ -1066,6 +1078,7 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
       continue;
     }
     mem.lastSeen.set(s.clientOrderId, o);
+    mem.trail?.observeEntry(s, o, nowMs);
     if (s.status === "intent" && o.status !== "filled" && o.status !== "canceled" && o.status !== "expired" && o.status !== "rejected") {
       await d.store.updateOrder(s.clientOrderId, { status: "submitted", alpacaOrderId: o.id, note: null });
     }
@@ -1273,9 +1286,9 @@ async function protectEntry(ctx: WalkCtx, s: OrderRecord, o: Order): Promise<voi
     // It still gets its fresh stop (the remainder's sale, with the stop price), not a market sale. Only before any fresh stop was recorded for
     // it (group 1, rulings round 1): a fresh stop that existed and then ended is sold at market as before; never for a timed-out stop (ruling B).
     const stRem = mem.stuck.get(id);
-    const remainderStop = pairPart ? null : stRem?.protecting === true && stRem.freshStopRecorded !== true && !hasTimedOut(mem, id) ? (stopLeg(o)?.stopPrice ?? s.stopPrice) : null;
+    const remainderStop = pairPart ? null : stRem?.protecting === true && stRem.freshStopRecorded !== true && !hasTimedOut(mem, id) ? (stopLeg(o)?.stopPrice ?? s.stopPrice) : null; // (the trailing stop: cleanupSale puts the raised price in)
     mem.protectFirst?.mark(s.clientOrderId, s.symbol, "no live exit");
-    d.log?.("unprotected_position", { symbol: s.symbol, clientOrderId: s.clientOrderId, listAgeMs: listAgeMs(), ...(remainderStop !== null ? { asRemainder: true } : {}) });
+    d.log?.("unprotected_position", { symbol: s.symbol, clientOrderId: s.clientOrderId, listAgeMs: listAgeMs(), ...(remainderStop !== null ? { asRemainder: true } : {}), ...((mem.trail?.needsCheck(o) ?? unknownStop(o)) !== null ? { stopToCheck: true } : {}) });
     const endedAt = flattenLegs(o).filter((l) => l.side === "sell" && !OPEN_STATUSES.has(l.status)).map((l) => l.canceledAt ?? l.updatedAt ?? "").filter((x) => Number.isFinite(Date.parse(x))).sort().at(-1) ?? null;
     lateNotice(s, "missing", endedAt, freshEnded ? freshEndedLabel(freshEnded) : {});
     // Ruling B: a timed-out fresh stop of this entry still shown working is cancelled by this sale (which waits for Alpaca's cancel).
@@ -1381,7 +1394,7 @@ async function protectEntry(ctx: WalkCtx, s: OrderRecord, o: Order): Promise<voi
     return;
   }
   mem.protectFirst?.mark(s.clientOrderId, s.symbol, "a remainder without its stop");
-  d.log?.("bare_remainder", { symbol: s.symbol, clientOrderId: s.clientOrderId, shares: bare.shares, stopCancelledAt: cancelTime, listAgeMs: listAgeMs() });
+  d.log?.("bare_remainder", { symbol: s.symbol, clientOrderId: s.clientOrderId, shares: bare.shares, stopCancelledAt: cancelTime, listAgeMs: listAgeMs(), ...((mem.trail?.needsCheck(o) ?? unknownStop(o)) !== null ? { stopToCheck: true } : {}) });
   lateNotice(s, "bare", cancelTime, { firstSeenAgoMs: d.now().getTime() - firstSeen });
   const tp = flattenLegs(o).find((l) => l.side === "sell" && l.type === "limit");
   // Decision 3 of 2026-11-06: the measurement starts the moment Alpaca accepts the sale, so it sees the sale's fill and the prints
@@ -1849,6 +1862,43 @@ function logMissingExitChecks(d: Pick<RiskDeps, "log" | "now">, s: Pick<OrderRec
   }
 }
 
+// The trailing stop (group 1 of 2026-11-30): which stop of this entry is in force, when the copy at hand cannot say: its stop is shown `replaced` with
+// no successor (on any entry, tracked or not, trailing on or off, before or after a restart), or the trail cannot vouch for it (`needsCheck`). Asked
+// of Alpaca by id (the successor Alpaca names, else the stop itself), at most 4 lookups. `unknown`: it could not be told.
+function unknownStop(o: Order): string | null {
+  const st = stopInForce(o.legs);
+  return st && st.status === "replaced" ? (st.replacedBy ?? st.id) : null;
+}
+async function knownStop(d: RiskDeps, mem: SyncMemory, s: Pick<OrderRecord, "symbol" | "clientOrderId">, o: Order, kind: string): Promise<{ o: Order; unknown: boolean; resolved: boolean }> {
+  const seen = new Set<string>();
+  let resolved = false;
+  for (let i = 0; i < 4; i++) {
+    const id = mem.trail?.needsCheck(o) ?? unknownStop(o);
+    if (id === null) return { o, unknown: false, resolved };
+    if (seen.has(id)) break;
+    seen.add(id);
+    try {
+      const at = d.now().getTime();
+      const x = await d.broker.getOrderById(id);
+      if (!x) break;
+      resolved = true;
+      mem.trail?.learn(x, "sale lookup", at);
+      d.log?.("stop_raise_checked", { symbol: s.symbol, entry: s.clientOrderId, orderId: id, status: x.status, kind });
+      const st = stopInForce(o.legs);
+      // (A position the trail knows is read through `view`; the copy of another is put right here, never by a replacement Alpaca rejected.)
+      if (st && st.status === "replaced" && !mem.trail?.knows(s.clientOrderId) && x.status !== "rejected") o = { ...o, legs: o.legs.map((l) => (l.id !== st.id ? l : x.id === st.id ? { ...l, status: x.status, replacedBy: x.replacedBy ?? null, filledQty: x.filledQty, canceledAt: x.canceledAt ?? null } : { ...x, legs: [] })) };
+      o = mem.trail?.view(o) ?? o;
+    } catch (err) {
+      d.log?.("cleanup_lookup_failed", { symbol: s.symbol, clientOrderId: s.clientOrderId, kind, error: (err as Error).message.slice(0, 120) });
+      break;
+    }
+  }
+  // Only a stop shown `replaced` stays unknown: one the copy shows ended, with no successor Alpaca could name open, is gone.
+  const unknown = stopInForce(o.legs)?.status === "replaced" && (mem.trail?.needsCheck(o) ?? unknownStop(o)) !== null;
+  if (unknown) d.log?.("stop_raise_checked", { symbol: s.symbol, entry: s.clientOrderId, orderId: null, status: "not known", kind });
+  return { o, unknown, resolved };
+}
+
 async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: OrderRecord, listedCopy: Order, kind: "missing" | "bare", onSellSent?: (x: { symbol: string; qty: number; clientOrderId: string; atMs: number }) => void, extra: { stopPrice?: number | null; stopCancelledAt?: string | null; fast?: { fillAtMs: number }; alsoCancel?: string[]; alsoCancelStops?: string[]; alsoCancelBy?: string; learned?: LearnedGone; pairPart?: { sold: number } } = {}): Promise<{ attempted: boolean; stuck: boolean; recheckAt?: number }> {
   let o = listedCopy;
   // Group 1, round 5: a live update during this try that the entry's timed-out stop ended overrides any backoff this try would set.
@@ -1874,12 +1924,30 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
   // entry with a timed-out stop (whose bracket exits ended long ago): the copy from this sync's own list or lookup is used.
   // Michael's decision 1 of 2026-11-17 (CHEAP_RETRY): the cheap path skips the entry lookup and sells against the sell gate's one read.
   const cheap = cheapRetryApplies({ ordinaryRetry, kind, fast: !!extra.fast, streamLive: mem.streamLive, alsoCancel: extra.alsoCancel?.length ?? 0, listedCopy });
+  // The trailing stop: a raise of this symbol in flight is waited for here, before the entry is looked up (at most what is left of its one second,
+  // stored; the sale below then waits no more).
+  if (mem.trail?.inFlight(new Set([s.symbol]))) await waitForRaise(mem.trail, new Set([s.symbol]), kind === "missing" ? "missing-exit sale" : "remainder", d.sleep ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms))), () => d.now().getTime());
   if (!extra.fast && !timedOutTry && !cheap) try {
     const fresh = await d.broker.findOrderByClientId(s.clientOrderId);
-    if (fresh) o = fresh;
+    if (fresh) o = mem.trail?.view(fresh) ?? fresh;
     else d.log?.("cleanup_lookup_empty", { symbol: s.symbol, clientOrderId: s.clientOrderId, kind });
   } catch (err) {
     d.log?.("cleanup_lookup_failed", { symbol: s.symbol, clientOrderId: s.clientOrderId, kind, error: (err as Error).message.slice(0, 120) });
+  }
+  // The trailing stop: a stop this copy shows `replaced` with no successor (or one the trail cannot vouch for) is NOT KNOWN, never gone: Alpaca is
+  // asked about it by id before anything is cancelled or sold. Not answered: once more half a second later, then today's handling.
+  let stopResolved = false;
+  if (!extra.fast) {
+    // (Nothing to ask: no await either, so a sale with trailing off interleaves as it always has.)
+    const k = (mem.trail?.needsCheck(o) ?? unknownStop(o)) === null ? { o, unknown: false, resolved: false } : await knownStop(d, mem, s, o, kind);
+    o = k.o;
+    stopResolved = k.resolved;
+    if (k.unknown && !mem.stopUnknown.has(s.clientOrderId)) {
+      mem.stopUnknown.add(s.clientOrderId);
+      if (mem.stopUnknown.size > 2_000) mem.stopUnknown.delete(mem.stopUnknown.values().next().value!);
+      return { attempted: true, stuck: false, recheckAt: d.now().getTime() + 500 };
+    }
+    mem.stopUnknown.delete(s.clientOrderId);
   }
   // (After a partly filled pair seen through a lagging list, what the pair itself sold is not this entry's to sell any more.)
   const ownShares = o.filledQty - exitFilledQty(o) - (extra.pairPart?.sold ?? 0);
@@ -1907,7 +1975,10 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
     }
     onSellSent?.(x);
   };
-  const protectAt = kind === "bare" && extra.stopPrice != null && extra.stopPrice > 0 ? extra.stopPrice : null;
+  // The trailing stop: the raised price as it stands now (the wait and the lookup above may have settled a raise).
+  const asked = extra.stopPrice ?? 0;
+  const bareStop = mem.trail?.knows(s.clientOrderId) ? (mem.trail.stopPriceFor(s.clientOrderId) ?? stopLeg(o)?.stopPrice ?? extra.stopPrice) : stopResolved ? Math.max(asked, stopLeg(o)?.stopPrice ?? 0) : extra.stopPrice;
+  const protectAt = kind === "bare" && extra.stopPrice != null && extra.stopPrice > 0 && bareStop != null ? bareStop : null;
   // The exit pair (Michael's approval of 2026-11-21): with the day's switch on, the remainder gets an exit pair instead of the stop alone, its
   // limit at the bracket's original take-profit price (answer 1). Not when that price is unknown or not at least 1 cent above the stop.
   // Michael's answer of 2026-11-21 (afternoon): at most one pair try per position; once refused, later tries go straight to the plain stop.
@@ -1940,7 +2011,8 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
     // Michael's decision 1 of 2026-11-24: the entry's own remaining shares by its own id, looked up at most once in the sale and only when its
     // shares are not free at the sale's step (one request). Not on the fast sale or a timed-out stop's try, whose shapes are fixed.
     ...(!extra.fast && !timedOutTry ? { ownRecount: async () => {
-      const x = await d.broker.findOrderByClientId(s.clientOrderId);
+      const raw = await d.broker.findOrderByClientId(s.clientOrderId);
+      const x = raw && mem.trail ? mem.trail.view(raw) : raw;
       return x ? Math.max(0, x.filledQty - exitFilledQty(x)) : null;
     } } : {}),
     ...((extra.alsoCancel?.length ?? 0) > 0 ? { endOnCancelFail: true } : {}),
@@ -2011,6 +2083,7 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
     mem.pairPartFilled.delete(s.clientOrderId); // messaging only: newly protected, so a later lost stop is not that pair's rest (group 1, round 2)
     mem.freshStops.set(s.clientOrderId, { symbol: s.symbol, entryClientOrderId: s.clientOrderId, stopClientOrderId: f.clientOrderId, orderId: f.orderId, qty: f.qty, stopPrice: f.stopPrice, placedAt: f.sentAtMs, status: "accepted", lookedAt: now, ...(f.pair ? { takeProfitPrice: f.pair.takeProfitPrice } : {}) });
     { const stRec = mem.stuck.get(s.clientOrderId); if (stRec) stRec.freshStopRecorded = true; }
+    mem.trail?.protectedAgain(s.clientOrderId, f.sentAtMs + f.answerMs); // the record of time without a stop only
     const cancelled = extra.stopCancelledAt ? Date.parse(extra.stopCancelledAt) : NaN;
     // Ruling B: its time to confirm is Alpaca's answer to the order itself (`msToConfirm`). The exit pair: `pair` and its take-profit price;
     // a plain stop placed after a refused pair says so, with the time the extra step took (`afterPairRefusedMs`).
@@ -2136,7 +2209,8 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
     // Fix A, the narrow case: the take-profit filled more before the sale's first look at the holding, so the recount could not see it.
     // One more look at the entry (one request, only here) says what was still its own.
     try {
-      const again = await d.broker.findOrderByClientId(s.clientOrderId);
+      const againRaw = await d.broker.findOrderByClientId(s.clientOrderId);
+      const again = againRaw && mem.trail ? mem.trail.view(againRaw) : againRaw;
       const ownNow = again ? again.filledQty - exitFilledQty(again) : null;
       if (ownNow !== null && soldQty >= ownNow - EPS_QTY) {
         target = ownNow;

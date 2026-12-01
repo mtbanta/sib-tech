@@ -111,14 +111,16 @@ export type QuoteIn = { bid: number; ask: number; atMs: number; tradePrice?: num
 
 // Step 1, from the reads the sale already makes (no request): the positions whose one bracket could be moved, before any price is known.
 // Without `stopFor` the stop is not checked here (`stopPrice` is NaN): the sale then looks the stops up for these candidates (withStops).
-export function structuralCandidates(positions: Position[], open: Order[], stopFor?: (leg: Order) => number | null): { candidates: MoveCandidate[]; skipped: Skip[] } {
+// The trailing stop (2026-11-30): a raised stop Alpaca lists on its own (`isRaisedStop`, or its client id) is its bracket's stop, not a second
+// open sell.
+export function structuralCandidates(positions: Position[], open: Order[], stopFor?: (leg: Order) => number | null, isRaisedStop?: (o: Order) => boolean): { candidates: MoveCandidate[]; skipped: Skip[] } {
   const candidates: MoveCandidate[] = [];
   const skipped: Skip[] = [];
   for (const p of positions) {
     if (!(p.qty > EPS)) continue;
     const sells: Order[] = [];
     for (const o of open) for (const x of [o, ...flattenLegs(o)]) if (x.symbol === p.symbol && x.side === "sell" && OPEN_STATUSES.has(x.status)) sells.push(x);
-    const unique = [...new Map(sells.map((x) => [x.id, x])).values()];
+    const unique = [...new Map(sells.map((x) => [x.id, x])).values()].filter((x) => !(x.type !== "limit" && (isRaisedStop?.(x) || x.clientOrderId.startsWith("cyrus-t-"))));
     // The exit pair (Michael's approval of 2026-11-21): a remainder's pair (cyrus-p-, an OCO whose parent is the take-profit limit and whose
     // child is the stop) counts as one sell: its parent with its own stop leg, when listed, and nothing else open on the symbol. It is moved
     // like a bracket's take-profit, by the same rules. A pair whose stop leg is listed as a separate top-level sell is not recognised (more

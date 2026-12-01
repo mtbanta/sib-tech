@@ -8,7 +8,8 @@
 // set up inside one try never carries that try's scope into later work.
 import { AsyncLocalStorage } from "node:async_hooks";
 
-export type Tag = "entry" | "first" | "P1" | "P2" | "routine";
+// "raise": a trailing stop's raise and its own lookup (Michael's answer of 2026-11-30: counted apart, no reservation in the shared budget).
+export type Tag = "entry" | "first" | "P1" | "P2" | "routine" | "raise";
 
 // What a reservation does for the code that sends requests (request-budget.ts holds the rest).
 export interface ScopeReservation {
