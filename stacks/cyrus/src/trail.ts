@@ -82,9 +82,12 @@ const CHECK_GOOD_MS = 200;
 // THE FRESHNESS RULE (group 1, round 2 of 2026-11-30), one for every raised stop that the order list does not show by its own id: it is asked for
 // by its id every 20 s (Michael's answer of 2026-11-30, about 9:55 PM CT: "the 20 s pace applies whenever the list hides a raised stop, connected or
 // not. The repeated asks stay counted with the raises, inside the trail's own 36 a minute, and raises give up room to them"), 10 s after a raise never
-// seen open, and a sighting of it open counts for 30 s (STOP_ASK_FIRST_MS and STOP_ASK_SLACK_MS; a lookup that fails is tried again 10 s later, then
-// every 20 s), and only while the entry's own copy shows its exits as they were at that sighting (the same take-profit, as open, as much sold). A copy that shows a change is asked about at once (by the order sync), then 9, 18, 36, 60 s apart while it stays so
-// (the first below the sync's own 10 s, so the next sync asks, as it would see it in the list).
+// seen open, and a sighting of it open counts for 30 s (STOP_ASK_FIRST_MS and STOP_ASK_SLACK_MS; a lookup not answered is tried again 10 s later, then
+// every 20 s, and the sighting goes on counting meanwhile, UNANSWERED_STARTS_MS), and only while the entry's own copy shows its exits as they were at
+// that sighting (the same take-profit, as open, as much sold). THE EXCEPTION to the 20 s: a copy that shows a change (once the take-profit shows part
+// filled and Alpaca keeps the raised stop) is asked about at once, by the order sync, then 9, 18, 36, then up to 60 s apart while it stays so, and a
+// sighting counts as long (9 s, below the sync's own 10 s: the next sync asks, as it would see it in the list). With 20 and 30 hidden positions the
+// 36 a minute below do not allow the 20 s pace: an ask is then up to 14.5 s late (measured).
 export const STOP_ASK_FIRST_MS = 20_000;
 export const STOP_ASK_MAX_MS = 20_000;
 export const STOP_ASK_SLACK_MS = 10_000;

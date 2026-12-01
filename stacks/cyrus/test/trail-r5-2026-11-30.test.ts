@@ -62,6 +62,7 @@ test("the successor taken over is the one Alpaca's record of OUR stop names, one
   learn({ id: first, status: "replaced", replacedBy: "s1", symbol: "ZZZ" });
   learn({ id: first, status: "replaced", replacedBy: "s1", type: "limit", stopPrice: null });
   learn({ id: first, status: "replaced", replacedBy: "s1", side: "buy" });
+  learn({ id: first, status: "held", replacedBy: "s1" });
   learn({ id: "another", status: "replaced", replacedBy: "s1" });
   assert.equal(p.stopId, first, "not our stop's record");
   p.rejected.add("s0");
@@ -284,6 +285,10 @@ test("not answered by the order sync's lookups: asked again 0.5 s later, then 20
   (v.sim as any).cash += 101;
   await v.go(11_000, 500);
   assert.ok(at.length > k, "its exits changed: asked at the next sync");
+  const k2 = at.length;
+  await v.go(50_000, 500);
+  assert.ok(at.length - k2 <= 1, "and then on its own times again");
+  mem.liveLossTold.add(id);
   assert.equal(v.sim.stopLog.length + v.sim.sellLog.length, 0);
   v.sim.triggerBracketStop(id, 99.9);
   await v.store.updateOrder(id, { closedAt: new Date(v.sim.simMs).toISOString() });
@@ -336,4 +341,108 @@ test("a stop not seen open since it took over is first asked for 10 s after, not
   trail.askStops(w.sim.simMs + 10_000);
   await settle();
   assert.equal(asked.length, 1);
+});
+
+// A worker restarted in an outage: the entry is not tracked, its stop not told.
+async function untracked(ms = 300_000) {
+  const w = await hidden(1);
+  const id = [...(w.r.worker.trail as any).byEntry.keys()][0] as string;
+  (w.r.worker as any).stop();
+  const at = outage(w, ms);
+  const v = await trailRig({ store: w.store, sim: w.sim, start: new Date(w.sim.simMs + 1_000).toISOString(), midday: false });
+  return { v, id, at, mem: (v.r.worker as any).syncMemory };
+}
+
+test("told by a live update, also when the (frozen) list shows nothing new and it is not yet time to ask: both exits, or a remainder's stop", async () => {
+  for (const how of ["both", "stop"] as const) {
+    const { v, id, mem } = await untracked();
+    await v.go(45_000, 500);
+    assert.ok(mem.stopUnanswered.get(id).nextMs > v.sim.simMs);
+    const stop = stopById(v, v.sim.replaceLog[0]!.newId);
+    const take = v.entry(id).legs.find((l) => l.type === "limit")!;
+    v.sim.freeze();
+    const cancel = (l: any) => {
+      l.status = "canceled";
+      l.canceledAt = l.updatedAt = new Date(v.sim.simMs).toISOString();
+      v.sim.onOrderEvent!("canceled", structuredClone(l), v.sim.simMs);
+    };
+    if (how === "both") cancel(take);
+    else {
+      take.filledQty = 3;
+      take.status = "partially_filled";
+      (v.sim as any).positionsMap.set("AAA", { qty: 7, avg: 100 });
+      (v.sim as any).cash += 360;
+      v.sim.onOrderEvent!("partial_fill", structuredClone(take), v.sim.simMs);
+    }
+    cancel(stop);
+    await settle();
+    await v.go(6_000, 500);
+    assert.ok(mem.liveLossTold.has(id), how);
+    assert.ok(v.rows("liquidation_result").length >= 1, `${how}: acted on`); // (the frozen open list may still block the sale itself)
+    assert.equal(v.sim.oversellAttempts, 0);
+  }
+});
+
+test("answered, and still not told which stop is in force (no successor named): as before, half a second later today's handling goes ahead", async () => {
+  const w = await hidden(1);
+  const id = [...(w.r.worker.trail as any).byEntry.keys()][0] as string;
+  const first = w.sim.replaceLog[0]!.id;
+  (w.r.worker as any).stop();
+  const old = (w.sim as any).replacedOrders.find((o: any) => o.id === first) ?? stopById(w, first);
+  (w.sim as any).getOrderById = async () => ({ ...structuredClone(old), status: "replaced", replacedBy: null });
+  const list = w.sim.listOrdersPaged.bind(w.sim);
+  const bare = (o: any) => {
+    if (o?.clientOrderId === id) for (const l of o.legs) if (l.status === "replaced") l.replacedBy = null;
+    return o;
+  };
+  (w.sim as any).listOrdersPaged = async (a: any, b: any, c: any) => {
+    const r = await list(a, b, c);
+    r.orders.forEach(bare);
+    return r;
+  };
+  const find = w.sim.findOrderByClientId.bind(w.sim);
+  (w.sim as any).findOrderByClientId = async (x: string) => bare(await find(x));
+  const v = await trailRig({ store: w.store, sim: w.sim, start: new Date(w.sim.simMs + 1_000).toISOString(), midday: false });
+  await v.go(15_000, 500);
+  assert.equal((v.r.worker as any).syncMemory.stopUnanswered.size, 0);
+  assert.ok(v.sim.stopLog.length + v.sim.sellLog.length >= 1);
+});
+
+test("with the 70 s value, an entry never seen: today's handling starts 70 s after the first unanswered lookup, not at a later ask's time", async () => {
+  const was = UNANSWERED_STARTS_MS.ms;
+  UNANSWERED_STARTS_MS.ms = 70_000;
+  try {
+    const { v, at } = await untracked();
+    const t0 = at[0]!;
+    await v.go(t0 + 69_000 - v.sim.simMs, 500);
+    assert.equal(v.sim.stopLog.length + v.sim.sellLog.length, 0);
+    await v.go(14_000, 500);
+    assert.equal(v.sim.stopLog.length + v.sim.sellLog.length, 1);
+  } finally {
+    UNANSWERED_STARTS_MS.ms = was;
+  }
+});
+
+test("answered at last: forgotten, tracked, nothing done; and an end learned meanwhile is acted on at the next sync, whatever the time to ask", async () => {
+  const { v, id, mem } = await untracked(30_000);
+  await v.go(25_000, 500);
+  assert.equal(mem.stopUnanswered.size, 1);
+  await v.go(70_000, 500);
+  assert.equal(mem.stopUnanswered.size, 0);
+  assert.ok(v.r.worker.trail.position(id));
+  assert.equal(v.sim.stopLog.length + v.sim.sellLog.length, 0);
+  await v.setLive(false);
+  const trail: any = v.r.worker.trail;
+  const p = trail.byEntry.get(id);
+  const listed = (await v.sim.listOrdersPaged("all", "2000-01-01T00:00:00Z")).orders.find((o) => o.clientOrderId === id)!;
+  mem.stopUnanswered.set(id, { sinceMs: v.sim.simMs, nextMs: v.sim.simMs + 55_000, delayMs: 60_000, exits: trail.view(listed).legs.map((l: any) => `${l.id} ${l.status} ${l.filledQty}`).join() });
+  const stop = stopById(v, v.sim.replaceLog[0]!.newId);
+  stop.status = "canceled";
+  stop.canceledAt = new Date(v.sim.simMs).toISOString();
+  trail.learn((await v.sim.getOrderById(stop.id))!, "lookup", v.sim.simMs);
+  assert.equal(p.live.status, "canceled");
+  const after = trail.view(listed).legs.map((l: any) => `${l.id} ${l.status} ${l.filledQty}`).join();
+  mem.stopUnanswered.get(id).exits = after;
+  await v.go(12_000, 500);
+  assert.equal(v.sim.stopLog.length + v.sim.sellLog.length, 1);
 });
