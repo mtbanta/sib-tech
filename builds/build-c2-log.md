@@ -11192,3 +11192,11 @@ Nothing under checks 2, 7 or 10; no oversell; 1,510 of 1,510 tests. Round 6's de
 
 - **For the new session (coordinator's note, not a decision):** answer 2 and the code at `be6e189` differ in one case. A take-profit part filled whose raised stop Alpaca KEPT, with lookups unanswered, still has that live stop cancelled and replaced (group 1: 16 of 16 in a 60 s outage, 300 ms in the simulator), because the wait applies only while the copy shows the take-profit whole; without that, round 5's fault returns (a loss the copy shows waits for the whole outage). Alpaca has been seen to cancel the stop at the first piece, so the copy normally tells the truth. Ask Michael which he means before building; it was in the round 5 and 6 reports as a cost.
 - **Start of the new session:** base `trail-2026-11-30-r7` (`be6e189`, pushed). To build: the 1 s limit on that lookup; the raised price in `trail_state`; group 2's round 7 text (every known not-met case listed, not "the one known case"). `UNANSWERED_STARTS_MS` stays Infinity; the changed-copy pace, the caps and the 30-position case unchanged.
+
+## Michael's answer on the partly filled take-profit, and the restart plan (2026-12-01, about 7:05 AM CT), saved verbatim
+
+> Michael (2026-12-01, about 7:05 AM CT). Save verbatim in the C2 log, commit and push, then keep waiting for 9:50.
+>
+> 1. Partly filled take-profit with lookups unanswered: B, keep it as built. Once a take-profit has partly filled, the position is treated as a loss and protected at once, because Alpaca cancels the stop at the first piece. This is the one exception to answer 2's "never cancel on unanswered lookups".
+>
+> 2. Restart plan: I will restart this session after today's mid-day review, not after the end-of-day review. The 9:50 and 10:30 waits will have fired by then. The new session re-creates the end-of-day wait (after the 3:05 PM daily summary). Before I restart, I will ask you for a handoff: PROJECT_STATE.md and the C2 log brought fully up to date, every builder and reviewer stopped at a clean boundary, every background process and wait listed and stopped, and the waits the new session must set again written down.
