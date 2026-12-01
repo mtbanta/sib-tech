@@ -181,7 +181,8 @@ export class Reservation implements ScopeReservation {
 }
 
 export interface BudgetMinute {
-  sent: Record<Tag | "clock", number>;
+  // ("raise" only in a minute that had one.)
+  sent: Record<Exclude<Tag, "raise"> | "clock", number> & { raise?: number };
   granted: number;
   refused: { minute: number; five: number; class: number; floor: number };
   forced: number;
@@ -540,7 +541,10 @@ export class RequestBudget {
   // Statistics only: every request sent, by the tag of the scope it was made in (wired to the Alpaca client's `onSend`).
   onSend(path: string): void {
     if (separateBucket(path)) this.minute.sent.clock++;
-    else this.minute.sent[currentTag()]++;
+    else {
+      const tag = currentTag();
+      this.minute.sent[tag] = (this.minute.sent[tag] ?? 0) + 1;
+    }
   }
 
   // Michael's ruling of 2026-11-17: until when entries give way to a stuck sale waiting for Alpaca's room (see STUCK_SALE_GIVE_WAY).

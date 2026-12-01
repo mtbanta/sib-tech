@@ -47,6 +47,19 @@ export const STORED_INFO_EVENTS = new Set([
   "cleanup_cover_disagrees",
   "startup_exit_pair_broken",
   "exit_pair_switch",
+  // The trailing stop (Michael's approvals of 2026-11-30): the switch; one row a raise; one a position; every safety sale that waited for a raise;
+  // a raise taken for refused that Alpaca showed in force after all.
+  "trail_switch",
+  "stop_raise",
+  "stop_raise_dropped",
+  "stop_raise_cancel_after_settle",
+  "stop_raise_failed",
+  "stop_raise_lookup_failed",
+  "stop_raise_ended",
+  "stop_raise_wait",
+  "stop_raise_late",
+  "stop_raise_reverted",
+  "stop_raise_checked",
   // The day's bracket set (Michael's answer 4 of 2026-11-30).
   "bracket_set",
   "move_phase_skipped",

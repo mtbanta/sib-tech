@@ -1,0 +1,213 @@
+// Round 2's random runs (group 1's request): the same losses at the same moments with raises on and off: part of a take-profit filled, both exits
+// lost, losses during a raise, while the live updates are down, around a restart, with a lagging list that hides successors, and with a database that
+// does not answer the trail's and the pairs' own records. No position is without a stop longer than with raises off by more than the approved second
+// (and, where the stop has to be looked up first, that look), nothing is sold or re-protected that was not lost, no oversell, flat at the close.
+// TRAIL_SEEDS: how many seeds (default 24).
+import { test as nodeTest } from "node:test";
+import assert from "node:assert/strict";
+import { trailRig, type TrailRig } from "./trail-rig.ts";
+import { D, settle } from "./rig.ts";
+import { trailStateKey } from "../src/trail.ts";
+import { pairTriedKey } from "../src/risk.ts";
+
+// Every test ends on its own: a wait that never ends fails its test, never the run.
+const test = (name: string, fn: () => void | Promise<void>): void => void nodeTest(name, { timeout: 600_000 }, fn);
+
+const SEEDS = Number(process.env.TRAIL_SEEDS ?? 24);
+const FROM = Number(process.env.TRAIL_FROM ?? 1);
+function rng(seed: number) {
+  let s = (seed * 2654435761) >>> 0;
+  return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 2 ** 32);
+}
+const WORKING = new Set(["new", "accepted", "held", "pending_replace"]);
+function covered(w: TrailRig, sym: string): boolean {
+  if (w.sim.heldQty(sym) <= 1e-9) return true;
+  for (const o of w.sim.orders) {
+    if (o.symbol !== sym) continue;
+    if (o.side === "sell" && (WORKING.has(o.status) || o.status === "partially_filled") && (o.type === "stop" || o.type === "market")) return true;
+    if (o.legs.some((l) => l.side === "sell" && l.type === "stop" && WORKING.has(l.status))) return true;
+  }
+  return false;
+}
+
+interface Plan {
+  pair: boolean;
+  midday: boolean;
+  mode: number;
+  pend: number[];
+  loss: Map<number, Array<{ sym: string; kind: "part" | "both"; qty: number; withRaise: boolean }>>;
+  restart: Set<number>;
+  down: Map<number, number>;
+  silent: [number, number] | null;
+  drift: number[];
+}
+const SYMS = ["AAA", "BBB", "CCC", "DDD", "EEE", "FFF", "GGG", "HHH"];
+const SECS = 100;
+function planOf(seed: number): Plan {
+  const rand = rng(seed);
+  const loss: Plan["loss"] = new Map();
+  SYMS.forEach((sym, i) => {
+    const at = 12 + i * 8 + Math.floor(rand() * 8);
+    (loss.get(at) ?? loss.set(at, []).get(at)!).push({ sym, kind: rand() < 0.55 ? "part" : "both", qty: 1 + Math.floor(rand() * 8), withRaise: rand() < 0.6 });
+  });
+  const down = new Map<number, number>();
+  for (let k = 0; k < 3; k++) if (rand() < 0.6) down.set(10 + Math.floor(rand() * 75), 1 + Math.floor(rand() * 6));
+  return {
+    pair: rand() < 0.5,
+    midday: false,
+    mode: Math.floor(rand() * 4),
+    pend: Array.from({ length: SECS }, () => (rand() < 0.5 ? Math.floor(rand() * 1_500) : 0)),
+    loss,
+    restart: new Set(rand() < 0.6 ? [20 + Math.floor(rand() * 60)] : []),
+    down,
+    silent: rand() < 0.4 ? [8 + Math.floor(rand() * 20), 30 + Math.floor(rand() * 50)] : null,
+    drift: Array.from({ length: SECS * 2 }, () => rand()),
+  };
+}
+
+async function run(p: Plan, trail: boolean) {
+  let w = await trailRig({ trail, pair: p.pair, midday: false });
+  const ids = new Map<string, string>();
+  for (const s of SYMS) ids.set(s, await w.hold(s, 10, 100));
+  await w.go(11_000, 1_000);
+  w.sim.keepReplacedLegs = p.mode === 1;
+  w.sim.hideSuccessors = p.mode >= 2;
+  const price = new Map(SYMS.map((s) => [s, 100]));
+  const lostAt = new Map<string, number>();
+  const gaps = new Map<string, number>();
+  const lost = new Set<string>();
+  const alerts: string[] = [];
+  let raises = 0;
+  let waits = 0;
+  let checked = 0;
+  let down = -1;
+  let calls = { s: 0, st: 0, p: 0 };
+  const look = async (ms: number) => {
+    if (ms > 0) await w.go(ms, ms);
+    for (const [x, t] of lostAt) if (!gaps.has(x) && covered(w, x)) gaps.set(x, w.sim.simMs - t);
+    for (const x of SYMS) if (!lost.has(x)) assert.ok(covered(w, x), `${x} without a stop though nothing was lost`);
+  };
+  const silence = (x: TrailRig) => {
+    const get = x.store.getControl.bind(x.store);
+    const set = x.store.setControl.bind(x.store);
+    const mine = (k: string) => k === trailStateKey(D) || k === pairTriedKey(D);
+    const never = new Promise<never>(() => undefined);
+    (x.store as any).getControl = (k: string) => (quiet && mine(k) ? never : get(k));
+    (x.store as any).setControl = (k: string, v: unknown) => (quiet && mine(k) ? never : set(k, v));
+  };
+  let quiet = false;
+  silence(w);
+  // The moments the order sync read the day's orders.
+  const syncs: number[] = [w.sim.simMs];
+  const lp = w.sim.listOrdersPaged.bind(w.sim) as (...a: unknown[]) => Promise<never>;
+  (w.sim as { listOrdersPaged: unknown }).listOrdersPaged = (...a: unknown[]) => (a[0] === "all" ? void syncs.push(w.sim.simMs) : undefined, lp(...a));
+  const T0 = Math.ceil(w.sim.simMs / 10_000) * 10_000;
+  for (let sec = 0; sec < SECS; sec++) {
+    // Everything happens at the same moments with raises on and off.
+    while (w.sim.simMs < T0 + sec * 1_000) await look(Math.min(100, T0 + sec * 1_000 - w.sim.simMs));
+    quiet = p.silent !== null && sec >= p.silent[0] && sec < p.silent[1];
+    if (p.restart.has(sec)) {
+      raises += 0;
+      alerts.push(...w.alerts());
+      waits += w.rows("stop_raise_wait").length;
+      checked += w.rows("stop_raise_checked").length;
+      (w.r.worker as any).stop();
+      if (down >= 0) (w.sim.onOrderEvent = null), (down = -1);
+      w = await trailRig({ store: w.store, sim: w.sim, start: new Date(w.sim.simMs).toISOString(), midday: false });
+    }
+    if (p.down.has(sec) && down < 0) {
+      await w.setLive(false);
+      down = sec + p.down.get(sec)!;
+    }
+    if (down >= 0 && sec >= down) {
+      await w.setLive(true);
+      down = -1;
+    }
+    w.sim.pendingReplaceMs = trail ? p.pend[sec]! : 0;
+    const s = SYMS[Math.floor(p.drift[sec * 2]! * SYMS.length)]!;
+    price.set(s, price.get(s)! + p.drift[sec * 2 + 1]! * 0.8);
+    await w.prints(s, price.get(s)!);
+    for (const l of p.loss.get(sec) ?? []) {
+      if (l.withRaise) await w.prints(l.sym, price.get(l.sym)! + 1.5);
+      const id = ids.get(l.sym)!;
+      if (l.kind === "part") w.sim.partialTakeProfitLive(id, l.qty, 120);
+      else
+        for (const leg of w.entry(id).legs) {
+          if (!WORKING.has(leg.status)) continue;
+          leg.status = "canceled";
+          leg.canceledAt = leg.updatedAt = new Date(w.sim.simMs).toISOString();
+          w.sim.onOrderEvent?.("canceled", structuredClone(leg), w.sim.simMs);
+        }
+      lost.add(l.sym);
+      lostAt.set(l.sym, w.sim.simMs);
+      await settle();
+    }
+    await look(0);
+    for (const x of [...w.sim.sellLog.slice(calls.s), ...w.sim.stopLog.slice(calls.st), ...w.sim.pairLog.slice(calls.p)]) assert.ok(lost.has(x.symbol), `sold or re-protected wrongly: ${JSON.stringify(x)}`);
+    calls = { s: w.sim.sellLog.length, st: w.sim.stopLog.length, p: w.sim.pairLog.length };
+  }
+  if (down >= 0) await w.setLive(true);
+  for (let i = 0; i < 300 && gaps.size < lostAt.size; i++) await look(100);
+  w.sim.pendingReplaceMs = 0;
+  quiet = false;
+  alerts.push(...w.alerts());
+  raises = w.sim.replaceLog.filter((x) => x.change.stopPrice !== undefined).length;
+  waits += w.rows("stop_raise_wait").length;
+  checked += w.rows("stop_raise_checked").length;
+  for (const r of w.rows("stop_raise_wait")) assert.ok(r.totalMs <= 1_000, JSON.stringify(r));
+  w.r.setNow("2026-11-02T20:54:58.000Z");
+  await w.r.worker.tick();
+  await settle();
+  await w.go(60_000, 500);
+  assert.equal(w.sim.positionsCount(), 0, "flat at the close");
+  assert.equal(w.sim.oversellAttempts, 0);
+  // From the loss to the first sync after it, and from there to protected.
+  const toSync = new Map([...lostAt].map(([x, t]) => [x, Math.min(gaps.get(x) ?? 0, (syncs.find((m) => m >= t) ?? Infinity) - t)]));
+  const end = T0 + SECS * 1_000;
+  const longest = Math.max(...syncs.filter((m) => m <= end).map((m, i, l) => (i === 0 ? 0 : m - l[i - 1]!)));
+  return { gaps, toSync, longest, raises, waits, checked, alerts };
+}
+
+test(`random losses, restarts, drops, a silent database and lagging lists over ${SEEDS} seeds, raises on against off`, async () => {
+  let raises = 0;
+  let waits = 0;
+  let checked = 0;
+  let events = 0;
+  let syncFound = 0;
+  let longOn = 0;
+  let longOff = 0;
+  const over: number[] = [];
+  for (let seed = FROM; seed < FROM + SEEDS; seed++) {
+    const p = planOf(seed);
+    const on = await run(p, true).catch((err) => {
+      throw new Error(`seed ${seed} (on): ${(err as Error).message}`);
+    });
+    const off = await run(p, false).catch((err) => {
+      throw new Error(`seed ${seed} (off): ${(err as Error).message}`);
+    });
+    raises += on.raises;
+    waits += on.waits;
+    checked += on.checked;
+    assert.equal(off.raises, 0);
+    for (const s of SYMS) {
+      events++;
+      const g = on.gaps.get(s);
+      const b = off.gaps.get(s);
+      assert.ok(g !== undefined && b !== undefined, `seed ${seed} ${s}: protected`);
+      // A loss while the live updates are down is found by the regular sync, every 10 s, whose moment is not the same in the two runs (an earlier
+      // sync, asked for by a sale or a live update, moves the next one): there the time from that sync to protected is compared, and the raises
+      // never stretch the syncs themselves (below).
+      const at = [...p.loss].find(([, l]) => l.some((x) => x.sym === s))![0];
+      const bySync = [...p.down].some(([d, len]) => at >= d && at <= d + len) || [...p.restart].some((r) => at <= r && r - at <= 3);
+      if (bySync) syncFound++;
+      else if (g! > b!) over.push(g! - b!);
+      assert.ok(bySync ? g! - on.toSync.get(s)! <= b! - off.toSync.get(s)! + 1_100 : g! <= b! + 1_100, `seed ${seed} ${s}: ${g} ms with raises, ${b} without (${JSON.stringify([...p.loss].find(([, l]) => l.some((x) => x.sym === s)))}, mode ${p.mode}, restart ${[...p.restart]}, down ${JSON.stringify([...p.down])}, silent ${p.silent})`);
+    }
+    longOn = Math.max(longOn, on.longest);
+    longOff = Math.max(longOff, off.longest);
+    assert.deepEqual(on.alerts.filter((t) => /Michael/.test(t)).length <= off.alerts.filter((t) => /Michael/.test(t)).length, true, `seed ${seed}: ${JSON.stringify(on.alerts)} against ${JSON.stringify(off.alerts)}`);
+  }
+  assert.ok(longOn <= longOff + 1_100, `the syncs are stretched: ${longOn} ms between two with raises, ${longOff} without`);
+  over.sort((a, b) => a - b);
+  console.log(`random r2: ${raises} raises, ${events} losses (${syncFound} of them found by the 10 s sync), ${over.length} protected later than without raises (most ${over.at(-1) ?? 0} ms later), ${waits} waits stored, ${checked} stops looked up, longest between two syncs ${longOn} ms (without ${longOff})`);
+});

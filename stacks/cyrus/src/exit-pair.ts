@@ -42,7 +42,8 @@ export function isExitPair(o: Pick<Order, "side" | "orderClass" | "clientOrderId
 
 // The pair's stop leg, when Alpaca's answer or list shows it.
 export function pairStopLeg(o: Pick<Order, "legs">): Order | undefined {
-  return o.legs.find((l) => l.side === "sell" && (l.type === "stop" || l.type === "stop_limit" || (l.stopPrice !== null && l.stopPrice > 0)));
+  const stops = o.legs.filter((l) => l.side === "sell" && (l.type === "stop" || l.type === "stop_limit" || (l.stopPrice !== null && l.stopPrice > 0)));
+  return stops.length > 1 && stops.some((l) => l.status === "replaced") ? (stops.find((l) => l.status !== "replaced") ?? stops[0]) : stops[0];
 }
 
 // Answer 3: a pair that no longer protects all its shares: its take-profit has filled part, or the stop leg it shows has ended (cancelled,
@@ -50,8 +51,9 @@ export function pairStopLeg(o: Pick<Order, "legs">): Order | undefined {
 export function pairBroken(o: Order): boolean {
   if (!isExitPair(o) || !OPEN.has(o.status)) return false;
   if (o.filledQty > 1e-9) return true;
+  // The trailing stop (2026-11-30): a stop leg shown `replaced` has not ended (the stack never replaces a pair's stop; kept for safety).
   const leg = pairStopLeg(o);
-  return leg !== undefined && !OPEN.has(leg.status) && leg.status !== "filled";
+  return leg !== undefined && !OPEN.has(leg.status) && leg.status !== "filled" && leg.status !== "replaced";
 }
 
 // The take-profit price for a remainder's pair: the bracket's own take-profit leg (as Alpaca holds it), else the stored entry's
