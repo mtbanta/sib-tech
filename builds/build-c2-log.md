@@ -10992,3 +10992,13 @@ K6's take-profit is 20 percent above the price seen just before the buy: a brack
 - **The order sync's lookups do not reserve from the 75 a minute.** The coordinator told Michael they "already use the safety budget". Group 1: in its round 2 and 3 storm runs the budgeted totals stayed P1 0 and P2 0. On a sale's first try they run as first tries (counted, never refused); on a stuck retry they are inside that retry's own reservation. They do use Alpaca's shared 200 a minute. Their class is left as built; moving them into P1 or P2 would be a budget change and is put to Michael.
 - **"Silent" cannot be told from "connected with nothing to say".** The worker knows only connected or down. So the 20 s asks (20, 20 and 10 s: first, most, slack) are built to apply whenever the list hides a raised stop, connected or not. That is wider than Michael's words ("and live updates are silent or down") and is put to Michael.
 - The coordinator first told the builder the narrower reading, then corrected it. Round 4 measures both kinds of lookup separately, at 1, 6 and 12 hidden positions.
+
+## Michael's answers on the wider 20 s rule and the lookups' class (2026-11-30, about 9:55 PM CT), saved verbatim
+
+> Michael's answers (2026-11-30, about 9:55 PM CT). Save verbatim in the C2 log and pass word for word to the trail builder and both trail reviewers.
+>
+> 1. Yes to the wider rule: the 20 s pace applies whenever the list hides a raised stop, connected or not. The repeated asks stay counted with the raises, inside the trail's own 36 a minute, and raises give up room to them.
+>
+> 2. No: neither kind of lookup starts reserving from the 75. Your reading and group 1's correction stand; my earlier "stay in the safety budget" rested on the 76 being inside the 75, which they are not. Measure both kinds separately at 1, 6 and 12 hidden positions as planned. Add a cap only if the numbers show a sale delayed or refused, and bring me what it costs in detection time.
+>
+> Unchanged: 3 or more review rounds per group with all available time used; the pair fix may ship alone once both groups pass; deploys only through the checker from a clean clone before 8:00 AM CT; market-hours deploys need my written yes; no money-touching change beyond what was asked; every loop bounded with backoff; every test or wait has a time limit; no tokens or keys printed; never skip the secret scan or touch git hooks; folder rule for you and every subagent; paper only.
