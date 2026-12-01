@@ -1068,3 +1068,10 @@ Michael's request, saved verbatim:
 > 9. The two idle sessions: list what each is and whether either has a running process or wait. Do not touch them; tell me.
 >
 > Unchanged: all standing rules in CLAUDE.md. Paper only.
+
+- **Answer 2 of 5:10 AM, the one line:** yes, already in the code at `be6e189` (`UNANSWERED_STARTS_MS` is Infinity, and the wait applies only while the copy shows the take-profit whole), so it is not a fourth item; besides a partly filled take-profit, a copy that shows the take-profit cancelled or ended, or a live update telling a loss, also starts today's handling (a loss that was shown, not the missing answer).
+- **Waits:** Tuesday's end-of-day wait pid 6025 (as above); Wednesday's mid-day wait pid 7436 (phase `middayFlat: yes` for 2026-12-02; first look 10:30:15 AM CT, then 15 s growing to 60 s; gives up 11:13 AM, hard exit 11:15 AM); Wednesday's end-of-day wait pid 7438 (phase `summary` for 2026-12-02; first look 3:05:30 PM CT, then 30 s growing to 5 minutes; gives up 9:00 PM, hard exit 9:02 PM).
+- **Answers 3 and 5 are in both review briefs** (the last two sections); group 2 reads them with the trail's round.
+- **Answer 6, for today's end-of-day review:** especially any exit pair moved at the 2:45 close-out, close-out moves on percent brackets, and stops during slow fills (answer 3's measurement, the morning's 10 entries included).
+- **Answer 4 (Wednesday, not tonight):** the trial tool reordered so K7, K9 and K8's sale run first, with the owed `k1Why` test; both groups; the run at Thursday 2026-12-03's mid-day pause with Michael's `stop`; K1 retries in it only if the trail has not shipped.
+- **Answer 9, the two idle sessions (read only; not touched):** "Project state catch-up" (background, process 39853, started Monday 2026-11-30 about 11:05 AM CT, session `3ee9e50e`, a forked copy of an earlier session of this project) and "sib-tech-6a" (interactive, process 86893 in a terminal, a resumed session of 2026-11-21, window about 9 days old). Each has one child: its own Playwright browser helper (idle; pids 39898 and 3855). Neither has a wait, test, shell or worker process running.
