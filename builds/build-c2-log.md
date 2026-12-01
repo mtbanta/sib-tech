@@ -1086,3 +1086,12 @@ Michael's request, saved verbatim:
 
 - **What was found (told to Michael):** git does not run the pre-commit hook on a merge commit, so the merge `d24363a` (branch `trail-2026-12-01-r8`) was pushed before it was scanned; the whole branch was scanned by hand after it (`--tree`, 333 files, clean). Earlier merges were made the same way.
 - **A slip by the coordinator (told to Michael):** it listed the names of earlier sessions' scratch folders, listed the contents and read the git state of the old trail build folder, and read two scripts the handoff named. Nothing was changed.
+
+## The pre-push secret scan: build and group 2 round 1 (2026-12-01, about 12:35 to 1:15 PM CT; branch `pre-push-scan-2026-12-01`)
+
+- **Built** (`4023209`): `.githooks/pre-push`, `scripts/secret-scan-push.mjs`, tests. The pre-commit hook, its script, the patterns and the hooks path are unchanged. Commit and tag messages are scanned too (the builder's addition: Michael's rule bans keys there).
+- **Real data:** the merge range that was pushed unscanned (`be6e189` to `d24363a`, 12 commits) is clean. All of `main`'s history: none of the 14 local key values; 33 key-shaped strings, all in five test files of 2026-10-30, already on GitHub.
+- **Group 2, round 1 (on `4023209`): CHANGES REQUIRED.** (1) It took what the remote has from local tracking refs, which can be stale, made up, or another address's, so commits could be sent unscanned with "clean" (measured four ways in throwaway repositories). (2) A key in a file name was printed. Nothing under checks 2, 7 (no leak) or 10.
+- **Round 2 (`5d115be`):** asks the remote itself (`git ls-remote` on the push's own address, at most 30 s, refuses on any failure); file, branch and tag names scanned and never printed when they trip; 59 tests; in review. What bounds it: one request a push with a 30 s limit, never retried; everything else is local work over the commits being sent.
+- **For Michael, found by group 2, not changed (they are the existing commit check's):** it prints a file's path as it is (a key in a file name would be shown in its output) and does not read names; a value written in quotes in `.env.local` is compared with its quotes, so the bare value would be missed; a file it cannot read is skipped.
+- **Procedure from the merge on:** pushes only from the main checkout on a branch that has the hook, with the line "SECRET SCAN (push): clean" in the output; otherwise a hand scan first.
