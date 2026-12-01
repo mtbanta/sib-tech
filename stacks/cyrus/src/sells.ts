@@ -291,6 +291,11 @@ export interface LiquidateOptions {
   // refusal of the pair -> the plain stop at once (its own client id); that refused too -> the market sale, as before; an unclear answer at
   // either step ends the chain (nothing more is sent on top). At most two orders are sent in this step before the market sale.
   protectWithPair?: Record<string, { takeProfitPrice: number }>;
+  // Michael's decision 3 of 2026-11-30 (one exit pair per position, tried once): told just before the pair is handed to the sell gate, so a pair
+  // whose answer is unclear counts as tried. It must not throw; an error in it is ignored.
+  onPairAsk?: () => void;
+  // Logging only: kept in the `fresh_stop_unclear` and `fresh_stop_refused` rows of this sale (a pair skipped because the entry had one).
+  freshStopNote?: Record<string, unknown>;
   // The exit pair (group 1, round 1): client ids of pairs remembered broken (answer 3); never taken as a fresh stop holding the shares.
   notProtection?: string[];
   // Michael's decision 2 of 2026-11-23 (logging only), with `protectWithStop`: the caller's times for that symbol's fresh stop (when Alpaca
@@ -1482,7 +1487,14 @@ export class Liquidator {
               const asPair = kind === "pair" && pairAsk !== undefined;
               const sid = `cyrus-p-${o.tradeDate.replaceAll("-", "")}-${p.symbol}-${this.d.now().getTime().toString(36)}-s${round}${kind === "stop" && pairAsk ? "b" : ""}`;
               const sentAtMs = this.d.now().getTime();
-              if (asPair) pairSentAt = sentAtMs;
+              if (asPair) {
+                pairSentAt = sentAtMs;
+                try {
+                  o.onPairAsk?.();
+                } catch {
+                  /* bookkeeping must never break a sale */
+                }
+              }
               const st = await this.d.gate.sell({ symbol: p.symbol, qty: free, clientOrderId: sid, reason: asPair ? `${o.reason}, as an exit pair` : `${o.reason}, as a fresh stop`, stopPrice, ...(asPair ? { takeProfitPrice: pairAsk.takeProfitPrice } : {}) }, gateTimer);
               const answeredAtMs = this.d.now().getTime();
               if (st.status === "sent") {
@@ -1506,7 +1518,7 @@ export class Liquidator {
                 // of it; the next order sync looks again.
                 result.errors.push(`round ${round}: ${p.symbol}: ${asPair ? "exit pair" : "fresh stop"} not confirmed: ${st.reason}`);
                 // `sentToAlpaca: false`: our own sell gate stopped it before any request (the briefs leave it out of the stops sent).
-                this.d.log?.("fresh_stop_unclear", { symbol: p.symbol, stopClientOrderId: sid, qty: free, stopPrice, reason: st.reason.slice(0, 160), sentToAlpaca: !(st.status === "refused" || (st.status === "error" && st.notSent === true)), ...(asPair ? { pair: true, takeProfitPrice: pairAsk.takeProfitPrice } : {}), times: freshStopTimes(p.symbol, sentAtMs, answeredAtMs, false, round) ?? null });
+                this.d.log?.("fresh_stop_unclear", { symbol: p.symbol, stopClientOrderId: sid, qty: free, stopPrice, reason: st.reason.slice(0, 160), sentToAlpaca: !(st.status === "refused" || (st.status === "error" && st.notSent === true)), ...(asPair ? { pair: true, takeProfitPrice: pairAsk.takeProfitPrice } : {}), ...(o.freshStopNote ?? {}), times: freshStopTimes(p.symbol, sentAtMs, answeredAtMs, false, round) ?? null });
                 result.freshStopUnclear = { symbol: p.symbol, qty: free, stopPrice, clientOrderId: sid, sentAtMs, ...(asPair ? { pair: { takeProfitPrice: pairAsk.takeProfitPrice } } : {}) };
                 result.remaining = [p.symbol];
                 return done();
@@ -1519,7 +1531,7 @@ export class Liquidator {
                 continue; // answer 2: the plain stop at once
               }
               result.freshStopRefused = st.reason.slice(0, 160);
-              this.d.log?.("fresh_stop_refused", { symbol: p.symbol, stopClientOrderId: sid, qty: free, stopPrice, reason: st.reason.slice(0, 160), httpStatus: st.status === "error" ? (st.httpStatus ?? null) : null, ...(pairSentAt !== null ? { afterPairRefused: true } : {}), times: freshStopTimes(p.symbol, sentAtMs, answeredAtMs, false, round) ?? null });
+              this.d.log?.("fresh_stop_refused", { symbol: p.symbol, stopClientOrderId: sid, qty: free, stopPrice, reason: st.reason.slice(0, 160), httpStatus: st.status === "error" ? (st.httpStatus ?? null) : null, ...(pairSentAt !== null ? { afterPairRefused: true } : {}), ...(o.freshStopNote ?? {}), times: freshStopTimes(p.symbol, sentAtMs, answeredAtMs, false, round) ?? null });
               // Falls through to the market sale below, as before A4.
             }
             if (placed) return done();
