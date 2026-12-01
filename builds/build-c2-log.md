@@ -11266,3 +11266,131 @@ The tool's printed lines:
     UNCAPPED TEST STEPS: MET (K2, K4 and the clean-ups pass; step 1 not settled (no price fall): allowed by Michael's decision of 5:50 PM; not a pass). The 20 percent take-profit (K6), which uncapped needs: pass.
     CAPPED TRAIL STEPS: NOT SETTLED (K1 not settled: no price fall).
     done
+
+## Tuesday 2026-12-01 mid-day session review (v45's first morning, normal day; exit pairs on; bracket stop 1%, take-profit 2%)
+
+Research input for a human decision, never an instruction to act. Paper trading only.
+
+**Verdict: holds, on all four criteria.** Highest accepted orders a minute **11**; **0 rate-limit answers**; Alpaca's remaining requests never below **157** (reserve 80); no safety sale waited more than 5 s on the stack (slowest broken-pair sale: 2.19 s from the stack seeing the break to the sale at Alpaca, Alpaca's waits included); mid-day close-out **flat at 10:30:14.5**.
+
+**Does anything need Michael today? No fix and no safety step.** The account is flat, with entries paused and Michael's `stop` still on, so the stack will not trade this afternoon unless Michael sends `resume` and then `go` (last entry 2:00 PM). There is one optional decision at the end (a read-only measurement).
+
+**How it was read.** Per `builds/midday-review-brief.md`, normal-day sections, with every "Since" clause that applies to v45. Records read 10:50 to about 10:58 AM CT, after the close-out: Supabase (read-only transaction, closed), Alpaca paper (34 GET requests, 1.3 s apart, lowest remaining seen in the main read 198), Discord, Healthchecks, Fly's metrics. Nothing was changed, sent, posted or ordered; no background wait or test process was started, so none is left to stop. Fly's log was not read (it keeps 100 lines, so not the morning); lines stored only there (`pair_tried_store_failed`, `budget_refused`, `cancel_resent`, `pause_wait_failed`) are not checked. Times are Central. "Measured" is read from a timestamp or counter; "inferred" is worked out; "guess" is neither. Spans between the worker's clock and Alpaca's mix two clocks whose difference is not measured.
+
+**What was excluded.** The trailing-stop trial (10:34 to 10:48): its 10 runs' orders (client ids `ptest-` and `cyrus-t-`, plus the exit legs of those entries under Alpaca's own plain ids), found by parent and replace links: 23 of the day's 235 fills, 24 shares, -0.06 dollars, and its 459 requests. The stack's own 212 fills all fall before 10:30:12.9, so every morning figure below is the stack's alone. The trial's traffic shares Alpaca's bucket, so rows after 10:34 are not used for remaining requests.
+
+**The day's settings (stored):** limits 250 / 500 / 100 / cap 1, approved 9:52 PM Monday; bracket "stop 1.00 take 2.00"; `exitPair` on (Michael sent `pair on` at 4:54 AM; the one at 9:52 PM Monday went to Monday's record); **not a load day** (`screen_done` load false; live list of 20; no load phase). `worker_started` 9:03:58 PM Monday, deploy true, `closeoutMinutesBeforeClose` 15; no restart since (Healthchecks: no flip after it). All 52 entries carry stop 1% and take-profit 2% of the signal price, to the cent. Wider exits than other days: compare with them only knowing that.
+
+### v45's first morning
+
+**The new behaviour held in every case seen, but its special case did not come up.**
+
+- **One pair per position: yes, 6 of 6.** Alpaca's records show six `cyrus-p-` pairs, one for each of SMMT-2, SMMT-5, CTRI-5, SMMT-11, SMMT-12 and LFST-2. **No position got a second pair**, and no plain stop followed a pair. The stored set `pair_tried:2026-12-01` lists exactly these six. No `fresh_stop_refused` or `fresh_stop_unclear`, and no row with `pairTriedEarlier`, `pairRefusedEarlier` or `afterPairRefused`. The first remainder got a pair, not a plain stop, so the day's set had been read by 8:39 (inferred from the code).
+- **Partly filled pairs: 4 of 6** (SMMT-2, CTRI-5, SMMT-12, LFST-2). Each had its rest cancelled (the right order id each time) and its leftover shares sold at market at once: 12 shares (1, 1, 4, 6). The other two pairs' limits filled whole in one piece (SMMT-5 in 35.6 s, SMMT-11 in 0.94 s).
+- **`pairPart`: 0 of 4.** None of the four sales ran while Alpaca's list still showed the OLD BRACKET open, the case v45 was built for; they took the route v44 also had. **So v45's fix for a late list is still untested live.** A clean morning does not prove it.
+- **Messages:** 4 `exit_pair_rest_sold` (3 "sale", 1 "order sync": LFST), 4 in the five-minute lines (8:40, 9:30, 9:46, 10:01), **0 posts in `alerts`.** As designed.
+- **Counts:** `bare_remainder` 6, `fresh_stop` 6 (all pairs), `exit_pair_broken` 4 (all live update), `unprotected_position` 4 and `fresh_stop_gone` 4 (the same four pairs; no other position), `exit_pair_sale_start` 4, `missing_exit_sale_checks` 4 (no errors, no retry), `remainder_recount` 4 (kind "missing", each sold), `exit_pair_forgotten` 4, `exit_pair_broken_wait` 0, **`late_notice` 0**, `stop_cancel_list_lag` 2, `stop_cancel_list_cleared` 1 (the other, SMMT-3, sold whole on its own take-profit first). `order_stream` warn at 8:25:05.295 (14:25:05Z) is "authenticating" as the live updates connect; "live" 124 ms later, 0 reconnects all morning.
+- **For information:** the set's `part` list holds all six, including SMMT-5 and SMMT-11, whose pairs filled whole. This is the known note from v44's reviews ("the mark set when a pair fills whole"). No harm seen: nothing was left to sell.
+
+**The four sales, judged from the pair's end at Alpaca (all `pairPart` absent; measured):**
+
+| Entry | Pair placed | First piece, pair's stop cancelled | Seen (ms) | Seen to sale start | Pair's rest ended | Pair's end to sale at Alpaca | Alpaca's list still showed the pair (ms after its end) | Sold (shares, last fill) | Time without a stop | Stack's part |
+| :--- | :--- | :--- | ---: | ---: | :--- | ---: | :--- | :--- | ---: | ---: |
+| SMMT-2 | 8:39:55.818 | 8:39:57.113 | 55 | 108 | 57.601 | 0.42 s | not at the first look | 1, 58.445 | 1.33 s | 0.63 s |
+| CTRI-5 | 9:27:06.711 | 9:27:08.285 | 56 | 206 | 08.858 | 0.82 s | 46 to 438 | 1, 11.592 | 3.31 s | 0.71 s |
+| SMMT-12 | 9:41:22.915 | 9:41:24.050 | 57 | 513 | 24.933 | 1.37 s | 437 to 979 | 4, 27.427 | 3.38 s | 1.02 s |
+| LFST-2 | 9:59:42.646 | 9:59:43.410 | 62 | 183 | 44.009 | 1.46 s | 460 to 1,014 | 6 (2, 1, 3), 48.269 | **4.86 s** | 0.78 s |
+
+- Seen to the sale at Alpaca 0.85 / 1.34 / 1.99 / 2.19 s (sorted). The stack's part is counted as on Monday (seen to start, start to `startedAt`, reads before the cancel, pause, step re-read, ask to the order's creation) and overstates it. LFST's 4.86 s includes 2.80 s of Alpaca filling 6 shares in three pieces.
+- The pause ended "confirmed" 4 of 4 (7 to 41 ms). Three sales waited one or two polls (250 ms, or 250 and 400) while Alpaca's list still showed the ended pair, though its free-share count already showed every share free at those looks: Monday's pattern again. Poll time beyond what was asked: at most 1 ms. Not split by the rows: `exit_pair_sale_start` to `startedAt`, 34 to 41 ms.
+- Pairs closed by their own stop (held item 3): **0 today.**
+
+**The six pairs' placing (`fresh_stop` times; all round 1, learned by live update, one cancel each):** learned to accepted 1.26 / 1.82 / **2.06 s** (lowest, median, highest), none over 5 s. Spans in ms (lowest / median / highest): gone to learned 43 / 44.5 / 67; learned to sale start 145 / 266 / 952; start to cancel 203 / 228 / 320; cancel answered 65 / 67 / 72; answered to asked 617 / 645 / 1,203 (pause 8 / 21 / 47, all "confirmed"); asked to sent 137 / 144 / 150; sent to accepted 68 / 69 / 79. SMMT-2 carried a list lag (between 70 and 817 ms); the other five had no lag row. Monday's: 1.41 / 1.98 / 5.60 s.
+
+### 1. The morning, 8:30 to 10:30
+
+- **Entries: 52 sent, 52 accepted, 52 filled, 0 refused by Alpaca.** First 8:35:00.4, last 10:29:44.3. **Highest accepted a minute: 11** (busiest 60 s from 8:35:09; busiest calendar minute 8:35 with 9; then 8:36 with 6, 8:37 with 5, 8:46 with 3, every other minute at most 2). Decision to acceptance median 182 ms, 95th percentile 318, slowest 342. Monday's 280 entries were on the 0.4 / 0.25 percent bracket; fewer is what the wider bracket is expected to do, but the cause was not tested.
+- **Requests:** at most **130** in a minute (row ending 10:30:13.9, the close-out), then 103 (9:27:39), 96, 84, 74; usual minutes 50 to 62. By tag, 8:31 to 10:30:13 (117 rows): routine 6,559, first tries 222, entries 52, P2 4, P1 0 (6,837 without the clock's 467). **Lowest remaining 157** (close-out row, 77 above the reserve); outside it 169 (10:00:43, LFST's sale). Governor holds 0; budget refusals 0; `mostBudgetedInMinute` 2, `mostBudgetedIn5s` 2, `mostCappedIn5s` 2, `mostUrgentCappedIn5s` 0; no overdraft, forced try, stuck-sale hold, retry hold, giving-way refusal or `sentAfterEnd`; switched-off counters all 0. Protection loop: 20 looks, 10 actions, 2 lag looks, 0 failed, 21 put off, 0 waited for room. **Rate-limit answers 0 in every row.**
+- **Refusals** (by stored count): already holding this symbol 1,904; first minutes of the session 43; an entry for this symbol is still working 12. After 10:30: stop flag is set 250, paused for the mid-day cycle 47, already holding 5.
+- **Two entries over 250 dollars at their fill:** TXT-1 250.59 (3 shares, sized at 249.54 on 83.18, filled at 83.53) and CTRI-5 250.08 (12 shares, sized at 249.72). The known note: sized on the price seen, a market order can fill higher.
+- **Alpaca was very slow at the open.** 17 entries were held over 1 s before being submitted (worst 10.2 s, REG). From created to fully filled: JBS 132 s, FNF 98, SMMT 76, TXT 75, NLY 74, CTRI 74, TIGO 67, REG 65. After 8:54 the longest is 8.5 s. The cause is not known.
+- **Exits of the 52:** 20 by their own stop, 6 by the whole take-profit, 6 by take-profit part then a pair, 20 by the close-out.
+- **Cost: -4.48** (16,171.19 to 16,166.71; the stored morning line and the stack's fills walked by symbol agree to the cent; no holding ever went below zero). Best SMMT +22.27; worst GEO -11.66, COO -6.29, CTRI -5.01. Estimated fees on the morning's 12,131.90 of sales: 0.26 (SEC 0.25, CAT 0.01; TAF paused), Alpaca posts the real figure tonight. Monday's posted fees, 1.47, are exactly the gap between Monday's close (16,172.66) and today's start.
+
+### 2. Safety work in the morning
+
+- **6 remainders, 6 pairs** (above); no plain stop, no refused or unclear stop, no retry of a stuck sale. Two more take-profits sold in two pieces and needed nothing: SMMT-3 (0.60 s between the stop's cancel and the last piece), SMMT-9 (0.23 s).
+- **Blocked sales: none** (`sale_blocked` 0, so no quantities to give). `late_notice` 0, `sync_slow` 0, `timed_out_*` 0, `cleanup_*` 0, `lost_exit_fast*` 0 (not a load day), `cancel_not_confirmed` 0, `unprotected_position` outside the four pairs 0.
+- **One sale not filled within its try:** LFST 9:59 (6 shares; `flat` false), filled 9:59:48.269, confirmed by the sync at 9:59:55 as a counted `exit_pair_rest_sold`.
+- **Alerts: 0 posts, 0 mentions of Michael.** None of the fault phrases appeared.
+- **Total time without a stop (separate line, not scored):**
+  - Remainders before their pair (bracket stop's cancel to the pair at Alpaca): SMMT-5 1.78, SMMT-2 2.07, CTRI-5 2.08, SMMT-11 1.90, SMMT-12 1.27, LFST-2 1.53 s; the shares sat under their own working take-profit for most of it.
+  - Broken pairs 1.33 to 4.86 s; whole-filled pairs 0; close-out 0 to 7.35 s (section 3). **Morning's worst of these: JBS in the close-out, 7.35 s** (2.81 s on the stack after the cancel-all; until 10:30:05.871 its own moved limit was working).
+- **Positions without exits for more than 10 s, counted from Alpaca's cancel of a stop: none (measured).** The longest is JBS's 7.35 s in the close-out.
+- **A separate observation, not a finding of a gap: entries that fill in pieces (measured; not scored).** 10 entries at the open took 10.8 to 94.6 s from their first piece to their last, and Alpaca put each one's take-profit live only after the last piece: **JBS 94.6 s (15 of 20 shares from the start), FNF 75.2, CTRI 50.2, TXT 45.9, NLY 45.8 (12 of 14), REG 45.5, SMMT 44.4 (7 of 12), COO 12.3, SMMT-2 11.5, GEO 10.8** (first piece to the take-profit's `submitted_at`; that came 5 to 37 ms after the last piece in 43 of the 52 entries, and 1.6 to 8.6 s after it in 6). After 8:40 the longest was 9.2 s (LFST-2). **Whether the bracket's STOP can trigger while its entry is still filling is not measured:** Alpaca shows that leg as "held" all its life, and an untriggered stop's `submitted_at` is only its creation time. One fact fits either reading: SMMT-1's stop triggered 13 ms after its take-profit went live, 44 s after its first piece. Nothing here is the stack's step and v45 did not change it; the stack's check counts held legs as live (read in the code). The build log has long recorded that the stack leaves partly filled entries alone "so the gap is short"; I searched only a few phrases for an earlier measurement and found none.
+- **Stops that triggered (20, counted as stop exits by ruling A):** from Alpaca's cancel of the take-profit to the stop's fill, median 2.3 s. Three over 10 s, all Alpaca's: SMMT-1 **40.7 s** (8:36:31, submitted at once, filled 8:37:12, 3 cents above its stop), LFST-1 17.0 s and CTRI-1 11.9 s (8:45; 10.8 and 8.7 s before Alpaca submitted the stop). Slippage against the stop: worst PNFP -31 cents, then GEO -18, GEO -17, TIGO -17.
+
+### 3. The mid-day close-out (measured)
+
+**Timing:** due 10:30:00.000; **triggered 00.004 by the timer**; started 00.078; sale's turn 00.141; move step 00.381 (+0.240: clock 73, positions 74, open orders 93 ms); first replace 00.597; 15 replaces, last sent 03.429, answered 03.616; wait to 05.43; reads; **cancel-all sent 05.706, answered 05.852**; 7 market sales created 08.578 to 09.445 (Alpaca's hold 28 to 130 ms); last fill **12.820** (WY); `closeout_result` flat **14.531** (`waitedMs` 0, no remaining), day phase `midday` 14.544, `middayFlat` yes, Discord 14.725. Last fill to flat recorded 1.7 s. **20 positions at the pause**; no retry, no NOT FLAT alert, no `closeout_timer_*`, cap unchanged at 1. Slowest reads: open orders 254 ms.
+
+**The moves (reason "mid-day close-out"; all 15 accepted, all priced from the bid, live updates connected):**
+
+| Sent | Symbol | Shares | Old take-profit | New limit | Stop | Above stop | Bid (quote age) | Accepted | Stop cancelled by Alpaca | Time to fill | Pieces | Fallback | Backup sold | Seen filled |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | :--- | :--- | :--- | ---: | :--- | :--- | ---: | ---: |
+| 00.597 | ASH | 3 | 72.61 | 71.17 | 70.48 | 69 c | 71.18 (6.7 s) | yes, 71 ms | yes | 1,918 ms | one | no | 0 | 3 |
+| 00.668 | COO | 4 | 60.76 | 59.58 | 58.97 | 61 c | 59.59 (0.5 s) | yes, 292 ms | yes | 2,837 | two | no | 0 | 4 |
+| 00.960 | CTRI | 11 | 22.19 | 21.75 | 21.53 | 22 c | 21.76 (0.7 s) | yes, 137 ms | yes | 963 | one | no | 0 | 11 |
+| 01.097 | FNF | 5 | 45.67 | 45.19 | 44.32 | 87 c | 45.20 (11.9 s) | yes, 215 ms | yes | 3,964 | three | no | 0 | 5 |
+| 01.312 | GEN | 8 | 31.21 | 30.58 | 30.29 | 29 c | 30.59 (0.1 s) | yes, 89 ms | yes | 3,119 | three | no | 0 | 8 |
+| 01.401 | JBS | 20 | 12.71 | 12.36 | 12.34 | **2 c** | 12.37 (5.1 s) | yes, 81 ms | yes | not filled | four, 19 of 20 | yes | 1 | 19 |
+| 01.482 | KNTK | 4 | 58.84 | 58.59 | 57.11 | 148 c | 58.60 (3.4 s) | yes, 268 ms | yes | 2,293 | one | no | 0 | 4 |
+| 01.751 | LFST | 17 | 14.36 | 14.02 | 13.93 | 9 c | 14.03 (0.4 s) | yes, 217 ms | yes | 1,197 | one | no | 0 | 17 |
+| 01.968 | LIND | 6 | 41.19 | 40.37 | 39.98 | 39 c | 40.38 (0.1 s) | yes, 314 ms | yes | 3,070 | two | no | 0 | 6 |
+| 02.282 | NBIX | 1 | 168.71 | 165.81 | 163.75 | 206 c | 165.82 (3.6 s) | yes, 100 ms | yes | 1,518 | one | no | 0 | 1 |
+| 02.382 | NLY | 14 | 17.81 | 17.60 | 17.29 | 31 c | 17.61 (0.1 s) | yes, 442 ms | yes | 593 | one | no | 0 | 14 |
+| 02.824 | REG | 3 | 75.54 | 73.34 | 73.31 | 3 c | 73.35 (0.3 s) | yes, 201 ms | yes | 2,950 | two | yes | 0 | 3 |
+| 03.025 | SMMT | 11 | 22.65 | 22.19 | 21.98 | 21 c | 22.20 (0.1 s) | yes, 254 ms | yes | not filled | one, 2 of 11 | yes | 9 | 2 |
+| 03.279 | SUI | 2 | 121.34 | 118.49 | 117.77 | 72 c | 118.50 (16.1 s) | yes, 150 ms | yes | 2,104 | two | no | 0 | 2 |
+| 03.429 | TIGO | 3 | 82.31 | 81.96 | 79.89 | 207 c | 81.97 (6.6 s) | yes, 187 ms | yes | 2,212 | two | yes | 0 | 3 |
+
+- **Moves tried 15, accepted 15, refused 0, filled whole 13, part filled 2** (JBS 19 of 20, SMMT 2 of 11; the backup sold the last 1 and 9). Time to fill 593 / 2,212 / 3,964 ms. Stops cancelled by Alpaca 15 of 15. Fallbacks 4 (JBS, SMMT sold shares; REG and TIGO filled first, backup sold 0). Price source: bid 15, `trade` 0, `trade_stale_quote` 0. JBS at exactly 2 cents was accepted (the 8th of 8 with the 7 the Monday review counted). **No `pair: true` row: no pair was open** (last ended 9:59:44), so the pair move and decision 4 are still untested live.
+- **Skips: 5 of 20** (`move_phase_skips`, `moved` 15). Price within 2 cents of the stop: GEO (bid 30.44, quote 10.6 s old), MAA (bid 108.16), PNFP (bid 91.39), each bid well below the stop and the last trade too old to price from (323, 191 and 66 s); sold 31.67, 115.17, 95.72. **Send window of 3,000 ms over: TXT and WY**, sold at 83.45 and 20.53. So 17 of 20 qualified by the brief's definition. 15 moves took 3.0 s: 20 positions did not all fit the window.
+- **Queue waits and time without a stop** (7 market sales; queue from the cancel-all's answer, or the stop's cancel if later, to the sale sent): GEO 2.73, JBS 2.81, MAA 2.93, PNFP 3.06, SMMT 3.13, TXT 3.36, WY 3.59 s: **lowest 2.73, median 3.06, highest 3.59; none over 5 s.** (GEO's 2.73 s had no earlier sale ahead of it: it is the sale's wait for the shares to come free after the cancel-all, four looks 10:30:05.85 to 08.13.)
+- Time without a stop, 20 positions: **0 for 6** (ASH, CTRI, KNTK, LFST, NBIX, NLY, moved in one piece); moved in pieces, whole fill, from the first piece: REG 1.34, SUI 1.31, TIGO 1.31, LIND 1.37, COO 1.71, GEN 1.88, FNF 3.01 s; market sales: GEO 4.09, MAA 4.05, PNFP 4.49, TXT 5.06, SMMT 6.99, WY 7.02, **JBS 7.35**. Lowest 0, median 1.54, highest 7.35 s, 51.0 s in all (Monday 37.3 s over 15 positions).
+- **The two part-filled moves and the 5-second rule.** Michael's correction of 2026-11-24 covers this case: the time without a stop runs from the first piece to the last share sold "by the move's later pieces or by the fallback", reported for each (JBS 7.35 s, SMMT 6.99 s, above). The stack's wait is counted from the cancel-all's answer, as Monday's review did for CHTR and XP: JBS 2.81 s, SMMT 3.13 s. From first piece to the sale sent it is 6.39 s and 4.28 s; the part before the cancel-all is the approved move step (send window up to 3 s, then the 2 s wait), with the moved limit still working until 10:30:05.87 and 05.85. WY's 7.02 s is 3.64 s on the stack and 3.38 s of Alpaca's hold and two-piece fill. No stack wait over 5 s.
+- **First try's requests: 57** (55 in the row ending 10:30:13.9, 2 in the next); the stored steps and reads account for 56 (33 reads besides 4 clock, 15 replaces, 1 cancel-all, 7 sales), one not explained, as Monday (52 against 51). Those rows: 130 and 33 requests a minute against Alpaca's 200, lowest remaining 157 and 161, rate-limit answers 0. The 10:30:13.9 row covers about 60 s and also held 74 routine requests.
+- No entry after the pause (last 10:29:44; its SMMT-15 was sold in the close-out). Against Monday (v43 ran then): 20 positions against 15, 15 moves against 10, 7 market sales each, due to flat 14.5 s against 15.8 s. Different positions and brackets, so not a like-for-like test of v45.
+
+### 4. The pause and what followed
+
+No deploy, no `hold` and no `go` by 10:51; paused and flat. Michael's `stop` at 10:33:58 (reply 10:33:59, "Cancelled 0 unfilled entries"). No restart, so nothing could be sold at start-up. The trial then traded while the stack stood by: no stack event but the per-minute rows from 10:34 to 10:51 (no `unprotected_position`, no `entries_swept_while_stopped`), and Alpaca showed 0 positions and 0 open orders in my read at 10:51, equity 16,166.65, cap 1. Since 10:34 the worker's "first" tag shows 3 to 5 a minute: the sweep for unfilled entries that runs while the stop is on (inferred from the code). Healthchecks up, last ping 10:51:10. The stop flag must be cleared by `resume`, then `go`, for a normal afternoon.
+
+### 5. The loss stop and the shadow book
+
+Day start 16,171.19; lowest one-minute value **16,146.60 at 9:15 (-24.59, 5 percent of the 500 dollar stop)** (Alpaca's one-minute history; lows inside a minute are not stored); highest 16,178.04 at 8:45. The loss stop did not fire. Shadow book: largest difference **3.56 dollars** (8:50:39), `dropped` 0. The shadow figures are null in every row from 10:35 (after `stop`); the cause was not looked into.
+
+### 6. The Fly machine
+
+Prometheus, 8:30 to 10:51: CPU burst balance full in every minute (50,000), **no throttling in any minute**, CPU in use 0.77 to 1.75 (Fly's hundredths of a second, so about 1 to 2 percent of one core), steal at most 1.27 in the same units (9:47), load at most 0.16, memory available at least 336 MB. Every 10 minutes, 8:30 to 10:50: 0.9, 1.3, 1.1, 1.2, 1.2, 1.3, 1.2, 1.4, 1.5, 1.4, 1.1, 1.3, 1.1, 1.0, 0.9. Worker rows (8:31 on): process CPU at most 1.4 percent, machine busy 1.7, steal 1.3, event-loop delay at most 21.4 ms (10:25), decision 90th percentile at most 244 ms, slowest decision 343 ms, queue wait at most 131 ms (9:46), 0 dropped, 52 stored orders. One long window at 8:30:05 (overnight, event-loop maximum 130 ms). Nothing here explains any slow step.
+
+### 7. Discord volume (to 10:51)
+
+Counted from 6:00 PM CT Monday: `commands` 18 (5 of Michael's: `approve`, `pair on` and `bracket` at 9:52 PM Monday, `pair on` at 4:54 AM, `stop` at 10:33:57; the rest replies, the release posts, the 7:30 post, Armed, the 9:50 and 10:30 trial posts, the morning line and the trial's result); `trading` 24 (live list, five-minute lines, close-out done); **`alerts` 0.** No mention of Michael in any of the three. Limits were approved the evening before, so the 7:45 and 8:15 mentions correctly did not post; their posting is still untested live.
+
+### 8. Anything that did not behave as designed
+
+- **Nothing the pass rule scores.** v45's late-list case and the pair move stay untested live.
+- **The stack's five-minute lines in `trading` counted the trial's orders** (10:36 "1 stop", 10:41 "3 take-profits", 10:46 "1 take-profit"): the five match the trial's fills, and the stack had none of its own then. Expect the 3:05 summary's equity and Alpaca-read counts to include the trial too (-0.06 dollars, 23 fills); the end-of-day review should exclude them.
+- Two moves part filled, and two positions (TXT, WY) got no move because 15 replaces used the 3 s window; that is the built limit. No effect beyond a market sale.
+- IEX bids were again far below the market for GEO, MAA and PNFP (about 1 to 7 dollars).
+- The open's slow entry fills (section 1), with each take-profit live only after its entry's last piece (section 2).
+
+**Not measured:** Fly-log-only lines; a second pair's prevention under a late list; the pair move; decision 4; the consolidated quote at 10:30; whether a bracket's stop can trigger while its entry is still filling; the difference between the two clocks; the sale's own looks in the close-out.
+
+### Decisions for Michael
+
+1. **Should we measure whether a bracket's stop works while its entry is still filling?** Today 10 entries filled over 10.8 to 94.6 s at the open, and if the stop cannot trigger until the last piece, those shares had no working stop meanwhile. That is not known. **Recommendation: yes, read only, in the next reviews: for each entry that fills over more than 10 s, compare the market's trades below its stop during the fill with whether its stop fired. No code change (the stack is frozen except for bug fixes), no orders.**
+
+Research input for a human decision, never an instruction to act. Paper only.
+
