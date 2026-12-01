@@ -196,8 +196,6 @@ for (const failing of [false, true]) test(`random losses, restarts, drops, a sil
   let syncFound = 0;
   let longOn = 0;
   let longOff = 0;
-  let lateFound = 0;
-  let queued = 0;
   let jumped = 0;
   const over: number[] = [];
   for (let seed = FROM; seed < FROM + SEEDS; seed++) {
@@ -225,19 +223,7 @@ for (const failing of [false, true]) test(`random losses, restarts, drops, a sil
       const bySync = [...p.down].some(([d, len]) => at >= d && at <= d + len) || [...p.restart].some((r) => at <= r && r - at <= 3);
       if (bySync) syncFound++;
       else if (g! > b!) over.push(g! - b!);
-      // With the lookups failing around it and the list hiding the stop, a loss is found once they answer again (the next ask is at most 60 s later).
-      const until = Math.max(-1, ...p.fail.filter(([a, n]) => a <= at + 15 && a + n > at).map(([a, n]) => a + n));
-      if (until >= 0 && p.mode >= 2) {
-        lateFound = Math.max(lateFound, g! - b!);
-        assert.ok(g! <= Math.max(b! + 1_100, (until - at) * 1_000 + 62_000), `seed ${seed} ${s}: ${g} ms with raises and failing lookups until ${until}`);
-        continue;
-      }
-      // (Sales go one at a time: each position found late, above, may have its sale first.)
-      const late = failing ? SYMS.filter((x) => on.gaps.get(x)! > off.gaps.get(x)! + 1_100).length : 0;
-      if (late > 0 && g! > b! + 1_100 && g! <= b! + 1_100 + late * 2_600) {
-        queued++;
-        continue;
-      }
+      // (With lookups failing too: every loss here is shown by the entry's own copy, so it is compared with trailing off like any other.)
       assert.ok(bySync ? g! - on.toSync.get(s)! <= b! - off.toSync.get(s)! + 1_100 : g! <= b! + 1_100, `seed ${seed} ${s}: ${g} ms with raises, ${b} without (${JSON.stringify([...p.loss].find(([, l]) => l.some((x) => x.sym === s)))}, mode ${p.mode}, restart ${[...p.restart]}, down ${JSON.stringify([...p.down])}, silent ${p.silent})`);
     }
     longOn = Math.max(longOn, on.longest);
@@ -246,5 +232,5 @@ for (const failing of [false, true]) test(`random losses, restarts, drops, a sil
   }
   assert.ok(longOn <= longOff + 1_100, `the syncs are stretched: ${longOn} ms between two with raises, ${longOff} without`);
   over.sort((a, b) => a - b);
-  console.log(`random r2: ${raises} raises, ${events} losses (${syncFound} of them found by the 10 s sync), ${over.length} protected later than without raises (most ${over.at(-1) ?? 0} ms later), ${waits} waits stored, ${checked} stops looked up, longest between two syncs ${longOn} ms (without ${longOff})${failing ? `; most later while lookups failed ${lateFound} ms, ${queued} behind another late sale` : ""}${jumped > 0 ? `; ${jumped} waits with a clock jump inside` : ""}`);
+  console.log(`random r2: ${raises} raises, ${events} losses (${syncFound} of them found by the 10 s sync), ${over.length} protected later than without raises (most ${over.at(-1) ?? 0} ms later), ${waits} waits stored, ${checked} stops looked up, longest between two syncs ${longOn} ms (without ${longOff})${failing ? `, lookups failing for a while` : ""}${jumped > 0 ? `; ${jumped} waits with a clock jump inside` : ""}`);
 });

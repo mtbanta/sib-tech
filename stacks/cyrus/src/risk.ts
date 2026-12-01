@@ -11,7 +11,7 @@ import { DEFAULT_CLOSEOUT_MINUTES_BEFORE_CLOSE } from "./config.ts";
 import { CONTROL_STOP, type DayRecord, type OrderRecord, type StopFlag, type Store } from "./store.ts";
 import { OPEN_STATUSES, flattenLegs, openOrderIds, openSellQty, type LiquidateResult, type Liquidator, type Say } from "./sells.ts";
 import { exitPairOn, isExitPair, pairBroken, pairStopLeg, pairTakeProfitFor } from "./exit-pair.ts";
-import { stopInForce, UNANSWERED_STARTS_MS, type Trail } from "./trail.ts";
+import { NO_SUCH_ORDER, NOT_ANSWERED, stopInForce, takeWhole, UNANSWERED_STARTS_MS, type Trail } from "./trail.ts";
 import { cancelAfterSettle, waitForRaise } from "./sells.ts";
 
 export interface RiskDeps {
@@ -271,7 +271,7 @@ export class SyncMemory {
   // ... and those whose lookup Alpaca did not answer: since when, and when it is asked again (UNANSWERED_STARTS_MS, trail.ts).
   // (Not for an entry whose stop or exits a live update reported cancelled: that is news of a loss, acted on as before.)
   readonly liveLossTold = new Set<string>();
-  readonly stopUnanswered = new Map<string, { sinceMs: number; nextMs: number; delayMs: number; exits: string }>();
+  readonly stopUnanswered = new Map<string, { sinceMs: number; nextMs: number; delayMs: number }>();
   // The trailing stop (2026-11-30, trail.ts): what is known of each raised stop. Unset (a test's own memory): no order is read differently.
   trail?: Trail;
   // Protect-first (Michael's night build request of 2026-11-16, item 2; protect-first.ts): told when the walk finds an entry without a
@@ -1293,8 +1293,9 @@ async function protectEntry(ctx: WalkCtx, s: OrderRecord, o: Order): Promise<voi
     // it (group 1, rulings round 1): a fresh stop that existed and then ended is sold at market as before; never for a timed-out stop (ruling B).
     const stRem = mem.stuck.get(id);
     const remainderStop = pairPart ? null : stRem?.protecting === true && stRem.freshStopRecorded !== true && !hasTimedOut(mem, id) ? (stopLeg(o)?.stopPrice ?? s.stopPrice) : null; // (the trailing stop: cleanupSale puts the raised price in)
-    mem.protectFirst?.mark(s.clientOrderId, s.symbol, "no live exit");
-    d.log?.("unprotected_position", { symbol: s.symbol, clientOrderId: s.clientOrderId, listAgeMs: listAgeMs(), ...(remainderStop !== null ? { asRemainder: true } : {}), ...((mem.trail?.needsCheck(o) ?? unknownStop(o)) !== null ? { stopToCheck: true } : {}) });
+    const waiting = mem.trail?.waiting(id) === true; // (for the record; nothing branches on it but the protect-first marks)
+    if (!waiting) mem.protectFirst?.mark(s.clientOrderId, s.symbol, "no live exit");
+    d.log?.("unprotected_position", { symbol: s.symbol, clientOrderId: s.clientOrderId, listAgeMs: listAgeMs(), ...(remainderStop !== null ? { asRemainder: true } : {}), ...((mem.trail?.needsCheck(o) ?? unknownStop(o)) !== null ? { stopToCheck: true } : {}), ...(waiting ? { waiting: true } : {}) });
     const endedAt = flattenLegs(o).filter((l) => l.side === "sell" && !OPEN_STATUSES.has(l.status)).map((l) => l.canceledAt ?? l.updatedAt ?? "").filter((x) => Number.isFinite(Date.parse(x))).sort().at(-1) ?? null;
     lateNotice(s, "missing", endedAt, freshEnded ? freshEndedLabel(freshEnded) : {});
     // Ruling B: a timed-out fresh stop of this entry still shown working is cancelled by this sale (which waits for Alpaca's cancel).
@@ -1399,8 +1400,9 @@ async function protectEntry(ctx: WalkCtx, s: OrderRecord, o: Order): Promise<voi
     wake(stuckDue.wait, stuckDue.room);
     return;
   }
-  mem.protectFirst?.mark(s.clientOrderId, s.symbol, "a remainder without its stop");
-  d.log?.("bare_remainder", { symbol: s.symbol, clientOrderId: s.clientOrderId, shares: bare.shares, stopCancelledAt: cancelTime, listAgeMs: listAgeMs(), ...((mem.trail?.needsCheck(o) ?? unknownStop(o)) !== null ? { stopToCheck: true } : {}) });
+  const waiting = mem.trail?.waiting(id) === true; // (for the record; nothing branches on it but the protect-first marks)
+  if (!waiting) mem.protectFirst?.mark(s.clientOrderId, s.symbol, "a remainder without its stop");
+  d.log?.("bare_remainder", { symbol: s.symbol, clientOrderId: s.clientOrderId, shares: bare.shares, stopCancelledAt: cancelTime, listAgeMs: listAgeMs(), ...((mem.trail?.needsCheck(o) ?? unknownStop(o)) !== null ? { stopToCheck: true } : {}), ...(waiting ? { waiting: true } : {}) });
   lateNotice(s, "bare", cancelTime, { firstSeenAgoMs: d.now().getTime() - firstSeen });
   const tp = flattenLegs(o).find((l) => l.side === "sell" && l.type === "limit");
   // Decision 3 of 2026-11-06: the measurement starts the moment Alpaca accepts the sale, so it sees the sale's fill and the prints
@@ -1876,22 +1878,26 @@ function unknownStop(o: Order): string | null {
   const st = stopInForce(o.legs);
   return st && st.status === "replaced" ? (st.replacedBy ?? st.id) : null;
 }
-async function knownStop(d: RiskDeps, mem: SyncMemory, s: OrderRecord, o: Order, kind: string): Promise<{ o: Order; unknown: boolean; resolved: boolean; answered: boolean }> {
+async function knownStop(d: RiskDeps, mem: SyncMemory, s: OrderRecord, o: Order, kind: string): Promise<{ o: Order; unknown: boolean; resolved: boolean; answered: boolean; said: string }> {
   const seen = new Set<string>();
   const copy = o;
   const chain: string[] = stopInForce(o.legs)?.status === "replaced" ? [stopInForce(o.legs)!.id] : []; // the stops found replaced on the way
   let resolved = false;
+  let said = ""; // what it got when it was not answered
   let answered = true; // the last lookup made (an error, a timeout or "no such order" is not an answer about the stop)
   for (let i = 0; i < 4; i++) {
     const id = mem.trail?.needsCheck(o) ?? unknownStop(o);
-    if (id === null) return { o, unknown: false, resolved, answered };
+    if (id === null) return { o, unknown: false, resolved, answered, said };
     if (seen.has(id)) break;
     seen.add(id);
     try {
       const at = d.now().getTime();
       const x = await d.broker.getOrderById(id);
       answered = x !== null;
-      if (!x) break;
+      if (!x) {
+        said = NO_SUCH_ORDER;
+        break;
+      }
       resolved = true;
       mem.trail?.learn(x, "sale lookup", at, copy);
       d.log?.("stop_raise_checked", { symbol: s.symbol, entry: s.clientOrderId, orderId: id, status: x.status, kind });
@@ -1904,14 +1910,16 @@ async function knownStop(d: RiskDeps, mem: SyncMemory, s: OrderRecord, o: Order,
       o = mem.trail?.view(o) ?? o;
     } catch (err) {
       answered = false;
+      said = NOT_ANSWERED;
       d.log?.("cleanup_lookup_failed", { symbol: s.symbol, clientOrderId: s.clientOrderId, kind, error: (err as Error).message.slice(0, 120) });
       break;
     }
   }
   // Only a stop shown `replaced` stays unknown: one the copy shows ended, with no successor Alpaca could name open, is gone.
   const unknown = stopInForce(o.legs)?.status === "replaced" && (mem.trail?.needsCheck(o) ?? unknownStop(o)) !== null;
-  if (unknown) d.log?.("stop_raise_checked", { symbol: s.symbol, entry: s.clientOrderId, orderId: null, status: "not known", kind, ...(answered ? {} : { unanswered: true }) });
-  return { o, unknown, resolved, answered };
+  // (Each lookup that failed or was empty is in this row too, with which it was.)
+  if (unknown || !answered) d.log?.("stop_raise_checked", { symbol: s.symbol, entry: s.clientOrderId, orderId: null, status: unknown ? "not known" : "told otherwise", kind, ...(answered ? {} : { unanswered: true, said }) });
+  return { o, unknown, resolved, answered, said };
 }
 
 async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: OrderRecord, listedCopy: Order, kind: "missing" | "bare", onSellSent?: (x: { symbol: string; qty: number; clientOrderId: string; atMs: number }) => void, extra: { stopPrice?: number | null; stopCancelledAt?: string | null; fast?: { fillAtMs: number }; alsoCancel?: string[]; alsoCancelStops?: string[]; alsoCancelBy?: string; learned?: LearnedGone; pairPart?: { sold: number } } = {}): Promise<{ attempted: boolean; stuck: boolean; recheckAt?: number }> {
@@ -1932,11 +1940,10 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
   // shared request budget (taken by the caller before the try starts); every request it sends is counted as it is sent, and it is never cut
   // short for lack of room.
   const timedOutTry = hasTimedOut(mem, s.clientOrderId);
-  // The trailing stop: this entry's stop could not be told and Alpaca did not answer about it; it is not time to ask again (no request).
+  // The trailing stop: this entry's stop could not be told and Alpaca did not answer about it; it is not time to ask again (no request). Only while
+  // its copy shows the take-profit whole (open, nothing sold).
   const unanswered = extra.fast ? undefined : mem.stopUnanswered.get(s.clientOrderId);
-  // (Asked at once when its exits are shown otherwise than then.)
-  const exits = listedCopy.legs.map((l) => `${l.id} ${l.status} ${l.filledQty}`).join();
-  if (unanswered && !mem.liveLossTold.has(s.clientOrderId) && d.now().getTime() < unanswered.nextMs && unanswered.exits === exits && (mem.trail?.needsCheck(listedCopy) ?? unknownStop(listedCopy)) !== null) return { attempted: true, stuck: false };
+  if (unanswered && takeWhole(listedCopy) && !mem.liveLossTold.has(s.clientOrderId) && d.now().getTime() < unanswered.nextMs && (mem.trail?.needsCheck(listedCopy) ?? unknownStop(listedCopy)) !== null) return { attempted: false, stuck: false };
   // Michael's ruling 1 of 2026-11-14 (night): a retry (a try for an entry already reported stuck) is one round, so it fits its reservation;
   // a first try keeps its 3 rounds (it is counted, never refused, decision 4).
   const ordinaryRetry = !timedOutTry && mem.stuck.has(s.clientOrderId);
@@ -1957,25 +1964,32 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
   }
   // The trailing stop: a stop this copy shows `replaced` with no successor (or one the trail cannot vouch for) is NOT KNOWN, never gone: Alpaca is
   // asked about it by id before anything is cancelled or sold. Answered, and still not told: once more half a second later, then today's handling.
-  // Not answered: nothing is cancelled or sold (UNANSWERED_STARTS_MS, trail.ts); asked again 0.5 s later, then 20, 40 and every 60 s.
+  // Not answered, and the copy shows the take-profit whole: nothing is cancelled or sold (UNANSWERED_STARTS_MS, trail.ts); asked again 0.5 s later, then
+  // 20, 40 and every 60 s. Not answered, and the copy shows a loss: as an answer that could not tell.
   let stopResolved = false;
   if (!extra.fast) {
     // (Nothing to ask: no await either, so a sale with trailing off interleaves as it always has.)
-    const k = (mem.trail?.needsCheck(o) ?? unknownStop(o)) === null ? { o, unknown: false, resolved: false, answered: true } : await knownStop(d, mem, s, o, kind);
+    const k = (mem.trail?.needsCheck(o) ?? unknownStop(o)) === null ? { o, unknown: false, resolved: false, answered: true, said: "" } : await knownStop(d, mem, s, o, kind);
     o = k.o;
     stopResolved = k.resolved;
-    if (k.unknown && !k.answered && !mem.liveLossTold.has(s.clientOrderId)) {
+    if (k.unknown && !k.answered && takeWhole(o) && !mem.liveLossTold.has(s.clientOrderId)) {
       const now = d.now().getTime();
-      const u = mem.stopUnanswered.get(s.clientOrderId) ?? { sinceMs: mem.trail?.seenOpenAt(s.clientOrderId) ?? now, nextMs: 0, delayMs: 0, exits };
-      u.exits = exits;
+      const u = mem.stopUnanswered.get(s.clientOrderId) ?? { sinceMs: mem.trail?.seenOpenAt(s.clientOrderId) ?? now, nextMs: 0, delayMs: 0 };
       if (now - u.sinceMs < UNANSWERED_STARTS_MS.ms) {
         u.delayMs = u.delayMs === 0 ? 500 : Math.min(60_000, Math.max(20_000, u.delayMs * 2));
         u.nextMs = Math.min(now + u.delayMs, u.sinceMs + UNANSWERED_STARTS_MS.ms);
         mem.stopUnanswered.set(s.clientOrderId, u);
         if (mem.stopUnanswered.size > 2_000) mem.stopUnanswered.delete(mem.stopUnanswered.keys().next().value!);
-        return { attempted: true, stuck: false, ...(u.delayMs === 500 ? { recheckAt: u.nextMs } : {}) };
+        // (A wait: not an unprotected position found and tried; the row and the one alert are the trail's.)
+        mem.trail?.waitStarted(s.clientOrderId, s.symbol, kind, u.sinceMs, k.said);
+        mem.protectFirst?.protectedNow(s.clientOrderId);
+        return { attempted: false, stuck: false, ...(u.delayMs === 500 ? { recheckAt: u.nextMs } : {}) };
       }
-    } else mem.stopUnanswered.delete(s.clientOrderId);
+      mem.trail?.waitEnded(s.clientOrderId, `no answer for ${UNANSWERED_STARTS_MS.ms / 1_000} s`);
+    } else {
+      mem.stopUnanswered.delete(s.clientOrderId);
+      if (mem.trail?.waiting(s.clientOrderId)) mem.trail.waitEnded(s.clientOrderId, mem.liveLossTold.has(s.clientOrderId) ? "a live update told" : !takeWhole(o) ? "its copy shows the loss" : k.unknown ? "answered: which stop is in force was not told" : "answered");
+    }
     if (k.unknown && !mem.stopUnknown.has(s.clientOrderId)) {
       mem.stopUnknown.add(s.clientOrderId);
       if (mem.stopUnknown.size > 2_000) mem.stopUnknown.delete(mem.stopUnknown.values().next().value!);

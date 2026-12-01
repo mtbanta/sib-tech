@@ -262,7 +262,7 @@ test("an ANSWER that the stop is not open starts the protection as ever, in and 
   assert.deepEqual(x.sim.sellLog.map((s) => s.qty), [10]);
 });
 
-test("not answered by the order sync's lookups: asked again 0.5 s later, then 20, 40 and every 60 s (two requests each), at once when the copy shows its exits changed; answered: forgotten; the record is bounded and goes with its entry", async () => {
+test("not answered by the order sync's lookups: asked again 0.5 s later, then 20, 40 and every 60 s (two requests each); a copy that shows a loss waits for nothing (the stated cost: with its stop kept by Alpaca, that stop is replaced, at the raised price); the record is bounded and goes with its entry", async () => {
   const w = await hidden(1);
   const id = [...(w.r.worker.trail as any).byEntry.keys()][0] as string;
   (w.r.worker as any).stop();
@@ -284,13 +284,11 @@ test("not answered by the order sync's lookups: asked again 0.5 s later, then 20
   (v.sim as any).positionsMap.set("AAA", { qty: 9, avg: 100 });
   (v.sim as any).cash += 101;
   await v.go(11_000, 500);
-  assert.ok(at.length > k, "its exits changed: asked at the next sync");
-  const k2 = at.length;
-  await v.go(50_000, 500);
-  assert.ok(at.length - k2 <= 1, "and then on its own times again");
+  assert.ok(at.length > k, "asked at the next sync");
+  assert.deepEqual(v.sim.stopLog.map((x) => x.qty), [9], "and not waited for");
+  assert.equal(v.sim.oversellAttempts, 0);
   mem.liveLossTold.add(id);
-  assert.equal(v.sim.stopLog.length + v.sim.sellLog.length, 0);
-  v.sim.triggerBracketStop(id, 99.9);
+  mem.stopUnanswered.set(id, { sinceMs: 0, nextMs: 0, delayMs: 0 });
   await v.store.updateOrder(id, { closedAt: new Date(v.sim.simMs).toISOString() });
   await v.hold("ZZZ", 1, 100);
   await v.go(15_000, 500);
