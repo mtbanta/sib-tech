@@ -1075,3 +1075,385 @@ Michael's request, saved verbatim:
 - **Answer 6, for today's end-of-day review:** especially any exit pair moved at the 2:45 close-out, close-out moves on percent brackets, and stops during slow fills (answer 3's measurement, the morning's 10 entries included).
 - **Answer 4 (Wednesday, not tonight):** the trial tool reordered so K7, K9 and K8's sale run first, with the owed `k1Why` test; both groups; the run at Thursday 2026-12-03's mid-day pause with Michael's `stop`; K1 retries in it only if the trail has not shipped.
 - **Answer 9, the two idle sessions (read only; not touched):** "Project state catch-up" (background, process 39853, started Monday 2026-11-30 about 11:05 AM CT, session `3ee9e50e`, a forked copy of an earlier session of this project) and "sib-tech-6a" (interactive, process 86893 in a terminal, a resumed session of 2026-11-21, window about 9 days old). Each has one child: its own Playwright browser helper (idle; pids 39898 and 3855). Neither has a wait, test, shell or worker process running.
+
+## Michael's message on the merge scan, the old scratch folders and the idle sessions (2026-12-01, about 12:30 PM CT), saved verbatim
+
+> Michael (2026-12-01, about 12:30 PM CT). Save verbatim in the C2 log.
+>
+> 1. Merge-commit scan gap: yes, add a pre-push check that runs the same secret scan on every commit about to be pushed, merges included, and refuses the push if it finds a key. It adds a check; it must not switch off, replace or bypass the existing pre-commit hook, and must not change the hooks path. Group 2 reviews it (on its own commit, separate from the trail). Until it is live, scan by hand before every merge push, as you said. Never skip either.
+> 2. Old scratch folders: stay out of them, names included, unless I say so.
+> 3. The idle sessions: I will close the ones that are not this session myself. Do not touch them.
+
+- **What was found (told to Michael):** git does not run the pre-commit hook on a merge commit, so the merge `d24363a` (branch `trail-2026-12-01-r8`) was pushed before it was scanned; the whole branch was scanned by hand after it (`--tree`, 333 files, clean). Earlier merges were made the same way.
+- **A slip by the coordinator (told to Michael):** it listed the names of earlier sessions' scratch folders, listed the contents and read the git state of the old trail build folder, and read two scripts the handoff named. Nothing was changed.
+
+## The pre-push secret scan: build and group 2 round 1 (2026-12-01, about 12:30 to 1:08 PM CT; branch `pre-push-scan-2026-12-01`)
+
+- **Built** (`4023209`): `.githooks/pre-push`, `scripts/secret-scan-push.mjs`, tests. The pre-commit hook, its script, the patterns and the hooks path are unchanged. Commit and tag messages are scanned too (the builder's addition: Michael's rule bans keys there).
+- **Real data:** the merge range that was pushed unscanned (`be6e189` to `d24363a`, 12 commits) is clean. All of `main`'s history: none of the 14 local key values; 33 key-shaped strings, all in five test files of 2026-10-30, already on GitHub.
+- **Group 2, round 1 (on `4023209`): CHANGES REQUIRED.** (1) It took what the remote has from local tracking refs, which can be stale, made up, or another address's, so commits could be sent unscanned with "clean" (measured four ways in throwaway repositories). (2) A key in a file name was printed. Nothing under checks 2, 7 (no leak) or 10.
+- **Round 2 (`5d115be`):** asks the remote itself (`git ls-remote` on the push's own address, at most 30 s, refuses on any failure); file, branch and tag names scanned and never printed when they trip; 59 tests; in review. What bounds it: one request a push with a 30 s limit, never retried; everything else is local work over the commits being sent.
+- **For Michael, found by group 2, not changed (they are the existing commit check's):** it prints a file's path as it is (a key in a file name would be shown in its output) and does not read names; a value written in quotes in `.env.local` is compared with its quotes, so the bare value would be missed; a file it cannot read is skipped.
+- **Procedure from the merge on:** pushes only from the main checkout on a branch that has the hook, with the line "SECRET SCAN (push): clean" in the output; otherwise a hand scan first.
+
+## Michael's message on the history scan, the commit scan follow-up and archiving the log (2026-12-01, about 1:15 PM CT), saved verbatim
+
+> Michael (2026-12-01, about 1:15 PM CT). Save verbatim in the C2 log.
+>
+> 1. Now, read only (no file changed, nothing printed): scan the whole git history of the repo, every branch on GitHub, for the stack's keys, comparing each value from .env.local both with and without its quotes, and also scanning file names. Report only "clean" or how many commits match and on which branches, never the value or the matching text. If anything matches, stop and tell me; do nothing else about it.
+>
+> 2. Yes to the follow-up, after the trail: tighten the existing pre-commit scan so it scans file names, never prints a path or name that holds a key, compares quoted .env.local values without their quotes, and refuses (does not skip) a file it cannot read. Stricter only: it must not switch off, loosen or bypass anything, and must not change the hooks path. Group 2 reviews it on its own commit.
+>
+> 3. Add to CLAUDE.md as a standing rule, saved word for word: "Archive older sections of builds/build-c2-log.md at every session restart, or when it passes about 2,500 lines, whichever comes first. Keep in the live log the open work and every decision of Michael's still in force; move the rest to the next numbered archive file with a heading index; prove with a script that the archive's body plus the log's body equal the old file byte for byte."
+>
+> Unchanged: all standing rules in CLAUDE.md. The trail comes first. Paper only.
+
+- **1, the history scan: clean.** All 78 branches GitHub lists (their tips asked of GitHub, every one available here; no tags or other refs): 786 commits, 2,817 file versions (binary ones too), 786 commit texts, 2,728 folder lists, 363 whole paths, and the branch names. 14 key values compared, with and without quotes (none of the 14 is quoted today). Nothing written, no fetch. Not a check of copies encoded another way, and no known match was planted as a control.
+- **2 is for after the trail** (backlog: the pre-commit scan tightened, stricter only, its own commit, group 2).
+- **3 is in CLAUDE.md**, word for word.
+
+## The pre-push secret scan: group 2 round 2 and round 3's build (2026-12-01, about 1:15 to 1:35 PM CT)
+
+- **Group 2, round 2 (on `5d115be`): CHANGES REQUIRED.** Round 1's findings fixed. (1) The question to the remote could go to another repository than the one pushed to (two kinds of address rewriting, and a remote named like the address), so a key went out with "clean" in throwaway repositories; the project's own settings cannot reach it today. (2) At the 30 s limit only git was stopped, the helper it started lived on. Nothing printed a secret; nothing under checks 2, 7 or 10. Not changed and shared with the commit check: a very long line of a certain kind (200 KB of `a-a-a-`) takes minutes; a first push to a new empty remote is refused because of the old test fixtures.
+- **Round 3 (`ba10d31`), the last allowed:** the address must be the one git would really ask, else refused; the question runs in its own process group and is ended as a group at the limit, at the end and on Control-C; asked only when something is sent; a submodule pointer's name scanned; 65 tests; the real address is unchanged by git's settings on this Mac and the question took 0.6 s (measured). In review.
+- **A slip reported by the reviewer:** it stopped its own run with a name-based stop (`pkill -f "node mut.mjs"`), which could have stopped another run of that name; none was running under that name that the coordinator knows of. Reviewers are now told to stop only process ids they started.
+
+## The trail: round 8 built (2026-12-01, about 1:55 PM CT; not reviewed when written)
+
+- **Commit `3230fd7`** (branch `trail-2026-12-01-r8`; `be6e189` plus main's documents, then this round). Builder's claims until reviewed: 1,586 tests; 87 of 88 mutations (the survivor equivalent); trailing off identical to v45 in 80 seeds, option B on and off (70,660 requests); healthy brackets 0 replaced in 110 outages, hangs included; 0 oversells.
+- **Item 1 (the 1 s limit):** all the stop lookups of one try share 1 s once the loss is known (its copy shows it, or a live update told it); a late answer is dropped. Builder's runs, hangs of 10 s, 30.75 s and for good, 1 to 12 positions: 1.0 s later shown by its copy, 0 told of a tracked position. Left lookups' own attempts go on (3 each); while every sale is refused they pile up to 7 / 9 / 13 in the air at 1 / 6 / 12 positions, and at 12 positions Alpaca's rate-limit answers were 26 against 4 with trailing off (simulator).
+- **The builder's extension (can be taken out alone; put to Michael):** a loss that becomes known while a whole copy's lookup hangs ends that lookup, and the entry is looked at again at once.
+- **Item 2 (the stored raised price):** `trail_state` keeps the raised stop in force (`stop`, `stopId`). Three windows stay (the write not landed, the state not read yet, a raise nobody confirmed for 60 s): 83 of 1,190 stops in the random restarts were below, all of them with a silent database; 0 others.
+- **Item 3:** every known not-met case, 13 of them, in the comment, both briefs and the release text below.
+- **Put to Michael (not built):** case 13 (a position that must look up its raised stop loses its place in the one-at-a-time sale queue, answered or not: 2.1 / 6.1 / 10.1 / 16.1 s later with 1 / 3 / 5 / 8 others; round 7 the same); case 5 (after a restart, an untracked entry's stop cancelled alone and told live, lookups unanswered, is never acted on; round 7 the same); the refused raise whose refusal was not written (the higher of the two, at most 60 s).
+
+The log text of the release, from the builder; **it replaces the round 7 text above**:
+
+Trailing stop, uncapped, round 8 (replaces round 7's text): what bounds each new loop. Raises: at most 12 a minute and 3 in 5 s, one in flight in the account (at most 2 s), three requests each with no client retry, only with Alpaca's remaining at 100 or more; a raise is never retried; a dropped one waits 10 s, doubling to 60 s; after a refusal 10 s and a full step; three refusals end that position's raises. The stop flag read before a raise: 5 s, doubling to 60 s. A raise's own lookup: once, inside the raises' limits, given up after 60 s. The asks of a raised stop the order list hides: 10 s after a raise never seen open, then every 20 s, connected or not, with one exception: once the take-profit shows part filled and Alpaca keeps the raised stop, the order sync asks instead, at once and then 9, 18, 36, then up to 60 s apart, and a sighting counts as long (settled: Michael, 2026-12-01, 5:10 AM, answer 3, leaves it at up to 60 s). Not answered, 10 s later and then every 20 s; at most 3 a pass (5 s), one round at a time. Raises, their lookups and the asks together: at most 36 requests a minute and 9 in 5 s, the asks first (from the first list that hides a raised stop until a minute after the last one, a raise starts only if every ask that can come due in the next minute and 5 s keeps its room; raises become few with hidden positions and stop entirely from 11 of them, a bound: 11 times three asks and the new stop's own three are the 36). At 20 and 30 hidden positions the 20 s pace is not met: an ask is then up to 14.5 s late (group 1's round 4; 9.5 s at 12). The order sync's lookups of a hidden raised stop are sent as the sale's own requests, counted, reserving nothing from the 75 by themselves; each is two requests (group 1's round 4, every hidden take-profit part filled and its stop kept: 6, 36 and 72 requests in the first minute at 1, 6 and 12 positions, 24 in 5 s at 12; bound 6 a position in the first minute and 2 a minute after): at most 4 a try, one repeat 0.5 s later when Alpaca answered and could not say; while its copy stays changed, after 9, 18, 36 and then every 60 s. Not answered while the copy shows the take-profit whole: asked again 0.5 s later, then 20, 40 and every 60 s; not answered and the copy shows a loss, or a live update told of one: not asked again, today's handling at once. All the lookups of one try together get 1 s once the loss is known (one timer a try, made only then and cleared when they end), then count as not answered; a loss that becomes known while a whole copy's lookup runs ends it, and the entry is looked at once more at once (again only when a later look finds the entry's action still waiting for a lookup, so at most once a look). A left lookup's own attempts (the client's 3, at most about 31.5 s) go on and are counted; they are bounded by those 3 and by the tries themselves (one at a time a position, the stuck retry's pace and the budget). The records of waits: one row at the start and one at the end of each wait, one row a failed or empty ask (so at most the asks' own pace) and one a failed or empty lookup of the order sync; at most 2,000 waits and 2,000 unanswered entries remembered, dropped when the entry closes. The alert: one a wait, at 5 minutes, and one line when an alerted wait ends; never repeated. Alpaca's record of our own stop naming its successor is followed one hop a lookup, at most 4 a try. A sale's wait for a raise: at most 1 s a raise and 1 s a sale, in 50 ms steps; a held cancel report the same second. The stores trail_state (since round 8 with the raised stop in force, its price and order id, in the same call) and pair_tried: one call at a time, never waited on, 30 s late limit, 5 s doubling to 60 s. Option B: one cancel a raise and sale, never sent again.
+
+A1 (settled, Michael, about 8:00 PM CT, option B): when a raise Alpaca was holding settles during a running sale, the sale sends one more cancel of that stop by name, only while CANCEL_AFTER_SETTLE is on (sells.ts, one line). It does not fix this: while Alpaca holds a raise for 12 s or longer, a stock that was never raised still waits about 6 s longer in the same whole-account sale (simulator, no quotes), and a sale that ends before the raise settles sends nothing. Tuesday's trial records how long Alpaca holds each raise.
+
+A2 (settled, Michael, about 8:00 PM CT, option A, floor 100): "Raises never draw on the stack's safety budget. At Alpaca's shared 200 a minute they can delay a safety try only on a day already running near that limit." Raises reserve and count nothing in our own budget; the floors of P1 and P2 tries read Alpaca's shared remaining.
+
+Case 5a (Michael, about 9:55 PM CT): "the 20 s pace applies whenever the list hides a raised stop, connected or not. The repeated asks stay counted with the raises, inside the trail's own 36 a minute, and raises give up room to them." Neither kind of lookup reserves from the 75.
+
+Unanswered lookups (Michael's condition of 2026-11-30, about 10:40 PM CT): while an entry's copy shows its take-profit whole (open, nothing sold), a lookup Alpaca does not answer (an error, a timeout, or "no such order", Alpaca's 404; one that never ends is the same case) never by itself starts today's handling: no bracket is cancelled, nothing is sold, no fresh stop is placed (UNANSWERED_STARTS_MS, trail.ts, shipped at Infinity, settled by Michael on 2026-12-01, 5:10 AM, with his exception of 7:05 AM: once a take-profit has partly filled the position is a loss and is protected at once; 70 s is the other value). The last sighting goes on counting while the next ask is not overdue by 10 s. An answer that the stop is not open, a live update that its stop or both its exits were cancelled (its stop alone, of an entry not tracked since a restart, excepted: case 5 below), or a copy that shows a loss starts it at once, as fast as with trailing off when the lookup fails at once and at most 1 s later when it hangs (for its place among other sales: case 13 below), although the lookup is not answered (round 6 asked once more 0.5 s later and then stood behind the sales started meanwhile: group 1's 2.75, 6.75, 10.75 and 16.75 s to the stop with 1, 3, 5 and 8 others lost with it, against 0.5 with trailing off, told live after a restart 1.25, 3.0 and 10.75 s with 0, 1 and 5 others, against 0.75, and 3.8 s against 1.6 in the builder's random seed 100; fixed in round 7, the builder's runs of those cases equal to trailing off).
+
+The condition is met for a healthy bracket: 0 replaced in outages of 10, 15, 30, 60 and 120 s at 1, 6 and 12 hidden positions, updates up and down, as with trailing off (the builder's runs; group 1's the same; round 8 with lookups that hang, the builder's). It is NOT met in these cases, every one known (a position without a stop longer than with trailing off); Michael's answers of 2026-12-01 are settled, not open:
+
+1. **A lookup of the stop that hangs (accepted, Michael, 2026-12-01, noon: at most 1 s more a try).** A loss the copy shows, or a live update told of, waits for that lookup at most 1 s in all in one try (round 7: for the whole hang, group 1's 18.5 / 15.5 / 17.25 s with a 10 s hang and 39.25 / 36.25 / 38 with a 30.75 s one, against 3.5 / 10.5 / 12.25 off). Builder's round 8 runs, hangs of 10 s, 30.75 s and never answering, 1, 3, 6 and 12 positions, part filled and both exits gone: 1.0 s later when the copy shows it, 0 when told of a tracked position, 1.0 s after a restart or when it becomes known while a whole copy's lookup hangs. Sums of it, the builder's random runs (360 seeds, 2,880 losses with hanging lookups and as many with restarts), not put to Michael before: with a raise in flight too, up to 2.0 s; a position that loses that second can stand behind another's sale that began in it, 1.5 to 2.2 s; all three at once, 4.0 s (one case); a restart inside that second, 1.5 to 1.7 s. While every sell and stop is refused, each of the tries that follow is 1 s longer and sends the lookup too (1 position, 5 minutes: 22 tries against 31 off).
+2. **A stop lost ALONE, the list hiding it, lookups unanswered, the live updates silent or down (settled, Michael, 2026-12-01, 5:10 AM, answer 2: Infinity).** It cannot be told from a healthy bracket and stays unfound as long as both last: group 1's median 30, 71.5 (round 6: 70.5) and 310.5 s in outages of 15, 60 and 300 s, against 6 off.
+3. **The same, after one failed ask, with Alpaca's remaining under 100:** 19.5 s (group 1's round 5; no ruling of its own in the log).
+4. **A stop lost ALONE, the list hiding it, lookups answered (accepted, case 5a, the 20 s pace):** median / worst 14.5 / 21 s at 1 position and 13.5 / 25.5 at 12, against 6 / 14.5 and 9.5 / 12 off (group 1); 1.5 to 19.5 s against 2.5 to 10.5 (group 2).
+5. **A stop lost ALONE and told live, its entry not tracked since a restart, the list hiding it, lookups unanswered (found by the builder in round 8, in round 7's code the same; not ruled on, not built):** never acted on in the 120 s run, against 1.5 to 8.5 s off.
+6. **Part filled, the stop KEPT by Alpaca, then lost alone, the updates silent (settled, answer 3: the pace stays at up to 60 s):** up to 60 s, 72.5 s at 20 positions (group 1); lost 150 s later, 59.5 s against 4.5 (group 2).
+7. **Part filled, the stop KEPT, lookups unanswered (settled, Michael, 2026-12-01, 7:05 AM, B: a partly filled take-profit is a loss, protected at once, the one exception to Infinity):** the kept stop is replaced at the raised price: 300 ms without a stop in the simulator (16 of 16 in a 60 s outage, group 1), more on paper (fresh stops took 1.41, 1.98 and 5.60 s).
+8. **A loss during a raise in flight (approved):** at most 1 s.
+9. **A raise Alpaca holds 12 s or more (A1, settled, option B on):** another stock in the same whole-account sale about 6 s more; with option B off up to 15 s more, and a loss stop may leave the stock (group 1). Tuesday's trial saw no raise held (18 accepted).
+10. **30 hidden positions all part filled (settled, answer 6: no change):** a loss-stop re-sell up to 4.25 s more (group 1's round 4).
+11. **Traffic over 130 requests a minute outside the governor (settled, answer 5: no cap):** a stuck retry's longest wait 34 s at 130, 45 s and then one still waiting at 150, 55.5 s against 20.5 at 160 (group 1's round 4). The worker cannot make that traffic.
+12. **Not proven:** a list 4 s late with both exits lost, 12.0 / 16.25 s against 10.5 / 14.75 off (group 1's round 7).
+13. **A lookup of the stop, answered or not, costs its position its place among sales that start meanwhile (found by the builder in round 8, in round 7's code the same; not ruled on, not built).** Sales go one at a time, so a position whose list hides its raised stop, lost together with others that need no lookup, stands behind all of those that begin in its lookup, also when Alpaca answers in 0.1 s. Builder's runs, 1 / 3 / 5 / 8 such others (each sale about 2 s in the simulator): 2.1 / 6.1 / 10.1 / 16.1 s later than off when shown by the list (off 4.7 or 5.2 s; 100 and 300 ms answers: 2.0 and 16.0 s at 1 and 8), up to 3.0 / 7.0 / 11.0 / 17.0 told after a restart with the others 0.9 s after it; told to a tracked position 0. Where every lost position needs its lookup they wait together and each is at most 1.0 s later.
+
+**The price after a restart (answer 4, built in round 8).** The raised stop in force is in `trail_state` (`stop`, `stopId`), and an entry not looked up since the restart gets its fresh stop, and its pair's, no lower. Three windows stay, the price then the copy's, as with trailing off: (1) the worker dies after a raise was sent and before the write that names it landed (that write is asked for before the raise is sent, so this needs a write still under way, or a database that is not answering); (2) the stored state is not read yet when the loss is handled (asked for at the first pass, not waited for; a read that hangs is given up after 30 s and asked again 5 s later, doubling to a minute); (3) a raise in flight at the restart that nothing told of for 60 s no longer counts, as without a restart (the raised stop before it still does). A raise refused just before the death, its write not landed, counts as not settled, so the higher of the two, for at most those 60 s. (So a price that was never in force can be used there: "the higher of the two while unclear" and "never a price that was not in force" conflict in that one spot; the first was followed, it protects sooner. For a ruling.) A stored price above the market: Alpaca refuses the stop and the shares are sold at market at once, as for any refused fresh stop (the refusal itself is Alpaca's, not modelled in the simulator).
+
+The 70 s value: healthy brackets replaced in a 60 s outage 2 of 3, 8 of 18 and 12 of 36 at 1, 6 and 12 positions (the builder's), 6 of 18 at 6 (group 1's round 5) and 0 (group 1's round 4). The builder's counts 70 s from the last sighting; group 1 described its round 4 value as a sighting counted 70 s more. Measured by the builder: 100 s from the last sighting (the ordinary 30 and 70 more) replaces 0 at 60 s at 1, 6 and 12. That this is why they differ is not established.
+
+A raise in flight at a restart whose state was not stored: when Alpaca's record of our stop says it was replaced and by what, that order is taken over as not yet seen and asked for next, so a healthy bracket is not cancelled and no fresh stop goes in lower.
+
+## The pre-push secret scan is live (2026-12-01, about 1:58 PM CT)
+
+- **Group 2, round 3 (on `ba10d31`): PASS,** no blocking finding; nothing under checks 2, 7 or 10. Rounds 1 and 2 fixed; the pre-commit hook, its script, the patterns and the hooks path unchanged (no difference). 1,282 of 1,282 tests. Merged to `main` with the commit scan run on the merge; the first push went through it ("SECRET SCAN (push): clean"). The earlier 0.6 s run against GitHub used the script itself.
+- **Notes left for the after-trail follow-up (item 2 of Michael's 1:15 PM message; same commit or its own, his scope says the commit scan: ask before widening):** the check's Control-C handlers stay on during the scan, so with a very long line (80,000 characters) it ran on 15 s after Control-C and printed "clean" although git was dead and nothing was sent (a "clean" line after a Control-C is not a push); a SIGKILL during the question leaves git's helper until the remote answers; a hand-made `receivepack` setting or an empty folder named by a key gets through (near zero here); the push scan copies the commit scan's reading of `.env.local`, so a change of one must change both.
+- **Procedure:** in CLAUDE.md, Credentials. While a trail branch without the hook is checked out no push check runs, so branches are pushed by name with `main` checked out.
+
+## Michael's answers on the trail's four questions and the scans (2026-12-01, about 2:25 PM CT), saved verbatim
+
+> Michael's answers (2026-12-01, about 2:25 PM CT). Save verbatim in the C2 log and pass word for word to the trail builder and both trail reviewers.
+>
+> 1. The sale line: decided after group 1's view, not now. When group 1 reports, bring me (b) and (c) side by side with its figures, including what happens under (c) if the replacement stop is refused during an outage, and how long the position is without a stop. Keep the code as it is meanwhile.
+> 2. Yes: a loss told by a live update after a restart is acted on even when the list hides it and lookups go unanswered.
+> 3. Yes, keep the builder's extra: a lookup in progress is dropped when a loss becomes known, and the position is looked at again at once.
+> 4. Yes, accept up to 60 s on a refused raise's higher price after a restart.
+> 5. The abandoned lookups (26 rate-limit answers against 4): group 1 decides whether they delay any safety step. If they do, it is blocking, and they need a limit and a backoff like every other loop.
+> 6. The after-trail scan follow-up covers both the commit scan and the push scan, kept identical in how they read .env.local, plus the two leftovers. Add a time limit to each scan: past it, the scan refuses (never skips) and says so. Stricter only; never switch off, loosen or bypass a hook or change the hooks path. Group 2 reviews it on its own commit.
+>
+> Unchanged: all standing rules in CLAUDE.md. The trail comes first. Paper only.
+
+- **Acted on:** passed word for word to both reviewers of round 8 (running) and to the builder (which builds nothing until round 8's reports are in, except that item 2 is now asked for). Item 1 waits for group 1's figures. Item 6 is in the after-trail list: both scans read `.env.local` the same way, the commit scan's four points of 1:15 PM, the two leftovers, and a time limit on each scan that refuses; one commit of its own, group 2.
+
+## The trail: round 8, group 2 (on `3230fd7`, 2026-12-01, 2:29 PM CT): CHANGES REQUIRED
+
+Nothing under checks 2, 7 or 10; no oversell; 1,586 of 1,586 tests. Simulator figures.
+
+- **Blocking 1 (the list is not complete, and two sentences are untrue):** (a) stuck sales: all sells refused for 90 s, then allowed; from then to the last sale, off / answered / failing at once / hanging 31.5 s / round 7 hanging: 1 position 1 / 1 / 4 / 5 / 24.5 s; 6: 60 / 60 / 63.1 / 73 / 195.5; 12: 110 / 115.2 / 153.4 / **180** / 5 of 12 unsold after 300 s (delayed retries about 4 a minute against 6). (b) A lookup ANSWERED that cannot tell is asked again 0.5 s later also when the copy shows the loss: 0.5 s alone, 2.05 / 10.05 / 16.05 s with 1 / 5 / 8 others, 2.3 s alone when answers take 0.9 s; whether Alpaca answers so is not known. (c) Case 3 stands in the wrong place. (d) Case 13 also happens with a list that hides nothing, while a raise is not settled (2.0 / 10.0 s with 1 / 5 others). (e) A position that needs no lookup can be 2.0 s later behind another whose sale the lookup delayed.
+- **Blocking 2 (records after a restart):** a review cannot tell that the stored price set a stop, or which window was hit; a stored stop dropped after a rejection writes no row; a wrong `settledBy`. Logging only.
+- **Blocking 3 (tests):** 4 of 28 mutations to be caught (a fifth harmless).
+- **The random test hid one fault** (its allowance for standing behind another sale does not check whose sale went first): with it removed 1 of 488 hanging and 3 of 488 restart losses go over.
+- **Its choices:** case 13: (c), else (b); case 5: build it; the extension fair; the refused-unwritten spot: accept.
+- **The coordinator's questions to Michael left out,** by group 2's reading: the sums over 1 s (2.0, 2.2 and 4.0 s in the builder's random runs), the stuck-sale delay (a), and that a list hiding the stop is not the only way into case 13.
+- **Next:** the builder builds case 5 (Michael's 2:25 PM answer 2), then findings 2 and 3; finding 1 waits for group 1 and Michael's choice on the sale line.
+
+- **Group 2's addendum after Michael's 2:25 PM answers (2:29 PM CT; verdict unchanged, no new tests run):** on answer 5, its figures (simulator) show stuck retries delayed (about 4 a minute against 6; the last position sold 73 against 60 s at 6 positions, 180 against 110 at 12), and that stopping a left lookup's further attempts would not be enough by itself (62 s at 6, 158 at 12; a lookup that fails at once 63.1 and 153.4; answered at once 60 and 115.2): part is the lookup itself inside each retry's reservation (inferred). Group 1 decides. It has not measured (c). The places whose marks must change and the tests case 5 should hold went to the builder.
+
+## The trail: round 8, group 1 (on `3230fd7`, 2026-12-01, 2:50 PM CT): CHANGES REQUIRED
+
+Nothing under checks 2, 7 or 10; no oversell; 1,586 of 1,586 tests; trailing off identical to v45 (60 seeds, 23,035 requests); healthy brackets 0 touched in 144 outage rows; with the database answering 0 of 570 stops below the raised one after a restart. Group 1's own harness (concurrent clock, the real client's retries); simulator figures. Its own list of not-met cases and the full tables are in its report (`S/trail-r8/g1/notes.md` in the session's scratch) and below where a choice rests on them.
+
+- **B1 (blocking; Michael's answer 5: YES, the lookups delay safety steps):** the stop is looked up again on every stuck retry of a known loss. Mean time from the end of the refusals to the last position protected, 6 positions, 16 lengths: off 52.1 s, hang 81.5, 503 83.5, 404 72.7; 12 positions: off 97.5, over 180 (hang, in at least one run), 135.8, 113.2. The left lookups' further attempts cost 6.1 s at 6 and 11.3 s at 12; the lookup on each retry the rest. Without a lookup on a stuck retry: 51.0 and 95.5, equal to off. Stopping only the left attempts is not enough (71.4 and 114.0 against 53.4 and 93.7). First tries at 12 positions also later (83.8 s against 78.0). Not delayed: the order sync, `flatten`, the loss stop asked 60 ms after a loss (500 ms after: single runs, mixed), a fresh stop with nothing refused (+1.0 s). Close-out retries not settled; loss-stop re-sells under refusals not measured.
+- **B2 (blocking):** the extension's second condition removes the backoff for a healthy bracket whose lookups hang (one entry: every 30 s instead of a growing wait; 12 positions: 106.2 requests a minute against 86.4). Brackets never touched. A one-line fix gave round 7's pace and the extension unchanged.
+- **B3 (blocking, text):** B1's case is missing; three sentences of case 13, case 1 and the pace are untrue; case 4's worst is 38 to 41 s at 3 to 12 positions in its runs (listed 25.5).
+- **Case 13, (b) and (c) side by side (trial code; the looked-up position X, then the others; seconds, worst of three moments; both exits gone, told after a restart, hanging lookup):** 1 / 3 / 5 / 8 others: X off 0.42 in all, `3230fd7` 2.32 / 6.12 / 9.92 / 15.62, (b) 1.42 in all, (c) 0.42 in all; the others' worst off 2.32 / 6.12 / 9.92 / 15.62, `3230fd7` 0.42 / 4.22 / 8.02 / 13.72, (b) 3.32 / 7.12 / 10.92 / 16.62, (c) as off. Answered in 100 or 300 ms, 8 others: X (b) 0.54 and 0.74, (c) 0.42. Shown, updates down, 8 others, hanging: X off 13.88, `3230fd7` 34.68, (b) 14.88, (c) as off.
+- **(c)'s cost, a stop Alpaca KEPT after a partial take-profit (and the list hiding the raised stop, and the lookup able to answer within 1 s):** off, `3230fd7` and (b) 0 s without a stop. (c): replacement accepted 0.44 s told, 0.74 s shown; refused 0.56 and 0.86 s, then sold at market at once; every sell refused for 5 / 15 / 60 s: 6.9 / 17.6 / 67.0 s for one position, 7.8 / 18.5 / 104.8 s worst of six; sells not answered for 5 / 15 / 60 s: 10.5 / 21.0 / 62.8 s, worst of six 10.5 / 21.0 / 65.7. Not run for (b): the kept rows with the outage counted from the cancel. How likely: Alpaca paper cancelled the stop 655 of 655 times on 2026-11-04 and 1 of 1 in Tuesday's K4; no kept one found; under about 0.5 percent of part fills (guess). Price: the same as `3230fd7` except an untracked entry lost within 0.1 s of a restart (99 against 99.98).
+- **Group 1's choice: (c)** (equal to trailing off in every lost-stop row, removes cases 1 and 13, B1 and the left lookups of a known loss with one condition, no change to the sale queue; once told it never asks again, so a mistaken telling would cancel a healthy bracket: case 5's fix must be exact). **Else (b) plus B1's and B2's fixes** (measured together: 51.0 s at 6); (b) costs every other position up to 1.0 s, also ones never raised, and changes the sale queue (a place not given back would block every sale).
+- **The extension:** right and needed. **Case 5:** confirmed; fix: a live `canceled` or `expired` (never `rejected`) of an untracked entry's stop leg counts as told. **The 60 s spot:** the only choice that keeps answer 4.
+
+## Tuesday 2026-12-01 end-of-day review (v45, normal day; exit pairs on; bracket stop 1%, take-profit 2%; trading resumed at 12:28 PM)
+
+Research input for a human decision, never an instruction to act. Paper trading only.
+
+**Verdict: the afternoon holds on every criterion, and the day holds on every criterion. The 2:45 close-out was flat, but Alpaca was slow then: 8 positions went 12.45 to 15.94 s without a stop, and the stack's own part of that was at most 2.9 s.**
+
+| Criterion | Afternoon (12:28 to the close) | Whole day |
+| :--- | :--- | :--- |
+| Highest accepted orders a minute (busiest 60 s) | 9 (from 12:28:30.4; busiest calendar minute 7) | **11** (from 8:35:09, the morning) |
+| Rate-limit answers | 0 | **0** (`rateLimitAnswers` 0 in all 379 rows) |
+| Lowest of Alpaca's remaining (reserve 80) | **148** (the minute to 2:45:59, the close-out; 68 above the reserve); outside it 188 (12:53) | **148** (the same; the morning's was 157) |
+| A safety step over 5 s on the stack | none (at most 2.91 s, see "The 2:45 regular close-out") | none |
+| Close-out flat | 2:45:23.043 | 10:30:14.531 and 2:45:23.043, both flat |
+
+Read only, per `builds/daily-review-brief.md` (normal-day sections; load-day sections skipped) and every "Since ..." clause that applies to v45, with "Can a stop trigger while its entry is still filling?" for the first time ("Live K1 cases" does not apply: the trail is not shipped). The morning and the 10:30 close-out are in "Tuesday 2026-12-01 mid-day session review (v45's first morning, normal day; exit pairs on; bracket stop 1%, take-profit 2%)" and are not repeated. Records read 3:06 to 3:15 PM CT (GEO trades again at 3:23): Alpaca paper (43 GET requests, 1.3 s apart; lowest remaining seen 198), Alpaca market data (historical trades), Supabase (read-only transactions), Discord, Healthchecks, Fly's metrics and Fly's log (its last 100 lines, 2:43:55 to 3:05:11 PM: they cover the 2:45 close-out and show no `budget_refused`, `cancel_resent`, `cancel_lookup_*` or `pause_wait_failed`; for the rest of the day those lines are not measurable). Nothing was changed, sent, posted or ordered, and no process is left running. Times are Central. "Measured" is read from a timestamp or counter; "inferred" is worked out from the code and those times; "guess" is neither. Spans between the worker's clock and Alpaca's mix two clocks whose difference is not measured.
+
+**Release:** v45 all day. The latest `worker_started` is Monday 9:03:58 PM (`deploy` true, `closeoutMinutesBeforeClose` 15); no restart since, 0 reconnects of the live updates. **Settings:** limits 250 / 500 / 100 / cap 1; bracket "stop 1.00 take 2.00" (all 72 entries carry 1% and 2% of the signal price, to the cent); `exitPair` on; not a load day. Compare with other days knowing that wider exits hold positions longer and make far fewer entries.
+
+**Excluded throughout, unless a line says otherwise:** the trailing-stop trial (10:34 to 10:48): client ids `ptest-` and `cyrus-t-` and the exit legs of those entries, found by parent and replace links (32 orders in Alpaca's list): **23 fills, 12 shares bought and 12 sold (24), -0.06 dollars, all 10:34:44 to 10:47:45, and its 459 requests (the tool's count)** (measured again; the same as the mid-day review's).
+
+**Day's result: +7.60 dollars** on the account (16,171.19 to 16,178.79); **the stack alone +7.66** (morning -4.48, afternoon **+12.14**), the trial -0.06. Before 0.36 of estimated fees that Alpaca posts this evening. The day's low was 16,146.60 at 9:15 AM (-24.59, 5 percent of the 500 dollar stop), the high 16,179.80 at 2:45 (Alpaca's one-minute history; lows inside a minute are not shown). The loss stop did not fire.
+
+**Michael's three points, one line each:** (1) **no exit pair was moved at 2:45: none was open, none was placed after 9:59**; (2) **15 moves tried, 15 accepted, 11 filled whole, 3 part, 1 not at all; the backup sold 5 shares**; (3) **10 slow entries: 1 strong against, 0 strong for, 0 weak, 9 none.**
+
+### Michael's point 1: any exit pair moved at the 2:45 close-out (measured)
+
+**None.** No `take_profit_moved` row of the day has `pair: true`, and Alpaca's records show no `cyrus-p-` order after 9:59:42 (the morning's six all ended by 9:59:44). The afternoon had no partial take-profit: `bare_remainder`, `fresh_stop*`, `exit_pair_*`, `unprotected_position`, `missing_exit_sale_checks` and `stop_cancel_list_lag` are all 0 after 10:30. So the pair move, v45's late-list case (`pairPart`, 0 of 4 all day) and decision 4 (`trade_stale_quote`) are **all still untested live**. All moves ever stored: 97; 3 priced from the trade (CHTR, DAR, and SUI today), 0 from `trade_stale_quote`, 0 pairs.
+
+### Michael's point 2: close-out moves on percent brackets (2:45, measured)
+
+**Held at 2:45: 19 positions** (the afternoon's 20 entries less SMMT-16, sold whole in one piece by its own take-profit at 2:11:28.044). Reason "close-out", live updates connected on every row.
+
+| Sent | Symbol | Shares | Old take-profit | New limit | Stop | Above stop | Price source: bid (quote age) | Accepted | Alpaca held the replace | Stop cancelled, and by what (Alpaca's records; stored value) | Time to fill (stored) | Pieces | Fallback | Backup sold | Seen filled | Time without a stop |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | :--- | :--- | ---: | :--- | ---: | :--- | :--- | ---: | ---: | ---: |
+| 00.553 | COO | 4 | 60.17 | 58.72 | 58.41 | 31 c | bid 58.73 (0.2 s) | yes, 103 ms | 0.39 s | 02.501, its fill (yes) | 1,947 | one | no | 0 | 4 | 0 |
+| 00.657 | CTRI | 11 | 22.59 | 22.24 | 21.93 | 31 c | bid 22.25 (3.5 s) | yes, 75 ms | 0.45 | 01.563, its fill (yes) | 904 | one | no | 0 | 11 | 0 |
+| 00.732 | FNF | 5 | 46.16 | 45.14 | 44.80 | 34 c | bid 45.15 (2.6 s) | yes, 85 ms | 0.47 | 02.006, first piece (yes) | 4,553 | three | no | 0 | 5 | 3.28 s |
+| 00.817 | GEN | 8 | 31.00 | 30.36 | 30.09 | 27 c | bid 30.37 (0.5 s) | yes, 334 ms | 0.47 | 01.950, its fill (yes) | 1,132 | one | no | 0 | 8 | 0 |
+| 01.151 | GEO | 7 | 32.41 | 32.09 | 31.46 | 63 c | bid 32.10 (0.5 s) | yes, 184 ms | 0.87 | 03.988, first piece (yes) | 5,117 | three | yes | 0 | 7 | 2.28 |
+| 01.335 | JBS | 20 | 12.59 | 12.27 | 12.22 | 5 c | bid 12.28 (0.4 s) | yes, 228 ms | 1.33 | 05.071, first piece (yes) | not filled | three, 19 of 20 | yes | **1** | 19 | 12.65 |
+| 01.563 | KNTK | 4 | 59.84 | 58.88 | 58.08 | 80 c | bid 58.89 (0.6 s) | yes, 143 ms | 1.64 | 05.744, first piece (not known) | 5,370 | two | yes | 0 | 4 | 1.19 |
+| 01.706 | LFST | 17 | 14.27 | 13.96 | 13.86 | 10 c | bid 13.97 (0.4 s) | yes, 207 ms | 1.74 | 05.759, first piece (not known) | 5,240 | two | yes | 0 | 17 | 1.19 |
+| 01.913 | LIND | 6 | 41.18 | 40.38 | 39.97 | 41 c | bid 40.39 (5.4 s) | yes, 315 ms | 1.89 | 05.655, first piece (yes) | 5,804 | three | yes | 0 | 6 | 2.06 |
+| 02.228 | MAA | 2 | 117.67 | 116.12 | 114.21 | 191 c | bid 116.13 (5.9 s) | yes, 77 ms | 1.95 | 04.712, its fill (yes) | 2,483 | one | no | 0 | 2 | 0 |
+| 02.305 | NLY | 14 | 17.89 | 17.57 | 17.36 | 21 c | bid 17.58 (0.3 s) | yes, 376 ms | 2.07 | 05.846, **our cancel-all** (not known) | not filled | two, 13 of 14 | yes | **1** | 13 | 13.30 |
+| 02.681 | PNFP | 2 | 97.63 | 95.40 | 94.76 | 64 c | bid 95.41 (3.5 s) | yes, 266 ms | 2.12 | 05.846, our cancel-all (not known) | 5,708 | two | yes | 0 | 2 | 2.54 |
+| 02.947 | REG | 3 | 74.83 | 73.69 | 72.63 | 106 c | bid 73.70 (0.3 s) | yes, 220 ms | 2.17 | 05.847, our cancel-all (not known) | not filled | two, 2 of 3 | yes | **1** | 2 | 12.81 |
+| 03.167 | SUI | 2 | 120.81 | 119.01 | 117.26 | 175 c | **trade 119.02 (9.6 s)**; bid 112.38 | yes, 115 ms | 2.19 | 05.847, our cancel-all (no) | not filled | none, 0 of 2 | yes | **2** | 0 | 15.58 |
+| 03.282 | WY | 12 | 21.05 | 20.69 | 20.43 | 26 c | bid 20.70 (0.2 s) | yes, 128 ms | 2.18 | 05.846, our cancel-all (not known) | 4,894 | two | yes | 0 | 12 | 2.33 |
+
+- **Moves tried 15, accepted 15, refused 0; filled whole 11; part filled 3** (JBS 19 of 20, NLY 13 of 14, REG 2 of 3); **not filled 1** (SUI). Filled whole by the end of the wait (about 05.28): CTRI, GEN, COO, MAA (one piece each) and FNF (three; its last at 05.285). Time to fill of the 11: 0.90 / 4.89 / 5.80 s (lowest, median, highest; 10:30: 0.59 / 2.21 / 3.96). Fallback "yes" on 10: 6 of them (GEO, KNTK, LFST, LIND, PNFP, WY) filled by their own move with backup sold 0; **backup sold 5 shares** (SUI 2, JBS, NLY and REG 1 each).
+- **Who cancelled the stops, from Alpaca's records (stored: yes 8, no 1, not known 6; the records settle all six):** 4 at the move's one-piece fill, 6 at its first piece (FNF, GEO, JBS, KNTK, LFST, LIND), **5 by our own cancel-all** (NLY, PNFP, REG, SUI, WY; 0.15 to 1.41 s before their move's first piece, SUI's had none).
+- **What the percent bracket did for the moves:** the 1% stop left 5 to 191 cents between the new limit and the stop, so the 2 cent margin stopped no position whose bid was near the market. Nothing at exactly 2 cents today at 2:45. All 4 skips came from IEX bids below the stop and far below the last trade (next line). No move was for a pair.
+- **Skips: 4 of 19, all "price within 2 cents of the stop"** (`move_phase_skips`, `moved` 15): ASH (bid 61.06, last trade 71.52, 63 s old), NBIX (158.36; 166.84, **14.4 s**), TIGO (79.44; 84.95, 44 s), TXT (79.69, quote 29.7 s old; 83.725, 277 s). Each trade was over the 10 s limit, so decision 2 could not price it; every quote was under 30 s, so decision 4 was not reached. Sold at market at 71.50, 166.78, 84.85, 83.63. **No position was skipped for the send window** (15 sent in 2.73 s; at 10:30 two were). 15 of 19 qualified.
+- **SUI, the day's one trade-priced move:** bid 112.38 below the stop, limit 119.01 (trade less 1 cent), accepted, filled 0; sold at market 118.99. Of the three trade-priced moves ever, none has filled within the wait.
+- **Nine moved limits outlived the cancel-all** (sent 05.786): GEO, KNTK, LFST, LIND, PNFP and WY filled whole after Alpaca had cancelled the stops at 05.85, and JBS, NLY and REG sold part; ING did the same on Monday. Nothing was sold twice (no holding ever went below zero).
+
+**Against the 10:30 close-out (mid-day review; the same release and bracket, different positions):**
+
+| | 10:30 | 2:45 |
+| :--- | ---: | ---: |
+| Positions; moves; filled whole / part / none | 20; 15; 13 / 2 / 0 | 19; 15; 11 / 3 / 1 |
+| Skips: within 2 cents / send window | 3 / 2 | 4 / 0 |
+| Market sales; shares sold by the backup | 7; 10 (JBS 1, SMMT 9) | 8; 5 |
+| Alpaca's hold on the replaces (created to submitted), lowest / median / highest | 0.006 / 0.017 / 0.078 s | **0.39 / 1.74 / 2.19 s** |
+| Alpaca's cancel of the limits, after the cancel-all's answer | within 0.03 s of it (05.838 to 05.875; answered 05.852) | **2.99 to 3.04 s after it** (08.905 to 08.947) |
+| Alpaca's hold on the market sales | 0.027 / 0.061 / 0.130 s | **4.94 / 4.95 / 4.98 s** |
+| Limits cancelled at Alpaca to the sale created | 2.7 to 3.6 s | 2.35 to 2.91 s |
+| Time without a stop, lowest / median / highest; total | 0 / 1.54 / 7.35 s; 51.0 s | 0 / 2.54 / **15.94 s**; 127.5 s |
+| Due to flat recorded | 14.5 s | 23.0 s |
+
+### The 2:45 regular close-out: where the time went (measured unless marked)
+
+- **Timing:** due 2:45:00.000; **triggered 00.002 by the timer**; started 00.003; sale's turn 00.073; first reads clock 68, positions 107, open orders 87 ms; move step 00.335 (the three reads cover all 262 ms from the sale's turn); first replace 00.553, last answered 03.410; the wait to about 05.28; second reads 69, 193, 241 ms; **cancel-all sent 05.786, answered 05.911**; 8 market sales created 11.270 to 11.818; last fill 21.791 (TIGO); `waitedMs` 9,956; **flat 2:45:23.043**, nothing remaining, no error, `readsMore` 0; phase `closeout` 23.785, `flat` yes, `not_flat` off 23.772; "Close-out done" posted 2:45:23. Last fill to flat recorded 1.25 s. Cap 1 before and after. No retry, no NOT FLAT, no `closeout_waiting_alert`, no `sale_blocked`, no `cancel_not_confirmed`, no `closeout_timer_*`. The loss stop's retry did not run.
+- **Alpaca's own part, measured from its order records.** Three things slowed together: it held the replaces longer and longer (0.39 s for COO, sent first, to 2.18 and 2.19 s for WY and SUI, sent last); it cancelled every stop at once (05.846 or 05.847) but **cancelled the limits only at 08.905 to 08.947, 3.0 s later** (that they were "pending cancel" meanwhile is inferred: the cancel-all had been answered, four moved limits were still filling until 08.906, and each limit's status in between is not stored); and it held all 8 market sales 4.94 to 4.98 s before submitting them, then filled them in 1.42 to 5.09 s. The cause inside Alpaca is not known.
+- **The 8 market sales** (13 shares):
+
+| Symbol | Shares | Kind | Stop cancelled | Limit cancelled | Sale created | Submitted | Sold | Cancel-all's answer to sale | of it until Alpaca cancelled the limit | Stack's part (limit cancelled to sale) | Alpaca's hold | Alpaca's fill | Time without a stop |
+| :--- | ---: | :--- | :--- | :--- | :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| ASH | 3 | skipped | 05.847 | 08.919 | 11.270 | 16.220 | 20.052 (2, 1) | 5.36 | 3.01 | 2.35 | 4.95 | 3.83 | 14.21 |
+| JBS | 1 | move's rest | 05.071 | 08.942 | 11.342 | 16.300 | 17.723 | 5.43 | 3.03 | 2.40 | 4.96 | 1.42 | 12.65 |
+| NBIX | 1 | skipped | 05.847 | 08.947 | 11.422 | 16.373 | 18.299 | 5.51 | 3.04 | 2.48 | 4.95 | 1.93 | 12.45 |
+| NLY | 1 | move's rest | 05.846 | 08.913 | 11.501 | 16.476 | 19.149 | 5.59 | 3.00 | 2.59 | 4.98 | 2.67 | 13.30 |
+| REG | 1 | move's rest | 05.847 | 08.927 | 11.578 | 16.524 | 18.656 | 5.67 | 3.02 | 2.65 | 4.95 | 2.13 | 12.81 |
+| SUI | 2 | move unfilled | 05.847 | 08.931 | 11.658 | 16.622 | 21.423 (1, 1) | 5.75 | 3.02 | 2.73 | 4.96 | 4.80 | 15.58 |
+| TIGO | 2 | skipped | 05.847 | 08.935 | 11.739 | 16.698 | 21.791 (1, 1) | 5.83 | 3.02 | 2.80 | 4.96 | 5.09 | **15.94** |
+| TXT | 2 | skipped | 05.846 | 08.905 | 11.818 | 16.754 | 21.541 (1, 1) | 5.91 | 2.99 | 2.91 | 4.94 | 4.79 | 15.70 |
+
+- **The 5-second rule, stated plainly.** Measured the way the mid-day review did (cancel-all's answer, or the stop's cancel if later, to the sale sent), **all 8 are over 5 s: 5.36 / 5.63 / 5.91 s (lowest, median, highest; each named above).** But 2.99 to 3.04 s of each is the time until Alpaca cancelled the limits (its own `canceled_at`), with the shares not free, which Michael's ruling of 2026-11-11 counts as Alpaca's, and waits behind the sale's own earlier sales do not count (his ruling of 2026-11-18). What is left is **2.35 / 2.62 / 2.91 s** (limit cancelled at Alpaca to the sale created), all under 5 s, and it still contains Alpaca's list showing the cancel late and the stack's own queue. So the day does not fail. At 10:30 the same span was 2.7 to 3.6 s, so the stack was not slower at 2:45.
+- **Inside those 2.35 to 2.91 s (partly inferred):** the looks of a close-out are not stored, only their reads. The positions read of 08.791 ended at 08.906, as the limits were being cancelled; the next looks came after full 800 ms polls at 09.706 and 10.685 (inferred: the five live-update wake-ups a sale allows, `MAX_EARLY_WAKES`, had been used by the fills at 06.9 to 08.7, when the polls of 250 to 800 ms ended after 13 to 285 ms). The look at 09.706, 0.76 s after the last cancel, did not end the wait, so at least one symbol still looked held to the stack (inferred from the code), and the one at 10.685 did; then a positions re-read (75 ms), the sell gate's two reads (88 and 102 ms) and the sales one after another. Queue behind our own sales: 0 to 0.55 s.
+- **Time without a stop, all 19:** 0 for 4 (COO, CTRI, GEN, MAA, moved in one piece); moved whole in pieces KNTK 1.19, LFST 1.19, LIND 2.06, GEO 2.28, WY 2.33, PNFP 2.54, FNF 3.28 s; sold at market 12.45 to 15.94 s. Lowest 0, median 2.54, highest **15.94 (TIGO), the longest in a close-out since 16.14 on Friday 2026-11-20** (from the log's close-out figures, not measured again); total 127.5 s. JBS, NLY, REG and SUI still had their moved limit working until about 08.9, and ASH, NBIX, TIGO and TXT their original take-profit; from 08.9 until sold they had no resting exit (8.8 to 12.9 s, of which the stack 2.35 to 2.91, then our market sale, held 4.95 s and filled by Alpaca).
+- **Positions without a stop for 10 s or more: 8, all here, all listed above (the morning had none).**
+- **Requests:** the minute to 2:45:59 shows **137** requests in `requestsLastMinute` (its tags add to 141, first tries 61, routine 74, clock 6, over the row's own slightly longer span: that the two windows differ is inferred), lowest remaining 148. The stored steps explain 51 of the first tries (27 reads other than the 3 clock reads, 15 replaces, 1 cancel-all, 8 sales). The other 10 fit the looks of the 9.96 s wait, which are not stored (inferred).
+- **Alpaca's hold at 2:45, the comparison Michael asked for on 2026-11-20:** the 8 sales were held 4.94 / 4.95 / 4.98 s (median of the 33 at 2:45 in the week of 2026-11-17 to 20: 3.05 s, range 2.79 to 6.25; Friday's five, 6.23 s; Monday 2026-11-23's one sale at 2:30: 0.22 s); total created to filled 6.38 / 8.22 / 10.05 s; **8 of 8 unfilled after 3 s, 1 after 10 s, 0 after 60 s**. This morning's 7 at 10:30 were held 0.03 to 0.13 s, and the afternoon's 20 entry orders 0.005 to 0.114 s. So a hold of over 2.7 s shows on 5 of 5 days with a market sale at 2:45 (four from the log, today measured), today for the first time since 2026-11-20; it is still compared with one sale at 2:30, and the cause is not known. Monday's 2:45 replace (ING) was held 0.70 s, so the replaces see it too.
+
+### Michael's point 3: stops during slow fills (measured, the whole day; the brief's new section)
+
+**Entries whose fills span over 10 s: 10 of 72, all in the morning** (the afternoon's longest span was 4.6 s, NLY-2). Evidence: **strong against 1, strong for 0, weak 0, none 9.** The same is the running tally, as this is the first review that measures it. IEX (one exchange) is the measure; the last column is an extra read, not asked for: the consolidated tape (every U.S. exchange, read after the 15 minute delay). Prices at or below the stop are counted from the first piece to the last.
+
+| Entry | Shares held after each piece | First piece to last (span) | Stop | Take-profit live at Alpaca | IEX trades in the fill: at or below the stop | Stop leg | Evidence | Consolidated trades at or below the stop |
+| :--- | :--- | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| **SMMT-1** (12) | 7 at 8:35:47.204; 12 at 8:36:31.562 | 44.4 s | 19.79 | 36:31.568 | 36; **8 (7 below), 36:09.114 to 36:25.648, low 19.71; sizes 100, 65, 300, 300, 100, 100, 100, 25** | triggered 36:31.592, **30 ms after the last piece**, sold 12 at 19.82 | **strong against** | 124 of 739, 36:09.094 to 36:30.956, low 19.71 |
+| JBS-1 (20) | 15, 16, 19, 20 | 8:35:46.729 to 8:37:21.324 (94.6 s) | 12.34 | 37:21.346 | 42; 0 (low 12.46) | never triggered | none | 0 of 301 |
+| FNF-1 (5) | 1, 2, 3, 4, 5 | 8:36:23.187 to 8:37:38.352 (75.2) | 44.32 | 37:38.358 | 2; 0 (low 44.845) | never triggered | none | 0 of 31 |
+| CTRI-1 (11) | 9, 10, 11 | 8:36:31.204 to 8:37:21.332 (50.1) | 21.42 | 37:21.353 | 30; 0 (low 21.62) | triggered 8:45:58.414, 517 s after the last piece, sold 11 at 21.33 | none | 0 of 164 |
+| TXT-1 (3) | 1, 3 | 8:35:39.591 to 8:36:25.461 (45.9) | 82.35 | 36:25.475 | 2; 0 (low 83.34) | never triggered | none | 0 of 107 |
+| NLY-1 (14) | 12, 14 | 8:35:39.628 to 8:36:25.439 (45.8) | 17.29 | 36:25.460 | 6; 0 (low 17.44) | never triggered | none | 0 of 84 |
+| REG-1 (3) | 1, 3 | 8:35:41.314 to 8:36:26.776 (45.5) | 73.31 | 36:26.783 | 0; 0 | never triggered | none | 0 of 39 |
+| COO-1 (4) | 1, 4 | 8:36:57.302 to 8:37:09.638 (12.3) | 60.07 | 37:09.643 | 0; 0 | triggered 9:05:09.529, 28 min after the last piece, sold 4 at 59.95 | none | 0 of 10 |
+| SMMT-2 (12) | 6, 11, 12 | 8:37:40.068 to 8:37:51.578 (11.5) | 19.37 | 37:51.591 | 5; 0 (low 19.545) | never triggered (cancelled 8:39:53.746 at the take-profit's first piece) | none | 0 of 88 |
+| GEO-1 (7) | 6, 7 | 8:37:31.316 to 8:37:42.090 (10.8) | 32.17 | 37:42.097 | 0; 0 | triggered 8:42:09.798, 268 s after the last piece, sold 7 at 31.99 | none | 0 of 0 |
+
+- **SMMT-1 is the only case that says anything, and it says the stop did not trigger while the entry was filling.** With 7 of 12 shares held, seven IEX trades printed below its stop, 990 shares in all, the lowest 8 cents below, 5.9 s before the last piece (far outside any clock margin, and more than one print beyond a cent: the brief's "strong against"). The stop went out 30 ms after the last piece. The consolidated tape shows the same, 124 trades at or below the stop over 21.9 s. The mid-day review left this open ("one fact fits either reading"); it now points one way. **What it does not settle:** one case; whether the trigger was remembered and held back or judged only when the entry finished (the last consolidated trade at or below the stop, 19.79 or lower at 36:30.956, came 0.6 s before the last piece, so both fit); and Alpaca's own trigger source on paper is not known to be IEX.
+- **The other 9 say nothing either way:** the market did not trade at or below their stop while they filled (the consolidated tape agrees for 8; for GEO neither feed returned a trade in those 10.8 s, read again from 8:36:30 to 8:38:30: the nearest trades were 8:37:18.8 at 32.49 and 8:37:51.3 at 32.41, both above its stop). They are not cases where a stop was seen to work or fail.
+- **Cost of SMMT-1: none measured** (the stop sold at 19.82, 3 cents above its stop, after Alpaca took 40.7 s to fill it, as the mid-day review found). No code change is proposed; the stack's own checks count such held stops as live (a known note).
+- **Every take-profit went live only after its entry's last piece** (5 to 22 ms after it in the 10 cases here).
+
+### The mid-day pause and the resume (measured)
+
+- Michael's commands today: `pair on` 4:54:13 AM, `stop` 10:33:57, **`resume` 12:23:01 PM** (stored 12:23:03.9; reply "Stop cleared. Today's limits are approved, but entries stay paused for the mid-day cycle until you send `go`"), **`go` 12:28:18** (stored 12:28:18.865; reply "Resumed: the mid-day pause is over. Same limits as this morning; the loss stop counts from the open."). `midday_pause` ended 12:28:18.855, `resumedBy` "go", `deployedAt` null. No deploy, `hold`, `flatten` or `load afternoon`.
+- First entry stored 12:28:30.398 (12 s after `go`), created at Alpaca 12:28:30.470. No stack entry between 10:29:44 and then; refusals meanwhile "stop flag is set" 1,374 (the last 12:23:01.4) and "paused for the mid-day cycle" 98 (the last 12:28:17.4).
+- Requests during the pause after the trial (93 rows): 16 to 26 a minute, lowest remaining 196. The 1:30 PM phase was written 1:30:03.651 with no post, as designed.
+- Undecided-limits mentions: none, correctly (Michael approved all four at 9:52 PM Monday; no `nudge745`, `nudge815` or `reminder` phase). Their posting is still untested live.
+
+### 3. The afternoon (normal day)
+
+- **20 entries, all accepted and all filled whole, one per stock** (12:28:30 to 12:38:18; 20 names, none re-entered), 0 refused by Alpaca. Largest at its fill 247.68 (WY); none over 250 (cap 1). Decision to acceptance: median 162 ms, 95th percentile 336, slowest 413. Alpaca held none over 0.114 s between created and submitted, so the open's slowness did not recur; created to filled 0.65 / 2.37 / 6.04 s. The five-minute lines (18, 1 and 1 entries) match.
+- **How the 20 ended:** 1 sold whole by its own take-profit (SMMT-16, 10 shares at 23.71, stop cancelled 3 ms after the fill); 0 stop exits, 0 remainders, 0 pairs; 19 in the 2:45 close-out. No position lacked its exits before the close-out.
+- **Refusals after 12:28:18:** already holding 1,081 (last 2:00:34), too close to the close 777 (2:00:34 to 2:45:24). Nothing else.
+- **Request budget, 12:28 to 2:59 PM (148 rows):** 26 to 137 requests a minute (median 60; 137 is the close-out, no other minute passed 85). Every budgeted counter 0 (`mostBudgetedInMinute`, `5s`, `Capped`, `Urgent`; granted; refused of every kind; overdrafts, forced, `sentAfterEnd`, stuck-sale holds, retry hold, giving way, `firstPaced`, `closeOutHolds`), since nothing needed a budgeted try. Protection loop 10 looks, 0 actions, 0 failed, 6 put off. Governor holds 0; order stream live, 0 reconnects.
+- **Two slow order syncs, nothing safety-related behind them:** 2:00:06 (2.43 s) and 2:30:06 (2.73 s), 2.06 and 2.36 s of it looking up 7 older orders each, on the half hour; stored as `sync_slow`, `cleanups` 0. No position was without exits then.
+- **Cost: +12.14** on 20 entries (best SMMT +4.40, NBIX +2.46, GEO +2.24; worst JBS -1.09, COO -1.04). Alpaca's one-minute equity: 16,166.65 at 12:28, low 16,162.30 at 12:58, 16,164.98 at 1:00, 16,172.42 at 2:00, 16,179.75 at 2:44, 16,178.79 after the close-out.
+- **Total time without a stop, afternoon (separate line, not scored):** none before the close-out; in it 0 to 15.94 s, 127.5 s in all. **The day's worst: TIGO 15.94 s** (2.80 s stack, 13.1 s Alpaca: 3.1 until it cancelled the limit, 4.96 hold, 5.09 fill), above the morning's JBS 7.35 s.
+
+### 4. The regular close-out
+
+In "The 2:45 regular close-out" above. After the close (measured 3:06:44 PM): 0 positions, 0 open orders, equity and cash 16,178.79, cap 1, market closed, next open Wednesday 8:30 AM.
+
+### 5. Alerts that mentioned Michael
+
+**None all day.** `alerts` had **0 posts**; `trading` and `commands` carry no mention of him. Nothing was sold "because a protective stop could not be confirmed", and none of the brief's fault phrases appeared. Nothing to judge.
+
+### 6. Blocked sales and late notices
+
+**None all day:** `sale_blocked` 0 (so no quantities to give), `late_notice` 0, `cancel_not_confirmed` 0. At 2:45 the wait for the shares ended by itself, so nothing was stored as blocked.
+
+### 7. The daily summary against the account, to the cent (3:05:11 PM, `trading`), with and without the trial
+
+The trial ran before the close, so the summary reads Alpaca's whole day. Line by line:
+
+| Line | Includes the trial? | Summary | With the trial (Alpaca, measured) | The stack alone |
+| :--- | :--- | :--- | :--- | :--- |
+| Profit or loss; equity 16171.19 to 16178.79 | yes | +7.60 | fills' cash flow sells 16,909.62 less buys 16,902.02 = **+7.60**; equity agrees. **Match.** | sells 16,598.92 less buys 16,591.26 = **+7.66**; trial 310.70 less 310.76 = -0.06 |
+| "72 entry orders sent (82 filled)" | the 82 yes, the 72 no | 72 / 82 | 82 distinct buy orders filled: the stack's 72 plus the trial's 10. **Match** | 72 sent, 72 filled, 0 refused |
+| "97 sells filled" | yes | 97 | 97 distinct sell orders, 599 shares, equal to the 599 bought | 87 sells, 587 shares, equal to bought |
+| "45 won, 50 lost, 2 broke even" | yes | 45 / 50 / 2 | 45 / 50 / 2 (each sell paired with its symbol's last filled buy) **Match** | 43 / 43 / 1 (the trial's 10: 2 / 7 / 1) |
+| Symbol lines shown: SMMT +26.67, GEO -9.42, COO -7.33, PNFP -5.22, KNTK +4.84, CTRI -4.20 | no | as shown | all match the fills to the cent | same |
+| GEN, JBS | yes | GEN 29 / 29 +3.52; JBS 42 / 42 -3.43 | match | GEN 24 / 24 +3.52; JBS 40 / 40 -3.42 |
+| "...and 12 more" | NLY and LIND yes | 12 | NLY +2.89 (31 / 31), LIND -0.08 (14 / 14), and 10 others: WY -1.44, FNF +1.33, LFST +1.16, REG -1.15, SUI -0.54, ASH -0.48, NBIX +0.46, TXT -0.36, MAA +0.26, TIGO +0.12 | NLY +2.92 (28 / 28), LIND -0.06 (12 / 12); the 10 the same |
+| Speed (72 orders): 181 / 334 / 413 ms | no | as shown | stored `accept_ms`: the same | same |
+| Fees 0.36 (SEC 0.35, TAF 0.00 paused, CAT 0.01), running total 53.01 | yes, but the rounded figure is the same | 0.36 | SEC 0.0000206 times 16,909.62 = 0.3483, up to 0.35; CAT 1,198 shares = 0.0036, up to 0.01; 52.65 plus 0.36 = 53.01. **Exact** | SEC 0.3419, up to 0.35; CAT 0.0035, up to 0.01: 0.36 too |
+| Fresh stops: 6 placed (51 shares) | no | as shown | the morning's 6 pairs, 51 shares, and `stop_gap` agrees. True of that step: 4 broken pairs' leftover 12 shares were sold at market later, which the line does not mention (as on Monday) | same |
+| Peak exposure 4640 dollars, 0.29 times equity | no | as shown | stored 4,639.72, ratio 0.287, written 9:12:34 AM | same |
+| Requests line: lowest budget 148, busiest minute 11, governor 0, rate-limit 0 | account-wide, but the low was the stack's own | as shown | 148 is the 2:45 close-out's minute; in the trial's minutes the worker saw at least 190 | same |
+| "Refused entries: 5294" | no | as shown | stored counts: 2,990 + 1,374 + 777 + 98 + 43, plus 12 "still working" not listed = 5,294. **Match** | same |
+| "Mid-day cycle: paused 10:30, flat 10:30, resumed 12:28 (by `go`)"; "Stop flag: off. End of day: flat." | no | as shown | true | same |
+
+- **The summary is exact to the cent, with the trial in it.** No line is wrong; "72 sent (82 filled)" looks contradictory only because the 10 extra fills are the trial's. The stack's five-minute lines at 10:36, 10:41 and 10:46 counted trial fills the same way (mid-day review).
+- **Fees posted (measured 3:06 PM):** Monday 2026-11-30's were 1.45 (regulatory) and 0.02 (CAT) = **1.47, exactly its estimate**, and 16,172.66 less 1.47 is today's start, 16,171.19. Today's are not posted yet (about 7 PM); the estimate includes the trial's share, unchanged at the cent, so 0.36 should still be posted.
+- **Not rebuilt:** "about 12 in the minute before this summary" has no stored row. Fly's `summary_listing` at 3:05:11: 87 windows, 87 requests, 158 orders, complete, 0 failed.
+
+### 8. The shadow loss-stop book
+
+Day's largest difference 3.56 dollars (8:50:24 AM, morning); afternoon's 1.16 (12:57:09 PM); `dropped` 0. The figures are null in the 104 rows from 10:35 to 12:22, from just after Michael's `stop` (10:33:58) until his `resume` (12:23:03), then run on: the mid-day review asked why, and this fits `stop` switching the account check off (read in the code: `enforceDailyLoss` in `src/risk.ts` returns before its account read while the stop flag is on, and the shadow compares only on that read; by design, an owner's plain `stop` keeps positions, so the daily loss stop did not watch during those minutes, with the stack holding nothing). The loss was at most 5 percent of the stop, so it would not have fired at another time.
+
+### 9. Discord and Healthchecks
+
+Since midnight: `commands` 16 (4 of Michael's: `pair on`, `stop`, `resume`, `go`), `trading` 30, `alerts` 0. After the 10:30 pause: `commands` 11 (Michael's 3, the trial and review posts, the replies, Wednesday's request), `trading` 11 (close-out lines, eight five-minute lines, of which the stack's at 10:36, 10:41 and 10:46 counted the trial's fills, and the summary). Healthchecks up, last ping 3:11:54 PM, no flip today (the last two are Monday 9:03 PM, the v45 deploy).
+
+### 10. The Fly machine (Prometheus, 8:30 AM to 3:12 PM)
+
+- **No throttling in any minute; the burst balance stayed full** (lowest 49,999.997 of 50,000). CPU in use 0.67 to 1.75 (9:48; Fly's hundredths of a second, about percent of one core), afternoon at most 1.57 (2:03); steal at most 1.27 (9:47); load at most 0.16; memory available at least 319 MB (3:11).
+- Worker rows from 12:28: process CPU at most 1.4 percent, machine busy 1.6, steal 1.0 (2:02), event-loop delay at most 19.6 ms (2:36); in the close-out's minute at most 2.1 ms. Decision 90th percentile at most 334 ms, slowest decision 413 ms (12:28), queue wait at most 282 ms, 0 dropped. Nothing here explains the slow 2:45: the machine was idle.
+
+### 11. Anything that did not behave as designed
+
+- Nothing that the pass rule scores. **The finding of the day is Alpaca at 2:45:** replaces, limit cancels and market sales all slowed together (above), so positions sold at market waited 12.5 to 15.9 s without a stop, against 4 to 7 s this morning.
+- The five early wake-ups of a sale can all be used by moves filling (inferred at 2:45), after which the next look waits its full 0.8 s. It cost up to about a second of the stack's 2.35 to 2.91 s (inferred; a close-out stores no looks).
+- As on Monday: moved limits outlive the cancel-all (9 at 2:45), and `stopCancelledByAlpaca` null is settled only from Alpaca's records.
+- The undecided-limits mentions, the pair move, `pairPart` and decision 4 stay untested live.
+
+### 12. Recommended fixes, a proposal only (no code)
+
+- **None proposed.** The stack did its part; Alpaca's delay at 2:45 is not ours to fix, and the stack is frozen except for bug fixes.
+- **A question Michael may take up later, not now:** whether Alpaca's 2:45 slowness follows the clock. It shows on every one of the 5 days with a market sale at 2:45 (four from the log), today's 8 sales and 15 replaces included, and only one sale exists for 2:30. Setting the close-out back to 2:30 for one day with positions held would add a real comparison (a setting and an off-hours deploy, no code; it costs 15 minutes of open positions). He chose 2:45 for good on 2026-11-24; this is new evidence for that choice, not a request to change it.
+- **Review wording only:** count the cancel of a moved position's stop from Alpaca's records, and name the part until Alpaca's cancel landed before calling a queue wait over 5 s. No Alpaca requests, no group 1 review.
+- **Carried:** the peak exposure line's meaning (2026-11-24, C).
+- **Wednesday's limits (Michael's decision):** the 3:10 post suggests the same four (250 / 500 / 100 / cap 1, normal mode). Today's result on the stack's 72 entries was +7.66, and the low was 5 percent of the loss stop. Lowering a limit is a tightening he can make; raising the loss stop or a ceiling is a hard stop, his alone.
+
+### Wednesday 2026-12-02's evening request
+
+**Posted at 3:10:05 PM in `commands`** (day row created `pending` at 3:10:04.295, `request` 3:10:05.792, nothing decided): largest position 250 dollars, daily loss stop 500 dollars, at most 100 orders a minute, borrowing cap 1; mode normal; nothing approved until Michael replies. The calendar shows a normal session (8:30 AM to 3:00 PM CT). Today's bracket and `pair on` end with the day: Wednesday runs the default 0.4 and 0.25 percent bracket, with no pairs, unless he sends `bracket stop 1% take 2%` and `pair on` again (before 8:25 AM; `pair on` any time).
+
+### Not measured
+
+A pair move at a close-out; v45's late-list case; decision 4; the undecided-limits mention posting; today's posted fees (about 7 PM); the close-out's own looks (why the wait went on at 09.706); the looks of the wait for our own sales; the cause of Alpaca's slowness at 2:45; whether a stop's trigger is remembered while an entry fills; the consolidated quote at 2:45; the difference between the two clocks; Fly's log before 2:43:55 PM.
+
+### For Michael
+
+- **Wednesday's limits are waiting** (posted 3:10 PM). With them undecided at the 8:30 AM open there is no trading. `bracket stop 1% take 2%` and `pair on` must be sent again for Wednesday if wanted.
+- Nothing else needs action today: both close-outs flat, the summary exact, no alert, the account 16,178.79 with no position or order.
+- Your three points: no pair was open to move; the percent-bracket moves worked (15 of 15 accepted, 11 whole), slowed only by Alpaca; and one entry of ten gives strong evidence that a stop does not fire while its entry is still filling, the other nine none. (One optional question, in section 12, not for today.)
+
+Research input for a human decision, never an instruction to act. Paper only.
+
+### Builder's checks (3:24 PM CT)
+
+- Read again from Alpaca and the stored rows, and matching: equity 16,178.79 with 0 positions and 0 open orders; 326 fills (trial included), cash flow +7.60, afternoon +12.14; 379 per-minute rows, rate-limit answers 0, lowest remaining 148, peak 11; the two close-outs flat at 10:30:14.531 and 2:45:23.043; the 15 moves at 2:45 with their stops, sources (14 bid, 1 trade) and backup shares (JBS 1, NLY 1, REG 1, SUI 2); no pair move; SMMT-1's IEX trades in the fill (36, of which 8 at or below 19.79 and 7 below, low 19.71, 8:36:09.114 to 8:36:25.648). The rest is the reviewer's reading.
+- **The 5-second passage, for Michael to rule on if they read it otherwise:** counted from the cancel-all's answer, all 8 market sales at 2:45 waited 5.36 to 5.91 s; about 3.0 s of each was Alpaca not yet having cancelled the limits (its own times), and the rest, 2.35 to 2.91 s, is counted as the stack's. Under the rulings of 2026-11-11 (waits inside Alpaca) and 2026-11-18 (the stack's own sale queue) it does not fail the day. That the limits were "pending cancel" in those 3.0 s is inferred.
+
+## The trail: round 9, steps 1 to 3 built (2026-12-01, 3:35 PM CT; not reviewed; the sale line waits for Michael)
+
+- **Saved as work in progress:** `cd793d5`, branch `trail-2026-12-01-r9` (on `3230fd7`). Builder's claims: 1,619 tests; about 90 mutations on the changed lines, all caught but one equivalent; trailing off identical to v45 (80 seeds, option B on and off); 25 random runs (5 kinds) pass. The round's release text is with the builder until the sale line is settled.
+- **Case 5 (answer 2):** a live `canceled` or `expired` (never `rejected`) of the hidden raised stop of an untracked entry counts as told; 4.5 / 3.2 / 0.8 / 7.3 s as with trailing off, at most 1 s later with a hang (3230fd7: never). **Builder's additions, put to Michael:** a report that cannot be judged when it comes is kept (4 an entry, 200 in all) and judged again when the state is read, a newer copy is seen, or a raise in flight at the restart settles; a live `replaced` of that raise's old stop makes its new stop the stored one (ends price window 3 for it).
+- **B1:** no stop lookup on a stuck retry of a known loss. Mean from the end of the refusals to the last sold, hang, off / before / now: shown 6: 58.0 / 86.7 / 67.5; 12: 142.2 / 182.6 / 146.6; told after a restart 6: 37.3 / 56.1 / 40.5; 12: 63.7 / 106.5 / 61.9. Still costing: the first tries' own requests (about 9 s at 6 shown; rate-limit answers at 12 over six runs 417 against 228 off shown, 642 against 219 told); close-out retries at 12 positions 38.5 against 33.5 s to flat on average, loss stop 23.0 against 21.0; 6 positions no later. A retry can use a lower price in one case (untracked, nothing usable stored, the first lookup unanswered, Alpaca answering by the retry).
+- **B2:** fixed (asks at about 23, 73, 133, 223, 343, 463 s again). **Records, tests, list (15 cases):** done but for the sale line.
+- **Under (b)** the sale queue's calls change (cancels, share count, price and pair at the sale's turn; places given back on early returns). **Under (c)** one condition; cases 1, 14, 15 and most of 13, and the first tries' extra requests, end.
+- **Reviews of round 9 wait for the choice,** so that a round is not spent on code the choice replaces.
+
+## Michael's answers on the sale line, the additions and the end-of-day review (2026-12-01, about 4:25 PM CT), saved verbatim
+
+> Michael's answers (2026-12-01, about 4:25 PM CT). Save verbatim in the C2 log and pass the trail items word for word to the trail builder and both trail reviewers.
+>
+> TRAIL
+> 1. Sale line: (c). Once a loss is shown, do not ask Alpaca about the raised stop; protect at once from the stored raised price. If the replacement stop is refused, today's market sale follows. In round 9, both groups measure, with figures: the stuck-sale table (1, 6, 12 positions, shown by the list and told after a restart) under (c) against trailing off; rate-limit answers and close-out retry times at 12 positions; and how long a position is without a stop when Alpaca had kept the stop, including during an outage. If (c) leaves any safety step later than trailing off, say how much.
+> 2. Yes to both additions for my answer 2: an unclear report is kept and judged again (at most 4 an entry, 200 in all), and a raise Alpaca confirms after a restart becomes the stored price. Group 1 judges both.
+> 3. Send round 9 to both groups on one commit now. Each group may use up to 8 more rounds. Nothing ships unless both pass before 8:00 AM CT; a shipped trail stays off until I send "trail on uncapped".
+>
+> END-OF-DAY REVIEW
+> 4. The 5-second findings at 2:45 (5.36 to 5.91 s, about 3 s of it Alpaca's cancel hold): your reading of my November 11 and 18 rulings is right, a pass. No build. Keep measuring Alpaca's 2:45 hold in the reviews.
+> 5. Stops during slow fills: keep measuring read only in every review. After the trail, write a proposal (no code): what Alpaca does with a bracket's stop while its entry is partly filled (from Alpaca's documentation and our records), the options (for example cancelling an entry's unfilled rest after a few seconds), what each costs in fills and requests, and how to test each on paper. Nothing is built until I approve.
+> 6. The exit pair's move at a close-out stays untested live; keep it in the reviews.
+>
+> DONE ON MY SIDE
+> 7. I sent approve and "bracket stop 1% take 2%" for Wednesday. I will send pair on (and trail on uncapped only if it shipped) on Wednesday morning.
+>
+> Unchanged: all standing rules in CLAUDE.md. Paper only.
+
+- **Acted on:** the trail items passed word for word to the builder (which builds (c) on `cd793d5`) and to both reviewers of round 9 in their instructions. Read with the noon answer, "up to 8 more rounds" is counted from round 9. Items 4 and 6: the reviews keep both. Item 5: an after-trail proposal (no code), on the list with the scan follow-up.

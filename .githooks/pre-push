@@ -1,0 +1,4 @@
+#!/bin/sh
+# Refuses the push if the secret scan finds a key in any commit about to be sent, merges included (git does not run pre-commit on a merge).
+# Added beside pre-commit (Michael, 2026-12-01); it replaces nothing. Enabled by the same core.hooksPath setting.
+exec node "$(dirname "$0")/../scripts/secret-scan-push.mjs" "$@"
