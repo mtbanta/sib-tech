@@ -11029,3 +11029,28 @@ Case 5a (Michael, about 9:55 PM CT): "the 20 s pace applies whenever the list hi
 - **Group 1:** 1,160 paired whole runs (round 6 against round 7 code): 0 differences in trading requests, recorded rows (the hold record aside) and verdicts; recording on and off in 290: 0 differences; 140,000 altered rows: 0 differences; 0 oversells, 0 buys over 250 dollars, at most 623 requests, lowest remaining 140. Mutations 105 of 110 (4 harmless; 1, in `k1Why`, should get a test before the tool changes again). One K9 run of 290 in a harsher no-fault spread read FAIL on both versions (group 1's inference: the fake's late pair replace; K9 decides nothing).
 - **Group 2:** 60,000 altered rows read for printed causes, 120,000 judged the same, 28 hold runs, 2,394 fuzzed trials, 25 of 25 mutations.
 - **For judging Tuesday, read the stamp:** with Alpaca's lists behind, the hold record's lower bound and the last `pending_replace` time can be late (38 of 768 runs with lists 2 to 4 s behind, worst 1.75 s by group 1; up to the whole lag by group 2). Alpaca's own stamp of the replace was right in every run. Fix later, if the tool changes: take both from reads by id only. The header's "about 390 to 600" requests: the longest seen was 623.
+
+## Michael's overnight instructions (2026-11-30, about 10:40 PM CT), saved verbatim
+
+> Michael (2026-11-30, about 10:40 PM CT, going to bed). Save verbatim in the C2 log.
+>
+> 1. Usage plan. The trail cannot ship before Tuesday's trial, so it does not need to finish overnight. Tuesday morning's budget comes first.
+>    - Work on the trail until the usage limit if it comes.
+>    - Set one time-limited background wait that ends at 1:42 AM CT and wakes you to resume (same method as Tuesday's waits, recorded by its process id; it ends on its own). If the limit cut work off, run the recovery steps from earlier tonight first (inventory, mutation check, no-verdict rounds don't count), then resume.
+>    - Stop all builder and reviewer work by 6:00 AM CT, at a clean boundary, committed and pushed. Do nothing more until the 9:50 AM wait, so the morning starts on a fresh usage window for the 10:15 post, the trial and the mid-day review.
+>    - Resume the trail's rounds after the mid-day review.
+>    - Do not turn on usage credits.
+>
+> 2. Review rounds: each group may run up to 8 more rounds on the trail, beyond those used. Stop it early and report in the morning on any STOP AND FLAG MICHAEL verdict (checks 2, 7, 10), a fix needing a money-touching change I have not asked for, or the same blocking finding in three rounds in a row.
+>
+> 3. Overnight I will not answer. Take the safer option (sends less, protects sooner, or ships nothing), park the question with your recommendation, ship nothing that carries an open question.
+>
+> 4. Group 2's round 4 findings:
+>    - The slower pace after a partial take-profit: use 20 s there too, if group 1's figures show it stays inside the trail's own 36 a minute. If not, park it for me.
+>    - The fallback (11.5 to 30.5 s; a healthy bracket replaced in 6 of 22 runs): accepted, provided group 1 confirms the position never lacks a stop longer than with trailing off. If it does, that is blocking.
+>    - Raises stopping from 11 hidden positions: noted, no change.
+>    - The one delay under outside traffic above 150 a minute: no cap; bring me group 1's figures.
+>
+> 5. Before 8:00 AM, post a short morning summary in this session: whether the 1:42 AM resume worked, what passed, what is pending, open questions with recommendations, and the trial's likely way.
+>
+> Unchanged: never fewer than 3 review rounds per group; every round is a full verdict on a named commit; deploys only through the checker from a clean clone before 8:00 AM CT; market-hours deploys need my written yes; no money-touching change beyond what was asked; every loop bounded with backoff; every test or wait has a time limit; no tokens or keys printed; never skip the secret scan or touch git hooks; folder rule for you and every subagent; paper only. Do not restart this session.
