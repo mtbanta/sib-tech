@@ -1026,3 +1026,29 @@ Michael's request, saved verbatim:
 - **Stopped:** the end-of-day wait (`bn2nijj8o`, pid 51807), at 11:17 AM. Ended by themselves earlier: the 9:50 wake (pid 78620), the 10:30 wait (pid 51801), the wait for `stop`, the 1:42 wake (pid 67369). Stopped by the coordinator at 2:24 AM: the 5:30 wake (pid 67373). The trial process ended by itself. No test, mutant or wait process of this session is left (checked by process list at 11:17); no builder or reviewer is running. A peer session, "sib-tech-6a" (interactive, idle), was listed; it is not this session's.
 - **State at 11:17 AM CT (read only):** the day approved, 0 positions, 0 open orders, equity 16,166.65 (start 16,171.19), paused for the mid-day cycle and flat, the stop flag on from Michael's own `stop` at 10:33:58, `exitPair` on, bracket `stop 1.00 take 2.00`. The stack will not trade this afternoon unless Michael sends `resume` then `go`.
 - **Everything the new session needs is in PROJECT_STATE.md, "Update, 2026-12-01 (11:20 AM CT)".**
+
+## New session: waits, the log split, and the trial record read again (Tuesday 2026-12-01, about 11:35 AM CT)
+
+Michael's request, saved verbatim:
+
+> New session (Michael, 2026-12-01, after the mid-day review). Read CLAUDE.md, then PROJECT_STATE.md in full. Then, in this order:
+>
+> 1. Re-create the waits PROJECT_STATE.md lists (at least the end-of-day review after the 3:05 PM daily summary), each time-limited, ending on its own, recorded by process id. Confirm in one line.
+>
+> 2. Split the C2 log (documents only, no code). Keep in builds/build-c2-log.md everything from the heading "Michael's trailing-stop request (2026-11-30, about 12:55 PM CT), saved verbatim" to the end. Move everything before it to builds/build-c2-log-archive-1.md. Each file may gain a short header at the top only: the log points to the archive; the archive points to the log and carries an index of its headings. Prove with a script that the archive's body plus the log's body equal the old file byte for byte, and say how you checked. Update the pointers in CLAUDE.md, PROJECT_STATE.md and the review briefs so each names both files. Do not edit build-c-brief.md, build-c2-brief.md or the reviewer agent file (saved verbatim). Commit and push.
+>
+> 3. Read the new builds/build-c2-log.md in full, every line, long lines included.
+>
+> 4. Tell me in a few short sections: where things stand, the trial's results against the written criteria, and every open question for me with your recommendation (including the mid-day review's question on slow-filling entries, and K7 and K9 not being run against my request to run the stop-only test at least 3 times).
+>
+> 5. Then stop and wait for my answers before resuming the trail. When it resumes: my six answers of 5:10 AM and my 7:05 AM answer, each group up to 8 more rounds, the three-in-a-row count restarted by those design changes.
+>
+> Standing rules, all in CLAUDE.md: never fewer than 3 review rounds per group, all available time used; group 1 money code, group 2 messaging and logs; deploys only through the checker from a clean clone before 8:00 AM CT; market-hours deploys need my written yes; no money-touching change beyond what was asked; every loop bounded with backoff; every test or wait has a time limit; no tokens or keys printed; never skip the secret scan or touch git hooks; folder rule for you and every subagent; paper only.
+
+- **Wait:** the end-of-day wait, pid 6025 (first look 3:05:30 PM CT; then every 30 s growing by half to at most 5 minutes; gives up 9:00 PM CT, hard exit 9:02 PM). It needs this session open and the Mac awake. The Wednesday waits are not set (Michael's word).
+- **The split** (commit `02feed5`): old file 1,861,376 bytes, sha256 `3c664cd6...`; archive body 1,679,628 plus log body 181,748, joined sha256 the same; checked by a script on the working files and again on the committed copies, and separately by `tail -c`, `cat` and `cmp`. The Thursday 2026-11-05 and Friday 2026-11-06 briefs are Michael's words, so they got only a note above the line, not an edit. Files naming the old log that were not asked for (the build C log, proposals, strategy runs, code comments and tests) are unchanged; no test reads the log.
+- **The trial record, read again** (`builds/trials/trial-2026-12-01.jsonl`, judged again offline with the tool's own code at `17c2c33`): the same verdict on every line.
+  - **The stop-only test is K8, not K7 or K9, and it did run 3 times** (NLY, LIND, GEN), as Michael asked: 5 raises sent, 5 accepted, all 5 seen in force. Two limits: runs 1 and 2 were cut by the tool's own request room while watching the second raised stop, and the price never came down to it, so **a raised stop-only stop was not seen to sell (0 of 3)**; run 3 made one raise only (by the tool's plan).
+  - **Why K7 and K9 did not run (a correction to the two entries above, which say "the request room ran out" and "the 15 minutes ran out"; both had a part):** after K8's third run ended (10:47:46) about 116 s of the 900 were left; the tool's rule then puts a repeat of the unsettled K1 ahead of K7 and K9 (its own choosing function, run on the record: K1 from 85 s up). The record then shows nothing until its end row at 10:48:44: by the code, the wait for request room (the tool holds itself to 48 requests a minute for a trial's own steps; Alpaca's remaining was never under 184). About 59 s were left, and K7 and K9 each need 60 s. So neither was started, by about 1 to 2 s. That the pause was that wait is read from the code, not stored.
+- **Read only, for the trail:** at `be6e189` the trail follows an entry only once it is completely filled, so it would not raise a stop on a slow-filling entry before its last piece. `main` and `be6e189` still merge without conflict after the split (`git merge-tree`).
+- **Other sessions listed (not this one's, left alone):** "Project state catch-up" (background, idle, 1 day old) and "sib-tech-6a" (idle).
