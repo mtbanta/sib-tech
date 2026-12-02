@@ -1727,3 +1727,7 @@ Recorded, for group 2's area (messaging and logging test gaps; the shipped code 
 The builder's own suite under heavy load: 11 tests cancelled by the 300 s timeout; a low-load control run passes all.
 
 **Builder's reading of where this leaves the trail:** case 18 below 83 is "a position left without a stop with no bounded end", which stays blocking under Michael's 9:40 PM item 4 whatever its rarity (the rare-failure carve-out covers timing gaps only), so it needs his explicit ruling, as case 2 had. Under his overnight rules 2 and 3 it stays parked and the trail ships nothing tonight. Round 13 adds the last test gaps so that the commit passes everything else by morning.
+
+## The trail: round 13 built and sent to both groups (2026-12-02, about 1:00 AM CT)
+
+Head `c400dd9` on `trail-2026-12-01-r12` (f3c0850 and 9dd34f0 on cca44c6, then main b301f5f merged; pushed: "SECRET SCAN (push): clean (2 commits, 38 file versions, 14 local secret values checked)"). Tests and texts only: group 2's round 12 assertion (no trail row with trailing off at a partial take-profit); two trailing-off remainder-sale tests (immediate and a 90 s late fill) pinning "Alpaca cancelled the stop when the take-profit partly filled"; the semicolon wording dated round 12; case 18 below 83 with group 1's rarity figures and option (b)'s measured figures, still "OPEN: for Michael's ruling". Builder's checks: 4 of 4 new mutants caught; tsc clean; `npm test` 1,732 of 1,732 at low load; trailing off identical to v45 in requests over 80 seeds, posts in 58 of 60 (the accepted share count).
