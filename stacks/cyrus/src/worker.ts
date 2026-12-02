@@ -193,10 +193,11 @@ export const NOT_FLAT_FAIL_ALERT_MS = 30 * 60_000;
 // measured (2026-11-30, 2026-12-02), so a cancel 0 to 10 ms after the latest selling-limit piece of the symbol (both on Alpaca's clock; 10 ms
 // is the allowance the K rules give two linked orders) is "Alpaca". Anything else is "not known" from the live updates alone: read Alpaca's
 // records against the sale's own `cancelsSentAt` or the close-out's steps. `ours` (unchanged) only says a sale of ours owned the selling then.
-export function stopCancelledBy(cancelAtMs: number, pieceAtMs: number | undefined): { pieceAt: string | null; msAfterPiece: number | null; cancelledBy: "Alpaca" | "not known" } {
+// `ownSale`: this entry's own sale was running (it may have sent the cancel), so the answer is never "Alpaca" then.
+export function stopCancelledBy(cancelAtMs: number, pieceAtMs: number | undefined, ownSale = false): { pieceAt: string | null; msAfterPiece: number | null; cancelledBy: "Alpaca" | "not known" } {
   if (pieceAtMs === undefined || !Number.isFinite(pieceAtMs) || !Number.isFinite(cancelAtMs)) return { pieceAt: null, msAfterPiece: null, cancelledBy: "not known" };
   const ms = cancelAtMs - pieceAtMs;
-  return { pieceAt: new Date(pieceAtMs).toISOString(), msAfterPiece: ms, cancelledBy: ms >= 0 && ms <= STOP_CANCEL_AT_PIECE_MS ? "Alpaca" : "not known" };
+  return { pieceAt: new Date(pieceAtMs).toISOString(), msAfterPiece: ms, cancelledBy: !ownSale && ms >= 0 && ms <= STOP_CANCEL_AT_PIECE_MS ? "Alpaca" : "not known" };
 }
 export const STOP_CANCEL_AT_PIECE_MS = 10;
 
@@ -2108,7 +2109,17 @@ export class Worker {
         const ours = !s || !this.protectNow(s.closeAt) || (this.loop.busy(info.clientOrderId) && !this.syncMemory.stopLookups.has(info.clientOrderId));
         // (`ours` only with trailing used that day: with trailing off the line is v45's, { symbol } only; group 1, round 11, B3.)
         this.d.log?.("info", "stop_cancelled_at_partial_take_profit", { symbol: info.symbol, ...(ours && this.trail.used() ? { ours: true } : {}) });
-        if (this.trail.used()) this.d.log?.("info", "trail_stop_cancelled_at_partial_take_profit", { symbol: info.symbol, clientOrderId: info.clientOrderId, ours, atMs: info.atMs, ...stopCancelledBy(info.atMs, this.lastLimitSellPieceAt.get(info.symbol)) });
+        if (this.trail.used()) {
+          // Michael's request of 2026-12-02 (logging only): who cancelled it, never "Alpaca" while this entry's own sale ran (that sale may have).
+          let by: ReturnType<typeof stopCancelledBy> | Record<string, never> = {};
+          try {
+            const ownSale = this.loop.busy(info.clientOrderId) && !this.syncMemory.stopLookups.has(info.clientOrderId);
+            by = stopCancelledBy(info.atMs, this.lastLimitSellPieceAt.get(info.symbol), ownSale);
+          } catch {
+            by = {};
+          }
+          this.d.log?.("info", "trail_stop_cancelled_at_partial_take_profit", { symbol: info.symbol, clientOrderId: info.clientOrderId, ours, atMs: info.atMs, ...by });
+        }
         // Item 1 of 2026-11-13 (afternoon): the order sync takes this live report over an order list that may still show the stop open.
         this.syncMemory.liveStopCancelled.set(info.clientOrderId, info.atMs);
         this.syncMemory.tellLoss(info.clientOrderId);

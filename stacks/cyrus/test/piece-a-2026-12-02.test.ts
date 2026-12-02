@@ -273,3 +273,57 @@ test("a close-out's moved take-profit that fills: `stop_raise_ended.movedTakePro
   const result = w.store.events.filter((e) => e.event === "closeout_result").map((e) => e.data!);
   assert.ok(result.length >= 1 && result.every((r) => Array.isArray(r.goneWithoutOwnSale) || r.goneWithoutOwnSale === null), JSON.stringify(result));
 });
+
+// The three findings of 2026-12-02's 2:45 close-out, reproduced on the simulator: the moves are accepted and do not fill by themselves; as the
+// close-out's cancel-all goes out, Alpaca fills BBB's moved limit whole (as XYZ) and AAA's in part, cancelling AAA's stop 0 ms after that piece
+// (as CHYM, RBRK and PCVX). CCC is sold at market by the close-out.
+test("the 2:45 findings reproduced: `ours` true with `cancelledBy` Alpaca; `takeProfit` 20% with `movedTakeProfit` the moved limit; BBB in `goneWithoutOwnSale`, not in `sold`", async () => {
+  const w = await trailRig({ trail: true });
+  const ids: Record<string, string> = {};
+  for (const s of ["AAA", "BBB", "CCC"]) ids[s] = await w.hold(s, 10, 100);
+  await w.go(11_000, 1_000);
+  w.sim.replaceFillDelayMs = 600_000; // the moved limits do not fill by themselves
+  const cancelAll = w.sim.cancelAllOrders.bind(w.sim);
+  let first = true;
+  (w.sim as any).cancelAllOrders = async () => {
+    if (first) {
+      first = false;
+      w.sim.partialTakeProfitLive(ids.BBB!, 10, 99.99);
+      w.sim.partialTakeProfitLive(ids.AAA!, 4, 99.99);
+      await settle();
+    }
+    return cancelAll();
+  };
+  w.r.setNow("2026-11-02T16:29:59.900Z");
+  await w.r.worker.tick();
+  await settle();
+  await w.go(20_000, 250);
+  assert.equal(w.sim.heldQty("AAA") + w.sim.heldQty("BBB") + w.sim.heldQty("CCC"), 0, "flat");
+  const moved = w.rows("take_profit_moved").filter((r) => r.accepted);
+  assert.deepEqual(moved.map((r) => r.symbol).sort(), ["AAA", "BBB", "CCC"], JSON.stringify(w.rows("take_profit_moved")));
+  // 1. the raised stop's cancel at the moved limit's piece, during the close-out
+  const cancelRows = w.rows("trail_stop_cancelled_at_partial_take_profit");
+  assert.equal(cancelRows.length, 1, JSON.stringify(cancelRows));
+  assert.deepEqual([cancelRows[0].symbol, cancelRows[0].ours, cancelRows[0].cancelledBy, cancelRows[0].msAfterPiece], ["AAA", true, "Alpaca", 0]);
+  // 2. BBB's end-of-position row: the order sync never saw the moved order, so `takeProfit` is still the 20% price
+  const ended = w.rows("stop_raise_ended");
+  const bbb = ended.find((e) => e.symbol === "BBB");
+  const bbbMove = moved.find((r) => r.symbol === "BBB");
+  assert.ok(bbb, JSON.stringify(ended));
+  assert.equal(bbb.exitedBy, "moved take-profit");
+  assert.equal(bbb.takeProfit, 120, "unchanged meaning: the last take-profit the order sync saw");
+  assert.equal(bbb.movedTakeProfit, bbbMove.limit);
+  // 3. the close-out's record
+  const result = w.store.events.filter((e) => e.event === "closeout_result").map((e) => e.data as any);
+  assert.equal(result.length, 1, JSON.stringify(result));
+  const soldSyms = result[0].sold.map((x: any) => x.symbol);
+  assert.ok(!soldSyms.includes("BBB") && soldSyms.includes("AAA") && soldSyms.includes("CCC"), JSON.stringify(result[0].sold));
+  assert.deepEqual(result[0].goneWithoutOwnSale, [{ symbol: "BBB", qty: 10, moveAccepted: true }]);
+  assert.deepEqual([...new Set([...soldSyms, ...result[0].goneWithoutOwnSale.map((x: any) => x.symbol)])].sort(), ["AAA", "BBB", "CCC"], "sold plus goneWithoutOwnSale: every position held");
+  assert.equal(soldSyms.filter((s: string) => result[0].goneWithoutOwnSale.some((x: any) => x.symbol === s)).length, 0, "no overlap");
+});
+
+test("stopCancelledBy: never Alpaca while the entry's own sale ran (that sale may have sent the cancel)", () => {
+  assert.equal(stopCancelledBy(1_001, 1_000, true).cancelledBy, "not known");
+  assert.equal(stopCancelledBy(1_001, 1_000, false).cancelledBy, "Alpaca");
+});
