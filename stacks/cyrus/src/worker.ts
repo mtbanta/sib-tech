@@ -2069,6 +2069,7 @@ export class Worker {
         const s = this.sessionForSync;
         const ours = !s || !this.protectNow(s.closeAt) || (this.loop.busy(info.clientOrderId) && !this.syncMemory.stopLookups.has(info.clientOrderId));
         this.d.log?.("info", "stop_cancelled_at_partial_take_profit", { symbol: info.symbol, ...(ours ? { ours: true } : {}) });
+        if (this.trail.used()) this.d.log?.("info", "trail_stop_cancelled_at_partial_take_profit", { symbol: info.symbol, clientOrderId: info.clientOrderId, ours, atMs: info.atMs });
         // Item 1 of 2026-11-13 (afternoon): the order sync takes this live report over an order list that may still show the stop open.
         this.syncMemory.liveStopCancelled.set(info.clientOrderId, info.atMs);
         this.syncMemory.tellLoss(info.clientOrderId);

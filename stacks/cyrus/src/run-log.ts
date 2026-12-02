@@ -65,6 +65,9 @@ export const STORED_INFO_EVENTS = new Set([
   "hidden_stop_ended",
   "hidden_stop_end_seen",
   "hidden_stop_sale",
+  // Group 2, round 10, S4 (logging only, with trailing used that day): a stop cancelled when its take-profit partly filled, `ours` true when the
+  // stack itself may have cancelled it (the Fly log's `stop_cancelled_at_partial_take_profit` is not stored, as with trailing off).
+  "trail_stop_cancelled_at_partial_take_profit",
   "told_later_dropped",
   "fresh_stop_price",
   "trail_state_read",

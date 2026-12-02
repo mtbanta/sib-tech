@@ -106,7 +106,7 @@ const STOP_ASK_CHANGED_MS = 9_000;
 //     restart rows (the whole copies' lookups using Alpaca's 200 a minute first) are as off since round 10's limit, but for 20 lost (16)
 //  2. a stop lost ALONE (its take-profit whole), the list hiding it, lookups unanswered, the updates silent or down: as long as both last (settled)
 //  3. lost alone, the list hiding it, lookups answered: up to 25.5 s, 38 to 41 in group 1's round 8 (accepted, the 20 s pace); after a restart with 20
-//     hidden positions up to 71.0 s since round 10's limit on the whole copies' lookups (40.9 in round 9): NOT accepted yet, for Michael
+//     hidden positions up to 71.0 s (group 2's moments: 89.0) since round 10's limit on the whole copies' lookups (40.9 and 44.9 in round 9): accepted (decision 2, 9:40 PM)
 //  4. the same as 3 after one failed ask with Alpaca's remaining under 100: 19.5 s (no ruling of its own)
 //  5. lost alone and TOLD, its entry not tracked since a restart, lookups unanswered: as off or sooner (round 9, completed in round 10: a report while
 //     the entry's own action is before its stop's lookup, the end of a raise's new stop, a `replaced` before the state is read); left: a report while
@@ -123,8 +123,12 @@ const STOP_ASK_CHANGED_MS = 9_000;
 // 14. a lookup of a whole copy answered that does not tell: asked once more half a second later (no ruling of its own)
 // 15. ended by choice (c): behind another whose sale its lookup delayed
 // 16. Alpaca's shared requests that the healthy hidden stops' asks and raises (settled) and the whole copies' lookups (limited since round 10,
-//     WHOLE_REQUESTS in risk.ts) use before the loss: 20 lost of 21 after a restart up to 15.5 s (24.5 worst) against 12.1 (NOT accepted yet);
+//     WHOLE_REQUESTS in risk.ts) use before the loss: 20 lost of 21, after a restart or tracked, about 15 s (24.5 worst; 31.5 with 100 a minute of other traffic) against 12.1 (accepted, decision 2 of 9:40 PM);
 //     with every sale refused, at 12 positions the last sold 2 to 9 s later on average (the briefs)
+// 17. a whole-account sale whose sells are refused, ending with the updates down, lookups hanging and the list showing a moved take-profit replaced,
+//     pending_replace or pending_cancel 60 s late: read as healthy, protected up to 41.0 s (1) and 58.5 s (6) after, against 0.8 to 19.1 off (accepted, answer 3 of 9:40 PM)
+// 18. the limit's floor (83 since round 11, group 1's setting, decision 1 of 9:40 PM): a stop lost alone, untold, while other traffic holds Alpaca's
+//     remaining near 90: 19.6 / 37.6 s after a restart, 20.7 / 28.7 tracked, against 9.5 / 12.6 and 8.7 / 10.7 off (accepted, decision 2)
 // And a price, not a time: after a restart, the stored raised stop's windows (both briefs, "The price after a restart"); a refused raise's higher price for up to 60 s is
 // accepted (Michael's answer 4 of 2026-12-01, 2:25 PM).
 export const UNANSWERED_STARTS_MS = { ms: Infinity };

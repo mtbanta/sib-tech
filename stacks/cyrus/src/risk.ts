@@ -281,7 +281,8 @@ export class SyncMemory {
   // The trailing stop's lookups of a whole copy's hidden stop, account-wide, with trailing on only (group 2, round 9, B1; Michael's answer 5 of 2:25 PM:
   // lookups that delay safety steps "need a limit and a backoff", and his answer 2 of 7:30 PM). Every request they send is counted: the entry's own
   // lookup a try begins with and each attempt of its stop's lookups, the client's own retries included. Limits (WHOLE_REQUESTS, each kind its own):
-  // entries not tracked since a restart 60 a minute and 10 in 5 s, tracked ones 12 and 3; and only while Alpaca's remaining requests are at least
+  // entries not tracked since a restart 60 a minute and 10 in 5 s, tracked ones 36 and 9, as counted (a try's three are counted at its turn, so a
+  // 5 s span can see up to 12 sent: group 2 measured it, round 10); and only while Alpaca's remaining requests are at least
   // WHOLE_LOOKUP_MIN_REMAINING. At the limit nothing more is sent (the client sends no further retry) and a try waits, sending nothing: looked at
   // again by the order sync's first look 5 s later, then 10 s (WHOLE_BLOCKED_*, the sync's own pace), with no timer of its own; reset at its turn.
   // Turns are fair: a try starts only when no other entry of its kind waiting for one (asked in the last WHOLE_TURN_STALE_MS) was looked up longer
@@ -303,8 +304,9 @@ export class SyncMemory {
     if (in5.length + need > per5s) return Math.min(5_000, Math.max(250, in5[Math.max(0, in5.length + need - 1 - per5s)]! + 5_000 - now));
     return 0;
   }
-  // A try that got no turn: how long before it is looked at again, 5 s doubling to 60 s (a look is not free: the protection loop reads), reset when it
-  // gets one. Kept for at most 2,000 entries, dropped when the entry closes.
+  // A try that got no turn: how long before it is looked at again, 5 s, then 10 s each time after (WHOLE_BLOCKED_FIRST_MS doubled once to
+  // WHOLE_BLOCKED_MAX_MS, the order sync's own pace; a look is not free: the protection loop reads), reset when it gets one. Kept for at most 2,000
+  // entries, dropped when the entry closes.
   // No timer is set for it (a pending wake holds the trail's raises back): the order sync's next look after `nextMs` brings it back.
   readonly wholeBackoff = new Map<string, { ms: number; nextMs: number }>();
   wholeBlocked(id: string, now: number, roomInMs = 0): number {
@@ -1972,7 +1974,7 @@ function logMissingExitChecks(d: Pick<RiskDeps, "log" | "now">, s: Pick<OrderRec
 // tighter limits on the first kind leave a stop lost alone after a restart unfound for minutes at 20 hidden positions; looser ones on the second
 // delay the sales of a loss of 20 positions that comes after those lookups.
 export type WholeKind = "untracked" | "tracked";
-export const WHOLE_REQUESTS: Record<WholeKind, readonly [number, number]> = { untracked: [60, 10], tracked: [12, 3] };
+export const WHOLE_REQUESTS: Record<WholeKind, readonly [number, number]> = { untracked: [60, 10], tracked: [36, 9] };
 // A try starts only with room for its entry's own lookup and two of its stop's (the stop and the one hop to its successor, the usual answered case).
 export const WHOLE_TRY_NEEDS = 2;
 export const WHOLE_BLOCKED_FIRST_MS = 5_000;
@@ -1982,9 +1984,10 @@ export const WHOLE_TURN_STALE_MS = 65_000;
 // How soon after its turn a try's own repeat counts as part of it (the repeat comes 0.5 s later).
 export const WHOLE_REPEAT_MS = 1_000;
 // Alpaca's remaining requests a whole copy's lookup leaves at least (the trail's own asks: RAISE_MIN_REMAINING, 100).
-export const WHOLE_LOOKUP_MIN_REMAINING = 100;
+// Group 1's prototype of round 10 (B1, for Michael): a floor of 83, so that other traffic holding Alpaca's remaining near 90 does not stop them.
+export const WHOLE_LOOKUP_MIN_REMAINING = 83;
 export const NO_ROOM = "no room (the trail's own limit)";
-class StopLookup {
+export class StopLookup {
   left = false;
   private end: () => void = () => undefined;
   private readonly over = new Promise<"over">((r) => (this.end = () => r("over")));
@@ -2553,7 +2556,8 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
   if (refusedStop && !endedNow) st.restingStop = { stopClientOrderId: refusedStop, cancel: "refused" };
   const left = Math.max(0, target - soldQty) || ownShares - soldQty;
   const lastError = [...r.errors].reverse()[0];
-  const why = hidden ? "Alpaca reports the shares as not free to sell, and no open order explains it" : lastError ? lastError.slice(0, 120) : "still held";
+  // (Group 2, round 10, S3, messaging only: with a raised stop the copy does not show, that stop may be the order holding them.)
+  const why = hidden ? (hiddenStop !== null ? "Alpaca reports the shares as not free to sell, and no order in Alpaca's list explains it (its raised stop may be holding them)" : "Alpaca reports the shares as not free to sell, and no open order explains it") : lastError ? lastError.slice(0, 120) : "still held";
   st.why = why;
   // Messaging only: a remainder the stack is trying to give a fresh stop (A4) is waiting to be protected, not only to be sold.
   const protecting = kind === "bare" && protectAt !== null;

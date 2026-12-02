@@ -243,6 +243,9 @@ test("a hidden raised stop that is selling (updates up and down): the alert says
     assert.match(alert!, /AAA's 6 shares/);
     assert.match(alert!, /its take-profit is no longer open and its raised stop is not shown, so I cannot tell whether that stop is working or selling/);
     assert.ok(!/its exits are gone/.test(alert!));
+    // Group 2, round 10, S3: the shares are held by the hidden raised stop's own sale, so the clause names it.
+    if (/not free to sell/.test(alert!)) assert.match(alert!, /no order in Alpaca's list explains it \(its raised stop may be holding them\)/);
+    else assert.ok(false, `the reason: ${alert}`);
     assert.deepEqual([w.sim.sellLog.length, w.sim.stopLog.length, w.sim.oversellAttempts], [0, 0, 0]);
   }
 });

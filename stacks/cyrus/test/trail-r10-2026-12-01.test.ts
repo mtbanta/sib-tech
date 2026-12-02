@@ -153,17 +153,20 @@ test("a close-out's moved take-profit of a RAISED hidden position, shown replace
 // Group 2, round 9, B1 (Michael's answer 2 of 7:30 PM): the trail's whole-copy lookups, bounded account-wide, with fair turns.
 test("the whole-copy lookups' limits: requests a minute and in 5 s by kind, Alpaca's remaining at least 100, fair turns, three requests counted at a turn, a growing wait (5 s, then 10)", async () => {
   const { SyncMemory, WHOLE_REQUESTS, WHOLE_LOOKUP_MIN_REMAINING } = await import("../src/risk.ts");
-  assert.deepEqual([WHOLE_REQUESTS.untracked, WHOLE_REQUESTS.tracked, WHOLE_LOOKUP_MIN_REMAINING], [[60, 10], [12, 3], 100]);
+  assert.deepEqual([WHOLE_REQUESTS.untracked, WHOLE_REQUESTS.tracked, WHOLE_LOOKUP_MIN_REMAINING], [[60, 10], [36, 9], 83]);
   const m = new SyncMemory();
   const T = 1_000_000;
-  assert.equal(m.wholeRoomInMs(T, 99, "untracked"), 1_000, "under 100 remaining: none");
+  assert.equal(m.wholeRoomInMs(T, 82, "untracked"), 1_000, "under 83 remaining: none");
   // Untracked: 10 in 5 s, three counted at each turn (its entry's lookup and two of its stop's): three turns; the fourth waits for the 5 s to pass.
   const got: number[] = [];
   for (let i = 0; i < 4; i++) got.push(m.wholeTurnInMs(`e${i}`, T, 200, "untracked"));
   assert.deepEqual(got, [0, 0, 0, 5_000]);
   assert.equal(m.wholeRequests.untracked.length, 9);
-  // The tracked kind keeps its own count: 3 in 5 s, one turn, then none.
-  assert.deepEqual([m.wholeTurnInMs("t0", T, 200, "tracked"), m.wholeTurnInMs("t1", T, 200, "tracked") > 0], [0, true]);
+  // The tracked kind keeps its own count: its 5 s allow so many turns of three, then none.
+  const perTurn = 3;
+  const turns = Math.floor(WHOLE_REQUESTS.tracked[1] / perTurn);
+  for (let i = 0; i < turns; i++) assert.equal(m.wholeTurnInMs(`t${i}`, T, 200, "tracked"), 0);
+  assert.ok(m.wholeTurnInMs("tlast", T, 200, "tracked") > 0);
   // Fair, within a kind: e3 waited; e0 (looked up at T) asks again with room: e3 goes first (e0 waits); a tracked entry waiting does not hold them.
   assert.equal(m.wholeTurnInMs("e0", T + 5_001, 200, "untracked"), 1_000);
   assert.equal(m.wholeTurnInMs("e3", T + 5_001, 200, "untracked"), 0);
