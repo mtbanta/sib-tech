@@ -1644,3 +1644,20 @@ The only findings that may be recorded instead of blocking are timing gaps again
 If a reviewer is unsure whether a finding is a rare stacked-failure timing gap, it is blocking.
 
 Unchanged: all standing rules in CLAUDE.md. Paper only.
+
+## Michael's overnight and morning instructions (2026-12-01, about 10:30 PM CT), saved verbatim
+
+Michael (2026-12-01, about 10:30 PM CT, going to bed). Save verbatim in the C2 log.
+
+OVERNIGHT
+1. Keep building and reviewing the trail without me, under every standing rule in CLAUDE.md and my answers so far (including the 9:40 PM standard as clarified at 10:05 PM).
+2. Keep making the kinds of decisions you have been making: choices inside what I have already approved. Where a choice would go beyond that (a money-touching change I have not asked for, a reversal of one of my answers, anything near a hard stop), take the safer option (sends less, protects sooner, or ships nothing), park it with your recommendation and the figures, and keep going on everything else.
+3. Ship nothing that carries an open question. Nothing ships unless both groups pass on the same commit; deploy only through the checker from a clean clone before 8:00 AM CT; a shipped trail stays off until I send "trail on uncapped".
+4. If a usage limit cuts in: commit each agent's work at every sound step, set a time-limited wait to resume after the reset, and run the recovery steps from Monday night before resuming. Do not turn on usage credits.
+
+MORNING (I will restart this session with a clear context)
+5. Stop all building and reviewing by 6:30 AM CT at a clean boundary, committed and pushed (a round cut short does not count), unless both groups have just passed and a deploy is under way; finish that deploy, then stop. No deploy after 7:45 AM.
+6. Then prepare the handoff: PROJECT_STATE.md and the C2 log fully up to date (what is live, whether the trail shipped and on which release, its state and commit if not, every parked question with your recommendation, Wednesday's plan); archive the C2 log per the standing rule (byte-for-byte check); write down every wait the new session must set again (at least Wednesday's mid-day review after the 10:30 close-out and the end-of-day review after the 3:05 PM summary), then stop every background process and wait you started and list them.
+7. Post in this session, by 7:45 AM: a short morning summary (what passed, what shipped, parked questions) and "safe to restart" with the commit hash.
+
+Paper only.
