@@ -29,6 +29,7 @@ test("pair reply: before the open names the day and its open; in session says to
   assert.match(before, /For that day only: off again at the start of the next trading day, or with `pair off`\./);
   const open = pairReply(true, day, "2026-12-03", true, new Date("2026-12-03T16:00:00Z"));
   assert.match(open, /^Exit pairs on for today, Thursday 2026-12-03 \(they were already on\): leftover shares after a partial take-profit now get/);
+  assert.match(open, /For today only: off again at the start of the next trading day, or with `pair off`\.$/);
   const off = pairReply(false, day, "2026-12-03", true, new Date("2026-12-03T16:00:00Z"));
   assert.match(off, /^Exit pairs off for today, Thursday 2026-12-03: leftover shares get a stop alone again\./);
   for (const t of [before, open, off]) assert.doesNotMatch(t, /[–—]/, "no dashes");

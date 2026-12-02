@@ -67,7 +67,7 @@ export function pairReply(on: boolean, day: DayRecord | null, date: string, was:
   if (phase === "after_close") return `Exit pairs ${on ? "on" : "off"} stored for ${name}, whose session has closed, so this changes nothing for trading.${notCarried}`;
   const which = phase === "before_open" && day.openAt ? `${name} (its session opens at ${centralClock(day.openAt)})` : `today, ${name}`;
   return on
-    ? `Exit pairs on for ${which}${was ? " (they were already on)" : ""}: leftover shares after a partial take-profit ${phase === "open" ? "now " : ""}get an exit pair (a take-profit at the bracket's own price and the stop, one cancelling the other) instead of a stop alone, so a close-out can move the take-profit to sell. For that day only: off again at the start of the next trading day, or with \`pair off\`.`
+    ? `Exit pairs on for ${which}${was ? " (they were already on)" : ""}: leftover shares after a partial take-profit ${phase === "open" ? "now " : ""}get an exit pair (a take-profit at the bracket's own price and the stop, one cancelling the other) instead of a stop alone, so a close-out can move the take-profit to sell. For ${phase === "open" ? "today" : "that day"} only: off again at the start of the next trading day, or with \`pair off\`.`
     : `Exit pairs off for ${which}${was ? "" : " (they were not on)"}: leftover shares get a stop alone again. Pairs already placed stay as they are and are still moved at a close-out.`;
 }
 
