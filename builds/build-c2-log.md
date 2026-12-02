@@ -1632,3 +1632,7 @@ Michael (2026-12-02, about 2:00 PM CT). Save verbatim in the C2 log.
 3. If both pass, deploy after the close through the checker from a clean clone, as planned. The end-of-day review comes first.
 
 Unchanged: all standing rules in CLAUDE.md. Paper only.
+
+## The first-entry setting: round 4 built and sent to both groups (2026-12-02, 2:00 PM CT)
+
+Per Michael's decision of about 2:00 PM (above). Commit **`dee61a0`** on `a51df4b` (commit scan clean, 3 files; pushed by name from `main`: "SECRET SCAN (push): clean (1 commits, 3 file versions, 14 local secret values checked)"). In `resumeReply`'s not-armed branch, a load day with its window on, before the window's start, now gets "Stop cleared. The borrowing cap is being set again at Alpaca, so entries wait until that is confirmed (usually seconds); entries start at 8:45 AM CT." or "Stop cleared. Today's limits are approved, but the day is not armed yet, so entries wait for that; entries start at 8:45 AM CT." (the older texts with Michael's ending); tests at 8:32, 8:40 and 8:50 for both; status pinned at a setting of 15. The builder confirmed break W13 and removing the new branch each fail a test; with the window branch first, W4 (dropping `!loadOn`) may no longer change any reply (for group 1 to explain or show). No money code changed. `npx tsc --noEmit` clean; `npm test` 1,773 of 1,773. Both groups on `dee61a0` in fresh clean clones, round 4 of 5.
