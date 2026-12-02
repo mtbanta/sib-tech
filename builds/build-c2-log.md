@@ -1525,7 +1525,7 @@ Non-blocking: a 2.5 s delay on every stuck retry survives the random test (only 
 
 Round 10 goes to both groups on one commit.
 
-## The trail: round 9, group 1 (on `4bc0065`, 2026-12-01, about 7:10 PM CT): CHANGES REQUIRED
+## The trail: round 9, group 1 (on `4bc0065`, 2026-12-01, about 7:05 PM CT): CHANGES REQUIRED
 
 Round 9 is the first of the 8 more rounds. Nothing under checks 2, 7 or 10. Simulator figures (group 1's harness, round 8's `vh.ts` checked against 4bc0065). `npm test` 1,682 pass; `tsc` clean. (c) does what Michael asked in every lost-stop row run; stuck sales, close-out, loss stop and the main part of case 13 equal trailing off within noise; trailing off is byte identical to v45 (60 of 60 seeds, 23,035 requests).
 
@@ -1603,7 +1603,7 @@ Nothing ships unless both groups pass before 8:00 AM CT; a shipped trail stays o
 
 Unchanged: all standing rules in CLAUDE.md. Paper only.
 
-## The trail: round 10, group 2 (on `9076202`, 2026-12-01, about 10:00 PM CT): CHANGES REQUIRED
+## The trail: round 10, group 2 (on `9076202`, 2026-12-01, about 9:49 PM CT): CHANGES REQUIRED
 
 Round 10, the second of the 8 more. Nothing under checks 2, 7 or 10. Simulator figures. `npm test` 1,714 of 1,714; tsc clean. Group 2 sorted its findings under Michael's 9:40 PM item 4 (which applies from round 11).
 
@@ -1621,7 +1621,7 @@ Recorded only: the 5 s window (12 against 10); the backoff comment; a wait's row
 
 Standing measurements (round 10, on against off): stuck sales within the off range at 1, 6 and 12; close-out retries equal at 1 and 6, 12 above; kept stop 0.44 / 0.74 s accepted, up to 114.9 / 109.9 s at 12 with every sale refused 60 s; off 0.
 
-## The trail: round 11 built (2026-12-01, about 10:05 PM CT; not reviewed when written)
+## The trail: round 11 built (2026-12-01, about 10:12 PM CT; not reviewed when written)
 
 Branch `trail-2026-12-01-r11`, head `9a9da11` (round 11 `de97427` on 9076202, then main b286404 merged; pushed from the main checkout: "SECRET SCAN (push): clean (2 commits, 38 file versions, 14 local secret values checked)"). Both groups' round 10 findings and Michael's 9:40 PM answers. The builder's claims (simulator, not reviewed):
 
@@ -1662,7 +1662,7 @@ MORNING (I will restart this session with a clear context)
 
 Paper only.
 
-## The trail: round 11, group 2 (on `9a9da11`, 2026-12-01, about 11:40 PM CT): CHANGES REQUIRED
+## The trail: round 11, group 2 (on `9a9da11`, 2026-12-01, about 11:25 PM CT): CHANGES REQUIRED
 
 Round 11, the third of the 8 more. Nothing under checks 2, 7 or 10. Simulator figures. `npm test` 1,725 of 1,725; tsc clean. Judged under Michael's 9:40 PM standard as clarified at 10:05 PM.
 
@@ -1675,7 +1675,7 @@ Recorded (in the list with true figures, reproduced exactly): case 3 after a res
 
 Checked true: the alert's new wording, every word, with the shares held (ends in "))", cosmetic); a kept stop and a lost one told apart (updates up by `ownSaleRunning` and `ours`, updates down by the brief's method); "up to 12 sent against 10 counted"; trailing-off posts and requests identical to v45 in 72 of 72 loss scenarios. Standing measurements as in case 16 and case 7 (stuck sales within the off range; close-out retries at 12 29.5 to 30.6 against 29.5, two lengths +1.9 and +5.0 s, 546 against 480 answers; kept stop up to 114.9 s at 12 with every sale refused 60 s, off 0). Notes: the trail.ts comment on case 16 still has a round 9 figure; group 1's round 10 note (+3.6 s within noise) is not quoted.
 
-## The trail: round 11, group 1 (on `9a9da11`, 2026-12-01, about 11:30 PM CT): CHANGES REQUIRED
+## The trail: round 11, group 1 (on `9a9da11`, 2026-12-01, about 11:27 PM CT): CHANGES REQUIRED
 
 Round 11, the third of the 8 more. Nothing under checks 2, 7 or 10. Simulator figures. `npm test` 1,725 of 1,725; tsc clean. Group 1's round 10 B1 built exactly as its prototype (case 18 at 90 remaining true: 19.6 / 37.6 after a restart, 20.7 / 28.7 tracked); trailing off sends the same requests as v45 in 60 of 60 seeds (58 of 60 files byte identical, seeds 4 and 8 the accepted share count); the new stored row inert with trailing off; round 11 adds no loop; every earlier row as round 10 (tA, tA2, tC, tE 336 rows, tM, tM2, t13c, tQ, close-out and loss stop equal to off, 144 healthy rows untouched). The mid-day 3 s test judged a load flake (8 of 8 under load).
 
@@ -1686,7 +1686,7 @@ Blocking:
 
 Recorded: case 17 with a list that never catches up (needs an endless list lag plus refusals and an outage; the bounded 60 s figures are the accepted ones); stuck sales at 12 after a restart within noise. Mutants outside money code that survive (the row without the trail check, the hidden-stop words always): for group 2, the same as its B3. Standing measurements: stuck sales within the off range; close-out at 12 and the loss stop equal to off; kept stop as before (off 0).
 
-## Parked for Michael (2026-12-01, about 11:35 PM CT): case 18 below 83 remaining
+## Parked for Michael (2026-12-01, about 11:29 PM CT): case 18 below 83 remaining
 
 Under Michael's overnight rule 2 (a choice beyond what he approved: take the safer option, park it with a recommendation and the figures). Group 1's round 11 B2: the trail's whole-copy lookups go out only while Alpaca's remaining is at least 83 (his decision 1), so while other traffic holds remaining under 83 a stop lost alone and untold (the list hiding it, no live report) is not found for as long as that lasts: 6 hidden positions, remaining near 75 for 180 s, after a restart 187.6 / 197.6 s against 4.6 / 12.5 off, tracked 188.7 / 198.6 against 0.6 / 8.6. Under the 9:40 PM standard "a position left without a stop with no bounded end" blocks, and group 1 could not class it as rare.
 
@@ -1694,7 +1694,7 @@ The fact that bears on it (builder's code, checked): the trail applies on normal
 
 The two choices: (a) accept it, with the words "for as long as remaining stays under 83" and these figures; (b) a slow, bounded allowance of lookups below 83 (money-touching, not asked for; prepared on a separate branch for measurement only, not in the review commit). Recommendation: to be given with group 1's round 12 view and the allowance's measured figures; option (b) is the one that gives a bounded end, but it sends lookups while Alpaca's budget is tight. Until Michael rules, the trail ships nothing (overnight rule 3).
 
-## The trail: round 12 built and sent to both groups (2026-12-01, about 11:45 PM CT)
+## The trail: round 12 built and sent to both groups (2026-12-01, about 11:39 PM CT)
 
 Branch `trail-2026-12-01-r12`, head `cca44c6` (e24eb15, 522a619, 3bb108b on 9a9da11, then main 06c76e6 merged; pushed from the main checkout: "SECRET SCAN (push): clean (3 commits, 40 file versions, 14 local secret values checked)"). Both groups' round 11 findings: the hidden flag kept until a late fill (the 5-minute line true); case 16's other-moment rows; trailing-off tests pinning the old alert words and no new row; `ours` on the Fly log line only with the trail used (trailing off logs v45's `{ symbol }`); a test at 36 and 9 for the counting; case 18 below 83 written with group 1's figures and marked "OPEN: for Michael's ruling"; the case 16 lookups traced as measured. Builder's checks: tsc clean; `npm test` 1,730 of 1,730; trailing off identical to v45 in requests over 80 seeds, posts in 58 of 60 (the accepted share count). Both groups review it now; the parked question stays open for Michael and the trail ships nothing while it is open. The builder prepares the below-83 allowance on a separate branch (`trail-2026-12-01-r12-floor`), for measurement only, never merged.
 
@@ -1716,7 +1716,7 @@ Branch `trail-2026-12-01-r12-floor`, `a4f7ae3` (from cca44c6; never merged, neve
 
 So no pace removes the unbounded case without delaying a safety step: it bounds a stop lost alone at 75 remaining (about 78 s worst instead of never) at the cost of a 20-loss burst ending up to about 16 s later when the budget is held low and lookups fail together.
 
-## The trail: round 12, group 1 (on `cca44c6`, 2026-12-02, about 12:50 AM CT): apart from the parked question, PASS on the money code
+## The trail: round 12, group 1 (on `cca44c6`, 2026-12-02, about 12:53 AM CT): apart from the parked question, PASS on the money code
 
 Round 12, the fourth of the 8 more. Nothing under checks 2, 7 or 10. No blocking finding on money code: round 11's B1 (the double count, mutant 35) and B3 (`ours` with trailing off) fixed and caught. Trailing off against v45: requests identical in 60 of 60 seeds; posts the accepted share count only. No oversell, no new loop, no new unbounded gap.
 
@@ -1728,7 +1728,7 @@ The builder's own suite under heavy load: 11 tests cancelled by the 300 s timeou
 
 **Builder's reading of where this leaves the trail:** case 18 below 83 is "a position left without a stop with no bounded end", which stays blocking under Michael's 9:40 PM item 4 whatever its rarity (the rare-failure carve-out covers timing gaps only), so it needs his explicit ruling, as case 2 had. Under his overnight rules 2 and 3 it stays parked and the trail ships nothing tonight. Round 13 adds the last test gaps so that the commit passes everything else by morning.
 
-## The trail: round 13 built and sent to both groups (2026-12-02, about 1:00 AM CT)
+## The trail: round 13 built and sent to both groups (2026-12-02, about 12:58 AM CT)
 
 Head `c400dd9` on `trail-2026-12-01-r12` (f3c0850 and 9dd34f0 on cca44c6, then main b301f5f merged; pushed: "SECRET SCAN (push): clean (2 commits, 38 file versions, 14 local secret values checked)"). Tests and texts only: group 2's round 12 assertion (no trail row with trailing off at a partial take-profit); two trailing-off remainder-sale tests (immediate and a 90 s late fill) pinning "Alpaca cancelled the stop when the take-profit partly filled"; the semicolon wording dated round 12; case 18 below 83 with group 1's rarity figures and option (b)'s measured figures, still "OPEN: for Michael's ruling". Builder's checks: 4 of 4 new mutants caught; tsc clean; `npm test` 1,732 of 1,732 at low load; trailing off identical to v45 in requests over 80 seeds, posts in 58 of 60 (the accepted share count).
 
@@ -1749,3 +1749,5 @@ Round 14 (f0db074 on c400dd9, then main 573ae20 merged; pushed: "SECRET SCAN (pu
 **Correction to "The parked case 18: the below-83 allowance measured" above:** its 180 s after-restart row for the allowance (159.6 / 187.6) is wrong; on a4f7ae3 it is 67.6 / 77.6, the same as the 600 s row (group 1's tR, confirmed by the builder's rerun).
 
 **State: both groups pass `a91b225` (branch `trail-2026-12-01-r12`) apart from case 18 below 83, which is parked for Michael's ruling. The trail ships nothing tonight.**
+
+**Time correction (2026-12-02, about 1:20 AM CT):** nine of the builder's own entry headings from 7 PM onward carried times written from memory, not from the clock (some up to 15 minutes off); they are corrected above from the commit times of the entries. Michael's own headings and words are unchanged.
