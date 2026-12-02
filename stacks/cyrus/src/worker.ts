@@ -475,6 +475,8 @@ export class Worker {
   // cancels are our own), unless that action still waits for its stop's lookup (it has cancelled nothing yet). The next look then acts as for any loss
   // told; nothing is sent or woken here.
   private hiddenStopEnded(clientOrderId: string, x: Order, event: string): void {
+    // (Trailing not used that day: nothing, as v45, which had no such report; group 1, round 14.)
+    if (!this.trail.used()) return;
     const s = this.sessionForSync;
     const copy = this.syncMemory.lastSeen.get(clientOrderId);
     this.hiddenStopEndSeen(clientOrderId, copy, x, event);
@@ -544,7 +546,8 @@ export class Worker {
       }
       const seen = byGroup.get(l.groupId);
       const stopLegs = seen ? flattenLegs(this.trail.view(seen)).filter((x) => x.side === "sell" && (x.type === "stop" || x.type === "stop_limit") && x.stopPrice !== null && x.stopPrice > 0) : [];
-      const stopLeg = stopInForce(stopLegs);
+      // (Trailing not used that day: v45's choice, the first stop leg; group 1, round 14.)
+      const stopLeg = this.trail.used() ? stopInForce(stopLegs) : stopLegs[0];
       // Michael's scope, "both legs open" (group 1, round 1): a stop the sync's copy shows ended (cancelled, filled) leaves the leg unknown.
       if (stopLeg && !OPEN_STATUSES.has(stopLeg.status)) continue;
       // The trailing stop: the raised price (the higher of the two while a raise is not settled), so a move is never priced under the real stop.

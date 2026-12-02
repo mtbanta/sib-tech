@@ -125,7 +125,8 @@ for (const [name, later] of [
 
 test("finding 3 (an entry never tracked): its stop replaced by something else (by hand), the list hiding the successor: looked up, never read as gone; with Alpaca not answering once, asked again half a second later", async () => {
   for (const fails of [0, 1]) {
-    const w = await trailRig({ trail: false });
+    // (Trailing on, the entry never raised so never tracked: with trailing not used that day the path is v45's, round 15.)
+    const w = await trailRig({ trail: true });
     const id = await w.hold("AAA", 10, 100);
     await w.go(11_000);
     w.sim.hideSuccessors = true;
@@ -148,7 +149,8 @@ test("finding 3 (an entry never tracked): its stop replaced by something else (b
 });
 
 test("a replaced stop Alpaca cannot be asked about at all: half a second later today's handling goes ahead (never left without a stop for long)", async () => {
-  const w = await trailRig({ trail: false });
+  // (Trailing on, the entry never tracked; trailing off is v45's path, round 15.)
+  const w = await trailRig({ trail: true });
   const id = await w.hold("AAA", 10, 100);
   await w.go(11_000);
   w.sim.hideSuccessors = true;
