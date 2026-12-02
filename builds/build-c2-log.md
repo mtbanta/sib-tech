@@ -1307,3 +1307,15 @@ Stopped by their own task ids (each a bounded wait that would have ended by itse
 - **Fly:** v45 is live (checked 7:41 AM CT), so a deploy would be **v46**.
 - **The round:** both groups on `9a57553` in fresh clean clones in this session's scratch folder, each told the folder, search and hooks rules word for word, the 9:40 PM standard and the 10:05 PM clarification word for word, Michael's item 3 word for word, stop only its own process ids, every test time-limited, and that this is the only round (a blocking finding means stop and tell Michael).
 - **Trial-tool reorder:** held until the trail's outcome is known (item 5).
+
+## The trail: round 17, group 2 (on `9a57553`, 2026-12-02, about 8:05 AM CT): STOP AND FLAG MICHAEL (the summary for Michael only)
+
+The last allowed round. Nothing under checks 2, 7 or 10. **Pass on everything but the new summary:** the diff moves only case 18's status, "for as long as remaining stays under 83" kept verbatim, the 80 reserve stated as not lowered, no figure changed, one comment line under `stacks`; the three copies of the 18-case list identical (sha256 and `cmp`); the release text differs from round 16's in exactly its header, round line, condition sentence and case 18's status words; `npx tsc --noEmit` clean; `npm test` 1,754 of 1,754; no open-status word left.
+
+Blocking, all in `builds/trail-summary-for-michael.md` (written by the coordinator this morning):
+- **B1. Case 16 figures misstated.** Only the answered row (13.85, worst 14.52) needs no outage or restart; 14.28 to 15.32 are the hanging, 503 and 404 rows. At 100 a minute of other traffic, off is 12.3 (worst 12.9), not 12.06.
+- **B2. Rate-limit answers left out** (Michael's 7:30 PM item 3): those of the 8 runs behind "about 15 s" (tracked 503 61 or 169, 404 32 or 99; after a restart 503 77 or 174, 404 46 or 134; off 0 or 5), the stuck-sale rows at 12 (shown 630 to 1,115 against 703 / 773; told after a restart 783 to 1,091 against 684 / 874), and the loss stop's 533 against 512.
+- **B3. The source line is untrue:** "655 of 655" and "1.94 s" come from the C2 log, not the release text; "112 runs of a stop replaced by hand" adds group 1's round 16 sets, 24 of which are a hand cancel and close-out set.
+- Non-blocking: case 3's no-restart figures; case 7's paper fresh-stop times; "short" windows; the false alert's resolution line and second reason wording.
+
+Under the rule (the only round allowed, a blocking finding): stopped and flagged to Michael. Group 1's verdict on the same commit was still pending when this was written. Nothing ships without Michael's word for another round.
