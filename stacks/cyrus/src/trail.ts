@@ -124,11 +124,13 @@ const STOP_ASK_CHANGED_MS = 9_000;
 // 15. ended by choice (c): behind another whose sale its lookup delayed
 // 16. Alpaca's shared requests that the healthy hidden stops' asks and raises (settled) and the whole copies' lookups (limited since round 10,
 //     WHOLE_REQUESTS in risk.ts) use before the loss: 20 lost of 21, after a restart or tracked, about 15 s (24.5 worst; 31.5 with 100 a minute of other traffic) against 12.1 (accepted, decision 2 of 9:40 PM);
-//     with every sale refused, at 12 positions the last sold 2 to 9 s later on average (the briefs)
+//     with every sale refused, at 12 positions the last sold as off within noise (round 11: mean 93.0 to 104.8 s against 93.4 to 105.7; group 1:
+//     about +3.6 s, standard error about 3.6); and tracked, 20 lost with 100 a minute of other traffic, about 14 s against 12.1 with no outage
 // 17. a whole-account sale whose sells are refused, ending with the updates down, lookups hanging and the list showing a moved take-profit replaced,
 //     pending_replace or pending_cancel 60 s late: read as healthy, protected up to 41.0 s (1) and 58.5 s (6) after, against 0.8 to 19.1 off (accepted, answer 3 of 9:40 PM)
 // 18. the limit's floor (83 since round 11, group 1's setting, decision 1 of 9:40 PM): a stop lost alone, untold, while other traffic holds Alpaca's
-//     remaining near 90: 19.6 / 37.6 s after a restart, 20.7 / 28.7 tracked, against 9.5 / 12.6 and 8.7 / 10.7 off (accepted, decision 2)
+//     remaining near 90: 19.6 / 37.6 s after a restart, 20.7 / 28.7 tracked, against 9.5 / 12.6 and 8.7 / 10.7 off (accepted, decision 2); below 83 it
+//     stays unfound for as long as remaining stays under 83 (near 75 for 180 s: 187.6 / 197.6 and 188.7 / 198.6): OPEN, for Michael's ruling
 // And a price, not a time: after a restart, the stored raised stop's windows (both briefs, "The price after a restart"); a refused raise's higher price for up to 60 s is
 // accepted (Michael's answer 4 of 2026-12-01, 2:25 PM).
 export const UNANSWERED_STARTS_MS = { ms: Infinity };
