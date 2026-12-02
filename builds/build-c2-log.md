@@ -1706,7 +1706,7 @@ Blocking: **B1.** Writing `trail_stop_cancelled_at_partial_take_profit` with tra
 
 Recorded (accepted, figures reproduced exactly): case 16 after a restart and tracked. Parked, open for Michael: case 18 below 83; the list and briefs read true ("OPEN: for Michael's ruling", "for as long as remaining stays under 83", group 1's figures). Checked true: the alert's wording, every word, 6 shares held; trailing-off posts and requests identical to v45 in 72 scenarios. Note: the texts say the semicolon wording dates from round 11; it is round 12's. Standing measurements unchanged from round 11.
 
-## The parked case 18: the below-83 allowance measured (2026-12-02, about 1:15 AM CT; for Michael's choice, not merged)
+## The parked case 18: the below-83 allowance measured (2026-12-02, about 12:35 AM CT; for Michael's choice, not merged)
 
 Branch `trail-2026-12-01-r12-floor`, `a4f7ae3` (from cca44c6; never merged, never in a review commit; not reviewed). With trailing on only: while Alpaca's remaining is under 83 but at least 40, the trail's whole-copy lookups get at most 12 requests a minute account-wide (four turns of three), fair across tracked and untracked entries; none under 40; the existing limits and the 5 s then 10 s backoff still apply. Trailing off identical to v45 in requests over 80 seeds (posts: the accepted share count in 2 of 60). `npm test` 1,730 of 1,731 (the known mid-day 3 s load flake). Builder's simulator figures, median / worst:
 
