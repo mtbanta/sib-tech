@@ -1548,7 +1548,7 @@ Research input for a human decision, never an instruction to act. Paper only.
 
 > Michael (2026-12-02, about 11:25 AM CT). Change to my 11:20 item 2: start the slow-fill stop proposal now, read only (documents, stored rows and Alpaca records; no code, no orders, no change to the worker). Finish it before the end-of-day review if you can; the end-of-day review comes first if they overlap. Bring it to me when done.
 
-## The slow-fill stop proposal (2026-12-02, about 11:50 AM CT): `builds/c2-proposal-2026-12-02-slow-fill-stop.md`
+## The slow-fill stop proposal (2026-12-02, 11:41 AM CT): `builds/c2-proposal-2026-12-02-slow-fill-stop.md`
 
 Read only, per Michael's 11:25 AM change (documents, stored rows and Alpaca records; no code, no orders, no change to the worker). Alpaca reads: 121 FILL-activity pages for 8 normal days (2026-11-19 to today's morning) and 46 nested order reads, 3 s apart, lowest remaining 189; market data for IEX trades. No process left running.
 - **Alpaca's documentation:** the exits "won't be active until the first order is completely filled"; silent on cancelling a partly filled entry's rest (its group rule: "If any one of the orders is canceled, any remaining open order in the group is canceled"); "held" undocumented; paper partial fills "10% of the time".
