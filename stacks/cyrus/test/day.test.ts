@@ -7,7 +7,10 @@ import { order } from "./helpers.ts";
 import { D, rig, settle } from "./rig.ts";
 
 test("a full day: request, approval, screen, live list, entry with a stop, a refusal after stop, close-out, summary", async () => {
-  const r = rig({ midday: false }); // the mid-day cycle (on in production) would sell at 10:30 CT; it is tested in midday.test.ts
+  // The mid-day cycle (on in production) would sell at 10:30 CT; it is tested in midday.test.ts. This day's entry is at 8:36 AM, from before the
+  // first-entry setting (Michael's decision of 2026-12-02, default 10 minutes after the open), so it runs with the old 5 minutes; the setting
+  // and its default are tested in first-entry-2026-12-02.test.ts.
+  const r = rig({ midday: false, firstEntryMinutes: 5 });
   await r.at("2026-11-01T22:10:00Z"); // Sunday evening: the request for Monday goes out
   assert.equal(r.said("commands").length, 1);
   assert.ok(r.said("commands")[0]!.includes("Suggested limits for Monday 2026-11-02") && r.said("commands")[0]!.includes("Checklist"));

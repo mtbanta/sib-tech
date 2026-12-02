@@ -18,6 +18,7 @@ import type { BrokerView } from "./broker-view.ts";
 import type { GateBroker } from "./broker.ts";
 import type { Governor } from "./governor.ts";
 import { MAX_TRADES_PER_MINUTE_LOAD_DAY, checkEntry, tradesCeiling, type EntryContext } from "./limits.ts";
+import { firstEntryMinutes } from "./first-entry.ts";
 import { LOAD_ENTRY_ABOVE_CENTS, LOAD_MAX_POSITION_USD, LOAD_WINDOW_SHARES, afternoonCloseoutPending, beforeLoadWindow, hasLoadEntries, inAfternoonLoad, loadCeilingOn, loadRulesApply, loadWindow } from "./load-mode.ts";
 import { CONTROL_NOT_FLAT, CONTROL_STOP, type NotFlatState, type OrderRecord, type StopFlag, type Store } from "./store.ts";
 import { readPause, type MiddayPause } from "./midday.ts";
@@ -57,6 +58,9 @@ export interface GateDeps {
   // The speed release (decision 4): told about each 1-share limit entry Alpaca accepted, so the worker can cancel it if it has not
   // filled within the load day's wait (entry-expiry.ts). Never waits.
   onLimitEntrySent?: (e: { clientOrderId: string; alpacaOrderId: string; symbol: string; qty: number }) => void;
+  // Michael's decision of 2026-12-02: the first entry on a normal day, in minutes after the open (the FIRST_ENTRY_MINUTES_AFTER_OPEN setting;
+  // first-entry.ts). Not given: the gate's old floor of 5 minutes.
+  firstEntryMinutesAfterOpen?: number;
 }
 
 // The speed release (Michael's decision 5, 2026-11-05), on a load day: after Alpaca refuses an entry, that symbol waits a few seconds before the next
@@ -293,6 +297,7 @@ export class OrderGate {
       stopFlag: false,
       marketOpen: clock.isOpen,
       minutesSinceOpen: minutesBetween(day.openAt, now),
+      firstEntryMinutes: firstEntryMinutes(day, this.d.firstEntryMinutesAfterOpen),
       minutesToClose: minutesBetween(now, day.closeAt),
       tradesLastMinute: this.d.governor.tradesInLastMinute(),
       tradesCeiling: ceiling,

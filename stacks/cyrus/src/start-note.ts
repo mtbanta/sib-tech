@@ -56,7 +56,7 @@ export function logSettingWarnings(out: LogAndStore, warnings: readonly string[]
   for (const warning of warnings) out("warn", "setting_invalid", { warning });
 }
 
-export function logWorkerStarted(out: LogAndStore, fields: { feed: string; closeoutMinutesBeforeClose: number; recentStarts: number; deploy: boolean }): void {
+export function logWorkerStarted(out: LogAndStore, fields: { feed: string; closeoutMinutesBeforeClose: number; firstEntryMinutesAfterOpen: number; recentStarts: number; deploy: boolean }): void {
   out("info", "worker_started", fields);
 }
 

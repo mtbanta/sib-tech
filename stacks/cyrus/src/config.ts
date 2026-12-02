@@ -32,6 +32,10 @@ export interface Settings {
   // Michael's night build request of 2026-11-16, item 4: the regular close-out runs this many minutes before the market close
   // (CLOSEOUT_MINUTES_BEFORE_CLOSE; default 5, 2:55 PM Central on a normal day; 15 gives 2:45 PM, or 11:45 AM on a 12:00 PM half day).
   closeoutMinutesBeforeClose: number;
+  // Michael's decision of 2026-12-02 (option B of the slow-fill stop proposal): on a normal day no entry is sent until this many minutes
+  // after Alpaca's open (FIRST_ENTRY_MINUTES_AFTER_OPEN; default 10, 8:40 AM Central on a regular day). Load days keep the old 5 minutes
+  // (their load window starts at 8:45 anyway). A deploy-time setting, not a command.
+  firstEntryMinutesAfterOpen: number;
   // Settings that were not valid and fell back to their defaults (main.ts logs each one as a warning). Never holds a secret.
   warnings: string[];
 }
@@ -51,6 +55,24 @@ export function parseCloseoutMinutes(raw: string | undefined): { minutes: number
   return {
     minutes: DEFAULT_CLOSEOUT_MINUTES_BEFORE_CLOSE,
     warning: `Setting CLOSEOUT_MINUTES_BEFORE_CLOSE is "${shown}", not a whole number from ${MIN_CLOSEOUT_MINUTES_BEFORE_CLOSE} to ${MAX_CLOSEOUT_MINUTES_BEFORE_CLOSE}: using the default, ${DEFAULT_CLOSEOUT_MINUTES_BEFORE_CLOSE}`,
+  };
+}
+
+// The first entry on a normal day, in minutes after the open (Michael's decision of 2026-12-02): a whole number from MIN to MAX; anything else is
+// the default plus a warning, as for the close-out time. Never below 5, the gate's own floor (MIN_MINUTES_AFTER_OPEN in limits.ts).
+export const DEFAULT_FIRST_ENTRY_MINUTES_AFTER_OPEN = 10;
+export const MIN_FIRST_ENTRY_MINUTES_AFTER_OPEN = 5;
+export const MAX_FIRST_ENTRY_MINUTES_AFTER_OPEN = 60;
+
+export function parseFirstEntryMinutes(raw: string | undefined): { minutes: number; warning: string | null } {
+  const value = raw?.trim() ?? "";
+  if (value === "") return { minutes: DEFAULT_FIRST_ENTRY_MINUTES_AFTER_OPEN, warning: null };
+  const n = /^\d{1,3}$/.test(value) ? Number(value) : NaN;
+  if (Number.isInteger(n) && n >= MIN_FIRST_ENTRY_MINUTES_AFTER_OPEN && n <= MAX_FIRST_ENTRY_MINUTES_AFTER_OPEN) return { minutes: n, warning: null };
+  const shown = value.length > 20 ? `${value.slice(0, 20)}...` : value;
+  return {
+    minutes: DEFAULT_FIRST_ENTRY_MINUTES_AFTER_OPEN,
+    warning: `Setting FIRST_ENTRY_MINUTES_AFTER_OPEN is "${shown}", not a whole number from ${MIN_FIRST_ENTRY_MINUTES_AFTER_OPEN} to ${MAX_FIRST_ENTRY_MINUTES_AFTER_OPEN}: using the default, ${DEFAULT_FIRST_ENTRY_MINUTES_AFTER_OPEN}`,
   };
 }
 
@@ -116,6 +138,7 @@ export function loadSettings(env: Env = process.env, options: { requireDatabase?
   }
 
   const closeout = parseCloseoutMinutes(env.CLOSEOUT_MINUTES_BEFORE_CLOSE);
+  const firstEntry = parseFirstEntryMinutes(env.FIRST_ENTRY_MINUTES_AFTER_OPEN);
 
   return {
     alpaca: {
@@ -135,7 +158,8 @@ export function loadSettings(env: Env = process.env, options: { requireDatabase?
     healthchecksPingUrl: ping,
     supabaseDbUrl,
     closeoutMinutesBeforeClose: closeout.minutes,
-    warnings: closeout.warning ? [closeout.warning] : [],
+    firstEntryMinutesAfterOpen: firstEntry.minutes,
+    warnings: [closeout.warning, firstEntry.warning].filter((w): w is string => w !== null),
   };
 }
 

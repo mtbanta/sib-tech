@@ -461,6 +461,7 @@ export class Worker {
       entryBlock: () => this.entryBlockReason(),
       protectFirst: this.protectFirst,
       onLimitEntrySent: (e) => this.entryExpiry.schedule(e, LOAD_ENTRY_WAIT_MS),
+      firstEntryMinutesAfterOpen: deps.settings.firstEntryMinutesAfterOpen,
     });
   }
 
@@ -1239,7 +1240,7 @@ export class Worker {
         /* an alert must never break the pass */
       }
     }
-    const steps: MorningSteps = { store: this.d.store, broker: this.d.broker, say: (c, t, o) => this.say(c, t, o), now: this.d.now, feed: this.d.settings.alpaca.dataFeed };
+    const steps: MorningSteps = { store: this.d.store, broker: this.d.broker, say: (c, t, o) => this.say(c, t, o), now: this.d.now, feed: this.d.settings.alpaca.dataFeed, firstEntryMinutes: this.d.settings.firstEntryMinutesAfterOpen };
 
     // The limits flow for the next session (it may be a later day) runs at any hour, even on a weekend.
     // A failure here (the calendar, Discord) must not skip the order sync, the loss stop or the close-out below.

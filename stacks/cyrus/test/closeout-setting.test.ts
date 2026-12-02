@@ -70,7 +70,7 @@ test("start-up lines: an invalid setting's warning and worker_started (with the 
   const store = new MemoryStore();
   const out = makeLogAndStore((level, event, fields) => void fly.push({ level, event, fields }), store, (t) => t);
   logSettingWarnings(out, s.warnings);
-  logWorkerStarted(out, { feed: s.alpaca.dataFeed, closeoutMinutesBeforeClose: s.closeoutMinutesBeforeClose, recentStarts: 1, deploy: true });
+  logWorkerStarted(out, { feed: s.alpaca.dataFeed, closeoutMinutesBeforeClose: s.closeoutMinutesBeforeClose, firstEntryMinutesAfterOpen: s.firstEntryMinutesAfterOpen, recentStarts: 1, deploy: true });
   await settle();
   assert.deepEqual(fly.map((x) => `${x.level} ${x.event}`), ["warn setting_invalid", "info worker_started"]);
   assert.deepEqual(store.events.map((x) => `${x.level} ${x.event}`), ["warn setting_invalid", "info worker_started"]);
@@ -80,7 +80,7 @@ test("start-up lines: an invalid setting's warning and worker_started (with the 
   const store2 = new MemoryStore();
   const out2 = makeLogAndStore(() => undefined, store2, (t) => t);
   logSettingWarnings(out2, fifteen.warnings);
-  logWorkerStarted(out2, { feed: fifteen.alpaca.dataFeed, closeoutMinutesBeforeClose: fifteen.closeoutMinutesBeforeClose, recentStarts: 1, deploy: false });
+  logWorkerStarted(out2, { feed: fifteen.alpaca.dataFeed, closeoutMinutesBeforeClose: fifteen.closeoutMinutesBeforeClose, firstEntryMinutesAfterOpen: fifteen.firstEntryMinutesAfterOpen, recentStarts: 1, deploy: false });
   await settle();
   assert.deepEqual(store2.events.map((x) => x.event), ["worker_started"], "a valid setting: no warning");
   assert.equal(store2.events[0]!.data?.closeoutMinutesBeforeClose, 15);

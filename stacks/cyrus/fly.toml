@@ -11,6 +11,9 @@ primary_region = "sjc"
   # 15 permanently: 2:45 PM Central (Michael's decision 3 of 2026-11-24, after the 2:30 test of Monday 2026-11-23: "Close-out time: set
   # it back to 2:45 PM permanently.").
   CLOSEOUT_MINUTES_BEFORE_CLOSE = "15"
+  # The first entry on a normal day, in minutes after the open: 10, so 8:40 AM Central on a regular day (Michael's decision of 2026-12-02,
+  # option B of the slow-fill stop proposal: "10 minutes after the open"). Load days keep 5; their window starts at 8:45.
+  FIRST_ENTRY_MINUTES_AFTER_OPEN = "10"
 
 [[vm]]
   size = "shared-cpu-1x"

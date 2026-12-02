@@ -14,6 +14,7 @@ import { TRAIL_CAPPED, TRAIL_PHASE, TRAIL_UNCAPPED_PHASE, UNCAPPED_TAKE_PCT, for
 import { BRACKET_PHASE, bracketInWords, bracketLine, decideBracket, storedBracket } from "./bracket.ts";
 import { CONTROL_COMMAND_CURSOR, CONTROL_NOT_FLAT, CONTROL_STOP, setPhase, type DayRecord, type NotFlatState, type OrderRecord, type StopFlag, type Store } from "./store.ts";
 import { MAX_TRADES_PER_MINUTE, MAX_TRADES_PER_MINUTE_LOAD_DAY, MIN_MINUTES_BEFORE_CLOSE, describeLimits } from "./limits.ts";
+import { firstEntryClock } from "./first-entry.ts";
 import { addMinutes, centralClock, dayWord, etDate, sessionPhase } from "./time.ts";
 import { blockedNext, goRefusal, lossPast, middayFlat, middayTimes, readHold, readPause, resumedByText, setHold, updatePause, type MiddayPause } from "./midday.ts";
 
@@ -198,6 +199,13 @@ export function limitsListFor(day: DayRecord, mode: "edit" | "tighten"): string 
 // Discord message ids are increasing numbers (snowflakes); true when `a` is later than `b`.
 function laterId(a: string, b: string): boolean {
   return a.length !== b.length ? a.length > b.length : a > b;
+}
+
+// The first entry time in `status` on a normal day (Michael's decision of 2026-12-02; first-entry.ts). Nothing on a load day: its mode line
+// gives the load window.
+export function firstEntryStatus(day: DayRecord, setting: number): string {
+  const at = firstEntryClock(day, setting);
+  return at ? `First entry today: ${at} (${setting} minutes after the open)` : "";
 }
 
 export class CommandProcessor {
@@ -959,6 +967,7 @@ export class CommandProcessor {
       next ? `Next session: ${dayWord(next.date)}, opens ${centralClock(next.openAt)}${nextDay ? `, limits ${nextDay.status}` : ", limits request not posted yet"}` : "",
       day ? `Today (${day.tradeDate}): ${day.status}${day.isTradingDay ? `, limits: ${describeLimits(day.limits)}` : ""}` : "Today: not set up yet",
       day && day.isTradingDay ? loadLine(day).replace(/^5\. mode: /, "Mode today: ") : "",
+      day && day.isTradingDay ? firstEntryStatus(day, this.d.settings.firstEntryMinutesAfterOpen) : "",
       day && day.isTradingDay && day.status !== "pending" ? (bracketLine(day) ?? "").replace(/^6\. bracket: /, "Bracket today: ") : "",
       day && day.isTradingDay && day.status !== "pending" ? this.trailStatus(day, orders, flag?.on === true) : "",
       day && afternoonLoadWindow(day) ? afternoonStatusLine(day, now, await readPause(this.d.store, day.tradeDate).catch(() => null), this.d.settings.closeoutMinutesBeforeClose) : "",

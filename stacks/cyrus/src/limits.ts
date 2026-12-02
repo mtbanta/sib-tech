@@ -100,6 +100,9 @@ export interface EntryContext {
   stopFlag: boolean;
   marketOpen: boolean;
   minutesSinceOpen: number;
+  // The first entry time on this day, in minutes after the open (first-entry.ts: the FIRST_ENTRY_MINUTES_AFTER_OPEN setting on a normal day,
+  // MIN_MINUTES_AFTER_OPEN on a load day). Never below MIN_MINUTES_AFTER_OPEN; that floor when not given.
+  firstEntryMinutes?: number;
   minutesToClose: number;
   tradesLastMinute: number; // entries sent in the last 60 seconds
   // The ceiling in force (tradesCeiling): 150 while a load day's window is on, else 100 (the default when not given).
@@ -123,7 +126,9 @@ export function checkEntry(c: EntryContext): EntryDecision {
   if (c.stopFlag) return { ok: false, reason: "stop flag is set" };
   if (!c.limits) return { ok: false, reason: "no limits approved for today" };
   if (!c.marketOpen) return { ok: false, reason: "market is closed" };
-  if (c.minutesSinceOpen < MIN_MINUTES_AFTER_OPEN) return { ok: false, reason: "first minutes of the session" };
+  // A first entry minute that is not a number never lowers the floor (fails closed).
+  const firstEntry = typeof c.firstEntryMinutes === "number" && Number.isFinite(c.firstEntryMinutes) ? Math.max(MIN_MINUTES_AFTER_OPEN, c.firstEntryMinutes) : MIN_MINUTES_AFTER_OPEN;
+  if (c.minutesSinceOpen < firstEntry) return { ok: false, reason: "first minutes of the session" };
   if (c.minutesToClose < MIN_MINUTES_BEFORE_CLOSE) return { ok: false, reason: "too close to the close for a new entry" };
   if (!(c.price > 0) || c.priceAgeSeconds > MAX_PRICE_AGE_SECONDS) return { ok: false, reason: "price is missing or stale" };
   if (c.dayStartEquity - c.equity >= c.limits.dailyLossStopUsd) return { ok: false, reason: "daily loss stop reached" };

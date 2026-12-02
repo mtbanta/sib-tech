@@ -178,7 +178,7 @@ test("the worker runs the mentions in the limits flow, between the review and th
   const j = src.indexOf("cur = await postUndecidedNudges(steps, cur, this.nudgeTries);");
   const k = src.indexOf("cur = await postReminderIfNeeded(steps, cur);");
   assert.ok(i > 0 && j > i && k > j);
-  assert.ok(src.includes("say: (c, t, o) => this.say(c, t, o), now: this.d.now, feed: this.d.settings.alpaca.dataFeed };"));
+  assert.ok(src.includes("say: (c, t, o) => this.say(c, t, o), now: this.d.now, feed: this.d.settings.alpaca.dataFeed, firstEntryMinutes: this.d.settings.firstEntryMinutesAfterOpen };"));
 });
 
 test("round 2 (group 2 finding 1): a database write that fails after a post never makes the same mention post again", async () => {
