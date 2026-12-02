@@ -1543,3 +1543,7 @@ Research input for a human decision, never an instruction to act. Paper only.
 
 - **1, how the builder applies it:** no trial run and no trial-tool change. Each review (mid-day and end-of-day) is told, in the builder's instructions to it, to count live K1 cases (the briefs' "Live K1 cases") and to look for any cancel that landed while a raise was still in progress (K7's case), with Alpaca's times (the old stop's `replaced_at`, the cancel's `canceled_at`, the raise rows); one found is reported to Michael with a proposal to rerun K7. The briefs are not changed (a brief change goes through review); the instruction rides in each review's prompt until Michael asks for a brief change.
 - **2:** queued for after today's end-of-day review; no code.
+
+## Michael's change to item 2 (2026-12-02, about 11:25 AM CT), saved verbatim
+
+> Michael (2026-12-02, about 11:25 AM CT). Change to my 11:20 item 2: start the slow-fill stop proposal now, read only (documents, stored rows and Alpaca records; no code, no orders, no change to the worker). Finish it before the end-of-day review if you can; the end-of-day review comes first if they overlap. Bring it to me when done.
