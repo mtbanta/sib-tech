@@ -26,7 +26,7 @@ import { formatLiveList } from "./universe.ts";
 import type { Settings } from "./config.ts";
 import { closeOut, type CloseoutOptions } from "./closeout.ts";
 import { OrderGate, peakKey } from "./gate.ts";
-import { resetOldShapeFutureDays, armDay, ensureDay, lapseIfUndecided, NextSessionFinder, NudgeTries, postLimitsRequest, postMorningReview, postReminderIfNeeded, postUndecidedNudges, suggestedFromHistory, type MorningSteps } from "./morning.ts";
+import { resetOldShapeFutureDays, armDay, calendarNote, ensureDay, lapseIfUndecided, NextSessionFinder, NudgeTries, postLimitsRequest, postMorningReview, postReminderIfNeeded, postUndecidedNudges, suggestedFromHistory, type MorningSteps } from "./morning.ts";
 import { ProgressGap, RetryBackoff } from "./retry-backoff.ts";
 import { BARE_GRACE_MS, enforceDailyLoss, fastLostExitSale, LossStopMemory, notePairBroken, notePairPartFilled, noteTimedOutStopEnded, settleFreshStop, SyncMemory, sweepEntriesWhileStopped, syncOrders } from "./risk.ts";
 import { isExitPair } from "./exit-pair.ts";
@@ -188,6 +188,18 @@ export function notSwitchedWhy(pause: { on: boolean } | null, stop: StopFlag | n
 // Michael's decision 5 of 2026-11-24: at most one alert per this long for a not-flat check that keeps failing outside the session.
 export const NOT_FLAT_FAIL_ALERT_MS = 30 * 60_000;
 
+// Michael's request of 2026-12-02 (logging only): who cancelled a bracket's stop that Alpaca's live updates reported cancelled while its
+// take-profit had partly filled. Alpaca cancels a bracket's stop itself at the take-profit's first piece, 1 to 4 ms after it on every case
+// measured (2026-11-30, 2026-12-02), so a cancel 0 to 10 ms after the latest selling-limit piece of the symbol (both on Alpaca's clock; 10 ms
+// is the allowance the K rules give two linked orders) is "Alpaca". Anything else is "not known" from the live updates alone: read Alpaca's
+// records against the sale's own `cancelsSentAt` or the close-out's steps. `ours` (unchanged) only says a sale of ours owned the selling then.
+export function stopCancelledBy(cancelAtMs: number, pieceAtMs: number | undefined): { pieceAt: string | null; msAfterPiece: number | null; cancelledBy: "Alpaca" | "not known" } {
+  if (pieceAtMs === undefined || !Number.isFinite(pieceAtMs) || !Number.isFinite(cancelAtMs)) return { pieceAt: null, msAfterPiece: null, cancelledBy: "not known" };
+  const ms = cancelAtMs - pieceAtMs;
+  return { pieceAt: new Date(pieceAtMs).toISOString(), msAfterPiece: ms, cancelledBy: ms >= 0 && ms <= STOP_CANCEL_AT_PIECE_MS ? "Alpaca" : "not known" };
+}
+export const STOP_CANCEL_AT_PIECE_MS = 10;
+
 export class Worker {
   private readonly d: WorkerDeps;
   private readonly commands: CommandProcessor;
@@ -244,6 +256,7 @@ export class Worker {
   // True while any close-out (regular, carried-over or emergency) is running, so two never overlap.
   private closingOut = false;
   private readonly sessions: NextSessionFinder;
+  private readonly calendarNoteMissed = new Set<string>(); // the dates whose missing calendar line was logged (once each)
   private readonly view: BrokerView;
   private readonly digest = new TradeDigest();
   private readonly liquidator: Liquidator;
@@ -308,6 +321,9 @@ export class Worker {
   // Logging only (Michael's approval of 2026-11-10), for `late_notice`: when the live updates last reported each symbol's stop cancelled,
   // and the moment the protection loop was woken for (since the redesign of 2026-11-14; the timed sync is gone).
   private readonly stopCancelSeen = new Map<string, { alpacaAtMs: number; receivedMs: number; wokeFor: number }>();
+  // Michael's request of 2026-12-02 (logging only): Alpaca's time of the latest piece of a selling limit (a take-profit or a moved one) that the
+  // live updates reported for each symbol today, for `trail_stop_cancelled_at_partial_take_profit.cancelledBy`. Never read by a decision.
+  private readonly lastLimitSellPieceAt = new Map<string, number>();
   // The trade digest only (messaging): take-profit legs already counted (Alpaca order ids), so a partial fill and a later fill count once.
   private readonly digestTakeProfits = new Set<string>();
   private syncAgain = false;
@@ -1240,7 +1256,7 @@ export class Worker {
         /* an alert must never break the pass */
       }
     }
-    const steps: MorningSteps = { store: this.d.store, broker: this.d.broker, say: (c, t, o) => this.say(c, t, o), now: this.d.now, feed: this.d.settings.alpaca.dataFeed, firstEntryMinutes: this.d.settings.firstEntryMinutesAfterOpen };
+    const steps: MorningSteps = { store: this.d.store, broker: this.d.broker, say: (c, t, o) => this.say(c, t, o), now: this.d.now, feed: this.d.settings.alpaca.dataFeed, firstEntryMinutes: this.d.settings.firstEntryMinutesAfterOpen, calendarNote: (day) => this.limitsCalendarNote(day) };
 
     // The limits flow for the next session (it may be a later day) runs at any hour, even on a weekend.
     // A failure here (the calendar, Discord) must not skip the order sync, the loss stop or the close-out below.
@@ -1823,6 +1839,22 @@ export class Worker {
     };
   }
 
+  // Michael's request of 2026-12-02 (messaging only): the evening limits post's calendar line, from the calendar answer the session finder
+  // already read (no request of its own). Without one, or if building the line fails, the post goes out without it, logged once per day.
+  private limitsCalendarNote(day: DayRecord): string | null {
+    const cal = this.sessions.calendar();
+    try {
+      if (!cal) throw new Error("no calendar answer kept");
+      return calendarNote(day, cal, this.d.now());
+    } catch (err) {
+      if (!this.calendarNoteMissed.has(day.tradeDate)) {
+        this.calendarNoteMissed.add(day.tradeDate);
+        this.d.log?.("warn", "limits_calendar_note_missing", { date: day.tradeDate, why: (err as Error).message.slice(0, 120) });
+      }
+      return null;
+    }
+  }
+
   // Posts the request for the next session once the current session is over, and the review and reminder before
   // an open. Returns today's record (updated if today is the next session).
   private async limitsFlow(now: Date, date: string, today: DayRecord, steps: MorningSteps): Promise<DayRecord> {
@@ -2060,6 +2092,7 @@ export class Worker {
     this.orderStreamDate = date;
     // The shadow book starts each day afresh (group 2 review, round 1): it is set again from the first quiet read.
     this.shadowLedger.drop();
+    this.lastLimitSellPieceAt.clear(); // logging only (Michael's request of 2026-12-02)
     const store = this.d.store;
     this.orderHandler = new OrderUpdateHandler({
       getOrder: (id) => store.getOrder(id),
@@ -2074,7 +2107,7 @@ export class Worker {
         const ours = !s || !this.protectNow(s.closeAt) || (this.loop.busy(info.clientOrderId) && !this.syncMemory.stopLookups.has(info.clientOrderId));
         // (`ours` only with trailing used that day: with trailing off the line is v45's, { symbol } only; group 1, round 11, B3.)
         this.d.log?.("info", "stop_cancelled_at_partial_take_profit", { symbol: info.symbol, ...(ours && this.trail.used() ? { ours: true } : {}) });
-        if (this.trail.used()) this.d.log?.("info", "trail_stop_cancelled_at_partial_take_profit", { symbol: info.symbol, clientOrderId: info.clientOrderId, ours, atMs: info.atMs });
+        if (this.trail.used()) this.d.log?.("info", "trail_stop_cancelled_at_partial_take_profit", { symbol: info.symbol, clientOrderId: info.clientOrderId, ours, atMs: info.atMs, ...stopCancelledBy(info.atMs, this.lastLimitSellPieceAt.get(info.symbol)) });
         // Item 1 of 2026-11-13 (afternoon): the order sync takes this live report over an order list that may still show the stop open.
         this.syncMemory.liveStopCancelled.set(info.clientOrderId, info.atMs);
         this.syncMemory.tellLoss(info.clientOrderId);
@@ -2208,6 +2241,8 @@ export class Worker {
     // Michael's decision 4 of 2026-11-24: a remembered broken pair that Alpaca reports filled is forgotten (its shares are sold; nothing is
     // left to cancel). Other ends are forgotten when the sync's order list shows them (forgetEndedBrokenPairs).
     if (o.side === "sell" && u.event === "fill" && this.syncMemory.brokenPairIds.delete(o.clientOrderId)) this.d.log?.("info", "exit_pair_forgotten", { pairClientOrderIds: [o.clientOrderId], by: "live update" });
+    // Michael's request of 2026-12-02 (logging only): Alpaca's time of a selling limit's piece, for the trail's stop-cancel row.
+    if (o.side === "sell" && (u.event === "fill" || u.event === "partial_fill") && o.type === "limit" && o.stopPrice === null && u.atMs !== null) this.lastLimitSellPieceAt.set(o.symbol, u.atMs);
     // Decision 4 of 2026-11-06 (shadow only): every fill moves the estimate's own book.
     if ((u.event === "fill" || u.event === "partial_fill") && (o.side === "buy" || o.side === "sell")) {
       try {

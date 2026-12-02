@@ -506,6 +506,10 @@ interface Pos {
   lastHeld: string;
   heldTrades: string;
   endCounted: string; // the stop id whose end has been counted
+  // Michael's request of 2026-12-02 (logging only, never read by a decision): the limit price of a close-out's moved take-profit (cyrus-m-)
+  // for this position, from the live update that reported it filling or from the order list; null when none was seen. `takeProfit` above is
+  // unchanged: it stays what the raises are planned against.
+  movedTake: number | null;
 }
 
 export interface TrailDeps {
@@ -1017,6 +1021,7 @@ export class Trail {
     // (At most EXITS_KEPT orders a position; one more than that is counted in the last.)
     if (!e && p.exits.size >= EXITS_KEPT) return;
     p.exits.set(key, { by, qty: o.filledQty, price: o.filledAvgPrice ?? u.price ?? null, pieces: (e?.pieces ?? 0) + 1, firstAtMs: e?.firstAtMs ?? atMs, lastAtMs: Math.max(e?.lastAtMs ?? atMs, atMs) });
+    if (by === "moved take-profit" && o.limitPrice !== null) p.movedTake = o.limitPrice; // logging only (Michael's request of 2026-12-02)
     if (this.soldQty(p) >= p.qty - EPS) this.closeGap(p, atMs);
   }
 
@@ -1064,6 +1069,7 @@ export class Trail {
       p.takeId = take.id;
       p.takeProfit = take.limitPrice;
       this.ofId.set(take.id, p.entryId);
+      if (take.clientOrderId.startsWith("cyrus-m-")) p.movedTake = take.limitPrice; // logging only (Michael's request of 2026-12-02)
     }
     const sold = o.legs.filter((l) => l.side === "sell").reduce((n, l) => n + l.filledQty, 0);
     if (sold > EPS) {
@@ -1077,7 +1083,7 @@ export class Trail {
   // A position seen for the first time by this process. `chain`: stop ids a lookup found replaced on the way to the one in force.
   private start(s: OrderRecord, o: Order, stop: Order | undefined, take: Order | undefined, readMs: number, chain: readonly string[]): Pos | null {
     if (!(o.status === "filled" && o.filledQty > 0 && Math.abs(o.filledQty - o.qty) < EPS) || o.filledAvgPrice === null || !stop || !take || stop.stopPrice === null || take.limitPrice === null) return null;
-    const p: Pos = { entryId: s.clientOrderId, symbol: s.symbol, groupId: o.groupId ?? null, qty: o.filledQty, avgFill: o.filledAvgPrice, uncapped: isUncappedEntry(this.d.day(), s), createdAtMs: s.createdAt ? Date.parse(s.createdAt) : NaN, stopId: stop.id, stopClientId: stop.clientOrderId, stopPrice: stop.stopPrice, stored: null, firstStop: stop.stopPrice, takeId: take.id, takeProfit: take.limitPrice, okSinceMs: 0, superseded: new Set(), rejected: new Set(), doubted: new Map(), prev: null, live: { status: stop.status, filledQty: stop.filledQty, filledAvgPrice: stop.filledAvgPrice, canceledAt: stop.canceledAt ?? null }, demoted: false, checkedAtMs: -Infinity, askMs: STOP_ASK_FIRST_MS, askedMs: readMs, listedAtMs: -Infinity, askRetryMs: 0, askAfterMs: 0, askSaid: "", sig: signature(o), seenOpenAtMs: OPEN.has(stop.status) ? readMs : null, pending: null, sent: 0, inForce: 0, refusals: 0, unclear: 0, reverted: 0, rebuilt: false, missed: false, refused: null, dropWaitMs: 0, dropUntil: 0, endedWhy: null, legGone: false, lossShown: false, gapFromMs: null, gapMs: 0, exits: new Map(), lastHeld: "", heldTrades: "", endCounted: "" };
+    const p: Pos = { entryId: s.clientOrderId, symbol: s.symbol, groupId: o.groupId ?? null, qty: o.filledQty, avgFill: o.filledAvgPrice, uncapped: isUncappedEntry(this.d.day(), s), createdAtMs: s.createdAt ? Date.parse(s.createdAt) : NaN, stopId: stop.id, stopClientId: stop.clientOrderId, stopPrice: stop.stopPrice, stored: null, firstStop: stop.stopPrice, takeId: take.id, takeProfit: take.limitPrice, okSinceMs: 0, superseded: new Set(), rejected: new Set(), doubted: new Map(), prev: null, live: { status: stop.status, filledQty: stop.filledQty, filledAvgPrice: stop.filledAvgPrice, canceledAt: stop.canceledAt ?? null }, demoted: false, checkedAtMs: -Infinity, askMs: STOP_ASK_FIRST_MS, askedMs: readMs, listedAtMs: -Infinity, askRetryMs: 0, askAfterMs: 0, askSaid: "", sig: signature(o), seenOpenAtMs: OPEN.has(stop.status) ? readMs : null, pending: null, sent: 0, inForce: 0, refusals: 0, unclear: 0, reverted: 0, rebuilt: false, missed: false, refused: null, dropWaitMs: 0, dropUntil: 0, endedWhy: null, legGone: false, lossShown: false, gapFromMs: null, gapMs: 0, exits: new Map(), lastHeld: "", heldTrades: "", endCounted: "", movedTake: null };
     // Rebuilt after a restart: a stop leg that replaced another is a raise already in force.
     for (const l of o.legs) if (isStopLeg(l) && l.id !== stop.id) (l.status === "rejected" ? p.rejected : p.superseded).add(l.id);
     if (stop.replaces) p.superseded.add(stop.replaces);
@@ -1118,7 +1124,7 @@ export class Trail {
       // 0 only when one stop or one moved take-profit sold all of it in one piece; a measured time when every share's sale was seen; else not known.
       const all = Math.abs(this.soldQty(p) - p.qty) < EPS;
       const withoutStopMs = one && (one.by === "raised stop" || one.by === "its first stop" || one.by === "moved take-profit") ? 0 : all && p.gapFromMs === null && p.gapMs > 0 ? p.gapMs : null;
-      this.d.log?.("stop_raise_ended", { symbol: p.symbol, entry: p.entryId, kind: "bracket", uncapped: p.uncapped, qty: p.qty, avgFill: p.avgFill, firstStop: p.firstStop, lastStop: p.stopPrice, takeProfit: p.takeProfit, raisesSent: p.sent, raisesInForce: p.inForce, refusals: p.refusals, unclear: p.unclear, reverted: p.reverted, rebuilt: p.rebuilt, updatesDropped: p.missed, endedWhy: p.endedWhy, exits: exits.slice(0, EXITS_STORED).map((e) => ({ by: e.by, qty: e.qty, price: e.price, pieces: e.pieces, at: iso(e.lastAtMs) })), exitOrders: exits.length, soldSeen: this.soldQty(p), exitedBy: exits.length > 0 ? exits.at(-1)!.by : "not seen by the live updates", withoutStopMs });
+      this.d.log?.("stop_raise_ended", { symbol: p.symbol, entry: p.entryId, kind: "bracket", uncapped: p.uncapped, qty: p.qty, avgFill: p.avgFill, firstStop: p.firstStop, lastStop: p.stopPrice, takeProfit: p.takeProfit, movedTakeProfit: p.movedTake, raisesSent: p.sent, raisesInForce: p.inForce, refusals: p.refusals, unclear: p.unclear, reverted: p.reverted, rebuilt: p.rebuilt, updatesDropped: p.missed, endedWhy: p.endedWhy, exits: exits.slice(0, EXITS_STORED).map((e) => ({ by: e.by, qty: e.qty, price: e.price, pieces: e.pieces, at: iso(e.lastAtMs) })), exitOrders: exits.length, soldSeen: this.soldQty(p), exitedBy: exits.length > 0 ? exits.at(-1)!.by : "not seen by the live updates", withoutStopMs });
       this.stateDirty ||= p.sent > 0 || p.endedWhy !== null || this.saved.has(id);
       this.saved.delete(id);
       this.gone.add(id);
@@ -1136,7 +1142,7 @@ export class Trail {
         this.saved.delete(id);
         this.gone.add(id);
         this.stateDirty = true;
-        this.d.log?.("stop_raise_ended", { symbol: s.symbol, entry: id, kind: "bracket", uncapped: true, qty: null, avgFill: null, firstStop: s.firstStop, lastStop: null, takeProfit: null, raisesSent: s.sent, raisesInForce: s.inForce, refusals: s.refusals, unclear: s.unclear, reverted: s.reverted ?? 0, rebuilt: true, updatesDropped: true, closedWhileDown: true, endedWhy: s.ended ?? null, exitedBy: "not seen by the live updates", exits: [], exitOrders: 0, soldSeen: 0, withoutStopMs: null });
+        this.d.log?.("stop_raise_ended", { symbol: s.symbol, entry: id, kind: "bracket", uncapped: true, qty: null, avgFill: null, firstStop: s.firstStop, lastStop: null, takeProfit: null, movedTakeProfit: null, raisesSent: s.sent, raisesInForce: s.inForce, refusals: s.refusals, unclear: s.unclear, reverted: s.reverted ?? 0, rebuilt: true, updatesDropped: true, closedWhileDown: true, endedWhy: s.ended ?? null, exitedBy: "not seen by the live updates", exits: [], exitOrders: 0, soldSeen: 0, withoutStopMs: null });
       }
     }
     this.saveState();

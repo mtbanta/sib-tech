@@ -8,7 +8,7 @@
 import { MAX_EARLY_WAKES } from "./early-wake.ts";
 import type { Broker } from "./broker.ts";
 import type { Store } from "./store.ts";
-import { ownOpenSellQty, type Liquidator, type Say } from "./sells.ts";
+import { ownOpenSellQty, type LiquidateResult, type Liquidator, type Say } from "./sells.ts";
 import { centralClock } from "./time.ts";
 
 export interface CloseoutDeps {
@@ -81,6 +81,21 @@ const OWN_SELLS_ORDERS_EVERY = 5;
 // 3 minutes end at the 2:58 deadline, so there is never a second alert seconds before the final one). If the account goes flat after it, one
 // line says so.
 export const CLOSEOUT_EARLY_ALERT_MS = 3 * 60_000;
+
+// Michael's request of 2026-12-02 (logging only, from what the sale already knows; nothing reads it): `sold` names only what this sale saw
+// sold, its market sales and the moves already filled at its first read after the moves. A position the sale's first read held, that `sold`
+// does not name and that is not held at the end, went another way: most often a moved take-profit that filled after that read (RBRK and
+// XYZ on 2026-12-02), or its own stop. One entry each: the symbol, the shares that first read showed, and whether this sale's move of its
+// take-profit was accepted. It does not say which order sold them: Alpaca's records do. Null when the sale made no first read.
+export function goneWithoutSale(res: Pick<LiquidateResult, "heldBefore" | "sold" | "steps">, remaining: readonly string[]): Array<{ symbol: string; qty: number; moveAccepted: boolean }> | null {
+  if (!res.heldBefore) return null;
+  const sold = new Set(res.sold.map((x) => x.symbol));
+  const accepted = new Set((res.steps?.replaces ?? []).filter((r) => r.accepted).map((r) => r.symbol));
+  const still = new Set(remaining);
+  return Object.entries(res.heldBefore)
+    .filter(([symbol]) => !sold.has(symbol) && !still.has(symbol))
+    .map(([symbol, qty]) => ({ symbol, qty, moveAccepted: accepted.has(symbol) }));
+}
 
 // Alpaca answering "order pending cancel" means a cancel is already under way: not a problem worth a note.
 const benignError = (e: string) => /cancel answers:/.test(e) && e.split(": ").slice(2).join(": ").split("; ").every((part) => /pending cancel/i.test(part));
@@ -209,7 +224,13 @@ export async function closeOut(d: CloseoutDeps, tradeDate: string, options: Clos
   // Decision B of 2026-11-19 (logging only): when the close-out was due, triggered, started (this call, before its clock read), its sale's
   // start (its turn in the sale queue) and its move step's start (null when no move phase ran). Always stored, even when nothing was sent.
   const timing = { dueAt: options.timing?.dueAt ?? null, triggeredAt: options.timing?.triggeredAt ?? null, triggeredBy: options.timing?.triggeredBy ?? null, startedAt: new Date(startedAt).toISOString(), saleStartedAt: res.startedAt ?? null, movePhaseStartedAt: res.movePhaseStartedAt ?? null, reads: res.reads ?? [], readsMore: res.readsMore ?? 0 };
-  await d.store.addEvent(flat ? "info" : "error", "closeout_result", { path, flat, remaining: flat ? [] : remaining, sold: res.sold, errors: res.errors.slice(0, 8), waitedMs, steps: res.steps ?? null, timing }).catch(() => undefined);
+  let goneWithoutOwnSale: ReturnType<typeof goneWithoutSale> = null;
+  try {
+    goneWithoutOwnSale = goneWithoutSale(res, flat ? [] : remaining); // Michael's request of 2026-12-02 (logging only)
+  } catch {
+    goneWithoutOwnSale = null;
+  }
+  await d.store.addEvent(flat ? "info" : "error", "closeout_result", { path, flat, remaining: flat ? [] : remaining, sold: res.sold, goneWithoutOwnSale, errors: res.errors.slice(0, 8), waitedMs, steps: res.steps ?? null, timing }).catch(() => undefined);
   if (flat) {
     // Flat, but something went wrong on the way (a sell was refused and had to be repeated): say so. Waiting for Alpaca to fill
     // our own sells, or Alpaca saying a cancel was already under way, is not a problem.
