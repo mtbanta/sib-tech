@@ -1386,3 +1386,28 @@ process.exit(3);
 ```
 
 **Processes at the end of the session (4:15 PM CT):** started this session and now ended: the end-of-day wait (process 8729, fired 3:05:29 PM and exited); every review agent (first-entry rounds 1 to 5, both groups) and the end-of-day review agent finished and reported; the deploy and every test run ended (each under a perl alarm). The build worktree (`first-entry-2026-12-02`) was removed after the merge. Nothing of this session is running (checked by process id and a process list before the handoff commit).
+
+## New session: Michael's instructions (Wednesday 2026-12-02, evening), saved verbatim
+
+> New session (Michael, 2026-12-02, evening). Read CLAUDE.md, then PROJECT_STATE.md in full, then the live C2 log in full. Then:
+>
+> 1. Re-create the waits PROJECT_STATE.md lists, each time-limited, ending on its own, recorded by process id. Confirm in one line.
+>
+> 2. Entry slippage, read only first (no code): on 2026-12-02, 18 of 189 entries filled more than 1% above the signal price (JEM-64 4.5%; JEM cost 114 of the day's 127 dollar loss). Explain: is a bracket's stop and take-profit set from the signal price or the fill price; what that does to the real stop distance when a fill slips; which kinds of stocks slip (price, typical volume, spread; not names); how often over all normal days you have. Then the options with their costs (for example the stop set from the fill price, skipping names that slip, a cap on the entry price). Bring it to me; nothing is built until I choose.
+>
+> 3. Tonight's build, two pieces, each on its own commit so either can ship alone:
+>    a. Group 2 (wording, logs, review briefs): the end-of-day review's three record findings (raised stops at 2:45 labelled as cancelled by the stack when Alpaca cancelled them; the trail's end-of-position record showing the old 20 percent take-profit for positions sold by the moved take-profit; the 2:45 close-out's sold list missing RBRK and XYZ); status shows whether exit pairs are on; the pair on reply names the trading day it applies to; the limits post names an upcoming holiday or early close; section 12 of Monday 2026-11-30's review (count rest cancels from cancelsSentAt or Alpaca's records); the reviews count a live raised-stop sale as a K1 pass when Alpaca's records show it cleanly.
+>    b. Group 1 (money code), and group 2 for wording: the screen skips names priced above the day's largest position; on cheap stocks a percent stop is rounded down to a full cent below Alpaca's price, or the name is skipped when that is not possible. Show which you recommend and why.
+>    Never fewer than 3 review rounds per group, all available time used. Deploy before 8:00 AM CT through the checker from a clean clone, only what passes both groups. Park anything that needs my decision with a recommendation; take the safer option meanwhile.
+>
+> 4. Then tell me in a few lines where things stand and what is parked.
+>
+> Unchanged: all standing rules in CLAUDE.md. Paper only.
+
+- **Read first, in full:** CLAUDE.md, PROJECT_STATE.md (811 lines), this log (1,388 lines).
+- **Waits (item 1), set at 4:51 PM CT** from the handoff's script (`phase-wait.mjs`, copied byte for byte from the handoff entry into this session's scratch folder; tested first against today's stored summary: fired on the first look), each a node process that ends by itself, reading the day record in a read-only transaction, its result in a file, never matching its own command line:
+  - Thursday's mid-day review: **pid 68018**, phase `midday` with `middayFlat: yes` for 2026-12-03; first look 10:30:30 AM CT, 30 s growing by half to 300 s; gives up 1:30 PM CT; hard exit 1:32 PM CT.
+  - Thursday's end-of-day review: **pid 68020**, phase `summary` for 2026-12-03; first look 3:05:30 PM CT; gives up 9:00 PM CT; hard exit 9:02 PM CT.
+  - Both need this session open and the Mac awake.
+- **Alpaca's calendar (read only, 4:50 PM):** Thursday 2026-12-03 is a normal day, 9:30 to 16:00 ET. December's other sessions: 12-24 closes at 13:00 ET; 12-25 is absent (holiday).
+- **No re-split of this log now:** it was split at 4:15 PM for this restart (archive 3, proved byte for byte), and it is at 1,388 lines, under 2,500. The precedent is this morning's session ("No re-split of this log now").
