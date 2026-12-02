@@ -253,3 +253,7 @@ A basis point is a hundredth of a percent of the price. The same comparison held
 - The open is 8:30, so as a setting this is 10 minutes after the open. That keeps it right on a late open, the same way `CLOSEOUT_MINUTES_BEFORE_CLOSE` counts from the close.
 
 Option A keeps running: the reviews keep counting long fills and whether a stop could have worked during them, after the cutoff too. Option C stays for later (Michael's items 3 and 4).
+
+## Michael's choice (2026-12-02, about 12:35 PM CT)
+
+The default is **10 minutes after the open** (8:40 AM CT on a regular day), counted from Alpaca's open. It is a deploy-time setting, not a Discord command, and is built after today's end-of-day review. **A paper finding, to revisit with live data:** the long fills look like the paper fill engine at the open (Alpaca's wait before the first piece on slow days), not the stocks. The cutoff answers a paper behaviour, and live fills may differ. The reviews keep counting long fills, and whether a stop could have worked during them, after the cutoff too.

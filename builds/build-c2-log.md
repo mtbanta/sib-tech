@@ -1579,3 +1579,16 @@ Read only (70 more FILL pages for 2026-11-02, 03, 10 and 13, lowest remaining 19
 - **Cutoffs (entries dropped per day, mean over 12 days; long fills avoided):** 8:38 21.9, 54 of 59; **8:40 33.0, 58 of 59**; 8:42 44.4, 59; 8:45 57.2, 59. Correction to the proposal: "about 23 a day" counted multi-share filled entries by first piece; by send time, all entries, 8:40 drops about 33.
 - **Kind of stock:** price, daily volume, dollar volume, spread at send and order size do not separate long from quick fills (medians 44 against 49 dollars, 5.2 against 5.8 M shares, 21 against 20 basis points); under 20 dollars a weak hint (12 of 17 long on slow days at 8:35 to 8:37). A hint from paper fills only.
 - **Recommendation: 8:40** (10 minutes after the open). Item 2 (the setting) waits for the end-of-day review and Michael's choice of default.
+
+## Michael's choice of default for the first entry setting (2026-12-02, about 12:35 PM CT), saved verbatim
+
+> Michael (2026-12-02, about 12:35 PM CT). Save verbatim in the C2 log.
+>
+> 1. Default for the first entry setting on normal days: 10 minutes after the open (8:40 AM CT on a regular day), counted from Alpaca's open like CLOSEOUT_MINUTES_BEFORE_CLOSE counts from the close.
+> 2. Build it after today's end-of-day review, as planned: one setting stored at start-up, shown in the morning and Armed lines and in status; load days and load windows unchanged. Group 1 and group 2. Deploy after the close through the checker if both pass. It is a deploy-time setting for now, not a Discord command.
+> 3. Note in the proposal and the log that the long fills look like the paper fill engine at the open (Alpaca's wait before the first piece), so the cutoff is a paper finding to revisit with live data. Keep counting long fills in the reviews.
+>
+> Unchanged: all standing rules in CLAUDE.md. Paper only.
+
+- **3, noted here and in the proposal ("Michael's choice"):** the long fills look like the paper fill engine at the open (Alpaca's wait before the first piece was 27 to 102 s on exactly the 7 days with long fills), not the stocks, so the 10-minute cutoff is a paper finding to revisit with live data. The reviews keep counting long fills, and whether a stop could have worked during them, after the cutoff too (each review's prompt carries it, with the K1 and K7 counts).
+- **2:** queued for after the end-of-day review (wait 8729 fires after the 3:05 PM summary).
