@@ -169,27 +169,47 @@ test("a raise in flight at the restart: its old stop told replaced, it is in for
     const id = buy(w, "AAA").clientOrderId;
     const s = t.saved.get(id);
     const now = w.sim.simMs;
-    s.pending = { oldId: s.stopId, newId: "00000000-0000-0000-0000-00000000aaaa", clientId: "cyrus-t-x", oldStop: 99.98, newStop: 100.97, plan: { newStop: 100.97, price: 102, latest: 102, ageMs: 1, olderAgeMs: 1, gainPct: 2, stepUsd: 0.25 }, askedAtMs: now, sentAtMs: now, remaining: 150 };
+    s.pending = { oldId: s.stopId, newId: "00000000-0000-0000-0000-00000000aaaa", clientId: "cyrus-t-x", oldStop: 99.98, newStop: 100.97, plan: { newStop: 100.97, price: 102, latest: 102, ageMs: 1, olderAgeMs: 1, gainPct: 2, stepUsd: 0.25 }, askedAtMs: now, sentAtMs: now };
     const old = { ...structuredClone(working(w, "AAA")) };
     return { w, t, id, s, old, nu: { ...old, id: "00000000-0000-0000-0000-00000000aaaa", replaces: old.id, stopPrice: 100.97 } };
   };
   {
-    const { w, t, id, s, old, nu } = await pending();
-    await told(w, nu, "canceled", { status: "canceled" });
-    await told(w, nu, "canceled", { status: "canceled" });
-    assert.equal(w.rows("hidden_stop_ended").length, 0, "not known yet whether it took effect");
-    assert.equal(t.toldLater.length, 1, "kept once");
+    const { w, s, old, nu } = await pending();
     await told(w, structuredClone(working(w, "BBB")), "replaced", { status: "replaced", replacedBy: "00000000-0000-0000-0000-00000000cccc" });
     assert.ok(s.pending, "another stop's: nothing");
     await told(w, old, "replaced", { status: "replaced", replacedBy: nu.id });
     assert.deepEqual([s.stop, s.stopId, s.pending, s.inForce], [100.97, nu.id, undefined, 2]);
     assert.deepEqual(w.rows("stop_raise").filter((r) => r.afterRestart).map((r) => [r.outcome, r.settledBy, r.newStop]), [["in force", "live update", 100.97]]);
-    assert.equal(w.rows("hidden_stop_ended").length, 1, "now it is");
+    assert.equal(w.rows("hidden_stop_ended").length, 0, "nothing told yet");
     Object.assign(working(w, "AAA"), { status: "canceled" });
+    await told(w, nu, "canceled", { status: "canceled" });
+    await told(w, nu, "canceled", { status: "canceled" });
+    assert.equal(w.rows("hidden_stop_ended").length, 1, "told once");
     await w.go(15_000, STEP);
     assert.deepEqual([w.sim.stopLog.map((x) => x.stopPrice), acted(w, "BBB")], [[100.97], null]);
-    void t;
-    void id;
+  }
+  // Group 1, round 9, B1 (b): the end of the raise's NEW stop (by its id, or one that says it replaced the old one; canceled or expired) proves the raise
+  // took effect: in force, and its end is acted on at once, at its price (never dropped when the raise would have timed out at 60 s).
+  for (const [label, event, change] of [["its new id, canceled", "canceled", {}], ["its new id, expired", "expired", {}], ["an unknown id that replaces the old one, canceled", "canceled", { id: "00000000-0000-0000-0000-00000000dddd" }]] as const) {
+    const { w, t, s, old, nu } = await pending();
+    Object.assign(working(w, "AAA"), { status: event });
+    await told(w, { ...nu, ...change }, event, { status: event });
+    const id = (change as any).id ?? nu.id;
+    assert.deepEqual([s.stop, s.stopId, s.pending, s.inForce], [100.97, id, undefined, 2], label);
+    assert.deepEqual(w.rows("stop_raise").filter((r) => r.afterRestart).map((r) => [r.outcome, r.settledBy, r.newStop]), [["in force", "live update", 100.97]], label);
+    assert.equal(w.rows("hidden_stop_ended").length, 1, label);
+    assert.equal(t.toldLater.length, 0, label);
+    await w.go(15_000, STEP);
+    assert.deepEqual([w.sim.stopLog.map((x) => x.stopPrice), acted(w, "BBB")], [[100.97], null], label);
+    await told(w, old, "replaced", { status: "replaced", replacedBy: nu.id });
+    assert.equal(w.rows("stop_raise").filter((r) => r.afterRestart).length, 1, `${label}: its old stop's word later adds no row`);
+  }
+  {
+    // A rejected new stop is not that raise taking effect; nor is a FILLED old stop's end.
+    const { w, s, nu } = await pending();
+    await told(w, nu, "canceled", { status: "rejected" });
+    assert.ok(s.pending === undefined && s.stop === 99.98, "rejected: the old one stays");
+    assert.equal(w.rows("hidden_stop_ended").length, 0);
   }
   {
     const { w, s, old, nu } = await pending();
@@ -205,10 +225,9 @@ test("a raise in flight at the restart: its old stop told replaced, it is in for
   {
     const { w, t, id, old, nu } = await pending();
     await told(w, old, "canceled", { status: "canceled" });
-    await told(w, nu, "canceled", { status: "canceled" });
-    assert.equal(t.toldLater.length, 2);
+    assert.equal(t.toldLater.length, 1);
     const at = (w.r.worker as any).syncMemory.lastSeen.get(id);
-    for (let k = 0; k < 8; k++) t.hiddenStopEnded(id, at, { ...nu, id: `00000000-0000-0000-0000-00000000b00${k}`, status: "canceled" }, "canceled");
+    for (let k = 0; k < 8; k++) t.hiddenStopEnded(id, at, { ...nu, id: `00000000-0000-0000-0000-00000000b00${k}`, replaces: null, status: "canceled" }, "canceled");
     assert.equal(t.toldLater.length, 4, "at most 4 an entry");
     await w.go(80_000, 500);
     assert.deepEqual([w.rows("hidden_stop_ended").length, acted(w, "AAA"), t.toldLater.length], [0, null, 0], "never known: nothing");
@@ -216,6 +235,76 @@ test("a raise in flight at the restart: its old stop told replaced, it is in for
     await told(w, old, "replaced", { status: "replaced", replacedBy: nu.id }); // (no raise of it is stored any more)
     assert.equal(w.rows("stop_raise").length >= 1, true);
   }
+});
+// Group 1, round 9, B2: a live `replaced` (or a rejection) of a stop leg BEFORE the stored state is read is kept (at most 200) and applied once it is;
+// by its event name or by its status alone (each settles the raise).
+test("a raise in flight at the restart, its old stop told replaced before the stored state is read: kept, and its fresh stop is at the raised price", async () => {
+  const NU = "00000000-0000-0000-0000-00000000aaaa";
+  for (const by of ["event and status", "status only, another event name", "event only", "after the read"] as const) {
+    let free = by === "after the read";
+    let id = "";
+    let old: any = null;
+    const w = await restarted({
+      how: 30_750,
+      before: async (u) => {
+        const raw: any = u.store;
+        const real = raw.getControl.bind(raw);
+        const x = await real(trailStateKey(D));
+        id = buy(u, "AAA").clientOrderId;
+        const st = working(u, "AAA");
+        x.entries[id].pending = { oldId: st.id, newId: NU, clientId: "cyrus-t-x", oldStop: 99.98, newStop: 100.97, plan: { newStop: 100.97, price: 102, latest: 102, ageMs: 1, olderAgeMs: 1, gainPct: 2, stepUsd: 0.25 }, askedAtMs: u.sim.simMs, sentAtMs: u.sim.simMs, remaining: 150 };
+        await raw.setControl(trailStateKey(D), x);
+        raw.getControl = async (k: string) => {
+          if (k === trailStateKey(D) && !free) throw new Error("database (test)");
+          return real(k);
+        };
+        // At Alpaca the raise takes effect (the list hides its successor).
+        old = { ...structuredClone(st), status: "replaced", replacedBy: NU };
+        Object.assign(st, { id: NU, replaces: old.id, stopPrice: 100.97 });
+      },
+    });
+    const t: any = w.r.worker.trail;
+    const ev = by === "status only, another event name" ? "new" : "replaced";
+    const change = by === "event only" ? { status: "new" } : {};
+    if (by !== "after the read") assert.equal(t.stateLoaded, false, by);
+    await told(w, old, ev, change);
+    if (by !== "after the read") {
+      assert.equal(t.stateLater.length, 1, `${by}: kept`);
+      for (let k = 0; k < 250; k++) await told(w, { ...old, id: `00000000-0000-0000-0000-0000000f${String(k).padStart(4, "0")}` }, "replaced", {});
+      assert.equal(t.stateLater.length, 200, `${by}: at most 200 kept`);
+    }
+    await w.go(2_000, STEP);
+    free = true;
+    await w.go(75_000, 500);
+    const s = t.saved.get(id);
+    assert.deepEqual([t.stateLoaded, s?.stop, s?.stopId, s?.pending ?? null, t.stateLater.length], [true, 100.97, NU, null, 0], by);
+    assert.deepEqual(w.rows("stop_raise").filter((r) => r.afterRestart).map((r) => [r.outcome, r.settledBy, r.newStop]), [["in force", "live update", 100.97]], by);
+    const leg = working(w, "AAA");
+    leg.status = "canceled";
+    await told(w, leg, "canceled");
+    await w.go(15_000, STEP);
+    assert.deepEqual([by, w.sim.stopLog.map((x) => x.stopPrice)], [by, [100.97]]);
+  }
+});
+test("a tracked entry (no restart): the stored copy's raise in flight is never settled by a live update (the trail's own raise settles it)", async () => {
+  const w = await trailRig({ midday: false, trail: true });
+  await w.hold("AAA", 10, 100);
+  await w.go(11_000, 1_000);
+  await w.prints("AAA", 101);
+  await w.go(6_000, 500);
+  await w.go(26_000, 500);
+  const t: any = w.r.worker.trail;
+  const id = buy(w, "AAA").clientOrderId;
+  assert.ok(t.byEntry.has(id), "tracked");
+  const s = t.saved.get(id);
+  assert.ok(s, "its stored copy");
+  const NU = "00000000-0000-0000-0000-00000000abab";
+  const old = structuredClone(working(w, "AAA"));
+  s.pending = { oldId: old.id, newId: NU, clientId: "cyrus-t-x", oldStop: old.stopPrice, newStop: 100.5, plan: { newStop: 100.5, price: 102, latest: 102, ageMs: 1, olderAgeMs: 1, gainPct: 2, stepUsd: 0.25 }, askedAtMs: w.sim.simMs, sentAtMs: w.sim.simMs };
+  const before = [s.stop, s.stopId, s.inForce];
+  await told(w, old, "replaced", { status: "replaced", replacedBy: NU });
+  await told(w, { ...old, id: NU, replaces: old.id }, "canceled", { status: "canceled" });
+  assert.deepEqual([s.stop, s.stopId, s.inForce, w.rows("stop_raise").filter((r) => r.afterRestart).length], [...before, 0]);
 });
 test("told before the copy caught up (the list shows the stop before the last raise): judged again with each newer copy, acted on then; a closed entry's reports are dropped", async () => {
   const w = await restarted({ raises: 2, before: async (u) => void (await u.store.setControl(trailStateKey(D), { entries: {} })) });
@@ -562,6 +651,36 @@ test("the list still shows the take-profit whole, the entry's own fresh copy sho
   assert.equal(h.asked.filter((x) => x.tag !== "raise").length, 0);
   assert.deepEqual(w.sim.stopLog.map((x) => [x.qty, x.stopPrice]), [[7, 99.98]]);
   assert.ok(w.sim.stopLog[0]!.at - t0 <= 900, `${w.sim.stopLog[0]!.at - t0}`);
+});
+
+test("reports kept for later: at most 4 an entry and 200 in all; each dropped one has its row", async () => {
+  const w = await restarted();
+  const t: any = w.r.worker.trail;
+  t.toldLater.length = 0;
+  const id = buy(w, "AAA").clientOrderId;
+  const copy = (w.r.worker as any).syncMemory.lastSeen.get(id);
+  t.stateLoaded = false; // (nothing can be judged: every report is kept)
+  for (let e = 0; e < 80; e++) for (let k = 0; k < 6; k++) t.hiddenStopEnded(`entry-${e}`, { ...copy, clientOrderId: `entry-${e}` }, { ...structuredClone(working(w, "AAA")), id: `x-${e}-${k}`, replaces: null, status: "canceled" }, "canceled");
+  assert.equal(t.toldLater.length, 200);
+  assert.equal(new Set(t.toldLater.map((r: any) => r.entryId)).size, 50);
+  t.stateLoaded = true;
+  t.dropToldLater((r: any) => r.entryId === "entry-3", "a test");
+  assert.deepEqual(w.rows("told_later_dropped").map((r) => [r.entry, r.why]), Array.from({ length: 4 }, () => ["entry-3", "a test"]));
+});
+test("the stored state's failures in a row: counted, and back to 0 after a read that works", async () => {
+  let fail = 2;
+  const w = await restarted({
+    before: async (u) => {
+      const get = u.store.getControl.bind(u.store);
+      (u.store as any).getControl = (k: string) => (k === trailStateKey(D) && fail-- > 0 ? Promise.reject(new Error("database (test)")) : get(k));
+    },
+  });
+  const t: any = w.r.worker.trail;
+  const rec = () => t.priceRecord({ clientOrderId: buy(w, "AAA").clientOrderId, symbol: "AAA", tradeDate: D });
+  assert.equal(rec().stateRead, false);
+  assert.ok(rec().stateFailures >= 1);
+  await w.go(40_000, 500);
+  assert.deepEqual([rec().stateRead, rec().stateFailures, w.rows("trail_state_failed").length], [true, 0, 2]);
 });
 
 test("the table (round 9, step 1)", () => {

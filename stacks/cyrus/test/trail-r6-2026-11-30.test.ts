@@ -93,11 +93,12 @@ test("the stated cost: a part-filled take-profit whose raised stop Alpaca KEPT h
   assert.equal(w.sim.oversellAttempts, 0);
 });
 
-test("takeWhole: open and nothing sold, nothing else", async () => {
+// (Round 10, Michael's answer 1 of 2026-12-01, about 7:30 PM CT: only a take-profit going or gone counts as a loss; pending_cancel is not yet gone.)
+test("takeWhole: nothing sold and the take-profit not going or gone", async () => {
   const w = await hidden(1);
   const o = structuredClone(w.sim.orders.find((x) => x.symbol === "AAA" && x.side === "buy")!);
   const take = o.legs.find((l) => l.type === "limit")!;
-  for (const [status, sold, yes] of [["new", 0, true], ["held", 0, true], ["accepted", 0, true], ["partially_filled", 3, false], ["new", 1, false], ["canceled", 0, false], ["filled", 10, false], ["pending_cancel", 0, false]] as const) {
+  for (const [status, sold, yes] of [["new", 0, true], ["held", 0, true], ["accepted", 0, true], ["partially_filled", 3, false], ["new", 1, false], ["canceled", 0, false], ["filled", 10, false], ["pending_cancel", 0, true], ["expired", 0, false], ["done_for_day", 0, false], ["pending_replace", 0, true], ["replaced", 0, true]] as const) {
     Object.assign(take, { status, filledQty: sold });
     assert.equal(takeWhole(o), yes, `${status} ${sold}`);
   }

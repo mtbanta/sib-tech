@@ -204,7 +204,10 @@ async function run(p: Plan, trail: boolean) {
       for (const [x, id] of ids) {
         const leg = w.entry(id).legs.find((l) => l.type === "stop" && WORKING.has(l.status));
         const s = kept[id];
-        if (leg && leg.stopPrice! > Math.max(99, s?.stop ?? 0, s?.pending?.newStop ?? 0) + 1e-9) unwritten.add(x);
+        // (Its stop already lost at this restart: the raised stop it lost, `floor`; group 1, round 9, B5, seeds 3167 and 3193 of the restarts kind,
+        // the database silent 40 to 44 s and the stop lost before the restart.)
+        const inForce = leg ? leg.stopPrice! : (floor.get(x) ?? 0);
+        if (inForce > Math.max(99, s?.stop ?? 0, s?.pending?.newStop ?? 0) + 1e-9) unwritten.add(x);
         else unwritten.delete(x);
       }
       if (down >= 0) (w.sim.onOrderEvent = null), (down = -1);
@@ -270,7 +273,8 @@ async function run(p: Plan, trail: boolean) {
   const toSync = new Map([...lostAt].map(([x, t]) => [x, Math.min(gaps.get(x) ?? 0, (syncs.find((m) => m >= t) ?? Infinity) - t)]));
   const end = T0 + SECS * 1_000;
   const longest = Math.max(...syncs.filter((m) => m <= end).map((m, i, l) => (i === 0 ? 0 : m - l[i - 1]!)));
-  return { events: [...old, ...w.events], T0, gaps, lostAt, toSync, longest, raises, waits, checked, alerts, jumpedWaits, price8 };
+  const tries = [...old, ...w.events].filter((e) => /^(sell_failed|fresh_stop_refused)$/.test(e.event)).length;
+  return { tries, events: [...old, ...w.events], T0, gaps, lostAt, toSync, longest, raises, waits, checked, alerts, jumpedWaits, price8 };
 }
 
 const SAYS: Record<How, string> = { plain: "", failing: ", and lookups by id that fail for a while", hanging: ", and lookups by id that hang for a while", restarts: ", one to three restarts with lookups failing and hanging, and no price below the raised stop in force", refused: ", with every sell, stop and pair refused for a while and lookups that hang" };
@@ -287,9 +291,13 @@ for (const how of ["plain", "failing", "hanging", "restarts", "refused"] as cons
   const sums: string[] = [];
   let alones = 0;
   const refusedLate: number[] = [];
+  const tries = { on: 0, off: 0 };
   const price8 = { placed: 0, raised: 0, atWindow1: 0, atWindow2: 0 };
   const seeds = Array.from({ length: SEEDS }, (_, i) => FROM + i);
   if (!seeds.includes(100)) seeds.push(100); // the regression of round 6: a loss its copy shows, lookups failing, another lost meanwhile
+  // Group 1's round 9 seeds of the restarts kind: 3057 (a raise in flight at a restart, its new stop's own cancel told), 3167 and 3193 (the database
+  // silent 40 to 44 s, a raised stop lost before a restart whose write never landed: window 1).
+  if (how === "restarts") for (const x of [3057, 3167, 3193]) if (!seeds.includes(x)) seeds.push(x);
   for (const seed of seeds) {
     const p = planOf(seed, how);
     const on = await run(p, true).catch((err) => {
@@ -299,6 +307,8 @@ for (const how of ["plain", "failing", "hanging", "restarts", "refused"] as cons
       throw new Error(`seed ${seed} (off): ${(err as Error).message}`);
     });
     raises += on.raises;
+    tries.on += on.tries;
+    tries.off += off.tries;
     for (const k of Object.keys(price8) as Array<keyof typeof price8>) price8[k] += on.price8[k];
     jumped += on.jumpedWaits;
     waits += on.waits;
@@ -353,6 +363,8 @@ for (const how of ["plain", "failing", "hanging", "restarts", "refused"] as cons
     // (Not with refused sales: which of them are still stuck at an alert's moment differs either way.)
     if (how !== "refused") assert.deepEqual(on.alerts.filter((t) => /Michael/.test(t)).length <= off.alerts.filter((t) => /Michael/.test(t)).length, true, `seed ${seed}: ${JSON.stringify(on.alerts)} against ${JSON.stringify(off.alerts)}`);
   }
+  // (Refused sales: the tries go on at the same pace with trailing on, within a tenth; a wait added to every stuck retry shows here.)
+  if (how === "refused" && tries.off >= 50) assert.ok(tries.on >= tries.off * 0.9, `refused tries: ${tries.on} with raises, ${tries.off} without`);
   if (refusedLate.length >= 20) assert.ok(refusedLate.reduce((a, b) => a + b, 0) / refusedLate.length <= 2_000, `refused sales: later on average ${refusedLate.reduce((a, b) => a + b, 0) / refusedLate.length} ms`);
   // (Not with refused sales: their waits move the simulator's one clock for seconds on end with no pass between; seed 14: 17.85 s, all of it such waits.)
   assert.ok(how === "refused" || longOn <= longOff + 1_100, `the syncs are stretched: ${longOn} ms between two with raises, ${longOff} without`);

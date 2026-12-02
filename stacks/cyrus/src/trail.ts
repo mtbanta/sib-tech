@@ -102,26 +102,29 @@ const STOP_ASK_CHANGED_MS = 9_000;
 // starts it at once, with nothing asked about the stop (Michael's choice (c) of 2026-12-01, 4:25 PM). Settled by Michael on 2026-12-01: Infinity,
 // with one exception (7:05 AM): once a take-profit has partly filled, the position is a loss and is protected at once. 70_000: the other value measured.
 // NOT met, every known case in which a position can lack a stop longer than with trailing off (the figures and who measured them: both review briefs):
-//  1. ended by choice (c): a sale asks nothing about the stop once its loss is known (a lookup that hangs delayed it)
+//  1. ended by choice (c): a sale asks nothing about the stop once its loss is known, and one under way is decided in the same look (round 10); round 9's
+//     restart rows (the whole copies' lookups using Alpaca's 200 a minute first) are as off since round 10's limit, but for 20 lost (16)
 //  2. a stop lost ALONE (its take-profit whole), the list hiding it, lookups unanswered, the updates silent or down: as long as both last (settled)
-//  3. lost alone, the list hiding it, lookups answered: up to 25.5 s, 38 to 41 in group 1's round 8 (accepted, the 20 s pace)
+//  3. lost alone, the list hiding it, lookups answered: up to 25.5 s, 38 to 41 in group 1's round 8 (accepted, the 20 s pace); after a restart with 20
+//     hidden positions up to 71.0 s since round 10's limit on the whole copies' lookups (40.9 in round 9): NOT accepted yet, for Michael
 //  4. the same as 3 after one failed ask with Alpaca's remaining under 100: 19.5 s (no ruling of its own)
-//  5. lost alone and TOLD, its entry not tracked since a restart, lookups unanswered: fixed in round 9 (Michael's answer 2 of 2026-12-01, 2:25 PM; hiddenStopEnded):
-//     as off; left: a report while the worker is down, before its first sync or its next look, or about a raise in flight at the restart that nothing tells of
+//  5. lost alone and TOLD, its entry not tracked since a restart, lookups unanswered: as off or sooner (round 9, completed in round 10: a report while
+//     the entry's own action is before its stop's lookup, the end of a raise's new stop, a `replaced` before the state is read); left: a report while
+//     the worker is down, before its first sync or its next look, or about a raise in flight at the restart that nothing tells of
 //  6. ended by choice (c): part filled, its stop kept, then lost alone (there is none to lose: 7)
 //  7. part filled, its stop kept: always replaced (settled, (c) and the exception above): 0.33 s without a stop in the simulator, 1.4 to 5.6 s as paper fresh
-//     stops took; 5.3 to 101 s while every stop and sale is refused 5 to 60 s, 22 to 79 s while none is answered (1 and 6 positions); off does nothing
+//     stops took; 5.3 to 117 s while every stop and sale is refused 5 to 60 s, 10.3 to 79.3 s while none is answered (1, 6 and 12 positions); off does nothing
 //  8. a loss during a raise in flight: at most 1 s (approved)
 //  9. a raise Alpaca holds 12 s or more: another stock of the same sale about 6 s more (A1, settled)
 // 10. 30 hidden positions all part filled: a loss-stop re-sell up to 4.25 s more (settled)
 // 11. over 130 requests a minute from outside the governor: a stuck retry 34 s or more (settled, no cap)
 // 12. not proven: a list 4 s late with both exits lost, 1.5 s more
-// 13. ended by choice (c) (a place in the sale queue lost to a lookup), but for a position not tracked whose whole copy's lookup is under way when the LIST shows
-//     the loss: it stands behind the sales the same look began, about 2 s each
+// 13. ended by choice (c): a place in the sale queue lost to a lookup; its last part (the list showing the loss while a whole copy's lookup runs) ended in round 10
 // 14. a lookup of a whole copy answered that does not tell: asked once more half a second later (no ruling of its own)
 // 15. ended by choice (c): behind another whose sale its lookup delayed
-// 16. Alpaca's shared requests that the healthy hidden stops' asks (and whole copies' lookups after a restart) used before the loss: at 12 positions with every
-//     sale refused, the last sold 2 to 9 s later on average (the briefs)
+// 16. Alpaca's shared requests that the healthy hidden stops' asks and raises (settled) and the whole copies' lookups (limited since round 10,
+//     WHOLE_REQUESTS in risk.ts) use before the loss: 20 lost of 21 after a restart up to 15.5 s (24.5 worst) against 12.1 (NOT accepted yet);
+//     with every sale refused, at 12 positions the last sold 2 to 9 s later on average (the briefs)
 // And a price, not a time: after a restart, the stored raised stop's windows (both briefs, "The price after a restart"); a refused raise's higher price for up to 60 s is
 // accepted (Michael's answer 4 of 2026-12-01, 2:25 PM).
 export const UNANSWERED_STARTS_MS = { ms: Infinity };
@@ -141,6 +144,7 @@ const EXITS_STORED = 10;
 const SAVED_KEPT = 2_000;
 const TOLD_LATER_KEPT = 200;
 const TOLD_LATER_PER_ENTRY = 4;
+const STATE_LATER_KEPT = 200;
 const SALE_AFTER_HOLD_MS = 5_000;
 const STOP_FLAG_LATE_MS = 2_000;
 const STATE_LATE_MS = 30_000;
@@ -487,6 +491,8 @@ interface Pos {
   dropUntil: number;
   endedWhy: string | null;
   legGone: boolean;
+  // Its copy has shown a loss (the take-profit not whole): its stop is not asked for any more (Michael's choice (c): "do not ask").
+  lossShown: boolean;
   // Time without a stop: since when (null: not now), and what has ended.
   gapFromMs: number | null;
   gapMs: number;
@@ -611,19 +617,42 @@ export class Trail {
       this.d.toldAgain?.(r.entryId, r.x, r.event);
     }
   }
+  // Reports kept for later that will not be judged any more: one row each (the record only).
+  private dropToldLater(which: (r: { entryId: string; x: Order; event: string }) => boolean, why: string): void {
+    for (let k = this.toldLater.length - 1; k >= 0; k--) {
+      const r = this.toldLater[k]!;
+      if (!which(r)) continue;
+      this.toldLater.splice(k, 1);
+      this.d.log?.("told_later_dropped", { symbol: r.x.symbol, entry: r.entryId, orderId: r.x.id, event: r.event, why });
+    }
+  }
   // A raise in flight at a restart, its entry not tracked: a live update says its old stop was replaced, so its new one is the raised stop in force.
+  // Also (group 1, round 9, B1 (b)): a cancel or expiry of that raise's NEW stop (by its id, or one that says it replaced the old one) means it took
+  // effect, then ended: in force too, so the report of its end is judged as the end of the stored stop.
   private storedReplaced(u: TradeUpdate): void {
     const o = u.order;
-    if (u.event !== "replaced" && o.status !== "replaced") return;
+    const replaced = u.event === "replaced" || o.status === "replaced";
+    const ended = o.status !== "rejected" && (u.event === "canceled" || u.event === "expired");
+    if (!replaced && !ended) return;
     for (const [entry, x] of this.saved) {
-      const id = o.replacedBy ?? x.pending?.newId;
-      if (!x.pending || x.pending.oldId !== o.id || !id || this.byEntry.has(entry)) continue;
+      if (!x.pending || this.byEntry.has(entry)) continue;
+      const id = replaced ? (x.pending.oldId === o.id ? (o.replacedBy ?? x.pending.newId) : null) : o.id === x.pending.newId || (o.replaces !== null && o.replaces !== undefined && o.replaces === x.pending.oldId) ? o.id : null;
+      if (!id) continue;
       x.stop = x.pending.newStop;
       x.stopId = id;
       x.inForce++;
       this.settleStored(entry, x, { outcome: "in force", by: "live update", atMs: this.d.now() });
       this.toldAgain();
     }
+  }
+  // Live reports that change what is stored (a replace, a rejection, the end of a raise's new stop), come before the stored state was read (group 1,
+  // round 9, B2): kept, at most STATE_LATER_KEPT, and applied once it is read.
+  private stateLater: TradeUpdate[] = [];
+  private keepForState(u: TradeUpdate): void {
+    const o = u.order;
+    if (this.stateLoaded || !trailUsed(this.d.day()) || o.side !== "sell" || !(o.type === "stop" || o.stopPrice !== null)) return;
+    const counts = u.event === "replaced" || o.status === "replaced" || u.event === "rejected" || o.status === "rejected" || ((u.event === "canceled" || u.event === "expired") && !!o.replaces);
+    if (counts && this.stateLater.length < STATE_LATER_KEPT) this.stateLater.push(u);
   }
   // The record only (group 2, round 8): what a fresh stop's price came from, for an entry that may have been raised. Null with trailing never on that day.
   priceRecord(s: Pick<OrderRecord, "clientOrderId" | "symbol" | "tradeDate">): Record<string, unknown> | null {
@@ -815,6 +844,14 @@ export class Trail {
 
   // Before one entry's own sale: the id to look up at Alpaca when this copy cannot say which stop is in force (a raise not settled; or its stop
   // not seen open itself, or the live updates dropped since, and the copy shows no open stop). Null: the copy is enough.
+  // Whether this process tracks the entry (not since a restart: it has looked it up or seen it raised).
+  tracks(entryId: string): boolean {
+    return this.byEntry.has(entryId);
+  }
+  // Trailing used today (the day's record names it).
+  used(): boolean {
+    return trailUsed(this.d.day());
+  }
   needsCheck(o: Order): string | null {
     const p = this.byEntry.get(o.clientOrderId);
     if (!p) return null;
@@ -1001,11 +1038,12 @@ export class Trail {
     const day = this.d.day();
     if (!trailUsed(day) || s.tradeDate !== day!.tradeDate) return;
     if (!this.byEntry.has(s.clientOrderId) && !TRAIL_CAPPED.on && !isUncappedEntry(day, s)) return; // only entries that can be trailed are tracked
+    const known = this.byEntry.get(s.clientOrderId);
+    if (known && !takeWhole(o)) known.lossShown = true;
     const stop = stopInForce(o.legs);
     if (stop?.status === "replaced") {
       // Its successor is not shown: not known (never "gone"), so nothing is learned from this copy. (An entry not tracked yet: the lookup made
       // before anything is cancelled or sold starts it, `track`.)
-      const known = this.byEntry.get(s.clientOrderId);
       if (known) known.okSinceMs = 0;
       return;
     }
@@ -1033,7 +1071,7 @@ export class Trail {
   // A position seen for the first time by this process. `chain`: stop ids a lookup found replaced on the way to the one in force.
   private start(s: OrderRecord, o: Order, stop: Order | undefined, take: Order | undefined, readMs: number, chain: readonly string[]): Pos | null {
     if (!(o.status === "filled" && o.filledQty > 0 && Math.abs(o.filledQty - o.qty) < EPS) || o.filledAvgPrice === null || !stop || !take || stop.stopPrice === null || take.limitPrice === null) return null;
-    const p: Pos = { entryId: s.clientOrderId, symbol: s.symbol, groupId: o.groupId ?? null, qty: o.filledQty, avgFill: o.filledAvgPrice, uncapped: isUncappedEntry(this.d.day(), s), createdAtMs: s.createdAt ? Date.parse(s.createdAt) : NaN, stopId: stop.id, stopClientId: stop.clientOrderId, stopPrice: stop.stopPrice, stored: null, firstStop: stop.stopPrice, takeId: take.id, takeProfit: take.limitPrice, okSinceMs: 0, superseded: new Set(), rejected: new Set(), doubted: new Map(), prev: null, live: { status: stop.status, filledQty: stop.filledQty, filledAvgPrice: stop.filledAvgPrice, canceledAt: stop.canceledAt ?? null }, demoted: false, checkedAtMs: -Infinity, askMs: STOP_ASK_FIRST_MS, askedMs: readMs, listedAtMs: -Infinity, askRetryMs: 0, askAfterMs: 0, askSaid: "", sig: signature(o), seenOpenAtMs: OPEN.has(stop.status) ? readMs : null, pending: null, sent: 0, inForce: 0, refusals: 0, unclear: 0, reverted: 0, rebuilt: false, missed: false, refused: null, dropWaitMs: 0, dropUntil: 0, endedWhy: null, legGone: false, gapFromMs: null, gapMs: 0, exits: new Map(), lastHeld: "", heldTrades: "", endCounted: "" };
+    const p: Pos = { entryId: s.clientOrderId, symbol: s.symbol, groupId: o.groupId ?? null, qty: o.filledQty, avgFill: o.filledAvgPrice, uncapped: isUncappedEntry(this.d.day(), s), createdAtMs: s.createdAt ? Date.parse(s.createdAt) : NaN, stopId: stop.id, stopClientId: stop.clientOrderId, stopPrice: stop.stopPrice, stored: null, firstStop: stop.stopPrice, takeId: take.id, takeProfit: take.limitPrice, okSinceMs: 0, superseded: new Set(), rejected: new Set(), doubted: new Map(), prev: null, live: { status: stop.status, filledQty: stop.filledQty, filledAvgPrice: stop.filledAvgPrice, canceledAt: stop.canceledAt ?? null }, demoted: false, checkedAtMs: -Infinity, askMs: STOP_ASK_FIRST_MS, askedMs: readMs, listedAtMs: -Infinity, askRetryMs: 0, askAfterMs: 0, askSaid: "", sig: signature(o), seenOpenAtMs: OPEN.has(stop.status) ? readMs : null, pending: null, sent: 0, inForce: 0, refusals: 0, unclear: 0, reverted: 0, rebuilt: false, missed: false, refused: null, dropWaitMs: 0, dropUntil: 0, endedWhy: null, legGone: false, lossShown: false, gapFromMs: null, gapMs: 0, exits: new Map(), lastHeld: "", heldTrades: "", endCounted: "" };
     // Rebuilt after a restart: a stop leg that replaced another is a raise already in force.
     for (const l of o.legs) if (isStopLeg(l) && l.id !== stop.id) (l.status === "rejected" ? p.rejected : p.superseded).add(l.id);
     if (stop.replaces) p.superseded.add(stop.replaces);
@@ -1083,7 +1121,7 @@ export class Trail {
       for (const [oid, e] of this.ofId) if (e === id) this.ofId.delete(oid);
     }
     for (const id of [...this.waits.keys()]) if (!active.has(id)) this.waitEnded(id, "the position is gone");
-    for (let k = this.toldLater.length - 1; k >= 0; k--) if (!active.has(this.toldLater[k]!.entryId)) this.toldLater.splice(k, 1);
+    this.dropToldLater((r) => !active.has(r.entryId), "its position is closed");
     // A position kept from before a restart that is no longer open and was never seen by this process: closed while the worker was down. Its row
     // has what was kept; the rest is Alpaca's to tell. (A raise of it in flight gets its own row first, `tick`.)
     if (this.stateLoaded && this.stateDay === this.d.day()?.tradeDate) {
@@ -1119,6 +1157,7 @@ export class Trail {
     const o = u.order;
     if (u.event === "rejected" || o.status === "rejected") this.unstore(o.id, "live update");
     this.storedReplaced(u);
+    this.keepForState(u);
     if (this.byEntry.size === 0 || o.side !== "sell") return false;
     const p = this.byEntry.get(this.ofId.get(o.id) ?? this.ofId.get(o.replaces ?? "") ?? "") ?? this.byGroup(o.groupId ?? null) ?? this.bySymbolOf(o);
     if (!p) return false;
@@ -1332,7 +1371,7 @@ export class Trail {
     return this.raiseRequests.length + RAISE_REQUESTS + minute <= TRAIL_REQUESTS_PER_MINUTE && this.raiseRequests.filter((t) => now - t < 5_000).length + RAISE_REQUESTS + Math.min(five, STOP_ASKS_PER_PASS) <= TRAIL_REQUESTS_PER_5S;
   }
   private askable(p: Pos): boolean {
-    return p.superseded.size > 0 && !p.pending && !p.legGone && !ENDED.has(p.live.status) && p.sig.startsWith(WHOLE);
+    return p.superseded.size > 0 && !p.pending && !p.legGone && !p.lossShown && !ENDED.has(p.live.status) && p.sig.startsWith(WHOLE);
   }
   private askDue(p: Pos): number {
     return Math.max(p.seenOpenAtMs === null ? p.askedMs + STOP_ASK_RETRY_MS : Math.max(p.seenOpenAtMs, p.askedMs) + p.askMs, p.askAfterMs);
@@ -1492,7 +1531,7 @@ export class Trail {
     if (this.stateLoaded && now - this.stateLoadedAtMs >= RAISE_UNSETTLED_MAX_MS) {
       for (const [id, s] of this.saved) {
         if (!s.pending || this.byEntry.has(id)) continue;
-        for (let k = this.toldLater.length - 1; k >= 0; k--) if (this.toldLater[k]!.entryId === id) this.toldLater.splice(k, 1); // (nothing told which stop was in force)
+        this.dropToldLater((r) => r.entryId === id, "its raise in flight at the restart was never settled"); // (nothing told which stop was in force)
         this.settleStored(id, s, { outcome: "not known", by: "never seen", why: "in flight at a restart; its entry was not seen open again", atMs: now });
       }
     }
@@ -1525,6 +1564,7 @@ export class Trail {
     this.asking = true;
     void (async () => {
       for (const p of due) {
+        if (!this.askable(p)) continue; // (a loss shown since this pass began: not asked, Michael's choice (c))
         if (!this.requestRoom(1) || this.d.remaining() < RAISE_MIN_REMAINING || !this.d.gate().idle()) return;
         const id = p.stopId;
         const asked = this.d.now();
@@ -1704,7 +1744,8 @@ export class Trail {
       this.stateLoaded = false;
       for (const id of [...this.saved.keys()]) if (!this.byEntry.has(id)) this.saved.delete(id);
       this.gone.clear();
-      this.toldLater.length = 0;
+      this.stateLater = [];
+      this.dropToldLater(() => true, "a new trading day");
       this.stateAt = 0;
       this.stateDelayMs = 0;
       this.stateBusySince = null;
@@ -1728,6 +1769,10 @@ export class Trail {
         this.stateDelayMs = 0;
         for (const p of this.byEntry.values()) this.restore(p);
         this.d.log?.("trail_state_read", { entries: Object.keys(got ?? {}).length, withStop: Object.values(got ?? {}).filter((s) => storedStop(s) !== null).length, withPending: Object.values(got ?? {}).filter((s) => s.pending).length });
+        for (const u of this.stateLater.splice(0)) {
+          if (u.event === "rejected" || u.order.status === "rejected") this.unstore(u.order.id, "live update");
+          this.storedReplaced(u);
+        }
         this.toldAgain();
       })
       .catch(() => {
@@ -1804,14 +1849,25 @@ function storedStop(s: Saved): { id: string; price: number } | null {
 }
 // The stop in force of a tracked position, for pricing: never below the raised one stored before a restart while that one was not seen.
 const inForcePrice = (p: Pos): number => Math.max(p.stopPrice, p.stored?.price ?? 0);
-// Whether a copy shows the take-profit whole: open, and nothing sold. (Only then does an unanswered lookup of the stop wait: UNANSWERED_STARTS_MS.)
+// Whether a copy shows the take-profit whole: not going or gone, and nothing sold. (Only then does an unanswered lookup of the stop wait:
+// UNANSWERED_STARTS_MS; and a copy that is not whole is a loss, protected at once, Michael's choice (c).)
 export const takeWhole = (o: Order): boolean => signature(o).startsWith(WHOLE);
-// How an entry's copy shows its exits, its stop apart: the take-profit (by id), whether it is open and whole, and what has been sold.
+// How an entry's copy shows its exits, its stop apart: the take-profit (by id), whether it is whole, and what has been sold.
 const WHOLE = "whole ";
+// Michael's answer 1 of 2026-12-01, about 7:30 PM CT, (a): only states that mean the take-profit is going or gone count as a loss. Gone: filled,
+// canceled, expired, done_for_day (Alpaca ends it for the day), and any share sold (partially_filled with more than 0 filled counts by `sold`);
+// also no take-profit at all, or only a rejected one (it never worked). Every other state is not a loss: new, accepted, held, pending_new,
+// accepted_for_bidding, calculated (still being accepted or worked); partially_filled with 0 filled (nothing sold); pending_replace and replaced
+// (a replace under way or done, above all a close-out's own moved take-profit, `cyrus-m-`, whose new leg the copy may not show yet); pending_cancel
+// (a cancel asked for, by the stack's own sale, or by Alpaca, which cancels the take-profit when the stop fills: then the stop has done its work;
+// once the cancel lands the copy shows canceled and that counts); stopped and suspended (Alpaca holds the order; it is not ended). A rejected
+// replacement leg beside the take-profit is skipped when the take-profit is picked (group 1, round 9, B3).
+const TAKE_GONE: ReadonlySet<string> = new Set(["filled", "canceled", "expired", "done_for_day"]);
 function signature(o: Order): string {
-  const take = o.legs.filter((l) => l.side === "sell" && !isStopLeg(l) && l.status !== "replaced").at(-1);
+  const takes = o.legs.filter((l) => l.side === "sell" && !isStopLeg(l) && l.status !== "rejected");
+  const take = takes.filter((l) => l.status !== "replaced").at(-1) ?? takes.at(-1);
   const sold = o.legs.reduce((n, l) => n + (l.side === "sell" ? l.filledQty : 0), 0);
-  const whole = !!take && (take.status === "new" || take.status === "accepted" || take.status === "held") && !(sold > EPS);
+  const whole = !!take && !TAKE_GONE.has(take.status) && !(sold > EPS);
   return `${whole ? WHOLE : ""}${take?.id ?? ""} ${whole ? "" : (take?.status ?? "")} ${sold}`;
 }
 // Why a position's raises end when its take-profit fills: a close-out's move (its client id), whole or in pieces, is never the guard.

@@ -134,9 +134,16 @@ export const REMAINDER_ALERT_EVERY_MS = 60_000;
 // the symbol.)
 
 // The batched alert: one line listing each symbol and the shares sold.
-export function remainderAlert(sales: Array<{ symbol: string; shares: number }>): string {
+// A raised stop the order list did not show (`hidden`, the trailing stop): the stack cancelled what was left of its exits itself, so those are named apart.
+export function remainderAlert(sales: Array<{ symbol: string; shares: number; hidden?: boolean }>): string {
   const n = sales.length;
-  return `**Sold ${n} remainder${n === 1 ? "" : "s"} left without a stop** (Alpaca cancelled the stop when the take-profit partly filled): ${sales.map((s) => `${s.symbol} ${s.shares}`).join(", ")}.`;
+  const list = (x: typeof sales) => x.map((s) => `${s.symbol} ${s.shares}`).join(", ");
+  const by = sales.filter((s) => !s.hidden);
+  const mine = sales.filter((s) => s.hidden);
+  const head = `**Sold ${n} remainder${n === 1 ? "" : "s"} left without a stop**`;
+  if (mine.length === 0) return `${head} (Alpaca cancelled the stop when the take-profit partly filled): ${list(by)}.`;
+  const own = `the take-profit partly filled and I could not confirm the raised stop, so I cancelled what was left of the exits: ${list(mine)}`;
+  return by.length === 0 ? `${head} (${own.replace(": ", "): ")}.` : `${head}: Alpaca cancelled the stop when the take-profit partly filled: ${list(by)}; ${own}.`;
 }
 const FLUSH_EVERY_MS = 60_000;
 // The close-out's first retry wait before the close (item 3 of 2026-11-13: then 40 s, at most 60, and 20 s again in the last minute).
@@ -244,7 +251,7 @@ export class Worker {
   private migrated = false;
   private lastViewSlow = 0;
   private lastDigest = 0;
-  private remainderSales: Array<{ symbol: string; shares: number }> = [];
+  private remainderSales: Array<{ symbol: string; shares: number; hidden?: boolean }> = [];
   private lastRemainderAlert = 0;
   private lastFlush = 0;
   private lastStatsEvent = 0;
@@ -470,12 +477,27 @@ export class Worker {
   private hiddenStopEnded(clientOrderId: string, x: Order, event: string): void {
     const s = this.sessionForSync;
     const copy = this.syncMemory.lastSeen.get(clientOrderId);
+    this.hiddenStopEndSeen(clientOrderId, copy, x, event);
     if (!s || !copy || !this.protectNow(s.closeAt) || this.syncMemory.liveLossTold.has(clientOrderId)) return; // (told already: nothing new)
-    if (this.loop.busy(clientOrderId) && !this.syncMemory.stopLookups.has(clientOrderId)) return;
+    if (this.loop.busy(clientOrderId) && !this.syncMemory.stopLookups.has(clientOrderId) && !this.syncMemory.entryLookups.has(clientOrderId)) return;
     if (!this.trail.hiddenStopEnded(clientOrderId, copy, x, event)) return;
     this.d.log?.("info", "hidden_stop_ended", { symbol: x.symbol, clientOrderId, orderId: x.id, event });
     this.syncMemory.tellLoss(clientOrderId);
     this.trail.waitEnded(clientOrderId, "a live update told that its stop was cancelled");
+  }
+
+  // The record only (group 2, round 9): the end of a raised stop, or of a stop of an entry whose copy hides its raised stop, with Alpaca's own time of it and whether this
+  // stack's own sale was running then. A review tells a KEPT stop (ended after this stack's own cancels: its sale's `cancelsSentAt`) from a lost one.
+  // Once an order; at most 2,000 kept.
+  private readonly endsSeen = new Set<string>();
+  private hiddenStopEndSeen(clientOrderId: string, copy: Order | undefined, x: Order, event: string): void {
+    if (!copy || this.endsSeen.has(x.id) || x.side !== "sell" || !(x.type === "stop" || x.stopPrice !== null) || !(this.trail.isRaisedStop(x) || stopInForce(copy.legs)?.status === "replaced")) return;
+    if (event !== "canceled" && event !== "expired" && event !== "rejected") return;
+    this.endsSeen.add(x.id);
+    if (this.endsSeen.size > 2_000) this.endsSeen.delete(this.endsSeen.values().next().value!);
+    const s = this.sessionForSync;
+    const ownSale = !s || !this.protectNow(s.closeAt) || this.loop.busy(clientOrderId);
+    this.d.log?.("info", "hidden_stop_end_seen", { symbol: x.symbol, clientOrderId, orderId: x.id, event, alpacaAt: x.canceledAt ?? x.updatedAt ?? null, ownSaleRunning: ownSale });
   }
 
   // The trailing stop: why no raise may go out now for this position, or null (no request, no wait). Never from CLOSEOUT_QUIET_MS before a
@@ -640,7 +662,7 @@ export class Worker {
       budget: this.budget,
       // Item 3 of the night build: first tries wait for room (at most 3 s) with the worker's own clock.
       ...(this.d.sleep ? { sleep: this.d.sleep } : {}),
-      onRemainderSold: (symbol: string, shares: number) => void this.remainderSales.push({ symbol, shares }),
+      onRemainderSold: (symbol: string, shares: number, hidden?: boolean) => void this.remainderSales.push({ symbol, shares, ...(hidden ? { hidden: true } : {}) }),
       // Michael's answer 5 of 2026-11-30 (messaging only): the sale of a partly filled exit pair's rest is counted in the 5-minute line.
       onPairRestSold: () => this.digest.count("pair_sale"),
       onAccountRead: (account: { equity: number; cash: number }) => this.shadowEstimate(account),
@@ -2043,7 +2065,10 @@ export class Worker {
       onExitEnded: (clientOrderId) => this.syncMemory.mustLook.add(clientOrderId),
       onLegEnded: (clientOrderId, x, event) => this.hiddenStopEnded(clientOrderId, x, event),
       onStopCancelled: (info) => {
-        this.d.log?.("info", "stop_cancelled_at_partial_take_profit", { symbol: info.symbol });
+        // (`ours`, the record only: it came while a sale of this stack owned the selling or this entry's own sale ran, which may have cancelled it.)
+        const s = this.sessionForSync;
+        const ours = !s || !this.protectNow(s.closeAt) || (this.loop.busy(info.clientOrderId) && !this.syncMemory.stopLookups.has(info.clientOrderId));
+        this.d.log?.("info", "stop_cancelled_at_partial_take_profit", { symbol: info.symbol, ...(ours ? { ours: true } : {}) });
         // Item 1 of 2026-11-13 (afternoon): the order sync takes this live report over an order list that may still show the stop open.
         this.syncMemory.liveStopCancelled.set(info.clientOrderId, info.atMs);
         this.syncMemory.tellLoss(info.clientOrderId);
