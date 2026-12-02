@@ -31,6 +31,7 @@ import { ProgressGap, RetryBackoff } from "./retry-backoff.ts";
 import { BARE_GRACE_MS, enforceDailyLoss, fastLostExitSale, LossStopMemory, notePairBroken, notePairPartFilled, noteTimedOutStopEnded, settleFreshStop, SyncMemory, sweepEntriesWhileStopped, syncOrders } from "./risk.ts";
 import { isExitPair } from "./exit-pair.ts";
 import { bracketAt } from "./bracket.ts";
+import { CLOSEOUT_QUIET_MS, TRAIL_CAPPED, isUncappedEntry, stopInForce, Trail, trailStateKey, trailUsed, uncappedTakeAt } from "./trail.ts";
 import type { SelfMonitor } from "./self-monitor.ts";
 import { SCREEN_MINUTES_BEFORE_OPEN, AFTERNOON_FLAT_PHASE, AFTERNOON_PAUSE_REASON, LOAD_ENTRY_WAIT_MS, LOAD_NOTE_PHASE, afternoonCloseoutPending, afternoonLoadStart, afternoonLoadWindow, inLoadWindow, isLoadDay, loadExitsAt, loadLine, loadWindow, type LoadExits } from "./load-mode.ts";
 import { BusyPlaceholder } from "./strategy.ts";
@@ -133,9 +134,16 @@ export const REMAINDER_ALERT_EVERY_MS = 60_000;
 // the symbol.)
 
 // The batched alert: one line listing each symbol and the shares sold.
-export function remainderAlert(sales: Array<{ symbol: string; shares: number }>): string {
+// A raised stop the order list did not show (`hidden`, the trailing stop): the stack cancelled what was left of its exits itself, so those are named apart.
+export function remainderAlert(sales: Array<{ symbol: string; shares: number; hidden?: boolean }>): string {
   const n = sales.length;
-  return `**Sold ${n} remainder${n === 1 ? "" : "s"} left without a stop** (Alpaca cancelled the stop when the take-profit partly filled): ${sales.map((s) => `${s.symbol} ${s.shares}`).join(", ")}.`;
+  const list = (x: typeof sales) => x.map((s) => `${s.symbol} ${s.shares}`).join(", ");
+  const by = sales.filter((s) => !s.hidden);
+  const mine = sales.filter((s) => s.hidden);
+  const head = `**Sold ${n} remainder${n === 1 ? "" : "s"} left without a stop**`;
+  if (mine.length === 0) return `${head} (Alpaca cancelled the stop when the take-profit partly filled): ${list(by)}.`;
+  const own = `the take-profit partly filled and I could not confirm the raised stop, so I cancelled what was left of the exits: ${list(mine)}`;
+  return by.length === 0 ? `${head} (${own.replace(": ", "): ")}.` : `${head}: Alpaca cancelled the stop when the take-profit partly filled: ${list(by)}; ${own}.`;
 }
 const FLUSH_EVERY_MS = 60_000;
 // The close-out's first retry wait before the close (item 3 of 2026-11-13: then 40 s, at most 60, and 20 s again in the last minute).
@@ -243,7 +251,7 @@ export class Worker {
   private migrated = false;
   private lastViewSlow = 0;
   private lastDigest = 0;
-  private remainderSales: Array<{ symbol: string; shares: number }> = [];
+  private remainderSales: Array<{ symbol: string; shares: number; hidden?: boolean }> = [];
   private lastRemainderAlert = 0;
   private lastFlush = 0;
   private lastStatsEvent = 0;
@@ -374,7 +382,33 @@ export class Worker {
     this.protectFirst = new ProtectFirst({ now: () => deps.now().getTime(), heldSince: (symbol, sinceMs) => this.view.heldSince(symbol, sinceMs), stuck: this.syncMemory.stuck, freshStops: this.syncMemory.freshStops, timedOutStops: this.syncMemory.timedOutStops, log: (e, data) => deps.log?.("info", e, data) });
     this.syncMemory.protectFirst = this.protectFirst;
     this.budget.p2GivesWay = () => this.protectFirst.p2GivesWay();
-    this.sellGate = new SellGate({ broker: deps.broker, say: (c, t, o) => this.say(c, t, o), log: (e, data) => deps.log?.("info", e, data), nowMs: () => deps.now().getTime() });
+    this.sellGate = new SellGate({ broker: deps.broker, say: (c, t, o) => this.say(c, t, o), log: (e, data) => deps.log?.("info", e, data), nowMs: () => deps.now().getTime(), onRaiseWait: (w) => {
+      const r = this.trail.raiseOf(w.raiseSymbol);
+      // The raise's outcome is known a moment after its replace answers, so the row is written just after.
+      return (x) => void setImmediate(() => this.trail.noteWait({ reason: w.reason, where: "sell gate", raiseSymbol: w.raiseSymbol, saleSymbol: w.saleSymbol, startedAtMs: w.startedAtMs, waitedMs: x.waitedMs, totalMs: x.totalMs, outcome: r?.outcome() ?? null }));
+    } });
+    // The trailing stop (Michael's approvals of 2026-11-30, trail.ts): off until that day's record says otherwise.
+    this.trail = new Trail({
+      now: () => deps.now().getTime(),
+      gate: () => this.sellGate,
+      remaining: () => deps.governor.budget(),
+      live: () => this.orderStreamLive(),
+      day: () => (this.lastDay?.tradeDate === etDate(deps.now()) ? this.lastDay : null),
+      blocked: (symbol, entryId) => this.trailBlocked(symbol, entryId),
+      stopFlagOn: async () => (await deps.store.getControl<StopFlag>(CONTROL_STOP))?.on === true,
+      lookup: (id) => deps.broker.getOrderById(id),
+      loadState: async (date) => (await deps.store.getControl<{ entries?: Record<string, never> }>(trailStateKey(date)))?.entries ?? null,
+      saveState: (date, entries) => deps.store.setControl(trailStateKey(date), { entries }),
+      replay: (u) => void outsideScope(() => this.orderHandler?.apply(u).catch((err) => deps.log?.("error", "order_stream_update_failed", { error: (err as Error).message.slice(0, 200) }))),
+      after: (ms, fn) => {
+        const h = (deps.setTimer ?? setTimeout)(fn, ms) as { unref?: () => void };
+        h?.unref?.();
+      },
+      say: (text, mention) => void this.say("alerts", text, mention ? { mentionOwner: true } : undefined).catch(() => undefined),
+      toldAgain: (id, x, event) => this.hiddenStopEnded(id, x, event),
+      log: (e, data) => deps.log?.("info", e, data),
+    });
+    this.syncMemory.trail = this.trail;
     this.moveWatch = new MoveWatch(() => deps.now().getTime());
     // Michael's approval of 2026-11-24 (evening), item 2: the live cancel confirmations by exact order id (never sends anything).
     this.cancelSeen = new CancelSeen({ now: () => deps.now().getTime(), live: () => this.orderStreamLive(), sleep: deps.sleep ?? ((t: number) => new Promise<void>((r) => setTimeout(r, t))) });
@@ -383,7 +417,9 @@ export class Worker {
       // Item 2 of 2026-11-24 (evening): one position's own sale ends its half-second pause once every order it cancelled is reported cancelled.
       waitCancelled: (ids, ms) => this.cancelSeen.wait(ids, ms),
       // The moved take-profit (Michael's decision of 2026-11-18): each replace only with room for one more request above the urgent floor.
-      ...(latestQuotes ? { moves: { quotes: (symbols: string[]) => latestQuotes(symbols), stopsFor: (legs: Array<{ legId: string; groupId: string; symbol: string }>) => this.stopsForMoves(legs), watch: this.moveWatch, room: () => this.budget.urgentRoom(1), live: () => this.orderStreamLive() } } : {}),
+      ...(latestQuotes ? { moves: { quotes: (symbols: string[]) => latestQuotes(symbols), stopsFor: (legs: Array<{ legId: string; groupId: string; symbol: string }>) => this.stopsForMoves(legs), watch: this.moveWatch, room: () => this.budget.urgentRoom(1), live: () => this.orderStreamLive(), isRaisedStop: (o: Order) => this.trail.isRaisedStop(o) } } : {}),
+      // The trailing stop: a sale waits for a raise in flight (at most 1 s, stored).
+      raise: { inFlight: (symbols) => this.trail.inFlight(symbols), unsettledIds: (symbols) => this.trail.unsettledIds(symbols), pendingRaises: (symbols) => this.trail.pendingRaises(symbols), noteWait: (row) => this.trail.noteWait(row) },
       ownSalesMayRun: () => {
       const s = this.sessionForSync;
       return !s || this.protectNow(s.closeAt);
@@ -430,6 +466,64 @@ export class Worker {
 
   // The moved take-profit (Michael's decision of 2026-11-18): the live updates about the running sale's moves (never sends anything).
   readonly moveWatch: MoveWatch;
+  // The trailing stop (2026-11-30).
+  readonly trail: Trail;
+
+  // The trailing stop (Michael's answer 2 of 2026-12-01, about 2:25 PM CT): "a loss told by a live update after a restart is acted on even when the list
+  // hides it and lookups go unanswered". An entry the trail does not track, whose raised stop the list hides, and a live report that this stop ended
+  // (which order counts: Trail.hiddenStopEnded). Not while a close-out or another sale owns the selling, nor from this entry's own running action (its
+  // cancels are our own), unless that action still waits for its stop's lookup (it has cancelled nothing yet). The next look then acts as for any loss
+  // told; nothing is sent or woken here.
+  private hiddenStopEnded(clientOrderId: string, x: Order, event: string): void {
+    // (Trailing not used that day: nothing, as v45, which had no such report; group 1, round 14.)
+    if (!this.trail.used()) return;
+    const s = this.sessionForSync;
+    const copy = this.syncMemory.lastSeen.get(clientOrderId);
+    this.hiddenStopEndSeen(clientOrderId, copy, x, event);
+    if (!s || !copy || !this.protectNow(s.closeAt) || this.syncMemory.liveLossTold.has(clientOrderId)) return; // (told already: nothing new)
+    if (this.loop.busy(clientOrderId) && !this.syncMemory.stopLookups.has(clientOrderId) && !this.syncMemory.entryLookups.has(clientOrderId)) return;
+    if (!this.trail.hiddenStopEnded(clientOrderId, copy, x, event)) return;
+    this.d.log?.("info", "hidden_stop_ended", { symbol: x.symbol, clientOrderId, orderId: x.id, event });
+    this.syncMemory.tellLoss(clientOrderId);
+    this.trail.waitEnded(clientOrderId, "a live update told that its stop was cancelled");
+  }
+
+  // The record only (group 2, round 9): the end of a raised stop, or of a stop of an entry whose copy hides its raised stop, with Alpaca's own time of it and whether this
+  // stack's own sale was running then. A review tells a KEPT stop (ended after this stack's own cancels: its sale's `cancelsSentAt`) from a lost one.
+  // Once an order; at most 2,000 kept.
+  private readonly endsSeen = new Set<string>();
+  private hiddenStopEndSeen(clientOrderId: string, copy: Order | undefined, x: Order, event: string): void {
+    if (!copy || this.endsSeen.has(x.id) || x.side !== "sell" || !(x.type === "stop" || x.stopPrice !== null) || !(this.trail.isRaisedStop(x) || stopInForce(copy.legs)?.status === "replaced")) return;
+    if (event !== "canceled" && event !== "expired" && event !== "rejected") return;
+    this.endsSeen.add(x.id);
+    if (this.endsSeen.size > 2_000) this.endsSeen.delete(this.endsSeen.values().next().value!);
+    const s = this.sessionForSync;
+    const ownSale = !s || !this.protectNow(s.closeAt) || this.loop.busy(clientOrderId);
+    this.d.log?.("info", "hidden_stop_end_seen", { symbol: x.symbol, clientOrderId, orderId: x.id, event, alpacaAt: x.canceledAt ?? x.updatedAt ?? null, ownSaleRunning: ownSale });
+  }
+
+  // The trailing stop: why no raise may go out now for this position, or null (no request, no wait). Never from CLOSEOUT_QUIET_MS before a
+  // close-out is due until it has finished, nor while any sale runs or waits (a close-out, `flatten`, the loss stop, a carried sale, one entry's
+  // own), nor while this entry's own protection work runs or waits. (The stop flag is asked apart, trail.ts.)
+  private trailBlocked(symbol: string, entryId: string): string | null {
+    const s = this.sessionForSync;
+    const now = this.d.now();
+    const day = this.lastDay;
+    if (!s || !day || day.tradeDate !== etDate(now) || !day.phases.armed || !day.openAt || !day.closeAt || now < day.openAt) return "not in the session";
+    const quiet = (due: Date | null | undefined, finished: boolean): boolean => !!due && !finished && now.getTime() >= due.getTime() - CLOSEOUT_QUIET_MS;
+    const mt = this.d.middayCycle === false ? null : middayTimes(day);
+    if (quiet(this.closeoutAt(day.closeAt), false) || quiet(mt?.pauseAt, Boolean(day.phases[MIDDAY_PHASE])) || quiet(afternoonLoadWindow(day)?.end, Boolean(day.phases[AFTERNOON_FLAT_PHASE]))) return "a close-out is near or running";
+    if (this.closingOut || this.middayOwnsSelling || this.inflight.has("closeout") || this.inflight.has("carried") || this.inflight.has("midday")) return "a close-out is near or running";
+    if (this.notFlat) return "positions carried over";
+    if (this.liquidator.isLiquidating()) return "a sale is running or waiting";
+    const m = this.syncMemory;
+    if (this.loop.busy(entryId) || m.stuck.has(entryId) || m.freshStops.has(entryId) || m.bareSeen.has(entryId) || m.liveStopCancelled.has(entryId) || this.stopCancelPending.has(entryId) || this.lostExitsPending.has(entryId) || this.loop.pendingWakes().has(entryId) || [...m.timedOutStops.values()].includes(entryId)) return "protection work on this position";
+    // Group 1, round 2: nor while ANY entry's protection work runs or waits (an action of the protection loop, a wake or a wait for room of it, a
+    // stuck sale, an unclear fresh stop, a lost exit or a cancelled stop not dealt with yet): its sale must not find another position's raise in its way.
+    if (this.loop.actionsRunning() > 0 || this.loop.pendingWakes().size > 0 || this.loop.waitingForRoom() > 0 || m.stuck.size > 0 || this.stopCancelPending.size > 0 || this.lostExitsPending.size > 0 || [...m.freshStops.values()].some((f) => f.status === "unclear")) return "protection work on another position";
+    void symbol;
+    return null;
+  }
   // Item 2 of 2026-11-24 (evening): orders the live updates reported cancelled, by exact id (cancel-seen.ts).
   readonly cancelSeen: CancelSeen;
 
@@ -451,9 +545,17 @@ export class Worker {
         continue;
       }
       const seen = byGroup.get(l.groupId);
-      const stopLeg = seen ? flattenLegs(seen).find((x) => x.side === "sell" && (x.type === "stop" || x.type === "stop_limit") && x.stopPrice !== null && x.stopPrice > 0) : undefined;
+      const stopLegs = seen ? flattenLegs(this.trail.view(seen)).filter((x) => x.side === "sell" && (x.type === "stop" || x.type === "stop_limit") && x.stopPrice !== null && x.stopPrice > 0) : [];
+      // (Trailing not used that day: v45's choice, the first stop leg; group 1, round 14.)
+      const stopLeg = this.trail.used() ? stopInForce(stopLegs) : stopLegs[0];
       // Michael's scope, "both legs open" (group 1, round 1): a stop the sync's copy shows ended (cancelled, filled) leaves the leg unknown.
       if (stopLeg && !OPEN_STATUSES.has(stopLeg.status)) continue;
+      // The trailing stop: the raised price (the higher of the two while a raise is not settled), so a move is never priced under the real stop.
+      const raised = this.trail.stopPriceFor(seen?.clientOrderId ?? this.trail.entryOfGroup(l.groupId) ?? "");
+      if (raised !== null) {
+        out.set(l.legId, raised);
+        continue;
+      }
       if (stopLeg && stopLeg.stopPrice !== null && seen!.symbol === l.symbol) {
         out.set(l.legId, stopLeg.stopPrice);
         continue;
@@ -461,6 +563,8 @@ export class Worker {
       const cid = seen?.clientOrderId ?? this.orderHandler?.entryClientIdForGroup(l.groupId) ?? null;
       if (!cid) continue;
       const row = await this.d.store.getOrder(cid).catch(() => null);
+      // The stored stop of an entry that may have been raised (a restart) may be below the real one: such a leg is left out (today's path).
+      if (row && trailUsed(this.lastDay) && (TRAIL_CAPPED.on || isUncappedEntry(this.lastDay, row))) continue;
       if (row && row.symbol === l.symbol && row.stopPrice > 0) out.set(l.legId, Math.floor(row.stopPrice * 100 + 1e-9) / 100);
     }
     return out;
@@ -561,7 +665,7 @@ export class Worker {
       budget: this.budget,
       // Item 3 of the night build: first tries wait for room (at most 3 s) with the worker's own clock.
       ...(this.d.sleep ? { sleep: this.d.sleep } : {}),
-      onRemainderSold: (symbol: string, shares: number) => void this.remainderSales.push({ symbol, shares }),
+      onRemainderSold: (symbol: string, shares: number, hidden?: boolean) => void this.remainderSales.push({ symbol, shares, ...(hidden ? { hidden: true } : {}) }),
       // Michael's answer 5 of 2026-11-30 (messaging only): the sale of a partly filled exit pair's rest is counted in the 5-minute line.
       onPairRestSold: () => this.digest.count("pair_sale"),
       onAccountRead: (account: { equity: number; cash: number }) => this.shadowEstimate(account),
@@ -695,8 +799,10 @@ export class Worker {
   private onOrderStreamStatus(status: string): void {
     if (status === "reconnecting") {
       this.orderStreamWasDown = true;
+      this.trail.streamDropped();
       return;
     }
+    if (status === "live" && this.orderStreamWasDown) this.trail.streamBack();
     if (status !== "live" || !this.orderStreamWasDown) return;
     this.orderStreamWasDown = false;
     // Group 2, round 1: logged only when a sync is really owed (in the session).
@@ -1211,6 +1317,7 @@ export class Worker {
     this.middayOwnsSelling = this.middayOwnsSellingAt(current, this.d.now());
     // The loss stop is scheduled first, before anything else in the session that waits on the broker.
     if (inSession) this.scheduleLossStop(current, now);
+    if (inSession) outsideScope(() => this.trail.tick()); // the trailing stop: the one lookup of a raise not settled
     // Closes the live updates wrote to memory but could not write to the database yet are tried again (item 1). Never waited on.
     void this.d.store.retrySoonWrites?.().catch(() => undefined);
     this.sessionForSync = inSession ? { day: current, closeAt: day.closeAt } : null;
@@ -1704,6 +1811,11 @@ export class Worker {
       // P2 try waited on its floor or (Michael's ruling of 2026-11-17) a stuck sale waited for Alpaca's room (`stuckSaleHolds`,
       // `stuckSaleEntriesRefused`).
       requestBudget: this.budget.takeMinute(),
+      // The trailing stop: raises held back this minute, by reason (only on a minute with a tracked position).
+      ...(() => {
+        const t = this.trail.takeMinute();
+        return t ? { stopRaises: t } : {};
+      })(),
       // The redesign of 2026-11-14, part 2: the protection loop this minute (looks run, list-lag looks, failed, put off while a sync ran,
       // waited for room, actions started, wakes asked for; wakes pending and actions running now).
       protectionLoop: this.loop.takeMinute(),
@@ -1801,7 +1913,7 @@ export class Worker {
   private makeStrategy(day: DayRecord, symbols: string[]): BusyPlaceholder {
     // Michael's request of 2026-11-18: the afternoon load window's own stop and take-profit, read from the same latest copy of the day.
     const latest = () => (this.lastDay?.tradeDate === day.tradeDate ? this.lastDay : day);
-    return new BusyPlaceholder(symbols, { loadActive: (t) => inLoadWindow(latest(), t), loadExits: (t) => loadExitsAt(latest(), t), normalExits: (t) => bracketAt(latest(), t) });
+    return new BusyPlaceholder(symbols, { loadActive: (t) => inLoadWindow(latest(), t), loadExits: (t) => loadExitsAt(latest(), t), normalExits: (t) => bracketAt(latest(), t), uncappedTake: (t) => uncappedTakeAt(latest(), t) });
   }
 
   // `load afternoon` on a normal morning (Michael's standing requirement of 2026-11-11): the command has checked every condition and
@@ -1954,10 +2066,18 @@ export class Worker {
       dropPosition: (symbol) => this.view.dropPosition(symbol),
       setPosition: (symbol, qty, price) => this.view.setPositionFromUpdate(symbol, qty, price),
       onExitEnded: (clientOrderId) => this.syncMemory.mustLook.add(clientOrderId),
+      onLegEnded: (clientOrderId, x, event) => this.hiddenStopEnded(clientOrderId, x, event),
       onStopCancelled: (info) => {
-        this.d.log?.("info", "stop_cancelled_at_partial_take_profit", { symbol: info.symbol });
+        // (`ours`, the record only: it came while a sale of this stack owned the selling or this entry's own sale ran, which may have cancelled it.)
+        const s = this.sessionForSync;
+        const ours = !s || !this.protectNow(s.closeAt) || (this.loop.busy(info.clientOrderId) && !this.syncMemory.stopLookups.has(info.clientOrderId));
+        // (`ours` only with trailing used that day: with trailing off the line is v45's, { symbol } only; group 1, round 11, B3.)
+        this.d.log?.("info", "stop_cancelled_at_partial_take_profit", { symbol: info.symbol, ...(ours && this.trail.used() ? { ours: true } : {}) });
+        if (this.trail.used()) this.d.log?.("info", "trail_stop_cancelled_at_partial_take_profit", { symbol: info.symbol, clientOrderId: info.clientOrderId, ours, atMs: info.atMs });
         // Item 1 of 2026-11-13 (afternoon): the order sync takes this live report over an order list that may still show the stop open.
         this.syncMemory.liveStopCancelled.set(info.clientOrderId, info.atMs);
+        this.syncMemory.tellLoss(info.clientOrderId);
+        this.trail.waitEnded(info.clientOrderId, "a live update told that its stop was cancelled");
         // Michael's decision 2 of 2026-11-23 (logging only): when this worker received the report, on its own clock (the first only).
         if (!this.syncMemory.liveStopCancelSeenAt.has(info.clientOrderId)) this.syncMemory.liveStopCancelSeenAt.set(info.clientOrderId, this.d.now().getTime());
         this.protectFirst.mark(info.clientOrderId, info.symbol, "a remainder's stop was cancelled");
@@ -2024,6 +2144,8 @@ export class Worker {
       // runs: the exits were most likely cancelled by that sale itself, and the check is off then anyway.
       onExitsLost: (info) => {
         this.syncMemory.mustLook.add(info.clientOrderId);
+        this.syncMemory.tellLoss(info.clientOrderId);
+        this.trail.waitEnded(info.clientOrderId, "a live update told that its exits were cancelled");
         if (this.closingOut || this.liquidator.isLiquidatingOthers()) return;
         this.d.log?.("info", "exits_lost", { symbol: info.symbol });
         this.protectFirst.mark(info.clientOrderId, info.symbol, "both exits lost");
@@ -2033,12 +2155,14 @@ export class Worker {
       entryForGroup: (groupId) => [...this.syncMemory.lastSeen.values()].find((o) => o.groupId === groupId) ?? null,
       onAnyUpdate: (u) => this.moveWatch.onUpdate(u),
       replacedOf: (o) => this.moveWatch.replacedOf(o),
+      heldByTrail: (u) => this.trail.onUpdate(u),
       now: () => this.d.now().getTime(),
       log: (e, data) => this.d.log?.("info", e, data),
     });
     const handler = this.orderHandler;
     this.orderStreamWasDown = false;
     this.reconnectSyncOwed = false;
+    this.trail.streamDropped(); // a stream started afresh: its trail sees it connected by itself (`tick`)
     this.orderStream = this.d.makeOrderStream!(
       (u) => {
         handler.handle(u).catch((err) => this.d.log?.("error", "order_stream_update_failed", { error: (err as Error).message.slice(0, 200) }));
@@ -2157,6 +2281,12 @@ export class Worker {
     }
     // Backstop for the rule above: never act on a price while commands are not being read (the start-up check has not worked).
     if (!this.migrated) return;
+    // The trailing stop: whether a stop may be raised on this print (never waited on; off: one look at a map).
+    try {
+      outsideScope(() => this.trail.onTrade(t));
+    } catch (err) {
+      this.d.log?.("error", "stop_raise_failed", { symbol: t.symbol, error: (err as Error).message.slice(0, 160) });
+    }
     const signal = this.strategy?.onTrade(t);
     if (!signal) return;
     this.d.log?.("info", "signal", { symbol: signal.symbol, price: signal.price });

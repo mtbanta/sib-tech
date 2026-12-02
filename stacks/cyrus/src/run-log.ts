@@ -47,6 +47,31 @@ export const STORED_INFO_EVENTS = new Set([
   "cleanup_cover_disagrees",
   "startup_exit_pair_broken",
   "exit_pair_switch",
+  // The trailing stop (Michael's approvals of 2026-11-30): the switch; one row a raise; one a position; every safety sale that waited for a raise;
+  // a raise taken for refused that Alpaca showed in force after all.
+  "trail_switch",
+  "stop_raise",
+  "stop_raise_dropped",
+  "stop_unanswered_wait",
+  "stop_unanswered_wait_ended",
+  "stop_raise_cancel_after_settle",
+  "stop_raise_failed",
+  "stop_raise_lookup_failed",
+  "stop_raise_ended",
+  "stop_raise_wait",
+  "stop_raise_late",
+  "stop_raise_reverted",
+  "stop_raise_checked",
+  "hidden_stop_ended",
+  "hidden_stop_end_seen",
+  "hidden_stop_sale",
+  // Group 2, round 10, S4 (logging only, with trailing used that day): a stop cancelled when its take-profit partly filled, `ours` true when the
+  // stack itself may have cancelled it (the Fly log's `stop_cancelled_at_partial_take_profit` is not stored, as with trailing off).
+  "trail_stop_cancelled_at_partial_take_profit",
+  "told_later_dropped",
+  "fresh_stop_price",
+  "trail_state_read",
+  "trail_state_failed",
   // The day's bracket set (Michael's answer 4 of 2026-11-30).
   "bracket_set",
   "move_phase_skipped",

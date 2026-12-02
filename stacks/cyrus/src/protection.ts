@@ -308,6 +308,10 @@ export class ProtectionLoop implements ProtectionHooks {
   nextLookAt(): number | null {
     return this.earliest();
   }
+  // Tries waiting only for room in the shared budget (room wakes).
+  waitingForRoom(): number {
+    return this.roomWakes.size;
+  }
   pendingWakes(): ReadonlyMap<string, { at: number; kind: WakeKind }> {
     return this.wakes;
   }

@@ -130,7 +130,9 @@ export interface DayResult {
 // left out of every count: a replaced leg's fills are never counted twice.
 export function replacedIds(alpacaOrders: Order[]): Set<string> {
   const out = new Set<string>();
-  for (const o of alpacaOrders) for (const x of [o, ...flattenLegs(o)]) if (x.replaces) out.add(x.replaces);
+  // A REJECTED replacement replaced nothing, so the order it names keeps its fills (the trailing stop of 2026-11-30; it applies with trailing off
+  // too, to a moved take-profit Alpaca rejected).
+  for (const o of alpacaOrders) for (const x of [o, ...flattenLegs(o)]) if (x.replaces && x.status !== "rejected") out.add(x.replaces);
   return out;
 }
 

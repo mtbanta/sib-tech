@@ -12,6 +12,7 @@ import { CONTROL_NOT_FLAT, CONTROL_STOP, setPhase, type DayRecord, type NotFlatS
 import { NOT_ADVICE, PAPER_ONLY } from "./discord.ts";
 import { LOAD_MAX_POSITION_USD, LOAD_NOTE_PHASE, LOAD_PHASE, LOAD_SWITCH_DEADLINE_MIN, isLoadDay, loadLine, loadState, loadWindow, loadWindowRules, parseLoadExits, type LoadExits } from "./load-mode.ts";
 import type { Say } from "./sells.ts";
+import { parseTrail, trailLine, trailSuffix, type TrailSettings } from "./trail.ts";
 import { bracketLine, parseBracket, storedBracket, bracketInWords, type Bracket } from "./bracket.ts";
 import { addMinutes, centralClock, dayWord, etDate, etInstant, sessionPhase } from "./time.ts";
 
@@ -120,6 +121,7 @@ export function limitLines(day: DayRecord): string {
     `4. cap: borrowing cap ${l.borrowingCap}, where 1 means no borrowing (${mark("cap")})${from("cap")}`,
     loadLine(day),
     ...(bracketLine(day) !== null ? [bracketLine(day)!] : []),
+    ...(trailLine(day) !== null ? [trailLine(day)!] : []),
   ].join("\n");
 }
 
@@ -187,7 +189,7 @@ export function armedLine(day: DayRecord, cap: number, start: number): string {
       : s === "ended"
         ? ` Load window switched off: the normal placeholder, still at most ${LOAD_MAX_POSITION_USD} dollars a position until the mid-day pause, then a normal day.`
         : "";
-  return `Armed for ${dayWord(day.tradeDate)}: cap ${cap}, long only, the day starts at ${start.toFixed(2)} dollars${bracketSuffix(day)}.${load}`;
+  return `Armed for ${dayWord(day.tradeDate)}: cap ${cap}, long only, the day starts at ${start.toFixed(2)} dollars${bracketSuffix(day)}${trailSuffix(day)}.${load}`;
 }
 
 // A checklist line that needs no attention (stop flag off, account flat, long only at Alpaca, the feed). The others are warnings.
@@ -206,7 +208,7 @@ export function formatMorningLine(day: DayRecord, checklist: string[] = []): str
   const open = day.openAt ? centralClock(day.openAt) : "?";
   const armedAt = day.openAt ? centralClock(addMinutes(day.openAt, -5)) : "?";
   const warnings = checklist.filter((l) => !routineCheck(l));
-  return [`**Good morning: ${dayWord(day.tradeDate)}**, all four limits decided (${describeLimits(day.limits)}); ${loadLine(day).replace(/^5\. mode: /, "mode: ")}${bracketSuffix(day)}. Armed at ${armedAt}, market opens ${open}. Change a limit before Armed, or type \`limits\` for the list.`, ...warnings].join("\n");
+  return [`**Good morning: ${dayWord(day.tradeDate)}**, all four limits decided (${describeLimits(day.limits)}); ${loadLine(day).replace(/^5\. mode: /, "mode: ")}${bracketSuffix(day)}${trailSuffix(day)}. Armed at ${armedAt}, market opens ${open}. Change a limit before Armed, or type \`limits\` for the list.`, ...warnings].join("\n");
 }
 
 export type Command =
@@ -230,6 +232,10 @@ export type Command =
   // The day's bracket (Michael's answer 4 of 2026-11-30): `bracket stop X% take Y%`; `bracketInvalid` says why it was refused.
   | { kind: "bracket"; bracket: Bracket }
   | { kind: "bracketInvalid"; why: string }
+  // The trailing stop (Michael's approvals of 2026-11-30): `trail on uncapped ...` / `trail off`, today only; `trailInvalid` says why not.
+  | { kind: "trail"; on: false }
+  | { kind: "trail"; on: true; settings: TrailSettings }
+  | { kind: "trailInvalid"; why: string }
   | { kind: "deployApproval"; commit: string }
   | { kind: "unknown"; text: string };
 
@@ -266,6 +272,10 @@ export function parseCommand(content: string): Command {
     case "bracket": {
       const p = parseBracket(text.split(/\s+/).slice(1));
       return "bracket" in p ? { kind: "bracket", bracket: p.bracket } : { kind: "bracketInvalid", why: p.error };
+    }
+    case "trail": {
+      const p = parseTrail(text.split(/\s+/).slice(1));
+      return "error" in p ? { kind: "trailInvalid", why: p.error } : p.on ? { kind: "trail", on: true, settings: p.settings } : { kind: "trail", on: false };
     }
     case "approve": {
       if (arg1 === undefined || arg1 === "all") return { kind: "approve", name: "all" };
