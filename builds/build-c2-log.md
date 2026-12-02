@@ -1592,3 +1592,7 @@ Read only (70 more FILL pages for 2026-11-02, 03, 10 and 13, lowest remaining 19
 
 - **3, noted here and in the proposal ("Michael's choice"):** the long fills look like the paper fill engine at the open (Alpaca's wait before the first piece was 27 to 102 s on exactly the 7 days with long fills), not the stocks, so the 10-minute cutoff is a paper finding to revisit with live data. The reviews keep counting long fills, and whether a stop could have worked during them, after the cutoff too (each review's prompt carries it, with the K1 and K7 counts).
 - **2:** queued for after the end-of-day review (wait 8729 fires after the 3:05 PM summary).
+
+## Michael's request to start the first-entry build now (2026-12-02, about 12:40 PM CT), saved verbatim
+
+> Michael (2026-12-02, about 12:40 PM CT): start building the first-entry setting now rather than after the end-of-day review: build and both groups' reviews in copies only, nothing deployed before the 3:00 PM close. The end-of-day review still comes first when it fires; pause the build for it if needed.
