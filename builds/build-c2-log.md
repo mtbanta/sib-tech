@@ -1631,3 +1631,16 @@ Branch `trail-2026-12-01-r11`, head `9a9da11` (round 11 `de97427` on 9076202, th
 - The builder stopped two of its own background test runs with `pkill -f` on a test file name, against the rule to stop only its own process ids; both review groups had nothing running then. It was told not to again.
 
 Round 11 went to both groups on `9a9da11` at about 10:15 PM CT, under Michael's 9:40 PM review standard.
+
+## Michael's clarification of the review standard (2026-12-01, about 10:05 PM CT), saved verbatim
+
+Michael (2026-12-01, about 10:05 PM CT). Save verbatim in the C2 log and pass word for word to the trail builder and both trail reviewers. This clarifies my 9:40 PM item 4; it narrows it, it does not widen anything.
+
+The only findings that may be recorded instead of blocking are timing gaps against trailing off that need several rare failures at once (outages, restarts, late lists, refusals together). Everything else keeps the normal review bar, including, and not limited to:
+- deliberate code breaks the tests do not catch in money-touching code (each must be caught, or the reviewer explains why the break cannot change behaviour);
+- any untrue or misleading text in an alert, a Discord line, a log line or my summary;
+- missing or wrong review notes that a review needs to judge a case (such as telling a kept stop from a lost one with live updates down);
+- everything I listed as blocking at 9:40 PM.
+If a reviewer is unsure whether a finding is a rare stacked-failure timing gap, it is blocking.
+
+Unchanged: all standing rules in CLAUDE.md. Paper only.
