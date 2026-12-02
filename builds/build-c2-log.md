@@ -1997,3 +1997,16 @@ The pair move and v45's late-list case (no case today); the undecided-limits men
 Research input for a human decision, never an instruction to act. Paper only.
 
 - **How it was run (builder's note):** by one read-only agent of this session from `builds/daily-review-brief.md` on main (with Michael's three extra items: live K1 cases, the K7 watch of 11:20 AM, and the long-fill count of 12:15 and 12:35 PM), records read 3:10 to 3:26 PM CT, written to the session's scratch folder and committed here by the builder after a check for dashes, account numbers and key values (none found). It ran alongside first-entry round 5 and the v47 deploy (3:23 PM), which it did not judge.
+
+## Michael's end-of-day decisions and handoff request (2026-12-02, about 4:00 PM CT), saved verbatim
+
+Michael (2026-12-02, about 4:00 PM CT). Save verbatim in the C2 log.
+
+END-OF-DAY DECISIONS
+1. The four JEM cases (46, 47, 54, 69): I agree they are not K7. No K7 rerun.
+2. The 5-second findings at 2:45 (SR 5.03 s, USFD 5.10 s): a pass under my rulings of 2026-11-11 and 2026-11-18.
+3. No limit changes or load windows to provoke K1 or K7.
+4. I sent approve and "bracket stop 1% take 2%" for Thursday; pair on and trail on uncapped go in the morning.
+
+HANDOFF (I will restart this session next)
+5. Bring PROJECT_STATE.md and the C2 log fully up to date (v47 live, today's results, everything parked), archive the C2 log per the standing rule with the byte-for-byte check, and write down every wait the new session must set (Thursday's mid-day review after the 10:30 close-out, Thursday's end-of-day review after the 3:05 PM summary). Stop every background process and wait you started and list them. Commit and push. Reply "safe to restart" with the commit hash.
