@@ -6,6 +6,8 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 
 ## Current Stage
 
+**Update, 2026-12-02 (7:45 AM CT, Wednesday), new session.** Michael chose (a) for case 18 (accepted, "for as long as remaining stays under 83"; the 80 reserve not lowered) and allowed one short text-only round. Round 17 (`9a57553` on `trail-2026-12-01-r12`: case 18's status in both briefs, one comment line, a new release text `builds/trail-release-text-round17.md`, and a new `builds/trail-summary-for-michael.md`) is with both groups; no code line changed. **If both pass:** deploy as v46 at today's mid-day pause by the mid-day route through the checker from a clean clone, after the 10:30 close-out is flat and after the mid-day review, and only with Michael's written yes for that deploy (asked in this session with the commit and release number); he sends `hold` first, then `trail on uncapped`, status, `go`. Not passed by 12:30 PM: no mid-day deploy, it goes after the 3:00 PM close. **Waits set (7:18 AM):** mid-day pid 8728 (10:30:15 to 11:13 AM), end-of-day pid 8729 (3:05:30 to 9:00 PM). Trial-tool reorder held until the trail's outcome is known (if it ships, the rerun covers K7, K9 and K8's sale only). v45 live. Details: C2 log, from "New session: Michael's instructions (Wednesday 2026-12-02, about 7:10 AM CT), saved verbatim".
+
 **Update, 2026-12-02 (3:10 AM CT, Wednesday), HANDOFF for the new session (Michael restarts this morning). Read the C2 log's last sections first ("Handoff before Michael's restart (Wednesday 2026-12-02...)"). Nothing of this session is running after the handoff.**
 
 **What is live:** Fly release v45 (`32e13f9`), checked at 3:09 AM CT. Rollback: v44 by branch `rollback-v44` (`1a06aa2`). No deploy tonight.
