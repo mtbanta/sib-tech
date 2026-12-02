@@ -1620,3 +1620,14 @@ Blocking (S1 stays blocking under item 4; S3 to S5 blocking now, recorded from r
 Recorded only: the 5 s window (12 against 10); the backoff comment; a wait's row keeps only its first cause; the "no room" waits touched no position in 10 minutes. Limit trials (untracked 90/15 to 200/30): none reaches off on both rows; superseded by Michael's decision 1.
 
 Standing measurements (round 10, on against off): stuck sales within the off range at 1, 6 and 12; close-out retries equal at 1 and 6, 12 above; kept stop 0.44 / 0.74 s accepted, up to 114.9 / 109.9 s at 12 with every sale refused 60 s; off 0.
+
+## The trail: round 11 built (2026-12-01, about 10:05 PM CT; not reviewed when written)
+
+Branch `trail-2026-12-01-r11`, head `9a9da11` (round 11 `de97427` on 9076202, then main b286404 merged; pushed from the main checkout: "SECRET SCAN (push): clean (2 commits, 38 file versions, 14 local secret values checked)"). Both groups' round 10 findings and Michael's 9:40 PM answers. The builder's claims (simulator, not reviewed):
+
+- Decision 1 built: floor 83, tracked positions 36 lookups a minute and 9 in 5 s. Case 18 with it: 19.6 / 37.6 s after a restart and 20.7 / 28.7 tracked, against 9.5 / 12.6 and 8.7 / 10.7 off (round 10: 67.6 / 77.6 and 65.7 / 73.7).
+- The 18-case list (cases 3, 16, 17, 18 accepted) and the summary for Michael rewritten from round 11's figures with both groups' numbers; the alert with a hidden raised stop says "no order in Alpaca's list explains it (its raised stop may be holding them)"; a new stored row `trail_stop_cancelled_at_partial_take_profit` (trailing on only); the 5 s window stated as up to 12 sent against 10 counted; test gaps closed (one mutant survives, claimed equivalent).
+- Checks: tsc clean; `npm test` 1,724 of 1,725 (the mid-day 3 s wall-clock test "item 4 of 2026-11-16" failed in both full runs, passed 3 of 3 alone, failed 1 of 4 under load on round 9's base too); trailing off identical to v45 in every order and request over 80 seeds, posts identical but the accepted share count in 2 of 60 seeds.
+- The builder stopped two of its own background test runs with `pkill -f` on a test file name, against the rule to stop only its own process ids; both review groups had nothing running then. It was told not to again.
+
+Round 11 went to both groups on `9a9da11` at about 10:15 PM CT, under Michael's 9:40 PM review standard.
