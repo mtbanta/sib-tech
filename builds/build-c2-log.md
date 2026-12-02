@@ -1657,3 +1657,343 @@ Michael (2026-12-02, about 2:55 PM CT): do not interrupt group 1's round 4. Run 
 - **Start:** `worker_started` stored at 21:23:54.800 UTC with `firstEntryMinutesAfterOpen` 10 and `closeoutMinutesBeforeClose` 15; no warning or error rows; Healthchecks "up", last ping 21:23:55 UTC.
 - **Merged** into `main` (`git merge --no-commit`, then commit) as `2982edf`; its `stacks/cyrus` tree (`1893ef9`) equals `7f645ec`'s. **Rollback: v46 by branch `rollback-v46`** (main at `c7e99f4`, `stacks/cyrus` tree `70c907b` = v46's), through the reviewed checker.
 - **From Thursday 2026-12-03:** on a normal day no entry before 8:40 AM CT (counted from Alpaca's open); load days keep 8:35 (the gate's floor) and the load window 8:45. The morning line, the Armed line and status name the time on an approved normal day. The reviews keep counting long fills after the cutoff (the briefs' new clause).
+
+## Wednesday 2026-12-02 end-of-day review (v45 morning, v46 from 10:59 AM; normal day; exit pairs on; bracket stop 1%, take-profit 2%)
+
+Research input for a human decision, never an instruction to act. Paper trading only.
+
+**Verdict: the day holds on every criterion, and so does the afternoon, the first session with the trailing stop on (`trail on uncapped`).** Nothing failed and nothing needs a fix. The 2:45 close-out was flat at 2:45:16.8. Alpaca was slow again at 2:45 (now on 6 of 6 days with a market sale at 2:45): 3 positions sold at market went 9.5 to 10.8 s without a stop, and the stack's own part of that was at most 2.91 s.
+
+| Criterion | Afternoon (11:13:47 to the close) | Whole day |
+| :--- | :--- | :--- |
+| Highest accepted orders a minute (busiest 60 s) | **8** in the calendar minute 11:14; busiest 60 s **9**, from 11:13:55.3 | **8** (11:14); busiest 60 s **9** (the morning's: 7 and 8) |
+| Rate-limit answers | **0** (`rateLimitAnswers` 0 in all 235 rows of v46) | **0** (0 in all 147 rows of v45 too; the counter restarted at v46's start) |
+| Lowest of Alpaca's remaining requests, per minute (reserve 80) | **180** (the minute to 2:45:12, the close-out); outside it **186** (1:19 PM) | **168** (10:17 AM, morning) |
+| A safety step that waited on the stack over 5 s | none (the close-out's market sales: at most 2.91 s on the stack, see section 4) | none |
+| Close-outs flat | 2:45:16.778 | 10:30:11.215 and 2:45:16.778 |
+
+**Read how.** Per `builds/daily-review-brief.md` (normal-day sections; load-day sections skipped) with every "Since" clause that applies to v45 and v46, including "The trailing stop, uncapped", "Live K1 cases" and "Can a stop trigger while its entry is still filling?". The morning and the 10:30 close-out are in "Wednesday 2026-12-02 mid-day session review (v45, normal day; exit pairs on; bracket stop 1%, take-profit 2%)" and are not repeated. Records read 3:10 to 3:26 PM CT: Supabase (read-only transactions, rolled back; the run log dumped at 3:11 PM), Alpaca paper (18 GET requests, at least 1.2 s apart, lowest remaining seen 198; the order list read flat, 739 orders, every fill and every raise's old and new order found), Discord (GET only), Healthchecks, Fly's metrics and Fly's last 100 log lines (2:44:36 to 3:23:54 PM). Alpaca market data was not needed (no long fill today). Nothing was changed, sent, posted or ordered. Times are Central. "Measured" is read from a timestamp or counter; "inferred" is worked out; "guess" is neither. Spans between the worker's clock and Alpaca's mix two clocks whose difference is not measured.
+
+**Releases and settings (stored).** v45 (`32e13f9`) to the 10:30 close-out; **v46 (`57226e7`) from its `worker_started` at 10:59:12.027** (`deploy` true, `closeoutMinutesBeforeClose` 15, so the close-out at 2:45). Limits 250 / 500 / 100 / cap 1; bracket "stop 1.00 take 2.00"; `exitPair` on; not a load day. **The trail:** `trail on uncapped` stored 11:06:17 (`trail_switch`: on, uncapped, `distancePct` null so the bracket's 1%, start 0.5%, step 0.25%); the day phase `trailUncapped` opened 11:06:17.307 and was still open at the close. So **every afternoon entry was uncapped** (take-profit 20% away, by design). After the session, at 3:23:54 PM, Fly's log shows another worker start (`firstEntryMinutesAfterOpen` 10): the builder's first-entry deploy, outside this review.
+
+**Day's result: -127.17 dollars** (16,178.43 to 16,051.26; morning -29.67, **afternoon -97.50**), before 0.88 of estimated fees. JEM alone -114.36 (afternoon -101.18 over 33 entries). Day low 16,046.46 at 2:09 PM (-131.97, 26 percent of the 500 dollar loss stop; Alpaca's one-minute history). The loss stop did not fire.
+
+### 1. The morning
+
+In the mid-day review (sections 1 and 2): 112 entries, highest 7 a minute, 0 rate-limit answers, lowest remaining 168, no safety step over 5 s on the stack.
+
+### 2. The mid-day close-out, the pause and the resume (measured)
+
+- **The 10:30 close-out:** mid-day review, section 3 (16 positions, 13 moves, flat 10:30:11.215, no retry, no alert, cap unchanged at 1).
+- **Michael's commands (Discord time; stored row):** `hold` 10:44:43 (10:44:44; `midday_hold` on); **`trail on uncapped` 11:06:15 (11:06:17)**; `status` 11:08:02 (11:08:07; it showed the trail line, flat, `hold` set); **`go` 11:13:43 (11:13:47)**. Nothing else after `pair on` and `status` early in the morning.
+- **The v46 deploy (from the C2 log's entry "Release v46 deployed at 10:59 AM CT (2026-12-02)", checked against the stored rows):** the mid-day route with Michael's written yes (about 10:55 AM), `hold` confirmed first; the checker found positions 0, open orders 0, pause on, stop flag off, mid-day flat; the tool ran 10:58:32 to 10:59:19. Stored: `worker_started` 10:59:12.027, order stream live 10:59:13, price stream 10:59:17, the pause's `deployedAt` 10:59:17.017. The bot posted "`hold` is set, so I stay paused" at 10:59:17. No error row after the start.
+- **Trading resumed by Michael's `go`:** `midday_pause` ended 11:13:47.239 (`resumedBy` "go"); the first entry stored 11:13:55.334, 8 s later. Refusals "paused for the mid-day cycle": 631 in all, the last at 11:13:46.2. The 1:30 PM phase was written at 1:30:02, after the resume, so it changed nothing.
+
+### 3. The afternoon (normal day, trail on)
+
+- **78 entries decided, 77 filled, 1 refused by Alpaca** (JEM-77 1:52:18.9, the morning's "422: stop_loss.stop_price must be <= base_price - 0.01"). First 11:13:55.3, last 1:59:51.8. Decision to acceptance: median 179 ms, 95th percentile 322, slowest 434. Alpaca's wait from sending to the first piece 0.14 / 0.72 / 1.29 s (lowest, median, highest).
+- **Prices: 78 of 78** carry the stop 1% and the take-profit 20% from the signal price, to the cent (uncapped, by design). Over 250 dollars at the fill: JEM-73 251.10, JEM-52 250.14 (the known note: sized on the price seen).
+- **Names:** JEM 33 entries, LFST 14, VICR and GTLB 4 each, 13 others 1 to 3. MDB and CAH again could not trade (above 250 dollars: 495 refusals after 10:30).
+- **How the 77 ended (Alpaca's records, matching the stored `stop_raise_ended` rows and the five-minute lines' 77 entries and 64 stops):**
+
+| Exit | Positions | Profit or loss |
+| :--- | ---: | ---: |
+| Its first stop (never raised) | 37 | -167.46 |
+| A raised stop | 27 | +47.21 |
+| Moved take-profit in the 2:45 close-out | 10 | +23.27 |
+| Market sale in the 2:45 close-out | 3 | -0.52 |
+| **All** | **77** | **-97.50** (equals the equity change to the cent) |
+
+- **The 37 first stops (never raised):** Alpaca triggered each 4 to 25 ms after cancelling the take-profit (median 5 ms); take-profit cancel to the sale 0.41 / 1.06 / 3.60 s (slowest LFST-5); none over 10 s. Slippage against the stop -36 to +4 cents, median -11 (JEM-65 -36, JEM-68 -33, JEM-79 -32, SIG-6 -31).
+- **No safety work all afternoon:** no partial take-profit (with a 20% take-profit none could come), so no remainder, fresh stop, exit pair, missing-exit sale, `late_notice`, `sale_blocked`, `unprotected_position` or `cancel_not_confirmed` after 10:30. Protection loop: 5 looks, 0 actions, 0 failed. Order stream live all afternoon, 0 reconnects.
+- **Requests, 11:14 to 3:00 PM:** 23 to 113 a minute (median 65; 113 is the close-out's minute, no other passed 81). By tag: routine 11,393, raise 2,515, clock 819, entry 78, first tries 44, P1 and P2 0. Every budgeted counter 0 (granted, refused of every kind, overdrafts, forced, stuck-sale holds, retry hold, giving way, `firstPaced`, `closeOutHolds`, `mostBudgetedInMinute`, `mostUrgentCappedIn5s`). Governor holds 0.
+- **One slow order sync:** 11:48:14, 2.49 s (order list and positions 2,144 ms, Alpaca answering slowly); `cleanups` 0, nothing safety-related running.
+- **Total time without a stop, afternoon (separate line, not scored):** none outside the close-out. Every raise replaced its stop with no gap (section "The trail" below); the 33 stops that sold in pieces were working until their last piece. In the close-out 0 to 10.81 s (section 4). **The day's worst: USFD at 2:45, 10.81 s** (stack 2.91 s; Alpaca 7.90 s), above the morning's 5.36 s (USFD at 10:30).
+
+### 4. The 2:45 regular close-out (measured)
+
+- **Timing:** due 2:45:00.000; **triggered 00.001 by the timer**; started 00.003; sale's turn 00.072; move step 00.445 (the first three reads cover it: clock 66, positions 207, open orders 99 ms); first replace sent 00.663, 11 replaces answered by 03.290; the wait to about 05.03; second reads; **cancel-all sent 05.794, answered 05.875**; looks (open orders and positions at 05.875, 06.702, 07.480, 08.102, 08.945, 10.116, gaps of 0.6 and 0.8 s between the last ones); the sell gate's reads 10.447 and 10.641; **3 market sales created 10.838 to 10.979**; `liquidation_result` 11.346 (three working); last fill 16.647 (USFD); **`closeout_result` flat 16.778** (`waitedMs` 5,505, nothing remaining, `readsMore` 0); phase `closeout` 17.554, `not_flat` off. "Close-out done" posted 2:45:17. No retry, no NOT FLAT, no `closeout_waiting_alert`, no `closeout_timer_*`. The loss stop's retry did not run. After the close: 0 positions, 0 open orders, cap 1 (multiplier 1).
+- **13 positions held** (all uncapped). Fly's log for the close-out shows no `budget_refused`, `cancel_resent`, `cancel_lookup_*`, `pause_wait_failed` or `liquidation_stood_aside`.
+
+**The moves (reason "close-out"; all 11 accepted, live updates connected; every old take-profit about 20% above its fill and every `stopPrice` equal to that position's last raised or first stop, `stop_raise_ended.lastStop`):**
+
+| Sent | Symbol | Shares | Old take-profit | New limit | Stop | Above stop | Priced from | Accepted | Alpaca held the replace | Stop cancelled (Alpaca; stored) | Time to fill | Pieces | Fallback | Backup sold | Time without a stop |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | :--- | :--- | ---: | :--- | ---: | ---: | :--- | ---: | ---: |
+| 00.663 | CBRS | 2 | 145.69 | 124.64 | 123.64 | 100 c | bid 124.65 (0.6 s) | yes, 287 ms | 0.14 s | 02.192 at its fill (yes) | 1,528 | 1 | no | 0 | 0 |
+| 00.950 | CHRD | 1 | 157.69 | 130.88 | 130.09 | 79 c | bid 130.89 (8.0 s) | yes, 128 ms | 0.15 | 01.887 at its fill (yes) | 935 | 1 | no | 0 | 0 |
+| 01.078 | CHYM | 7 | 41.93 | 34.98 | 34.77 | 21 c | bid 34.99 (0.4 s) | yes, 74 ms | 0.18 | 02.407 first piece (yes) | 1,870 | 2 | no | 0 | 0.54 |
+| 01.152 | GTLB | 4 | 62.30 | 53.32 | 52.72 | 60 c | bid 53.33 (1.1 s) | yes, 339 ms | 0.57 | 03.377 at its fill (yes) | 2,224 | 1 | no | 0 | 0 |
+| 01.491 | JCI | 1 | 171.98 | 143.52 | 141.89 | 163 c | bid 143.53 (0.3 s) | yes, 181 ms | 0.68 | 03.217 at its fill (yes) | 1,725 | 1 | no | 0 | 0 |
+| 01.672 | PAYC | 1 | 297.35 | 249.17 | 248.34 | 83 c | bid 249.18 (2.8 s) | yes, 258 ms | 0.70 | 03.273 at its fill (yes) | 1,600 | 1 | no | 0 | 0 |
+| 01.930 | PCVX | 5 | 59.21 | 50.30 | 50.12 | 18 c | bid 50.31 (4.5 s) | yes, 272 ms | 0.83 | 04.376 first piece (yes) | 2,908 | 2 | no | 0 | 0.46 |
+| 02.202 | RBRK | 2 | 120.05 | 100.66 | 100.08 | 58 c | bid 100.67 (6.7 s) | yes, 310 ms | 0.88 | 04.074 first piece (yes) | 3,133 | 2 | yes | 0 | 1.26 |
+| 02.512 | SR | 2 | 103.70 | 86.09 | 85.56 | 53 c | **trade** 86.10 (4.4 s); bid 72.78 | yes, 277 ms | 0.98 | 05.838 our cancel-all (no) | not filled | 0 | yes | **2** | 9.96 |
+| 02.789 | VICR | 1 | 181.14 | 154.51 | 152.94 | 157 c | bid 154.52 (5.4 s) | yes, 238 ms | 0.93 | 04.734 at its fill (yes) | 1,943 | 1 | no | 0 | 0 |
+| 03.027 | XYZ | 3 | 96.53 | 80.49 | 80.05 | 44 c | **trade** 80.50 (0.6 s); bid 77.35 | yes, 263 ms | 1.01 | 05.837 our cancel-all (not known) | 4,536 | 1 | yes | 0 | 1.73 |
+
+- **Moves tried 11, accepted 11, refused 0. Filled whole within the wait 8; after it 2** (RBRK's last piece 05.335; **XYZ, priced from the trade, at 07.563, 4.54 s after sending and after our cancel-all**); **not filled 1** (SR, also trade-priced; sold at market 86.08 against the 86.09 limit). **Trade-priced moves ever: 7** (CHTR, DAR and SUI before today, JCI and GTLB at 10:30, SR and XYZ at 2:45): **still none filled within the wait**; XYZ filled after it (whether CHTR or DAR filled after theirs is not checked here). Time to fill 0.94 / 1.91 / 4.54 s. Fallback "yes" 3; **backup sold 2 shares** (SR). Stops cancelled by Alpaca (stored): yes 9 (6 at the move's one-piece fill, 3 at its first piece), no 1 (SR), not known 1 (XYZ: Alpaca's records settle it as our cancel-all at 05.837, its moved limit still working until 07.563). No move at exactly 2 cents. No pair was open (none since 10:18), so the pair move is still untested live.
+- **Skips: 2 of 13** (`move_phase_skips`, `moved` 11): **OSCR** "price within 2 cents of the stop" (bid 25.32, its raised stop 25.32); **USFD** "price within 2 cents of the stop" on an IEX bid of 104.80 against a stop of 110.86, with the last trade 112.14 **10.5 s old, just past the 10 s limit** for pricing from the trade. 11 of 13 qualified.
+- **The 3 market sales (OSCR 9, SR 2, USFD 2):** Alpaca cancelled their limits only at 08.057 to 08.066, **2.18 to 2.19 s after the cancel-all's answer**, while it cancelled the stops at 05.837 to 05.838; it then **held each sale 2.98 to 2.99 s** before submitting it and filled them in 1.50 to 2.68 s (USFD in two pieces).
+- **The 5-second rule, stated plainly.** Counted from the cancel-all's answer (05.875) to the sale created: OSCR 4.96, SR 5.03, **USFD 5.10 s, two just over 5 s on that measure.** Of each, 2.18 to 2.19 s was Alpaca not yet having cancelled the limit (its own `canceled_at`), with the shares not free (inferred: each limit's status in between is not stored, as on Tuesday): Alpaca's, by Michael's ruling of 2026-11-11; and 0.07 to 0.14 s was the sale's own queue (his ruling of 2026-11-18). **The stack's part, limit cancelled at Alpaca to the sale created: 2.78 / 2.85 / 2.91 s, all under 5 s.** So the day does not fail. The same span was 2.35 to 2.91 s on Tuesday at 2:45. Inside it (partly inferred, as Tuesday): the look at 08.102 to 08.344 began 36 to 45 ms after Alpaca cancelled the limits and did not end the wait (Alpaca's list likely still showed them; not stored); the next two looks came after polls of about 0.6 and 0.8 s, so about 2 s of the stack's 2.78 to 2.91 s is those two further polls; the third look ended the wait, then a positions re-read and the gate's two reads (194 and 157 ms). **For Michael to rule on if he reads it otherwise:** two sales were over 5 s from the cancel-all's answer (5.03 and 5.10 s).
+- **Time without a stop, all 13:** 0 for 6 (CBRS, CHRD, GTLB, JCI, PAYC, VICR); moved in pieces PCVX 0.46, CHYM 0.54, RBRK 1.26; XYZ 1.73 (its moved limit working); market sales OSCR 9.48, SR 9.96, **USFD 10.81 s** (2.23 s until Alpaca cancelled its limit, 2.91 s the stack, 2.99 s Alpaca's hold, 2.68 s its fill). **Lowest 0, median 0.46, highest 10.81, 34.2 s in all.** The stored `withoutStopMs` agrees for every one. **Positions without a stop for 10 s or more: 1 (USFD); the morning had none.**
+- **Requests:** the minute to 2:45:12 shows 113 requests (first tries 36, routine 65, the raise tag 11, clock 7; the next row 7 more first tries), lowest remaining 180. The stored steps explain 35 of the 43 first tries (20 reads besides 3 clock, 11 replaces, 1 cancel-all, 3 sales); the other 8 fit the unstored looks of the 5.5 s wait (inferred). The raise tag's 11 are freshness asks: the last raise was sent at 2:40:36.3, more than 10 s before the due time.
+
+**Against 10:30 today and Tuesday's 2:45 (same bracket, different positions; measured):**
+
+| | 10:30 today | 2:45 today | 2:45 Tuesday |
+| :--- | ---: | ---: | ---: |
+| Positions; moves; filled whole / part / none | 16; 13; 11 / 0 / 2 | 13; 11; 10 / 0 / 1 | 19; 15; 11 / 3 / 1 |
+| Market sales; shares sold by the backup | 5; 5 | 3; 2 | 8; 5 |
+| Alpaca's hold on the replaces, lowest / median / highest | 0.005 / 0.028 / 0.100 s | **0.14 / 0.70 / 1.01 s** | 0.39 / 1.74 / 2.19 s |
+| Alpaca's cancel of the limits after the cancel-all's answer | at the answer (05.735 to 05.758; answered 05.767) | **2.18 to 2.19 s** | 2.99 to 3.04 s |
+| Alpaca's hold on the market sales | 0.004 to 0.029 s | **2.98 to 2.99 s** | 4.94 to 4.98 s |
+| Time without a stop, lowest / median / highest; total | 0 / 0.96 / 5.36 s; 28.1 s | 0 / 0.46 / 10.81 s; 34.2 s | 0 / 2.54 / 15.94 s; 127.5 s |
+| Due to flat recorded | 11.2 s | 16.8 s | 23.0 s |
+
+Alpaca's slowness at 2:45 (replaces, limit cancels and market sales held together) now shows on 6 of 6 days with a market sale at 2:45; milder today than Tuesday. Its cause is not known.
+
+### 5. Alerts that mentioned Michael
+
+**None all day.** `alerts` had 0 posts; no post in `trading` or `commands` mentions him. None of the brief's fault phrases appeared. Thursday's limits request (3:10:03 PM) carries no mention, as designed.
+
+### 6. Blocked sales and late notices
+
+**None in the afternoon; none all day for blocked sales** (`sale_blocked` 0, so no quantities to give). The day's one `late_notice` (JEM-10, 9:15:28) is in the mid-day review: not a gap of 14 s; its true gap was 0.38 s.
+
+### 7. The daily summary against the account, to the cent (3:05:10 PM, `trading`)
+
+| Summary line | Alpaca (measured) | |
+| :--- | :--- | :--- |
+| "189 entry orders sent (189 filled); Alpaca refused 4 more" | 189 distinct buy orders filled; 4 stored refusals (JEM-1, JEM-3, JEM-17, JEM-77) | match |
+| "203 sells filled" | 203 distinct sell orders; 1,323 shares sold, equal to the 1,323 bought | match |
+| "84 won, 117 lost, 2 broke even" | 84 / 117 / 2 (each sell against its symbol's last filled buy) | match |
+| Symbol lines: JEM -114.36 (750 / 750), LFST -17.96 (271), SN +7.98 (2), CHRD -7.56 (5), CBRS +7.45 (22), PAYC +5.88 (3), GTLB -4.70 (85), RBRK -4.56 (18) | the fills, to the cent; the 10 others: SIG -4.45, CHYM +3.39, VICR +1.65, SR -1.14, USFD +0.90, JCI -0.88, KNTK +0.83, XYZ +0.28, PCVX +0.09, OSCR -0.01 | match |
+| "-127.17 from closed trades; equity 16178.43 to 16051.26 (-127.17)" | sells 42,102.03 less buys 42,229.20 = -127.17; account equity 16,051.26 | match |
+| Speed 180 / 323 / 445 ms (189 orders) | stored `accept_ms` (morning 180 / 327 / 445, afternoon 179 / 322 / 434) | consistent |
+| Fees 0.88 (SEC 0.87, TAF 0.00 paused, CAT 0.01); running total 53.89 | SEC 0.0000206 times 42,102.03 = 0.8673, up to 0.87; CAT 1,323 shares = 0.0040, up to 0.01; 53.01 plus 0.88 = 53.89 | exact |
+| Peak exposure 4232 dollars, 0.26 times equity | stored 4,232.07, ratio 0.261, at 9:01 AM | match |
+| "Fresh stops after a partial take-profit: 9 placed (30 shares)" | the morning's 9 exit pairs; `stop_gap` row the same | match (the 5 broken pairs' leftover shares sold at market later are not mentioned, as on Monday and Tuesday) |
+| Requests: "lowest budget seen 180 of 200; busiest minute 9 orders; governor 0; rate-limit 0" | since 10:59 only, as the line says: per minute 180 (2:45), busiest 60 s 9; the morning's were 168 and 8 | true of its window |
+| "Refused entries: 6136" (holding 3,655, close 972, below one share 793, mid-day pause 631, first minutes 79) | stored counts the same, plus 4 "still working" and 2 "Alpaca refused a moment ago" not listed = 6,136 | match |
+| Mid-day cycle "paused 10:30, flat 10:30, resumed 11:13 (by `go`)"; "Restarted at 10:59 AM CT ..."; "Stop flag: off. End of day: flat." | true; the restart note is present, and there was a restart | match |
+
+- **The summary is exact to the cent.** Fly's `summary_listing` at 3:05:09: 87 windows, 87 requests, 380 orders, complete, 0 failed.
+- **Fees posted:** Tuesday 2026-12-01's were 0.35 (regulatory) and 0.01 (CAT) = **0.36, exactly its estimate**; 16,178.79 less 0.36 is today's start, 16,178.43. Today's post about 7 PM.
+
+### 8. The shadow loss-stop book
+
+The real check (the 5 s account read) never came near the stop. The shadow book's largest difference all day: **24.86 dollars at 11:16:52**, in the first minutes after the resume (11:15 to 11:21 it stayed 23 to 25 dollars apart): the shadow estimate was *below* the real equity (16,145.54 against 16,170.40) while JEM-46's 13 shares rose about 2 dollars each, and it caught up when that position's raised stop sold at 11:21:24. So it would have fired sooner, not later. Inferred cause: IEX printed few JEM trades then (the trail held raises 3,694 times for "trades too old" in the afternoon). From 11:23:30 to the close at most 6.99 dollars (12:45:42). The morning's largest was 9.06. `dropped` 0 after the restart (the morning's 1 belonged to v45's process). Shadow only, as designed.
+
+### 9. Discord and Healthchecks
+
+- **Since midnight:** `commands` 18 (Michael's 6: `pair on`, `status`, `hold`, `trail on uncapped`, `status`, `go`), `trading` 63, `alerts` 0. **After the 10:30 pause:** `commands` 12, `trading` 39 (36 five-minute lines, the two close-out lines and the summary), `alerts` 0. No mention of Michael in any.
+- **Healthchecks:** up, last ping 3:22:08 PM; today's flips: down 10:58:34 and up 10:58:54, around the deploy (the tool paused the check at 10:58:32). The builder's deploy at 3:23 PM came after this read.
+
+### 10. The Fly machine (Prometheus 8:30 AM to 3:15 PM; worker rows)
+
+- **The deploy reset the CPU burst balance:** full (50,000) at 10:55, **5,091 at 11:00**, then refilling about 1,450 every 5 minutes to full at 1:40 PM (measured). **No throttling in any minute**, so the low balance cost nothing today; a deploy that needed a burst soon after would have less (inferred).
+- CPU in use, afternoon 0.57 to 2.27 (2:10 PM; Fly's hundredths of a second, about percent of one core); the day's highest 3.55 at 11:00 (start-up). Every 10 minutes from 11:20: 1.38, 1.37, 1.55, 1.28, 1.20, 1.40, 1.62, 1.57, 1.55, 1.57, 1.73, 1.62, 1.67, 1.33, 1.38, 1.82, 1.85, 2.27, 1.47, 1.87, 1.55, 0.93. Steal at most 3.17 (2:10); load at most 0.46 (2:42); memory available at least 313 MB (3:06).
+- Worker rows 11:14 to 3:00 (221, no long window): process CPU at most 1.8 percent, machine busy 2.1, steal 3.0 (2:09); **event-loop delay at most 89.1 ms (2:13:42; the morning's at most 24.6)**, nothing stored around it; decision 90th percentile at most 318 ms, slowest decision 434 ms, queue wait at most 254 ms, 0 dropped. Nothing here explains any slow step.
+
+### 11. Anything else that did not behave as designed
+
+Nothing the pass rule scores. For information, none touching money:
+- **A record's label, not a fault:** three `trail_stop_cancelled_at_partial_take_profit` rows at 2:45 (CHYM, RBRK, PCVX) carry `ours: true`. Alpaca's records show **Alpaca** cancelled each raised stop 1 ms after its moved take-profit's first piece (02.406 / 02.407, 04.073 / 04.074, 04.375 / 04.376), before our cancel-all (05.794). In the code (`src/worker.ts`) `ours` means only that the report came while a sale of ours owned the selling, "which may have cancelled it"; the brief reads `ours` true as "the stack's own cancel". No alert or message said the stack cancelled them. **So the trail cancelled no stop during the close-out's moves.**
+- **`stop_raise_ended.takeProfit`** shows the moved price for the four moved positions that filled in pieces or not at all (CHYM, PCVX, RBRK, SR) but the 20% price for the seven that filled in one piece; the brief says it is the moved price after a move. Logging only.
+- **`closeout_result.sold` names 11 symbols, not 13:** RBRK and XYZ were sold by their moved limits after the sale's own reads (05.335 and 07.563); both are flat in Alpaca's records. Logging only.
+- **The trail's request cost is mostly asks:** of the 2,515 requests under the `raise` tag, 351 are the 117 raises (3 each), 98 their own lookups, 14 the 7 dropped tries, and **2,052 are freshness asks** of raised stops that Alpaca's order list did not show by their own id (median 10 a minute, at most 24; the tag at most 30 a minute against the trail's 36). 98 of the 117 raises were confirmed only by their own lookup, 2.1 to 7.0 s after sending, though Alpaca had already replaced the stop 32 to 111 ms after the send; inferred: Alpaca's live updates did not report those replaces. Within the trail's limits and outside the safety budget; Alpaca's remaining never went below 186 in a minute with raises outside the close-out.
+- The deploy's reset of the CPU burst balance (section 10).
+- **Fills far above the price seen (IEX):** 18 of the day's 189 entries filled more than 1% above the signal price, the most JEM-64 (signal 23.82, filled 24.90 at 12:41, 4.5% above): its stop, 1% below the signal at 23.58, sat 5.3% below its fill, and it lost 15.70, the afternoon's largest. The stop was where the design puts it (from the price seen); the IEX feed's print was behind the market. The same feed caused Alpaca's three JEM refusals the other way. A paper-feed observation, not a fault.
+- Still untested live: the pair move, v45's late-list case (`pairPart` 0 of 7 all day), the undecided-limits mentions.
+
+### 12. Recommended fixes, a proposal only (no code)
+
+- **No fix proposed.** The stack did its part; the stack is frozen except for bug fixes, and nothing today is a bug that touches money.
+- **Logging and review wording only (no Alpaca requests, no group 1 review), for Michael's backlog if he wants them:** (a) name what `ours` in `trail_stop_cancelled_at_partial_take_profit` means ("came while a sale of ours owned the selling"), or set it from Alpaca's own cancel time, so a review does not read Alpaca's cancel as ours; (b) say in the brief that `stop_raise_ended.takeProfit` can still show the 20% price after a move that filled in one piece; (c) say in the brief that `closeout_result.sold` leaves out positions sold by a moved limit after the sale's reads.
+- **A question for later, not now:** whether the trail's freshness asks (about 10 a minute with 14 to 17 tracked positions) are worth reducing in the strategy phase. They cost Alpaca's shared requests only and left at least 186 remaining today.
+- **Thursday 2026-12-03's limits (Michael's decision):** posted at 3:10:03 PM, all four waiting (suggested 250 / 500 / 100 / cap 1, mode normal); with any undecided at the 8:30 AM open there is no trading. Today's bracket, `pair on` and `trail on uncapped` end with the day: Thursday runs the default 0.4 and 0.25 percent bracket with no pairs and no trail unless he sends them again (`trail on uncapped` needs a bracket set). Today cost -127.17 on 189 entries (about -0.67 each; the afternoon -1.27 each, with JEM 33 entries -101.18); the low was 26 percent of the loss stop. Lowering a limit is a tightening he can make; raising the loss stop or a ceiling is a hard stop, his alone.
+
+---
+
+### The trailing stop, uncapped: how it behaved (Michael's 2026-11-30 list; measured)
+
+**In short: 117 raises sent, 117 in force, 0 refused, 0 unclear, 0 reverted, 0 late; 0 gaps between an old stop and its raised one; nothing waited on a raise; no raise during the close-out; every raised stop that triggered sold.**
+
+- **Tracked positions:** 77 uncapped entries; 72 `stop_raise_ended` rows. The 5 without a row (JEM-48, -51, -53, -56, -65) were each sold by their first stop 4.0 to 10.2 s after their entry's last piece (Alpaca's records: 4.03, 10.18, 6.45, 4.14, 7.22 s), so within about one order-sync gap of 10 s; that the sync never saw them is inferred from those times. `rebuilt` 0, `updatesDropped` 0, `closedWhileDown` 0 (no restart while trailing).
+- **Raises:** first 11:18:23.975 (GTLB-18), last 2:40:36.287 (GTLB-21). 36 positions raised at least once, 41 never. Raises per raised position: 1 raise 9 positions, 2 raises 10, 3 raises 5, 4 raises 4, 5 raises 2, 6 raises 1 (RBRK-8), 7 raises 2 (OSCR-4, PCVX-7), 8 raises 2 (CBRS-11, GTLB-21), 11 raises 1 (SIG-8, stop 101.16 to 106.39). Rows by `settledBy`: own lookup 98 (`msToSettle` 2.07 / 3.95 / 7.05 s), order list 15 (0.21 / 1.41 / 6.96 s), live update 4 (0.80 / 1.40 / 4.51 s). Alpaca's answer 65 / 68 / 143 ms after the send; the old stop's `replaced_at` 32 / 35 / 111 ms after it (two clocks).
+- **Checks on every row (117 of 117):** `newStop` above `oldStop`; strictly below `latest` less 1%; at least the larger of 10 cents and 0.5% of the price under `takeProfit`; both trades at most 10 s old; `remaining` at least 100 (lowest 190); each new order names the old one and the old one reads `replaced`; `clientIdKept` true. **At most 4 raises in any 60 s (from 12:17:05.6) and 2 in any 5 s.** No raise from 10 s before the 2:45 due time to the end of the close-out.
+- **Dropped before any replace:** 7 `stop_raise_dropped` rows, all "the price or the position changed meanwhile", 2 requests each, then a 10 s wait (RBRK-8, KNTK-3, VICR-8, PCVX-7 twice, LFST-6, CBRS-11). **Held back with nothing asked** (`stopRaises.heldBack`, afternoon): "trades too old" 3,694, "another raise in flight" 128, "dropped: ..." 7, "waiting after a dropped try" 3; **"protection work on another position" 0**, so no raise was ever held for a stuck or unprotected position (none existed).
+- **Waits because of a raise (`stop_raise_wait`): 0. `stop_raise_cancel_after_settle`: 0. `stop_unanswered_wait`, `stop_raise_checked`, `stop_raise_lookup_failed`, `stop_raise_failed`, `hidden_stop_sale`, `told_later_dropped`, `fresh_stop_price`: 0.** `hidden_stop_end_seen`: 9, all at 2:45 for the raised stops cancelled in the close-out (`ownSaleRunning` true).
+- **The asks against the brief's bound:** at most 24 asks in a minute (2:23 PM), about 8 hidden raised stops at 3 asks a minute each (inferred); the brief's simulator has raises stop entirely from 11 hidden positions. `heldBack` never shows "room for the asks of hidden stops", so no raise waited for the asks today.
+- **Requests (Michael's rule on Alpaca's shared limit):** the `raise` tag sent 2,515 in the afternoon (detail in section 11), at most 30 in a minute (2:25 PM, Alpaca's remaining 188 that minute). No safety try waited in any minute with raises (every budgeted counter 0 all afternoon). No minute with raises went below 186 remaining outside the close-out (180 in it, where the 11 were asks).
+- **Time without a stop because of a raise: none.** For all 117, Alpaca's `replaced_at` of the old stop equals the new stop's `created_at` exactly. `withoutStopMs`: 0 in 33 rows; null in 33, each a stop that sold the whole position in more than one piece (no gap: the stop was working until its last piece); 541, 462 and 1,261 ms for the three moves that filled in pieces and 9,477 to 10,809 ms for the three market sales at 2:45, each matching Alpaca's records.
+- **How each position exited:** in the table of section 3 (37 first stop, 27 raised stop, 10 moved take-profit, 3 market sale). No exit pair was raised (every `stop_raise` has `kind` "bracket"); no partial take-profit, so no remainder protection to check against a raised price.
+- **Close-out moves from 20% away:** 11, in section 4's table; every `stopPrice` was the raised stop (or the first stop for CHRD, JCI and SR, never raised).
+- **Nothing sold, re-protected or alerted about because a stop was replaced:** no `unprotected_position`, `bare_remainder`, `fresh_stop`, `exit_pair_broken`, `late_notice` or missing-exit sale in the afternoon.
+
+**Per position (77; "Raises" is sent / in force; "Raised to" the last stop in force; profit or loss from Alpaca's fills; times Central, 12-hour, all AM 11 or later and PM from 12):**
+
+| Entry | Shares | Fill | First stop | Raised to | Raises | Exit | At | Price | P and L |
+| :--- | ---: | ---: | ---: | ---: | :--- | :--- | :--- | ---: | ---: |
+| USFD-2 | 2 | 112.10 | 110.86 | - | 0 / 0 | market sale (2:45) | 2:45:16 | 112.10 | 0.00 |
+| VICR-8 | 1 | 151.20 | 149.40 | 150.91 | 2 / 2 | raised stop | 12:31:14 | 150.78 | -0.42 |
+| RBRK-8 | 2 | 98.70 | 97.66 | 100.02 | 6 / 6 | raised stop | 1:08:54 | 100.01 | +2.62 |
+| JCI-2 | 1 | 143.36 | 141.89 | - | 0 / 0 | moved take-profit (2:45) | 2:45:03 | 143.56 | +0.20 |
+| CHRD-4 | 1 | 133.03 | 131.44 | - | 0 / 0 | first stop | 1:55:53 | 131.38 | -1.65 |
+| CBRS-10 | 2 | 120.78 | 119.56 | 121.45 | 4 / 4 | raised stop | 12:14:18 | 121.04 | +0.52 |
+| JEM-46 | 13 | 18.70 | 18.37 | 21.01 | 2 / 2 | raised stop | 11:21:24 | 20.83 | +27.69 |
+| PAYC-3 | 1 | 248.01 | 245.31 | 248.34 | 3 / 3 | moved take-profit (2:45) | 2:45:03 | 249.19 | +1.18 |
+| SIG-6 | 2 | 104.86 | 103.00 | - | 0 / 0 | first stop | 12:32:27 | 102.69 | -4.34 |
+| GTLB-18 | 4 | 51.35 | 50.81 | 51.44 | 3 / 3 | raised stop | 11:47:09 | 51.44 | +0.36 |
+| OSCR-4 | 10 | 24.95 | 24.68 | 25.31 | 7 / 7 | raised stop | 1:30:26 | 25.27 | +3.22 |
+| XYZ-4 | 3 | 81.17 | 80.33 | - | 0 / 0 | first stop | 1:05:41 | 80.37 | -2.40 |
+| CHYM-3 | 7 | 34.95 | 34.59 | 34.77 | 1 / 1 | moved take-profit (2:45) | 2:45:02 | 35.00 | +0.34 |
+| SR-2 | 2 | 86.43 | 85.56 | - | 0 / 0 | market sale (2:45) | 2:45:15 | 86.08 | -0.70 |
+| PCVX-6 | 5 | 49.04 | 48.52 | 49.30 | 4 / 4 | raised stop | 11:48:28 | 49.13 | +0.45 |
+| KNTK-2 | 4 | 60.20 | 59.52 | 60.17 | 2 / 2 | raised stop | 11:56:30 | 60.13 | -0.29 |
+| JEM-47 | 11 | 21.70 | 21.24 | 22.76 | 2 / 2 | raised stop | 11:22:27 | 22.79 | +11.95 |
+| JEM-48 | 11 | 22.68 | 22.45 | - | 0 / 0 | first stop (no row) | 11:22:51 | 22.23 | -4.99 |
+| JEM-49 | 11 | 22.49 | 22.18 | - | 0 / 0 | first stop | 11:23:43 | 22.15 | -3.74 |
+| LFST-2 | 17 | 14.10 | 13.95 | - | 0 / 0 | first stop | 11:35:11 | 13.94 | -2.72 |
+| JEM-50 | 11 | 22.40 | 21.98 | - | 0 / 0 | first stop | 11:25:50 | 21.82 | -6.41 |
+| JEM-51 | 10 | 22.81 | 22.54 | - | 0 / 0 | first stop (no row) | 11:28:07 | 22.45 | -3.64 |
+| JEM-52 | 11 | 22.74 | 22.16 | 22.99 | 1 / 1 | raised stop | 11:32:06 | 22.65 | -0.99 |
+| JEM-53 | 10 | 23.50 | 23.27 | - | 0 / 0 | first stop (no row) | 11:32:41 | 23.03 | -4.70 |
+| JEM-54 | 10 | 24.49 | 23.99 | 25.06 | 2 / 2 | raised stop | 11:33:26 | 24.27 | -2.20 |
+| JEM-55 | 9 | 25.39 | 25.11 | - | 0 / 0 | first stop | 11:34:01 | 25.02 | -3.33 |
+| LFST-3 | 17 | 14.01 | 13.82 | 13.98 | 2 / 2 | raised stop | 1:15:40 | 13.99 | -0.41 |
+| JEM-56 | 10 | 23.50 | 23.23 | - | 0 / 0 | first stop (no row) | 11:38:50 | 23.12 | -3.80 |
+| JEM-57 | 10 | 23.58 | 23.29 | - | 0 / 0 | first stop | 11:39:57 | 23.10 | -4.80 |
+| JEM-58 | 10 | 23.66 | 23.25 | - | 0 / 0 | first stop | 11:45:34 | 23.11 | -5.50 |
+| GTLB-19 | 4 | 51.64 | 51.10 | 51.96 | 5 / 5 | raised stop | 12:38:33 | 51.88 | +0.96 |
+| PCVX-7 | 5 | 49.37 | 48.85 | 50.12 | 7 / 7 | moved take-profit (2:45) | 2:45:04 | 50.31 | +4.70 |
+| JEM-59 | 10 | 23.79 | 23.44 | 24.10 | 3 / 3 | raised stop | 11:58:00 | 23.96 | +1.74 |
+| KNTK-3 | 4 | 60.25 | 59.58 | 60.12 | 2 / 2 | raised stop | 2:38:50 | 60.21 | -0.16 |
+| JEM-60 | 10 | 24.15 | 23.70 | - | 0 / 0 | first stop | 12:05:23 | 23.40 | -7.50 |
+| CBRS-11 | 2 | 121.43 | 120.20 | 123.64 | 8 / 8 | moved take-profit (2:45) | 2:45:02 | 124.86 | +6.86 |
+| JEM-61 | 10 | 23.40 | 23.08 | - | 0 / 0 | first stop | 12:16:43 | 23.00 | -4.00 |
+| JEM-62 | 10 | 23.53 | 23.20 | - | 0 / 0 | first stop | 12:21:39 | 23.03 | -5.00 |
+| SIG-7 | 2 | 103.20 | 102.04 | - | 0 / 0 | first stop | 12:54:55 | 101.84 | -2.72 |
+| JEM-63 | 10 | 23.00 | 22.53 | - | 0 / 0 | first stop | 12:36:26 | 22.40 | -6.00 |
+| GTLB-20 | 4 | 52.00 | 51.47 | 52.04 | 3 / 3 | raised stop | 1:10:49 | 52.00 | 0.00 |
+| VICR-9 | 1 | 151.50 | 149.57 | - | 0 / 0 | first stop | 1:23:26 | 149.51 | -1.99 |
+| JEM-64 | 10 | 24.90 | 23.58 | - | 0 / 0 | first stop | 12:52:55 | 23.33 | -15.70 |
+| JEM-65 | 10 | 24.00 | 23.50 | - | 0 / 0 | first stop (no row) | 12:56:39 | 23.14 | -8.60 |
+| SIG-8 | 2 | 102.36 | 101.16 | 106.39 | 11 / 11 | raised stop | 2:08:47 | 106.24 | +7.76 |
+| JEM-66 | 10 | 24.36 | 24.01 | - | 0 / 0 | first stop | 1:02:25 | 24.00 | -3.64 |
+| JEM-67 | 10 | 23.99 | 23.65 | - | 0 / 0 | first stop | 1:04:32 | 23.50 | -4.90 |
+| XYZ-5 | 3 | 80.46 | 79.64 | 80.05 | 1 / 1 | moved take-profit (2:45) | 2:45:07 | 80.51 | +0.16 |
+| JEM-68 | 10 | 23.95 | 23.65 | - | 0 / 0 | first stop | 1:08:54 | 23.32 | -6.35 |
+| RBRK-9 | 2 | 100.08 | 99.04 | 100.08 | 2 / 2 | moved take-profit (2:45) | 2:45:05 | 100.81 | +1.46 |
+| GTLB-21 | 4 | 51.95 | 51.40 | 52.72 | 8 / 8 | moved take-profit (2:45) | 2:45:03 | 53.33 | +5.54 |
+| JEM-69 | 10 | 23.90 | 23.54 | 23.79 | 1 / 1 | raised stop | 1:19:03 | 23.71 | -1.90 |
+| LFST-4 | 17 | 13.99 | 13.85 | - | 0 / 0 | first stop | 1:18:34 | 13.81 | -3.14 |
+| LFST-5 | 18 | 13.83 | 13.69 | - | 0 / 0 | first stop | 1:19:39 | 13.68 | -2.70 |
+| LFST-6 | 18 | 13.50 | 13.36 | 13.61 | 5 / 5 | raised stop | 1:27:46 | 13.59 | +1.62 |
+| JEM-70 | 10 | 24.70 | 24.28 | - | 0 / 0 | first stop | 1:22:18 | 24.21 | -4.90 |
+| JEM-71 | 10 | 25.00 | 24.67 | - | 0 / 0 | first stop | 1:24:18 | 24.50 | -5.00 |
+| VICR-10 | 1 | 150.49 | 148.50 | 151.32 | 1 / 1 | raised stop | 1:41:46 | 150.86 | +0.37 |
+| LFST-7 | 18 | 13.55 | 13.41 | 13.53 | 2 / 2 | raised stop | 1:37:57 | 13.53 | -0.36 |
+| OSCR-5 | 9 | 25.29 | 25.03 | 25.32 | 3 / 3 | market sale (2:45) | 2:45:15 | 25.31 | +0.18 |
+| LFST-8 | 18 | 13.54 | 13.40 | - | 0 / 0 | first stop | 1:43:41 | 13.29 | -4.50 |
+| JEM-72 | 10 | 24.36 | 24.01 | 24.36 | 1 / 1 | raised stop | 1:40:31 | 24.05 | -3.10 |
+| JEM-73 | 10 | 25.11 | 24.75 | - | 0 / 0 | first stop | 1:43:58 | 24.75 | -3.60 |
+| LFST-9 | 18 | 13.30 | 13.16 | - | 0 / 0 | first stop | 1:46:39 | 13.15 | -2.70 |
+| JEM-74 | 9 | 25.50 | 24.97 | 25.40 | 1 / 1 | raised stop | 1:44:44 | 25.35 | -1.35 |
+| JEM-75 | 9 | 25.33 | 25.07 | - | 0 / 0 | first stop | 1:46:25 | 25.10 | -2.07 |
+| VICR-11 | 1 | 151.14 | 149.44 | 152.94 | 4 / 4 | moved take-profit (2:45) | 2:45:04 | 154.53 | +3.39 |
+| LFST-10 | 18 | 13.18 | 13.04 | 13.11 | 1 / 1 | raised stop | 1:49:33 | 13.12 | -1.08 |
+| JEM-76 | 9 | 25.10 | 24.81 | - | 0 / 0 | first stop | 1:49:05 | 24.70 | -3.60 |
+| LFST-11 | 19 | 13.12 | 12.99 | - | 0 / 0 | first stop | 1:50:13 | 12.98 | -2.67 |
+| LFST-12 | 19 | 12.93 | 12.76 | 12.91 | 2 / 2 | raised stop | 1:52:29 | 12.89 | -0.74 |
+| LFST-13 | 19 | 12.92 | 12.79 | 12.88 | 1 / 1 | raised stop | 1:53:51 | 12.88 | -0.76 |
+| LFST-14 | 19 | 12.87 | 12.72 | 12.96 | 4 / 4 | raised stop | 1:57:00 | 12.96 | +1.71 |
+| JEM-78 | 9 | 26.29 | 25.90 | - | 0 / 0 | first stop | 1:56:14 | 25.80 | -4.41 |
+| JEM-79 | 9 | 26.36 | 25.92 | - | 0 / 0 | first stop | 1:58:22 | 25.60 | -6.84 |
+| LFST-15 | 19 | 12.90 | 12.77 | - | 0 / 0 | first stop | 2:02:41 | 12.75 | -2.91 |
+| CHRD-5 | 1 | 131.46 | 130.09 | - | 0 / 0 | moved take-profit (2:45) | 2:45:01 | 130.90 | -0.56 |
+| **Totals** | | | | | **117 / 117** (0 refused, 0 unclear, 0 reverted) | 37 first stop, 27 raised stop, 10 moved, 3 market | | | **-97.50** |
+
+(OSCR-5 at 2:45: its raised stop 25.32 was also the bid, so its move was skipped and it was sold at market at 25.31.)
+
+### Extra item 1: Live K1 cases (Michael's answer 5 of 2026-12-01)
+
+**Named first: none.** No raised stop was dropped, refused, rejected, expired or left `held` after its take-profit's cancel. All 27 raised stops that triggered sold their whole position.
+
+Judged by K1's written criteria (the C2 log, "The trial tool's pass criteria, written before the run"), from Alpaca's records. Times Central, 12-hour (11:xx AM, then PM). Columns: "Last raise" is the old stop's `replaced_at` (equal to the new stop's `created_at` in every case); "TP cancel" is Alpaca's `canceled_at` of the take-profit; "Trigger" the raised stop's `submitted_at`; "Sold" its `filled_at`; slip is the fill against the stop, in cents.
+
+| Entry | Shares | Raises | Stop first / last | Last raise | TP cancel | Trigger | Sold (pieces) | Fill / stop (slip) | TP cancel to sale | Judgement |
+| :--- | ---: | ---: | :--- | :--- | :--- | :--- | :--- | :--- | ---: | :--- |
+| JEM-46 | 13 | 2 | 18.37 / 21.01 | 11:21:22.971 | 23.901 | 23.906 | 24.235 (1) | 20.83 / 21.01 (-18) | 0.33 s | not settled (no reads) |
+| JEM-47 | 11 | 2 | 21.24 / 22.76 | 11:22:24.927 | 26.624 | 26.629 | 27.905 (2) | 22.79 / 22.76 (+3) | 1.28 | not settled (no reads) |
+| PCVX-6 | 5 | 4 | 48.52 / 49.30 | 11:26:05.893 | 11:48:27.292 | 27.315 | 28.205 (1) | 49.13 / 49.30 (-17) | 0.91 | not settled (no reads) |
+| GTLB-18 | 4 | 3 | 50.81 / 51.44 | 11:31:15.403 | 11:47:07.944 | 07.964 | 09.516 (3) | 51.44 / 51.44 (0) | 1.57 | not settled (no reads) |
+| JEM-52 | 11 | 1 | 22.16 / 22.99 | 11:31:46.339 | 11:32:05.317 | 05.331 | 06.952 (2) | 22.65 / 22.99 (-34) | 1.64 | not settled (one raise) |
+| JEM-54 | 10 | 2 | 23.99 / 25.06 | 11:33:24.321 | 25.042 | 25.047 | 26.575 (3) | 24.27 / 25.06 (-79) | 1.53 | not settled (no reads) |
+| KNTK-2 | 4 | 2 | 59.52 / 60.17 | 11:38:29.873 | 11:56:28.886 | 28.905 | 30.760 (2) | 60.13 / 60.17 (-4) | 1.87 | not settled (no reads) |
+| CBRS-10 | 2 | 4 | 119.56 / 121.45 | 11:51:54.140 | 12:14:17.166 | 17.172 | 18.641 (2) | 121.04 / 121.45 (-41) | 1.48 | not settled (no reads) |
+| JEM-59 | 10 | 3 | 23.44 / 24.10 | 11:57:50.046 | 11:57:58.487 | 58.492 | 11:58:00.083 (3) | 23.96 / 24.10 (-14) | 1.60 | not settled (no reads) |
+| GTLB-19 | 4 | 5 | 51.10 / 51.96 | 12:18:35.246 | 12:38:32.718 | 32.723 | 33.467 (1) | 51.88 / 51.96 (-8) | 0.75 | not settled (no reads) |
+| VICR-8 | 1 | 2 | 149.40 / 150.91 | 12:22:38.826 | 12:31:13.498 | 13.506 | 14.304 (1) | 150.78 / 150.91 (-13) | 0.81 | not settled (no reads) |
+| KNTK-3 | 4 | 2 | 59.58 / 60.12 | 12:38:44.681 | 2:38:48.211 | 48.218 | 50.243 (3) | 60.21 / 60.12 (+9) | 2.03 | not settled (no reads) |
+| LFST-3 | 17 | 2 | 13.82 / 13.98 | 12:39:41.214 | 1:15:38.340 | 38.377 | 40.425 (3) | 13.99 / 13.98 (+1) | 2.09 | not settled (no reads) |
+| RBRK-8 | 2 | 6 | 97.66 / 100.02 | 12:44:12.857 | 1:08:53.801 | 53.806 | 54.000 (1) | 100.01 / 100.02 (-1) | 0.20 | not settled (no reads) |
+| GTLB-20 | 4 | 3 | 51.47 / 52.04 | 12:50:25.623 | 1:10:48.382 | 48.388 | 49.790 (2) | 52.00 / 52.04 (-4) | 1.41 | not settled (no reads) |
+| OSCR-4 | 10 | 7 | 24.68 / 25.31 | 1:12:08.403 | 1:30:25.976 | 25.984 | 26.770 (1) | 25.27 / 25.31 (-4) | 0.79 | not settled (no reads) |
+| JEM-69 | 10 | 1 | 23.54 / 23.79 | 1:18:57.759 | 1:19:02.180 | 02.197 | 03.117 (1) | 23.71 / 23.79 (-8) | 0.94 | not settled (one raise) |
+| LFST-6 | 18 | 5 | 13.36 / 13.61 | 1:24:11.715 | 1:27:45.449 | 45.459 | 46.705 (2) | 13.59 / 13.61 (-2) | 1.26 | not settled (no reads) |
+| LFST-7 | 18 | 2 | 13.41 / 13.53 | 1:30:51.166 | 1:37:56.119 | 56.124 | 57.293 (2) | 13.53 / 13.53 (0) | 1.17 | not settled (no reads) |
+| VICR-10 | 1 | 1 | 148.50 / 151.32 | 1:36:49.495 | 1:41:45.760 | 45.766 | 46.340 (1) | 150.86 / 151.32 (-46) | 0.58 | not settled (one raise) |
+| JEM-72 | 10 | 1 | 24.01 / 24.36 | 1:40:10.388 | 1:40:29.283 | 29.287 | 31.729 (4) | 24.05 / 24.36 (-31) | 2.45 | not settled (one raise) |
+| JEM-74 | 9 | 1 | 24.97 / 25.40 | 1:44:23.936 | 1:44:43.303 | 43.321 | 44.826 (2) | 25.35 / 25.40 (-5) | 1.52 | not settled (one raise) |
+| LFST-10 | 18 | 1 | 13.04 / 13.11 | 1:48:02.790 | 1:49:33.334 | 33.339 | 33.678 (1) | 13.12 / 13.11 (+1) | 0.34 | not settled (one raise) |
+| LFST-12 | 19 | 2 | 12.76 / 12.91 | 1:51:13.589 | 1:52:28.275 | 28.280 | 29.871 (2) | 12.89 / 12.91 (-2) | 1.60 | not settled (no reads) |
+| LFST-13 | 19 | 1 | 12.79 / 12.88 | 1:53:12.058 | 1:53:50.253 | 50.257 | 51.242 (2) | 12.88 / 12.88 (0) | 0.99 | not settled (one raise) |
+| LFST-14 | 19 | 4 | 12.72 / 12.96 | 1:55:20.516 | 1:56:57.974 | 57.980 | 1:57:00.147 (3) | 12.96 / 12.96 (0) | 2.17 | not settled (no reads) |
+| SIG-8 | 2 | 11 | 101.16 / 106.39 | 2:03:23.526 | 2:08:46.603 | 46.608 | 47.651 (2) | 106.24 / 106.39 (-15) | 1.05 | not settled (no reads) |
+
+- **What passes, on every one of the 27, from Alpaca's records:** each raise named the old order and the old order reads `replaced`; the raised stop that sold is the last raise's order; no accepted raise ended rejected or expired; the raised stop sold the whole position; **the take-profit was cancelled by Alpaca not early** (0.72 s at the least after the last raise took effect; the rule fails it only if more than 10 ms before) and **within 5 s of the sale** (0.20 / 1.28 / 2.45 s); Alpaca stamped the trigger 4 to 37 ms after that cancel (median 6 ms); no order or share was left (every leg ended; the account flat at the close); no clean-up sale.
+- **What is missing, so not one is PASS:** K1's reads by the tool, above all "no read showing the stop still `held` more than 1 s after that cancel" and "the take-profit still live in the reads after the first raise". A live raised stop has no such reads. Alpaca's `submitted_at` 4 to 37 ms after the cancel speaks to the first, but the rule is written for the tool's reads, so it is not counted. **7 also had only one raise** (K1 needs a second accepted raise): "not settled (one raise)".
+- **Slippage of the raised stops' fills against their stop:** -79 to +9 cents, median -4 (JEM-54 -79 cents, JEM moving fast).
+- **Running tally (first live day): 27 cases: PASS 0, FAIL 0, not settled 27** (20 with every part Alpaca's records can show passing, 7 with one raise only). Nothing dropped, refused or left held.
+
+### Extra item 2: K7 watch (Michael, 2026-12-02, 11:20 AM)
+
+**By Alpaca's times: no cancel landed while a raise was still in progress.** For every one of the 117 raises, Alpaca replaced the old stop 32 to 111 ms after the worker sent the replace (the old stop's `replaced_at`, equal to the new stop's `created_at`), and **no take-profit or stop of the same bracket was cancelled, filled or expired between the send and that `replaced_at`**. The nearest came 0.72 s after a replace (JEM-54, in the table below; both times Alpaca's own).
+
+**How checked:** for each `stop_raise` row, its window was taken two ways: Alpaca's (the worker's `sentAt` to the old stop's `replaced_at`) and the stack's (`sentAt` to `sentAt` plus `msToSettle`, and the answer's time), widened by 1 s each side for the two clocks; every other order of the same bracket (Alpaca's `group_id`) was checked for a `canceled_at`, `filled_at` or `expired_at` inside it, and the new stop for its own `canceled_at`.
+
+**In the stack's wider window, 4 cases, listed for Michael's judgement.** In each, the just-raised stop triggered and Alpaca cancelled the take-profit (its own one-cancels-the-other), after the raise had already taken effect at Alpaca but before the stack had confirmed the raise; that same live update settled the raise ("live update", about 50 ms later), and the raised stop sold the whole position:
+
+| Entry | Raise sent | Alpaca replaced the old stop | Take-profit cancelled (Alpaca) | After the replace | Stack settled the raise |
+| :--- | :--- | :--- | :--- | ---: | :--- |
+| JEM-46 | 11:21:22.938 | 22.971 | 23.901 | 0.93 s | 23.951 |
+| JEM-47 | 11:22:24.893 | 24.927 | 26.624 | 1.70 s | 26.674 |
+| JEM-54 | 11:33:24.286 | 24.321 | 25.042 | 0.72 s | 25.089 |
+| JEM-69 | 1:18:57.726 | 57.759 | 19:02.180 | 4.42 s | 19:02.239 |
+
+None of these is a cancel racing a replace at Alpaca (K7's trial case: a cancel sent while a raise is on its way). No cancel of ours came near a raise all day: no sale ran on an uncapped position before 2:45, `stop_raise_wait` is 0, and the close-out's cancel-all (2:45:05.794) came 5 min 29 s after the last raise (2:40:36.3, settled by its own lookup a few seconds later). Whether these four count is Michael's call; on Alpaca's times, live data shows no K7 case today.
+
+### Extra item 3: Long fills (Michael, 2026-12-02, 12:15 PM item 3 and 12:35 PM)
+
+Method of `builds/c2-proposal-2026-12-02-slow-fill-stop.md` and its addendum: first piece to last from Alpaca's FILL activities, every entry of the day.
+
+- **Entries whose fills spanned more than 10 s: 0 of 189** (morning 0 of 112, afternoon 0 of 77). Longest: GTLB-1 4.54 s (8:35, 2 pieces), then LFST-12 4.11 s (1:50 PM, 7 pieces, the afternoon's longest), CBRS-1 3.18 s. So there is nothing to read from IEX trades: **today's evidence: strong against 0, strong for 0, weak 0, none 0.**
+- **Filled in pieces:** morning 64 of 97 entries of more than 1 share, afternoon 42 of 69 (afternoon median span 1.02 s).
+- **Alpaca's slowest wait from sending to the first piece, entries sent 8:35:00 to 8:39:59 (the proposal's window; 19 that filled): 10.86 s (CHYM-1, sent 8:35:28.1),** then JCI-1 10.43 and CHRD-1 8.51 s; median 1.10 s; the addendum gave 10.9 s for this morning, so measured again it agrees. Under the 19 s of every day without long fills: the split holds as the addendum states it (long fills on 7 of the 11 days with entries at the open, slowest waits 27 to 102 s; none on the other 4, at most 19 s, today one of those 4). The afternoon's waits: 0.14 / 0.72 / 1.29 s.
+- **Running tallies:** the reviews' count of "can a stop trigger while its entry is still filling" stays **strong against 1, strong for 0, weak 0, none 9** (Tuesday's whole day; this morning and afternoon add nothing). The proposal's backfill, kept apart from it: **59 long fills in 12 normal days, all from entries sent 8:35 to 8:40**; its 12 days already include this morning, so the only new day-part is this afternoon, which adds 0.
+- The first-entry setting (no entries before 8:40) was **not live today**; Fly's log shows it starting at 3:23:54 PM (`firstEntryMinutesAfterOpen` 10), so Thursday is its first day. Per Michael's 12:35 PM note, the long fills look like the paper fill engine at the open, and the cutoff is a paper finding to revisit with live data.
+
+### Not measured
+
+The pair move and v45's late-list case (no case today); the undecided-limits mentions; today's posted fees (about 7 PM); the looks of the close-out's wait (not stored); the cause of Alpaca's slowness at 2:45; why Alpaca's live updates did not settle most raises (inferred, not read from the stream); the difference between the two clocks; Fly's log before 2:44:36 PM.
+
+### For Michael
+
+- **Thursday's limits are waiting** (posted 3:10 PM). With them undecided at the 8:30 AM open there is no trading. Today's bracket, `pair on` and `trail on uncapped` end with the day; send them again for Thursday if wanted (the trail needs a bracket).
+- Nothing else needs action: both close-outs flat, the summary exact to the cent, no alert, the account 16,051.26 with no position or order.
+- The trail's first afternoon: 117 raises, every one in force, no gap, nothing waited on a raise, 27 raised stops sold cleanly (K1: 0 fail, 27 not settled for want of the trial's reads). K7: none by Alpaca's times; four borderline cases in the stack's wider window are listed for your call. Long fills: none today.
+
+Research input for a human decision, never an instruction to act. Paper only.
+
+- **How it was run (builder's note):** by one read-only agent of this session from `builds/daily-review-brief.md` on main (with Michael's three extra items: live K1 cases, the K7 watch of 11:20 AM, and the long-fill count of 12:15 and 12:35 PM), records read 3:10 to 3:26 PM CT, written to the session's scratch folder and committed here by the builder after a check for dashes, account numbers and key values (none found). It ran alongside first-entry round 5 and the v47 deploy (3:23 PM), which it did not judge.
