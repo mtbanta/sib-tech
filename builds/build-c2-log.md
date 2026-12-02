@@ -1554,3 +1554,19 @@ Read only, per Michael's 11:25 AM change (documents, stored rows and Alpaca reco
 - **Alpaca's documentation:** the exits "won't be active until the first order is completely filled"; silent on cancelling a partly filled entry's rest (its group rule: "If any one of the orders is canceled, any remaining open order in the group is canceled"); "held" undocumented; paper partial fills "10% of the time".
 - **Measured:** 1,479 of 2,251 multi-share entries (65.7%) filled in pieces, median span 1.25 s; 46 over 10 s, **45 of them at 8:35 to 8:40**, on 5 of 8 days. Of the 46: **strong against 12, weak 1, strong for 0, none 33** (the stop did not trigger before the last piece in any case with prints below it; triggers 0.03 to 39.9 s after the last piece). Cost about 10.32 dollars over the 13 against selling at the stop (inferred, includes normal slippage). This backfill is not added to the reviews' running tally (SMMT-1 already in it).
 - **Options:** A leave it; **B no entries before 8:40 (`MIN_MINUTES_AFTER_OPEN` 5 to 10, one line of money code, about 23 fewer entries a day, would have avoided 45 of 46): recommended**; C cancel the rest after N s (5 s: 64 entries, 0.96% of shares; outcome for the exits unknown, paper test first, about 100 requests for 20 tries); D protect each piece (not possible under held exits without rebuilding entries; not recommended); E limit entries (no evidence; not recommended). Nothing built until Michael approves.
+
+## Michael's decision on slow-fill stops (2026-12-02, about 12:15 PM CT), saved verbatim
+
+> Michael (2026-12-02, about 12:15 PM CT). Save verbatim in the C2 log.
+>
+> Slow-fill stops: option B, built as a setting.
+>
+> 1. Now, read only (stored rows and Alpaca records, same data as the proposal; no code, no orders, no change to the worker): for every normal day you have, show by minute from 8:30 to 9:00 the share of entries that filled in pieces and the time from first piece to last (median and slowest), and the long fills (over 10 s) by minute. For cutoffs of 8:35, 8:38, 8:40, 8:42 and 8:45: entries dropped per day and long fills avoided. Say whether the long fills cluster on particular days. Describe the long fills by kind of stock, not by name: share price, the stock's typical daily volume, and the spread at the time, compared with entries that filled quickly. The names won't carry over to the real strategy's universe; the characteristics might. Treat any pattern as a hint, since paper fills are not realistic. Recommend a cutoff from the figures. The end-of-day review comes first if they overlap.
+>
+> 2. Then, after the end-of-day review and my choice of default: build the first entry time on normal days as one setting, stored at start-up like CLOSEOUT_MINUTES_BEFORE_CLOSE, shown in the morning and Armed lines and in status. Load days and load windows unchanged. Group 1 reviews (money code), group 2 the wording. Deploy after the close through the checker if both pass.
+>
+> 3. Keep option A running: the reviews keep counting long fills, and whether a stop could have worked during them, after the cutoff too.
+>
+> 4. Option C (cancel the unfilled rest) stays for later, only after its paper test, if long fills persist or the real strategy needs entries at the open.
+>
+> Unchanged: all standing rules in CLAUDE.md. Paper only.
