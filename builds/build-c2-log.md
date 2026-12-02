@@ -1447,3 +1447,16 @@ Read only, by one agent of this session (128 Alpaca trading GETs, lowest remaini
 **Corrections to this log from the analysis:**
 - **To "Tonight's plan, and item 3b's stop rounding checked against the records":** that entry's "about 40" normal-day `base_price` refusals and "every one had its stop the full percent step below" were wrong in count and in side. My query matched the word in the order note across load days too, and it did not split the two sides. On normal days there are **53**: **14 on the stop side** ("stop_loss.stop_price must be <= base_price - 0.01") and **39 on the take-profit side** ("take_profit.limit_price must be >= base_price + 0.01"). The conclusion for item 3b stands, and only the 14 bear on it: all 14 had their stops the full percent below the price seen. Alpaca's price best matches the consolidated last sale without odd lots, which was more than the stop distance below the IEX print in 11 of 14, in wide spreads. So it is not rounding.
 - **To "Wednesday 2026-12-02 end-of-day review", section 11, "Fills far above the price seen (IEX)":** its words "the IEX feed's print was behind the market" are not supported. The print was fresh and inside the consolidated quote; JEM-64 filled in a real buying sweep, at the consolidated ask. The section itself is left as written.
+
+## Piece b, round 1 verdicts and round 2 (2026-12-02, about 7:20 PM CT)
+
+- **Round 1 (`791a318`):** group 1 CHANGES REQUIRED, group 2 CHANGES REQUIRED, on the same two brief sentences, with nothing found in the money path (group 1: the gate, sizing, orders, limits, arming and the sell path are unchanged; 13 of its 16 own breaks were caught, and the three it missed were logging only). The two sentences:
+  - (1) "only names ranked ahead of the last name listed, so the count is the slots the spares refilled" was untrue for a list that came out short, where every name skipped for price is counted and each is a slot lost;
+  - (2) "a second afternoon screen the same day adds none" was untrue after a restart (for example a deploy by the own-stop route between two `load afternoon` windows), because the guard is held in memory.
+- **Fixed in `07e3d46`** (by the coordinator; wording and tests only, no code that runs):
+  - both briefs and the comments on `LiveListResult.skippedForPrice` and `logPriceCeiling` now say both cases;
+  - also from the notes: the third `why` reason, the source of the listed names' closes, the gate's refusal reason ("position limit smaller than one share"), no afternoon row on a load day, and two comment wordings;
+  - two tests catch group 1's logging breaks R20, R21 and R28 (each checked as caught).
+  - `npx tsc --noEmit` is clean and `npm test` passes 1,792 of 1,792.
+  - The commit scan in the worktree checked 0 local secret values (the key file is only in the main checkout). The push from `main` checked all 14: "SECRET SCAN (push): clean (1 commits, 5 file versions, 14 local secret values checked)".
+- **Round 2 of up to 3** sent to both groups on fresh clean clones at `07e3d46`.
