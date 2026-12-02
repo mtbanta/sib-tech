@@ -1715,3 +1715,15 @@ Branch `trail-2026-12-01-r12-floor`, `a4f7ae3` (from cca44c6; never merged, neve
 - Stuck sales at 12 with the hold: up to 2.1 s more (shown, hanging), the rest equal; close-out and loss stop identical to round 12.
 
 So no pace removes the unbounded case without delaying a safety step: it bounds a stop lost alone at 75 remaining (about 78 s worst instead of never) at the cost of a 20-loss burst ending up to about 16 s later when the budget is held low and lookups fail together.
+
+## The trail: round 12, group 1 (on `cca44c6`, 2026-12-02, about 12:50 AM CT): apart from the parked question, PASS on the money code
+
+Round 12, the fourth of the 8 more. Nothing under checks 2, 7 or 10. No blocking finding on money code: round 11's B1 (the double count, mutant 35) and B3 (`ours` with trailing off) fixed and caught. Trailing off against v45: requests identical in 60 of 60 seeds; posts the accepted share count only. No oversell, no new loop, no new unbounded gap.
+
+Case 18 below 83, re-judged as rare: on paper normal days' lowest Alpaca remaining was 141, 148, 157 and 169, load windows 159, 171 and 185 (the 66 in the archive came from a simulated 40-position loss-stop stress test, not a trading day); group 1's simulated normal day at a trades limit of 100 reached 15 to 48 entries a minute and a lowest remaining of 183 to 184, on or off. Under 83 while trailed positions exist needs outside traffic of about 110 or more requests a minute sustained, plus a stop lost alone and no live report. Its effect is unchanged (unfound while remaining stays under 83). Group 1's view on Michael's choices: (a), accept it with "for as long as remaining stays under 83"; (b) would spend requests from the governor's 80 reserve for `stop`, cancels and the close-out, for a case that needs outside traffic.
+
+Recorded, for group 2's area (messaging and logging test gaps; the shipped code is right): the new row written with trailing off at a partial take-profit (group 2's round 12 B1, added in round 13 as f3c0850); `awaitingFill.hidden` set always, or `onRemainderSold(..., true)` always, would make trailing off's remainder line say the stack cancelled the exits; needs a trailing-off remainder-sale test pinning the old words.
+
+The builder's own suite under heavy load: 11 tests cancelled by the 300 s timeout; a low-load control run passes all.
+
+**Builder's reading of where this leaves the trail:** case 18 below 83 is "a position left without a stop with no bounded end", which stays blocking under Michael's 9:40 PM item 4 whatever its rarity (the rare-failure carve-out covers timing gaps only), so it needs his explicit ruling, as case 2 had. Under his overnight rules 2 and 3 it stays parked and the trail ships nothing tonight. Round 13 adds the last test gaps so that the commit passes everything else by morning.
