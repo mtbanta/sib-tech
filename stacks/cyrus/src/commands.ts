@@ -14,7 +14,7 @@ import { TRAIL_CAPPED, TRAIL_PHASE, TRAIL_UNCAPPED_PHASE, UNCAPPED_TAKE_PCT, for
 import { BRACKET_PHASE, bracketInWords, bracketLine, decideBracket, storedBracket } from "./bracket.ts";
 import { CONTROL_COMMAND_CURSOR, CONTROL_NOT_FLAT, CONTROL_STOP, setPhase, type DayRecord, type NotFlatState, type OrderRecord, type StopFlag, type Store } from "./store.ts";
 import { MAX_TRADES_PER_MINUTE, MAX_TRADES_PER_MINUTE_LOAD_DAY, MIN_MINUTES_BEFORE_CLOSE, describeLimits } from "./limits.ts";
-import { firstEntryClock } from "./first-entry.ts";
+import { firstEntryClock, firstEntryMinutes } from "./first-entry.ts";
 import { addMinutes, centralClock, dayWord, etDate, sessionPhase } from "./time.ts";
 import { blockedNext, goRefusal, lossPast, middayFlat, middayTimes, readHold, readPause, resumedByText, setHold, updatePause, type MiddayPause } from "./midday.ts";
 
@@ -201,11 +201,12 @@ function laterId(a: string, b: string): boolean {
   return a.length !== b.length ? a.length > b.length : a > b;
 }
 
-// The first entry time in `status` on a normal day (Michael's decision of 2026-12-02; first-entry.ts). Nothing on a load day: its mode line
-// gives the load window.
+// The first entry time in `status` on an approved normal day (Michael's decision of 2026-12-02; first-entry.ts): when entries may start, not
+// when one went out. Nothing on a load day (its own rules apply), and the caller shows it only on an approved day (group 2, round 1: a
+// lapsed or pending day has no entries to start).
 export function firstEntryStatus(day: DayRecord, setting: number): string {
   const at = firstEntryClock(day, setting);
-  return at ? `First entry today: ${at} (${setting} minutes after the open)` : "";
+  return at ? `Entries from ${at} today (${setting} minutes after the open)` : "";
 }
 
 export class CommandProcessor {
@@ -738,9 +739,11 @@ export class CommandProcessor {
       if (day.status !== "approved") return "Stop cleared. Entries still need the day's limits approved.";
       const notFlat = await this.d.store.getControl<NotFlatState>(CONTROL_NOT_FLAT);
       if (notFlat?.on) return "Stop cleared, but the account was not flat after the last close-out, so there are no entries until those positions are sold.";
+      // Michael's decision of 2026-12-02 (group 1, round 1): on a normal day entries start at the first entry time, not at the open.
+      const firstEntry = firstEntryClock(day, this.d.settings.firstEntryMinutesAfterOpen);
       if (phase === "before_open") {
         const w = isLoadDay(day) ? loadWindow(day) : null;
-        return w ? `Stop cleared. Today's limits are approved; it is a load day, so entries start at ${centralClock(w.start)}.` : "Stop cleared. Today's limits are approved, so entries can start at the open.";
+        return w ? `Stop cleared. Today's limits are approved; it is a load day, so entries start at ${centralClock(w.start)}.` : firstEntry ? `Stop cleared. Today's limits are approved, so entries can start at ${firstEntry} (the first entry time).` : "Stop cleared. Today's limits are approved, so entries can start at the open.";
       }
       if (!day.phases.armed) return day.phases.rearm ? "Stop cleared. The borrowing cap is being set again at Alpaca, so entries wait until that is confirmed (usually seconds)." : "Stop cleared. Today's limits are approved, but the day is not armed yet, so entries wait for that.";
       const lastEntryAt = middayTimes(day)?.lastEntryAt ?? addMinutes(day.closeAt!, -MIN_MINUTES_BEFORE_CLOSE);
@@ -748,6 +751,7 @@ export class CommandProcessor {
       const pause = middayTimes(day) ? await readPause(this.d.store, day.tradeDate) : null;
       if (pause?.on) return "Stop cleared. Today's limits are approved, but entries stay paused for the mid-day cycle until you send `go`.";
       if (beforeLoadWindow(day, now)) return `Stop cleared. It is a load day, so entries start at ${centralClock(loadWindow(day)!.start)}.`;
+      if (firstEntry && day.openAt && now < addMinutes(day.openAt, firstEntryMinutes(day, this.d.settings.firstEntryMinutesAfterOpen))) return `Stop cleared. Entries start at ${firstEntry} (the first entry time).`;
       return "Stop cleared. Entries resume now under today's approved limits.";
     })().catch(() => neutral);
     try {
@@ -967,7 +971,7 @@ export class CommandProcessor {
       next ? `Next session: ${dayWord(next.date)}, opens ${centralClock(next.openAt)}${nextDay ? `, limits ${nextDay.status}` : ", limits request not posted yet"}` : "",
       day ? `Today (${day.tradeDate}): ${day.status}${day.isTradingDay ? `, limits: ${describeLimits(day.limits)}` : ""}` : "Today: not set up yet",
       day && day.isTradingDay ? loadLine(day).replace(/^5\. mode: /, "Mode today: ") : "",
-      day && day.isTradingDay ? firstEntryStatus(day, this.d.settings.firstEntryMinutesAfterOpen) : "",
+      day && day.isTradingDay && day.status === "approved" ? firstEntryStatus(day, this.d.settings.firstEntryMinutesAfterOpen) : "",
       day && day.isTradingDay && day.status !== "pending" ? (bracketLine(day) ?? "").replace(/^6\. bracket: /, "Bracket today: ") : "",
       day && day.isTradingDay && day.status !== "pending" ? this.trailStatus(day, orders, flag?.on === true) : "",
       day && afternoonLoadWindow(day) ? afternoonStatusLine(day, now, await readPause(this.d.store, day.tradeDate).catch(() => null), this.d.settings.closeoutMinutesBeforeClose) : "",

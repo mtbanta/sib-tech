@@ -118,7 +118,7 @@ test("the morning line and Armed name the first entry on a normal day, not on a 
 });
 
 test("status names the first entry on a normal day, not on a load day", () => {
-  assert.equal(firstEntryStatus(day(), 10), "First entry today: 8:40 AM CT (10 minutes after the open)");
+  assert.equal(firstEntryStatus(day(), 10), "Entries from 8:40 AM CT today (10 minutes after the open)");
   assert.equal(firstEntryStatus(day({ phases: { load: "on" } }), 10), "");
 });
 
@@ -156,7 +156,7 @@ test("worker, default setting: the morning and Armed lines say 8:40; an 8:36 sig
   r.ownerSays("status", "14:42:00");
   await r.at("14:42:10");
   await settle();
-  assert.ok(r.said("commands").at(-1)!.includes("First entry today: 8:40 AM CT (10 minutes after the open)"), r.said("commands").at(-1)!);
+  assert.ok(r.said("commands").at(-1)!.includes("Entries from 8:40 AM CT today (10 minutes after the open)"), r.said("commands").at(-1)!);
 });
 
 test("worker, a load day: unchanged (the load window at 8:45; no first-entry line in Armed or status)", async () => {
@@ -173,7 +173,55 @@ test("worker, a load day: unchanged (the load window at 8:45; no first-entry lin
   r.ownerSays("status", "14:26:00");
   await r.at("14:26:10");
   await settle();
-  assert.ok(!r.said("commands").at(-1)!.includes("First entry today"), r.said("commands").at(-1)!);
+  assert.ok(!r.said("commands").at(-1)!.includes("Entries from"), r.said("commands").at(-1)!);
+});
+
+test("group 2, round 1: status names it only on an approved day (a pending or lapsed day has no entries to start)", async () => {
+  // Pending: the request is out, nothing approved yet.
+  const r = rig({ midday: false });
+  await r.at("2026-11-01T22:10:00Z");
+  await r.at("13:00:00"); // Monday 8:00 AM New York: Monday's day is pending (nothing approved)
+  assert.equal((await r.store.getDay(D))!.status, "pending");
+  r.ownerSays("status", "13:01:00");
+  await r.at("13:01:10");
+  await settle();
+  // Lapsed: still undecided at the open.
+  await r.at("14:31:00");
+  assert.equal((await r.store.getDay(D))!.status, "lapsed");
+  r.ownerSays("status", "14:32:00");
+  await r.at("14:32:10");
+  await settle();
+  const statuses = r.said("commands").filter((t) => t.startsWith("**Status**"));
+  assert.ok(statuses.length >= 2, String(statuses.length));
+  for (const s of statuses) assert.ok(!s.includes("Entries from"), s);
+  const src = readFileSync(new URL("../src/commands.ts", import.meta.url), "utf8");
+  assert.ok(src.includes('day && day.isTradingDay && day.status === "approved" ? firstEntryStatus(day, this.d.settings.firstEntryMinutesAfterOpen) : "",'));
+});
+
+test("group 1, round 1: the resume reply names the first entry time on a normal day (before the open, and between the open and it)", async () => {
+  const r = await armedDay();
+  const reply = async (text: string, t: string) => { const before = r.said("commands").length; r.ownerSays(text, t); await r.at(t.replace(/:00$/, ":10")); await settle(); return r.said("commands").slice(before).join(" | "); };
+  r.broker.clock = { ...r.broker.clock, isOpen: false };
+  await reply("stop", "14:26:00");
+  assert.ok((await reply("resume", "14:27:00")).includes("Stop cleared. Today's limits are approved, so entries can start at 8:40 AM CT (the first entry time)."));
+  r.broker.clock = { ...r.broker.clock, isOpen: true };
+  await reply("stop", "14:31:00");
+  assert.ok((await reply("resume", "14:32:00")).includes("Stop cleared. Entries start at 8:40 AM CT (the first entry time)."));
+  await reply("stop", "14:40:00");
+  assert.ok((await reply("resume", "14:41:00")).includes("Stop cleared. Entries resume now under today's approved limits."));
+});
+
+test("group 1, round 1: on a load day the resume reply is unchanged", async () => {
+  const r = rig({ midday: false });
+  await r.at("2026-11-01T22:10:00Z");
+  r.ownerSays("position 500\nload on\napprove", "2026-11-01T22:20:00Z");
+  await r.at("2026-11-01T22:20:20Z");
+  await r.at("13:30:00"); await r.at("14:15:00"); await r.at("14:25:00");
+  r.ownerSays("stop", "14:26:00"); await r.at("14:26:10"); await settle();
+  const before = r.said("commands").length;
+  r.ownerSays("resume", "14:27:00"); await r.at("14:27:10"); await settle();
+  const said = r.said("commands").slice(before).join(" | ");
+  assert.ok(said.includes("it is a load day, so entries start at 8:45 AM CT.") && !said.includes("first entry time"), said);
 });
 
 test("structure: the worker gives the gate and the morning steps the setting", () => {

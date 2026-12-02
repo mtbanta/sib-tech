@@ -180,7 +180,7 @@ export function formatLimitsRequest(day: DayRecord, kind: RequestKind = "evening
 
 // The Armed message, one line (the speed release, decision 6). On a day whose load window Michael switched off (`ended`), it says
 // the window is off and the 75 dollar cap stays until the mid-day pause, rather than describing a window that will not run.
-// Michael's decision of 2026-12-02: on a normal day it names the first entry time (first-entry.ts); a load day's line already gives its window.
+// Michael's decision of 2026-12-02: on a normal day it names the first entry time (first-entry.ts); not on a load day, whose own rules apply.
 export function armedLine(day: DayRecord, cap: number, start: number, firstEntryMinutes?: number): string {
   const s = loadState(day);
   const w = loadWindow(day);

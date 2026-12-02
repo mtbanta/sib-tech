@@ -83,7 +83,8 @@ test("resume reply: the not-flat flag blocks entries, and the reply says so", as
 
 test("resume reply: before the open (normal day and load day), and while the cap is being set again (re-arm)", async () => {
   const w = await armedDay();
-  assert.equal(await stopThenResume(w, "13:00"), "Stop cleared. Today's limits are approved, so entries can start at the open.");
+  // Since the first-entry setting (Michael's decision of 2026-12-02; group 1, round 1): a normal day names the first entry time, not the open.
+  assert.equal(await stopThenResume(w, "13:00"), "Stop cleared. Today's limits are approved, so entries can start at 8:40 AM CT (the first entry time).");
 
   const l = await armedDay();
   await l.r.store.updateDay(D, { phases: { ...(await l.r.store.getDay(D))!.phases, [LOAD_PHASE]: "on" } });
