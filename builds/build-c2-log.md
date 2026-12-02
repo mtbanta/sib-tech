@@ -1268,3 +1268,7 @@ The last allowed round. No blocking findings, no new recorded findings; nothing 
 **Processes:** listed and stopped at the end of this session (see the next entry). Agents of this session: the trail builder and the two trail reviewers are idle; nothing of theirs is running (each reported its process ids finished).
 
 **Notes for the record:** nine of the builder's own log headings after 7 PM carried times written from memory; corrected from commit times ("Time correction"). The trail builder once stopped its own test runs with `pkill -f` on a file name, against the stop-by-id rule; nothing else was hit; it was told not to again. The C2 log was split a second time tonight (archive 2, proof EQUAL byte for byte; Michael's decisions still in force copied into the live log's header).
+
+## Processes at the end of the session (2026-12-02, 3:10 AM CT)
+
+Stopped by their own task ids (each a bounded wait that would have ended by itself): the Wednesday mid-day wait (pid 7436, `wed-mid-wait.mjs`, task bdtznb2x1), the Wednesday end-of-day wait (pid 7438, `wed-eod-wait.mjs`, task b75g47zkt), and the morning wake (pid 46588, `morning-wake.mjs`, task byvbn14ex). A check of the process list for this session's scratch folder afterwards: none left. The trail builder and both trail reviewers are idle with nothing running (each reported its recorded process ids finished). **Safe to restart at main's commit of this entry.** The new session sets the two Wednesday waits again (handoff entry above).
