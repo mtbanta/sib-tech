@@ -291,6 +291,7 @@ export class SyncMemory {
   // ago (never looked up first, then the one waiting longest). A lookup Alpaca does not answer keeps its own pace (0.5 s, then 20, 40 and every 60 s, UNANSWERED_STARTS_MS). Kept: the last minute's
   // times; at most 2,000 entries each; dropped when the entry closes.
   readonly wholeRequests: { untracked: number[]; tracked: number[] } = { untracked: [], tracked: [] };
+  readonly wholeSlow: number[] = []; // the slow allowance's requests below the floor, the last minute
   readonly wholeWaiting = new Map<string, { at: number; kind: WholeKind }>(); // entry: when it last asked for a turn, and its kind
   readonly wholeLastTry = new Map<string, number>(); // entry: when it last got one
   readonly wholePrepaid = new Map<string, number>(); // entry: attempts of its try already counted
@@ -301,7 +302,14 @@ export class SyncMemory {
     const [perMinute, per5s] = WHOLE_REQUESTS[kind];
     while (times.length > 0 && now - times[0]! >= 60_000) times.shift();
     const in5 = times.filter((x) => now - x < 5_000);
-    if (remaining < WHOLE_LOOKUP_MIN_REMAINING) return 1_000;
+    // The slow allowance below the floor (a proposal for Michael, never in a review commit): at most WHOLE_SLOW_PER_MINUTE requests a minute
+    // account-wide while remaining is under WHOLE_LOOKUP_MIN_REMAINING and at least WHOLE_SLOW_FLOOR; none under that.
+    if (remaining < WHOLE_LOOKUP_MIN_REMAINING) {
+      if (remaining < WHOLE_SLOW_FLOOR) return 1_000;
+      const slow = this.wholeSlow;
+      while (slow.length > 0 && now - slow[0]! >= 60_000) slow.shift();
+      if (slow.length + need > WHOLE_SLOW_PER_MINUTE) return Math.min(10_000, Math.max(1_000, slow[Math.max(0, slow.length + need - 1 - WHOLE_SLOW_PER_MINUTE)]! + 60_000 - now));
+    }
     if (times.length + need > perMinute) return Math.min(5_000, Math.max(250, times[Math.max(0, times.length + need - 1 - perMinute)]! + 60_000 - now));
     if (in5.length + need > per5s) return Math.min(5_000, Math.max(250, in5[Math.max(0, in5.length + need - 1 - per5s)]! + 5_000 - now));
     return 0;
@@ -327,6 +335,7 @@ export class SyncMemory {
     if (last !== undefined && now - last <= WHOLE_REPEAT_MS && !this.wholeRepeated.has(id)) {
       this.wholeRepeated.add(id);
       for (let i = 0; i <= WHOLE_TRY_NEEDS; i++) this.wholeRequests[kind].push(now);
+      if (remaining < WHOLE_LOOKUP_MIN_REMAINING) for (let i = 0; i <= WHOLE_TRY_NEEDS; i++) this.wholeSlow.push(now);
       this.wholePrepaid.set(id, WHOLE_TRY_NEEDS);
       return 0;
     }
@@ -344,6 +353,7 @@ export class SyncMemory {
     if (this.wholeLastTry.size > 2_000) this.wholeLastTry.delete(this.wholeLastTry.keys().next().value!);
     // Its entry's own lookup and two of its stop's are counted now, so that the next entry's turn sees them; those two attempts are not counted again.
     for (let i = 0; i <= WHOLE_TRY_NEEDS; i++) this.wholeRequests[kind].push(now);
+    if (remaining < WHOLE_LOOKUP_MIN_REMAINING) for (let i = 0; i <= WHOLE_TRY_NEEDS; i++) this.wholeSlow.push(now);
     this.wholePrepaid.set(id, WHOLE_TRY_NEEDS);
     if (this.wholePrepaid.size > 2_000) this.wholePrepaid.delete(this.wholePrepaid.keys().next().value!);
     return 0;
@@ -1988,6 +1998,9 @@ export const WHOLE_REPEAT_MS = 1_000;
 // Alpaca's remaining requests a whole copy's lookup leaves at least (the trail's own asks: RAISE_MIN_REMAINING, 100).
 // Group 1's prototype of round 10 (B1, for Michael): a floor of 83, so that other traffic holding Alpaca's remaining near 90 does not stop them.
 export const WHOLE_LOOKUP_MIN_REMAINING = 83;
+// The slow allowance below it (proposal only): requests a minute, and the remaining under which none goes out.
+export const WHOLE_SLOW_PER_MINUTE = Number(process.env.XSLOW ?? 6);
+export const WHOLE_SLOW_FLOOR = Number(process.env.XSLOWFLOOR ?? 40);
 export const NO_ROOM = "no room (the trail's own limit)";
 export class StopLookup {
   left = false;
@@ -2032,7 +2045,10 @@ export class StopLookup {
       charge: (path) => {
         const pre = this.mem.wholePrepaid.get(this.id) ?? 0;
         if (pre > 0) this.mem.wholePrepaid.set(this.id, pre - 1);
-        else this.mem.wholeRequests[this.kind].push(this.now());
+        else {
+          this.mem.wholeRequests[this.kind].push(this.now());
+          if (this.remaining() < WHOLE_LOOKUP_MIN_REMAINING) this.mem.wholeSlow.push(this.now());
+        }
         outer?.reservation?.charge(path);
       },
       retryRoomLeft: () => Math.min(outer?.reservation?.retryRoomLeft() ?? Infinity, this.room() ? 1 : 0),
