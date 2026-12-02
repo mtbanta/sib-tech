@@ -1602,3 +1602,21 @@ Michael's answers (2026-12-01, about 9:40 PM CT). Save verbatim in the C2 log an
 Nothing ships unless both groups pass before 8:00 AM CT; a shipped trail stays off until I send "trail on uncapped".
 
 Unchanged: all standing rules in CLAUDE.md. Paper only.
+
+## The trail: round 10, group 2 (on `9076202`, 2026-12-01, about 10:00 PM CT): CHANGES REQUIRED
+
+Round 10, the second of the 8 more. Nothing under checks 2, 7 or 10. Simulator figures. `npm test` 1,714 of 1,714; tsc clean. Group 2 sorted its findings under Michael's 9:40 PM item 4 (which applies from round 11).
+
+Round 9's findings: B1 fixed (all 66 held2 rows as off, 12 lost after a restart at 503 7.26 s, was 27 to 38; 216 held rows as off but one, 13 held, 12 shown, hanging, 90 s in, worst 25.52 against 25.32; the limit holds, 60 lookups in any 60 s, 0 rate-limit answers, but 12 in a 5 s window against the stated 10). B2 mostly fixed (share count right; the stack's own cancel of a kept stop now reads as its own in the alert, the 5-minute line and `ours`; frequency unchanged, 1 in 100 at 0.5 to 2 s up to 14 in 20 at 12 s). B3 and B4 fixed.
+
+Blocking (S1 stays blocking under item 4; S3 to S5 blocking now, recorded from round 11):
+
+- **S1. The summary for Michael is not accurate.** Close-out retries are not "the same within a fraction of a second" (12 positions: 30.6 s against 29.5; one length 1.9 s more, another 5.0 s; rate-limit answers 546 against 480). The stuck-sale figures quoted are round 9's (round 10: shown 12 on 93.0 to 96.6 against 96.0 / 93.4; told after a restart 99.7 to 105.3 against 105.7 / 100.7; rate-limit answers 783 to 1,091 against 684 / 874, no longer double). Tracked 20 lost, 503: 14.7 (worst 22.9), 17.3 (27.2) at 100 a minute, against about 12. After a restart, 404: 13.85 (21.8). Case 3 after a restart, 20 hidden: 29.9 / 89.0 against off 14.9 (round 9 44.9). Missing: cases 3, 4, 8, 9, 10, 11, 12, 14, the 13-held row, and that the false alert mentions Michael and says "no open order explains it".
+- **S2 (recorded once listed):** the tracked 20-lost residue above.
+- **S3.** The false alert's "and no open order explains it" is untrue when the stop in force is a hidden raised one.
+- **S4.** With updates down, a kept stop the stack replaced and a stop Alpaca cancelled leave identical stored rows; `ours` is in the Fly log only; the brief should say how to tell them apart (Alpaca's `canceled_at` against `hidden_stop_sale.atMs` and `fresh_stop.times.cancelsSentAt`), or store it.
+- **S5.** 9 of 34 mutations survive (the bare alert's and the "not filled yet" line's hidden wording, three new rows out of the stored set, `rejected` in `hidden_stop_end_seen`, "no room" logged as "not answered", the whole-copy backoff).
+
+Recorded only: the 5 s window (12 against 10); the backoff comment; a wait's row keeps only its first cause; the "no room" waits touched no position in 10 minutes. Limit trials (untracked 90/15 to 200/30): none reaches off on both rows; superseded by Michael's decision 1.
+
+Standing measurements (round 10, on against off): stuck sales within the off range at 1, 6 and 12; close-out retries equal at 1 and 6, 12 above; kept stop 0.44 / 0.74 s accepted, up to 114.9 / 109.9 s at 12 with every sale refused 60 s; off 0.
