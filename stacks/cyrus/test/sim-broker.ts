@@ -96,6 +96,8 @@ export class SimBroker implements FullBroker {
   rejectReplaceAfterMs = -1;
   keepReplacedLegs = false;
   hideSuccessors = false;
+  // `replacedLegsFirst`: the replaced legs the nested list keeps are listed BEFORE the others (default: after them).
+  replacedLegsFirst = false;
   cancelsRefusedPendingReplace = 0;
   private frozen: Order[] | null = null;
   private frozenPositions: Position[] | null = null;
@@ -121,7 +123,8 @@ export class SimBroker implements FullBroker {
       const old = this.hiddenLegs.get(o.id);
       if (!old || old.length === 0) return o;
       const ids = new Set(old.map((x) => x.id));
-      return { ...o, legs: [...o.legs.filter((l) => !(this.hideSuccessors && l.replaces && (ids.has(l.replaces) || l.type === "stop"))), ...old] };
+      const rest = o.legs.filter((l) => !(this.hideSuccessors && l.replaces && (ids.has(l.replaces) || l.type === "stop")));
+      return { ...o, legs: this.replacedLegsFirst ? [...old, ...rest] : [...rest, ...old] };
     });
   }
   private listed(): Order[] {

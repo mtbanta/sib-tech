@@ -2044,7 +2044,7 @@ export class StopLookup {
 }
 
 // The trailing stop (group 1 of 2026-11-30): which stop of this entry is in force, when the copy at hand cannot say: its stop is shown `replaced` with
-// no successor (on any entry, tracked or not, trailing on or off, before or after a restart), or the trail cannot vouch for it (`needsCheck`). Asked
+// no successor (on any entry, tracked or not, before or after a restart, on a day trailing is used), or the trail cannot vouch for it (`needsCheck`). Asked
 // of Alpaca by id (the successor Alpaca names, else the stop itself), at most 4 lookups. `unknown`: it could not be told.
 // Trailing not used that day (group 1, round 14): none, as v45, which never looked a stop up by id (a stop replaced by hand stays v45's case).
 function unknownStop(o: Order, mem: SyncMemory): string | null {
