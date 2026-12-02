@@ -1554,3 +1554,20 @@ Michael's answers (2026-12-01, about 7:30 PM CT). Save verbatim in the C2 log an
 Round 10 goes to both groups on one commit. Nothing ships unless both pass before 8:00 AM CT; a shipped trail stays off until I send "trail on uncapped".
 
 Unchanged: all standing rules in CLAUDE.md. Paper only.
+
+## The trail: round 10 built (2026-12-01, about 8:30 PM CT; not reviewed when written)
+
+Branch `trail-2026-12-01-r10`, head `9076202` (round 10's code and texts `ebc9513` on 4bc0065, then main merged; pushed from the main checkout: "SECRET SCAN (push): clean (2 commits, 37 file versions, 14 local secret values checked)"). Both groups' round 9 findings and Michael's 7:30 PM answers. The builder's claims (simulator, not reviewed):
+
+- Case 5 holes (group 1's B1): a report while the entry's own action is before its stop lookup is now accepted (group 1's prototype); 0 never acted on in 168 samples, 0.7 to 31.2 s against 15.7 to 46.2 off. A `canceled` or `expired` of a pending raise's new stop settles that raise as in force (seed 3057 passes).
+- Addition 2 (group 1's B2): `replaced` or `rejected` stop reports before the stored state is read are kept (at most 200) and applied at the read; tC 100.97.
+- Case 13's leftover: decided in the same look; 0.0 s later in 24 of 24.
+- (c): a shown loss ends the trail's asks for that entry (0 asks while stuck; 1 to 8 before the order sync sees the loss).
+- Seeds 3167 and 3193: window 1, a test classification fix.
+- Michael's answer 1 (the passing states): a loss is filled, canceled, expired, done_for_day, any share sold, no take-profit, or only a rejected one; pending_new, accepted_for_bidding, calculated, partially_filled with 0 filled, pending_replace, replaced (a close-out's `cyrus-m-` move included), pending_cancel, stopped and suspended are not; a rejected replacement leg is skipped. 56 of 56 untouched, as off. During a close-out or whole-account sale protection stands aside (`protectNow`), as with trailing off.
+- Michael's answer 2 (the limit): whole-copy lookups with trailing on are limited to 60 a minute and 10 in 5 s for entries not tracked since a restart, 12 and 3 for tracked ones, only while Alpaca's remaining is 100 or more, fair turns, looked at again 5 s then every 10 s. Group 2's B1 rows now as off (21/12 at 503: 7.26 s, was 36 to 38).
+- Its costs, NOT ACCEPTED: a stop lost alone after a restart with 20 hidden found in 26.0 / 71.0 s (round 9: 11.0 / 40.9; off 10.9); 20 of 21 lost after a restart, lookups failing (503) 15.5 s (worst 24.5), with heavy other traffic up to 19.9 (30.6), against 12.06 off (round 9: 53.6). The builder found no setting that meets both.
+- Messages and records (group 2's B2 to B5): the alert now says "its take-profit is no longer open and its raised stop is not shown, so I cannot tell whether that stop is working or selling", with the shares held (reworded; it still comes while a raised stop is itself selling); a kept stop the stack cancelled is reported as its own cancel; new rows `hidden_stop_sale`, `hidden_stop_end_seen`, `told_later_dropped`; briefs and the 16-case list corrected; tests pin the survivors.
+- Checks: tsc clean; `npm test` 1,714 of 1,714 (one 3 s wall-clock mid-day test failed once, passed 3 of 3 alone); trailing off identical to v45 over 80 seeds; 24 of 28 mutations caught.
+
+Round 10 went to both groups on `9076202` at about 8:40 PM CT.
