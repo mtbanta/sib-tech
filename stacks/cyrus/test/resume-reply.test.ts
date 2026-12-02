@@ -123,3 +123,47 @@ test("resume reply: a day whose limits are not approved says they still need app
   const reply = await stopThenResume({ sim, r }, "14:35");
   assert.equal(reply, "Stop cleared. Entries still need the day's limits approved.");
 });
+
+// Group 2, round 2 of the first-entry setting (Michael's decision of 2026-12-02): between the open and the first entry time on a normal day, the
+// arming replies name that time too (the gate refuses entries until then whatever the arming does). After it, they are as before (above, 8:40:07).
+async function resumeAt832(kind: "rearm" | "notArmed"): Promise<string> {
+  const a = await armedDay();
+  await a.r.at("14:25:00");
+  await a.r.at("14:30:05");
+  a.r.ownerSays("stop", z("14:32:00").toISOString());
+  await a.r.at("14:32:05");
+  const phases = { ...(await a.r.store.getDay(D))!.phases };
+  delete phases.armed;
+  if (kind === "rearm") phases.rearm = z("14:32:06").toISOString();
+  await a.r.store.updateDay(D, { phases });
+  const before = a.r.said("commands").length;
+  a.r.ownerSays("resume", z("14:32:07").toISOString());
+  await a.r.at("14:32:08");
+  return a.r.said("commands").slice(before).find((x) => x.startsWith("Stop cleared"))!;
+}
+
+test("resume reply (first-entry setting, group 2 round 2): re-arm and not armed between the open and 8:40 name the first entry time", async () => {
+  assert.equal(await resumeAt832("rearm"), "Stop cleared. The borrowing cap is being set again at Alpaca (usually seconds); entries start at 8:40 AM CT (the first entry time).");
+  assert.equal(await resumeAt832("notArmed"), "Stop cleared. Today's limits are approved, but the day is not armed yet; entries wait for that and start no earlier than 8:40 AM CT (the first entry time).");
+});
+
+test("resume reply (first-entry setting, group 1 round 2): at 8:37 on a normal day it names 8:40, not the old 5 minute floor", async () => {
+  const w = await armedDay();
+  await w.r.at("14:25:00");
+  await w.r.at("14:30:05");
+  assert.equal(await stopThenResume(w, "14:37"), "Stop cleared. Entries start at 8:40 AM CT (the first entry time).");
+  assert.equal(await stopThenResume(w, "14:41"), "Stop cleared. Entries resume now under today's approved limits.");
+});
+
+test("resume reply (group 1 round 2): a load day whose window was switched off (`ended`) names the gate's 8:35, before the open and at 8:31", async () => {
+  const b = await armedDay();
+  await b.r.store.updateDay(D, { phases: { ...(await b.r.store.getDay(D))!.phases, [LOAD_PHASE]: "ended" } });
+  assert.equal(await stopThenResume(b, "13:00"), "Stop cleared. Today's limits are approved, so entries can start at 8:35 AM CT.");
+
+  const a = await armedDay();
+  await a.r.store.updateDay(D, { phases: { ...(await a.r.store.getDay(D))!.phases, [LOAD_PHASE]: "ended" } });
+  await a.r.at("14:25:00");
+  await a.r.at("14:30:05");
+  assert.equal(await stopThenResume(a, "14:31"), "Stop cleared. Entries start at 8:35 AM CT.");
+  assert.equal(await stopThenResume(a, "14:36"), "Stop cleared. Entries resume now under today's approved limits.");
+});
