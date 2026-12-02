@@ -1329,3 +1329,17 @@ Blocking, the same file as group 2's: (1) the source line ("copied from that rel
 **Both groups: STOP AND FLAG MICHAEL, on `builds/trail-summary-for-michael.md` only; everything else passes.** A corrected draft with every blocking and non-blocking point of both groups is in this session's scratch folder (`summary-r18-draft.md`), not committed to the branch. Nothing ships without Michael's word for another round.
 
 **Time correction (2026-12-02, 7:35 AM CT):** four of this morning's entry times (7:40, 7:41, 8:05, 8:07) were written from memory, not from the clock; corrected above from the commit times (round 17 committed 7:25:27; group 2's entry committed 7:33:34, group 1's 7:34:17). The PROJECT_STATE entry's "7:45 AM" was 7:27 AM.
+
+## Michael's answer on round 18 (2026-12-02, about 7:45 AM CT), saved verbatim
+
+> Michael (2026-12-02, about 7:45 AM CT). Save verbatim in the C2 log.
+>
+> 1. Yes to round 18, both groups on one commit, changing only the summary file (builds/trail-summary-for-michael.md, from your corrected draft). If round 18 finds more in the summary, you may run further summary-only rounds, both groups on one commit each, until 12:00 PM CT. If any finding needs a change to code, the 18-case list or the review briefs, stop and tell me instead.
+> 2. Deploy plan unchanged: if both groups pass, ask me here for my written yes for v46 after the 10:30 close-out is flat and the mid-day review is done. No mid-day deploy if it has not passed by 12:30 PM; then it goes after the 3:00 PM close.
+> 3. For the record: I sent pair on at 6:53 AM; the bot confirmed "Exit pairs on for today". Check the day's record rather than assuming.
+> 4. From now on, no need to confirm the model, effort or Advisor in a new session.
+>
+> Unchanged: all standing rules in CLAUDE.md. Paper only.
+
+- **3, checked (read only, 7:41 AM CT):** the day record for 2026-12-02 has `exitPair` "on", `bracket` "stop 1.00 take 2.00", status `approved`.
+- **4:** saved as a working note for future sessions.
