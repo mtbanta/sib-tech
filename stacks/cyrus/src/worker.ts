@@ -1256,7 +1256,8 @@ export class Worker {
         /* an alert must never break the pass */
       }
     }
-    const steps: MorningSteps = { store: this.d.store, broker: this.d.broker, say: (c, t, o) => this.say(c, t, o), now: this.d.now, feed: this.d.settings.alpaca.dataFeed, firstEntryMinutes: this.d.settings.firstEntryMinutesAfterOpen, calendarNote: (day) => this.limitsCalendarNote(day) };
+    const steps: MorningSteps = { store: this.d.store, broker: this.d.broker, say: (c, t, o) => this.say(c, t, o), now: this.d.now, feed: this.d.settings.alpaca.dataFeed, firstEntryMinutes: this.d.settings.firstEntryMinutesAfterOpen };
+    steps.calendarNote = (day) => this.limitsCalendarNote(day); // Michael's request of 2026-12-02 (messaging only)
 
     // The limits flow for the next session (it may be a later day) runs at any hour, even on a weekend.
     // A failure here (the calendar, Discord) must not skip the order sync, the loss stop or the close-out below.
