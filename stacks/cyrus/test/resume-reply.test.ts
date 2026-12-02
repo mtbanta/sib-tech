@@ -83,7 +83,8 @@ test("resume reply: the not-flat flag blocks entries, and the reply says so", as
 
 test("resume reply: before the open (normal day and load day), and while the cap is being set again (re-arm)", async () => {
   const w = await armedDay();
-  assert.equal(await stopThenResume(w, "13:00"), "Stop cleared. Today's limits are approved, so entries can start at the open.");
+  // Since the first-entry setting (Michael's decision of 2026-12-02; group 1, round 1): a normal day names the first entry time, not the open.
+  assert.equal(await stopThenResume(w, "13:00"), "Stop cleared. Today's limits are approved, so entries can start at 8:40 AM CT (the first entry time).");
 
   const l = await armedDay();
   await l.r.store.updateDay(D, { phases: { ...(await l.r.store.getDay(D))!.phases, [LOAD_PHASE]: "on" } });
@@ -121,4 +122,92 @@ test("resume reply: a day whose limits are not approved says they still need app
   await r.at("14:25:00");
   const reply = await stopThenResume({ sim, r }, "14:35");
   assert.equal(reply, "Stop cleared. Entries still need the day's limits approved.");
+});
+
+// Group 2, round 2 of the first-entry setting (Michael's decision of 2026-12-02): between the open and the first entry time on a normal day, the
+// arming replies name that time too (the gate refuses entries until then whatever the arming does). After it, they are as before (above, 8:40:07).
+async function resumeAt832(kind: "rearm" | "notArmed"): Promise<string> {
+  const a = await armedDay();
+  await a.r.at("14:25:00");
+  await a.r.at("14:30:05");
+  a.r.ownerSays("stop", z("14:32:00").toISOString());
+  await a.r.at("14:32:05");
+  const phases = { ...(await a.r.store.getDay(D))!.phases };
+  delete phases.armed;
+  if (kind === "rearm") phases.rearm = z("14:32:06").toISOString();
+  await a.r.store.updateDay(D, { phases });
+  const before = a.r.said("commands").length;
+  a.r.ownerSays("resume", z("14:32:07").toISOString());
+  await a.r.at("14:32:08");
+  return a.r.said("commands").slice(before).find((x) => x.startsWith("Stop cleared"))!;
+}
+
+test("resume reply (first-entry setting, group 2 round 2): re-arm and not armed between the open and 8:40 name the first entry time", async () => {
+  assert.equal(await resumeAt832("rearm"), "Stop cleared. The borrowing cap is being set again at Alpaca (usually seconds); entries start at 8:40 AM CT (the first entry time).");
+  assert.equal(await resumeAt832("notArmed"), "Stop cleared. Today's limits are approved, but the day is not armed yet; entries wait for that and start no earlier than 8:40 AM CT (the first entry time).");
+});
+
+test("resume reply (first-entry setting, group 1 round 2): at 8:37 on a normal day it names 8:40, not the old 5 minute floor", async () => {
+  const w = await armedDay();
+  await w.r.at("14:25:00");
+  await w.r.at("14:30:05");
+  assert.equal(await stopThenResume(w, "14:37"), "Stop cleared. Entries start at 8:40 AM CT (the first entry time).");
+  assert.equal(await stopThenResume(w, "14:41"), "Stop cleared. Entries resume now under today's approved limits.");
+});
+
+test("resume reply (group 1 round 2): a load day whose window was switched off (`ended`) names the gate's 8:35, before the open and at 8:31", async () => {
+  const b = await armedDay();
+  await b.r.store.updateDay(D, { phases: { ...(await b.r.store.getDay(D))!.phases, [LOAD_PHASE]: "ended" } });
+  assert.equal(await stopThenResume(b, "13:00"), "Stop cleared. Today's limits are approved, so entries can start at 8:35 AM CT.");
+
+  const a = await armedDay();
+  await a.r.store.updateDay(D, { phases: { ...(await a.r.store.getDay(D))!.phases, [LOAD_PHASE]: "ended" } });
+  await a.r.at("14:25:00");
+  await a.r.at("14:30:05");
+  assert.equal(await stopThenResume(a, "14:31"), "Stop cleared. Entries start at 8:35 AM CT.");
+  assert.equal(await stopThenResume(a, "14:36"), "Stop cleared. Entries resume now under today's approved limits.");
+});
+
+// Michael's decision of 2026-12-02 (about 2:00 PM CT; group 1, round 3, points 1 and 2): on a load day with its window on, between the open and
+// the window's start, the arming replies name that start (8:45), not the gate's 5 minute floor (8:35) and not nothing.
+async function loadOnArmingAt(hhmm: string, kind: "rearm" | "notArmed", state: "on" | "ended" = "on", openAt?: string): Promise<string> {
+  const a = await armedDay();
+  await a.r.store.updateDay(D, { phases: { ...(await a.r.store.getDay(D))!.phases, [LOAD_PHASE]: state } });
+  await a.r.at("14:25:00");
+  await a.r.at("14:30:05");
+  if (openAt) await a.r.store.updateDay(D, { openAt: z(openAt) }); // a late open in Alpaca's calendar
+  a.r.ownerSays("stop", z(`${hhmm}:00`).toISOString());
+  await a.r.at(`${hhmm}:05`);
+  const phases = { ...(await a.r.store.getDay(D))!.phases };
+  delete phases.armed;
+  if (kind === "rearm") phases.rearm = z(`${hhmm}:06`).toISOString();
+  await a.r.store.updateDay(D, { phases });
+  const before = a.r.said("commands").length;
+  a.r.ownerSays("resume", z(`${hhmm}:07`).toISOString());
+  await a.r.at(`${hhmm}:08`);
+  return a.r.said("commands").slice(before).find((x) => x.startsWith("Stop cleared"))!;
+}
+
+test("resume reply (Michael's decision of 2026-12-02, 2:00 PM): a load day with its window on, re-arm and not armed before 8:45 name 8:45", async () => {
+  const rearm = "Stop cleared. The borrowing cap is being set again at Alpaca, so entries wait until that is confirmed (usually seconds); entries start at 8:45 AM CT.";
+  const notArmed = "Stop cleared. Today's limits are approved, but the day is not armed yet, so entries wait for that; entries start at 8:45 AM CT.";
+  assert.equal(await loadOnArmingAt("14:32", "rearm"), rearm); // before the gate's floor (8:35)
+  assert.equal(await loadOnArmingAt("14:32", "notArmed"), notArmed);
+  assert.equal(await loadOnArmingAt("14:40", "rearm"), rearm); // between 8:35 and 8:45
+  assert.equal(await loadOnArmingAt("14:40", "notArmed"), notArmed);
+  // After the window's start, the older texts.
+  assert.equal(await loadOnArmingAt("14:50", "rearm"), "Stop cleared. The borrowing cap is being set again at Alpaca, so entries wait until that is confirmed (usually seconds).");
+  assert.equal(await loadOnArmingAt("14:50", "notArmed"), "Stop cleared. Today's limits are approved, but the day is not armed yet, so entries wait for that.");
+});
+
+test("resume reply (group 1 round 4): a load day whose window was switched off (ended), re-arm and not armed, names the gate's 8:35, not 8:45", async () => {
+  assert.equal(await loadOnArmingAt("14:32", "rearm", "ended"), "Stop cleared. The borrowing cap is being set again at Alpaca (usually seconds); entries start at 8:35 AM CT.");
+  assert.equal(await loadOnArmingAt("14:32", "notArmed", "ended"), "Stop cleared. Today's limits are approved, but the day is not armed yet; entries wait for that and start no earlier than 8:35 AM CT.");
+  assert.equal(await loadOnArmingAt("14:40", "rearm", "ended"), "Stop cleared. The borrowing cap is being set again at Alpaca, so entries wait until that is confirmed (usually seconds).");
+  assert.equal(await loadOnArmingAt("14:40", "notArmed", "ended"), "Stop cleared. Today's limits are approved, but the day is not armed yet, so entries wait for that.");
+});
+
+test("resume reply (group 1 round 4 note): on a late open the window-on arming replies name the window's own start", async () => {
+  // Open at 9:30 AM CT (15:30 UTC): the load window starts at 9:45 AM CT.
+  assert.equal(await loadOnArmingAt("15:40", "notArmed", "on", "15:30:00"), "Stop cleared. Today's limits are approved, but the day is not armed yet, so entries wait for that; entries start at 9:45 AM CT.");
 });

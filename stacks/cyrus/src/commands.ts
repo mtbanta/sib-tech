@@ -6,7 +6,7 @@ import type { DiscordBot, DiscordMessage } from "./discord-bot.ts";
 import { isOwnerCommand } from "./discord-bot.ts";
 import type { Settings } from "./config.ts";
 import { decideLimits, decideLoad, limitLines, parseCommand, type NextSessionFinder } from "./morning.ts";
-import { AFTERNOON_FLAT_PHASE, AFTERNOON_PAUSE_REASON, LOAD_AFTERNOON_ENDED_EARLY_PHASE, LOAD_AFTERNOON_PHASE, LOAD_AFTERNOON_PREVIOUS_PHASE, LOAD_MAX_POSITION_USD, LOAD_PHASE, afternoonCloseoutPending, afternoonLoadStart, afternoonLoadWindow, afternoonMayStartAgain, afternoonLoadExits, beforeLoadWindow, DEFAULT_LOAD_EXITS, exitsInWords, formatLoadExits, inAfternoonLoad, isLoadDay, LOAD_AFTERNOON_EXITS_PHASE, loadLine, loadWindow, loadWindowRules, type LoadExits } from "./load-mode.ts";
+import { AFTERNOON_FLAT_PHASE, AFTERNOON_PAUSE_REASON, LOAD_AFTERNOON_ENDED_EARLY_PHASE, LOAD_AFTERNOON_PHASE, LOAD_AFTERNOON_PREVIOUS_PHASE, LOAD_MAX_POSITION_USD, LOAD_PHASE, afternoonCloseoutPending, afternoonLoadStart, afternoonLoadWindow, afternoonMayStartAgain, afternoonLoadExits, beforeLoadWindow, DEFAULT_LOAD_EXITS, exitsInWords, formatLoadExits, inAfternoonLoad, isLoadDay, LOAD_AFTERNOON_EXITS_PHASE, loadLine, loadState, loadWindow, loadWindowRules, type LoadExits } from "./load-mode.ts";
 import type { Liquidator, Say } from "./sells.ts";
 import { inRequestScope } from "./request-scope.ts";
 import { EXIT_PAIR_PHASE, exitPairOn } from "./exit-pair.ts";
@@ -14,6 +14,7 @@ import { TRAIL_CAPPED, TRAIL_PHASE, TRAIL_UNCAPPED_PHASE, UNCAPPED_TAKE_PCT, for
 import { BRACKET_PHASE, bracketInWords, bracketLine, decideBracket, storedBracket } from "./bracket.ts";
 import { CONTROL_COMMAND_CURSOR, CONTROL_NOT_FLAT, CONTROL_STOP, setPhase, type DayRecord, type NotFlatState, type OrderRecord, type StopFlag, type Store } from "./store.ts";
 import { MAX_TRADES_PER_MINUTE, MAX_TRADES_PER_MINUTE_LOAD_DAY, MIN_MINUTES_BEFORE_CLOSE, describeLimits } from "./limits.ts";
+import { firstEntryClock, firstEntryMinutes } from "./first-entry.ts";
 import { addMinutes, centralClock, dayWord, etDate, sessionPhase } from "./time.ts";
 import { blockedNext, goRefusal, lossPast, middayFlat, middayTimes, readHold, readPause, resumedByText, setHold, updatePause, type MiddayPause } from "./midday.ts";
 
@@ -198,6 +199,14 @@ export function limitsListFor(day: DayRecord, mode: "edit" | "tighten"): string 
 // Discord message ids are increasing numbers (snowflakes); true when `a` is later than `b`.
 function laterId(a: string, b: string): boolean {
   return a.length !== b.length ? a.length > b.length : a > b;
+}
+
+// The first entry time in `status` on an approved normal day (Michael's decision of 2026-12-02; first-entry.ts): when entries may start, not
+// when one went out. Nothing on a load day (its own rules apply), and the caller shows it only on an approved day (group 2, round 1: a
+// lapsed or pending day has no entries to start).
+export function firstEntryStatus(day: DayRecord, setting: number): string {
+  const at = firstEntryClock(day, setting);
+  return at ? `Entries from ${at} today (${setting} minutes after the open)` : "";
 }
 
 export class CommandProcessor {
@@ -730,16 +739,35 @@ export class CommandProcessor {
       if (day.status !== "approved") return "Stop cleared. Entries still need the day's limits approved.";
       const notFlat = await this.d.store.getControl<NotFlatState>(CONTROL_NOT_FLAT);
       if (notFlat?.on) return "Stop cleared, but the account was not flat after the last close-out, so there are no entries until those positions are sold.";
+      // Michael's decision of 2026-12-02 (group 1, round 1): on a normal day entries start at the first entry time, not at the open. Group 1,
+      // round 2: a load day whose window was switched off (`ended`) trades the normal placeholder from the gate's floor (5 minutes), so its
+      // reply names that time, not the window's (wording only; the gate is unchanged). A load day with its window on keeps the window's time.
+      const firstEntry = firstEntryClock(day, this.d.settings.firstEntryMinutesAfterOpen);
+      const loadOn = loadState(day) === "on";
+      const entryAt = day.openAt ? addMinutes(day.openAt, firstEntryMinutes(day, this.d.settings.firstEntryMinutesAfterOpen)) : null;
+      const entryWords = firstEntry ? `${firstEntry} (the first entry time)` : entryAt ? centralClock(entryAt) : null;
       if (phase === "before_open") {
-        const w = isLoadDay(day) ? loadWindow(day) : null;
-        return w ? `Stop cleared. Today's limits are approved; it is a load day, so entries start at ${centralClock(w.start)}.` : "Stop cleared. Today's limits are approved, so entries can start at the open.";
+        const w = loadOn ? loadWindow(day) : null;
+        return w ? `Stop cleared. Today's limits are approved; it is a load day, so entries start at ${centralClock(w.start)}.` : entryWords ? `Stop cleared. Today's limits are approved, so entries can start at ${entryWords}.` : "Stop cleared. Today's limits are approved, so entries can start at the open.";
       }
-      if (!day.phases.armed) return day.phases.rearm ? "Stop cleared. The borrowing cap is being set again at Alpaca, so entries wait until that is confirmed (usually seconds)." : "Stop cleared. Today's limits are approved, but the day is not armed yet, so entries wait for that.";
+      // Group 2, round 2: between the open and the first entry time on a normal day, the arming replies name that time too.
+      const beforeFirstEntry = !loadOn && entryAt !== null && entryWords !== null && now < entryAt;
+      if (!day.phases.armed) {
+        // Michael's decision of 2026-12-02 (about 2:00 PM CT, after group 1's round 3): on a load day with its window on, before the window's
+        // start, the arming replies also name that start (wording only; the gate is unchanged).
+        if (beforeLoadWindow(day, now)) {
+          const start = centralClock(loadWindow(day)!.start);
+          return day.phases.rearm ? `Stop cleared. The borrowing cap is being set again at Alpaca, so entries wait until that is confirmed (usually seconds); entries start at ${start}.` : `Stop cleared. Today's limits are approved, but the day is not armed yet, so entries wait for that; entries start at ${start}.`;
+        }
+        if (beforeFirstEntry) return day.phases.rearm ? `Stop cleared. The borrowing cap is being set again at Alpaca (usually seconds); entries start at ${entryWords}.` : `Stop cleared. Today's limits are approved, but the day is not armed yet; entries wait for that and start no earlier than ${entryWords}.`;
+        return day.phases.rearm ? "Stop cleared. The borrowing cap is being set again at Alpaca, so entries wait until that is confirmed (usually seconds)." : "Stop cleared. Today's limits are approved, but the day is not armed yet, so entries wait for that.";
+      }
       const lastEntryAt = middayTimes(day)?.lastEntryAt ?? addMinutes(day.closeAt!, -MIN_MINUTES_BEFORE_CLOSE);
       if (now >= lastEntryAt) return `Stop cleared. Today's last entry time (${centralClock(lastEntryAt)}) has passed, so there are no more entries today.`;
       const pause = middayTimes(day) ? await readPause(this.d.store, day.tradeDate) : null;
       if (pause?.on) return "Stop cleared. Today's limits are approved, but entries stay paused for the mid-day cycle until you send `go`.";
       if (beforeLoadWindow(day, now)) return `Stop cleared. It is a load day, so entries start at ${centralClock(loadWindow(day)!.start)}.`;
+      if (beforeFirstEntry) return `Stop cleared. Entries start at ${entryWords}.`;
       return "Stop cleared. Entries resume now under today's approved limits.";
     })().catch(() => neutral);
     try {
@@ -959,6 +987,7 @@ export class CommandProcessor {
       next ? `Next session: ${dayWord(next.date)}, opens ${centralClock(next.openAt)}${nextDay ? `, limits ${nextDay.status}` : ", limits request not posted yet"}` : "",
       day ? `Today (${day.tradeDate}): ${day.status}${day.isTradingDay ? `, limits: ${describeLimits(day.limits)}` : ""}` : "Today: not set up yet",
       day && day.isTradingDay ? loadLine(day).replace(/^5\. mode: /, "Mode today: ") : "",
+      day && day.isTradingDay && day.status === "approved" ? firstEntryStatus(day, this.d.settings.firstEntryMinutesAfterOpen) : "",
       day && day.isTradingDay && day.status !== "pending" ? (bracketLine(day) ?? "").replace(/^6\. bracket: /, "Bracket today: ") : "",
       day && day.isTradingDay && day.status !== "pending" ? this.trailStatus(day, orders, flag?.on === true) : "",
       day && afternoonLoadWindow(day) ? afternoonStatusLine(day, now, await readPause(this.d.store, day.tradeDate).catch(() => null), this.d.settings.closeoutMinutesBeforeClose) : "",
