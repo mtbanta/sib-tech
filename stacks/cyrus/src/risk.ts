@@ -115,6 +115,8 @@ export interface AwaitingFill {
   since: number;
   // Messaging only: a partly filled exit pair's sale (onPairRestSold); its "not filled yet" line was not posted.
   pairRest?: true;
+  // Messaging only (group 2, round 11, B1): a remainder whose raised stop the copy did not show; the stack cancelled what was left of its exits.
+  hidden?: true;
 }
 
 // Release A, fix 1. On 2026-11-04 Alpaca paper cancelled a bracket's stop 2 ms after its take-profit's first partial fill (655
@@ -1658,7 +1660,7 @@ async function settleAwaiting(d: RiskDeps, mem: SyncMemory, orders: Order[] | nu
         d.onPairRestSold?.(a.symbol, a.qty);
         d.log?.("exit_pair_rest_sold", { symbol: a.symbol, clientOrderId: id, qty: a.qty, by: "order sync" });
       }
-      else if (a.kind === "bare" && d.onRemainderSold) d.onRemainderSold(a.symbol, a.qty);
+      else if (a.kind === "bare" && d.onRemainderSold) d.onRemainderSold(a.symbol, a.qty, a.hidden === true);
       // Group 1 review, round 1 (note 4): not waited for, so a slow Discord can never hold up the sync's safety sales after it.
       else void Promise.resolve(d.say("alerts", a.kind === "bare" ? `**${a.symbol}: the sale of the remaining ${plural(a.qty, "share")} has filled.**` : `**${a.symbol}: the sale of its ${plural(a.qty, "share")} has filled.**`)).catch(() => undefined);
       continue;
@@ -2512,7 +2514,7 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
       const what = kind === "missing" ? `**${s.symbol}: I could not confirm a live protective stop.** I sent a sell for its ${plural(soldQty, "share")}` : `**${s.symbol}: ${hiddenStop !== null ? "its take-profit partly filled and I could not confirm its raised stop." : "Alpaca cancelled its stop when the take-profit partly filled."}** I sent a sell for the remaining ${plural(soldQty, "share")}`;
       if (!pairRest) await d.say("alerts", `${what}; Alpaca has not filled it yet. I will say when it has.`);
       // Fix C: its closing line comes from the order sync when the sale is seen filled.
-      mem.awaitingFill.set(s.clientOrderId, { symbol: s.symbol, qty: soldQty, kind, saleIds: [...saleIds], since: now, ...(pairRest ? { pairRest: true as const } : {}) });
+      mem.awaitingFill.set(s.clientOrderId, { symbol: s.symbol, qty: soldQty, kind, saleIds: [...saleIds], since: now, ...(pairRest ? { pairRest: true as const } : {}), ...(hiddenStop !== null ? { hidden: true as const } : {}) });
     }
     return { attempted: true, stuck: false };
   }
@@ -2557,7 +2559,7 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
   const left = Math.max(0, target - soldQty) || ownShares - soldQty;
   const lastError = [...r.errors].reverse()[0];
   // (Group 2, round 10, S3, messaging only: with a raised stop the copy does not show, that stop may be the order holding them.)
-  const why = hidden ? (hiddenStop !== null ? "Alpaca reports the shares as not free to sell, and no order in Alpaca's list explains it (its raised stop may be holding them)" : "Alpaca reports the shares as not free to sell, and no open order explains it") : lastError ? lastError.slice(0, 120) : "still held";
+  const why = hidden ? (hiddenStop !== null ? "Alpaca reports the shares as not free to sell, and no order in Alpaca's list explains it; its raised stop may be holding them" : "Alpaca reports the shares as not free to sell, and no open order explains it") : lastError ? lastError.slice(0, 120) : "still held";
   st.why = why;
   // Messaging only: a remainder the stack is trying to give a fresh stop (A4) is waiting to be protected, not only to be sold.
   const protecting = kind === "bare" && protectAt !== null;

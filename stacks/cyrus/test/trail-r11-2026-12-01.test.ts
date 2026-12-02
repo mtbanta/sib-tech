@@ -203,6 +203,7 @@ test("a kept raised stop's sale not filled yet: its line says the take-profit pa
   // Group 2, round 10, S4: the stack's own cancel of the kept stop, stored with trailing used (logging only).
   const own = w.rows("trail_stop_cancelled_at_partial_take_profit");
   assert.ok(own.length >= 1 && own.every((r) => r.ours === true && r.symbol === "AAA"), JSON.stringify(own));
+  assert.ok(own.every((r) => typeof r.atMs === "number" && r.atMs <= w.sim.simMs && r.atMs > w.sim.simMs - 60_000), "Alpaca's time of the report");
 });
 test("a kept raised stop whose every stop and sale is refused: the alert says its take-profit filled part and its raised stop is not shown, and how many shares are held", async () => {
   const w = await kept({ refuseStops: true, refuseSells: true });
@@ -285,4 +286,85 @@ test("risk.ts without the digest: a kept raised stop's remainder sold gets its o
   assert.ok(line, JSON.stringify(said));
   assert.match(line, /AAA: its take-profit partly filled and I could not confirm its raised stop, so I cancelled what was left of its exits/);
   assert.equal(w.sim.sellLog.length, 1, "sold at market (the fresh stop refused)");
+});
+
+// Group 2, round 11, B1: the sale reported "not filled yet" that fills later keeps its words in the 5-minute line.
+test("a kept raised stop's sale filled 90 s later: the remainder line names the stack's own cancel, not Alpaca's", async () => {
+  const w = await kept({ refuseStops: true, sellFillDelayMs: 90_000 });
+  await w.go(200_000, 500);
+  const said: string[] = (w.r as any).bot.posts.map((p: any) => p.text);
+  assert.ok(said.some((x) => /has not filled it yet/.test(x)), "first reported not filled yet");
+  const line = said.find((x) => /remainder/.test(x) && /AAA 7/.test(x));
+  assert.ok(line, JSON.stringify(said));
+  assert.match(line, /the take-profit partly filled and I could not confirm the raised stop, so I cancelled what was left of the exits\): AAA 7/);
+  assert.doesNotMatch(line, /Alpaca cancelled/);
+});
+
+// Group 2, round 11, B3: with trailing off the reason keeps its old words, and the trail's stored row is never written.
+test("trailing off: both exits of a position ended and its shares held by an order the list does not show: the old reason words, no trail row", async () => {
+  const w = await trailRig({ midday: false, trail: false });
+  await w.hold("AAA", 10, 100);
+  await w.go(11_000, 1_000);
+  const sim: any = w.sim;
+  const e = sim.orders.find((x: any) => x.symbol === "AAA" && x.side === "buy");
+  w.sim.refuseStops = true;
+  w.sim.pairAnswer = "refuse";
+  sim.reportQtyAvailable = true;
+  sim.staleHeld.set("AAA", 10);
+  for (const l of e.legs) {
+    l.status = "canceled";
+    l.canceledAt = l.updatedAt = new Date(sim.simMs).toISOString();
+    sim.onOrderEvent?.("canceled", structuredClone(l), sim.simMs);
+  }
+  await settle();
+  await w.go(120_000, 500);
+  assert.equal(w.rows("trail_stop_cancelled_at_partial_take_profit").length, 0, "no trail row with trailing off");
+  const said: string[] = (w.r as any).bot.posts.map((p: any) => p.text);
+  for (const x of said) assert.doesNotMatch(x, /raised stop/, "no hidden-stop words with trailing off");
+  const alert = said.find((x) => /I can't confirm a protective stop/.test(x));
+  assert.ok(alert, JSON.stringify(said));
+  assert.match(alert!, /Alpaca reports the shares as not free to sell, and no open order explains it\)/);
+});
+
+// Group 1, round 11, B1 (mutant 35): a turn's three requests are counted once, at the turn; its two attempts that follow are not counted again.
+test("at 36 and 9: three tracked turns fill the 9 in 5 s, and their stops' two attempts each still go out, counted once", async () => {
+  const m = new SyncMemory();
+  const T = 1_000_000;
+  for (const id of ["e1", "e2", "e3"]) assert.equal(m.wholeTurnInMs(id, T, 200, "tracked"), 0, id);
+  assert.equal(m.wholeRequests.tracked.length, 9);
+  assert.ok(m.wholeRoomInMs(T, 200, "tracked") > 0, "the 5 s are full");
+  let sent = 0;
+  for (const id of ["e1", "e2", "e3"]) {
+    const s = new StopLookup(m, id, () => T, () => 200, true, "tracked");
+    await requestScope.run({ tag: "first" }, () =>
+      s.race(async () => {
+        for (let i = 0; i < 2; i++) {
+          assert.equal(retryAllowedInScope(), true, `${id}: its attempt ${i + 1}`);
+          requestScope.getStore()?.reservation?.charge("/v2/orders/x");
+          sent++;
+        }
+        return null;
+      }),
+    );
+  }
+  assert.equal(sent, 6);
+  assert.equal(m.wholeRequests.tracked.length, 9, "counted once, at the turns");
+});
+
+test("trailing off: the Fly log's stop_cancelled_at_partial_take_profit line is v45's ({ symbol } only)", async () => {
+  const w = await trailRig({ midday: false, trail: false });
+  await w.hold("AAA", 10, 100);
+  await w.go(11_000, 1_000);
+  const e = w.sim.orders.find((x) => x.symbol === "AAA" && x.side === "buy")!;
+  // (As if a sale of the stack owned the selling: with trailing on that report would be marked `ours`.)
+  const worker: any = w.r.worker;
+  const real = worker.protectNow.bind(worker);
+  worker.protectNow = () => false;
+  (w.sim as any).partialTakeProfitLive(e.clientOrderId, 3, 120);
+  await settle();
+  worker.protectNow = real;
+  await w.go(15_000, 500);
+  const rows = w.rows("stop_cancelled_at_partial_take_profit");
+  assert.ok(rows.length >= 1);
+  for (const r of rows) assert.deepEqual(Object.keys(r).sort(), ["symbol"]);
 });

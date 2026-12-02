@@ -2068,7 +2068,8 @@ export class Worker {
         // (`ours`, the record only: it came while a sale of this stack owned the selling or this entry's own sale ran, which may have cancelled it.)
         const s = this.sessionForSync;
         const ours = !s || !this.protectNow(s.closeAt) || (this.loop.busy(info.clientOrderId) && !this.syncMemory.stopLookups.has(info.clientOrderId));
-        this.d.log?.("info", "stop_cancelled_at_partial_take_profit", { symbol: info.symbol, ...(ours ? { ours: true } : {}) });
+        // (`ours` only with trailing used that day: with trailing off the line is v45's, { symbol } only; group 1, round 11, B3.)
+        this.d.log?.("info", "stop_cancelled_at_partial_take_profit", { symbol: info.symbol, ...(ours && this.trail.used() ? { ours: true } : {}) });
         if (this.trail.used()) this.d.log?.("info", "trail_stop_cancelled_at_partial_take_profit", { symbol: info.symbol, clientOrderId: info.clientOrderId, ours, atMs: info.atMs });
         // Item 1 of 2026-11-13 (afternoon): the order sync takes this live report over an order list that may still show the stop open.
         this.syncMemory.liveStopCancelled.set(info.clientOrderId, info.atMs);
