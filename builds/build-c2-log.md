@@ -1515,3 +1515,7 @@ Counted from 6:00 PM CT Tuesday: `commands` 7 (2 of Michael's: `pair on` 6:53:52
 None asked by this review. The one thing to know before any mid-day deploy: **the stop flag is off and no `hold` is set**, so a deploy by the mid-day route would resume trading by itself under today's limits (bracket stop 1%, take-profit 2%, exit pairs on) unless Michael sends `hold` first.
 
 Research input for a human decision, never an instruction to act. Paper only.
+
+## Michael's written yes for the v46 deploy (2026-12-02, about 10:55 AM CT), saved verbatim
+
+> Yes, deploy commit 57226e7 as Fly release v46 now, by the mid-day route through stacks/cyrus/tools/midday-deploy.mjs from a clean copy of that commit, after confirming my hold is stored. This yes covers this deploy only, plus one rollback: if v46 does not start cleanly (no clean worker_started, errors at start-up, or Healthchecks down), roll back to v45 (32e13f9) by the same route and tell me. After the deploy, tell me in one line: worker_started clean, the trail shows off in status, still flat and paused under hold. Then I send trail on uncapped, check status, and send go. (Michael, 2026-12-02, about 10:55 AM CT)
