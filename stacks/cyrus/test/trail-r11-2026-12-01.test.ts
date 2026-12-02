@@ -369,3 +369,28 @@ test("trailing off: the Fly log's stop_cancelled_at_partial_take_profit line is 
   for (const r of rows) assert.deepEqual(Object.keys(r).sort(), ["symbol"]);
   assert.equal(w.rows("trail_stop_cancelled_at_partial_take_profit").length, 0, "no trail row with trailing off");
 });
+
+// Group 1, round 12 (messaging): with trailing off a remainder's lines keep their old words, Alpaca's cancel, at once and after a late fill.
+for (const late of [false, true])
+  test(`trailing off: a remainder sold after Alpaca cancelled its stop at a partial take-profit${late ? ", the sale filled 90 s later" : ""}: the old words, Alpaca's cancel`, async () => {
+    const w = await trailRig({ midday: false, trail: false });
+    await w.hold("AAA", 10, 100);
+    await w.go(11_000, 1_000);
+    w.sim.refuseStops = true;
+    w.sim.pairAnswer = "refuse";
+    if (late) (w.sim as any).sellFillDelayMs = 90_000;
+    const e = w.sim.orders.find((x) => x.symbol === "AAA" && x.side === "buy")!;
+    (w.sim as any).partialTakeProfitLive(e.clientOrderId, 3, 120);
+    await settle();
+    await w.go(late ? 200_000 : 90_000, 500);
+    const said: string[] = (w.r as any).bot.posts.map((p: any) => p.text);
+    if (late) {
+      const first = said.find((x) => /has not filled it yet/.test(x));
+      assert.ok(first, JSON.stringify(said));
+      assert.match(first!, /AAA: Alpaca cancelled its stop when the take-profit partly filled\./);
+    }
+    const line = said.find((x) => /remainder/.test(x) && /AAA 7/.test(x));
+    assert.ok(line, JSON.stringify(said));
+    assert.match(line!, /\(Alpaca cancelled the stop when the take-profit partly filled\): AAA 7/);
+    for (const x of said) assert.doesNotMatch(x, /I cancelled what was left|raised stop/);
+  });
