@@ -1272,3 +1272,28 @@ The last allowed round. No blocking findings, no new recorded findings; nothing 
 ## Processes at the end of the session (2026-12-02, 3:10 AM CT)
 
 Stopped by their own task ids (each a bounded wait that would have ended by itself): the Wednesday mid-day wait (pid 7436, `wed-mid-wait.mjs`, task bdtznb2x1), the Wednesday end-of-day wait (pid 7438, `wed-eod-wait.mjs`, task b75g47zkt), and the morning wake (pid 46588, `morning-wake.mjs`, task byvbn14ex). A check of the process list for this session's scratch folder afterwards: none left. The trail builder and both trail reviewers are idle with nothing running (each reported its recorded process ids finished). **Safe to restart at main's commit of this entry.** The new session sets the two Wednesday waits again (handoff entry above).
+
+## New session: Michael's instructions (Wednesday 2026-12-02, about 7:10 AM CT), saved verbatim
+
+> New session (Michael, Wednesday 2026-12-02, about 7:10 AM CT). Read CLAUDE.md, then PROJECT_STATE.md in full, then the live C2 log in full (long lines included). Then, in order:
+>
+> 1. In one line: the model, effort and Advisor you are running.
+>
+> 2. Re-create the two waits written in the handoff (mid-day review, 10:30:15 to 11:13 AM; end-of-day review, 3:05:30 to 9:00 PM), each time-limited, ending on its own, recorded by process id. Confirm in one line.
+>
+> 3. Case 18: (a). Accept it as a known case with the words "for as long as remaining stays under 83". The 80 reserve is not lowered. Yes to the one short review round (text change only), both groups on one commit, under my 9:40 PM standard as clarified at 10:05 PM.
+>
+> 4. Deploy plan, if both groups pass: today at the mid-day pause, by the mid-day route through the checker from a clean clone, after the 10:30 close-out is flat and after the mid-day review. It needs my written yes for that deploy: ask me in this session with the commit and release number, and wait. Before the deploy I will send "hold" so trading does not resume on its own. After it, I send "trail on uncapped", check status, then "go". If the round has not passed by 12:30 PM, no mid-day deploy; then it goes after the 3:00 PM close.
+>
+> 5. Because the trail may ship today, hold the trial-tool reorder until we know; if the trail ships, K1 needs no retry and the rerun covers K7, K9 and K8's sale only.
+>
+> 6. Then tell me in a few lines: where things stand and anything parked for me.
+>
+> Unchanged: all standing rules in CLAUDE.md. Paper only.
+
+- **Read first, in full:** CLAUDE.md, PROJECT_STATE.md, this log (all 1,275 lines, long lines included).
+- **Waits (item 2), set at 7:18 AM CT, each a node process that ends by itself, reading the day record in a read-only transaction (Node `pg`, `process.loadEnvFile`, never sourced), its result in a file, never matching its own command line:**
+  - mid-day review: pid 8728 (task `bpykufzqp`), phase `midday` with `middayFlat: yes` for 2026-12-02; first look 10:30:15 AM CT, then 15 s growing by half to 60 s; gives up 11:13 AM; hard exit 11:15 AM.
+  - end-of-day review: pid 8729 (task `bjpsj6xm8`), phase `summary` for 2026-12-02; first look 3:05:30 PM CT, then 30 s growing by half to 5 minutes; gives up 9:00 PM; hard exit 9:02 PM.
+  - Script `phase-wait.mjs` in this session's scratch folder; tested first against Tuesday's stored phases (fired at once on both) and against an absent one (gave up at its limit). They need this session open and the Mac awake.
+- **No re-split of this log now:** the split of 1:17 AM was made for this restart, and the log is under 2,500 lines.
