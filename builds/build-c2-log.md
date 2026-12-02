@@ -1530,3 +1530,16 @@ Research input for a human decision, never an instruction to act. Paper only.
 - **Merged** to `main` with `--no-commit`, then committed (commit scan clean, 40 files); the merged `stacks/cyrus` tree equals `57226e7`'s (`70c907b`), and both briefs equal the branch's.
 - **Rollback:** v45 (`32e13f9`) by branch `rollback-v45` (created now), by the same route (Michael's yes covers one rollback if v46 had not started cleanly; not needed).
 - **Next, Michael's:** `trail on uncapped`, status, `go`. The trial-tool reorder (item 5 of 7:10 AM): the trail shipped, so K1 needs no retry and a rerun covers K7, K9 and K8's sale only. The reviews from now on use "Live K1 cases" on any day `trail on uncapped` was sent.
+
+## Michael's decisions on the trial rerun and the next proposal (2026-12-02, about 11:20 AM CT), saved verbatim
+
+> Michael (2026-12-02, about 11:20 AM CT). Save verbatim in the C2 log.
+>
+> 1. Trial rerun: shelved. K8 (stop-only raise) and K9 (exit pair raise) are dropped, since neither design is in use. K1 is counted live from trailed positions in the reviews. The mid-day and end-of-day reviews watch for any cancel that lands while a raise is still in progress (K7's case), with Alpaca's times; rerun K7 only if live data shows one. The trial-tool reorder is not built.
+>
+> 2. Next, after today's end-of-day review (not now): the slow-fill stop proposal I asked for on 2026-12-01 (no code): what Alpaca does with a bracket's stop while its entry is partly filled, the options, their costs in fills and requests, and how to test each on paper.
+>
+> Unchanged: all standing rules in CLAUDE.md. Paper only.
+
+- **1, how the builder applies it:** no trial run and no trial-tool change. Each review (mid-day and end-of-day) is told, in the builder's instructions to it, to count live K1 cases (the briefs' "Live K1 cases") and to look for any cancel that landed while a raise was still in progress (K7's case), with Alpaca's times (the old stop's `replaced_at`, the cancel's `canceled_at`, the raise rows); one found is reported to Michael with a proposal to rerun K7. The briefs are not changed (a brief change goes through review); the instruction rides in each review's prompt until Michael asks for a brief change.
+- **2:** queued for after today's end-of-day review; no code.
