@@ -1586,3 +1586,19 @@ Blocking:
 To be listed (not blocking alone, Michael's answer 3): a whole-account sale whose moves and cancels are accepted but sells refused, ending with updates down, lookups hanging and the list still showing the moved take-profit `replaced`, `pending_replace` or `pending_cancel` 60 s late: read as healthy and waits, 41.0 s at 1 position against off 3.8 / 0.8, 58.5 at 6 against 19.1 / 8.3 (a 5 or 15 s lag: as off).
 
 Other: the backoff comment says "5 s doubling to 60 s" but the code looks again at 5 s then every 10 s, and the backoff is untested. Trailing off against v45: requests identical in 60 of 60 seeds, but 2 seeds differ in one alert line ("9 shares" against "10 shares": the reworded alert's true share count applies with trailing off too; messaging, for group 2). 25 of 31 mutations caught (survivors: the builder's four, plus two test gaps). Standing measurements: stuck sales within noise (after a restart at 12, about 3.6 s more, standard error about 3.6); close-out at 12 identical to off; loss stop equal; kept stop as round 9 (up to 109.9 s at 6 with every sell refused 60 s; off 0).
+
+## Michael's answers on round 10 and the review standard (2026-12-01, about 9:40 PM CT), saved verbatim
+
+Michael's answers (2026-12-01, about 9:40 PM CT). Save verbatim in the C2 log and pass word for word to the trail builder and both trail reviewers.
+
+1. Decision 1: (a), group 1's setting (lookups allowed down to 83 remaining, more lookups a minute for positions tracked since the last restart).
+2. Decision 2: yes, I accept those costs.
+3. The close-out with sales refused and a 60 s late list: accepted as listed. The reworded alert's true share count: fine.
+
+4. Review standard for the trail from round 11 on. A timing gap against trailing off that needs several rare failures at once (outages, restarts, late lists, refusals together) is recorded with its figures in the known-cases list, and is NOT a blocking finding. These remain blocking: any oversell or wrong trade; a position left without a stop with no bounded end; any change to trailing-off behaviour; a retry or wait without a limit and backoff; anything under paper-only, secrets or hard stops (checks 2, 7, 10); an untrue statement in my summary. Reviewers say in each verdict which findings they classed as recorded rather than blocking, and why.
+
+5. After the trail ships, no more rare-scenario test campaigns unless live paper data shows a need. Thursday's trial rerun (K7, K9, K8's sale) still goes ahead.
+
+Nothing ships unless both groups pass before 8:00 AM CT; a shipped trail stays off until I send "trail on uncapped".
+
+Unchanged: all standing rules in CLAUDE.md. Paper only.
