@@ -1620,3 +1620,76 @@ Blocking (S1 stays blocking under item 4; S3 to S5 blocking now, recorded from r
 Recorded only: the 5 s window (12 against 10); the backoff comment; a wait's row keeps only its first cause; the "no room" waits touched no position in 10 minutes. Limit trials (untracked 90/15 to 200/30): none reaches off on both rows; superseded by Michael's decision 1.
 
 Standing measurements (round 10, on against off): stuck sales within the off range at 1, 6 and 12; close-out retries equal at 1 and 6, 12 above; kept stop 0.44 / 0.74 s accepted, up to 114.9 / 109.9 s at 12 with every sale refused 60 s; off 0.
+
+## The trail: round 11 built (2026-12-01, about 10:05 PM CT; not reviewed when written)
+
+Branch `trail-2026-12-01-r11`, head `9a9da11` (round 11 `de97427` on 9076202, then main b286404 merged; pushed from the main checkout: "SECRET SCAN (push): clean (2 commits, 38 file versions, 14 local secret values checked)"). Both groups' round 10 findings and Michael's 9:40 PM answers. The builder's claims (simulator, not reviewed):
+
+- Decision 1 built: floor 83, tracked positions 36 lookups a minute and 9 in 5 s. Case 18 with it: 19.6 / 37.6 s after a restart and 20.7 / 28.7 tracked, against 9.5 / 12.6 and 8.7 / 10.7 off (round 10: 67.6 / 77.6 and 65.7 / 73.7).
+- The 18-case list (cases 3, 16, 17, 18 accepted) and the summary for Michael rewritten from round 11's figures with both groups' numbers; the alert with a hidden raised stop says "no order in Alpaca's list explains it (its raised stop may be holding them)"; a new stored row `trail_stop_cancelled_at_partial_take_profit` (trailing on only); the 5 s window stated as up to 12 sent against 10 counted; test gaps closed (one mutant survives, claimed equivalent).
+- Checks: tsc clean; `npm test` 1,724 of 1,725 (the mid-day 3 s wall-clock test "item 4 of 2026-11-16" failed in both full runs, passed 3 of 3 alone, failed 1 of 4 under load on round 9's base too); trailing off identical to v45 in every order and request over 80 seeds, posts identical but the accepted share count in 2 of 60 seeds.
+- The builder stopped two of its own background test runs with `pkill -f` on a test file name, against the rule to stop only its own process ids; both review groups had nothing running then. It was told not to again.
+
+Round 11 went to both groups on `9a9da11` at about 10:15 PM CT, under Michael's 9:40 PM review standard.
+
+## Michael's clarification of the review standard (2026-12-01, about 10:05 PM CT), saved verbatim
+
+Michael (2026-12-01, about 10:05 PM CT). Save verbatim in the C2 log and pass word for word to the trail builder and both trail reviewers. This clarifies my 9:40 PM item 4; it narrows it, it does not widen anything.
+
+The only findings that may be recorded instead of blocking are timing gaps against trailing off that need several rare failures at once (outages, restarts, late lists, refusals together). Everything else keeps the normal review bar, including, and not limited to:
+- deliberate code breaks the tests do not catch in money-touching code (each must be caught, or the reviewer explains why the break cannot change behaviour);
+- any untrue or misleading text in an alert, a Discord line, a log line or my summary;
+- missing or wrong review notes that a review needs to judge a case (such as telling a kept stop from a lost one with live updates down);
+- everything I listed as blocking at 9:40 PM.
+If a reviewer is unsure whether a finding is a rare stacked-failure timing gap, it is blocking.
+
+Unchanged: all standing rules in CLAUDE.md. Paper only.
+
+## Michael's overnight and morning instructions (2026-12-01, about 10:30 PM CT), saved verbatim
+
+Michael (2026-12-01, about 10:30 PM CT, going to bed). Save verbatim in the C2 log.
+
+OVERNIGHT
+1. Keep building and reviewing the trail without me, under every standing rule in CLAUDE.md and my answers so far (including the 9:40 PM standard as clarified at 10:05 PM).
+2. Keep making the kinds of decisions you have been making: choices inside what I have already approved. Where a choice would go beyond that (a money-touching change I have not asked for, a reversal of one of my answers, anything near a hard stop), take the safer option (sends less, protects sooner, or ships nothing), park it with your recommendation and the figures, and keep going on everything else.
+3. Ship nothing that carries an open question. Nothing ships unless both groups pass on the same commit; deploy only through the checker from a clean clone before 8:00 AM CT; a shipped trail stays off until I send "trail on uncapped".
+4. If a usage limit cuts in: commit each agent's work at every sound step, set a time-limited wait to resume after the reset, and run the recovery steps from Monday night before resuming. Do not turn on usage credits.
+
+MORNING (I will restart this session with a clear context)
+5. Stop all building and reviewing by 6:30 AM CT at a clean boundary, committed and pushed (a round cut short does not count), unless both groups have just passed and a deploy is under way; finish that deploy, then stop. No deploy after 7:45 AM.
+6. Then prepare the handoff: PROJECT_STATE.md and the C2 log fully up to date (what is live, whether the trail shipped and on which release, its state and commit if not, every parked question with your recommendation, Wednesday's plan); archive the C2 log per the standing rule (byte-for-byte check); write down every wait the new session must set again (at least Wednesday's mid-day review after the 10:30 close-out and the end-of-day review after the 3:05 PM summary), then stop every background process and wait you started and list them.
+7. Post in this session, by 7:45 AM: a short morning summary (what passed, what shipped, parked questions) and "safe to restart" with the commit hash.
+
+Paper only.
+
+## The trail: round 11, group 2 (on `9a9da11`, 2026-12-01, about 11:40 PM CT): CHANGES REQUIRED
+
+Round 11, the third of the 8 more. Nothing under checks 2, 7 or 10. Simulator figures. `npm test` 1,725 of 1,725; tsc clean. Judged under Michael's 9:40 PM standard as clarified at 10:05 PM.
+
+Blocking:
+- **B1. An untrue Discord line** (and the summary sentence that claims otherwise): a kept raised stop the stack cancelled, its replacement refused and its market sale filling 90 s later, is reported in the 5-minute line as "Sold 1 remainder left without a stop (Alpaca cancelled the stop when the take-profit partly filled): AAA 7." (`settleAwaiting` in risk.ts drops the hidden flag). Fix: keep it in `awaitingFill`; a test past the fill.
+- **B2. The summary leaves out a measured row of case 16** (tracked, 20 of 21 lost, 100 a minute of other traffic, the other sync moment, against 12.06 off): answered 13.85 (14.52), hanging 14.28 (15.6), 503 15.17 (16.14), 404 15.32 (16.4); rate-limit answers 42 to 72 against 0. The answered row needs no outage or restart. The cost is accepted (decision 2); the text blocks.
+- **B3. Tests: 3 of 21 mutations change trailing-off output or a stored field and survive:** the hidden-stop reason words used with trailing off; `trail_stop_cancelled_at_partial_take_profit` written with trailing off; its `atMs` null. (The immediate remainder line accepted as equivalent.)
+
+Recorded (in the list with true figures, reproduced exactly): case 3 after a restart and tracked; case 16 after a restart and tracked at the listed moment.
+
+Checked true: the alert's new wording, every word, with the shares held (ends in "))", cosmetic); a kept stop and a lost one told apart (updates up by `ownSaleRunning` and `ours`, updates down by the brief's method); "up to 12 sent against 10 counted"; trailing-off posts and requests identical to v45 in 72 of 72 loss scenarios. Standing measurements as in case 16 and case 7 (stuck sales within the off range; close-out retries at 12 29.5 to 30.6 against 29.5, two lengths +1.9 and +5.0 s, 546 against 480 answers; kept stop up to 114.9 s at 12 with every sale refused 60 s, off 0). Notes: the trail.ts comment on case 16 still has a round 9 figure; group 1's round 10 note (+3.6 s within noise) is not quoted.
+
+## The trail: round 11, group 1 (on `9a9da11`, 2026-12-01, about 11:30 PM CT): CHANGES REQUIRED
+
+Round 11, the third of the 8 more. Nothing under checks 2, 7 or 10. Simulator figures. `npm test` 1,725 of 1,725; tsc clean. Group 1's round 10 B1 built exactly as its prototype (case 18 at 90 remaining true: 19.6 / 37.6 after a restart, 20.7 / 28.7 tracked); trailing off sends the same requests as v45 in 60 of 60 seeds (58 of 60 files byte identical, seeds 4 and 8 the accepted share count); the new stored row inert with trailing off; round 11 adds no loop; every earlier row as round 10 (tA, tA2, tC, tE 336 rows, tM, tM2, t13c, tQ, close-out and loss stop equal to off, 144 healthy rows untouched). The mid-day 3 s test judged a load flake (8 of 8 under load).
+
+Blocking:
+- **B1. A break in money code no test catches:** in `SyncMemory.wholeTurnInMs` (risk.ts), counting a try's attempts twice (prepaid set to 0) survives the whole suite since the tracked limit moved to 36 and 9, and changes behaviour (a stop lost alone and untold, remaining near 90 for 60 s: tracked 73.7 / 88.7 against 20.7 / 28.7; after a restart 49.5 / 67.5 against 19.6 / 37.6; case 3 tracked, updates down, 31.0 / 45.0 against 21.0 / 31.0). Fix: a test at 36 and 9.
+- **B2. Case 18 below 83 remaining has no bound the stack controls,** and group 1 cannot class it as rare (so blocking under the 10:05 PM clarification): 6 hidden positions, outside traffic holding remaining near 75 for 180 s, a stop lost alone and untold is not found while remaining stays under 83: after a restart 187.6 / 197.6 against off 4.6 / 12.5; tracked 188.7 / 198.6 against 0.6 / 8.6. Remaining under 83 is plausible for long stretches of a load window (the governor's reserve is 80; one load day's lowest was 66; the normal day of 2026-12-01 had 148). Michael's decision 2 accepted the figures measured at 90; the case 18 text says only "Under 83 remaining the lookups still wait". Needed: Michael's explicit ruling with these figures, or a slow allowance below 83 (money-touching, so Michael first).
+- **B3. A change to trailing-off output:** the Fly log line `stop_cancelled_at_partial_take_profit` carries `ours: true` with trailing off too (v45 logged the symbol only). Not stored, no trading change. Fix: add it only when the trail is used.
+
+Recorded: case 17 with a list that never catches up (needs an endless list lag plus refusals and an outage; the bounded 60 s figures are the accepted ones); stuck sales at 12 after a restart within noise. Mutants outside money code that survive (the row without the trail check, the hidden-stop words always): for group 2, the same as its B3. Standing measurements: stuck sales within the off range; close-out at 12 and the loss stop equal to off; kept stop as before (off 0).
+
+## Parked for Michael (2026-12-01, about 11:35 PM CT): case 18 below 83 remaining
+
+Under Michael's overnight rule 2 (a choice beyond what he approved: take the safer option, park it with a recommendation and the figures). Group 1's round 11 B2: the trail's whole-copy lookups go out only while Alpaca's remaining is at least 83 (his decision 1), so while other traffic holds remaining under 83 a stop lost alone and untold (the list hiding it, no live report) is not found for as long as that lasts: 6 hidden positions, remaining near 75 for 180 s, after a restart 187.6 / 197.6 s against 4.6 / 12.5 off, tracked 188.7 / 198.6 against 0.6 / 8.6. Under the 9:40 PM standard "a position left without a stop with no bounded end" blocks, and group 1 could not class it as rare.
+
+The fact that bears on it (builder's code, checked): the trail applies on normal days only, never on a load day or in a load window (`trail.ts`: "normal days only (never a load day or a load window)"), so a load window's traffic cannot hold remaining low while trailed positions exist; on a normal day the worker's own traffic stays under 100 orders a minute (Tuesday 2026-12-01's lowest remaining was 148), and case 11 says the worker cannot make traffic over 130 a minute. Group 1 re-judges with this in round 12.
+
+The two choices: (a) accept it, with the words "for as long as remaining stays under 83" and these figures; (b) a slow, bounded allowance of lookups below 83 (money-touching, not asked for; prepared on a separate branch for measurement only, not in the review commit). Recommendation: to be given with group 1's round 12 view and the allowance's measured figures; option (b) is the one that gives a bounded end, but it sends lookups while Alpaca's budget is tight. Until Michael rules, the trail ships nothing (overnight rule 3).
