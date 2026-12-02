@@ -1750,4 +1750,4 @@ Round 14 (f0db074 on c400dd9, then main 573ae20 merged; pushed: "SECRET SCAN (pu
 
 **State: both groups pass `a91b225` (branch `trail-2026-12-01-r12`) apart from case 18 below 83, which is parked for Michael's ruling. The trail ships nothing tonight.**
 
-**Time correction (2026-12-02, about 1:20 AM CT):** nine of the builder's own entry headings from 7 PM onward carried times written from memory, not from the clock (some up to 15 minutes off); they are corrected above from the commit times of the entries. Michael's own headings and words are unchanged.
+**Time correction (2026-12-02, about 1:14 AM CT):** nine of the builder's own entry headings from 7 PM onward carried times written from memory, not from the clock (some up to 15 minutes off); they are corrected above from the commit times of the entries. Michael's own headings and words are unchanged.
