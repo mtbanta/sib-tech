@@ -1349,7 +1349,7 @@ Blocking, the same file as group 2's: (1) the source line ("copied from that rel
 - **Commit `93361de`** on `trail-2026-12-01-r12` (on `9a57553`; commit scan "clean (1 files, 14 local secret values checked)"; pushed by name from `main`: "SECRET SCAN (push): clean (2 commits, 2 file versions, 14 local secret values checked)"). Changes only `builds/trail-summary-for-michael.md`, from the corrected draft: case 16 as the release text gives it, the rate-limit answers added, the sources line true (four figures from the C2 log and the code), and both groups' non-blocking notes.
 - Both groups in fresh clean clones of `93361de` in this session's scratch folder, with the same rules as round 17 and Michael's 7:45 AM item 1 word for word: a blocking finding inside the summary is CHANGES REQUIRED (more summary-only rounds allowed until 12:00 PM CT); one that needs a change to code, the 18-case list or the briefs is STOP AND FLAG MICHAEL.
 
-## The trail: round 18, both groups (on `93361de`, 2026-12-02, about 7:52 and 7:54 AM CT): CHANGES REQUIRED (summary only)
+## The trail: round 18, both groups (on `93361de`, 2026-12-02, about 7:51 and 7:53 AM CT, from the agents' run times): CHANGES REQUIRED (summary only)
 
 Nothing under checks 2, 7 or 10; nothing needs a change to code, the 18-case list or the briefs. Both: round 17's findings fixed (the four outside figures true: 655 of 655 and 1.94 s in the C2 log, 112 = 32 + 40 + 24 + 8 + 8 from group 1's round 15 and 16 entries, 20 percent `UNCAPPED_TAKE_PCT`); only `builds/trail-summary-for-michael.md` changed; `npx tsc --noEmit` clean; `npm test` 1,754 of 1,754 (both).
 - **Both, B1:** case 3 put group 1's tW (19.5 / 29.3 against 9.5 / 14.5), an after-restart figure, under "Without a restart".
@@ -1357,6 +1357,6 @@ Nothing under checks 2, 7 or 10; nothing needs a change to code, the 18-case lis
 - **Group 2, B3:** the alert's second reason is added after the first ("(how; why)", `risk.ts`), not in its place, and its words begin "Alpaca reports the shares as not free to sell, and ...".
 - Notes (both): the 404 rows and the hanging, 503 and 404 worsts; off at 0 / 100 a minute named; "(case numbers as in the release text)"; case 18 "lookups answered"; off 12.3 given for tracked only. Group 2 confirmed the "655 of 655" attribution only.
 
-## The trail: round 19 (summary only) sent to both groups (2026-12-02, about 7:58 AM CT)
+## The trail: round 19 (summary only) sent to both groups (2026-12-02, 7:53 AM CT, by the clock)
 
 Every blocking finding and note of round 18 applied to `builds/trail-summary-for-michael.md` (group 2's proposed texts checked against the release text first). Committed on `trail-2026-12-01-r12` (commit scan clean) and pushed by name from `main`; both groups in fresh clean clones, same rules and Michael's 7:45 AM item 1.
