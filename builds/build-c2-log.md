@@ -1319,3 +1319,11 @@ Blocking, all in `builds/trail-summary-for-michael.md` (written by the coordinat
 - Non-blocking: case 3's no-restart figures; case 7's paper fresh-stop times; "short" windows; the false alert's resolution line and second reason wording.
 
 Under the rule (the only round allowed, a blocking finding): stopped and flagged to Michael. Group 1's verdict on the same commit was still pending when this was written. Nothing ships without Michael's word for another round.
+
+## The trail: round 17, group 1 (on `9a57553`, 2026-12-02, about 8:07 AM CT): STOP AND FLAG MICHAEL (the summary for Michael only)
+
+The last allowed round. Nothing under checks 2, 7 or 10. **Round 16's PASS on the money code stands:** one comment line changed under `stacks`, nothing under `test`; `npx tsc --noEmit` clean; `npm test` 1,754 of 1,754 (the mid-day flake did not fail). Case 18's text true to the code: `WHOLE_LOOKUP_MIN_REMAINING = 83` checked in `SyncMemory.wholeRoomInMs`; `WHOLE_REQUESTS` untracked 60 / 10, tracked 36 / 9; `SAFETY_RESERVE = 80`, `RESERVE_SCALING = false`, the governor untouched; "stays unfound for as long as remaining stays under 83" accurate (a precision: a try that got its turn at 83 or more can still send its counted attempts and its one repeat within 1 s after remaining drops below 83; no text claims otherwise). The summary's money figures for cases 2 to 18 copied correctly.
+
+Blocking, the same file as group 2's: (1) the source line ("copied from that release text") is untrue for four figures, 112, 20 percent, 655 of 655 and 1.94 s (true figures, sourced in the C2 log and the code); (2) case 16's "no outage or restart, 13.85 to 15.32 s" (only the answered row, 13.85, needs none). Non-blocking: off at 100 a minute is 12.3 (12.9), not 12.06; the release text's round line wording.
+
+**Both groups: STOP AND FLAG MICHAEL, on `builds/trail-summary-for-michael.md` only; everything else passes.** A corrected draft with every blocking and non-blocking point of both groups is in this session's scratch folder (`summary-r18-draft.md`), not committed to the branch. Nothing ships without Michael's word for another round.
