@@ -367,4 +367,5 @@ test("trailing off: the Fly log's stop_cancelled_at_partial_take_profit line is 
   const rows = w.rows("stop_cancelled_at_partial_take_profit");
   assert.ok(rows.length >= 1);
   for (const r of rows) assert.deepEqual(Object.keys(r).sort(), ["symbol"]);
+  assert.equal(w.rows("trail_stop_cancelled_at_partial_take_profit").length, 0, "no trail row with trailing off");
 });
