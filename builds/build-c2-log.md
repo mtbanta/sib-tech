@@ -1661,3 +1661,16 @@ MORNING (I will restart this session with a clear context)
 7. Post in this session, by 7:45 AM: a short morning summary (what passed, what shipped, parked questions) and "safe to restart" with the commit hash.
 
 Paper only.
+
+## The trail: round 11, group 2 (on `9a9da11`, 2026-12-01, about 11:40 PM CT): CHANGES REQUIRED
+
+Round 11, the third of the 8 more. Nothing under checks 2, 7 or 10. Simulator figures. `npm test` 1,725 of 1,725; tsc clean. Judged under Michael's 9:40 PM standard as clarified at 10:05 PM.
+
+Blocking:
+- **B1. An untrue Discord line** (and the summary sentence that claims otherwise): a kept raised stop the stack cancelled, its replacement refused and its market sale filling 90 s later, is reported in the 5-minute line as "Sold 1 remainder left without a stop (Alpaca cancelled the stop when the take-profit partly filled): AAA 7." (`settleAwaiting` in risk.ts drops the hidden flag). Fix: keep it in `awaitingFill`; a test past the fill.
+- **B2. The summary leaves out a measured row of case 16** (tracked, 20 of 21 lost, 100 a minute of other traffic, the other sync moment, against 12.06 off): answered 13.85 (14.52), hanging 14.28 (15.6), 503 15.17 (16.14), 404 15.32 (16.4); rate-limit answers 42 to 72 against 0. The answered row needs no outage or restart. The cost is accepted (decision 2); the text blocks.
+- **B3. Tests: 3 of 21 mutations change trailing-off output or a stored field and survive:** the hidden-stop reason words used with trailing off; `trail_stop_cancelled_at_partial_take_profit` written with trailing off; its `atMs` null. (The immediate remainder line accepted as equivalent.)
+
+Recorded (in the list with true figures, reproduced exactly): case 3 after a restart and tracked; case 16 after a restart and tracked at the listed moment.
+
+Checked true: the alert's new wording, every word, with the shares held (ends in "))", cosmetic); a kept stop and a lost one told apart (updates up by `ownSaleRunning` and `ours`, updates down by the brief's method); "up to 12 sent against 10 counted"; trailing-off posts and requests identical to v45 in 72 of 72 loss scenarios. Standing measurements as in case 16 and case 7 (stuck sales within the off range; close-out retries at 12 29.5 to 30.6 against 29.5, two lengths +1.9 and +5.0 s, 546 against 480 answers; kept stop up to 114.9 s at 12 with every sale refused 60 s, off 0). Notes: the trail.ts comment on case 16 still has a round 9 figure; group 1's round 10 note (+3.6 s within noise) is not quoted.
