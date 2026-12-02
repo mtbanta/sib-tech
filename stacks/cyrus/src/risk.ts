@@ -344,7 +344,9 @@ export class SyncMemory {
     if (inMs > 0) return inMs;
     // (Ties, entries never looked up: the one waiting longest first; the map keeps the order they began waiting.)
     const mine = this.wholeLastTry.get(id) ?? -Infinity;
-    for (const [k, w] of this.wholeWaiting) if (k !== id && w.kind === kind && (this.wholeLastTry.get(k) ?? -Infinity) < mine) return 1_000;
+    // (Below the floor, under the slow allowance, turns are fair across both kinds: the one minute's few requests go to the entry looked up longest ago.)
+    const across = remaining < WHOLE_LOOKUP_MIN_REMAINING;
+    for (const [k, w] of this.wholeWaiting) if (k !== id && (across || w.kind === kind) && (this.wholeLastTry.get(k) ?? -Infinity) < mine) return 1_000;
     this.wholeWaiting.delete(id);
     this.wholeBackoff.delete(id);
     this.wholeRepeated.delete(id);
@@ -1999,8 +2001,8 @@ export const WHOLE_REPEAT_MS = 1_000;
 // Group 1's prototype of round 10 (B1, for Michael): a floor of 83, so that other traffic holding Alpaca's remaining near 90 does not stop them.
 export const WHOLE_LOOKUP_MIN_REMAINING = 83;
 // The slow allowance below it (proposal only): requests a minute, and the remaining under which none goes out.
-export const WHOLE_SLOW_PER_MINUTE = Number(process.env.XSLOW ?? 6);
-export const WHOLE_SLOW_FLOOR = Number(process.env.XSLOWFLOOR ?? 40);
+export const WHOLE_SLOW_PER_MINUTE = 12;
+export const WHOLE_SLOW_FLOOR = 40;
 export const NO_ROOM = "no room (the trail's own limit)";
 export class StopLookup {
   left = false;

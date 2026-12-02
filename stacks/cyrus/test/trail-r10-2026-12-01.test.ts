@@ -156,7 +156,7 @@ test("the whole-copy lookups' limits: requests a minute and in 5 s by kind, Alpa
   assert.deepEqual([WHOLE_REQUESTS.untracked, WHOLE_REQUESTS.tracked, WHOLE_LOOKUP_MIN_REMAINING], [[60, 10], [36, 9], 83]);
   const m = new SyncMemory();
   const T = 1_000_000;
-  assert.equal(m.wholeRoomInMs(T, 82, "untracked"), 1_000, "under 83 remaining: none");
+  assert.equal(m.wholeRoomInMs(T, 39, "untracked"), 1_000, "under the slow floor (40): none (from 40 to 82 the slow allowance, floor branch)");
   // Untracked: 10 in 5 s, three counted at each turn (its entry's lookup and two of its stop's): three turns; the fourth waits for the 5 s to pass.
   const got: number[] = [];
   for (let i = 0; i < 4; i++) got.push(m.wholeTurnInMs(`e${i}`, T, 200, "untracked"));
