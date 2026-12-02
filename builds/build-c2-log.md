@@ -1542,3 +1542,15 @@ Non-blocking: the trail's own asks continue for a shown loss while its sale is s
 Measurements (off / on over hang, 503, 404, answered; mean seconds to the last protected after refusals of 40 to 160 s): shown 1: 25.9 all; 6: 60.6 / 62.4 to 65.8; 12: 120.3 / 115.4 to 124.3; told after a restart 1: 16.2 all; 6: 65.4 / 66.3 to 70.5; 12: 123.1 / 116.2 to 128.1; told, tracked 12: 118.5 / 120.3 to 123.8. Rate-limit answers at 12 (all requests): shown 1904 / 1726 to 1988; told after a restart 1990 / 1712 to 2137. No sale looked up a stop; 0 healthy positions touched. Close-out retries at 12: one length 2.45 s later (13.45 against 11.0), the rest equal; at 6 equal. Loss stop: equal. Kept stop: the same table as group 2's (accepted 0.44 / 0.74 s; every sell refused 60 s up to 104.8 / 109.7 s at 6; no answer 60 s up to 65.7 / 67.5 s); off 0. Healthy brackets in outages: 0 touched in 180 rows. Stored price with a mixed database: 58 below of 100 seeds, all in windows 1 to 3.
 
 Group 2's B1 (the whole-copy lookups after a restart using Alpaca's 200 a minute) was not in group 1's runs.
+
+## Michael's answers on round 9 (2026-12-01, about 7:30 PM CT), saved verbatim
+
+Michael's answers (2026-12-01, about 7:30 PM CT). Save verbatim in the C2 log and pass word for word to the trail builder and both trail reviewers.
+
+1. The passing take-profit states: (a). Only states that mean the take-profit is going or gone count as a loss. Include in the fix and its tests: a take-profit in a state caused by the stack's own replace or cancel (above all a close-out's moved take-profit, "pending_replace" or "replaced") never counts as a loss, so the trail never cancels a stop during a close-out move. Group 1 confirms with figures that no healthy bracket is replaced in any of the seven states, and that close-out moves behave as with trailing off.
+2. Yes to your own-reading fix: a limit and a backoff on the trail's whole-order lookups after a restart, applying only with the trail on. If it would touch anything trailing-off code uses, stop and ask me.
+3. Group 2's B5: my summary must be accurate. State plainly every case where trailing on protects later than trailing off, with the figures, the rate-limit answers, the close-out retry times, and the false alert until it is fixed.
+
+Round 10 goes to both groups on one commit. Nothing ships unless both pass before 8:00 AM CT; a shipped trail stays off until I send "trail on uncapped".
+
+Unchanged: all standing rules in CLAUDE.md. Paper only.
