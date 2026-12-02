@@ -1698,7 +1698,7 @@ The two choices: (a) accept it, with the words "for as long as remaining stays u
 
 Branch `trail-2026-12-01-r12`, head `cca44c6` (e24eb15, 522a619, 3bb108b on 9a9da11, then main 06c76e6 merged; pushed from the main checkout: "SECRET SCAN (push): clean (3 commits, 40 file versions, 14 local secret values checked)"). Both groups' round 11 findings: the hidden flag kept until a late fill (the 5-minute line true); case 16's other-moment rows; trailing-off tests pinning the old alert words and no new row; `ours` on the Fly log line only with the trail used (trailing off logs v45's `{ symbol }`); a test at 36 and 9 for the counting; case 18 below 83 written with group 1's figures and marked "OPEN: for Michael's ruling"; the case 16 lookups traced as measured. Builder's checks: tsc clean; `npm test` 1,730 of 1,730; trailing off identical to v45 in requests over 80 seeds, posts in 58 of 60 (the accepted share count). Both groups review it now; the parked question stays open for Michael and the trail ships nothing while it is open. The builder prepares the below-83 allowance on a separate branch (`trail-2026-12-01-r12-floor`), for measurement only, never merged.
 
-## The trail: round 12, group 2 (on `cca44c6`, 2026-12-02, about 1:00 AM CT): CHANGES REQUIRED
+## The trail: round 12, group 2 (on `cca44c6`, 2026-12-02, about 12:25 AM CT): CHANGES REQUIRED
 
 Round 12, the fourth of the 8 more. Nothing under checks 2, 7 or 10. Apart from the parked case 18 question, group 2 would pass once one test assertion is added. `npm test` 1,730 of 1,730 (run alone); tsc clean. Its round 11 findings fixed: the 5-minute line after a late fill true (and the single and mixed batch shapes); case 16's other-moment rows in the list; 8 of 9 mutants caught.
 
