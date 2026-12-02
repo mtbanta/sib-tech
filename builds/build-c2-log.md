@@ -1554,3 +1554,69 @@ Michael's answers (2026-12-01, about 7:30 PM CT). Save verbatim in the C2 log an
 Round 10 goes to both groups on one commit. Nothing ships unless both pass before 8:00 AM CT; a shipped trail stays off until I send "trail on uncapped".
 
 Unchanged: all standing rules in CLAUDE.md. Paper only.
+
+## The trail: round 10 built (2026-12-01, about 8:30 PM CT; not reviewed when written)
+
+Branch `trail-2026-12-01-r10`, head `9076202` (round 10's code and texts `ebc9513` on 4bc0065, then main merged; pushed from the main checkout: "SECRET SCAN (push): clean (2 commits, 37 file versions, 14 local secret values checked)"). Both groups' round 9 findings and Michael's 7:30 PM answers. The builder's claims (simulator, not reviewed):
+
+- Case 5 holes (group 1's B1): a report while the entry's own action is before its stop lookup is now accepted (group 1's prototype); 0 never acted on in 168 samples, 0.7 to 31.2 s against 15.7 to 46.2 off. A `canceled` or `expired` of a pending raise's new stop settles that raise as in force (seed 3057 passes).
+- Addition 2 (group 1's B2): `replaced` or `rejected` stop reports before the stored state is read are kept (at most 200) and applied at the read; tC 100.97.
+- Case 13's leftover: decided in the same look; 0.0 s later in 24 of 24.
+- (c): a shown loss ends the trail's asks for that entry (0 asks while stuck; 1 to 8 before the order sync sees the loss).
+- Seeds 3167 and 3193: window 1, a test classification fix.
+- Michael's answer 1 (the passing states): a loss is filled, canceled, expired, done_for_day, any share sold, no take-profit, or only a rejected one; pending_new, accepted_for_bidding, calculated, partially_filled with 0 filled, pending_replace, replaced (a close-out's `cyrus-m-` move included), pending_cancel, stopped and suspended are not; a rejected replacement leg is skipped. 56 of 56 untouched, as off. During a close-out or whole-account sale protection stands aside (`protectNow`), as with trailing off.
+- Michael's answer 2 (the limit): whole-copy lookups with trailing on are limited to 60 a minute and 10 in 5 s for entries not tracked since a restart, 12 and 3 for tracked ones, only while Alpaca's remaining is 100 or more, fair turns, looked at again 5 s then every 10 s. Group 2's B1 rows now as off (21/12 at 503: 7.26 s, was 36 to 38).
+- Its costs, NOT ACCEPTED: a stop lost alone after a restart with 20 hidden found in 26.0 / 71.0 s (round 9: 11.0 / 40.9; off 10.9); 20 of 21 lost after a restart, lookups failing (503) 15.5 s (worst 24.5), with heavy other traffic up to 19.9 (30.6), against 12.06 off (round 9: 53.6). The builder found no setting that meets both.
+- Messages and records (group 2's B2 to B5): the alert now says "its take-profit is no longer open and its raised stop is not shown, so I cannot tell whether that stop is working or selling", with the shares held (reworded; it still comes while a raised stop is itself selling); a kept stop the stack cancelled is reported as its own cancel; new rows `hidden_stop_sale`, `hidden_stop_end_seen`, `told_later_dropped`; briefs and the 16-case list corrected; tests pin the survivors.
+- Checks: tsc clean; `npm test` 1,714 of 1,714 (one 3 s wall-clock mid-day test failed once, passed 3 of 3 alone); trailing off identical to v45 over 80 seeds; 24 of 28 mutations caught.
+
+Round 10 went to both groups on `9076202` at about 8:40 PM CT.
+
+## The trail: round 10, group 1 (on `9076202`, 2026-12-01, about 9:15 PM CT): CHANGES REQUIRED
+
+Round 10, the second of the 8 more. Nothing under checks 2, 7 or 10. Simulator figures. tsc clean; `npm test` 1,714 of 1,714. All six of group 1's round 9 findings fixed (tA 18 of 18 acted on, 0.7 to 31.2 s against 15.7 to 46.2 off; tA2 0 never acted on; seed 3057 and 300 more restart seeds pass; tC 100.97 before and after the read; t13c 0.0 s later in 24 of 24; seeds 3167 and 3193 are window 1; 0 asks while a shown loss is stuck).
+
+Michael's answer 1, confirmed with figures: the seven states (and a take-profit shown only rejected, a moved take-profit shown `replaced`, `replaced` beside a `pending_new` `cyrus-m-` move), 336 rows: untouched as off, except 8 rows where the copy shows shares sold (a part fill, accepted at 7:05 AM; rounds 8 and 9 the same). Close-out moves (24 rows) and a whole-account sale with cancels and sells refused (24 rows): off, round 10 and round 9 identical. The sorting judged right; `pending_cancel` as not a loss defensible (the stack's own cancels all come while protection stands aside); `calculated` may mean done for the day (not checked, no network; small cost near the close).
+
+Blocking:
+
+- **B1. The limit's floor (whole-copy lookups only while Alpaca's remaining is at least 100) leaves a stop lost alone and untold unfound for as long as remaining stays under 100.** 6 hidden positions, outside traffic holding remaining near 90, median / worst: after a restart, low 60 s: off 9.5 / 12.6, round 9 29.6 / 37.6, round 10 67.6 / 77.6; low 180 s: round 10 187.6 / 197.6; tracked, low 60 s: off 8.7 / 10.7, round 9 20.7 / 30.7, round 10 65.7 / 73.7. Not listed, not accepted, worse than round 9. Group 1's prototype (floor 83, tracked 36 a minute and 9 in 5 s): 19.6 / 37.6 after a restart, 20.7 / 28.7 tracked, case 16 rows equal to round 10; cost case 3 tracked with updates down 16.0 / 30.0 to 21.0 / 31.0. Floor 0 worse with traffic. A better setting, not a full fix; money-touching, so Michael first.
+- **B2. The two costs the builder flagged are real and need Michael's ruling.** Case 3 after a restart (20 hidden, lookups 503 for 30 or 120 s then answered): losses at or after the outage's end worst 49.6 s against off 9.5 and round 9 34.6 (79.6 over all moments, including the settled case 2); lookups answered throughout 19.5 / 29.3 against off 9.5 / 14.5 (round 9 22.0 / 29.5). Case 16 (19 of 20 lost after a restart, told): 503 worst 19.5 against 16.0; 100 a minute of outside traffic 13.4 / 26.4 against 11.5 / 19.2 (rate-limit answers 106 against 18); 140 a minute 17.2 / 31.5 against 11.5 / 20.1; shown 20.3 / 23.5 against 20.3 / 25.3 (round 9 51.5 / 62.0). No setting meets both against off (30/5: case 16 18.0, case 3 179.6 to 219.6; 120/20: 21.2 and 39.6; no limit: 58.2).
+
+To be listed (not blocking alone, Michael's answer 3): a whole-account sale whose moves and cancels are accepted but sells refused, ending with updates down, lookups hanging and the list still showing the moved take-profit `replaced`, `pending_replace` or `pending_cancel` 60 s late: read as healthy and waits, 41.0 s at 1 position against off 3.8 / 0.8, 58.5 at 6 against 19.1 / 8.3 (a 5 or 15 s lag: as off).
+
+Other: the backoff comment says "5 s doubling to 60 s" but the code looks again at 5 s then every 10 s, and the backoff is untested. Trailing off against v45: requests identical in 60 of 60 seeds, but 2 seeds differ in one alert line ("9 shares" against "10 shares": the reworded alert's true share count applies with trailing off too; messaging, for group 2). 25 of 31 mutations caught (survivors: the builder's four, plus two test gaps). Standing measurements: stuck sales within noise (after a restart at 12, about 3.6 s more, standard error about 3.6); close-out at 12 identical to off; loss stop equal; kept stop as round 9 (up to 109.9 s at 6 with every sell refused 60 s; off 0).
+
+## Michael's answers on round 10 and the review standard (2026-12-01, about 9:40 PM CT), saved verbatim
+
+Michael's answers (2026-12-01, about 9:40 PM CT). Save verbatim in the C2 log and pass word for word to the trail builder and both trail reviewers.
+
+1. Decision 1: (a), group 1's setting (lookups allowed down to 83 remaining, more lookups a minute for positions tracked since the last restart).
+2. Decision 2: yes, I accept those costs.
+3. The close-out with sales refused and a 60 s late list: accepted as listed. The reworded alert's true share count: fine.
+
+4. Review standard for the trail from round 11 on. A timing gap against trailing off that needs several rare failures at once (outages, restarts, late lists, refusals together) is recorded with its figures in the known-cases list, and is NOT a blocking finding. These remain blocking: any oversell or wrong trade; a position left without a stop with no bounded end; any change to trailing-off behaviour; a retry or wait without a limit and backoff; anything under paper-only, secrets or hard stops (checks 2, 7, 10); an untrue statement in my summary. Reviewers say in each verdict which findings they classed as recorded rather than blocking, and why.
+
+5. After the trail ships, no more rare-scenario test campaigns unless live paper data shows a need. Thursday's trial rerun (K7, K9, K8's sale) still goes ahead.
+
+Nothing ships unless both groups pass before 8:00 AM CT; a shipped trail stays off until I send "trail on uncapped".
+
+Unchanged: all standing rules in CLAUDE.md. Paper only.
+
+## The trail: round 10, group 2 (on `9076202`, 2026-12-01, about 10:00 PM CT): CHANGES REQUIRED
+
+Round 10, the second of the 8 more. Nothing under checks 2, 7 or 10. Simulator figures. `npm test` 1,714 of 1,714; tsc clean. Group 2 sorted its findings under Michael's 9:40 PM item 4 (which applies from round 11).
+
+Round 9's findings: B1 fixed (all 66 held2 rows as off, 12 lost after a restart at 503 7.26 s, was 27 to 38; 216 held rows as off but one, 13 held, 12 shown, hanging, 90 s in, worst 25.52 against 25.32; the limit holds, 60 lookups in any 60 s, 0 rate-limit answers, but 12 in a 5 s window against the stated 10). B2 mostly fixed (share count right; the stack's own cancel of a kept stop now reads as its own in the alert, the 5-minute line and `ours`; frequency unchanged, 1 in 100 at 0.5 to 2 s up to 14 in 20 at 12 s). B3 and B4 fixed.
+
+Blocking (S1 stays blocking under item 4; S3 to S5 blocking now, recorded from round 11):
+
+- **S1. The summary for Michael is not accurate.** Close-out retries are not "the same within a fraction of a second" (12 positions: 30.6 s against 29.5; one length 1.9 s more, another 5.0 s; rate-limit answers 546 against 480). The stuck-sale figures quoted are round 9's (round 10: shown 12 on 93.0 to 96.6 against 96.0 / 93.4; told after a restart 99.7 to 105.3 against 105.7 / 100.7; rate-limit answers 783 to 1,091 against 684 / 874, no longer double). Tracked 20 lost, 503: 14.7 (worst 22.9), 17.3 (27.2) at 100 a minute, against about 12. After a restart, 404: 13.85 (21.8). Case 3 after a restart, 20 hidden: 29.9 / 89.0 against off 14.9 (round 9 44.9). Missing: cases 3, 4, 8, 9, 10, 11, 12, 14, the 13-held row, and that the false alert mentions Michael and says "no open order explains it".
+- **S2 (recorded once listed):** the tracked 20-lost residue above.
+- **S3.** The false alert's "and no open order explains it" is untrue when the stop in force is a hidden raised one.
+- **S4.** With updates down, a kept stop the stack replaced and a stop Alpaca cancelled leave identical stored rows; `ours` is in the Fly log only; the brief should say how to tell them apart (Alpaca's `canceled_at` against `hidden_stop_sale.atMs` and `fresh_stop.times.cancelsSentAt`), or store it.
+- **S5.** 9 of 34 mutations survive (the bare alert's and the "not filled yet" line's hidden wording, three new rows out of the stored set, `rejected` in `hidden_stop_end_seen`, "no room" logged as "not answered", the whole-copy backoff).
+
+Recorded only: the 5 s window (12 against 10); the backoff comment; a wait's row keeps only its first cause; the "no room" waits touched no position in 10 minutes. Limit trials (untracked 90/15 to 200/30): none reaches off on both rows; superseded by Michael's decision 1.
+
+Standing measurements (round 10, on against off): stuck sales within the off range at 1, 6 and 12; close-out retries equal at 1 and 6, 12 above; kept stop 0.44 / 0.74 s accepted, up to 114.9 / 109.9 s at 12 with every sale refused 60 s; off 0.
