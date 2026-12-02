@@ -67,8 +67,8 @@ export interface StreamLike {
 export interface LiveListResult {
   symbols: string[];
   names: Record<string, string>;
-  // Michael's request of 2026-12-02: the names the screen passed over because their last close was above the price ceiling (only those
-  // ranked ahead of the last name listed). Absent: none.
+  // Michael's request of 2026-12-02: the names the screen passed over because their last close was above the price ceiling (when the list
+  // filled, only those ranked ahead of the last name listed; when it came out short, every one). Absent: none.
   skippedForPrice?: Array<{ symbol: string; lastClose: number }>;
 }
 
@@ -1873,7 +1873,8 @@ export class Worker {
 
   // One `screen_price_ceiling` row (stored, logging only) for the first screen of each kind each day: the ceiling used and the names
   // skipped for price (an empty list when none), or why there was no ceiling. The afternoon row is logged once its screen returns,
-  // whether or not the window's list then goes live; a second afternoon screen the same day adds no row.
+  // whether or not the window's list then goes live. The guard is held in memory: within one run of the worker a second afternoon
+  // screen the same day adds no row, but after a restart the next screen of that kind stores a row again.
   private priceCeilingLogged = new Set<string>();
   private logPriceCeiling(date: string, kind: "morning" | "afternoon", load: boolean, ceiling: ReturnType<typeof priceCeilingFor>, skipped: LiveListResult["skippedForPrice"]): void {
     const key = `${date}:${kind}`;

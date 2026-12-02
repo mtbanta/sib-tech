@@ -201,3 +201,24 @@ test("the afternoon load window's screen passes the same ceiling with the cheap 
   assert.deepEqual(r.screenOpts.at(-1), { load: true, priceCeilingUsd: 250 });
   assert.deepEqual(rows().map((x) => x.data!.kind), ["morning", "afternoon"]);
 });
+
+// ---------- logging kept as it was (group 1 round 1's uncaught breaks R20, R21, R28) ----------
+test("screenLiveList logs screen_not_tradable with the load flag, info when any name was dropped, warn when names were only unchecked", async () => {
+  const m = new Map<string, Bar[]>();
+  for (let i = 0; i < 6; i++) m.set(`L${i}`, bars(10 + i, 9_000_000 - i * 100_000));
+  const logs: Array<[string, string, Record<string, unknown> | undefined]> = [];
+  const log = (l: "info" | "warn" | "error", e: string, d?: Record<string, unknown>) => void logs.push([l, e, d]);
+  await screenLiveList({ bars: m, base: LOAD_SCREEN, size: 3, load: true, priceCeilingUsd: 250, tradable: async (s) => s !== "L0", log });
+  assert.deepEqual(logs, [["info", "screen_not_tradable", { load: true, dropped: ["L0"], unchecked: [] }]]);
+  logs.length = 0;
+  await screenLiveList({ bars: m, base: LOAD_SCREEN, size: 3, load: true, tradable: async (s) => { if (s === "L1") throw new Error("no answer"); return true; }, log });
+  assert.deepEqual(logs, [["warn", "screen_not_tradable", { load: true, dropped: [], unchecked: ["L1"] }]]);
+});
+
+test("the afternoon row is stored even when the window was cancelled during its screen", async () => {
+  const { r, rows } = await morning("position 250\napprove");
+  const w = r.worker as unknown as { afternoonLoadList(date: string, cancelled: () => boolean): Promise<unknown> };
+  const out = await w.afternoonLoadList(D, () => true).catch(() => "threw");
+  assert.equal(out, null, "a cancelled window stops right after its screen");
+  assert.deepEqual(rows().map((x) => x.data!.kind), ["morning", "afternoon"]);
+});

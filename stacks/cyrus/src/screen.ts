@@ -9,7 +9,7 @@
 //   4. keep the top N, where N is the live list size
 // Michael's request of 2026-12-02 ("the screen skips names priced above the day's largest position"): with a price ceiling set
 // (`priceCeilingUsd`, the day's decided largest position in dollars), a name whose last close is above it is passed over in step 4
-// and the next ranked name takes its place, so the list is filled from the names that can buy at least one share at that close.
+// and the next ranked name takes its place, so the list is filled from names of which at least one share can be bought within the largest position at that close.
 // The gate is unchanged: a name that opens above the limit after the screen is still refused there.
 // A load day (load-mode.ts) ranks instead by average daily share volume (the most shares traded gives the most prints on
 // the free feed), with its own price band and list size. A normal day leaves `rankBy` unset and is unchanged.
@@ -154,7 +154,7 @@ export function priceCeilingFor(day: { decided: Partial<Record<string, boolean>>
   return { ceilingUsd: v };
 }
 
-// The live list post's line when the ceiling refilled any slots (no names: the run log has them). Empty when none were skipped.
+// The live list post's line when any name was skipped for price (no names: the run log has them). Empty when none were skipped.
 export function priceSkipLine(skipped: number, ceilingUsd: number | null): string {
   if (!(skipped > 0) || ceilingUsd === null) return "";
   return `Skipped for price (above the ${ceilingUsd} dollar largest position): ${skipped} ${skipped === 1 ? "name" : "names"}.`;
