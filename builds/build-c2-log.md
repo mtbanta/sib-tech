@@ -1343,3 +1343,8 @@ Blocking, the same file as group 2's: (1) the source line ("copied from that rel
 
 - **3, checked (read only, 7:41 AM CT):** the day record for 2026-12-02 has `exitPair` "on", `bracket` "stop 1.00 take 2.00", status `approved`.
 - **4:** saved as a working note for future sessions.
+
+## The trail: round 18 (summary only) sent to both groups (2026-12-02, about 7:45 AM CT)
+
+- **Commit `93361de`** on `trail-2026-12-01-r12` (on `9a57553`; commit scan "clean (1 files, 14 local secret values checked)"; pushed by name from `main`: "SECRET SCAN (push): clean (2 commits, 2 file versions, 14 local secret values checked)"). Changes only `builds/trail-summary-for-michael.md`, from the corrected draft: case 16 as the release text gives it, the rate-limit answers added, the sources line true (four figures from the C2 log and the code), and both groups' non-blocking notes.
+- Both groups in fresh clean clones of `93361de` in this session's scratch folder, with the same rules as round 17 and Michael's 7:45 AM item 1 word for word: a blocking finding inside the summary is CHANGES REQUIRED (more summary-only rounds allowed until 12:00 PM CT); one that needs a change to code, the 18-case list or the briefs is STOP AND FLAG MICHAEL.
