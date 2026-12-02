@@ -1,5 +1,5 @@
 // Michael's request of 2026-12-02: "the screen skips names priced above the day's largest position". On 2026-12-02 two of the 20
-// listed names (priced about 266 and above, against a 250 dollar largest position) could never trade. The screen now passes over a name
+// listed names (priced about 266 and above, against a 250 dollar largest position) did not trade that day. The screen now passes over a name
 // whose last close is above the day's decided largest position, before the list is cut to size, so the spare ranked names refill it.
 // The gate is not touched. Research input for a human decision, never an instruction to act.
 import { test } from "node:test";

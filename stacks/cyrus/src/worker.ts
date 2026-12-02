@@ -1871,8 +1871,9 @@ export class Worker {
     return { opts: Object.keys(opts).length > 0 ? opts : undefined, ceiling };
   }
 
-  // One `screen_price_ceiling` row (stored, logging only) per screen kind and day: the ceiling used and the names skipped for price (an
-  // empty list when none), or why there was no ceiling. Once only, so a screen retried after a later step failed does not repeat it.
+  // One `screen_price_ceiling` row (stored, logging only) for the first screen of each kind each day: the ceiling used and the names
+  // skipped for price (an empty list when none), or why there was no ceiling. The afternoon row is logged once its screen returns,
+  // whether or not the window's list then goes live; a second afternoon screen the same day adds no row.
   private priceCeilingLogged = new Set<string>();
   private logPriceCeiling(date: string, kind: "morning" | "afternoon", load: boolean, ceiling: ReturnType<typeof priceCeilingFor>, skipped: LiveListResult["skippedForPrice"]): void {
     const key = `${date}:${kind}`;
