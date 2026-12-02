@@ -1298,17 +1298,17 @@ Stopped by their own task ids (each a bounded wait that would have ended by itse
   - Script `phase-wait.mjs` in this session's scratch folder; tested first against Tuesday's stored phases (fired at once on both) and against an absent one (gave up at its limit). They need this session open and the Mac awake.
 - **No re-split of this log now:** the split of 1:17 AM was made for this restart, and the log is under 2,500 lines.
 
-## The trail: round 17 (texts only) built and sent to both groups (2026-12-02, about 7:40 AM CT)
+## The trail: round 17 (texts only) built and sent to both groups (2026-12-02, 7:25 AM CT)
 
 - **Commit `9a57553`** on `trail-2026-12-01-r12` (on `66aaba9`; committed in the main checkout so the commit scan ran: "SECRET SCAN: clean (5 files, 14 local secret values checked)"; pushed by name from `main`: "SECRET SCAN (push): clean (1 commits, 5 file versions, 14 local secret values checked)").
 - **What changed (Michael's item 3 of 7:10 AM, (a)):** case 18 below 83 marked accepted, "for as long as remaining stays under 83", the 80 reserve not lowered: in both review briefs (the condition sentence, case 18's heading, its status sentence and "His options"), in one comment line of `stacks/cyrus/src/trail.ts` (comment only: `git diff 66aaba9 9a57553 -- stacks` has 0 changed lines that are not comments), and in a new copy of the release text, `builds/trail-release-text-round17.md` (the round 16 text on main, `builds/trail-release-text-66aaba9.md`, with the same status edits and its round line; that file is left as it is, since it states a byte-for-byte copy). No figure changed. The three copies of the 18-case list compared identical (`cmp`).
 - **New: `builds/trail-summary-for-michael.md`,** a plain summary written this morning from the release text, because the earlier drafts were only in a previous session's scratch: every case where trailing on protects later than off, with figures, the rate-limit answers, the close-out retry times and the false alert (Michael's 7:30 PM item 3). Group 2 judges it in this round.
 - **Checked in the code, for the deploy plan:** `trail on uncapped` is accepted mid-day after Armed and after a restart (refused only after the close, on a load day, on a lapsed day, or with no bracket set; today's bracket is set).
-- **Fly:** v45 is live (checked 7:41 AM CT), so a deploy would be **v46**.
+- **Fly:** v45 is live (checked about 7:26 AM CT), so a deploy would be **v46**.
 - **The round:** both groups on `9a57553` in fresh clean clones in this session's scratch folder, each told the folder, search and hooks rules word for word, the 9:40 PM standard and the 10:05 PM clarification word for word, Michael's item 3 word for word, stop only its own process ids, every test time-limited, and that this is the only round (a blocking finding means stop and tell Michael).
 - **Trial-tool reorder:** held until the trail's outcome is known (item 5).
 
-## The trail: round 17, group 2 (on `9a57553`, 2026-12-02, about 8:05 AM CT): STOP AND FLAG MICHAEL (the summary for Michael only)
+## The trail: round 17, group 2 (on `9a57553`, 2026-12-02, about 7:32 AM CT): STOP AND FLAG MICHAEL (the summary for Michael only)
 
 The last allowed round. Nothing under checks 2, 7 or 10. **Pass on everything but the new summary:** the diff moves only case 18's status, "for as long as remaining stays under 83" kept verbatim, the 80 reserve stated as not lowered, no figure changed, one comment line under `stacks`; the three copies of the 18-case list identical (sha256 and `cmp`); the release text differs from round 16's in exactly its header, round line, condition sentence and case 18's status words; `npx tsc --noEmit` clean; `npm test` 1,754 of 1,754; no open-status word left.
 
@@ -1320,10 +1320,12 @@ Blocking, all in `builds/trail-summary-for-michael.md` (written by the coordinat
 
 Under the rule (the only round allowed, a blocking finding): stopped and flagged to Michael. Group 1's verdict on the same commit was still pending when this was written. Nothing ships without Michael's word for another round.
 
-## The trail: round 17, group 1 (on `9a57553`, 2026-12-02, about 8:07 AM CT): STOP AND FLAG MICHAEL (the summary for Michael only)
+## The trail: round 17, group 1 (on `9a57553`, 2026-12-02, about 7:33 AM CT): STOP AND FLAG MICHAEL (the summary for Michael only)
 
 The last allowed round. Nothing under checks 2, 7 or 10. **Round 16's PASS on the money code stands:** one comment line changed under `stacks`, nothing under `test`; `npx tsc --noEmit` clean; `npm test` 1,754 of 1,754 (the mid-day flake did not fail). Case 18's text true to the code: `WHOLE_LOOKUP_MIN_REMAINING = 83` checked in `SyncMemory.wholeRoomInMs`; `WHOLE_REQUESTS` untracked 60 / 10, tracked 36 / 9; `SAFETY_RESERVE = 80`, `RESERVE_SCALING = false`, the governor untouched; "stays unfound for as long as remaining stays under 83" accurate (a precision: a try that got its turn at 83 or more can still send its counted attempts and its one repeat within 1 s after remaining drops below 83; no text claims otherwise). The summary's money figures for cases 2 to 18 copied correctly.
 
 Blocking, the same file as group 2's: (1) the source line ("copied from that release text") is untrue for four figures, 112, 20 percent, 655 of 655 and 1.94 s (true figures, sourced in the C2 log and the code); (2) case 16's "no outage or restart, 13.85 to 15.32 s" (only the answered row, 13.85, needs none). Non-blocking: off at 100 a minute is 12.3 (12.9), not 12.06; the release text's round line wording.
 
 **Both groups: STOP AND FLAG MICHAEL, on `builds/trail-summary-for-michael.md` only; everything else passes.** A corrected draft with every blocking and non-blocking point of both groups is in this session's scratch folder (`summary-r18-draft.md`), not committed to the branch. Nothing ships without Michael's word for another round.
+
+**Time correction (2026-12-02, 7:35 AM CT):** four of this morning's entry times (7:40, 7:41, 8:05, 8:07) were written from memory, not from the clock; corrected above from the commit times (round 17 committed 7:25:27; group 2's entry committed 7:33:34, group 1's 7:34:17). The PROJECT_STATE entry's "7:45 AM" was 7:27 AM.
