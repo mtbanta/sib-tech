@@ -145,3 +145,111 @@ The strategy phase is next, and the busy placeholder is not the real strategy. I
 - **Not read:** load days; days before 2026-11-19; the consolidated tape (the end-of-day review of 2026-12-01 read it for SMMT-1 and it agreed with IEX).
 
 Research input for a human decision, never an instruction to act. Paper trading only.
+
+---
+
+## Addendum: by minute, by day, cutoffs and kind of stock (2026-12-02, 12:25 PM CT; Michael's item 1 of about 12:15 PM)
+
+Michael chose option B, built as a setting. This addendum gives the figures he asked for, so he can choose the default. It is read only, from the same kinds of data as the proposal:
+- Alpaca's fill records, now for all **12 normal days**: 2026-11-02, 03, 10, 13, 19, 20, 23, 24, 25, 30, 2026-12-01 and today's morning. The four earlier days took 70 more read requests, 3 s apart, with the lowest remaining 192.
+- The stored entry rows.
+- Market data, which is not the trading budget: consolidated daily bars, and the consolidated best bid and offer at each entry's send time.
+
+Minutes here are **the minute the entry was sent** (the gate's decision), since the cutoff applies to sending. The proposal used the first piece's time, so a few entries fall in a different minute. The rule `MIN_MINUTES_AFTER_OPEN` = 5 has not changed since build C (2026-10-30), so no entry was sent before 8:35 on any of these days. Paper fills are not realistic, so every pattern below is a hint, not a law.
+
+### By minute, 8:30 to 9:00 AM CT (all 12 days together; entries of more than 1 share that filled)
+
+| Sent | Entries sent (all) | Multi-share filled | In pieces | First piece to last: median | Slowest | Over 10 s | Wait from sending to first piece: median |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 8:30 to 8:34 | 0 | 0 | - | - | - | 0 | - |
+| 8:35 | 130 | 100 | 62% | 22.83 s | 174.1 s | **41** | 18.4 s |
+| 8:36 | 72 | 58 | 69% | 3.65 | 104.8 | **10** | 4.4 |
+| 8:37 | 61 | 48 | 52% | 2.26 | 59.7 | **3** | 1.5 |
+| 8:38 | 54 | 44 | 61% | 1.33 | 20.8 | **2** | 1.3 |
+| 8:39 | 79 | 62 | 68% | 1.78 | 14.9 | **2** | 1.3 |
+| 8:40 | 59 | 45 | 56% | 2.63 | 12.4 | **1** | 2.9 |
+| 8:41 | 78 | 60 | 68% | 1.75 | 8.1 | 0 | 1.2 |
+| 8:42 | 56 | 43 | 60% | 1.40 | 4.2 | 0 | 1.0 |
+| 8:43 | 50 | 40 | 60% | 1.43 | 5.6 | 0 | 1.0 |
+| 8:44 | 47 | 32 | 81% | 1.06 | 5.4 | 0 | 0.9 |
+| 8:45 | 64 | 51 | 59% | 1.76 | 5.7 | 0 | 3.7 |
+| 8:46 | 60 | 47 | 64% | 1.67 | 6.2 | 0 | 1.2 |
+| 8:47 | 53 | 41 | 63% | 1.33 | 4.0 | 0 | 1.0 |
+| 8:48 | 40 | 31 | 74% | 1.27 | 7.8 | 0 | 0.9 |
+| 8:49 | 52 | 43 | 67% | 1.22 | 3.7 | 0 | 1.0 |
+| 8:50 | 54 | 40 | 73% | 1.64 | 4.9 | 0 | 1.3 |
+| 8:51 | 55 | 45 | 67% | 1.46 | 5.1 | 0 | 1.0 |
+| 8:52 | 32 | 26 | 58% | 1.92 | 4.9 | 0 | 1.1 |
+| 8:53 | 40 | 31 | 68% | 1.69 | 3.8 | 0 | 1.1 |
+| 8:54 | 47 | 35 | 66% | 1.36 | 4.7 | 0 | 1.1 |
+| 8:55 | 44 | 35 | 69% | 1.23 | 6.9 | 0 | 1.4 |
+| 8:56 | 37 | 34 | 79% | 1.74 | 3.8 | 0 | 1.0 |
+| 8:57 | 35 | 24 | 67% | 1.78 | 3.8 | 0 | 0.9 |
+| 8:58 | 35 | 26 | 58% | 1.34 | 5.5 | 0 | 1.0 |
+| 8:59 | 33 | 25 | 76% | 1.10 | 5.2 | 0 | 0.9 |
+
+**59 long fills in 12 days, all from entries sent 8:35 to 8:40.** 41 were sent in the first minute. The share of entries filling in pieces hardly changes with the minute (52 to 81%). What changes is how long the pieces take, and how long Alpaca waits before the first piece (median 18.4 s at 8:35 against about 1 s from 8:41).
+
+### Do the long fills cluster on particular days? Yes.
+
+| Day | Entries sent 8:35 to 8:40 that filled | Slowest wait to the first piece in 8:35 to 8:40 | Median wait | Long fills | Minutes sent |
+| :--- | ---: | ---: | ---: | ---: | :--- |
+| 2026-11-02 | 0 (the first day; no entries at the open) | - | - | 0 | - |
+| 2026-11-03 | 33 | 36.7 s | 1.6 s | 7 | 8:35 (6), 8:36 |
+| 2026-11-10 | 62 | 27.0 | 1.9 | 6 | 8:35 (5), 8:36 |
+| 2026-11-13 | 44 | 15.1 | 1.6 | 0 | |
+| 2026-11-19 | 34 | 18.9 | 1.7 | 0 | |
+| 2026-11-20 | 31 | 16.2 | 2.4 | 0 | |
+| 2026-11-23 | 19 | 96.9 | 60.8 | 11 | 8:35 (7), 8:36, 8:37, 8:38 (2) |
+| 2026-11-24 | 60 | 43.3 | 2.8 | 10 | 8:35 (8), 8:36 (2) |
+| 2026-11-25 | 37 | 45.5 | 7.9 | 5 | 8:35 (4), 8:36 |
+| 2026-11-30 | 21 | 102.4 | 58.8 | 10 | 8:35 (6), 8:36, 8:39 (2), 8:40 |
+| 2026-12-01 | 21 | 67.0 | 24.0 | 10 | 8:35 (5), 8:36 (3), 8:37 (2) |
+| 2026-12-02 | 19 | 10.9 | 1.1 | 0 | |
+
+- **Long fills came on 7 of the 11 days with entries at the open.** On those 7 days Alpaca's slowest wait before a first piece was 27 to 102 s. On the 4 days without long fills it was at most 19 s. The split is exact in these 12 days.
+- **The long fills sent at 8:38 or later (5 of 59) all came on the two slowest days:** 2026-11-23 and 2026-11-30, with slowest waits of 97 and 102 s.
+- The hint is that the long fills follow a slow start at Alpaca's paper venue on some days, not the stocks. A slow start lasted longer into the morning on the slowest days. Whether real fills behave this way is not known.
+
+### Cutoffs
+
+| First entry at | Entries dropped per day (12 days, in order from 2026-11-02) | Mean per day (12 days / 11 days with entries at the open) | Long fills avoided |
+| :--- | :--- | ---: | ---: |
+| 8:35 (now) | 0 on every day | 0 | 0 of 59 |
+| 8:38 | 0/26/34/30/20/25/14/38/28/13/20/15 | 21.9 / 23.9 | 54 of 59 |
+| 8:40 | 0/36/63/47/34/34/19/62/39/21/21/20 | 33.0 / 36.0 | **58 of 59** |
+| 8:42 | 0/51/84/58/49/41/35/81/60/31/22/21 | 44.4 / 48.5 | 59 of 59 |
+| 8:45 | 0/64/111/77/61/51/47/102/83/45/23/22 | 57.2 / 62.4 | 59 of 59 |
+
+"Dropped" counts every entry sent before the cutoff, of any size, filled or not. They would not be sent then. How many would be sent a few minutes later instead is not measured.
+
+**Correction to the proposal:** its "about 23 a day" for option B counted only multi-share entries that filled, timed by their first piece. Counted as above, every entry by its send time, an 8:40 start drops about 33 entries a day over the 12 days, or 36 over the 11 with entries at the open.
+
+### Kind of stock: long fills against quick ones
+
+Entries of more than 1 share sent 8:35 to 8:45, long (over 10 s) against quick (2 s or less). Daily volume is the 20-day average before the day, all exchanges. The spread is the consolidated best offer minus best bid at the send time; every entry had a quote, with a median age of 68 to 86 ms. Figures are medians, with quartiles in brackets.
+
+| | Long, 59 | Quick, 356 |
+| :--- | :--- | :--- |
+| Share price | 44.44 dollars (20.93 to 79.87) | 48.84 (29.46 to 91.45) |
+| Daily volume | 5.22 M shares (2.93 to 14.53) | 5.80 M (2.80 to 13.78) |
+| Daily dollar volume | 209 M dollars (160 to 302) | 249 M (125 to 493) |
+| Spread at send | 8.0 cents (3 to 18); 21.2 basis points (10.6 to 42.4) | 9.0 cents (3 to 24); 20.2 basis points (10.5 to 39.6) |
+| Shares ordered | 7 (3 to 14) | 6 (3 to 13) |
+
+A basis point is a hundredth of a percent of the price. The same comparison held to the 7 slow days and 8:35 to 8:37, to take out the day and the minute: 51 long against 55 not long. Price 44.50 against 54.99, daily volume 5.22 against 5.22 M, spread 20.9 against 21.8 basis points. The rate of long fills by band, in that group:
+
+- **By spread:** 40 to 53% in every band, from under 5 basis points to over 40.
+- **By daily volume:** 45%, 43% and 58% for 1 to 3 M, 3 to 10 M and over 10 M.
+- **By price:** 71% under 20 dollars (12 of 17), then 45%, 45% and 36% for 20 to 50, 50 to 100 and over 100 dollars.
+
+**What this says:** spread, daily volume and order size do not separate long fills from quick ones. A lower share price is a weak hint at most (17 entries under 20 dollars). On the evidence here, the kind of stock matters much less than the day and the minute. For the real strategy's universe, that suggests the cutoff, not the stock list, is the lever. That is a hint from paper fills only.
+
+### Recommendation: 8:40 AM (10 minutes after the open)
+
+- **8:40 would have avoided 58 of the 59 long fills** at a cost of about 33 entries a day.
+- 8:38 avoids 54 of 59 for about 22 a day. The 4 more that 8:40 avoids were all on the two slowest days, but those are exactly the days the cutoff is for.
+- 8:42 avoids the last one (sent at 8:40 on 2026-11-30) for about 11 more entries a day. 8:45 avoids nothing more than 8:42.
+- The open is 8:30, so as a setting this is 10 minutes after the open. That keeps it right on a late open, the same way `CLOSEOUT_MINUTES_BEFORE_CLOSE` counts from the close.
+
+Option A keeps running: the reviews keep counting long fills and whether a stop could have worked during them, after the cutoff too. Option C stays for later (Michael's items 3 and 4).

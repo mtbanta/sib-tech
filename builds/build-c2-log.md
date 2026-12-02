@@ -1570,3 +1570,12 @@ Read only, per Michael's 11:25 AM change (documents, stored rows and Alpaca reco
 > 4. Option C (cancel the unfilled rest) stays for later, only after its paper test, if long fills persist or the real strategy needs entries at the open.
 >
 > Unchanged: all standing rules in CLAUDE.md. Paper only.
+
+## Slow-fill stops: Michael's item 1 answered (2026-12-02, 12:25 PM CT), addendum to `builds/c2-proposal-2026-12-02-slow-fill-stop.md`
+
+Read only (70 more FILL pages for 2026-11-02, 03, 10 and 13, lowest remaining 192; consolidated daily bars and quotes from market data for 532 entries of 135 stocks). No code, no orders, no change to the worker; no process left running.
+- **59 long fills in 12 normal days, all from entries sent 8:35 to 8:40** (41 at 8:35). From 8:41 to 8:59 the slowest fill was 8.1 s.
+- **By day:** long fills on 7 of the 11 days with entries at the open; on exactly those 7 Alpaca's slowest wait to a first piece at the open was 27 to 102 s (at most 19 s on the other 4). The 5 long fills sent at 8:38 or later were on the two slowest days.
+- **Cutoffs (entries dropped per day, mean over 12 days; long fills avoided):** 8:38 21.9, 54 of 59; **8:40 33.0, 58 of 59**; 8:42 44.4, 59; 8:45 57.2, 59. Correction to the proposal: "about 23 a day" counted multi-share filled entries by first piece; by send time, all entries, 8:40 drops about 33.
+- **Kind of stock:** price, daily volume, dollar volume, spread at send and order size do not separate long from quick fills (medians 44 against 49 dollars, 5.2 against 5.8 M shares, 21 against 20 basis points); under 20 dollars a weak hint (12 of 17 long on slow days at 8:35 to 8:37). A hint from paper fills only.
+- **Recommendation: 8:40** (10 minutes after the open). Item 2 (the setting) waits for the end-of-day review and Michael's choice of default.
