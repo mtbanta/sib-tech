@@ -76,14 +76,16 @@ test("a load list is unchanged at a 250 dollar largest position (the cheap band,
 // ---------- the live list step (main.ts calls screenLiveList) ----------
 test("screenLiveList: the ceiling is applied before the cut, the spares refill, the skipped count stops at the last name listed, no tradable check for a skipped name", async () => {
   const m = new Map<string, Bar[]>();
-  // 25 names ranked R00 (highest) to R24; R01 and R05 are dear; far down, R23 is dear too (after the list fills).
-  for (let i = 0; i < 25; i++) m.set(`R${String(i).padStart(2, "0")}`, named(i === 1 || i === 5 || i === 23 ? 300 : 100, 100 - i));
+  // 25 names ranked R00 (highest) to R24; R01 and R05 are dear; R10 is dear too, among the spares after the last name listed; far
+  // down, R23 is dear (beyond the spares).
+  const dear = new Set([1, 5, 10, 23]);
+  for (let i = 0; i < 25; i++) m.set(`R${String(i).padStart(2, "0")}`, named(dear.has(i) ? 300 : 100, 100 - i));
   const asked: string[] = [];
   const logs: Array<[string, string, Record<string, unknown> | undefined]> = [];
   const r = await screenLiveList({ bars: m, base: DEFAULT_SCREEN, size: 4, load: false, priceCeilingUsd: 250, tradable: async (s) => (asked.push(s), s !== "R02"), log: (l, e, d) => logs.push([l, e, d]) });
   assert.deepEqual(r.symbols, ["R00", "R03", "R04", "R06"], "R01 and R05 skipped for price, R02 not tradable, the next ranked fill in");
-  assert.deepEqual(r.skippedForPrice, [{ symbol: "R01", lastClose: 300 }, { symbol: "R05", lastClose: 300 }], "R23 is beyond the last listed name: not counted");
-  assert.ok(!asked.includes("R01") && !asked.includes("R05"), "a skipped name is never checked at Alpaca");
+  assert.deepEqual(r.skippedForPrice, [{ symbol: "R01", lastClose: 300 }, { symbol: "R05", lastClose: 300 }], "R10 and R23 are beyond the last listed name: not counted");
+  assert.ok(!asked.includes("R01") && !asked.includes("R05") && !asked.includes("R10"), "a skipped name is never checked at Alpaca");
   assert.ok(asked.length <= 4 + TRADABLE_SPARE, "the tradable checks keep their upper bound");
   assert.deepEqual(logs, [["info", "screen_not_tradable", { load: false, dropped: ["R02"], unchecked: [] }]], "screen_not_tradable is unchanged");
   // No ceiling: today's list, nothing skipped.
@@ -91,8 +93,8 @@ test("screenLiveList: the ceiling is applied before the cut, the spares refill, 
   assert.deepEqual(plain, { symbols: ["R00", "R01", "R02", "R03"], skippedForPrice: [] });
   // A list that does not fill: every skipped name counts (all were looked at).
   const short = await screenLiveList({ bars: m, base: DEFAULT_SCREEN, size: 30, load: false, priceCeilingUsd: 250, tradable: async () => true });
-  assert.equal(short.symbols.length, 22);
-  assert.deepEqual(short.skippedForPrice.map((s) => s.symbol), ["R01", "R05", "R23"]);
+  assert.equal(short.symbols.length, 21);
+  assert.deepEqual(short.skippedForPrice.map((s) => s.symbol), ["R01", "R05", "R10", "R23"]);
 });
 
 test("main.ts passes the worker's price ceiling to the screen (structure)", () => {
