@@ -136,6 +136,8 @@ export const STORED_INFO_EVENTS = new Set([
   "stop_cancel_list_cleared",
   // Item 4 of 2026-11-13: the morning screen's duration (now at 8:15 AM, 10 minutes before "Armed").
   "screen_done",
+  // Michael's request of 2026-12-02: the screen's price ceiling (the day's largest position) and the names it skipped for price.
+  "screen_price_ceiling",
   // Group 2, round 1 (rare, part of the day's story): the afternoon window's failures and cancels.
   "load_afternoon_failed",
   "load_afternoon_refused",

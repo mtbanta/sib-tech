@@ -9,7 +9,7 @@ import { loadLocalEnv } from "./local-env.ts";
 import { describeError, makeLogger } from "./log.ts";
 import { makePool, PgStore } from "./pg-store.ts";
 import { makeRedactor } from "./redact.ts";
-import { DEFAULT_SCREEN, TRADABLE_SPARE, liveListSize, pickTradable, screen } from "./screen.ts";
+import { DEFAULT_SCREEN, liveListSize, screenLiveList } from "./screen.ts";
 import { SelfMonitor } from "./self-monitor.ts";
 import { LOAD_SCREEN } from "./load-mode.ts";
 import { TradeStream } from "./stream.ts";
@@ -44,18 +44,18 @@ const bot = new DiscordBot(settings, redact);
 // Which log lines also go into the database's run log (already redacted). See run-log.ts for why.
 const logAndStore: LogAndStore = makeLogAndStore(log, store, redact);
 
-async function buildLiveList(opts: { load?: boolean } = {}): Promise<{ symbols: string[]; names: Record<string, string> }> {
+// `priceCeilingUsd` (Michael's request of 2026-12-02): the day's decided largest position, passed by the worker; names whose last
+// close is above it are skipped and the spares refill the list (screen.ts). Unset: no ceiling.
+async function buildLiveList(opts: { load?: boolean; priceCeilingUsd?: number } = {}): Promise<{ symbols: string[]; names: Record<string, string>; skippedForPrice: Array<{ symbol: string; lastClose: number }> }> {
   const { symbols: universe, names } = await fetchUniverseWithNames();
   const end = new Date(Date.now() - 16 * 60_000).toISOString(); // free history must be 15 minutes old
   const start = new Date(Date.now() - 12 * 86_400_000).toISOString();
   const bars = await data.dailyBars(universe, start, end, "sip"); // history older than 15 minutes is consolidated and free
   const base = opts.load ? LOAD_SCREEN : DEFAULT_SCREEN; // a load day: 30 cheap, heavily traded names (load-mode.ts)
   const size = liveListSize(base.listSize, data.feed);
-  // Ranked names plus spares, then Alpaca's tradable check in rank order (Michael, 2026-11-12, afternoon).
-  const ranked = screen(bars, { ...base, listSize: size + TRADABLE_SPARE }).map((c) => c.symbol);
-  const { kept: symbols, dropped, unchecked } = await pickTradable(ranked, size, (s) => broker.assetTradable(s));
-  if (dropped.length > 0 || unchecked.length > 0) logAndStore?.(dropped.length > 0 ? "info" : "warn", "screen_not_tradable", { load: Boolean(opts.load), dropped, unchecked });
-  return { symbols, names: Object.fromEntries(symbols.filter((s) => names.has(s)).map((s) => [s, names.get(s)!])) };
+  // Ranked names plus spares, then Alpaca's tradable check in rank order (Michael, 2026-11-12, afternoon), in screen.ts.
+  const { symbols, skippedForPrice } = await screenLiveList({ bars, base, size, load: Boolean(opts.load), ...(opts.priceCeilingUsd !== undefined ? { priceCeilingUsd: opts.priceCeilingUsd } : {}), tradable: (s) => broker.assetTradable(s), log: logAndStore });
+  return { symbols, skippedForPrice, names: Object.fromEntries(symbols.filter((s) => names.has(s)).map((s) => [s, names.get(s)!])) };
 }
 
 try {
