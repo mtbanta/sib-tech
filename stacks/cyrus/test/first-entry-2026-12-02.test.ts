@@ -119,6 +119,8 @@ test("the morning line and Armed name the first entry on a normal day, not on a 
 
 test("status names the first entry on a normal day, not on a load day", () => {
   assert.equal(firstEntryStatus(day(), 10), "Entries from 8:40 AM CT today (10 minutes after the open)");
+  // Group 1, round 3: the minutes come from the setting, not a fixed 10.
+  assert.equal(firstEntryStatus(day(), 15), "Entries from 8:45 AM CT today (15 minutes after the open)");
   assert.equal(firstEntryStatus(day({ phases: { load: "on" } }), 10), "");
 });
 

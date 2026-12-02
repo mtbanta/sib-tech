@@ -753,6 +753,12 @@ export class CommandProcessor {
       // Group 2, round 2: between the open and the first entry time on a normal day, the arming replies name that time too.
       const beforeFirstEntry = !loadOn && entryAt !== null && entryWords !== null && now < entryAt;
       if (!day.phases.armed) {
+        // Michael's decision of 2026-12-02 (about 2:00 PM CT, after group 1's round 3): on a load day with its window on, before the window's
+        // start, the arming replies also name that start (wording only; the gate is unchanged).
+        if (beforeLoadWindow(day, now)) {
+          const start = centralClock(loadWindow(day)!.start);
+          return day.phases.rearm ? `Stop cleared. The borrowing cap is being set again at Alpaca, so entries wait until that is confirmed (usually seconds); entries start at ${start}.` : `Stop cleared. Today's limits are approved, but the day is not armed yet, so entries wait for that; entries start at ${start}.`;
+        }
         if (beforeFirstEntry) return day.phases.rearm ? `Stop cleared. The borrowing cap is being set again at Alpaca (usually seconds); entries start at ${entryWords}.` : `Stop cleared. Today's limits are approved, but the day is not armed yet; entries wait for that and start no earlier than ${entryWords}.`;
         return day.phases.rearm ? "Stop cleared. The borrowing cap is being set again at Alpaca, so entries wait until that is confirmed (usually seconds)." : "Stop cleared. Today's limits are approved, but the day is not armed yet, so entries wait for that.";
       }

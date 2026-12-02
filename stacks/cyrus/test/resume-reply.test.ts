@@ -167,3 +167,34 @@ test("resume reply (group 1 round 2): a load day whose window was switched off (
   assert.equal(await stopThenResume(a, "14:31"), "Stop cleared. Entries start at 8:35 AM CT.");
   assert.equal(await stopThenResume(a, "14:36"), "Stop cleared. Entries resume now under today's approved limits.");
 });
+
+// Michael's decision of 2026-12-02 (about 2:00 PM CT; group 1, round 3, points 1 and 2): on a load day with its window on, between the open and
+// the window's start, the arming replies name that start (8:45), not the gate's 5 minute floor (8:35) and not nothing.
+async function loadOnArmingAt(hhmm: string, kind: "rearm" | "notArmed"): Promise<string> {
+  const a = await armedDay();
+  await a.r.store.updateDay(D, { phases: { ...(await a.r.store.getDay(D))!.phases, [LOAD_PHASE]: "on" } });
+  await a.r.at("14:25:00");
+  await a.r.at("14:30:05");
+  a.r.ownerSays("stop", z(`${hhmm}:00`).toISOString());
+  await a.r.at(`${hhmm}:05`);
+  const phases = { ...(await a.r.store.getDay(D))!.phases };
+  delete phases.armed;
+  if (kind === "rearm") phases.rearm = z(`${hhmm}:06`).toISOString();
+  await a.r.store.updateDay(D, { phases });
+  const before = a.r.said("commands").length;
+  a.r.ownerSays("resume", z(`${hhmm}:07`).toISOString());
+  await a.r.at(`${hhmm}:08`);
+  return a.r.said("commands").slice(before).find((x) => x.startsWith("Stop cleared"))!;
+}
+
+test("resume reply (Michael's decision of 2026-12-02, 2:00 PM): a load day with its window on, re-arm and not armed before 8:45 name 8:45", async () => {
+  const rearm = "Stop cleared. The borrowing cap is being set again at Alpaca, so entries wait until that is confirmed (usually seconds); entries start at 8:45 AM CT.";
+  const notArmed = "Stop cleared. Today's limits are approved, but the day is not armed yet, so entries wait for that; entries start at 8:45 AM CT.";
+  assert.equal(await loadOnArmingAt("14:32", "rearm"), rearm); // before the gate's floor (8:35)
+  assert.equal(await loadOnArmingAt("14:32", "notArmed"), notArmed);
+  assert.equal(await loadOnArmingAt("14:40", "rearm"), rearm); // between 8:35 and 8:45
+  assert.equal(await loadOnArmingAt("14:40", "notArmed"), notArmed);
+  // After the window's start, the older texts.
+  assert.equal(await loadOnArmingAt("14:50", "rearm"), "Stop cleared. The borrowing cap is being set again at Alpaca, so entries wait until that is confirmed (usually seconds).");
+  assert.equal(await loadOnArmingAt("14:50", "notArmed"), "Stop cleared. Today's limits are approved, but the day is not armed yet, so entries wait for that.");
+});
