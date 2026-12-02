@@ -254,3 +254,35 @@ test("a stop's lookup with no room in the middle of a try: its row says no room,
   assert.ok(rows.length >= 1, "its lookup was tried");
   assert.equal(rows.at(-1)!.data.said, NO_ROOM);
 });
+
+// Group 2, round 10, mutant 5: without the worker's one-a-minute digest (risk.ts called on its own), a kept raised stop's remainder sold at once
+// gets its own line, in the hidden stop's words.
+test("risk.ts without the digest: a kept raised stop's remainder sold gets its own line, naming the stack's own cancel", async () => {
+  const w = await trailRig({ midday: false });
+  await w.hold("AAA", 10, 100);
+  await w.go(11_000, 1_000);
+  w.sim.hideSuccessors = true;
+  await w.prints("AAA", 101);
+  await w.go(36_000, 1_000);
+  const worker: any = w.r.worker;
+  worker.stop();
+  w.sim.refuseStops = true;
+  w.sim.pairAnswer = "refuse";
+  const sim: any = w.sim;
+  const e = sim.orders.find((x: any) => x.symbol === "AAA" && x.side === "buy");
+  const tp = e.legs.find((l: any) => l.type === "limit");
+  tp.filledQty += 3;
+  tp.filledAvgPrice = 120;
+  tp.status = "partially_filled";
+  sim.positionsMap.set("AAA", { qty: 7, avg: 100 });
+  sim.cash += 360;
+  const said: string[] = [];
+  const deps = { ...worker.riskDeps(), onRemainderSold: undefined, say: async (_c: string, text: string) => void said.push(text) };
+  const run = syncOrders(deps, worker.lastDay, { protect: true, streamLive: false });
+  for (let k = 0; k < 100 && said.every((x) => !/AAA/.test(x)); k++) await w.go(100, 100);
+  await run;
+  const line = said.find((x) => /AAA/.test(x));
+  assert.ok(line, JSON.stringify(said));
+  assert.match(line, /AAA: its take-profit partly filled and I could not confirm its raised stop, so I cancelled what was left of its exits/);
+  assert.equal(w.sim.sellLog.length, 1, "sold at market (the fresh stop refused)");
+});
