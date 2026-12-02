@@ -1360,3 +1360,11 @@ Nothing under checks 2, 7 or 10; nothing needs a change to code, the 18-case lis
 ## The trail: round 19 (summary only) sent to both groups (2026-12-02, 7:53 AM CT, by the clock)
 
 Every blocking finding and note of round 18 applied to `builds/trail-summary-for-michael.md` (group 2's proposed texts checked against the release text first). Committed on `trail-2026-12-01-r12` (commit scan clean) and pushed by name from `main`; both groups in fresh clean clones, same rules and Michael's 7:45 AM item 1.
+
+## The trail: round 19, both groups (on `57226e7`, 2026-12-02, about 7:58 and 8:03 AM CT, from the agents' run times): PASS
+
+**Both groups PASS `57226e7` (branch `trail-2026-12-01-r12`).** No blocking finding; nothing under checks 2, 7 or 10; nothing recorded rather than blocking. Since round 17 only `builds/trail-summary-for-michael.md` changed (`git diff 9a57553 57226e7 --stat`: that file only); since round 16 one comment line under `stacks`. Every round 18 finding fixed and checked against the release text, the C2 log and `risk.ts` (the alert built as "(how; why)", the second reason word for word). `npx tsc --noEmit` clean (both); `npm test` 1,754 of 1,754 (group 2; group 1 relied on round 18's run for a text-only change).
+
+Non-blocking notes, not applied (another round would be needed; none is untrue): group 1's +3.6 s run's conditions named apart from group 2's 40 to 160 s harness (both groups); "group 2's harness" rather than "group 2's means"; the hanging rows at group 2's sync moment (12.1 (12.6), 14.35 to 15.1, worst 16.1, inside the stated range); the tracked and after-restart worsts at 100 a minute split (31.1 and 31.5); the alert's other second parts (Alpaca's last error or "still held"), and "it" for one share.
+
+**What would ship as v46:** `57226e7` = v45 plus the trail (rounds 9 to 16, code) and rounds 17 to 19 (texts). Switched off until Michael sends `trail on uncapped`. Per Michael's plan: his written yes is asked in this session after the 10:30 close-out is flat and the mid-day review is done; he sends `hold` first.
