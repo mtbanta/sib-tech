@@ -1442,3 +1442,14 @@ Michael (2026-12-03, about 9:15 AM CT). Save verbatim in the C2 log.
 
 Unchanged: all standing rules in CLAUDE.md. Paper only.
 ````
+
+## Folder guard time-limit fix: STOP AND FLAG MICHAEL at its one group 2 round (2026-12-03, 9:51 AM CT by `date`)
+
+- `1879209` (on `8f267f3`): the 5 s deadline is checked inside the loops, a 5.5 s backstop timer, the folder set capped at 64, and the header now says it catches mistakes, not deliberate tricks.
+- **Blocking:** the guard can still run past about 6 s.
+  - (1) A short command with many `*?` after a temp-folder path makes one regular expression backtrack: 17.5 s at 14 pairs, and still running at 30 s with 16. Neither the in-loop clock check nor the timer can interrupt one synchronous regular expression.
+  - (2) Variables doubled to 33 million characters are refused, but only at 11.5 s.
+  - Both hangs are older than this fix (in `8f267f3`, case 2 was even allowed at 11.5 s). Both pass the hook's 10 s limit, so the outcome rests on `onFailure: "block"`, still untested.
+- **Held up:** nothing exited 0 after the deadline; a stdin that never closes was refused at 5.6 s; the test setting never raised the limit; the cap only turned allows into refusals (54 of 168 probes); everyday median 32 ms. Tests: tsc clean, 33 of 33 guard tests and 2,059 of 2,059 overall pass.
+- **Builder's proposed fix, for Michael:** run the check in a worker thread and keep the main thread only as a timer, which exits 2 at 5 s whatever the check is doing. `process.exit` ends every thread, so no input can outlast it. Also cap variable values and replace the backtracking wildcard matcher.
+- Nothing applied. v51 still deploys after the close, as Michael ruled.
