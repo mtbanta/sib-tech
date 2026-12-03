@@ -10,8 +10,10 @@ import { LOAD_PHASE, parseLoadExits } from "../src/load-mode.ts";
 import { parseCommand } from "../src/morning.ts";
 import { TRAIL_PHASE, parseTrail } from "../src/trail.ts";
 import { CONTROL_STOP, MemoryStore, type StopFlag } from "../src/store.ts";
+import { ensureDay, NextSessionFinder } from "../src/morning.ts";
+import { CommandProcessor, SCREEN_CANCELLED } from "../src/commands.ts";
 import { rig, D as RD, settle } from "./rig.ts";
-import { FakeBroker } from "./helpers.ts";
+import { FakeBot, FakeBroker, liquidatorFor, order, settings } from "./helpers.ts";
 
 const D = "2026-11-30"; // open 8:30 AM Central (14:30Z)
 const z = (s: string) => new Date(`${D}T${s}Z`);
@@ -25,6 +27,11 @@ test("parse: `bracket default` exactly (any case, a leading / or !); anything mo
   for (const t of ["bracket default", "  Bracket DEFAULT ", "/bracket default", "!bracket default"]) assert.deepEqual(parseCommand(t), { kind: "bracketDefault" }, t);
   for (const t of ["bracket default now", "bracket defaults", "bracket default stop 1% take 2%", "bracket stop default", "bracket", "bracket off"]) assert.equal(parseCommand(t).kind, "bracketInvalid", t);
   assert.equal(parseCommand("default").kind, "unknown");
+});
+
+test("parse: the usage text a malformed bracket line gets also names `bracket default` (group 2, round 1)", () => {
+  const want = "write it as `bracket stop 1% take 2%` (stop 1% to 2%, take-profit 1% to 20%, at most two decimals), or `bracket default` for the default exits";
+  for (const t of ["bracket default now", "bracket defaults", "bracket off", "bracket"]) assert.deepEqual(parseCommand(t), { kind: "bracketInvalid", why: want }, t);
 });
 
 test("parse: `stop` with extra words is still the stop, carrying the words; a plain `stop` is exactly as before", () => {
@@ -303,4 +310,80 @@ test("stop hint: `bracket stop ...` and `load afternoon stop ...` never stop and
   }
   const b = await inSession("bracket stop 1% take 2%");
   assert.ok(b.replies[0]!.startsWith("Locked: the day is armed, so the bracket can no longer be changed."), b.replies.join("\n"));
+});
+
+// ---- the stop hint when the stop does not fully work (group 2, round 1): the hint follows every outcome, last and once ----
+
+const HINT = "Did you mean `bracket stop 1% take 2%`?";
+type Failure = "save" | "cancel" | "screen";
+
+// The command processor alone, two hours before the open, with one unfilled entry open at Alpaca.
+async function stopWith(text: string, failure: Failure) {
+  const store = new MemoryStore();
+  const broker = new FakeBroker();
+  const bot = new FakeBot();
+  const now = new Date("2026-11-02T12:30:00Z");
+  let screenCancels = 0;
+  const proc = new CommandProcessor({
+    settings, store, broker, bot, liquidator: liquidatorFor(broker, async () => true, () => new Date()), now: () => now, sessions: new NextSessionFinder(broker),
+    ...(failure === "screen" ? { cancelAfternoonScreen: () => (screenCancels++, true) } : {}),
+  });
+  await ensureDay({ store, broker }, "2026-11-02");
+  await store.updateDay("2026-11-02", { phases: { request: "2026-11-02T12:00:00.000Z" } });
+  await proc.poll(); // the first run sets the cursor
+  broker.orders = [order({ id: "00000000-0000-0000-0000-00000000000a", side: "buy", filledQty: 0, status: "accepted" })];
+  if (failure === "save") {
+    const realSet = store.setControl.bind(store);
+    store.setControl = async (k: string, v: unknown) => {
+      if (k === CONTROL_STOP) throw new Error("db down (test)");
+      return realSet(k, v);
+    };
+  }
+  if (failure === "cancel") broker.failOn.add("cancelOrder");
+  const mark = broker.calls.length;
+  const posts = bot.posts.length;
+  bot.say(text, now);
+  await proc.poll();
+  const stop = await store.getControl<StopFlag>(CONTROL_STOP);
+  return { replies: bot.posts.slice(posts).map((p) => p.text), calls: broker.calls.slice(mark).map((c) => `${c.fn} ${JSON.stringify(c.args)}`), stop, screenCancels };
+}
+
+const STOPPED_ONE = "Stopped. No new entries. Cancelled 1 unfilled entry. Open positions keep their protective stops and will be closed at the end of the day (or type `flatten`).";
+const FAILED_REPLY: Record<Failure, string> = {
+  save: "**STOP DID NOT COMPLETE.** The stack could not save the stop flag. It also cannot place new entries while its database is unreachable, but check Alpaca's dashboard and cancel or close anything open by hand.",
+  cancel: "Stop flag is set, so no new entries. But **cancelling unfilled entries failed**: check Alpaca's dashboard for open buy orders.",
+  screen: `${STOPPED_ONE}\n${SCREEN_CANCELLED} To try again, send \`load afternoon\` again once the account is flat (accepted until 1:30 PM CT, or the last entry if earlier); for other values than the defaults, send the whole line, for example \`load afternoon stop 5 take 3\`.`,
+};
+
+for (const failure of ["save", "cancel", "screen"] as const) {
+  test(`stop hint after ${failure === "save" ? "the stop flag cannot be saved (STOP DID NOT COMPLETE)" : failure === "cancel" ? "cancelling unfilled entries fails" : "the stop cancels a pending afternoon screen"}: the exact reply, the hint last and once, the same broker calls as a plain \`stop\``, async () => {
+    const plain = await stopWith("stop", failure);
+    const extra = await stopWith("stop 1% take 2%", failure);
+    assert.deepEqual(plain.replies, [FAILED_REPLY[failure]]);
+    assert.deepEqual(extra.replies, [`${FAILED_REPLY[failure]}\n${HINT}`]);
+    const lines = extra.replies[0]!.split("\n");
+    assert.equal(lines.at(-1), HINT);
+    assert.equal(lines.filter((l) => l.includes("Did you mean")).length, 1);
+    assert.deepEqual(extra.calls, plain.calls);
+    assert.ok(plain.calls.some((c) => c.startsWith("cancelOrder")), plain.calls.join("\n"));
+    assert.deepEqual({ ...extra.stop, at: "" }, { ...plain.stop, at: "" });
+    assert.equal(extra.screenCancels, plain.screenCancels);
+    if (failure === "save") assert.equal(extra.stop, null, "nothing saved");
+    else assert.equal(extra.stop?.on, true);
+  });
+}
+
+test("`help` sent inside a multi-line message (with its line prefix) is still one Discord message under 2000 characters", async () => {
+  for (const loadAfternoon of [true, false]) {
+    const r = rig({ loadAfternoon });
+    await r.at("2026-11-01T22:10:00Z");
+    r.ownerSays("help\nstatus", "2026-11-01T22:20:00Z");
+    await r.at("2026-11-01T22:20:10Z");
+    const help = r.said("commands").filter((t) => t.includes("**Commands**"));
+    assert.equal(help.length, 1);
+    assert.ok(help[0]!.startsWith("**help**: **Commands**"), help[0]!.slice(0, 60));
+    assert.ok(help[0]!.length < 2000, String(help[0]!.length));
+    assert.ok(!help[0]!.includes("(continued in the next message)") && !help[0]!.includes("(cut short)"));
+    assert.ok(help[0]!.includes("`bracket stop 1% take 2%`/`bracket default` exits, before `Armed`."));
+  }
 });

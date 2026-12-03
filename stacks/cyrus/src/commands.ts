@@ -600,7 +600,7 @@ export class CommandProcessor {
         const decision = decideBracketDefault(latest, this.d.now(), m.at, target.mode, storedTrail(latest) !== null);
         this.showList(target.date, target.mode);
         if (!decision.ok) {
-          await this.say(decision.already ? `The bracket for ${dayWord(target.date)} was already the default (${DEFAULT_BRACKET_IN_WORDS}), so nothing changed.` : decision.reply);
+          await this.say("already" in decision ? `The bracket for ${dayWord(target.date)} was already the default (${DEFAULT_BRACKET_IN_WORDS}), so nothing changed.` : decision.reply);
           return;
         }
         await setPhase(this.d.store, target.date, BRACKET_PHASE, decision.value);

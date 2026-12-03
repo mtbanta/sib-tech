@@ -31,7 +31,7 @@ export interface Bracket {
   takePct: number;
 }
 
-const USAGE = `write it as \`bracket stop 1% take 2%\` (stop ${BRACKET_STOP_MIN_PCT}% to ${BRACKET_STOP_MAX_PCT}%, take-profit ${BRACKET_TAKE_MIN_PCT}% to ${BRACKET_TAKE_MAX_PCT}%, at most two decimals)`;
+const USAGE = `write it as \`bracket stop 1% take 2%\` (stop ${BRACKET_STOP_MIN_PCT}% to ${BRACKET_STOP_MAX_PCT}%, take-profit ${BRACKET_TAKE_MIN_PCT}% to ${BRACKET_TAKE_MAX_PCT}%, at most two decimals), or \`bracket default\` for the default exits`;
 const PERCENT = /^(-?\d{1,6}(?:\.\d{1,2})?)%$/;
 const inRange = (b: Bracket): boolean => b.stopPct >= BRACKET_STOP_MIN_PCT && b.stopPct <= BRACKET_STOP_MAX_PCT && b.takePct >= BRACKET_TAKE_MIN_PCT && b.takePct <= BRACKET_TAKE_MAX_PCT;
 
@@ -94,12 +94,13 @@ function bracketRefusal(day: DayRecord, now: Date, messageAt: Date, mode: "edit"
 // `bracket default` (Michael, 2026-11-30: "a \"bracket default\" command that returns the day to the default bracket before Armed"). The same
 // timing rule as `bracket stop` first, so after Armed it gives the same reason. Then, while trailing is on for that day, it is refused
 // (`trailOn`, the caller's read of the same record): trailing needs a bracket set, so `trail off` comes first (the builder's safer choice,
-// for Michael to confirm). With no bracket set there is nothing to change (`already`). Pure: no clock, no network.
-export function decideBracketDefault(day: DayRecord, now: Date, messageAt: Date, mode: "edit" | "tighten", trailOn: boolean): { ok: true; value: string; was: Bracket } | { ok: false; reply: string; already?: true } {
+// for Michael to confirm). With no bracket set there is nothing to change (`already`; the caller words that reply, naming the day).
+// Pure: no clock, no network.
+export function decideBracketDefault(day: DayRecord, now: Date, messageAt: Date, mode: "edit" | "tighten", trailOn: boolean): { ok: true; value: string; was: Bracket } | { ok: false; reply: string } | { ok: false; already: true } {
   const why = bracketRefusal(day, now, messageAt, mode);
   if (why) return { ok: false, reply: why };
   const was = storedBracket(day);
   if (trailOn) return { ok: false, reply: `Not changed: trailing is on for that day, and it needs a bracket set. Send \`trail off\` first, then \`bracket default\`.` };
-  if (!was) return { ok: false, already: true, reply: `The bracket was already the default (${DEFAULT_BRACKET_IN_WORDS}), so nothing changed.` };
+  if (!was) return { ok: false, already: true };
   return { ok: true, value: BRACKET_DEFAULT_VALUE, was };
 }
