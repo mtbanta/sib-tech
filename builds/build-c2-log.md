@@ -1514,3 +1514,10 @@ Michael (2026-12-03, about 11:15 AM CT): today's mid-day review didn't run. Run 
   - hard exit 03:02:00Z (9:02 PM CT).
 - **Relay:** because its notice could be lost the same way, a relay watcher was started from the current conversation. It reads that wait's log file every 30 s and ends at 9:05 PM CT at the latest; its pid is recorded below.
 - Relay watcher pid: 34577 (a zsh shell run by the harness; it exits when the end-of-day wait's log shows it fired or ended, or at 9:05 PM CT).
+
+## Michael's rule on waits after a compaction (2026-12-03, about 11:20 AM CT), saved verbatim
+
+````text
+Michael (2026-12-03, about 11:20 AM CT). Add to CLAUDE.md as a standing rule, word for word, and save in the C2 log: "After every compaction, and at least every 30 minutes while any wait is running, check each running wait's own log or marker file and act on any that has fired. A wait's completion notice can be lost in a compaction; its log is the record."
+````
+- Added to CLAUDE.md word for word, after the disk hygiene rule (11:16 AM CT).
