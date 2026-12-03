@@ -2147,3 +2147,18 @@ Read only, from 3:06 to about 3:57 PM CT. I followed `builds/daily-review-brief.
   - **Rule d:** a background task's output file. This refusal was correct.
   - The tally is now 5. Three are false refusals of normal commands: rule e twice and rule b once.
 - **Reviews:** group 1 and group 2 round 1 started in parallel, each on a clean clone of `40f2830` with `npm ci`. Free space was 40 GB.
+
+## Michael's answers on the capped-entries points (2026-12-03, about 5:20 PM CT), saved verbatim
+
+````text
+Michael (2026-12-03, about 5:20 PM CT). Save verbatim in the C2 log and pass to both capped-entries reviewers.
+
+1. Help text: dropping ", with or without a deploy" is fine if group 2 finds nothing lost.
+2. bracket default after capped on: keep it turning capped entries off for the day, and its reply says so in words ("capped entries are off for today; they need a bracket").
+3. capped on with a cushion at or above the day's take-profit distance: refuse it, with the reason and the largest cushion that would work. Do not accept a setting that refuses every entry.
+4. A partly filled capped entry after stop: keep working as built until Friday's option C test answers what Alpaca does with a cancelled rest.
+
+My ruling on the 2:45 close-out and the close-out fix come in my first message after tonight's restart.
+````
+
+- Passed by message to both capped-entries reviewers (group 1 and group 2, round 1). Items 2 and 3 are changes: they go into the round 2 fixes with whatever round 1 finds. Item 3 refuses at the command, so no setting can refuse every entry; item 2 adds the stated words to `bracket default`'s reply when capped entries were on. Items 1 and 4 need no change (item 1 subject to group 2).
