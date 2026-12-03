@@ -7,6 +7,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { shaped } from "./fakes.ts";
 
 const repoRoot = resolve(import.meta.dirname, "../../..");
@@ -46,7 +47,7 @@ beforeEach(() => {
   ok(git("remote", "add", "origin", bare));
   mkdirSync(join(dir, ".git/scripts"), { recursive: true });
   mkdirSync(join(dir, ".git/hooks"), { recursive: true });
-  for (const f of ["secret-scan-push.mjs", "secret-scan.mjs", "secret-patterns.mjs"]) cpSync(join(repoRoot, "scripts", f), join(dir, ".git/scripts", f));
+  for (const f of ["secret-scan-push.mjs", "secret-scan.mjs", "secret-patterns.mjs", "secret-scan-common.mjs"]) cpSync(join(repoRoot, "scripts", f), join(dir, ".git/scripts", f));
   // Only the push check is installed here: it must hold by itself when a commit got past the commit check (as a merge does).
   install("pre-push");
   commit("README.md", "scratch\n", "start");
@@ -458,4 +459,194 @@ test("the commit check is untouched: both hooks exist, and neither calls the oth
   assert.ok(existsSync(join(repoRoot, "scripts/secret-scan.mjs")));
   // A hook that is not executable is skipped by git.
   for (const h of ["pre-commit", "pre-push"]) assert.ok((statSync(join(repoRoot, ".githooks", h)).mode & 0o111) !== 0, h);
+});
+
+// The follow-up of 2026-12-02 (Michael): folder names (an empty folder's too), quoted values, a key file that cannot be read, a time limit, an
+// interrupt during the scan, and a hand-made receive-pack. Each runs in this file's own throwaway repositories.
+const zero40 = "0".repeat(40);
+const direct = (input: string, extraEnv: Record<string, string> = {}) => {
+  const r = spawnSync("node", [join(dir, ".git/scripts/secret-scan-push.mjs"), "origin", bare], { cwd: dir, env: { ...env, ...extraEnv }, input, encoding: "utf8", timeout: 60_000 });
+  return { code: r.status ?? -1, out: `${r.stdout}${r.stderr}` };
+};
+
+test("a key in a folder's name is refused and not printed, an empty folder's included", () => {
+  const token = shaped.alpacaKeyId();
+  commit(`notes/${token}/readme.txt`, "fine\n");
+  const r = git("push", "-q", "origin", "main");
+  refused(r, token, "alpaca key id");
+  assert.ok(r.out.includes("the name of a folder matches rule"), r.out.replaceAll(token, "<token>"));
+  ok(git("reset", "-q", "--hard", "HEAD~1"));
+  // An empty folder cannot be made with git add; a hand-made tree can hold one.
+  const empty = spawnSync("git", ["mktree"], { cwd: dir, env, input: "", encoding: "utf8", timeout: 30_000 }).stdout.trim();
+  const base = git("rev-parse", "HEAD^{tree}").out.trim();
+  const listing = spawnSync("git", ["ls-tree", base], { cwd: dir, env, encoding: "utf8", timeout: 30_000 }).stdout;
+  const tree = spawnSync("git", ["mktree"], { cwd: dir, env, input: `${listing}040000 tree ${empty}\t${token}\n`, encoding: "utf8", timeout: 30_000 }).stdout.trim();
+  const c = spawnSync("git", ["-c", "user.name=A", "-c", "user.email=a@example.invalid", "commit-tree", "-p", "HEAD", "-m", "x", tree], { cwd: dir, env, encoding: "utf8", timeout: 30_000 }).stdout.trim();
+  assert.match(c, /^[0-9a-f]{40}$/);
+  const e = git("push", "-q", "origin", `${c}:refs/heads/main`);
+  refused(e, token, "alpaca key id");
+  assert.ok(e.out.includes("the name of a folder matches rule"));
+  assert.equal(remoteTip("main"), git("rev-parse", "HEAD").out.trim());
+});
+
+test("a value written in quotes in .env.local is compared without its quotes, and with them", () => {
+  const value = "plain-looking-local-value-1234";
+  write(".git/info/exclude", "stacks/\n");
+  for (const line of [`SOME_KEY="${value}"`, `SOME_KEY='${value}' # a note`]) {
+    write("stacks/cyrus/.env.local", `${line}\n`);
+    for (const content of [`oops ${value}\n`, `copied ${line.slice(line.indexOf("=") + 1)}\n`]) {
+      commit("leak.txt", content);
+      refused(git("push", "-q", "origin", "main"), value, "contains a value from a .env.local file");
+      ok(git("reset", "-q", "--hard", "HEAD~1"));
+    }
+  }
+});
+
+test("a key file that is there but cannot be read refuses the push; a stack folder without one does not", () => {
+  write(".git/info/exclude", "stacks/\n");
+  write("stacks/cyrus/.env.local", "SOME_KEY=plain-looking-local-value-1234\n");
+  chmodSync(join(dir, "stacks/cyrus/.env.local"), 0o000);
+  commit("fine.txt", "fine\n");
+  const r = git("push", "-q", "origin", "main");
+  chmodSync(join(dir, "stacks/cyrus/.env.local"), 0o600);
+  assert.notEqual(r.code, 0);
+  assert.match(r.out, /a \.env\.local file is there but could not be read\)\. Refusing the push\./);
+  assert.ok(!r.out.includes("push): clean"));
+  rmSync(join(dir, "stacks/cyrus/.env.local"));
+  const a = git("push", "origin", "main");
+  ok(a);
+  assert.match(a.out, /clean \(1 commits, 1 file versions, 0 local secret values checked\)/);
+});
+
+// A line of this kind takes one of the patterns several seconds (40,000 characters: about 12 s measured on 2026-12-02), as group 2 found.
+const slowLine = () => `${"a-".repeat(20_000)}\n`;
+
+test("past its time limit the scan refuses and says so (the limit passed in this process; the real one is a constant)", async () => {
+  const common = await import(pathToFileURL(join(repoRoot, "scripts/secret-scan-common.mjs")).href);
+  const start = remoteTip("main");
+  const tip = commit("slow.txt", slowLine());
+  const lines: string[] = [];
+  const at = Date.now();
+  const code = await common.guarded({ script: join(dir, ".git/scripts/secret-scan-push.mjs"), args: ["origin", bare], limitMs: 1_000, cwd: dir, say: (s: string) => lines.push(s), sayClean: (s: string) => lines.push(`clean ${s}`), refusal: "Refusing the push. Nothing was sent.", handleSignals: false, input: `refs/heads/main ${tip} refs/heads/main ${start}\n` });
+  assert.equal(code, 1);
+  assert.ok(Date.now() - at < 5_000);
+  assert.deepEqual(lines, ["stopped at its time limit (1 s) before the scan was finished, so nothing is known to be clean. Refusing the push. Nothing was sent."]);
+  const src = readFileSync(join(repoRoot, "scripts/secret-scan-common.mjs"), "utf8");
+  assert.match(src, /^export const PUSH_SCAN_LIMIT_MS = 10 \* 60_000;$/m);
+  assert.ok(!src.includes("process.env") && !src.includes("argv.slice"), "no environment value or argument sets the limit");
+  assert.ok(readFileSync(join(repoRoot, "scripts/secret-scan-push.mjs"), "utf8").includes("limitMs: PUSH_SCAN_LIMIT_MS,"));
+});
+
+test("interrupted (Control-C) during the scan itself, it refuses at once and never says clean (leftover 1)", async () => {
+  const start = remoteTip("main");
+  const tip = commit("slow.txt", slowLine());
+  const p = spawn("node", [join(dir, ".git/scripts/secret-scan-push.mjs"), "origin", bare], { cwd: dir, env, stdio: ["pipe", "pipe", "pipe"] });
+  let out = "";
+  p.stdout.on("data", (d) => (out += d));
+  p.stderr.on("data", (d) => (out += d));
+  const over = new Promise<number | null>((s) => p.on("close", (code) => s(code)));
+  p.stdin.end(`refs/heads/main ${tip} refs/heads/main ${start}\n`);
+  await new Promise((s) => setTimeout(s, 2_000)); // the remote (a folder here) answers well within this; the slow line is being scanned
+  const at = Date.now();
+  p.kill("SIGINT");
+  assert.equal(await over, 1);
+  assert.ok(Date.now() - at < 3_000);
+  await new Promise((s) => setTimeout(s, 500));
+  assert.match(out, /interrupted \(SIGINT\) before the scan was finished, so nothing is known to be clean\. Refusing the push\. Nothing was sent\./);
+  assert.ok(!out.includes("clean ("), out);
+});
+
+// Leftover 2: a receive-pack chosen by hand sends the push somewhere the scan did not ask. Here the address asked (origin) already has the commit
+// with the key, so it would be left out of the scan, while the hand-made receive-pack delivers it to another repository.
+for (const kind of ["the remote's receivepack setting", "a receivepack setting given with -c", "git push --receive-pack", "a shortened --receive flag", "git push --exec", "an alias that carries --receive-pack"]) {
+  test(`a hand-made receive-pack refuses the push: ${kind}`, () => {
+    const token = shaped.flyToken();
+    const bad = commit("leak.txt", `${token}\n`);
+    ok(run(bare, "fetch", "-q", dir, `${bad}:refs/heads/leak`)); // the address asked has it already
+    const other = join(top, "other.git");
+    ok(run(top, "init", "-q", "--bare", other));
+    write("../rp.sh", `#!/bin/sh\nexec git receive-pack '${other}'\n`);
+    chmodSync(join(top, "rp.sh"), 0o755);
+    const rp = join(top, "rp.sh");
+    const r =
+      kind === "the remote's receivepack setting"
+        ? (ok(git("config", "remote.origin.receivepack", rp)), git("push", "origin", "main"))
+        : kind === "a receivepack setting given with -c"
+          ? run(dir, "-c", `remote.origin.receivepack=${rp}`, "push", "origin", "main")
+          : kind === "git push --receive-pack"
+            ? git("push", `--receive-pack=${rp}`, "origin", "main")
+            : kind === "a shortened --receive flag"
+              ? git("push", `--receive=${rp}`, "origin", "main")
+              : kind === "git push --exec"
+                ? git("push", `--exec=${rp}`, "origin", "main")
+                : (ok(git("config", "alias.p", `push --receive-pack=${rp}`)), git("p", "origin", "main"));
+    assert.notEqual(r.code, 0, r.out.replaceAll(token, "<token>"));
+    assert.match(r.out, /a hand-made receive-pack .* would send the push somewhere the scan did not ask\)\. Refusing the push\./);
+    assert.ok(!r.out.includes("push): clean") && !r.out.includes(token) && !r.out.includes(rp));
+    assert.equal(run(other, "rev-parse", "--verify", "-q", "refs/heads/main").out.trim(), "", "nothing reached the other repository");
+  });
+}
+
+test("a remote's vcs setting (another transport) refuses the push", () => {
+  const tip = commit("fine.txt", "fine\n");
+  ok(git("config", "remote.origin.vcs", "made-up"));
+  const r = direct(`refs/heads/main ${tip} refs/heads/main ${remoteTip("main")}\n`);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /a hand-made receive-pack/);
+});
+
+test("the push scan refuses when its shared part is missing", () => {
+  commit("fine.txt", "fine\n");
+  rmSync(join(dir, ".git/scripts/secret-scan-common.mjs"));
+  const r = git("push", "-q", "origin", "main");
+  assert.notEqual(r.code, 0);
+  assert.match(r.out, /a part of the scan is missing\)\. Refusing the push\./);
+});
+
+test("the commit scan and the push scan read .env.local with the same code", () => {
+  for (const f of ["secret-scan.mjs", "secret-scan-push.mjs"]) {
+    const src = readFileSync(join(repoRoot, "scripts", f), "utf8");
+    assert.ok(src.includes("readLocalValues(keyRoots(git, here))"), f);
+    assert.ok(!src.includes(".env.local\")") && !src.includes("existsSync"), `${f} has no key file reading of its own`);
+  }
+});
+
+test("if the scan's own parent is killed outright during the wait, the question's helper is ended too and nothing says clean", async () => {
+  const pidFile = join(top, "helper.pid");
+  write("../ssh.sh", `#!/bin/sh\necho $$ > '${pidFile}'\nsleep 25 &\nwait\n`);
+  chmodSync(join(top, "ssh.sh"), 0o755);
+  const tip = git("rev-parse", "HEAD").out.trim();
+  const p = spawn("node", [join(dir, ".git/scripts/secret-scan-push.mjs"), "origin", "ssh://nowhere.invalid/x.git"], { cwd: dir, env: { ...env, GIT_SSH_COMMAND: join(top, "ssh.sh") }, stdio: ["pipe", "pipe", "pipe"] });
+  let out = "";
+  p.stderr.on("data", (d) => (out += d));
+  const over = new Promise<string | null>((s) => p.on("exit", (_code, signal) => s(signal)));
+  p.stdin.end(`refs/heads/main ${tip} refs/heads/main ${zero40}\n`);
+  for (let i = 0; i < 100 && !existsSync(pidFile); i++) await new Promise((s) => setTimeout(s, 100));
+  await new Promise((s) => setTimeout(s, 200));
+  const pid = Number(readFileSync(pidFile, "utf8"));
+  p.kill("SIGKILL");
+  assert.equal(await over, "SIGKILL");
+  let gone = false;
+  for (let i = 0; i < 30 && !gone; i++) {
+    await new Promise((s) => setTimeout(s, 100));
+    try {
+      process.kill(pid, 0);
+    } catch {
+      gone = true;
+    }
+  }
+  assert.ok(gone, "the helper is gone");
+  assert.ok(!out.includes("clean"));
+});
+
+test("a refusal always ends with the parent's own closing line (3 runs of 40,000 hits)", () => {
+  const token = shaped.flyToken();
+  for (let run = 0; run < 3; run++) {
+    commit("many.txt", `${token} ${run}\n`.repeat(40_000));
+    const r = git("push", "-q", "origin", "main");
+    refused(r, token, "fly.io token");
+    assert.ok(r.out.includes("(40000 hits)"), `run ${run}`);
+    assert.ok(/SECRET SCAN \(push\): ended with a refusal \(see above\)\. Refusing the push\. Nothing was sent\.\s*error: failed to push/.test(r.out), `run ${run}`);
+    ok(git("reset", "-q", "--hard", "HEAD~1"));
+  }
 });
