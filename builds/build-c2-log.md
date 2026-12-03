@@ -1475,3 +1475,27 @@ TONIGHT, after v51 and stage 1:
 
 Unchanged: all standing rules in CLAUDE.md, including disk hygiene. Paper only.
 ````
+
+## Michael's answers on capped entries, option C and the wider universe (2026-12-03, about 11:05 AM CT), saved verbatim
+
+````text
+Michael (2026-12-03, about 11:05 AM CT). Save verbatim in the C2 log.
+
+CAPPED ENTRIES (tonight's build), your recommendations accepted:
+1. Cushion 0.2 percent above the signal, at least 1 cent; "capped on N%" can set it from 0.05 to 1 percent.
+2. Time limit 5 seconds, then cancel.
+3. Partly filled at the time limit: keep working until Friday's option C test answers what Alpaca does.
+4. Stop and take-profit priced from the signal price, as today.
+5. Only on days with a bracket set.
+6. The switch: today only, off each morning, any time that day, and stored for the next session if sent after the close, like pair on.
+Build tonight after v51 and stage 1, behind the switch, off by default. Group 1 and group 2. Deploy before 8:00 AM Friday only if both pass.
+
+OPTION C TEST: your plan accepted. Build the new trial step Friday morning; both groups review before 10:30; the run at Friday's mid-day pause with my stop. Fewer than 2 useful tries reads "not settled".
+
+WIDER UNIVERSE, simplified (replaces the five steps): no spares, no swaps during a session.
+1. The live list size becomes a setting, default 25 on normal days (load days stay 30), so it can be raised later with a live account.
+2. A re-screen at the 10:30 pause while flat gives the afternoon its own 25 names, using the same ranking as the 8:15 screen, reusing the load afternoon route.
+3. Build after capped entries (not tonight unless there is room), group 1 and group 2.
+
+Unchanged: all standing rules in CLAUDE.md, including disk hygiene. Paper only.
+````
