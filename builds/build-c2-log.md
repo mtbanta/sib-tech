@@ -1512,3 +1512,20 @@ Read only, by one agent of this session (128 Alpaca trading GETs, lowest remaini
   - `npx tsc --noEmit` is clean; `npm test` passes **1,819 of 1,819** (main's 1,792 plus piece a's 27).
   - Pushed by name from `main`: "SECRET SCAN (push): clean (4 commits, 28 file versions, 14 local secret values checked)".
 - **Round 2 of up to 3:** group 2, and group 1's no-change check (the piece now also touches `src/order-stream.ts`), on fresh clean clones at `f2efc25`.
+
+## Piece a, round 2 verdicts and round 3 sent (2026-12-02, evening)
+
+- **Round 2 (`f2efc25`): group 2 PASS, group 1 (the no-change check) PASS.**
+  - Group 2 found every round 1 finding fixed. It checked every cancel the worker sends against `cancelledBy` and found none that can now read "Alpaca" falsely. Every pair reply is true, including 11 PM to midnight CT. The briefs' sections are identical and whole after the merge.
+  - Group 1 found no money behaviour changed: the two new reads have no side effects, the order stream only passes two more arguments to the hook, nothing new can throw into the live update path, and the marker text is unchanged. The broker-call recording against `e57b80d` was identical (95 common files, 523,048 calls).
+- **Round 3 changes, `b38585e`, from both groups' notes:**
+  - the brief's count "7 of 11" now names 6 that filled within the wait and XYZ after it;
+  - the K1 rule has a catch-all ("not settled, as in K1");
+  - the `ours` limit names the moment of up to about a second while the trail holds a cancel report;
+  - the `pair off` reply no longer has two parentheses in a row;
+  - tests for group 1's breaks I5 and F2, each checked as caught.
+  - `npx tsc --noEmit` clean; `npm test` 1,820 of 1,820. Pushed by name from `main`: "SECRET SCAN (push): clean (1 commits, 4 file versions, 14 local secret values checked)".
+- **Notes from the reviews, for the record:**
+  - `test/midday.test.ts` "item 4 of 2026-11-16 ... 3 s" is a wall-clock test that failed once in each of two reviewers' full runs while other test runs shared the machine, and passed alone and in every other run. That flakiness predates this piece.
+  - Group 1 flagged that the existing `test/secret-scan.test.ts` sets `core.hooksPath` to `.githooks` inside a temporary repo it creates, which switches the scan hooks on there. It is unchanged by this piece and asked group 1 round 3 to judge it.
+- **Round 3 of 3** sent to both groups on fresh clean clones at `b38585e`.
