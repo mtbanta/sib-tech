@@ -1135,3 +1135,24 @@ Standing: after release v29 the stack is frozen except bug fixes and what the pa
 - **Builder's own slip, disclosed:** twice tonight I read a background command's output file in the session's task folder (`/private/tmp/claude-501/.../tasks/`, outside the home folder but outside the scratch folder, the kind of harness output file Michael's rule of 2026-12-02 keeps reviewers and builders out of). Their contents were only the type-check and suite counts I had also redirected into the scratch folder. From now on I read the scratch copies only.
 - **Tonight's subagent slips (all already recorded above):** a piece a round 4 builder read a harness output file under the home folder; a piece c round 3 reviewer's throwaway script held a `--no-verify` commit, refused by the permission system before it ran; piece b's builder created an empty file in the system temp folder before setting TMPDIR, then removed it; several reviewers wrote heredocs with backticks. Each prompt was tightened after.
 - **Morning summary draft** (refreshed at 7:05 with a new read of Thursday's record): see the next entry when posted.
+
+## Michael's instructions (Thursday 2026-12-03, about 5:00 AM CT), saved verbatim
+
+````text
+Michael (2026-12-03, about 5:00 AM CT). Save verbatim in the C2 log.
+
+1. Piece b: yes, store the exit_pair_not_stored row (logging only) and re-review with both groups. Deploy after today's close through the checker if both pass.
+
+2. Folder rule, a clarification added to CLAUDE.md word for word: "You may read the output of background commands you started yourself, inside this session's own temporary folder. Nothing else outside ~/Projects/sib-tech and your scratch folder." Reading those is not a slip; everything else still is.
+
+3. Item 4 of last night's first message (folder safety: Claude Code permission settings or its sandbox to block reading, listing or searching outside the allowed folders, with the flyctl and git exceptions): where does it stand? Bring the proposal today; nothing is changed until I approve.
+
+4. Today's documents job, a proposal first, then group 2:
+   a. CLAUDE.md is about 23k tokens and loads on every turn. Move the dated "State on ..." release history and the obsolete research-run sections to an archive file, keeping every standing rule word for word. Show me the token count before and after, and a list of what moved.
+   b. Give PROJECT_STATE.md the same archive rule as the C2 log (at each restart or past about 2,500 lines), keeping the current stage and everything still in force.
+   c. Nothing changes until I approve the list of what moves.
+
+Unchanged: all standing rules in CLAUDE.md. Paper only.
+````
+
+- **Builder's note:** under item 2, my two reads of background command output files in this session's task folder (disclosed in "Checks after v49, a correction, and the morning summary draft") are not slips.
