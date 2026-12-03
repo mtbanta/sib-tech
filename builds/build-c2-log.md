@@ -1868,3 +1868,15 @@ Michael (2026-12-03, about 2:05 PM CT). Save verbatim in the C2 log and pass to 
 - **First real record:** Friday's 10:30 close-out, with `closeout_result.checks`. The mid-day review reads it by the brief's new paragraph. If it shows Alpaca's open list lagging, the builder proposes a fix as Michael asked, and nothing is built until he chooses.
 - **CLAUDE.md:** the state line is now v52's. The v50 line moved word for word to `builds/claude-md-archive-1.md`, with the history range there and in CLAUDE.md updated to "v10 to v50".
 - **PROJECT_STATE.md:** a 3:20 PM entry added.
+
+## Folder guard stage 1: how Claude Code treats a hook past its time limit, tested (3:20 PM CT by `date`)
+
+- **Michael's item 1 of 10:05 AM:** "After the close, test how Claude Code treats a hook that runs past its time limit, and record the result."
+- **The test:** three throwaway projects in the builder's scratch folder (`hooktest/`), each with one PreToolUse hook on Bash that notes its start, sleeps, notes its finish, then allows. In each, one non-interactive `claude -p` run (Claude Code 2.1.336) was asked to run `touch ran.txt`, with only that command allowed.
+- **Results, measured:**
+  - **Control** (sleep 1 s, limit 10 s, `onFailure: "block"`): the hook finished, the command ran, and `ran.txt` was made.
+  - **Slow, with `onFailure: "block"`** (sleep 8 s, limit 3 s), as the guard is set: **blocked.** The hook was stopped at its limit (it logged "started" and no "finished"), the command did not run, and no `ran.txt` was made. Claude Code's tool result said the hook "timed out and blocked it because its `onFailure` is set to `"block"`".
+  - **Slow, without `onFailure`** (sleep 8 s, limit 3 s): **let through.** The hook was stopped at its limit, but the command ran and `ran.txt` was made.
+- **So, by Michael's item:** the guard's hooks carry `onFailure: "block"` and a 10 s limit. A crafted command that keeps the guard busy past 10 s is **refused**, not let through. The guard's own 5 s limit (`1879209`) refuses earlier still. Without `onFailure: "block"` the same timeout would let the command through, so that setting must stay.
+- **Also seen, for Michael:** each `claude -p` run warned "this sign-in ends between 2026-12-05 and 2026-12-08 (in 2 days at the earliest) ... Run claude auth login before then, or use claude setup-token for unattended use." That is Claude Code's own sign-in on this Mac. Renewing it is Michael's.
+- **Next:** apply `1879209` (merge into `main` from the main checkout, then push). Then check it with `claude doctor` and everyday commands, and Michael's `/status` and `/permissions`. If anything fails, `git revert` and tell Michael.
