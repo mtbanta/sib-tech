@@ -142,7 +142,12 @@ export const STUCK_RETRY_MIN_GAP_MS = 2_000;
 // Michael's answer of 2026-11-14 (night) on rulings 1 and 2: ordinary stuck retries stop at 45 of the budget's 60 a minute, leaving 15 for
 // urgent work (unclear fresh-stop lookups, the 15 second limit's try of 13, timed-out stop checks and tries, close-out retries), so one
 // stuck position whose sales Alpaca refuses can never fill the minute.
-export const STUCK_RETRY_MINUTE_CAP = 45;
+// Michael's answer of 2026-11-17 (about 7:35 AM, after item 3 was traced): "Yes, raise it to 60 if the bar passes; build it now." So the
+// ceiling is the whole budgeted minute (BUDGET_PER_MINUTE, 60): the ordinary stuck retries share the 60 with the urgent work above, first
+// come first served, still within the 15 in 5 seconds, the floor of 20 and each retry's own gap of 2 s. Measured in the simulator, the 45 was
+// what held the slow stuck sales once Alpaca's requests refilled (builds/build-c2-log.md, "Item 3 ... traced before building"). The bound
+// is unchanged in kind: at most 60 budgeted requests in any 60 seconds and 15 in any 5, shared.
+export const STUCK_RETRY_MINUTE_CAP = 60;
 // Michael's decision of 2026-11-13 (item 2, first point): with the live updates down, an entry with a timed-out fresh stop is tried at
 // least every 10 seconds (5, then 10), within the shared request budget.
 export const STUCK_RETRY_MAX_NO_STREAM_MS = 10_000;

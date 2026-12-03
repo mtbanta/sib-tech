@@ -5,7 +5,7 @@
 //
 //  - Budgeted work (class P1: sales of shares without a confirmed stop, the timed-out stop's tries, checks and cancels, the close-out
 //    retries, the loss stop's re-sells, an unclear fresh stop's lookup since Michael's ruling 2 of 2026-11-14; class P2: the list-lag rechecks
-//    and a confirmed fresh stop's periodic lookup; ordinary stuck retries stop at 45, `minuteCap`) shares at most BUDGET_PER_MINUTE
+//    and a confirmed fresh stop's periodic lookup; ordinary stuck retries stop at STUCK_RETRY_MINUTE_CAP, `minuteCap`, 60 since Michael's answer of 2026-11-17, 45 before) shares at most BUDGET_PER_MINUTE
 //    requests in any 60 seconds and BUDGET_PER_5S in any 5 seconds. P2 may draw only while it leaves P1_KEEP of the minute for P1.
 //  - A budgeted try asks for its whole room before it starts (`tryReserve`, its most requests). It starts only when the minute (and,
 //    unless it is a close-out retry, the 5 seconds) has room, its class leaves P1 its share, and Alpaca's remaining requests stay at or
@@ -35,8 +35,9 @@ export const P2_FLOOR = SAFETY_RESERVE;
 // since Michael's ruling 2 of 2026-11-14, night).
 export const GIVE_WAY_MAX_MS = 2_000;
 // Michael's answer of 2026-11-14 (night, after group 1's rulings round 2): while an ordinary stuck retry waits for room under its ceiling of
-// 45, and P2's use is what keeps it out, P2 (list-lag rechecks, a confirmed fresh stop's periodic lookup) may draw only while it leaves room
-// for that retry (its share is in effect 45 less the retry's size, 35, instead of 40), until the retry looks again (when room may return)
+// STUCK_RETRY_MINUTE_CAP, and P2's use is what keeps it out, P2 (list-lag rechecks, a confirmed fresh stop's periodic lookup) may draw only while it leaves room
+// for that retry (its share is in effect the ceiling less the retry's size, at most P2's usual 40: 35 with the ceiling at 45; with the ceiling
+// at 60 since 2026-11-17, 50, so in the minute P2 keeps its 40 and the hold still applies in the 5 seconds), until the retry looks again (when room may return)
 // and at least this long; each refused look of the retry renews it.
 export const RETRY_WAIT_HOLD_MS = 2_500;
 // Item 3 of the night build (Michael's request of 2026-11-16, about 8:50 PM, decision 4 changed: "First tries: paced, not exempt; they wait
@@ -87,7 +88,7 @@ export interface ReserveOptions {
   // A P2 try that will be tried again when room returns (the list-lag recheck): while it waits on its floor, entries give way.
   waitKey?: string;
   // Michael's answer of 2026-11-14 (night) on rulings 1 and 2: a lower ceiling on the budgeted minute for this try (an ordinary stuck retry:
-  // STUCK_RETRY_MINUTE_CAP, 45), so the rest of the 60 stays for urgent work (unclear fresh-stop lookups, the 15 second limit's try, timed-out
+  // STUCK_RETRY_MINUTE_CAP; 45 until Michael's answer of 2026-11-17, now 60, the whole minute), so before 2026-11-17 the rest of the 60 stayed for urgent work (unclear fresh-stop lookups, the 15 second limit's try, timed-out
   // stop checks, close-out retries). Refused above it as "class" (its share of the minute).
   minuteCap?: number;
   // The Alpaca client's own retries inside this try stop when its reservation has no room left (only a timed-out stop's tries, checks and
@@ -353,7 +354,7 @@ export class RequestBudget {
       why ??= "five";
       at.push(this.agedOutAt(u.five + u.unsentFive + n - fiveCap, 5_000, now, u.unsentFive));
     }
-    // A capped retry (an ordinary stuck retry, under its ceiling of 45) kept out by the minute or the 5 seconds: if the urgent work alone (P1,
+    // A capped retry (an ordinary stuck retry, under its ceiling, STUCK_RETRY_MINUTE_CAP) kept out by the minute or the 5 seconds: if the urgent work alone (P1,
     // sent and reserved) leaves it room in both, P2's use is what keeps it out, so P2 holds back for it until it looks again. If P1 alone already
     // fills either, holding P2 back would not help, and P2 keeps its share.
     const holdForRetry = cls === "P1" && minuteCap !== undefined && (minuteShort || fiveShort) && (!minuteShort || (cap === minuteCap && this.p1Use(now, 60_000) + n <= minuteCap)) && (!fiveShort || this.p1Use(now, 5_000, true) + n <= BUDGET_PER_5S);
