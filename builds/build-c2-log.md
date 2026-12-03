@@ -1836,3 +1836,20 @@ Unchanged: all standing rules in CLAUDE.md, including disk hygiene. Paper only.
 Michael (2026-12-03, about 2:05 PM CT). Save verbatim in the C2 log and pass to every builder and reviewer. To save usage, without removing any test: (1) test runs print only the totals and any failures, never the full list of passing tests; (2) while iterating, run only the tests for the files being changed; run the full suite once per review round and before every commit and deploy; (3) deliberate-break (mutation) checks target only the changed money-touching code, not the whole codebase. No test is deleted or skipped to save usage.
 ````
 - Added word for word to the builder's common reviewer and builder rules (`review-prompts/common-rules.txt` in the scratch folder) and to today's end-of-day review prompt, so every builder and reviewer from now on gets it. The builder's own test runs already write output to a file and print only the totals and failures; from now on the builder also runs only the changed files' tests while iterating, and the full suite once per review round and before every commit and deploy (2:20 PM CT).
+
+## Release v51 deployed at 3:11 PM CT (status ", exit pairs on" plus `npm test` running tsc) (3:13 PM CT by `date`)
+
+- **What:** `71272aa` (branch `status-pairs-2026-12-03`), Michael's 7:15 AM item 4. Group 2 passed all three rounds.
+- **The deploy:**
+  - It ran after the daily summary posted (3:05:10 PM) and after the end-of-day review started.
+  - **Clean clone:** made of `71272aa` with no key file and dependencies installed by `npm ci`. A first copy of the dependency folder came in as a link, and the checker refused it as "checkout not clean"; it was replaced by the install.
+  - **Full suite:** 2,026 of 2,026 pass in the clone.
+  - **Checker:** `stacks/cyrus/tools/offhours-deploy.mjs`, blob `4fbd02c12f64`, committed at that HEAD. All checks passed: outside market hours, flat, no open orders, stop flag off.
+  - **Fly:** release v51 complete at 21:11:47Z.
+- **Start:**
+  - **Clean start:** `worker_started` at 3:12:00 PM (`deploy` true, `recentStarts` 1, close-out 15, first entry 10).
+  - **Heartbeat:** Healthchecks up, last ping 3:12:01 PM.
+  - **Day record:** today's record unchanged (approved, flat yes).
+- **Merged to `main`** as `9e2655a`.
+- **Rollback:** v50 (`49b5ca9`) by the new branch `rollback-v50` (pushed), through the reviewed checker.
+- **Next:** the close-out looks release (`1102d5e`) as its own release, with rollback v51 by `rollback-v51`.
