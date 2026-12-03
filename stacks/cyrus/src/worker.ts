@@ -23,6 +23,7 @@ import { MoveWatch } from "./moved-take-profit.ts";
 import { CancelSeen } from "./cancel-seen.ts";
 import type { Order } from "./alpaca-trading.ts";
 import { formatLiveList } from "./universe.ts";
+import { priceCeilingFor, priceSkipLine } from "./screen.ts";
 import type { Settings } from "./config.ts";
 import { closeOut, type CloseoutOptions } from "./closeout.ts";
 import { OrderGate, peakKey } from "./gate.ts";
@@ -66,6 +67,9 @@ export interface StreamLike {
 export interface LiveListResult {
   symbols: string[];
   names: Record<string, string>;
+  // Michael's request of 2026-12-02: the names the screen passed over because their last close was above the price ceiling (when the list
+  // filled, only those ranked ahead of the last name listed; when it came out short, every one). Absent: none.
+  skippedForPrice?: Array<{ symbol: string; lastClose: number }>;
 }
 
 export interface WorkerDeps {
@@ -80,7 +84,8 @@ export interface WorkerDeps {
   now: () => Date;
   ping: (kind: PingKind) => Promise<boolean>;
   // Builds the day's live list (universe, daily bars, screen). Slow (minutes), so it runs in the background.
-  buildLiveList: (opts?: { load?: boolean }) => Promise<LiveListResult>;
+  // `priceCeilingUsd` (Michael's request of 2026-12-02): the day's decided largest position; absent when undecided or unreadable.
+  buildLiveList: (opts?: { load?: boolean; priceCeilingUsd?: number }) => Promise<LiveListResult>;
   makeStream: (symbols: string[], onTrade: (t: Trade) => void) => StreamLike;
   // Self-monitoring (Michael's approval of 2026-11-11): one `self_monitor` row a minute in the session. Absent: none.
   selfMonitor?: Pick<SelfMonitor, "sample">;
@@ -1855,15 +1860,42 @@ export class Worker {
     return setPhase(steps.store, day.tradeDate, LOAD_NOTE_PHASE, `folded into the limits lists ${now.toISOString()}`);
   }
 
+  // Michael's request of 2026-12-02: the screen skips names whose last close is above the day's largest position, read here when the
+  // screen runs (priceCeilingFor: only a decided limit counts; undecided or unreadable means no ceiling, today's behaviour). If Michael
+  // changes the limit after the screen (before Armed either way, after Armed tighter only), the list is not screened again; the gate
+  // still decides every entry, so a name that gaps above the limit after the screen is refused there as before.
+  private async screenOptions(date: string, load: boolean): Promise<{ opts: { load?: boolean; priceCeilingUsd?: number } | undefined; ceiling: ReturnType<typeof priceCeilingFor> }> {
+    const day = await this.d.store.getDay(date).catch(() => null);
+    const ceiling = priceCeilingFor(day);
+    const opts = { ...(load ? { load: true } : {}), ...(ceiling.ceilingUsd !== null ? { priceCeilingUsd: ceiling.ceilingUsd } : {}) };
+    return { opts: Object.keys(opts).length > 0 ? opts : undefined, ceiling };
+  }
+
+  // One `screen_price_ceiling` row (stored, logging only) for the first screen of each kind each day: the ceiling used and the names
+  // skipped for price (an empty list when none), or why there was no ceiling. The afternoon row is logged once its screen returns,
+  // whether or not the window's list then goes live. The guard is held in memory: within one run of the worker a second afternoon
+  // screen the same day adds no row, but after a restart the next screen of that kind stores a row again.
+  private priceCeilingLogged = new Set<string>();
+  private logPriceCeiling(date: string, kind: "morning" | "afternoon", load: boolean, ceiling: ReturnType<typeof priceCeilingFor>, skipped: LiveListResult["skippedForPrice"]): void {
+    const key = `${date}:${kind}`;
+    if (this.priceCeilingLogged.has(key)) return;
+    this.priceCeilingLogged.add(key);
+    if (ceiling.ceilingUsd === null) this.d.log?.("info", "screen_price_ceiling", { date, kind, load, ceilingUsd: null, why: ceiling.why });
+    else this.d.log?.("info", "screen_price_ceiling", { date, kind, load, ceilingUsd: ceiling.ceilingUsd, skipped: skipped ?? [] });
+  }
+
   private async screenPhase(date: string, load = false): Promise<void> {
     const startedMs = this.d.now().getTime();
-    const { symbols: list, names } = await this.d.buildLiveList(load ? { load: true } : undefined);
+    const { opts, ceiling } = await this.screenOptions(date, load);
+    const { symbols: list, names, skippedForPrice } = await this.d.buildLiveList(opts);
     await this.d.store.updateDay(date, { liveList: list });
     await this.d.store.setControl(`live_names:${date}`, names).catch(() => undefined);
     await setPhase(this.d.store, date, "screen", this.d.now().toISOString());
     // Item 4 of 2026-11-13 (logging only, stored): how long the screen took, so each morning measures it against the 10 minutes to "Armed".
     this.d.log?.("info", "screen_done", { load, symbols: list.length, durationMs: this.d.now().getTime() - startedMs });
-    await this.say("trading", `Today's live list (${list.length})${load ? ", a load day: cheap, heavily traded names" : ""}:\n${list.length ? formatLiveList(list, names) : "(empty, nothing passed the screen)"}\n${PAPER_ONLY}`);
+    this.logPriceCeiling(date, "morning", load, ceiling, skippedForPrice);
+    const skipLine = priceSkipLine(skippedForPrice?.length ?? 0, ceiling.ceilingUsd);
+    await this.say("trading", `Today's live list (${list.length})${load ? ", a load day: cheap, heavily traded names" : ""}:\n${list.length ? formatLiveList(list, names) : "(empty, nothing passed the screen)"}\n${skipLine ? `${skipLine}\n` : ""}${PAPER_ONLY}`);
   }
 
   // Keeps the cached broker view fresh while the session runs: account and positions every 10 seconds while the live order updates
@@ -1974,7 +2006,11 @@ export class Worker {
     const day = await this.d.store.getDay(date);
     if (!day) throw new Error("no day record for today");
     if (isLoadDay(day)) return { switched: false, list: day.liveList ?? [] };
-    const { symbols: list, names } = await this.d.buildLiveList({ load: true });
+    // Michael's request of 2026-12-02, the same rule: the cheap band (LOAD_SCREEN, at most 35 dollars) is already under the smallest
+    // largest position Michael can set (50), so the ceiling changes nothing here in practice and the post carries no skip line.
+    const ceiling = priceCeilingFor(day);
+    const { symbols: list, names, skippedForPrice } = await this.d.buildLiveList({ load: true, ...(ceiling.ceilingUsd !== null ? { priceCeilingUsd: ceiling.ceilingUsd } : {}) });
+    this.logPriceCeiling(date, "afternoon", true, ceiling, skippedForPrice);
     if (cancelled()) return null;
     if (list.length === 0) throw new Error("the cheap-symbol screen found no names");
     const pauseNow = await readPause(this.d.store, date);
