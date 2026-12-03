@@ -1818,3 +1818,14 @@ Unchanged: all standing rules in CLAUDE.md, including disk hygiene. Paper only.
 - `npm test`: 2,033 of 2,033 pass.
 - Group 1's review copy is deleted (disk hygiene: the round ended and its verdict is recorded, with no further round).
 - Group 2 round 3 is still running.
+
+### Close-out looks, round 3 (1:29 PM CT by `date`): group 2 PASS at `1102d5e`. Both groups pass.
+
+- Round 2's blocking finding and both notes are fixed. The edge probe (shares free on the look that reaches the limit) now reads as found free, as the code acts.
+- The source change since `6c0af2c` is comment lines only.
+- Item 1 is still word for word in both briefs, and the looks paragraph is byte-identical in the two.
+- `npm test`: 2,033 of 2,033 pass.
+- Group 2's review copy is deleted (disk hygiene).
+- **The piece is ready to deploy after the close, as its own release after v51.** The deploy plan is the checker from a clean clone, unchanged.
+  - v51 is `71272aa`, with rollback v50 (`49b5ca9`).
+  - Then this piece, `1102d5e` (on top of `71272aa`), with rollback v51.
