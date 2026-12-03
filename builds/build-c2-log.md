@@ -1453,3 +1453,25 @@ Unchanged: all standing rules in CLAUDE.md. Paper only.
 - **Held up:** nothing exited 0 after the deadline; a stdin that never closes was refused at 5.6 s; the test setting never raised the limit; the cap only turned allows into refusals (54 of 168 probes); everyday median 32 ms. Tests: tsc clean, 33 of 33 guard tests and 2,059 of 2,059 overall pass.
 - **Builder's proposed fix, for Michael:** run the check in a worker thread and keep the main thread only as a timer, which exits 2 at 5 s whatever the check is doing. `process.exit` ends every thread, so no input can outlast it. Also cap variable values and replace the backtracking wildcard matcher.
 - Nothing applied. v51 still deploys after the close, as Michael ruled.
+
+## Michael's decisions and today's priority (2026-12-03, about 10:05 AM CT), saved verbatim
+
+````text
+Michael (2026-12-03, about 10:05 AM CT). Save verbatim in the C2 log.
+
+STAGE 1 (FOLDER SAFETY)
+1. (b): apply 1879209 tonight as a slip-catcher. After the close, test how Claude Code treats a hook that runs past its time limit, and record the result. If it blocks: the slow crafted cases are refused at 10 s; record that. If it lets them through: apply anyway, since honest slips run fast and are caught; record plainly in the known limits that crafted slow commands can outlast the guard. No more review rounds on stage 1. The two-thread fix goes to the known limits for later, with stage 2. Then delete stage 1's review copies under the disk-hygiene rule.
+2. v51 deploys after the close as planned, separately.
+
+PRIORITY FROM TODAY: the technology work that does not depend on the strategy spec, as fast as the rules allow.
+
+TODAY, READ ONLY (proposals, no code), alongside today's reviews:
+3. Capped (limit) entries: how a limit entry works with today's brackets, the uncapped trail and exit pairs; the cushion above the signal price (options, and what our 12 normal days of fills say about each); what happens to an entry that doesn't fill (time limit, cancel); requests per entry; how a fill is protected the moment it happens; a switch to turn it on per day. Recommend defaults.
+4. A wider universe: how a wide daily screen (all NYSE and Nasdaq stocks) feeds the live list within the free feed's 30-symbol limit; how the list could rotate during the day; what changes when we move to full market data later (a configuration change, as built); request and data costs. A design, not a build.
+5. Option C's paper test plan (cancel an entry's unfilled rest), using the reviewed trial tool, for Friday's mid-day pause with my stop.
+
+TONIGHT, after v51 and stage 1:
+6. Build capped entries per my answers to proposal 3, behind a switch, off by default. Group 1 and group 2. Deploy before 8:00 AM Friday only if both pass.
+
+Unchanged: all standing rules in CLAUDE.md, including disk hygiene. Paper only.
+````
