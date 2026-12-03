@@ -1332,3 +1332,21 @@ The "before" figure: CLAUDE.md was 23.4k tokens in /context on 2026-12-02 at 10:
 ````text
 Michael (2026-12-03, about 8:00 AM CT): the Mac has about 8.7 GB free. A one-time exception to the folder rule, list only, nothing deleted: list the sizes of the old scratch folders under /private/tmp/claude-501/-Users-mtbanta-Projects-sib-tech/ from sessions that have ended (not this session's), and of the old worktrees git lists (including ~/Projects/sib-tech-wt-cap60). Give the total, and which are safe to delete (nothing unpushed or unmerged in them). Then wait for my yes before deleting anything.
 ````
+
+## Disk-space listing for Michael (2026-12-03, 8:04 AM CT by `date`; list only, nothing deleted)
+
+- **Old session folders** under the project's temp root: 21, excluding this session's.
+  - Only one Claude process is running (this session), so all 21 sessions have ended.
+  - Size: 17.61 GB counted once. Up to 0.36 GB of that is hard-linked git files shared with other copies, so deleting frees about 17.3 to 17.6 GB.
+  - Largest three: `dba03796` 7.2 GB, `5cc5872b` 6.5 GB, `7b5af89f` 4.7 GB. Most of it is reviewer and deploy clones with copied `node_modules`.
+  - All 121 git clones inside them were checked: every branch tip and HEAD is on GitHub, and none has a modified tracked file.
+  - A first check run under zsh gave false "not on GitHub" results because of a word-split error; rerun under bash.
+  - **Safe.**
+- **Worktrees git lists** (other than this session's):
+  - `.claude/worktrees/`: 7 folders, 533 MB.
+    - 6 are clean and fully on GitHub (about 456 MB): **safe**.
+    - `agent-a36a3d793df607e8a` (branch `night-item3`, 77 MB) holds one commit not on GitHub, `bc1ef09` of 2026-11-16 ("Item 3 reworked", side-by-side sales; superseded by Michael's change of direction): **not safe** unless pushed first.
+  - `~/Projects/sib-tech-wt-cap60` (branch `morning-cap60`, 77 MB): the branch is on GitHub, but 3 files hold uncommitted edits (`protection.ts`, `request-budget.ts`, `risk.ts`; 15 lines added, 9 removed): **not safe** unless saved first.
+  - 5 worktree records point to empty folders in old sessions, 0 MB; `git worktree prune` would clear the records.
+- **Not asked, for information:** this session's own folder is 21.3 GB, mostly its reviewer clones.
+- Nothing deleted; waiting for Michael's yes.
