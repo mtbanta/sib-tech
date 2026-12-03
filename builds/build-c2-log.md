@@ -1181,3 +1181,8 @@ Unchanged: all standing rules in CLAUDE.md. Paper only.
   - The merge message understates one clause: the daily brief's exit-pair heading also carries piece b's "match by `date`" text.
 - **Deploy:** after today's close through the off-hours checker from a clean clone of `49b5ca9`, per Michael's item 1 ("Deploy after today's close through the checker if both pass"). Rollback v49 by a new branch `rollback-v49` at `98f1f16`. A wake is set for 3:10 PM CT.
 - **Documents proposal (item 4):** group 2 CHANGES REQUIRED in rounds 1 and 2 (fixed), PASS in round 3 at `80610c9`; its notes folded in (`a76279a`). Drafts and proof scripts are in `builds/drafts-2026-12-03-documents/`. Nothing applied; it waits for Michael's yes to the list.
+
+## Pre-market check (2026-12-03, 6:20 AM CT by `date`)
+
+- Read only. Fly release v49 complete; Healthchecks up (last ping 12:20:10 UTC); one `worker_started` since the deploy (12:53:39 AM CT); no warning or error rows.
+- Michael's commands at 5:02 AM CT, stored: `pair on` (`exit_pair_switch` on, date 2026-12-03) and `trail on uncapped` (`trail_switch`; day record `trail` "on uncapped distance day start 0.50 step 0.25"). Thursday's record: approved, bracket stop 1.00 take 2.00, `exitPair` on, trailing on uncapped. So nothing more is needed before 8:40 for exit pairs or trailing.
