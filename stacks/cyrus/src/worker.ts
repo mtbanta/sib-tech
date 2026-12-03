@@ -192,8 +192,9 @@ export const NOT_FLAT_FAIL_ALERT_MS = 30 * 60_000;
 // take-profit had partly filled. Alpaca cancels a bracket's stop itself at the take-profit's first piece, 1 to 4 ms after it on every case
 // measured (2026-11-30, 2026-12-02), so a cancel 0 to 10 ms after the latest selling-limit piece of the same bracket (Alpaca's group id; both
 // times Alpaca's own; 10 ms is the allowance the K rules give two linked orders) is "Alpaca", but only when no sale of ours could have sent
-// the cancel. Never "Alpaca" (group 2, round 1): while `ours` is true (a whole-account sale owned the selling, a close-out, `flatten`, the
-// loss stop's sale, a carried sale or the mid-day close-out, or this entry's own sale ran: any of them may have sent the cancel), nor when the
+// the cancel. Never "Alpaca" (group 2, round 1): while `guard.ours` is true (a whole-account sale owned the selling, a close-out, `flatten`,
+// the loss stop's sale, a carried sale or the mid-day close-out; this entry's own sale ran; any sale was in the sell queue; or the daily loss
+// stop fired today in this process, whose retry cancels exits itself: any of them may have sent the cancel), nor when the
 // cancel's time is this worker's clock standing in for Alpaca's (`cancelAtClock` "worker"), nor without a piece of that bracket. Then
 // "not known": read Alpaca's records against the sale's own `cancelsSentAt` or the close-out's steps. The exact answer during a sale of ours
 // (from the sale's own cancel times) is parked for Michael.
@@ -2125,7 +2126,10 @@ export class Worker {
           // Michael's request of 2026-12-02 (logging only): who cancelled it, never "Alpaca" while `ours` (any sale of ours may have sent it).
           let by: ReturnType<typeof stopCancelledBy> | Record<string, never> = {};
           try {
-            by = stopCancelledBy(info.atMs, info.groupId ? this.lastLimitSellPieceAt.get(info.groupId) : undefined, { ours, atFromAlpaca: info.atFromAlpaca });
+            // (Also any sale going through the sell queue, a one-entry sale outside the protection loop such as the fast sale included, and the
+            // daily loss stop's retry once it fired in this process: they may cancel a bracket's stop too. From flags already held; group 2, round 1.)
+            const anySale = this.liquidator.isLiquidating() || (s !== null && this.lossMemory.firedDate === s.day.tradeDate);
+            by = stopCancelledBy(info.atMs, info.groupId ? this.lastLimitSellPieceAt.get(info.groupId) : undefined, { ours: ours || anySale, atFromAlpaca: info.atFromAlpaca });
           } catch {
             by = {};
           }

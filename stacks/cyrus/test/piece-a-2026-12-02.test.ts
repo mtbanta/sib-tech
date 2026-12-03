@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { pairReply } from "../src/commands.ts";
 import { calendarNote, ensureDay, formatLimitsRequest, NextSessionFinder, postLimitsRequest, type CalendarAnswer } from "../src/morning.ts";
 import { closeOut, goneWithoutSale, UNREAD_POSITIONS } from "../src/closeout.ts";
-import { STOP_CANCEL_AT_PIECE_MS, stopCancelledBy } from "../src/worker.ts";
+import { LIMIT_PIECES_KEPT, STOP_CANCEL_AT_PIECE_MS, stopCancelledBy } from "../src/worker.ts";
 import { exitPairOn } from "../src/exit-pair.ts";
 import { MemoryStore, type DayRecord } from "../src/store.ts";
 import { etInstant } from "../src/time.ts";
@@ -357,23 +357,51 @@ async function cancelStopAfter(w: Awaited<ReturnType<typeof trailRig>>, clientOr
   await settle();
 }
 
-test("cancelledBy, worker level: a cancel 5 ms after a kept-stop piece reads Alpaca with no sale of ours, and not known while this entry's own sale runs", async () => {
-  for (const ownSale of [false, true]) {
+test("cancelledBy, worker level: a cancel 5 ms after a kept-stop piece reads Alpaca with no sale of ours, and not known while this entry's own sale runs, any sale is in the sell queue (the fast sale) or the loss stop fired today", async () => {
+  for (const variant of ["none", "own sale", "sell queue", "loss stop"] as const) {
     const w = await trailRig({ midday: false });
     const id = await w.hold("AAA", 10, 100);
     await w.go(11_000, 1_000);
     const wk: any = w.r.worker;
     const realBusy = wk.loop.busy.bind(wk.loop);
-    if (ownSale) wk.loop.busy = (x: string) => x === id || realBusy(x); // this entry's own sale is running (it may send the cancel)
+    const realLiquidating = wk.liquidator.isLiquidating.bind(wk.liquidator);
+    if (variant === "own sale") wk.loop.busy = (x: string) => x === id || realBusy(x); // this entry's own sale is running (it may send the cancel)
+    if (variant === "sell queue") wk.liquidator.isLiquidating = () => true; // a one-entry sale outside the protection loop (the fast sale)
+    if (variant === "loss stop") wk.lossMemory.firedDate = D; // the daily loss stop fired today: its retry cancels exits itself
     keptPiece(w.sim, id, 4, 120);
     await settle();
     await cancelStopAfter(w, id, 5);
     wk.loop.busy = realBusy;
+    wk.liquidator.isLiquidating = realLiquidating;
+    wk.lossMemory.firedDate = null;
     await w.go(5_000, 500);
     const rows = w.rows("trail_stop_cancelled_at_partial_take_profit");
-    assert.equal(rows.length, 1, JSON.stringify(rows));
-    assert.deepEqual([rows[0].ours, rows[0].msAfterPiece, rows[0].cancelAtClock, rows[0].cancelledBy], [ownSale, 5, "Alpaca", ownSale ? "not known" : "Alpaca"], JSON.stringify(rows[0]));
+    assert.equal(rows.length, 1, `${variant}: ${JSON.stringify(rows)}`);
+    // `ours` keeps its old meaning (whole-account sale or this entry's own sale), unchanged by this piece
+    assert.deepEqual([rows[0].ours, rows[0].msAfterPiece, rows[0].cancelAtClock, rows[0].cancelledBy], [variant === "own sale", 5, "Alpaca", variant === "none" ? "Alpaca" : "not known"], `${variant}: ${JSON.stringify(rows[0])}`);
   }
+});
+
+test("cancelledBy: at most LIMIT_PIECES_KEPT brackets' pieces are kept a day, the oldest dropped first (a dropped one reads not known)", async () => {
+  const { rig } = await import("./rig.ts");
+  const r = rig({ orderStream: true });
+  const wk: any = r.worker;
+  wk.startOrderStream(D);
+  const piece = (g: string, atMs: number) => wk.afterOrderUpdate({ event: "partial_fill", order: { id: `tp-${g}`, clientOrderId: `tp-${g}`, symbol: "AAA", side: "sell", type: "limit", stopPrice: null, limitPrice: 120, qty: 10, filledQty: 1, filledAvgPrice: 120, status: "partially_filled", legs: [], groupId: g }, positionQty: null, atMs, price: 120, fillQty: 1 });
+  for (let i = 0; i <= LIMIT_PIECES_KEPT; i++) piece(`g${i}`, 1_000 + i);
+  assert.equal(LIMIT_PIECES_KEPT, 5_000);
+  assert.equal(wk.lastLimitSellPieceAt.size, LIMIT_PIECES_KEPT);
+  assert.equal(wk.lastLimitSellPieceAt.has("g0"), false, "the oldest dropped");
+  assert.equal(wk.lastLimitSellPieceAt.get(`g${LIMIT_PIECES_KEPT}`), 1_000 + LIMIT_PIECES_KEPT);
+  // a newer piece of a kept bracket moves it to the newest place, so it is dropped last
+  piece("g1", 9_999_999);
+  piece("gNew", 10_000_000);
+  assert.equal(wk.lastLimitSellPieceAt.has("g1"), true);
+  assert.equal(wk.lastLimitSellPieceAt.has("g2"), false);
+  // a piece without a group id is not kept (not a bracket's)
+  const before = wk.lastLimitSellPieceAt.size;
+  wk.afterOrderUpdate({ event: "fill", order: { id: "x", clientOrderId: "x", symbol: "AAA", side: "sell", type: "limit", stopPrice: null, limitPrice: 1, qty: 1, filledQty: 1, filledAvgPrice: 1, status: "filled", legs: [], groupId: null }, positionQty: null, atMs: 5, price: 1, fillQty: 1 });
+  assert.equal(wk.lastLimitSellPieceAt.size, before);
 });
 
 test("cancelledBy, worker level: the 2:45 close-out's cancel-all taking a stop Alpaca kept at a piece 5 ms earlier reads not known (the reviewer's case)", async () => {
