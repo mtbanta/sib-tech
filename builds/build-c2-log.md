@@ -1753,3 +1753,30 @@ Unchanged: all standing rules in CLAUDE.md, including disk hygiene. Paper only.
   - no record outside the close-out.
   - `npm test`: 2,031 of 2,031 pass.
 - **Reviews:** group 1 and group 2 round 1 started in parallel. Each has its own clean clone of `2a41052` in the scratch folder. Free space before the copies: 42 GB.
+
+### Close-out looks, round 1 verdicts (1:12 PM CT by `date`): group 1 CHANGES REQUIRED, group 2 CHANGES REQUIRED
+
+- **Both groups, the same blocking finding.**
+  - `openSells` listed open sells for every symbol it could see, while the wait counts only the round's own symbols.
+  - So on a retry with `onlySymbols` (the other positions' resting exits), or with an unfilled entry pending cancel, the record would show open sells on looks held only by the free count. A reader of the briefs would then blame Alpaca's open list.
+  - Thursday's whole-account normal-day shape was not affected (both groups' probes).
+- **Group 1 also found:**
+  - The sale is unchanged in 22 on/off scenarios of its own.
+  - A recorder forced to throw changes nothing.
+  - Added requests and sleeps are caught by the test.
+  - About 0.18 ms of processor time per record on this Mac, with 30 positions (a guess for Fly).
+  - The worst-case row is 79,899 bytes.
+  - The `closeout_result` write is awaited, as before, ahead of `finishFlat` and the alerts; a bigger row can only lengthen that existing wait.
+- **Notes from both:**
+  - `holding: false` is also a wait that ran out its time.
+  - The cap kept only the first looks, so a long close-out lost its end.
+  - The briefs compare two clocks.
+  - Some tests are weak: the failed-look title, and the `flatten` half passes by construction.
+- **Fixes for round 2 (logging only):**
+  - Each look gains `heldBy` (`openList` and `freeCount`, computed exactly as the wait does) and `timedOut`.
+  - `openSells` is limited to the round's symbols.
+  - The first 12 looks and the last 12 are kept (`lastLooks`), with those between counted.
+  - Polls are capped at 48.
+  - The briefs say what counts as "found the shares free" and note the two clocks.
+  - A new test covers a retry with `onlySymbols` and an unfilled entry.
+- The review copies are kept for round 2 (each is updated to the new commit).
