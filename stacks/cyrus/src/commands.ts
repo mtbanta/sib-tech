@@ -11,7 +11,7 @@ import type { Liquidator, Say } from "./sells.ts";
 import { inRequestScope } from "./request-scope.ts";
 import { EXIT_PAIR_PHASE, exitPairOn } from "./exit-pair.ts";
 import { TRAIL_CAPPED, TRAIL_PHASE, TRAIL_UNCAPPED_PHASE, UNCAPPED_TAKE_PCT, formatTrail, nextSpans, storedTrail, trailExplained, trailInWords, trailLine, trailUsed, uncappedLeft, type TrailSettings } from "./trail.ts";
-import { BRACKET_PHASE, bracketInWords, bracketLine, decideBracket, storedBracket } from "./bracket.ts";
+import { BRACKET_PHASE, DEFAULT_BRACKET_IN_WORDS, bracketInWords, bracketLine, decideBracket, decideBracketDefault, storedBracket } from "./bracket.ts";
 import { CONTROL_COMMAND_CURSOR, CONTROL_NOT_FLAT, CONTROL_STOP, setPhase, type DayRecord, type NotFlatState, type OrderRecord, type StopFlag, type Store } from "./store.ts";
 import { MAX_TRADES_PER_MINUTE, MAX_TRADES_PER_MINUTE_LOAD_DAY, MIN_MINUTES_BEFORE_CLOSE, describeLimits } from "./limits.ts";
 import { firstEntryClock, firstEntryMinutes } from "./first-entry.ts";
@@ -49,6 +49,27 @@ export interface CommandDeps {
   // window's start and its stop and take-profit. The worker keeps it as its copy of the day at once, so a print that arrives before the
   // pass reads the day again (while the reply is posted) is priced with this window's values, not an earlier window's.
   dayWritten?: (day: DayRecord) => void;
+}
+
+// The reply to `pair on` / `pair off` (Michael's request of 2026-12-02, wording only): it names the exact trading day the switch was stored
+// for, which is always the record of today's Eastern date (`date`), the same record the protection code reads. After that day's close, or
+// on a day that opened with limits undecided, the switch is still stored there but changes nothing, and it never carries to the next
+// trading day: the reply says so. `day` null or not a trading day: nothing is stored. Where the switch is stored is unchanged. The reply
+// never calls that day "today" outside its session (group 2, round 1): from 11:00 PM Central the Eastern date is already the next day.
+export function pairReply(on: boolean, day: DayRecord | null, date: string, was: boolean, now: Date): string {
+  const word = `pair ${on ? "on" : "off"}`;
+  const name = dayWord(date);
+  const once = "Exit pairs are for one trading day only: send `pair on` on the morning of the trading day.";
+  if (!day) return `${name} (the date now in New York) is not set up as a trading day, so \`${word}\` changes nothing and nothing was stored. ${once}`;
+  if (!day.isTradingDay) return `${name} (the date now in New York) is not a trading day, so \`${word}\` changes nothing and nothing was stored. ${once}`;
+  const notCarried = on ? " It does not carry to the next trading day: send `pair on` again on the morning of that day." : " Every trading day starts with exit pairs off anyway.";
+  if (day.status === "lapsed") return `Exit pairs ${on ? "on" : "off"} stored for ${name}, but that day opened with limits undecided, so there is no trading and this changes nothing.${notCarried}`;
+  const phase = sessionPhase(day, now);
+  if (phase === "after_close") return `Exit pairs ${on ? "on" : "off"} stored for ${name}, whose session has closed, so this changes nothing for trading.${notCarried}`;
+  const which = phase === "open" ? `today, ${name}` : phase === "before_open" && day.openAt ? `${name} (its session opens at ${centralClock(day.openAt)})` : name;
+  return on
+    ? `Exit pairs on for ${which}${was ? " (they were already on)" : ""}: leftover shares after a partial take-profit ${phase === "open" ? "now " : ""}get an exit pair (a take-profit at the bracket's own price and the stop, one cancelling the other) instead of a stop alone, so a close-out can move the take-profit to sell. For ${phase === "open" ? "today" : "that day"} only: off again at the start of the next trading day, or with \`pair off\`.`
+    : `Exit pairs off for ${which}${was ? "" : "; they were not on"}: leftover shares get a stop alone again. Pairs already placed stay as they are and are still moved at a close-out.`;
 }
 
 // Why `load afternoon` cannot start now, or null (Michael's standing requirement of 2026-11-11): today has a mid-day cycle, is approved
@@ -178,8 +199,8 @@ const HELP = [
   "`approve` or `approve cap` accept the next trading day's limits; `position 1500`, `loss 150`, `trades 20`, `cap 2` change one (`trades` is orders a minute, 1 to 100, or up to 150 on a load day: send `load on` first, or in the same message). Until the `Armed` message 5 minutes before the open you can change any limit; after it only tighten (lower) a limit, until the evening post.",
   "`go` end the mid-day pause now (the pause starts at 10:30 AM CT; `go` works once the mid-day close-out is flat, with or without a deploy). `hold` no automatic resume after a mid-day deploy today (the automatic resume ends at 1:30 PM CT, or at the last entry if earlier; `go` still resumes).",
   "`pair on`/`pair off` exit pairs, `trail on uncapped`/`trail off`: today only.",
-  "`bracket stop 1% take 2%` exits, set before `Armed`.",
-  "`load on` / `load off` make the next trading day a load day or a normal day (see line 5 of the limits); `load on` until the morning screen, 15 minutes before the open (8:15 AM CT); after `Armed` only `load off`.",
+  "`bracket stop 1% take 2%`/`bracket default` exits, before `Armed`.",
+  "`load on` / `load off` make the next trading day a load day or a normal day; `load on` until the morning screen, 15 minutes before the open (8:15 AM CT); after `Armed` only `load off`.",
   "Several commands: one per line.",
 ].join("\n");
 
@@ -377,6 +398,8 @@ export class CommandProcessor {
           await this.say(`Stopped. No new entries. Cancelled ${n} unfilled entr${n === 1 ? "y" : "ies"}. Open positions keep their protective stops and will be closed at the end of the day (or type \`flatten\`).`);
         }
         if (screenCancelled) await this.say(screenCancelledLine(screenCancelled, "stop", { lossStop: (await this.lossStillPast(now)) !== null, tooLate: await this.afternoonTooLate(now) }));
+        // The stop hint (Michael, 2026-11-30): words after `stop` change nothing above; the reply only asks whether the bracket was meant.
+        if (cmd.extra) await this.say(`Did you mean \`bracket stop ${cmd.extra}\`?`);
         return;
       }
       case "resume": {
@@ -509,17 +532,13 @@ export class CommandProcessor {
         const date = etDate(now);
         const day = await this.d.store.getDay(date);
         if (!day?.isTradingDay) {
-          await this.say(`Today is not a trading day, so \`pair ${cmd.on ? "on" : "off"}\` changes nothing (it is for that day only; send it on the trading day).`);
+          await this.say(pairReply(cmd.on, day, date, false, now));
           return;
         }
         const was = exitPairOn(day);
         await setPhase(this.d.store, date, EXIT_PAIR_PHASE, cmd.on ? "on" : "off");
         this.d.log?.("exit_pair_switch", { date, on: cmd.on, was });
-        await this.say(
-          cmd.on
-            ? `Exit pairs on for today${was ? " (they were already on)" : ""}: leftover shares after a partial take-profit now get an exit pair (a take-profit at the bracket's own price and the stop, one cancelling the other) instead of a stop alone, so a close-out can move the take-profit to sell. Off again at the start of the next trading day, or with \`pair off\`.`
-            : `Exit pairs off for today${was ? "" : " (they were not on)"}: leftover shares get a stop alone again. Pairs already placed stay as they are and are still moved at a close-out.`,
-        );
+        await this.say(pairReply(cmd.on, day, date, was, now));
         return;
       }
       case "trailInvalid": {
@@ -581,6 +600,29 @@ export class CommandProcessor {
         await setPhase(this.d.store, target.date, BRACKET_PHASE, decision.value);
         this.d.log?.("bracket_set", { date: target.date, stopPct: cmd.bracket.stopPct, takePct: cmd.bracket.takePct, was: was ? bracketInWords(was) : "defaults" });
         await this.say(`Bracket for ${dayWord(target.date)}: ${bracketInWords(cmd.bracket)}, for normal entries that day only.`);
+        return;
+      }
+      case "bracketDefault": {
+        // Michael's backlog item of 2026-11-30: the day back to the default bracket, before Armed. The same day and timing as `bracket stop`.
+        const target = await this.targetDay(now);
+        if (!target) {
+          await this.say("I cannot find the next trading day in Alpaca's calendar, so there is no day to set a bracket for.");
+          return;
+        }
+        if (!target.day) {
+          await this.say(`There is no limits request for ${dayWord(target.date)} yet, so the bracket was not changed. I post it after the market closes.`);
+          return;
+        }
+        const latest = (await this.d.store.getDay(target.date)) ?? target.day;
+        const decision = decideBracketDefault(latest, this.d.now(), m.at, target.mode, storedTrail(latest) !== null);
+        this.showList(target.date, target.mode);
+        if (!decision.ok) {
+          await this.say("already" in decision ? `The bracket for ${dayWord(target.date)} was already the default (${DEFAULT_BRACKET_IN_WORDS}), so nothing changed.` : decision.reply);
+          return;
+        }
+        await setPhase(this.d.store, target.date, BRACKET_PHASE, decision.value);
+        this.d.log?.("bracket_default", { date: target.date, was: bracketInWords(decision.was) });
+        await this.say(`Bracket for ${dayWord(target.date)}: back to the default, ${DEFAULT_BRACKET_IN_WORDS}, for normal entries that day.`);
         return;
       }
       case "load": {
@@ -990,6 +1032,8 @@ export class CommandProcessor {
       day && day.isTradingDay && day.status === "approved" ? firstEntryStatus(day, this.d.settings.firstEntryMinutesAfterOpen) : "",
       day && day.isTradingDay && day.status !== "pending" ? (bracketLine(day) ?? "").replace(/^6\. bracket: /, "Bracket today: ") : "",
       day && day.isTradingDay && day.status !== "pending" ? this.trailStatus(day, orders, flag?.on === true) : "",
+      // Michael's request of 2026-12-02 (reading only): today's stored exit pair switch, the same record the protection code reads.
+      day && day.isTradingDay ? `Exit pairs today: ${exitPairOn(day) ? "on" : "off"}` : "",
       day && afternoonLoadWindow(day) ? afternoonStatusLine(day, now, await readPause(this.d.store, day.tradeDate).catch(() => null), this.d.settings.closeoutMinutesBeforeClose) : "",
       day && day.status === "pending" ? limitLines(day) : "",
       `Live list: ${day?.liveList ? day.liveList.join(" ") || "(empty)" : "not built yet"}`,

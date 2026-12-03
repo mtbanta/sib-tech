@@ -96,12 +96,21 @@ export interface Session {
 export class NextSessionFinder {
   private readonly broker: Pick<Broker, "getCalendar">;
   private cached: Session | null = null;
+  // Michael's request of 2026-12-02 (messaging only): the rows of the same calendar answer `next` read, with the dates it asked for, kept
+  // for the limits post's calendar line. No request of its own: it is only what `next` already fetched (null until it has fetched one).
+  private rows: CalendarAnswer | null = null;
   constructor(broker: Pick<Broker, "getCalendar">) {
     this.broker = broker;
   }
+  calendar(): CalendarAnswer | null {
+    return this.rows;
+  }
   async next(now: Date): Promise<Session | null> {
     if (this.cached && this.cached.openAt > now) return this.cached;
-    const calendar = await this.broker.getCalendar(etDate(now), etDate(addMinutes(now, 14 * 24 * 60)));
+    const from = etDate(now);
+    const to = etDate(addMinutes(now, 14 * 24 * 60));
+    const calendar = await this.broker.getCalendar(from, to);
+    this.rows = { from, to, days: calendar.map((c) => ({ date: c.date, open: c.open, close: c.close })) };
     const sessions = calendar
       .map((c) => ({ date: c.date, openAt: etInstant(c.date, c.open), closeAt: etInstant(c.date, c.close) }))
       .filter((s) => s.openAt > now)
@@ -109,6 +118,63 @@ export class NextSessionFinder {
     this.cached = sessions[0] ?? null;
     return this.cached;
   }
+}
+
+// One calendar answer from Alpaca: the dates asked for (`from` to `to`, Eastern dates) and the sessions it listed.
+export interface CalendarAnswer {
+  from: string;
+  to: string;
+  days: Array<{ date: string; open: string; close: string }>;
+}
+
+// The regular close, Eastern time. A session that closes before it is an early close.
+const REGULAR_CLOSE_ET = "16:00";
+const UPCOMING_DAYS = 7;
+
+const plusDays = (date: string, n: number): string => {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(Date.UTC(y!, m! - 1, d! + n, 12)).toISOString().slice(0, 10);
+};
+const isWeekday = (date: string): boolean => {
+  const wd = new Date(`${date}T12:00:00Z`).getUTCDay();
+  return wd >= 1 && wd <= 5;
+};
+const hhmm = (s: string): string => s.trim().padStart(5, "0");
+
+// Michael's request of 2026-12-02 (messaging only): the limits post names an upcoming holiday or early close, from the calendar answer the
+// worker already read (NextSessionFinder; no request of its own). "Upcoming" means: the day being requested if it closes early (from its
+// own record), and every day from the day after the post (Eastern date) through the next 7 calendar days that is either an early close or a
+// weekday with no session. A weekday with no session is named only when it lies inside the dates Alpaca was asked about and Alpaca listed a
+// session on a later date, so a short or partial answer is never read as a holiday. Times are Central. Null when there is nothing to name or
+// no calendar answer (the line is then left out). It never throws for bad input: a row it cannot read is skipped.
+export function calendarNote(day: Pick<DayRecord, "tradeDate" | "closeAt">, cal: CalendarAnswer | null, postedAt: Date): string | null {
+  const parts: string[] = [];
+  const requestedEarly = day.closeAt !== null && etHhmm(day.closeAt) < REGULAR_CLOSE_ET;
+  if (requestedEarly) parts.push(`${dayWord(day.tradeDate)}, the day these limits are for, closes early at ${centralClock(day.closeAt!)}`);
+  if (cal) {
+    const byDate = new Map(cal.days.map((d) => [d.date, d]));
+    const lastListed = cal.days.reduce((m, d) => (d.date > m ? d.date : m), "");
+    const start = etDate(postedAt);
+    for (let i = 1; i <= UPCOMING_DAYS; i++) {
+      const date = plusDays(start, i);
+      if (date === day.tradeDate && requestedEarly) continue; // already named above
+      const row = byDate.get(date);
+      if (row) {
+        if (!/^\d{1,2}:\d{2}$/.test(row.close.trim())) continue;
+        if (hhmm(row.close) < REGULAR_CLOSE_ET) parts.push(`${dayWord(date)} closes early at ${centralClock(etInstant(date, hhmm(row.close)))}`);
+      } else if (isWeekday(date) && date >= cal.from && date <= cal.to && lastListed > date) {
+        parts.push(`${dayWord(date)} has no session (the market is closed)`);
+      }
+    }
+  }
+  return parts.length > 0 ? `**Calendar:** ${parts.join("; ")}.` : null;
+}
+
+function etHhmm(d: Date): string {
+  const p = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hourCycle: "h23", hour: "2-digit", minute: "2-digit" }).formatToParts(d);
+  const h = p.find((x) => x.type === "hour")?.value ?? "00";
+  const m = p.find((x) => x.type === "minute")?.value ?? "00";
+  return `${h.padStart(2, "0")}:${m}`;
 }
 
 export function limitLines(day: DayRecord): string {
@@ -156,7 +222,7 @@ export async function buildChecklist(deps: { store: Store; broker: Broker; feed:
 
 export type RequestKind = "evening" | "morning" | "reminder";
 
-export function formatLimitsRequest(day: DayRecord, kind: RequestKind = "evening", checklist: string[] = []): string {
+export function formatLimitsRequest(day: DayRecord, kind: RequestKind = "evening", checklist: string[] = [], calendar: string | null = null): string {
   const open = day.openAt ? centralClock(day.openAt) : "?";
   const head =
     kind === "reminder"
@@ -167,6 +233,8 @@ export function formatLimitsRequest(day: DayRecord, kind: RequestKind = "evening
   return [
     head,
     limitLines(day),
+    // Michael's request of 2026-12-02: an upcoming holiday or early close (calendarNote), when the caller gives one.
+    ...(calendar ? ["", calendar] : []),
     ...(checklist.length > 0 ? ["", "**Checklist**", ...checklist] : []),
     "",
     "Reply here: `approve` accepts every limit as shown, `approve cap` accepts one, or change one with `position 1500`, `loss 150`, `trades 20`, `cap 2` (that also counts as your decision). You can send several commands in one message, one per line.",
@@ -218,7 +286,9 @@ export function formatMorningLine(day: DayRecord, checklist: string[] = [], firs
 export type Command =
   | { kind: "help" }
   | { kind: "status" }
-  | { kind: "stop" }
+  // The stop hint (Michael, 2026-11-30): `stop` with more words after it still stops; `extra` holds those words (only when there are any), so
+  // the reply can ask "Did you mean `bracket stop ...`?".
+  | { kind: "stop"; extra?: string }
   | { kind: "resume" }
   | { kind: "flatten" }
   | { kind: "limits" }
@@ -236,6 +306,8 @@ export type Command =
   // The day's bracket (Michael's answer 4 of 2026-11-30): `bracket stop X% take Y%`; `bracketInvalid` says why it was refused.
   | { kind: "bracket"; bracket: Bracket }
   | { kind: "bracketInvalid"; why: string }
+  // `bracket default` (Michael's backlog item of 2026-11-30): the day back to the default bracket, before Armed.
+  | { kind: "bracketDefault" }
   // The trailing stop (Michael's approvals of 2026-11-30): `trail on uncapped ...` / `trail off`, today only; `trailInvalid` says why not.
   | { kind: "trail"; on: false }
   | { kind: "trail"; on: true; settings: TrailSettings }
@@ -259,8 +331,13 @@ export function parseCommand(content: string): Command {
       return { kind: "help" };
     case "status":
       return { kind: "status" };
-    case "stop":
-      return { kind: "stop" };
+    case "stop": {
+      // Michael (2026-11-30): "when \"stop\" gets extra words, it still stops, but the reply adds \"Did you mean bracket stop ...?\"". Only
+      // the first word of a line counts, so `bracket stop ...` and `load afternoon stop ...` are unchanged. Backticks are dropped from the
+      // echoed words (they would break the reply's code span) and the echo is cut at 60 characters.
+      const extra = text.split(/\s+/).slice(1).join(" ").replaceAll("`", "").split(/\s+/).filter(Boolean).join(" ");
+      return extra === "" ? { kind: "stop" } : { kind: "stop", extra: extra.length > 60 ? `${extra.slice(0, 60)}...` : extra };
+    }
     case "resume":
       return { kind: "resume" };
     case "flatten":
@@ -274,6 +351,7 @@ export function parseCommand(content: string): Command {
     case "pair":
       return arg2 === undefined && (arg1 === "on" || arg1 === "off") ? { kind: "pair", on: arg1 === "on" } : { kind: "unknown", text: content.slice(0, 40) };
     case "bracket": {
+      if (arg1 === "default" && arg2 === undefined) return { kind: "bracketDefault" };
       const p = parseBracket(text.split(/\s+/).slice(1));
       return "bracket" in p ? { kind: "bracket", bracket: p.bracket } : { kind: "bracketInvalid", why: p.error };
     }
@@ -383,6 +461,9 @@ export interface MorningSteps extends MorningDeps {
   feed: string;
   // The FIRST_ENTRY_MINUTES_AFTER_OPEN setting (Michael's decision of 2026-12-02), for the morning and Armed lines. Not given: they do not name it.
   firstEntryMinutes?: number;
+  // Michael's request of 2026-12-02 (messaging only): the evening post's calendar line for that day (calendarNote), or null. Not given, or
+  // throwing: the post goes out without the line, unchanged otherwise.
+  calendarNote?: (day: DayRecord) => string | null;
 }
 
 // Posts the request for a day, once, as soon as the scheduler decides it is time (after the close, or at any
@@ -391,7 +472,13 @@ export interface MorningSteps extends MorningDeps {
 export async function postLimitsRequest(steps: MorningSteps, day: DayRecord): Promise<DayRecord> {
   if (!day.isTradingDay || day.phases.request || day.status === "lapsed") return day;
   const checklist = await buildChecklist({ store: steps.store, broker: steps.broker, feed: steps.feed });
-  const posted = await steps.say("commands", formatLimitsRequest(day, "evening", checklist));
+  let calendar: string | null = null;
+  try {
+    calendar = steps.calendarNote?.(day) ?? null;
+  } catch {
+    calendar = null; // messaging only: the post goes out without the line
+  }
+  const posted = await steps.say("commands", formatLimitsRequest(day, "evening", checklist, calendar));
   if (!posted) throw new Error("Could not post the limits request to Discord");
   await setPhase(steps.store, day.tradeDate, LOAD_NOTE_PHASE, "with the request"); // the request shows the mode line itself
   return setPhase(steps.store, day.tradeDate, "request", steps.now().toISOString());
