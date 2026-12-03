@@ -32,7 +32,7 @@ test("pair reply: before the open names the day and its open; in session says to
   assert.match(open, /For today only: off again at the start of the next trading day, or with `pair off`\.$/);
   const off = pairReply(false, day, "2026-12-03", true, new Date("2026-12-03T16:00:00Z"));
   assert.match(off, /^Exit pairs off for today, Thursday 2026-12-03: leftover shares get a stop alone again\./);
-  for (const t of [before, open, off]) assert.doesNotMatch(t, /[–—]/, "no dashes");
+  for (const t of [before, open, off]) assert.doesNotMatch(t, /[\u2013\u2014]/, "no dashes");
 });
 
 test("pair reply after the close: stored for the closed day, changes nothing, does not carry to the next trading day", () => {
