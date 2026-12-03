@@ -13,22 +13,19 @@ new=L[:a0]+pointer+L[a1+1:oi+2]+carried+L[oi+2:]
 open(d+'/PROJECT_STATE.proposed.md','w',encoding='utf-8').write('\n'.join(new))
 head=['# PROJECT_STATE archive 1 (moved out of PROJECT_STATE.md on 2026-12-03, by Michael\'s documents job of 2026-12-03)','',
 'Word for word from PROJECT_STATE.md, "Current Stage". These entries are history: each was superseded by a later one. Michael\'s decisions in them still stand unless a later entry, the C2 log or CLAUDE.md changes them; open items found here are carried into PROJECT_STATE.md\'s "Open Issues".','',
-'## Index','']
+'## Index (one line per paragraph of the moved block)','']
 def label(k):
+    # One index line per paragraph of the moved block (a paragraph starts at a non-blank line after a blank one), so no entry can be
+    # missed whatever its shape (group 2, rounds 3 and 4). An "Earlier entry" stub takes its title from the next line.
     l=moved[k]
     if '**' in l and l.split('**')[1].strip(): return '- '+l.split('**')[1][:120]
     nxt=next((m for m in moved[k+1:] if m.strip()),'')
-    if '**' in nxt and nxt.split('**')[1].strip(): return '- '+nxt.split('**')[1][:120]
-    return '- '+(nxt or l)[:120]
-import re
-def caps_heading(k):
-    # A bare all-capitals bold entry heading (the v33 entry of 2026-11-19), not one that is the title of an "Earlier entry" line just above it.
-    l=moved[k]
-    if not (l.startswith('**') and '**' in l[2:]): return False
-    if re.search(r'[a-z]', re.sub(r'`[^`]*`','',l.split('**')[1])): return False
+    if l.rstrip().endswith(':') and '**' in nxt and nxt.split('**')[1].strip(): return '- '+nxt.split('**')[1][:120]
+    return '- '+l[:120]
+def stub_title(k):
     prev=next((m for m in reversed(moved[:k]) if m.strip()),'')
-    return not (prev.startswith('Earlier entry') and not prev.split('**')[1:2] or prev.rstrip().endswith(':'))
-idx=[label(k) for k,l in enumerate(moved) if l.startswith('**Update') or l.startswith('Earlier entry') or caps_heading(k)]
+    return prev.startswith('Earlier entry') and prev.rstrip().endswith(':') and moved[k-1].strip()!=''
+idx=[label(k) for k,l in enumerate(moved) if l.strip() and (k==0 or moved[k-1]=='') and not stub_title(k)]
 body=['','## Current Stage entries, 2026-12-02 (6:25 PM) back to 2026-10-07','']
 arch='\n'.join(head+idx+body)+'\n'+'\n'.join(moved)+'\n'
 open(d+'/PROJECT_STATE-archive-1.proposed.md','w',encoding='utf-8').write(arch)

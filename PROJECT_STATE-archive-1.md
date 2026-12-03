@@ -2,7 +2,7 @@
 
 Word for word from PROJECT_STATE.md, "Current Stage". These entries are history: each was superseded by a later one. Michael's decisions in them still stand unless a later entry, the C2 log or CLAUDE.md changes them; open items found here are carried into PROJECT_STATE.md's "Open Issues".
 
-## Index
+## Index (one line per paragraph of the moved block)
 
 - Update, 2026-12-02 (6:25 PM CT, Wednesday, evening session): v48 is live, the screen's price ceiling
 - Update, 2026-12-02 (4:15 PM CT, Wednesday, handoff before Michael's restart): v47 is live
@@ -12,15 +12,29 @@ Word for word from PROJECT_STATE.md, "Current Stage". These entries are history:
 - Update, 2026-12-02 (7:35 AM CT, Wednesday): round 17 STOPPED AND FLAGGED by both groups on the new summary for Michael o
 - Update, 2026-12-02 (7:27 AM CT, Wednesday), new session.
 - Update, 2026-12-02 (3:10 AM CT, Wednesday), HANDOFF for the new session (Michael restarts this morning). Read the C2 log
+- What is live:
+- The trail did NOT ship.
+- Parked for Michael (recommendation):
+- Wednesday:
+- Waits to set again in the new session:
+- The C2 log is now three files:
 - Update, 2026-12-01 (4:30 PM CT, Tuesday):
 - Update, 2026-12-01 (3:24 PM CT, Tuesday): the day is reviewed (v45) and holds on every criterion
 - Update, 2026-12-01 (12:30 PM CT, Tuesday): the trail resumes (Michael's noon answers, C2 log).
 - Update, 2026-12-01 (11:30 AM CT, Tuesday), new session.
 - Update, 2026-12-01 (11:20 AM CT, Tuesday), HANDOFF for the new session (Michael restarts after the mid-day review). Noth
+- What is live:
+- Today (Tuesday):
+- The trail trial (10:34 to 10:48, tool `17c2c33` PASS in both groups in round 7; record `builds/trials/trial-2026-12-01.j
+- The trail: STOPPED at round 7
+- Open questions for Michael (recommendations):
+- Waits the new session must set again (none is running now; each is a bounded background process that ends by itself; rec
+- How the coordinator works (short):
 - Update, 2026-12-01 (2:25 AM CT, Tuesday): the trail is STOPPED at round 7 (`be6e189`, branch `trail-2026-11-30-r7`); bot
 - Update, 2026-11-30 (9:05 PM CT, Monday): Fly runs release v45 (`32e13f9`) = v44 plus the one-exit-pair fix (group 1 and 
 - Update, 2026-11-30 (4:20 PM CT, Monday): Michael's answers of about 4:15 PM saved verbatim in the C2 log.
 - Update, 2026-11-30 (4:05 PM CT, Monday): Fly runs release v44 (`1a06aa2`) = v43 plus the percent bracket and the partly 
+- Backlog added 2026-11-30 (Michael, not that night):
 - Update, 2026-11-30 (3:40 PM CT, Monday): Monday reviewed (v43): the afternoon and the day hold on every criterion.
 - Update, 2026-11-30 (1:05 PM CT, Monday): the trailing-stop proposal, with an uncapped mode, is written and awaits Michae
 - Update, 2026-11-30 (11:45 AM CT, Monday): Monday's mid-day session reviewed (v43, the first traded session on v42's code
@@ -46,10 +60,15 @@ Word for word from PROJECT_STATE.md, "Current Stage". These entries are history:
 - BUILD C2: FLY RUNS RELEASE V30 (`9e56fd0`, ON `main`), DEPLOYED 11:47 AM CT ON 2026-11-17 BY THE OWN-STOP ROUTE WITH MIC
 - BUILD C2: FLY RUNS RELEASE V28 (`f9b92f2`), DEPLOYED 7:28 AM CT ON 2026-11-17: V27 PLUS THE PLUS-1-CENT LOAD ENTRIES ALO
 - BUILD C2: FLY RUNS RELEASE V27 (`96528f6`), DEPLOYED 5:45 AM CT ON 2026-11-17: V26 (THE CANCEL FIX) PLUS THE CLOSE-OUT'S
+- - Fix (a) (`morning-a`): against v24 36 of 60 cases pass, against v26 30; with protect-first on, v26 49 of 60 and v26 pl
 - BUILD C2: FLY RUNS RELEASE V26 (`95fc178`), DEPLOYED 5:07 AM CT ON 2026-11-17: V25 PLUS THE CANCEL FIX. TUESDAY 2026-11-
+- - Michael's morning decisions (verbatim in `builds/build-c2-log.md` or `builds/build-c2-log-archive-1.md`): he accepted 
 - BUILD C2: FLY RUNS RELEASE V25 (`9bd7ef5`), DEPLOYED 11:47 PM CT ON 2026-11-16: V24 PLUS THE CLOSE-OUT TIME AS A SETTING
+- - Michael's bar for the night build: no worse than v24 on rate-limit answers on sale, cancel or close-out steps and on t
 - BUILD C2: FLY RUNS RELEASE V24 (`20ba5bd`). NO DEPLOY ON THE NIGHT OF 2026-11-16: THE SPEED RELEASE DID NOT MEET MICHAEL
+- - Michael's pass rule (2026-11-16 evening, verbatim in `builds/build-c2-log.md` or `builds/build-c2-log-archive-1.md`): 
 - BUILD C2: FLY RUNS RELEASE V24 (`20ba5bd`). THE SPEED RELEASE OF 2026-11-16 (BRANCH `speed-2026-11-16`) IS IN REVIEW: GR
+- - The speed release (Michael's approval of about 1 PM, rulings 1 to 7, and his answers since, all verbatim in `builds/bu
 - BUILD C2: FLY RUNS RELEASE V24 (THE MID-DAY RELEASE OF 2026-11-16, `20ba5bd`: AN ORDER SYNC AT ONCE AFTER A LIVE-UPDATE 
 - BUILD C2: MONDAY 2026-11-16 (V23, THE REDESIGN'S FIRST SESSION, LOAD DAY) MID-DAY REVIEWED. 0 RATE-LIMIT ANSWERS; HIGHES
 - BUILD C2: FLY RUNS RELEASE V23, THE REDESIGN (THE SHARED REQUEST BUDGET AND THE PROTECTION LOOP, WITH MICHAEL'S RULINGS 
