@@ -301,7 +301,7 @@ export type Command =
   | { kind: "loadAfternoonInvalid"; why: string }
   | { kind: "go" }
   | { kind: "hold" }
-  // The exit pair (Michael's approval of 2026-11-21, answer 4): `pair on` / `pair off`, today only.
+  // The exit pair (Michael's approval of 2026-11-21, answer 4): `pair on` / `pair off`, one trading day (after the close, the next one).
   | { kind: "pair"; on: boolean }
   // The day's bracket (Michael's answer 4 of 2026-11-30): `bracket stop X% take Y%`; `bracketInvalid` says why it was refused.
   | { kind: "bracket"; bracket: Bracket }

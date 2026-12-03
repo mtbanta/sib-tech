@@ -3,7 +3,7 @@
 // calendar line. Every test ends on its own (bounded loops, the rigs' own clocks).
 import { test as nodeTest } from "node:test";
 import assert from "node:assert/strict";
-import { pairReply } from "../src/commands.ts";
+import { pairGoesToToday, pairNextReply, pairNextWhy, pairReply } from "../src/commands.ts";
 import { calendarNote, ensureDay, formatLimitsRequest, NextSessionFinder, postLimitsRequest, type CalendarAnswer } from "../src/morning.ts";
 import { closeOut, goneWithoutSale, UNREAD_POSITIONS } from "../src/closeout.ts";
 import { LIMIT_PIECES_KEPT, STOP_CANCEL_AT_PIECE_MS, stopCancelledBy } from "../src/worker.ts";
@@ -35,15 +35,17 @@ test("pair reply: before the open names the day and its open; in session says to
   for (const t of [before, open, off]) assert.doesNotMatch(t, /[\u2013\u2014]/, "no dashes");
 });
 
-test("pair reply after the close: stored for the closed day, changes nothing, does not carry to the next trading day", () => {
+test("pair after the close (piece b of 2026-12-02 replaces piece a's wording): the switch goes to the next trading day, and the reply names it", () => {
   const day = tradingDay("2026-12-02");
-  const on = pairReply(true, day, "2026-12-02", false, new Date("2026-12-02T22:00:00Z")); // 4:00 PM CT Wednesday
-  assert.equal(on, "Exit pairs on stored for Wednesday 2026-12-02, whose session has closed, so this changes nothing for trading. It does not carry to the next trading day: send `pair on` again on the morning of that day.");
-  const off = pairReply(false, day, "2026-12-02", true, new Date("2026-12-02T22:00:00Z"));
-  assert.equal(off, "Exit pairs off stored for Wednesday 2026-12-02, whose session has closed, so this changes nothing for trading. Every trading day starts with exit pairs off anyway.");
-  // An early close (2026-12-24 closes at 1:00 PM ET): 12:30 PM CT is after it.
-  const half = pairReply(true, tradingDay("2026-12-24", "13:00"), "2026-12-24", false, new Date("2026-12-24T18:30:00Z"));
-  assert.match(half, /^Exit pairs on stored for Thursday 2026-12-24, whose session has closed/);
+  assert.equal(pairGoesToToday(day, new Date("2026-12-02T22:00:00Z")), false, "4:00 PM CT Wednesday: not today");
+  const why = pairNextWhy("2026-12-02", day);
+  const on = pairNextReply(true, "2026-12-03", etInstant("2026-12-03", "09:30"), why, false);
+  assert.match(on, /^Exit pairs on stored for Thursday 2026-12-03, the next trading day \(its session opens at 8:30 AM CT\), because Wednesday 2026-12-02's session has closed\. /);
+  const off = pairNextReply(false, "2026-12-03", etInstant("2026-12-03", "09:30"), why, true);
+  assert.equal(off, "Exit pairs off stored for Thursday 2026-12-03, the next trading day (its session opens at 8:30 AM CT), because Wednesday 2026-12-02's session has closed; the `pair on` stored for that day is cleared. That day, leftover shares get a stop alone.");
+  // An early close (2026-12-24 closes at 1:00 PM ET): 12:30 PM CT is after it, 11:59 AM CT is not.
+  assert.equal(pairGoesToToday(tradingDay("2026-12-24", "13:00"), new Date("2026-12-24T18:30:00Z")), false);
+  assert.equal(pairGoesToToday(tradingDay("2026-12-24", "13:00"), new Date("2026-12-24T17:59:00Z")), true);
 });
 
 test("pair reply late at night: after midnight Eastern the command stores to the next day's record, and the reply names that day", () => {
@@ -54,17 +56,21 @@ test("pair reply late at night: after midnight Eastern the command stores to the
 
 test("pair reply on a lapsed day, a weekend, a holiday and a day with no record", () => {
   const lapsed = pairReply(true, tradingDay("2026-12-03", "16:00", "lapsed"), "2026-12-03", false, new Date("2026-12-03T16:00:00Z"));
-  assert.match(lapsed, /^Exit pairs on stored for Thursday 2026-12-03, but that day opened with limits undecided, so there is no trading and this changes nothing\. It does not carry/);
+  assert.equal(lapsed, "Exit pairs on stored for Thursday 2026-12-03, but that day opened with limits undecided, so there is no trading and this changes nothing. It does not carry to the next trading day: a `pair on` sent after this day's close is stored for the next trading day.");
+  // Piece b: a day with no session sends the switch to the next trading day; the reply says why, naming the date in New York.
   const sat = { ...tradingDay("2026-12-05"), isTradingDay: false, openAt: null, closeAt: null, status: "not_trading_day" } as unknown as DayRecord;
-  assert.equal(pairReply(true, sat, "2026-12-05", false, new Date("2026-12-05T16:00:00Z")), "Saturday 2026-12-05 (the date now in New York) is not a trading day, so `pair on` changes nothing and nothing was stored. Exit pairs are for one trading day only: send `pair on` on the morning of the trading day.");
+  assert.equal(pairGoesToToday(sat, new Date("2026-12-05T16:00:00Z")), false);
+  assert.equal(pairNextWhy("2026-12-05", sat), "Saturday 2026-12-05 (the date now in New York) is not a trading day");
   const xmas = { ...sat, tradeDate: "2026-12-25" } as DayRecord;
-  assert.match(pairReply(false, xmas, "2026-12-25", false, new Date("2026-12-25T16:00:00Z")), /^Friday 2026-12-25 \(the date now in New York\) is not a trading day, so `pair off` changes nothing and nothing was stored\./);
-  assert.match(pairReply(true, null, "2026-12-06", false, new Date("2026-12-06T16:00:00Z")), /^Sunday 2026-12-06 \(the date now in New York\) is not set up as a trading day, so `pair on` changes nothing and nothing was stored\./);
+  assert.equal(pairNextWhy("2026-12-25", xmas), "Friday 2026-12-25 (the date now in New York) is not a trading day");
+  assert.equal(pairGoesToToday(null, new Date("2026-12-06T16:00:00Z")), false);
+  assert.equal(pairNextWhy("2026-12-06", null), "Sunday 2026-12-06 (the date now in New York) is not set up as a trading day");
 });
 
 async function worker() {
   const { rig, z } = await import("./rig.ts");
   const sim = new SimBroker(Date.UTC(2026, 10, 1, 22, 0));
+  sim.calendar = [{ date: "2026-11-02", open: "09:30", close: "16:00" }, { date: "2026-11-03", open: "09:30", close: "16:00" }];
   const r = rig<SimBroker>({ broker: sim, sleep: sim.sleep, simClock: sim, orderStream: true });
   await r.at("2026-11-01T22:10:00Z");
   r.ownerSays("approve", "2026-11-01T22:20:00Z");
@@ -72,7 +78,7 @@ async function worker() {
   return { r, sim, z };
 }
 
-test("the worker: `pair on` before the open, in session and after the close stores to that day's record and names it; status shows the switch", async () => {
+test("the worker: `pair on` before the open and in session stores to that day's record, after the close to the next trading day's (piece b); each reply names its day; status shows the switch", async () => {
   const { r, sim, z } = await worker();
   await r.at("13:00:00"); // 7:00 AM CT Monday, before the open
   r.ownerSays("status", "13:00:01");
@@ -95,25 +101,28 @@ test("the worker: `pair on` before the open, in session and after the close stor
   r.ownerSays("status", "15:00:11");
   await r.at("15:00:15");
   assert.ok(r.said("commands").at(-1)!.includes("\nExit pairs today: off"));
-  // after the close (3:00 PM CT is 21:00 UTC): stored for Monday, which has closed
+  // after the close (3:00 PM CT is 21:00 UTC), once Tuesday's limits request is posted: stored for Tuesday (piece b of 2026-12-02)
   sim.advanceTo(z("21:30:00").getTime());
   await r.at("21:30:00");
   r.ownerSays("pair on", "21:30:05");
   await r.at("21:30:10");
-  assert.equal(exitPairOn(await r.store.getDay(D)), true, "stored where it always was: today's Eastern date");
+  assert.equal(exitPairOn(await r.store.getDay(D)), false, "the closed day keeps its own switch");
+  assert.equal(exitPairOn(await r.store.getDay("2026-11-03")), true, "stored for the next trading day");
   const reply = r.said("commands").find((t) => t.startsWith("Exit pairs on stored for"));
-  assert.equal(reply, "Exit pairs on stored for Monday 2026-11-02, whose session has closed, so this changes nothing for trading. It does not carry to the next trading day: send `pair on` again on the morning of that day.");
+  assert.match(reply ?? "", /^Exit pairs on stored for Tuesday 2026-11-03, the next trading day \(its session opens at 8:30 AM CT\), because Monday 2026-11-02's session has closed\. /);
 });
 
-test("the worker on a Saturday: `pair on` stores nothing and names the day; status has no exit pair line", async () => {
+test("the worker on a Saturday: `pair on` is stored for Monday and the reply names both days (piece b); status has no exit pair line", async () => {
   const { rig } = await import("./rig.ts");
   const sat = new SimBroker(Date.UTC(2026, 10, 7, 16, 0)); // Saturday 2026-11-07
+  sat.calendar = [{ date: "2026-11-09", open: "09:30", close: "16:00" }];
   const s = rig<SimBroker>({ broker: sat, sleep: sat.sleep, simClock: sat });
   await s.at("2026-11-07T16:00:00Z");
   s.ownerSays("pair on", "2026-11-07T16:00:05Z");
   await s.at("2026-11-07T16:00:10Z");
-  assert.ok(s.said("commands").some((t) => t.startsWith("Saturday 2026-11-07 (the date now in New York) is not a trading day, so `pair on` changes nothing and nothing was stored.")), JSON.stringify(s.said("commands")));
+  assert.ok(s.said("commands").some((t) => t.startsWith("Exit pairs on stored for Monday 2026-11-09, the next trading day (its session opens at 8:30 AM CT), because Saturday 2026-11-07 (the date now in New York) is not a trading day.")), JSON.stringify(s.said("commands")));
   assert.equal(exitPairOn(await s.store.getDay("2026-11-07")), false);
+  assert.equal(exitPairOn(await s.store.getDay("2026-11-09")), true);
   s.ownerSays("status", "2026-11-07T16:00:11Z");
   await s.at("2026-11-07T16:00:15Z");
   assert.ok(!s.said("commands").at(-1)!.includes("Exit pairs today"));
@@ -607,24 +616,28 @@ test("goneWithoutOwnSale: null when the close-out could not read the end (its ow
   }
 });
 
-test("pair reply at 11:30 PM CT: the Eastern date is already the next day, and the reply names it without calling it today", async () => {
-  // Friday 2026-12-04 at 11:30 PM CT is Saturday 2026-12-05 in New York.
-  assert.equal(pairReply(true, null, "2026-12-05", false, new Date("2026-12-05T05:30:00Z")), "Saturday 2026-12-05 (the date now in New York) is not set up as a trading day, so `pair on` changes nothing and nothing was stored. Exit pairs are for one trading day only: send `pair on` on the morning of the trading day.");
+test("pair at 11:30 PM CT: the Eastern date is already the next day; the reply names it and the day the switch went to, never \"today\"", async () => {
+  // Friday 2026-12-04 at 11:30 PM CT is Saturday 2026-12-05 in New York: the switch goes to Monday 2026-12-07 (piece b).
+  assert.equal(pairNextWhy("2026-12-05", null), "Saturday 2026-12-05 (the date now in New York) is not set up as a trading day");
   // Thursday 2026-12-24 at 11:30 PM CT is Friday 2026-12-25 (a holiday) in New York.
   const xmas = { ...tradingDay("2026-12-25"), isTradingDay: false, openAt: null, closeAt: null, status: "not_trading_day" } as unknown as DayRecord;
-  assert.match(pairReply(true, xmas, "2026-12-25", false, new Date("2026-12-25T05:30:00Z")), /^Friday 2026-12-25 \(the date now in New York\) is not a trading day/);
-  // A trading day with no session times kept: named, never "today".
+  assert.equal(pairGoesToToday(xmas, new Date("2026-12-25T05:30:00Z")), false);
+  // A trading day with no session times kept: today, as before; named, never "today".
   const bare = { ...tradingDay("2026-12-07"), openAt: null, closeAt: null } as unknown as DayRecord;
+  assert.equal(pairGoesToToday(bare, new Date("2026-12-07T05:30:00Z")), true);
   assert.match(pairReply(true, bare, "2026-12-07", false, new Date("2026-12-07T05:30:00Z")), /^Exit pairs on for Monday 2026-12-07: /);
-  for (const t of [pairReply(true, null, "2026-12-05", false, new Date("2026-12-05T05:30:00Z")), pairReply(false, xmas, "2026-12-25", false, new Date("2026-12-25T05:30:00Z")), pairReply(true, bare, "2026-12-07", false, new Date("2026-12-07T05:30:00Z"))]) assert.doesNotMatch(t, /today/i);
+  for (const t of [pairNextReply(true, "2026-12-07", etInstant("2026-12-07", "09:30"), pairNextWhy("2026-12-05", null), false), pairNextReply(false, "2026-12-28", etInstant("2026-12-28", "09:30"), pairNextWhy("2026-12-25", xmas), false), pairReply(true, bare, "2026-12-07", false, new Date("2026-12-07T05:30:00Z"))]) assert.doesNotMatch(t, /today/i);
   // Through the command processor (the date comes from the clock): Friday 11:30 PM CT.
   const { rig } = await import("./rig.ts");
   const fri = new SimBroker(Date.UTC(2026, 11, 5, 5, 25));
+  fri.calendar = [{ date: "2026-12-04", open: "09:30", close: "16:00" }, { date: "2026-12-07", open: "09:30", close: "16:00" }];
   const s = rig<SimBroker>({ broker: fri, sleep: fri.sleep, simClock: fri });
   await s.at("2026-12-05T05:25:00Z");
   s.ownerSays("pair on", "2026-12-05T05:30:00Z");
   await s.at("2026-12-05T05:30:10Z");
-  const reply = s.said("commands").find((t) => t.includes("`pair on`") || t.startsWith("Exit pairs"));
-  assert.ok(reply && reply.startsWith("Saturday 2026-12-05 (the date now in New York) is not"), JSON.stringify(s.said("commands")));
+  const reply = s.said("commands").find((t) => t.startsWith("Exit pairs"));
+  assert.ok(reply && /^Exit pairs on stored for Monday 2026-12-07, the next trading day \(its session opens at 8:30 AM CT\), because Saturday 2026-12-05 \(the date now in New York\) is not (set up as )?a trading day\. /.test(reply), JSON.stringify(s.said("commands")));
   assert.doesNotMatch(reply!, /today/i);
+  assert.equal(exitPairOn(await s.store.getDay("2026-12-07")), true);
 });
+
