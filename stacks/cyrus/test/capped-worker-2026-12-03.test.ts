@@ -239,3 +239,94 @@ for (const path of ["close-out", "midday"] as const) {
     assert.equal(w.sim.oversellAttempts, 0);
   });
 }
+
+// ------------------------------------------------------------ the same flows through the worker's own wiring ------------------------------------------------------------
+
+// The worker on a normal day with a bracket and `capped on`, after the gate has sent one capped entry (9 shares of AAA, limit 100.10).
+async function workerWithEntry() {
+  const sim = new SimBroker(Date.UTC(2026, 10, 1, 22, 0));
+  sim.hideFilledParents = true;
+  const logged: Array<{ level: string; event: string; data: any }> = [];
+  const cancelled = recordCancels(sim);
+  const r = rig<SimBroker>({ broker: sim, sleep: sim.sleep, simClock: sim, orderStream: true, log: (level, event, data) => void logged.push({ level, event, data }) });
+  await r.at("2026-11-01T22:10:00Z");
+  r.ownerSays("position 1000\napprove\nbracket stop 1% take 2%", "2026-11-01T22:20:00Z");
+  await r.at("2026-11-01T22:20:10Z");
+  await r.at("13:30:00");
+  r.ownerSays("capped on", "14:10:00");
+  await r.at("14:10:05");
+  await r.at("14:25:00");
+  await r.at("14:40:00");
+  await r.ramp("AAA", [...Array(12).fill(99.5), 99.9], "14:40:01");
+  for (let i = 0; i < 5; i++) await settle();
+  const e = sim.orders.find((o) => o.side === "buy" && o.symbol === "AAA")!;
+  assert.ok(e && e.qty === 9, "the capped entry was sent");
+  const sentAt = sim.simMs;
+  const at = (ms: number) => new Date(sentAt + ms).toISOString().slice(11, 23);
+  const upd = (event: string, filledQty: number, status: string, positionQty: number | null) => ({ event, order: order({ id: e.id, clientOrderId: e.clientOrderId, symbol: "AAA", side: "buy", status, qty: 9, filledQty, filledAvgPrice: filledQty > 0 ? 100.05 : null, groupId: e.groupId }), positionQty, atMs: sim.simMs, price: 100.05, fillQty: null }) as any;
+  const mentioned = () => r.bot.posts.filter((p) => p.mention);
+  return { sim, r, logged, cancelled, e, sentAt, at, upd, mentioned };
+}
+
+test("through the worker, crossing: the 5 second cancel is sent, then all 9 shares fill and Alpaca cancels both exits: the worker's fast sale sells all 9", async () => {
+  const w = await workerWithEntry();
+  w.r.setNow(w.at(5_100));
+  for (let i = 0; i < 10; i++) await settle();
+  assert.ok((w.r.worker as any).entryExpiry.cancelSentAt(w.e.clientOrderId) !== undefined, "the cancel was sent");
+  w.e.status = "new"; // the fill reaches Alpaca before the cancel
+  w.sim.fillEntry(w.e.clientOrderId, 100.05);
+  w.sim.cancelExitsAtFill(w.e.clientOrderId);
+  await w.r.orderUpdate(w.upd("fill", 9, "filled", 9));
+  for (let i = 0; i < 40 && w.sim.sellLog.length === 0; i++) await settle();
+  assert.deepEqual(w.sim.sellLog.map((x) => [x.symbol, x.qty]), [["AAA", 9]]);
+  w.sim.advance(3_000);
+  assert.equal(w.sim.heldQty("AAA"), 0);
+  assert.equal(w.sim.oversellAttempts, 0);
+  assert.deepEqual(w.logged.filter((x) => x.event === "capped_entry").map((x) => x.data.outcome), ["expired", "crossed"]);
+});
+
+test("through the worker, crossing in two fills: the cancel is sent, 4 shares fill (the fast sale starts), 3 more fill, then the cancel lands: all 7 are sold, no oversell", async () => {
+  const w = await workerWithEntry();
+  w.r.setNow(w.at(5_100));
+  for (let i = 0; i < 10; i++) await settle();
+  assert.ok((w.r.worker as any).entryExpiry.cancelSentAt(w.e.clientOrderId) !== undefined, "the cancel was sent");
+  w.e.status = "new";
+  w.sim.partialFillEntry(w.e.clientOrderId, 4, 100.05);
+  await w.r.orderUpdate(w.upd("partial_fill", 4, "partially_filled", 4));
+  w.sim.advance(150);
+  w.sim.partialFillEntry(w.e.clientOrderId, 3, 100.05);
+  await w.r.orderUpdate(w.upd("partial_fill", 7, "partially_filled", 7));
+  w.sim.advance(100);
+  // The cancel lands: the 2 left and the exits (never woken) are cancelled.
+  w.e.status = "canceled";
+  for (const l of w.e.legs) l.status = "canceled";
+  await w.r.orderUpdate(w.upd("canceled", 7, "canceled", null));
+  for (let i = 0; i < 40 && w.sim.sellLog.reduce((s, x) => s + x.qty, 0) < 7; i++) await settle();
+  // Then the worker runs on for a minute (its order syncs and missing-exit checks).
+  for (let s = 10; s <= 60; s += 10) await w.r.at(w.at(5_100 + s * 1_000));
+  w.sim.advance(3_000);
+  assert.equal(w.sim.sellLog.reduce((s, x) => s + x.qty, 0), 7, JSON.stringify(w.sim.sellLog.map((x) => [x.symbol, x.qty])));
+  assert.equal(w.sim.heldQty("AAA"), 0);
+  assert.equal(w.sim.oversellAttempts, 0);
+});
+
+test("through the worker, answer 3: partly filled (4 of 9) at the time limit: no cancel, the row from the live updates' own counts, and minutes of the worker's syncs sell nothing and alert nothing", async () => {
+  const w = await workerWithEntry();
+  w.sim.advance(1_000);
+  w.sim.partialFillEntry(w.e.clientOrderId, 4, 100.05);
+  await w.r.orderUpdate(w.upd("partial_fill", 4, "partially_filled", 4));
+  w.r.setNow(w.at(5_100));
+  for (let i = 0; i < 10; i++) await settle();
+  assert.equal((w.r.worker as any).entryExpiry.cancelSentAt(w.e.clientOrderId), undefined, "no cancel");
+  const row = w.logged.find((x) => x.event === "capped_partial_at_limit");
+  assert.ok(row, w.logged.map((x) => x.event).join(","));
+  assert.deepEqual([row.data.filledQty, row.data.qty, row.data.limitPrice, row.data.signalPrice], [4, 9, 100.1, 99.9]);
+  for (let s = 10; s <= 240; s += 10) await w.r.at(w.at(5_100 + s * 1_000));
+  assert.ok(!w.cancelled.includes(w.e.id), "never cancelled");
+  assert.equal(w.e.status, "partially_filled", "still working");
+  assert.equal(w.sim.sellLog.length, 0, "nothing sold");
+  assert.equal(w.sim.stopLog.length, 0, "no stop of its own");
+  assert.equal(w.sim.heldQty("AAA"), 4);
+  assert.equal(w.mentioned().length, 0, "no alert to Michael");
+  assert.ok(!w.logged.some((x) => x.level === "error"), w.logged.filter((x) => x.level === "error").map((x) => x.event).join(","));
+});
