@@ -2231,3 +2231,14 @@ Michael (2026-12-03, about 5:50 PM CT). Pass to every builder and reviewer now, 
 - The shared rules had told agents to time-limit runs with `perl -e 'alarm N; exec @ARGV'` and to set TMPDIR in the shell; both broke this rule. They now use one shared script in the scratch folder, `timelimit.pl`: one plain call with literal paths takes the time limit, the scratch folder (set as TMPDIR) and an output file, runs the command, and stops its whole process group on timeout (checked: `sleep 10` under a 3 s limit was stopped; `node --version` ran and its output was saved).
 - The builder's reading, for Michael to confirm: the review agents have no Write tool, so they write a script file with one call that only writes it (`cat > /full/path <<'EOF2'`), then run the file as its own plain call. Builders use the Write tool.
 - The builder follows it too (5:51 PM CT).
+
+## Michael's answers on scripts, the memory folder and the read block (2026-12-03, about 5:55 PM CT), saved verbatim
+
+````text
+Michael (2026-12-03, about 5:55 PM CT). Save verbatim in the C2 log.
+1. Your reading is right: reviewers create a script file with one command that only writes it, then run it as a separate plain command; builders use their file-writing tool.
+2. Project rules live only in the repo (CLAUDE.md). Do not write to Claude Code's memory folder again; leave the files already there as they are. The guard's refusal was correct.
+3. Give me now exact, plain steps to remove only "blockReadsOutsideWorkingDirectories" from .claude/settings.json by hand, keeping the guard hook and every other rule. The prompts are stopping me from other work; the guard stays as the slip-catcher.
+````
+
+- Item 1: the shared rules already say so. Item 2: the builder writes nothing more to the memory folder; the files there are left as they are (including the one written at about 5:55 PM, whose index line the guard refused). Item 3: the steps were given to Michael in the session (delete the one line `"blockReadsOutsideWorkingDirectories": true,` from the "permissions" block; the deny list and both guard hooks stay). The builder does not edit that file (it is Michael's by hand, and the deny rules refuse it).
