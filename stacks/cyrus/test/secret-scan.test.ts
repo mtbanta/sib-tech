@@ -4,7 +4,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, chmodSync } from "node:fs";
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -212,6 +212,23 @@ test("a full check (--tree) refuses a tracked file it cannot read", () => {
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /"notes\/locked\.txt" could not be read\)\. Refusing the commit\./);
   assert.equal(scanDirect("--tree").code, 0);
+});
+
+test("a full check (--tree) scans a tracked link's text and, as before, the content of the file it leads to", () => {
+  const token = shaped.flyToken();
+  mkdirSync(join(dir, "notes"), { recursive: true });
+  writeFileSync(join(dir, ".git/info/exclude"), "stacks/\nuntracked-target.txt\n");
+  writeFileSync(join(dir, "untracked-target.txt"), `${token}\n`);
+  symlinkSync("../untracked-target.txt", join(dir, "notes/link"));
+  git("add", "notes/link");
+  assert.equal(git("commit", "-q", "-m", "a link").code, 0, "the link's own text is clean");
+  const r = scanDirect("--tree");
+  assert.equal(r.code, 1, r.out.replaceAll(token, "<token>"));
+  assert.ok(r.out.includes('"notes/link":2 matches rule "fly.io token"') && !r.out.includes(token), r.out.replaceAll(token, "<token>"));
+  rmSync(join(dir, "untracked-target.txt"));
+  assert.equal(scanDirect("--tree").code, 0, "a link that leads nowhere has only its text");
+  git("rm", "-q", "notes/link");
+  assert.equal(git("commit", "-q", "-m", "no link").code, 0);
 });
 
 test("a key file that is there but cannot be read refuses; one that is not there does not", () => {

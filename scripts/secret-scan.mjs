@@ -64,8 +64,16 @@ async function body() {
     let text;
     try {
       if (!scanTree) text = git("show", `:${path}`);
-      else if (lstatSync(join(root, path)).isSymbolicLink()) text = readlinkSync(join(root, path), "utf8");
-      else text = readFileSync(join(root, path), "utf8");
+      else if (lstatSync(join(root, path)).isSymbolicLink()) {
+        // A link: what it points to (the text git stores), and, as before, the content of the file it leads to. A link that leads nowhere, or to
+        // a folder, has only its text; one that leads to something that cannot be read refuses.
+        text = readlinkSync(join(root, path), "utf8");
+        try {
+          text += `\n${readFileSync(join(root, path), "utf8")}`;
+        } catch (err) {
+          if (!err || (err.code !== "ENOENT" && err.code !== "EISDIR")) throw err;
+        }
+      } else text = readFileSync(join(root, path), "utf8");
     } catch {
       throw new Reason(`${shown} could not be read`);
     }

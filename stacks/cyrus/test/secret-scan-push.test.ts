@@ -558,7 +558,7 @@ test("interrupted (Control-C) during the scan itself, it refuses at once and nev
 
 // Leftover 2: a receive-pack chosen by hand sends the push somewhere the scan did not ask. Here the address asked (origin) already has the commit
 // with the key, so it would be left out of the scan, while the hand-made receive-pack delivers it to another repository.
-for (const kind of ["the remote's receivepack setting", "a receivepack setting given with -c", "git push --receive-pack", "a shortened --receive flag", "git push --exec"]) {
+for (const kind of ["the remote's receivepack setting", "a receivepack setting given with -c", "git push --receive-pack", "a shortened --receive flag", "git push --exec", "an alias that carries --receive-pack"]) {
   test(`a hand-made receive-pack refuses the push: ${kind}`, () => {
     const token = shaped.flyToken();
     const bad = commit("leak.txt", `${token}\n`);
@@ -577,7 +577,9 @@ for (const kind of ["the remote's receivepack setting", "a receivepack setting g
             ? git("push", `--receive-pack=${rp}`, "origin", "main")
             : kind === "a shortened --receive flag"
               ? git("push", `--receive=${rp}`, "origin", "main")
-              : git("push", `--exec=${rp}`, "origin", "main");
+              : kind === "git push --exec"
+                ? git("push", `--exec=${rp}`, "origin", "main")
+                : (ok(git("config", "alias.p", `push --receive-pack=${rp}`)), git("p", "origin", "main"));
     assert.notEqual(r.code, 0, r.out.replaceAll(token, "<token>"));
     assert.match(r.out, /a hand-made receive-pack .* would send the push somewhere the scan did not ask\)\. Refusing the push\./);
     assert.ok(!r.out.includes("push): clean") && !r.out.includes(token) && !r.out.includes(rp));
