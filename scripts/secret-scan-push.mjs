@@ -32,7 +32,7 @@ if (common === null) {
   say("could not finish (a part of the scan is missing). Refusing the push.");
   process.exit(1);
 }
-const { guarded, isBody, report, endWithParent, keyRoots, readLocalValues, nameTrips, PUSH_SCAN_LIMIT_MS } = common;
+const { guarded, isBody, report, startChild, exitAfterFlush, parentExit, keyRoots, readLocalValues, nameTrips, PUSH_SCAN_LIMIT_MS } = common;
 
 // Replacement objects are switched off, so what is read is what is sent.
 // git never asks for a password on the terminal here (a password program it is set up with can still be asked, within the limit above).
@@ -172,10 +172,11 @@ async function run() {
   if (hits > 0) {
     if (hits > MAX_PRINTED) say(`... and ${hits - MAX_PRINTED} more`);
     say(`refusing the push (${hits} hit${hits === 1 ? "" : "s"}). Nothing was sent. Stop and tell Michael: removing it in a later commit is not enough, because the earlier commit would still be sent.`);
-    process.exit(1);
+    exitAfterFlush(1);
+    return;
   }
   await report({ clean: `(${commits.length} commits, ${seen.size} file versions, ${secretValues.size} local secret values checked)` });
-  process.exit(0);
+  exitAfterFlush(0);
 }
 
 // A receive-pack chosen by hand sends the push to whatever that command reaches, which need not be the repository the remote was asked about: a
@@ -197,7 +198,7 @@ function handMadeReceivePack() {
 }
 
 if (isBody()) {
-  endWithParent(() => {
+  await startChild({ limitMs: PUSH_SCAN_LIMIT_MS, prefix: "SECRET SCAN (push): ", refusal: "Refusing the push. Nothing was sent.", cleanup: () => {
     if (askGroup > 0) {
       try {
         process.kill(-askGroup, "SIGKILL");
@@ -205,10 +206,10 @@ if (isBody()) {
         /* already over */
       }
     }
-  });
+  } });
   run().catch((err) => {
     say(`could not finish (${err instanceof Reason ? err.message : "a git command or a file read failed"}). Refusing the push.`);
-    process.exit(1);
+    exitAfterFlush(1);
   });
 } else {
   const code = await guarded({
@@ -219,6 +220,5 @@ if (isBody()) {
     sayClean: (summary) => say(`clean ${summary}`),
     refusal: "Refusing the push. Nothing was sent.",
   });
-  process.exitCode = code;
-  setTimeout(() => process.exit(code), 2_000).unref();
+  parentExit(code);
 }

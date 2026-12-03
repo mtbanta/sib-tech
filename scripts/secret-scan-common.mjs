@@ -14,10 +14,11 @@ import { join, dirname, resolve } from "node:path";
 
 // Measured on 2026-12-02 by the builder of this change (a scratch clone of this repository, made-up key values, the Mac busy with other test runs
 // at times): the largest commit scan took at most 9.1 s (the whole tree, 355 files, staged as new) and the largest push scan at most 160 s (all of
-// main's history, 791 commits, to an empty remote; a merge of a 6,000-line branch took under 4 s). Each limit is more than 10 times its largest
-// measured time. The push limit is set by the whole-history case, which is refused today anyway (old test files of 2026-10-30).
+// main's history, 791 commits, to an empty remote; a merge of a 6,000-line branch took under 4 s). The commit limit is more than 10 times its largest
+// measured time, except the push limit: 10 minutes, about 4 times the 160 s worst case (group 2's request in round 1, 2026-12-02), because that
+// worst case is a whole-history push, which is refused today anyway (old test files of 2026-10-30); a branch push takes under 4 s.
 export const COMMIT_SCAN_LIMIT_MS = 5 * 60_000;
-export const PUSH_SCAN_LIMIT_MS = 30 * 60_000;
+export const PUSH_SCAN_LIMIT_MS = 10 * 60_000;
 
 // Shorter values are not compared, to avoid false hits (as before).
 const MIN_VALUE_LENGTH = 12;
@@ -108,15 +109,49 @@ export function report(message) {
   });
 }
 
-// In the child: end as soon as the parent is gone (the parent never prints "clean" for a child it no longer watches, so nothing is lost).
-export function endWithParent(cleanup = () => {}) {
+// In the child: end with this exit code once everything written to standard error has gone out (into a pipe, writes can still be queued; a plain
+// process.exit would drop them, and the end of a long list of hits was lost that way in group 2's runs).
+export function exitAfterFlush(code) {
+  process.exitCode = code;
+  process.stderr.write("", () => process.exit(code));
+}
+
+// The child's own limit, a little above its parent's: if the parent is killed outright, nothing else would stop the child. A timer in the child
+// itself cannot fire while the scan is busy (one long line can hold it for minutes), so the limit runs in a thread of its own, which ends the whole
+// process at once (SIGKILL: a non-zero end, and never a "clean" line, which only the parent prints).
+export const CHILD_EXTRA_MS = 60_000;
+export function childBackstop(ms, line) {
+  const code = `const { writeSync } = require("node:fs");
+const { workerData } = require("node:worker_threads");
+setTimeout(() => {
+  try { writeSync(2, workerData.line + "\\n"); } catch {}
+  process.kill(workerData.pid, "SIGKILL");
+}, workerData.ms);`;
+  return import("node:worker_threads").then(({ Worker }) => {
+    const w = new Worker(code, { eval: true, workerData: { ms, line, pid: process.pid }, stdout: false, stderr: false });
+    w.unref();
+    return w;
+  });
+}
+
+// In the child: the backstop above, and an end as soon as the parent is gone (the parent never prints "clean" for a child it no longer watches,
+// so nothing is lost).
+export async function startChild({ limitMs, prefix, refusal, cleanup = () => {} }) {
+  await childBackstop(limitMs + CHILD_EXTRA_MS, `${prefix}stopped by its own time limit (its parent was gone or did not stop it), so nothing is known to be clean. ${refusal}`);
   process.on("disconnect", () => {
     try {
       cleanup();
     } finally {
-      process.exit(1);
+      exitAfterFlush(1);
     }
   });
+}
+
+// In the parent: end with this code once its own lines and the child's relayed lines have gone out (at most 10 s more).
+export function parentExit(code) {
+  process.exitCode = code;
+  setTimeout(() => process.exit(code), 10_000).unref();
+  process.stderr.write("", () => process.stdout.write("", () => process.exit(code)));
 }
 
 // The parent. Runs `script` with BODY_ARG and `args` as a child in a process group of its own, standard input passed through, and returns the exit
@@ -195,7 +230,7 @@ export function guarded({ script, args, limitMs, cwd = process.cwd(), say, sayCl
           // Ended from outside: it could not end its own helpers.
           for (const g of groups) killGroup(g, "SIGKILL");
           say(`ended before it was finished (${signal}), so nothing is known to be clean. ${refusal}`);
-        }
+        } else say(`ended with a refusal (see above). ${refusal}`); // always said here, even if the scan's own lines were lost
         done(1);
       }
     });

@@ -532,7 +532,7 @@ test("past its time limit the scan refuses and says so (the limit passed in this
   assert.ok(Date.now() - at < 5_000);
   assert.deepEqual(lines, ["stopped at its time limit (1 s) before the scan was finished, so nothing is known to be clean. Refusing the push. Nothing was sent."]);
   const src = readFileSync(join(repoRoot, "scripts/secret-scan-common.mjs"), "utf8");
-  assert.match(src, /^export const PUSH_SCAN_LIMIT_MS = 30 \* 60_000;$/m);
+  assert.match(src, /^export const PUSH_SCAN_LIMIT_MS = 10 \* 60_000;$/m);
   assert.ok(!src.includes("process.env") && !src.includes("argv.slice"), "no environment value or argument sets the limit");
   assert.ok(readFileSync(join(repoRoot, "scripts/secret-scan-push.mjs"), "utf8").includes("limitMs: PUSH_SCAN_LIMIT_MS,"));
 });
@@ -637,4 +637,16 @@ test("if the scan's own parent is killed outright during the wait, the question'
   }
   assert.ok(gone, "the helper is gone");
   assert.ok(!out.includes("clean"));
+});
+
+test("a refusal always ends with the parent's own closing line (3 runs of 40,000 hits)", () => {
+  const token = shaped.flyToken();
+  for (let run = 0; run < 3; run++) {
+    commit("many.txt", `${token} ${run}\n`.repeat(40_000));
+    const r = git("push", "-q", "origin", "main");
+    refused(r, token, "fly.io token");
+    assert.ok(r.out.includes("(40000 hits)"), `run ${run}`);
+    assert.ok(/SECRET SCAN \(push\): ended with a refusal \(see above\)\. Refusing the push\. Nothing was sent\.\s*error: failed to push/.test(r.out), `run ${run}`);
+    ok(git("reset", "-q", "--hard", "HEAD~1"));
+  }
 });

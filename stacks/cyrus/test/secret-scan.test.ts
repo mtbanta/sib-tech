@@ -301,3 +301,100 @@ test("the scan refuses when its shared part is missing", () => {
   assert.match(r.out, /a part of the scan is missing\)\. Refusing the commit\./);
   reset();
 });
+
+// Group 2, round 1 (2026-12-02): tests for the stricter behaviours that had none, the printed-hit cap, the parent's closing line and the
+// child's own limit.
+test("a file changed to a link holding a key, and a link changed back to a file holding one, are refused (type changes are scanned)", () => {
+  const token = shaped.flyToken();
+  const path = join(dir, "notes/kind");
+  const first = tryCommit("notes/kind", "fine\n");
+  assert.equal(first.code, 0, first.out);
+  rmSync(path);
+  symlinkSync(token, path);
+  git("add", "notes/kind");
+  const toLink = git("commit", "-q", "-m", "to a link");
+  assert.notEqual(toLink.code, 0, "a file changed to a link holding a key is refused");
+  assert.ok(toLink.out.includes('matches rule "fly.io token"') && !toLink.out.includes(token), toLink.out.replaceAll(token, "<token>"));
+  reset();
+  rmSync(path);
+  symlinkSync("a-clean-target", path);
+  git("add", "notes/kind");
+  assert.equal(git("commit", "-q", "-m", "a clean link").code, 0);
+  rmSync(path);
+  writeFileSync(path, `${token}\n`);
+  git("add", "notes/kind");
+  const toFile = git("commit", "-q", "-m", "back to a file");
+  assert.notEqual(toFile.code, 0, "a link changed back to a file holding a key is refused");
+  assert.ok(!toFile.out.includes(token));
+  reset();
+  git("rm", "-q", "notes/kind");
+  assert.equal(git("commit", "-q", "-m", "gone").code, 0);
+});
+
+test("a commit in a linked worktree is checked against the main checkout's key file", () => {
+  const value = "plain-looking-local-value-9012";
+  keyFile(`SOME_KEY=${value}\n`);
+  const wt = `${dir}-worktree`;
+  assert.equal(git("worktree", "add", "-q", "-b", "wt-test", wt).code, 0);
+  try {
+    writeFileSync(join(wt, "leak.txt"), `oops ${value}\n`);
+    const inWt = (...args: string[]) => {
+      const r = spawnSync("git", ["-c", "user.name=Scan Test", "-c", "user.email=scan-test@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd: wt, env, encoding: "utf8", timeout: 60_000 });
+      return { code: r.status ?? -1, out: `${r.stdout}${r.stderr}` };
+    };
+    assert.equal(inWt("add", "leak.txt").code, 0);
+    const r = inWt("commit", "-q", "-m", "leak");
+    assert.notEqual(r.code, 0, "refused in the worktree");
+    assert.ok(r.out.includes("contains a value from a .env.local file"), r.out.replaceAll(value, "<value>"));
+    assert.ok(!r.out.includes(value));
+  } finally {
+    git("worktree", "remove", "--force", wt);
+    git("branch", "-D", "wt-test");
+    rmSync(wt, { recursive: true, force: true });
+    dropKeyFile();
+  }
+});
+
+test("a scan child that ends with 0 but reports nothing is refused, never clean", async () => {
+  const common = await import(pathToFileURL(join(repoRoot, "scripts/secret-scan-common.mjs")).href);
+  const script = `${dir}-silent-child.mjs`;
+  writeFileSync(script, "process.exit(0);\n");
+  const lines: string[] = [];
+  const code = await common.guarded({ script, args: [], limitMs: 20_000, cwd: dir, say: (s: string) => lines.push(`SECRET SCAN: ${s}`), sayClean: (s: string) => lines.push(`SECRET SCAN: clean ${s}`), refusal: "Refusing the commit.", handleSignals: false });
+  rmSync(script);
+  assert.equal(code, 1);
+  assert.deepEqual(lines, ["SECRET SCAN: did not report a result. Refusing the commit."]);
+});
+
+test("many hits: at most 50 are printed, the count covers all, and the refusal is always said, by the scan and by its parent (3 runs of 40,000)", () => {
+  const token = shaped.flyToken();
+  for (let run = 0; run < 3; run++) {
+    const r = tryCommit("notes/many.txt", `${token} ${run}\n`.repeat(40_000));
+    assert.notEqual(r.code, 0);
+    assert.equal(r.moved, false);
+    assert.equal((r.out.match(/matches rule/g) ?? []).length, 50, `run ${run}`);
+    assert.ok(r.out.includes("SECRET SCAN: ... and 39950 more"), `run ${run}`);
+    assert.ok(r.out.includes("SECRET SCAN: refusing the commit (40000 hits)."), `run ${run}`);
+    assert.ok(r.out.trimEnd().endsWith("SECRET SCAN: ended with a refusal (see above). Refusing the commit."), `run ${run}`);
+    assert.ok(!r.out.includes(token) && !r.out.includes("clean"));
+    reset();
+  }
+});
+
+test("the child's own limit ends a busy child by itself, a little after its parent's, and it never says clean", () => {
+  const script = `${dir}-busy-child.mjs`;
+  writeFileSync(script, `const { childBackstop } = await import(${JSON.stringify(pathToFileURL(join(repoRoot, "scripts/secret-scan-common.mjs")).href)});\nawait childBackstop(300, "SECRET SCAN: stopped by its own time limit");\nconst t = Date.now();\nwhile (Date.now() - t < 20_000) {}\nconsole.error("SECRET SCAN: clean (should never be reached)");\n`);
+  const at = Date.now();
+  const r = spawnSync("node", [script], { env, encoding: "utf8", timeout: 30_000 });
+  rmSync(script);
+  assert.equal(r.signal, "SIGKILL");
+  assert.ok(Date.now() - at < 10_000);
+  assert.match(r.stderr, /stopped by its own time limit/);
+  assert.ok(!r.stderr.includes("clean"));
+  const src = readFileSync(join(repoRoot, "scripts/secret-scan-common.mjs"), "utf8");
+  assert.match(src, /^export const CHILD_EXTRA_MS = 60_000;$/m);
+  assert.ok(src.includes("await childBackstop(limitMs + CHILD_EXTRA_MS,"));
+  for (const [f, limit] of [["secret-scan.mjs", "COMMIT_SCAN_LIMIT_MS"], ["secret-scan-push.mjs", "PUSH_SCAN_LIMIT_MS"]]) {
+    assert.ok(readFileSync(join(repoRoot, "scripts", f), "utf8").includes(`await startChild({ limitMs: ${limit},`), f);
+  }
+});

@@ -20,13 +20,15 @@ if (common === null) {
   say("could not finish (a part of the scan is missing). Refusing the commit.");
   process.exit(1);
 }
-const { Reason, guarded, isBody, report, endWithParent, keyRoots, readLocalValues, nameTrips, COMMIT_SCAN_LIMIT_MS } = common;
+const { Reason, guarded, isBody, report, startChild, exitAfterFlush, parentExit, keyRoots, readLocalValues, nameTrips, COMMIT_SCAN_LIMIT_MS } = common;
+// At most this many hits are printed (as in the push scan); the count covers them all.
+const MAX_PRINTED = 50;
 
 // git's own error text is never shown (it can name a file).
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 512 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
 
 async function body() {
-  endWithParent();
+  await startChild({ limitMs: COMMIT_SCAN_LIMIT_MS, prefix: "SECRET SCAN: ", refusal: "Refusing the commit." });
   const scanTree = process.argv.includes("--tree");
   const { PATTERNS } = await import(pathToFileURL(join(here, "secret-patterns.mjs")).href);
   const root = git("rev-parse", "--show-toplevel").trim();
@@ -53,8 +55,8 @@ async function body() {
 
   let hits = 0;
   const hit = (where, what) => {
-    console.error(`SECRET SCAN: ${where} ${what}`);
     hits++;
+    if (hits <= MAX_PRINTED) console.error(`SECRET SCAN: ${where} ${what}`);
   };
   files.forEach(({ mode, path }, n) => {
     const name = nameTrips(path, PATTERNS, secretValues);
@@ -84,17 +86,19 @@ async function body() {
     });
   });
   if (hits > 0) {
+    if (hits > MAX_PRINTED) console.error(`SECRET SCAN: ... and ${hits - MAX_PRINTED} more`);
     console.error(`SECRET SCAN: refusing the commit (${hits} hit${hits === 1 ? "" : "s"}). Remove the secret, then commit again.`);
-    process.exit(1);
+    exitAfterFlush(1);
+    return;
   }
   await report({ clean: `(${files.length} files, ${secretValues.size} local secret values checked)` });
-  process.exit(0);
+  exitAfterFlush(0);
 }
 
 if (isBody()) {
   body().catch((err) => {
     say(`could not finish (${err instanceof Reason ? err.message : "a git command or a file read failed"}). Refusing the commit.`);
-    process.exit(1);
+    exitAfterFlush(1);
   });
 } else {
   const code = await guarded({
@@ -105,6 +109,5 @@ if (isBody()) {
     sayClean: (summary) => console.log(`SECRET SCAN: clean ${summary}`),
     refusal: "Refusing the commit.",
   });
-  process.exitCode = code;
-  setTimeout(() => process.exit(code), 2_000).unref();
+  parentExit(code);
 }
