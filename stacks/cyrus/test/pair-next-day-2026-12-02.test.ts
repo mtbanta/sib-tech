@@ -137,6 +137,10 @@ test("before the open and in session on a trading day: stored for today exactly 
   assert.equal(await s.send("pair on"), "Exit pairs on stored for Wednesday 2026-12-02, but that day opened with limits undecided, so there is no trading and this changes nothing. It does not carry to the next trading day: a `pair on` sent after this day's close is stored for the next trading day.");
   assert.equal(await pairOf(s.store, "2026-12-02"), "on");
   assert.equal(await pairOf(s.store, "2026-12-03"), undefined);
+  // Group 2, round 1: `pair off` on that lapsed day no longer claims every day starts off (a `pair on` may be stored after a close).
+  assert.equal(await s.send("pair off"), "Exit pairs off stored for Wednesday 2026-12-02, but that day opened with limits undecided, so there is no trading and this changes nothing. Every trading day starts with exit pairs off unless `pair on` was stored for it after the previous close.");
+  assert.equal(await pairOf(s.store, "2026-12-02"), "off");
+  assert.equal(await pairOf(s.store, "2026-12-03"), undefined);
 });
 
 test("a several-line evening message: approve, the bracket and `pair on` all go to the next trading day, one reply line each", async () => {

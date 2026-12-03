@@ -59,7 +59,7 @@ export interface CommandDeps {
 // 11:00 PM Central the Eastern date is already the next day.
 export function pairReply(on: boolean, day: DayRecord, date: string, was: boolean, now: Date): string {
   const name = dayWord(date);
-  const notCarried = on ? " It does not carry to the next trading day: a `pair on` sent after this day's close is stored for the next trading day." : " Every trading day starts with exit pairs off anyway.";
+  const notCarried = on ? " It does not carry to the next trading day: a `pair on` sent after this day's close is stored for the next trading day." : " Every trading day starts with exit pairs off unless `pair on` was stored for it after the previous close.";
   if (day.status === "lapsed") return `Exit pairs ${on ? "on" : "off"} stored for ${name}, but that day opened with limits undecided, so there is no trading and this changes nothing.${notCarried}`;
   const phase = sessionPhase(day, now);
   const which = phase === "open" ? `today, ${name}` : phase === "before_open" && day.openAt ? `${name} (its session opens at ${centralClock(day.openAt)})` : name;
