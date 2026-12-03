@@ -1259,3 +1259,9 @@ Unchanged: all standing rules in CLAUDE.md. Paper only.
   - (b) merge `d790f81` as it is, with one index line missing.
   - Meanwhile nothing is merged, and the builder changes nothing in CLAUDE.md or PROJECT_STATE.md on `main` (the archive would miss it). The /context before and after figures wait for the merge.
 - Round 3's other notes, for the merge entry: 25 of the 94 labels carry no date (their titles have none, or lost it to the 120-character cut).
+
+## Michael's choice on the documents job (2026-12-03, about 7:37 AM CT), saved verbatim
+
+````text
+(a): run round 4 on 219cc03, then merge
+````
