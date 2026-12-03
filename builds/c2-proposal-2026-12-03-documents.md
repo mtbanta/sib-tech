@@ -9,9 +9,9 @@ Michael's item 4 of 2026-12-03 (about 5:00 AM, verbatim in the C2 log): a propos
 | | Characters | Lines | Tokens |
 | :-- | --: | --: | --: |
 | Now | 61,923 | 241 | about 23,000 (Michael's figure) |
-| Proposed | 30,445 | 151 | about 11,300 (estimate) |
+| Proposed | 31,035 | 153 | about 11,500 (estimate) |
 
-The token figure after is an **estimate**: the character count scaled by Michael's 23,000 for today's file. `/context` after the change turns it into a measurement. The cut is 51% either way, because it is the same file measured the same way.
+The token figure after is an **estimate**: the character count scaled by Michael's 23,000 for today's file. `/context` after the change turns it into a measurement. The cut is 50% either way, because it is the same file measured the same way.
 
 ### What moves to `builds/claude-md-archive-1.md` (word for word)
 
@@ -36,7 +36,7 @@ The archive opens with an index of headings and this line: what the lines descri
   - item 3, the exit pair closed by its stop, held by choice (d) until the strategy phase (2026-11-27).
   
   A script confirmed that each quote is in today's file exactly.
-- **Added: a two-line pointer** in place of the research-run section.
+- **Added: a two-line pointer** in place of the research-run section, and the archive rule for PROJECT_STATE.md from part b (placed after the C2 log's archive rule; its wording is the builder's until Michael approves it). The "Release history" line in the carried block is marked as the builder's wording too.
 
 ### Proof that nothing is lost
 
@@ -46,8 +46,7 @@ The builder's script rebuilds today's CLAUDE.md from the new CLAUDE.md and the a
 
 1. Should the item 3 holding (choice (d)) stay in CLAUDE.md as carried? Kept as carried, the safer option.
 2. Some state lines also describe how features behave: exit pairs off each morning, trailing off each morning, `pair on` day by day, the first entry at 8:40. These are code behaviour, not rules, so they move with the history. The review briefs and the code still say them. If he wants any of them kept in CLAUDE.md, name it.
-3. Questions open at their date, moving with the history: fix (b) of 2026-11-17 (5:50 AM), "not built (the slow case is a stuck retry starved of request room, not a backoff by count), a question for Michael"; and two lines name questions open at their date: item 2 on branch `midday-2026-11-16-b` "awaiting Michael's ruling on running sales giving way to a close-out", and the close-out time "back to 15 ... unless Michael chooses". The second was settled (2:45 PM for good, carried). The builder has not confirmed whether the first was ever ruled. It moves with the history; if Michael still wants it open, it belongs in PROJECT_STATE.md's Open Issues.
-
+3. Questions open at their date that move with the history are closed (group 2, round 2): fix (b) of 2026-11-17 (5:50 AM) was replaced by Michael's answer 2 of 2026-11-17 (entries give way to a stuck sale, v29), and item 2 on `midday-2026-11-16-b` by his "change of direction" (sales stay one at a time); the close-out time by the carried 2:45 ruling.
 4. The kept afternoon load window bullet says "the 2:55 close-out runs as normal". The close-out has been at 2:45 for good since 2026-11-24 (carried). Kept word for word as asked; Michael may want a dated note added after it.
 5. The pointer sentence in place of the research-run section is the builder's wording, marked as such.
 
@@ -57,13 +56,13 @@ The builder's script rebuilds today's CLAUDE.md from the new CLAUDE.md and the a
 
 **The first split, if approved** (PROJECT_STATE.md is 819 lines and about 194,600 characters):
 
-- **Moves to `PROJECT_STATE-archive-1.md`:** the "Current Stage" entries from "Update, 2026-12-02 (6:25 PM CT, Wednesday, evening session)" back to "NOT STARTED. Created October 7, 2026". That is 467 lines and about 132,400 characters; each entry was superseded by a later one. Not every item in them is closed, though: group 2 found two open items, so these are **carried word for word into "Open Issues"**, each with the builder's note on what has been done since. One is the "Standing backlog, not started" of the 2026-12-01 handoff; its v44 review notes and section 12 are still open. The other is the older remainder's unprotected shares question of 2026-11-24. The archive's header says Michael's decisions in it still stand unless changed later.
+- **Moves to `PROJECT_STATE-archive-1.md`:** the "Current Stage" entries from "Update, 2026-12-02 (6:25 PM CT, Wednesday, evening session)" back to "NOT STARTED. Created October 7, 2026". That is 467 lines and about 132,400 characters; each entry was superseded by a later one. Not every item in them is closed, though: group 2 found two open items, so these are **carried word for word into "Open Issues"**, each with the builder's note on what has been done since. One is the "Standing backlog, not started" of the 2026-12-01 handoff. Of that list, the v44 review notes, section 12 and the `k1Why` test are still open; the test is owed before the next change to the trial tool. The other is the older remainder's unprotected shares question of 2026-11-24. The archive's header says Michael's decisions in it still stand unless changed later.
 - **Stays:**
   - the file's header;
   - the two newest Current Stage entries: v49 live, and the 2026-12-02 9:30 PM handoff, which still lists parked items;
   - Completed, Open Issues, Decisions, the Runs table and Next Steps, unchanged.
   
-  The result, with a one-line pointer and the carried items, is 360 lines.
+  The result, with a one-line pointer and the carried items, is 359 lines.
 - **Not in this split:** Open Issues and Next Steps (214 lines) may hold items that are done. Telling which are still in force takes a reading of each, so the first split leaves them whole. The builder can bring a list of items to move at the next restart.
 - **Proof:** a script removes the carried items and the pointer, puts the moved block back, and gets today's file byte for byte (checked on the drafts).
 
