@@ -1710,3 +1710,14 @@ Research input for a human decision, never an instruction to act. Paper only.
 - No background process or wait was started; none is left running.
 
 - Reviewer's added disclosure (from its message): when it printed the finished report in its scratch folder, the harness saved the oversized output to its own tool-results file under the home folder; the reviewer did not read that file, and read the report only from its scratch folder. Its disclosure 1 (reading the builder's helper scripts in the session scratchpad) is inside the builder's scratch folder.
+
+## Michael's decisions on close-out scoring and the close-out's checks (2026-12-03, about 12:30 PM CT), saved verbatim
+
+````text
+Michael (2026-12-03, about 12:30 PM CT). Save verbatim in the C2 log.
+
+1. Close-out scoring: (b), consistent with my rulings of 2026-11-11 and 2026-11-18. In addition, every review reports each close-out's raw time without a stop per position (worst and median), whoever caused it, beside the score.
+2. Yes: the close-out stores what each of its checks saw (open orders, free shares, positions, with times), logging only, like missing-exit sales. Group 2, and group 1 if it touches the sale path's timing. Deploy after the close if both pass. If the figures show the lag is in Alpaca's open-orders list, propose a fix (for example acting on Alpaca's live cancel reports, as the fresh-stop step does); no fix is built until I choose.
+
+Unchanged: all standing rules in CLAUDE.md, including disk hygiene. Paper only.
+````
