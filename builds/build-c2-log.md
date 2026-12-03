@@ -1493,3 +1493,22 @@ Read only, by one agent of this session (128 Alpaca trading GETs, lowest remaini
 - **Rollback:** v47 (`7f645ec`) by branch `rollback-v47`. The tools have not changed since v47, so the branch is v47's own commit.
 - **Thursday:** the 8:15 screen will be the first with the ceiling. The mid-day and end-of-day reviews check its `screen_price_ceiling` row per the new brief section.
 - **Still open tonight:** piece a (group 2 round 1 fixes being built). The flyctl note for later sessions: `flyctl` is not on this shell's path. `~/.fly/bin/fly` works for checks (the folder rule's exception), and the deploy tool calls it by that path.
+
+## Piece a: round 1 fixes, merge with main, round 2 sent (2026-12-02, evening)
+
+- **Fixes** by a builder on `night-2026-12-02-a`: `b74c51c`, `787e1a0`, `2d5707e`. Each commit scan was clean (0 local values in the worktree; the push scan checked all 14).
+  - (1) `cancelledBy` now says "Alpaca" only when Alpaca's cancel came 0 to 10 ms after a selling-limit piece of the same bracket. The piece is keyed by Alpaca's group id, not the symbol, and the cancel time must be Alpaca's own (new field `cancelAtClock`). It also needs no whole-account sale, no own sale, no sale in the sell queue and no loss stop fired today in this process. Otherwise it says "not known".
+  - (2) `goneWithoutOwnSale` is null when a close-out that is not flat could not read its end. The brief's "`sold` plus `goneWithoutOwnSale`" is limited to flat close-outs.
+  - (3) The no-session pair replies say "<day> (the date now in New York)", and "today" is used only in session.
+  - Group 2's non-blocking notes were taken, including the K1 text: "orders not linked" in the FAIL list, a failed item 2 bucket, and the two clocks with a 1 s allowance across clocks.
+- **Parked for Michael (the safer option meanwhile):**
+  - **The exact `cancelledBy` during a close-out.** It would read the liquidator's cancel times from `src/sells.ts`, which is money code, and needs a clock allowance. Until then every row during a close-out reads "not known", so the 2:45 rows like CHYM, RBRK and PCVX would read "not known". Recommended: keep the safe version now, and decide the exact one with the strategy phase if the rows are wanted.
+  - **After a restart with the daily loss stop in force,** its retry's cancels are not flagged (that needs a database read). The brief says so.
+  - **The builder's K1 readings:** a failed item 2 goes to "not settled (item 2)", and the 1 s allowance across clocks. Both are flagged as Michael's in the briefs.
+- **Out of scope, noted:** the `trail on` reply on a non-trading day still says "Today is not a trading day", which has the same 11 PM CT issue. It is not in Michael's request, so it is left for him.
+- **Merged** main (`e57b80d`, v48 with piece b) into the piece a branch: **`f2efc25`**.
+  - The only conflict was in the two briefs: piece a's rewritten K1 section was kept, and main's "Names skipped for price at the screen" paragraph was kept after it. A script checked that main had left the old K1 paragraph unchanged.
+  - `git diff e57b80d f2efc25` is exactly piece a (10 files).
+  - `npx tsc --noEmit` is clean; `npm test` passes **1,819 of 1,819** (main's 1,792 plus piece a's 27).
+  - Pushed by name from `main`: "SECRET SCAN (push): clean (4 commits, 28 file versions, 14 local secret values checked)".
+- **Round 2 of up to 3:** group 2, and group 1's no-change check (the piece now also touches `src/order-stream.ts`), on fresh clean clones at `f2efc25`.
