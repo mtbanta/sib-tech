@@ -246,10 +246,119 @@ test("round 1 item 10: only this project's claude temporary folder", () => {
 test("round 1 item 12: after cd - or cd $X the folder is unknown", () => {
   refuse(bash("cd -; cat ../x"), "b");
   refuse(bash("cd $X && cat ../x"), "b");
-  allow(bash("cd $X && cat x"));
-  allow(bash('cd "$(git rev-parse --show-toplevel)" && git status'));
+  // Since round 2 (item 2e) a cd to an unknown variable or command output is itself refused.
+  refuse(bash("cd $X && cat x"), "b");
+  refuse(bash('cd "$(git rev-parse --show-toplevel)" && git status'), "b");
+  allow(bash("cd stacks/* && cat x"));
   refuse(bash("cd $X && cat x", { cwd: "/etc" }), "b");
-  refuse(bash("cd $X && rm settings.json"), "e");
+  refuse(bash("cd $X && rm settings.json"), "b");
+  refuse(bash("cd stacks/* && rm settings.json"), "e");
+});
+
+// Group 2 round 2 findings (2026-12-03).
+const BS = String.fromCharCode(92);
+const SC = `${TMPROOT}/${SID}/scratchpad`;
+
+test("round 2 item 1: Monitor is checked like Bash, every string field; no string field is refused", () => {
+  refuse({ tool: "Monitor", input: { command: "cat ~/sib-tech-probe", description: "x" } }, "b");
+  refuse({ tool: "Monitor", input: { command: "find / -name x" } }, "c");
+  refuse({ tool: "Monitor", input: { script: "cat ~/sib-tech-probe" } }, "b");
+  refuse({ tool: "Monitor", input: { ws: { url: "wss://x" }, description: "cat ~/sib-tech-probe" } }, "b");
+  const r = guard({ tool: "Monitor", input: { timeout_ms: 5000 } });
+  assert.equal(r.code, 2);
+  assert.match(r.err, /fail closed/);
+  allow({ tool: "Monitor", input: { command: `tail -f ${SC}/b/run.log | grep --line-buffered ERROR`, description: "errors in run.log", timeout_ms: 60000 } });
+  refuse({ tool: "SomeShell", input: { command: "cat ~/sib-tech-probe" } }, "b");
+});
+
+test("round 2 item 2a: $'...' quoting is refused", () => {
+  refuse(bash(`cat $'${BS}x2fUsers${BS}x2fmtbanta${BS}x2fx'`), "g");
+  refuse(bash(`ls -R $'${BS}057Users'`), "g");
+  allow(bash(`echo "it's $'x'"`));
+});
+
+test("round 2 item 2b: zsh glob groups and qualifiers are refused", () => {
+  refuse(bash("cat /(Users|xx)/mtbanta/x"), "g");
+  refuse(bash("ls -R /(Users|xx)/mtbanta"), "g");
+  refuse(bash("ls *(.)"), "g");
+  allow(bash("(cd stacks && ls)"));
+  allow(bash("arr=(a b); echo ok"));
+});
+
+test("round 2 item 2c: ~ forms other than ~/... are refused", () => {
+  for (const t of ["~-/x", "~+/x", "~1/x", "~root/x", "~mtbanta/x", "~MTBANTA/x"]) refuse(bash(`cat ${t}`), "g");
+  refuse(bash("cd /tmp && cat ~-/../../x"), "g");
+  allow(bash("~/.fly/bin/fly status -a sib-tech-cyrus"));
+  allow(bash("git log HEAD~1 --oneline"));
+});
+
+test("round 2 item 2d: script text fed to a shell is refused; bash -c and heredocs are read", () => {
+  refuse(bash("echo 'cat ~/x' | bash"), "g");
+  refuse(bash("echo ls | sh -s"), "g");
+  refuse(bash("echo ls | zsh"), "g");
+  refuse(bash("echo ls | xargs bash"), "g");
+  refuse(bash("bash <<< 'ls'"), "g");
+  refuse(bash("bash -s < x.sh"), "g");
+  refuse(bash("echo ls | eval"), "g");
+  refuse(bash(". /dev/stdin <<'EOF'\nls\nEOF"), "g");
+  refuse(bash("source /dev/fd/3"), "g");
+  refuse(bash("source <(echo ls)"), "g");
+  refuse(bash("bash -c 'cat ~/x'"), "b");
+  refuse(bash("bash <<'EOF'\ncat ~/x\nEOF"), "b");
+  allow(bash("bash -c 'git status'"));
+  allow(bash("echo x | xargs -I{} sh -c 'echo {}'"));
+});
+
+test("round 2 item 2e: variables are tracked within the command; an unknown one at a word start is an unknown path", () => {
+  refuse(bash("R=/; find $R -name x"), "c");
+  refuse(bash("X=/Users; cat $X/mtbanta/x"), "b");
+  refuse(bash("cat $UNSET_X/x"), "b");
+  refuse(bash("X=$(pwd); cat $X/x"), "b");
+  refuse(bash("X=HOME; cat ${!X}/x"), "b");
+  refuse(bash("X=HOME; cat ${(P)X}/x"), "b");
+  refuse(bash("printf -v D '/Users/%s' mtbanta; cat $D/x"), "b");
+  refuse(bash("read D <<< /Users/mtbanta; cat $D/x"), "b");
+  refuse(bash("if false; then P=/x/y; fi; cat $P/../Users/mtbanta/x"), "b");
+  refuse(bash("(X=/x/y); cat $X/../Users/mtbanta/x"), "b");
+  refuse(bash("cat $TMPDIR/x"), "b");
+  refuse(bash("echo x > $F"), "b");
+  allow(bash("echo $UNSET_X"));
+  allow(bash("F=x.txt; rm -f $F"));
+  allow(bash(`S=${SC}; rm -rf "\${S:?}/r-x"`));
+});
+
+test("round 2 item 2f: cd old new, pushd, popd and CDPATH make the folder unknown and not safe", () => {
+  refuse(bash("cd Projects/sib-tech Downloads && ls -R ."), "c");
+  refuse(bash("cd a b && cat x"), "b");
+  refuse(bash("pushd /tmp && cat x"), "b");
+  refuse(bash("pushd /tmp && popd && cat ../x"), "b");
+  refuse(bash("export CDPATH=/Users; cd mtbanta && cat x"), "b");
+  refuse(bash("CDPATH=/Users cd mtbanta; cat x"), "b");
+  allow(bash("export CDPATH=/Users; cd ./stacks && cat x"));
+});
+
+test("round 2 item 2g: control bytes other than tab and newline are refused", () => {
+  for (const c of [0, 1, 13, 27, 127]) refuse(bash(`cat /Users/mtbanta${String.fromCharCode(c)}/x`), "g");
+  refuse({ tool: "Read", input: { file_path: `${PROJECT}/x${String.fromCharCode(0)}` } }, "g");
+  allow(bash("cat\tCLAUDE.md"));
+});
+
+test("round 2: the builder's own patterns keep passing", () => {
+  allow(bash(`S=${SC}; cd $S/wt-x && git status --short`));
+  allow(bash(`R=${SC}/r; ls -1 $R`));
+  allow(bash(`W=${SC}/wt; git -C $W log --oneline -3`));
+  allow(bash(`S=${SC}; for r in a b; do p=$S/$r; git -C $p status --short; done`));
+  allow(bash(`D=$(date "+%-I:%M %p") && cat >> builds/build-c2-log.md <<EOF\n- \${D}: done, see ${SC}/b/suite.txt\nEOF`));
+  allow(bash("perl -e 'alarm 700; exec @ARGV' git push origin main"));
+  allow(bash("~/.fly/bin/fly releases -a sib-tech-cyrus"));
+  allow(bash(`cd ${SC}/clone/stacks/cyrus && perl -e 'alarm 900; exec @ARGV' node tools/offhours-deploy.mjs --dir . --reviewed abc1234`));
+  allow(bash(`node ${SC}/clone/stacks/cyrus/tools/midday-deploy.mjs --dir ${SC}/clone/stacks/cyrus --reviewed abc1234 --michael-yes "commands 10:31"`));
+  allow(bash(`node ${SC}/q.mjs ${PROJECT}/stacks/cyrus/.env.local`));
+  allow(bash("df -h /"));
+  allow(bash(`du -sk ${SC}/r`));
+  allow(bash('git commit -m "Apply .claude/settings.json and the guard"'));
+  allow(bash(`cat >> builds/build-c2-log.md <<'EOF'\n- applied ${PROJECT}/.claude/settings.json\nEOF`));
+  allow(bash(`export TMPDIR=${SC}/b && node t.mjs > $TMPDIR/out.txt 2>&1; echo "exit $?"`));
 });
 
 test("the guard reads only stdin: no file system or child process module in its source", () => {
@@ -270,7 +379,7 @@ test(".claude/settings.json carries the documented keys and both hooks block on 
   assert.equal(s.permissions.additionalDirectories, undefined);
   assert.deepEqual(
     s.hooks.PreToolUse.map((e) => e.matcher),
-    ["Bash|Read|Grep|Glob", "Write|Edit|NotebookEdit"],
+    ["Bash|Monitor|Read|Grep|Glob", "Write|Edit|NotebookEdit"],
   );
   for (const e of s.hooks.PreToolUse) {
     assert.equal(e.hooks.length, 1);
