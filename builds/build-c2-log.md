@@ -1853,3 +1853,18 @@ Michael (2026-12-03, about 2:05 PM CT). Save verbatim in the C2 log and pass to 
 - **Merged to `main`** as `9e2655a`.
 - **Rollback:** v50 (`49b5ca9`) by the new branch `rollback-v50` (pushed), through the reviewed checker.
 - **Next:** the close-out looks release (`1102d5e`) as its own release, with rollback v51 by `rollback-v51`.
+
+## Release v52 deployed at 3:16 PM CT (the close-out's looks, logging only) (3:17 PM CT by `date`)
+
+- **What:** `1102d5e`, Michael's decision 2 of about 12:30 PM, with both briefs carrying his item 1. Group 1 and group 2 PASS in round 3.
+- **The deploy:**
+  - **Clean clone:** `1102d5e` with no key file, dependencies from `npm ci`, clean status.
+  - **Full suite:** 2,033 of 2,033 pass.
+  - **Checker:** blob `4fbd02c12f64`, committed at that HEAD. All checks passed (outside market hours).
+  - **Fly:** release v52 complete at 21:16:02Z.
+- **Start:** clean, `worker_started` at 3:16:13 PM (`recentStarts` 2, counting v51's at 3:12). Healthchecks up, last ping 3:16:14 PM.
+- **Merged to `main`** as `3525608`.
+- **Rollback:** v51 (`71272aa`) by `rollback-v51` (pushed), then v50 by `rollback-v50`, through the reviewed checker.
+- **First real record:** Friday's 10:30 close-out, with `closeout_result.checks`. The mid-day review reads it by the brief's new paragraph. If it shows Alpaca's open list lagging, the builder proposes a fix as Michael asked, and nothing is built until he chooses.
+- **CLAUDE.md:** the state line is now v52's. The v50 line moved word for word to `builds/claude-md-archive-1.md`, with the history range there and in CLAUDE.md updated to "v10 to v50".
+- **PROJECT_STATE.md:** a 3:20 PM entry added.
