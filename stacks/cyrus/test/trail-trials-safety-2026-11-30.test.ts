@@ -1362,19 +1362,28 @@ test("looks: more of them while a list still shows the old stop; a pair's lost s
   };
   assert.equal(await count(0), 2);
   assert.ok((await count(5_000)) > 2);
-  const p = rig();
-  let raised = false;
-  const run = wrapped(p, async (x, next) => {
-    if (x.method === "PATCH" && x.body.stop_price) raised = true;
-    const a = await next(x);
-    if (raised && /status=all/.test(x.path)) for (const o of a.json) if (o.order_class === "oco" && o.legs) o.legs = o.legs.map((l: any) => ({ ...l, status: "replaced" }));
-    return a;
-  });
-  run.symbols = ["AAA"];
-  const row = await run.trial("K9", 1);
+  // The list shows the pair's legs in a state the stack's own check (`pairBroken`, src/exit-pair.ts) reads as a lost stop leg.
+  // Merged into main on 2026-12-02 (night): since release v46 (the trailing stop) `pairBroken` no longer counts a leg shown
+  // `replaced` as ended, so this test now shows the list's legs `canceled`, which today's check still counts as broken; the
+  // `replaced` case is kept below as what today's check reads correctly. The tool's code is unchanged; `misread` follows src.
+  const forced = async (status: string) => {
+    const p = rig();
+    let raised = false;
+    const run = wrapped(p, async (x, next) => {
+      if (x.method === "PATCH" && x.body.stop_price) raised = true;
+      const a = await next(x);
+      if (raised && /status=all/.test(x.path)) for (const o of a.json) if (o.order_class === "oco" && o.legs) o.legs = o.legs.map((l: any) => ({ ...l, status }));
+      return a;
+    });
+    run.symbols = ["AAA"];
+    return { row: await run.trial("K9", 1), p };
+  };
+  const { row, p } = await forced("canceled");
   assert.equal(row.raises[0].looks[0].all.misread, true, JSON.stringify(row.raises[0].looks[0].all));
   assert.equal(row.raises[0].looks[0].byId.misread, false);
   assert.ok(T.readSummary(p.rows).misreadLooks > 0);
+  const replaced = await forced("replaced");
+  assert.equal(replaced.row.raises[0].looks[0].all.misread, false, JSON.stringify(replaced.row.raises[0].looks[0].all));
 });
 
 test("records keep Alpaca's error text, HTTP status and answers; a 429 on a raise is not a refusal", { timeout: 120_000 }, async () => {
