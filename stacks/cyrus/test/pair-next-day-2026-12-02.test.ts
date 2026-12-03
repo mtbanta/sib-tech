@@ -55,7 +55,7 @@ test("after the close: `pair on` is stored for the next trading day and the repl
   assert.equal(await pairOf(s.store, "2026-12-03"), "off");
   assert.equal(exitPairOn(await s.store.getDay("2026-12-03")), false);
   assert.match(await s.send("pair off"), /; they were not on for that day\. That day, leftover shares get a stop alone\.$/);
-  for (const t of s.bot.posts.map((p) => p.text)) assert.doesNotMatch(t, /[–—]|today/i, t);
+  for (const t of s.bot.posts.map((p) => p.text)) assert.doesNotMatch(t, /[\u2013\u2014]|today/i, t);
 });
 
 test("weekend: a Saturday with its record and a Sunday with none both store for Monday and say why", async () => {
