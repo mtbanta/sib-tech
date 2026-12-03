@@ -1326,3 +1326,9 @@ The "before" figure: CLAUDE.md was 23.4k tokens in /context on 2026-12-02 at 10:
 ````
 
 - Logged: before, 23.4k tokens (62,968 characters). After: owed at the next restart (the merged file is 30,882 characters; the builder's estimate is about 11.5k tokens, a guess until his figure arrives).
+
+## Michael's disk-space request (2026-12-03, about 8:00 AM CT; received 8:01 AM CT), saved verbatim
+
+````text
+Michael (2026-12-03, about 8:00 AM CT): the Mac has about 8.7 GB free. A one-time exception to the folder rule, list only, nothing deleted: list the sizes of the old scratch folders under /private/tmp/claude-501/-Users-mtbanta-Projects-sib-tech/ from sessions that have ended (not this session's), and of the old worktrees git lists (including ~/Projects/sib-tech-wt-cap60). Give the total, and which are safe to delete (nothing unpushed or unmerged in them). Then wait for my yes before deleting anything.
+````
