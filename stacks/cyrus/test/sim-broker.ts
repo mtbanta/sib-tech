@@ -401,6 +401,24 @@ export class SimBroker implements FullBroker {
     this.cash -= o.qty * price;
     for (const l of o.legs) l.status = "new"; // the exits wake up when the entry has filled
   }
+  // Capped entries (2026-12-03), opt-in and test-side: an entry fills only `qty` more shares at `price`. It stays working (partially_filled)
+  // and its exits stay held until it is completely filled, as Alpaca's documentation says ("won't be active until the first order is
+  // completely filled"). The last share filled makes it filled and wakes its exits, as fillEntry does.
+  partialFillEntry(clientOrderId: string, qty: number, price: number): void {
+    const o = this.orders.find((x) => x.clientOrderId === clientOrderId);
+    if (!o) throw new Error("no such entry");
+    const add = Math.min(qty, o.qty - o.filledQty);
+    if (!(add > 0)) return;
+    o.filledAvgPrice = ((o.filledAvgPrice ?? 0) * o.filledQty + price * add) / (o.filledQty + add);
+    o.filledQty += add;
+    o.status = o.filledQty >= o.qty - 1e-9 ? "filled" : "partially_filled";
+    o.filledAt = new Date(this.simMs).toISOString();
+    const cur = this.positionsMap.get(o.symbol) ?? { qty: 0, avg: 0 };
+    this.positionsMap.set(o.symbol, { qty: cur.qty + add, avg: price });
+    this.prices.set(o.symbol, price);
+    this.cash -= add * price;
+    if (o.status === "filled") for (const l of o.legs) l.status = "new";
+  }
   // The take-profit (or the stop) of an entry fills: the position closes and the linked leg is cancelled.
   fillExit(clientOrderId: string, which: "take_profit" | "stop", price: number): void {
     const o = this.orders.find((x) => x.clientOrderId === clientOrderId);

@@ -276,6 +276,13 @@ export class OrderUpdateHandler {
     return this.filledIds.has(clientOrderId);
   }
 
+  // Capped entries (Michael's answers of 2026-12-03), for the log only: an entry's filled quantity and whether it is completely filled, as
+  // the live updates last showed it (null: not known). Reads only; changes nothing.
+  entryFill(clientOrderId: string): { filledQty: number; final: boolean } | null {
+    for (const e of this.entries.values()) if (e.clientOrderId === clientOrderId) return { filledQty: e.filledQty, final: e.final };
+    return null;
+  }
+
   // Free times (milliseconds) since the last call, for the per-minute statistics.
   takeMinuteFrees(): number[] {
     const t = this.minuteFreeMs;

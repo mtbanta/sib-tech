@@ -32,6 +32,7 @@ import { ProgressGap, RetryBackoff } from "./retry-backoff.ts";
 import { BARE_GRACE_MS, enforceDailyLoss, fastLostExitSale, LossStopMemory, notePairBroken, notePairPartFilled, noteTimedOutStopEnded, settleFreshStop, SyncMemory, sweepEntriesWhileStopped, syncOrders } from "./risk.ts";
 import { isExitPair } from "./exit-pair.ts";
 import { bracketAt } from "./bracket.ts";
+import { CAPPED_WAIT_MS, cappedEntryAt } from "./capped.ts";
 import { CLOSEOUT_QUIET_MS, TRAIL_CAPPED, isUncappedEntry, stopInForce, Trail, trailStateKey, trailUsed, uncappedTakeAt } from "./trail.ts";
 import type { SelfMonitor } from "./self-monitor.ts";
 import { SCREEN_MINUTES_BEFORE_OPEN, AFTERNOON_FLAT_PHASE, AFTERNOON_PAUSE_REASON, LOAD_ENTRY_WAIT_MS, LOAD_NOTE_PHASE, afternoonCloseoutPending, afternoonLoadStart, afternoonLoadWindow, inLoadWindow, isLoadDay, loadExitsAt, loadLine, loadWindow, type LoadExits } from "./load-mode.ts";
@@ -468,7 +469,7 @@ export class Worker {
       lookupRoom: () => this.budget.urgentRoom(1),
     });
     // The load window's 5 second cancels are part of entering (tagged as entries for the shared request budget's statistics).
-    this.entryExpiry = new EntryExpiry({ cancelOrder: (id) => inRequestScope({ tag: "entry" }, () => deps.broker.cancelOrder(id)), wasFilled: (id) => this.orderHandler?.wasFilled(id) ?? false, log: (e, data) => deps.log?.("info", e, data), nowMs: () => deps.now().getTime(), ...(deps.setTimer ? { setTimer: deps.setTimer } : {}) });
+    this.entryExpiry = new EntryExpiry({ cancelOrder: (id) => inRequestScope({ tag: "entry" }, () => deps.broker.cancelOrder(id)), wasFilled: (id) => this.orderHandler?.wasFilled(id) ?? false, fillState: (id) => this.orderHandler?.entryFill(id) ?? null, log: (e, data) => deps.log?.("info", e, data), nowMs: () => deps.now().getTime(), ...(deps.setTimer ? { setTimer: deps.setTimer } : {}) });
     this.commands = new CommandProcessor({
       sessions: this.sessions,
       settings: deps.settings,
@@ -498,7 +499,8 @@ export class Worker {
       log: (e, data) => deps.log?.("info", e, data),
       entryBlock: () => this.entryBlockReason(),
       protectFirst: this.protectFirst,
-      onLimitEntrySent: (e) => this.entryExpiry.schedule(e, LOAD_ENTRY_WAIT_MS),
+      // Capped entries (Michael's answer 2 of 2026-12-03): their own 5 second limit, of any number of shares (entry-expiry.ts).
+      onLimitEntrySent: (e) => this.entryExpiry.schedule(e, e.capped ? CAPPED_WAIT_MS : LOAD_ENTRY_WAIT_MS),
       firstEntryMinutesAfterOpen: deps.settings.firstEntryMinutesAfterOpen,
     });
   }
@@ -1996,7 +1998,7 @@ export class Worker {
   private makeStrategy(day: DayRecord, symbols: string[]): BusyPlaceholder {
     // Michael's request of 2026-11-18: the afternoon load window's own stop and take-profit, read from the same latest copy of the day.
     const latest = () => (this.lastDay?.tradeDate === day.tradeDate ? this.lastDay : day);
-    return new BusyPlaceholder(symbols, { loadActive: (t) => inLoadWindow(latest(), t), loadExits: (t) => loadExitsAt(latest(), t), normalExits: (t) => bracketAt(latest(), t), uncappedTake: (t) => uncappedTakeAt(latest(), t) });
+    return new BusyPlaceholder(symbols, { loadActive: (t) => inLoadWindow(latest(), t), loadExits: (t) => loadExitsAt(latest(), t), normalExits: (t) => bracketAt(latest(), t), uncappedTake: (t) => uncappedTakeAt(latest(), t), cappedEntry: (t, price) => cappedEntryAt(latest(), t, price) });
   }
 
   // `load afternoon` on a normal morning (Michael's standing requirement of 2026-11-11): the command has checked every condition and
@@ -2233,6 +2235,12 @@ export class Worker {
       // A5 of 2026-11-12: an entry filled after the load window's 5 second cancel was sent: its exits are most likely being cancelled by
       // Alpaca, so its share is sold at once (the sale waits for that cancel; nothing is sold if Alpaca kept the exits).
       onEntryFill: (info) => {
+        // Capped entries (log only): the time of the first fill, and a fill after the cancel was sent logged as "crossed". Never throws on.
+        try {
+          this.entryExpiry.noteEntryFill(info.clientOrderId, info.filledQty);
+        } catch {
+          /* the log must never stop the fast sale below */
+        }
         const sentAt = this.entryExpiry.cancelSentAt(info.clientOrderId);
         if (sentAt === undefined) return;
         this.protectFirst.mark(info.clientOrderId, info.symbol, "a load entry filled after its cancel was sent");

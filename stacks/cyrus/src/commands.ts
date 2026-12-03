@@ -12,6 +12,7 @@ import { inRequestScope } from "./request-scope.ts";
 import { EXIT_PAIR_PHASE, exitPairOn } from "./exit-pair.ts";
 import { TRAIL_CAPPED, TRAIL_PHASE, TRAIL_UNCAPPED_PHASE, UNCAPPED_TAKE_PCT, formatTrail, nextSpans, storedTrail, trailExplained, trailInWords, trailLine, trailUsed, uncappedLeft, type TrailSettings } from "./trail.ts";
 import { BRACKET_PHASE, DEFAULT_BRACKET_IN_WORDS, bracketInWords, bracketLine, decideBracket, decideBracketDefault, storedBracket } from "./bracket.ts";
+import { CAPPED_PHASE, cappedNextReply, cappedNotStoredReply, cappedOnRefusal, cappedReply, cappedStatusLine, formatCapped, pctWords, storedCapped } from "./capped.ts";
 import { CONTROL_COMMAND_CURSOR, CONTROL_NOT_FLAT, CONTROL_STOP, setPhase, type DayRecord, type NotFlatState, type OrderRecord, type StopFlag, type Store } from "./store.ts";
 import { MAX_TRADES_PER_MINUTE, MAX_TRADES_PER_MINUTE_LOAD_DAY, MIN_MINUTES_BEFORE_CLOSE, describeLimits } from "./limits.ts";
 import { firstEntryClock, firstEntryMinutes } from "./first-entry.ts";
@@ -229,8 +230,10 @@ const HELP = [
   "`flatten` stop, then sell everything now",
   "`limits` today's limits",
   "`approve` or `approve cap` accept the next trading day's limits; `position 1500`, `loss 150`, `trades 20`, `cap 2` change one (`trades` is orders a minute, 1 to 100, or up to 150 on a load day: send `load on` first, or in the same message). Until the `Armed` message 5 minutes before the open you can change any limit; after it only tighten (lower) a limit, until the evening post.",
-  "`go` end the mid-day pause now (the pause starts at 10:30 AM CT; `go` works once the mid-day close-out is flat, with or without a deploy). `hold` no automatic resume after a mid-day deploy today (the automatic resume ends at 1:30 PM CT, or at the last entry if earlier; `go` still resumes).",
-  "`pair on`/`pair off` exit pairs, `trail on uncapped`/`trail off`: one day.",
+  // Capped entries (Michael's answers of 2026-12-03): named on the day switches' line. Help was 1,989 characters at most (inside a
+  // several-line message with the afternoon window on), so the room was made by dropping ", with or without a deploy" from the `go` line.
+  "`go` end the mid-day pause now (the pause starts at 10:30 AM CT; `go` works once the mid-day close-out is flat). `hold` no automatic resume after a mid-day deploy today (the automatic resume ends at 1:30 PM CT, or at the last entry if earlier; `go` still resumes).",
+  "`pair on`/`pair off` exit pairs, `trail on uncapped`/`trail off`, `capped on`/`capped off`: one day.",
   "`bracket stop 1% take 2%`/`bracket default` exits, before `Armed`.",
   "`load on` / `load off` make the next trading day a load day or a normal day; `load on` until the morning screen, 15 minutes before the open (8:15 AM CT); after `Armed` only `load off`.",
   "Several commands: one per line.",
@@ -579,6 +582,14 @@ export class CommandProcessor {
         await this.say(`Not changed: ${cmd.why}.`);
         return;
       }
+      case "cappedInvalid": {
+        await this.say(`Not changed: ${cmd.why}.`);
+        return;
+      }
+      case "capped": {
+        await this.cappedCommand(cmd, now);
+        return;
+      }
       case "trail": {
         await this.trailCommand(cmd, now);
         return;
@@ -787,6 +798,66 @@ export class CommandProcessor {
     await setPhase(this.d.store, next.date, EXIT_PAIR_PHASE, on ? "on" : "off");
     this.d.log?.("exit_pair_switch", { date: next.date, on, was, sentOn: date, nextTradingDay: true });
     await this.say(pairNextReply(on, next.date, target.openAt ?? next.openAt, nextWhy, was));
+  }
+
+  // Capped entries (Michael's answers of 2026-12-03, capped.ts; answer 6: "today only, off each morning, any time that day, and stored for the
+  // next session if sent after the close, like pair on"): stored in one day's record exactly as `pair on` is. Before the open or in session on
+  // a trading day: today's record (pairGoesToToday). After today's close, or on a day with no session: the next trading day's record, found as
+  // pairForNextDay finds it, with the same "nothing stored" cases. `capped on` is refused (nothing stored, the reason said and logged) on a load
+  // day, in an afternoon load window, and on a day with no `bracket` set, judged on the record it would be written to. `capped off` is always
+  // accepted: it only returns entries to market buys, as before. One `capped_switch` row, or one `capped_not_stored` row with the reason.
+  private async cappedCommand(cmd: { on: false } | { on: true; pct: number }, now: Date): Promise<void> {
+    const date = etDate(now);
+    const day = await this.d.store.getDay(date);
+    const on = cmd.on;
+    const pct = cmd.on ? { pct: cmd.pct } : {};
+    if (pairGoesToToday(day, now)) {
+      const refusal = cmd.on ? cappedOnRefusal(day, now) : null;
+      if (refusal) {
+        this.d.log?.("capped_not_stored", { date, on, ...pct, reason: "refused", why: refusal });
+        await this.say(cappedNotStoredReply(cmd, { date, next: false }, "", "refused", refusal));
+        return;
+      }
+      const was = storedCapped(day);
+      const written = await setPhase(this.d.store, date, CAPPED_PHASE, cmd.on ? formatCapped(cmd.pct) : "off");
+      this.d.dayWritten?.(written); // the strategy reads it at once, before the next pass reads the day again
+      this.d.log?.("capped_switch", { date, on, ...pct, was });
+      await this.say(cappedReply(cmd, day, date, was, now));
+      return;
+    }
+    const why = pairNextWhy(date, day);
+    let next: Awaited<ReturnType<NextSessionFinder["next"]>> = null;
+    try {
+      next = await this.d.sessions.next(now);
+    } catch (err) {
+      this.d.log?.("capped_not_stored", { sentOn: date, on, ...pct, reason: "calendar", error: (err as Error).message });
+      await this.say(cappedNotStoredReply(cmd, { date: null, next: true }, why, "calendar"));
+      return;
+    }
+    if (!next) {
+      this.d.log?.("capped_not_stored", { sentOn: date, on, ...pct, reason: "calendar" });
+      await this.say(cappedNotStoredReply(cmd, { date: null, next: true }, why, "calendar"));
+      return;
+    }
+    const nextWhy = next.date === date ? "" : why;
+    // Read just before writing, as `pair on` does.
+    const target = await this.d.store.getDay(next.date);
+    if (!target || !target.isTradingDay) {
+      const reason = target ? "not_trading_day" : "no_record";
+      this.d.log?.("capped_not_stored", { sentOn: date, on, ...pct, reason, date: next.date });
+      await this.say(cappedNotStoredReply(cmd, { date: next.date, next: true }, nextWhy, reason));
+      return;
+    }
+    const refusal = cmd.on ? cappedOnRefusal(target, null) : null;
+    if (refusal) {
+      this.d.log?.("capped_not_stored", { sentOn: date, on, ...pct, reason: "refused", why: refusal, date: next.date });
+      await this.say(cappedNotStoredReply(cmd, { date: next.date, next: true }, nextWhy, "refused", refusal));
+      return;
+    }
+    const was = storedCapped(target);
+    await setPhase(this.d.store, next.date, CAPPED_PHASE, cmd.on ? formatCapped(cmd.pct) : "off");
+    this.d.log?.("capped_switch", { date: next.date, on, ...pct, was, sentOn: date, nextTradingDay: true });
+    await this.say(cappedNextReply(cmd, next.date, target.openAt ?? next.openAt, nextWhy, was));
   }
 
   // The stop flag is the first thing a stop does; if it cannot be saved the broker side still gets its turn.
@@ -1094,7 +1165,7 @@ export class CommandProcessor {
       `Stop flag: ${flag?.on ? `ON (${flag.reason})` : "off"}`,
       `Market: ${clock.isOpen ? "open" : "closed"} by Alpaca's clock; ${phaseText}${disagree}`,
       // Michael's yes of 2026-12-03 (about 7:15 AM, item 4): an exit pair switch stored for the next session (an evening `pair on`) shows here.
-      next ? `Next session: ${dayWord(next.date)}, opens ${centralClock(next.openAt)}${nextDay ? `, limits ${nextDay.status}` : ", limits request not posted yet"}${nextDay && exitPairOn(nextDay) ? ", exit pairs on" : ""}` : "",
+      next ? `Next session: ${dayWord(next.date)}, opens ${centralClock(next.openAt)}${nextDay ? `, limits ${nextDay.status}` : ", limits request not posted yet"}${nextDay && exitPairOn(nextDay) ? ", exit pairs on" : ""}${nextDay && storedCapped(nextDay) !== null ? `, capped entries on (cushion ${pctWords(storedCapped(nextDay)!)})` : ""}` : "",
       day ? `Today (${day.tradeDate}): ${day.status}${day.isTradingDay ? `, limits: ${describeLimits(day.limits)}` : ""}` : "Today: not set up yet",
       day && day.isTradingDay ? loadLine(day).replace(/^5\. mode: /, "Mode today: ") : "",
       day && day.isTradingDay && day.status === "approved" ? firstEntryStatus(day, this.d.settings.firstEntryMinutesAfterOpen) : "",
@@ -1102,6 +1173,8 @@ export class CommandProcessor {
       day && day.isTradingDay && day.status !== "pending" ? this.trailStatus(day, orders, flag?.on === true) : "",
       // Michael's request of 2026-12-02 (reading only): today's stored exit pair switch, the same record the protection code reads.
       day && day.isTradingDay ? `Exit pairs today: ${exitPairOn(day) ? "on" : "off"}` : "",
+      // Capped entries (Michael's answers of 2026-12-03): today's stored switch, the same record the strategy and the gate read.
+      day && day.isTradingDay ? cappedStatusLine(day) : "",
       day && afternoonLoadWindow(day) ? afternoonStatusLine(day, now, await readPause(this.d.store, day.tradeDate).catch(() => null), this.d.settings.closeoutMinutesBeforeClose) : "",
       day && day.status === "pending" ? limitLines(day) : "",
       `Live list: ${day?.liveList ? day.liveList.join(" ") || "(empty)" : "not built yet"}`,

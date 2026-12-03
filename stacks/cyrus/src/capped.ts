@@ -1,0 +1,185 @@
+// CAPPED (LIMIT) ENTRIES ON NORMAL DAYS. Michael's answers of 2026-12-03 (about 11:05 AM CT), word for word in the C2 log under "Michael's
+// answers on capped entries, option C and the wider universe (2026-12-03, about 11:05 AM CT), saved verbatim":
+//   "1. Cushion 0.2 percent above the signal, at least 1 cent; "capped on N%" can set it from 0.05 to 1 percent. 2. Time limit 5 seconds,
+//   then cancel. 3. Partly filled at the time limit: keep working until Friday's option C test answers what Alpaca does. 4. Stop and
+//   take-profit priced from the signal price, as today. 5. Only on days with a bracket set. 6. The switch: today only, off each morning, any
+//   time that day, and stored for the next session if sent after the close, like pair on."
+// The proposal is builds/c2-proposal-2026-12-03-capped-entries.md.
+//
+// What this module holds (pure: no clock, no network):
+//   - the day's switch, stored in that day's own record (day phase CAPPED_PHASE, "on 0.20" or "off"), so every new trading day starts off
+//     and a restart the same day keeps it, like `pair on`;
+//   - `cappedAt`, the cushion in force for an entry signalled at time t: only with the switch on, on a normal day, outside an afternoon load
+//     window, with the day's `bracket` set (bracketAt). It is read at entry time, so a `load on` or `bracket default` sent after an evening
+//     `capped on` turns capped entries off for that day without touching the switch;
+//   - the price arithmetic: the cushion is the larger of 1 cent and the signal price times N percent, rounded UP to the cent; the limit price
+//     is the signal price plus the cushion, rounded down to the cent (Alpaca takes whole cents; rounding down never puts it above the signal
+//     price plus the cushion). The hard ceiling: the limit is never more than 1 percent above the signal price, whatever is stored. Where the
+//     round-up would cross it (N at 1 percent and a price that is not a whole number of dollars) the cushion is cut to the whole cents
+//     under 1 percent; where even 1 cent is over 1 percent (a price under 1 dollar) there is no capped price and the gate refuses the entry;
+//   - the check the gate makes before sending (cappedRefusal): Alpaca requires the take-profit at least 1 cent above the limit price and the
+//     stop at least 1 cent below it, as the client sends them; a capped entry that breaks that is refused with a stored reason, never sent;
+//   - the words for the commands, `status`, the morning line and the Armed line.
+//
+// The stop and the take-profit stay priced from the signal price exactly as before (strategy.ts), so the uncapped trail's far take-profit is
+// unchanged. Off by default: with the switch off (and on load days and in load windows) every entry is sent exactly as before.
+//
+// Research input for a human decision, never an instruction to act. Paper trading only.
+import type { DayRecord } from "./store.ts";
+import { bracketAt, storedBracket } from "./bracket.ts";
+import { inAfternoonLoad, isLoadDay } from "./load-mode.ts";
+import { centralClock, dayWord, sessionPhase } from "./time.ts";
+
+export const CAPPED_PHASE = "capped";
+export const CAPPED_DEFAULT_PCT = 0.2;
+export const CAPPED_MIN_PCT = 0.05;
+export const CAPPED_MAX_PCT = 1;
+// The hard ceiling in code: never a limit more than this percent above the signal price, whatever is stored or sent.
+export const CAPPED_HARD_CEILING_PCT = 1;
+// Answer 2: cancel 5 seconds after Alpaca accepted the entry if no fill has arrived (entry-expiry.ts).
+export const CAPPED_WAIT_MS = 5_000;
+// For the log only: a fill that arrived within this long of Alpaca's acceptance counts as "filled at once", a later one before the time
+// limit as "filled within the limit" (the builder's line, for Michael to confirm; each row also stores the time itself).
+export const CAPPED_AT_ONCE_MS = 1_000;
+
+const USAGE = `write it as \`capped on\` (cushion ${CAPPED_DEFAULT_PCT}%), \`capped on 0.3%\` (from ${CAPPED_MIN_PCT}% to ${CAPPED_MAX_PCT}%, at most two decimals), or \`capped off\``;
+const PERCENT = /^(\d{1,3}(?:\.\d{1,2})?)%$/;
+
+// The words after `capped` (already lower case, split on spaces).
+export function parseCapped(words: readonly string[]): { on: false } | { on: true; pct: number } | { error: string } {
+  if (words.length === 1 && words[0] === "off") return { on: false };
+  if (words.length === 1 && words[0] === "on") return { on: true, pct: CAPPED_DEFAULT_PCT };
+  if (words.length !== 2 || words[0] !== "on") return { error: USAGE };
+  const m = PERCENT.exec(words[1]!);
+  if (!m) return { error: USAGE };
+  const pct = Number(m[1]);
+  if (!(pct >= CAPPED_MIN_PCT && pct <= CAPPED_MAX_PCT)) return { error: `the cushion must be from ${CAPPED_MIN_PCT}% to ${CAPPED_MAX_PCT}% (got ${pct}%)` };
+  return { on: true, pct };
+}
+
+export const formatCapped = (pct: number): string => `on ${pct.toFixed(2)}`;
+export const pctWords = (pct: number): string => `${Number(pct.toFixed(2))}%`;
+
+// What the day's record holds: the cushion in percent while the switch is on, else null. A stored value that does not read back as a cushion
+// from 0.05 to 1 percent (and never above the hard ceiling) is treated as off.
+export function storedCapped(day: Pick<DayRecord, "phases"> | null | undefined): number | null {
+  const v = day?.phases?.[CAPPED_PHASE];
+  const m = typeof v === "string" ? /^on (\d\.\d{2})$/.exec(v) : null;
+  if (!m) return null;
+  const pct = Number(m[1]);
+  return pct >= CAPPED_MIN_PCT && pct <= CAPPED_MAX_PCT && pct <= CAPPED_HARD_CEILING_PCT ? pct : null;
+}
+
+// The cushion in force for a normal entry signalled at time t, or null (entries go out as market buys, as before).
+export function cappedAt(day: Pick<DayRecord, "phases" | "openAt" | "closeAt" | "isTradingDay"> | null | undefined, t: Date): number | null {
+  const pct = storedCapped(day);
+  if (pct === null || !day || isLoadDay(day) || inAfternoonLoad(day, t)) return null;
+  return bracketAt(day, t) !== null ? pct : null;
+}
+
+// The cushion in dollars (whole cents) at a signal price, or null when no cushion fits under the hard ceiling.
+export function cappedCushion(signalPrice: number, pct: number): number | null {
+  if (!(signalPrice > 0) || !Number.isFinite(signalPrice) || !(pct >= CAPPED_MIN_PCT && pct <= CAPPED_HARD_CEILING_PCT)) return null;
+  const wantCents = Math.max(1, Math.ceil(signalPrice * pct - 1e-6)); // signal times N percent, in cents, rounded up; at least 1 cent
+  const ceilingCents = Math.floor(signalPrice * CAPPED_HARD_CEILING_PCT + 1e-6); // the whole cents under 1 percent
+  const c = Math.min(wantCents, ceilingCents);
+  return c >= 1 ? c / 100 : null;
+}
+
+// The limit price of a capped entry, or null (no capped price: the gate refuses the entry, it never goes out as a market buy instead).
+export function cappedLimitPrice(signalPrice: number, pct: number): number | null {
+  const cushion = cappedCushion(signalPrice, pct);
+  if (cushion === null) return null;
+  const limit = Math.floor((signalPrice + cushion) * 100 + 1e-6) / 100;
+  return limit > signalPrice && limit - signalPrice <= signalPrice * (CAPPED_HARD_CEILING_PCT / 100) + 1e-9 ? limit : null;
+}
+
+// What the strategy carries on a normal entry signalled at t (worker.ts makeStrategy): the cushion and the limit price (null: no capped price
+// fits under the ceiling, and the gate refuses), or null when capped entries do not apply (a market buy, as before).
+export function cappedEntryAt(day: Pick<DayRecord, "phases" | "openAt" | "closeAt" | "isTradingDay"> | null | undefined, t: Date, price: number): { pct: number; limitPrice: number | null } | null {
+  const pct = cappedAt(day, t);
+  return pct === null ? null : { pct, limitPrice: cappedLimitPrice(price, pct) };
+}
+
+// Alpaca's rule for a limit bracket, on the prices as the client sends them (the limit and the stop rounded down to the cent, the take-profit
+// rounded up): the take-profit at least 1 cent above the limit, the stop at least 1 cent below it.
+export function cappedExitsFit(limitPrice: number, stopPrice: number, takeProfitPrice: number): boolean {
+  const limitC = Math.floor(limitPrice * 100 + 1e-6);
+  const stopC = Math.floor(stopPrice * 100 + 1e-9);
+  const takeC = Math.ceil(takeProfitPrice * 100 - 1e-9);
+  return takeC - limitC >= 1 && limitC - stopC >= 1;
+}
+
+// The gate's checks on a capped signal (the gate's own read of the day gives `dayPct`, cappedAt at the gate's clock); null: it may go out.
+// The limit is recomputed here from the signal price and the signal's cushion; the signal's own limit price is never trusted.
+export function cappedRefusal(s: { price: number; stopPrice: number; takeProfitPrice: number; load?: boolean; limitPrice?: number; capped?: { pct: number } }, dayPct: number | null): string | null {
+  const pct = s.capped?.pct;
+  if (pct === undefined) return null;
+  if (s.load) return "capped entry not sent: a capped entry is never made in a load window";
+  if (dayPct === null) return "capped entry not sent: capped entries do not apply now (switched off, a load day or an afternoon load window, or no bracket set for today)";
+  if (!(pct >= CAPPED_MIN_PCT && pct <= CAPPED_MAX_PCT && pct <= CAPPED_HARD_CEILING_PCT)) return `capped entry not sent: the cushion ${pct}% is outside ${CAPPED_MIN_PCT}% to ${CAPPED_MAX_PCT}%`;
+  const expected = cappedLimitPrice(s.price, pct);
+  if (expected === null) return `capped entry not sent: at ${s.price} even a 1 cent cushion is more than the ${CAPPED_HARD_CEILING_PCT}% ceiling`;
+  if (s.limitPrice === undefined || Math.abs(s.limitPrice - expected) > 1e-9) return "capped entry not sent: its limit price is not the signal price plus the cushion";
+  if (!(s.limitPrice > s.price && s.limitPrice - s.price <= s.price * (CAPPED_HARD_CEILING_PCT / 100) + 1e-9)) return `capped entry not sent: its limit price is more than ${CAPPED_HARD_CEILING_PCT}% above the signal price`;
+  if (!cappedExitsFit(s.limitPrice, s.stopPrice, s.takeProfitPrice)) return `capped entry not sent: Alpaca needs the take-profit (${s.takeProfitPrice.toFixed(2)}) at least 1 cent above the limit price (${s.limitPrice.toFixed(2)}) and the stop (${s.stopPrice.toFixed(2)}) at least 1 cent below it`;
+  return null;
+}
+
+// ---- words ----
+
+const WHAT = (pct: number) => `each new entry is a limit buy at most ${pctWords(pct)} above its signal price (at least 1 cent), cancelled if nothing has filled ${CAPPED_WAIT_MS / 1000} seconds after Alpaca accepts it (one partly filled by then keeps working); the stop and take-profit stay priced from the signal price`;
+
+// For the one-line posts (Armed, the morning line): only when it will be used that day (on, a normal day, a bracket set).
+export function cappedSuffix(day: DayRecord): string {
+  const pct = storedCapped(day);
+  return pct !== null && !isLoadDay(day) && storedBracket(day) !== null ? `; capped entries: cushion ${pctWords(pct)}` : "";
+}
+
+// The `status` line for a trading day.
+export function cappedStatusLine(day: DayRecord): string {
+  const pct = storedCapped(day);
+  if (pct === null) return "Capped entries today: off";
+  if (isLoadDay(day)) return `Capped entries today: on (cushion ${pctWords(pct)}) but NOT used: it is a load day, and they are for normal days only`;
+  if (!storedBracket(day)) return `Capped entries today: on (cushion ${pctWords(pct)}) but NOT used: no bracket is set for today`;
+  return `Capped entries today: on, cushion ${pctWords(pct)} (at least 1 cent), ${CAPPED_WAIT_MS / 1000} second limit; not in a load window`;
+}
+
+// Why `capped on` cannot be stored for that day, or null. `now` decides the afternoon window (only for today's record).
+export function cappedOnRefusal(day: DayRecord, now: Date | null): string | null {
+  if (isLoadDay(day)) return "it is a load day, and capped entries are for normal days only";
+  if (now && inAfternoonLoad(day, now)) return "the afternoon load window is on (its entries are already 1-share limit buys); send it after the window";
+  if (!storedBracket(day)) return "no `bracket stop X% take Y%` is set for that day, and capped entries need it (with the default take-profit of 0.25% there is no room above the limit price); a bracket is set before `Armed`, and in one message it goes on a line before `capped on`";
+  return null;
+}
+
+// The reply to `capped on` / `capped off` stored for today's record (a trading day whose session has not closed), as pairReply words it.
+export function cappedReply(cmd: { on: false } | { on: true; pct: number }, day: DayRecord, date: string, was: number | null, now: Date): string {
+  const name = dayWord(date);
+  const phase = sessionPhase(day, now);
+  const which = phase === "open" ? `today, ${name}` : phase === "before_open" && day.openAt ? `${name} (its session opens at ${centralClock(day.openAt)})` : name;
+  if (day.status === "lapsed") return `Capped entries ${cmd.on ? "on" : "off"} stored for ${name}, but that day opened with limits undecided, so there is no trading and this changes nothing.`;
+  if (!cmd.on) return `Capped entries off for ${which}${was !== null ? "" : "; they were not on"}: new entries are market buys again. A capped entry already working keeps its ${CAPPED_WAIT_MS / 1000} second limit.`;
+  const before = was === null ? "" : was === cmd.pct ? " (they were already on)" : ` (the cushion was ${pctWords(was)})`;
+  return `Capped entries on for ${which}${before}, cushion ${pctWords(cmd.pct)}: from now on ${WHAT(cmd.pct)}. For ${phase === "open" ? "today" : "that day"} only: off again at the start of the next trading day, or with \`capped off\`.`;
+}
+
+// Stored for the next trading day (sent after the close, or on a day with no session), as pairNextReply words it.
+export function cappedNextReply(cmd: { on: false } | { on: true; pct: number }, nextDate: string, openAt: Date | null, why: string, was: number | null): string {
+  const name = dayWord(nextDate);
+  const opens = openAt ? ` (its session opens at ${centralClock(openAt)})` : "";
+  const head = `Capped entries ${cmd.on ? `on (cushion ${pctWords(cmd.pct)})` : "off"} stored for ${name}, the next trading day${opens}${why ? `, because ${why}` : ""}`;
+  if (!cmd.on) return `${head}${was !== null ? "; the `capped on` stored for that day is cleared" : "; they were not on for that day"}. That day, entries are market buys.`;
+  const before = was === null ? "" : was === cmd.pct ? "; they were already on for that day" : `; the cushion stored for that day was ${pctWords(was)}`;
+  return `${head}${before}. That day, ${WHAT(cmd.pct)}. For that day only: off again at the start of the trading day after it, or with \`capped off\`.`;
+}
+
+// Nothing stored: as pairNotStoredReply, plus the refusals (a load day, an afternoon window, no bracket). `nextDate` null: the calendar.
+export function cappedNotStoredReply(cmd: { on: false } | { on: true; pct: number }, target: { date: string | null; next: boolean }, why: string, reason: "no_record" | "not_trading_day" | "calendar" | "refused", refusal = ""): string {
+  const word = cmd.on ? (cmd.pct === CAPPED_DEFAULT_PCT ? "capped on" : `capped on ${pctWords(cmd.pct)}`) : "capped off";
+  if (reason === "refused") return target.next ? `Nothing was stored: \`${word}\` is for ${dayWord(target.date!)}, the next trading day${why ? ` (${why})` : ""}, and ${refusal}.` : `Capped entries not switched on: ${refusal}.`;
+  const lead = `Nothing was stored: ${why ? `${why}, so ` : ""}\`${word}\` is for the next trading day`;
+  if (reason === "calendar" || target.date === null) return `${lead}, and I cannot read that day from Alpaca's calendar. Send \`${word}\` again in a few minutes, or on the morning of the trading day.`;
+  if (reason === "not_trading_day") return `${lead}, ${dayWord(target.date)}, and my record of that day says it is not a trading day. Send \`${word}\` on the morning of the trading day.`;
+  return `${lead}, ${dayWord(target.date)}, and there is no limits request for that day yet. I post it after the market closes; send \`${word}\` again after that post.`;
+}

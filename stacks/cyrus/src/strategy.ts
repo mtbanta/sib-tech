@@ -31,7 +31,11 @@ export interface Signal {
   // Release B: made in the load window (the gate then sends 1 share).
   load?: boolean;
   // The speed release: in the load window the entry is a limit buy at this price (the print rounded down to the cent).
+  // Capped entries (Michael's answers of 2026-12-03, capped.ts): on a normal day with the switch on, the limit price of the capped entry.
   limitPrice?: number;
+  // Capped entries: the cushion in percent the limit was priced with. Present means the entry must go out capped or not at all (the gate
+  // recomputes the limit and refuses on any doubt); `limitPrice` is then absent only when no capped price fits under the 1% ceiling.
+  capped?: { pct: number };
 }
 
 const cents = (x: number) => Math.round(x * 100) / 100;
@@ -44,15 +48,18 @@ export class BusyPlaceholder {
   private readonly loadExits: (t: Date) => LoadExits;
   private readonly uncappedTake: (t: Date) => number | null;
   private readonly normalExits: (t: Date) => { stopPct: number; takePct: number } | null;
+  private readonly cappedEntry: (t: Date, price: number) => { pct: number; limitPrice: number | null } | null;
 
   // `loadActive` says whether the load window is on at a trade's time (the worker passes it on a load day only). `loadExits` gives that
-  // window's stop and take-profit distances at the trade's time (the defaults when not given).
-  constructor(symbols: readonly string[], opts: { loadActive?: (t: Date) => boolean; loadExits?: (t: Date) => LoadExits; normalExits?: (t: Date) => { stopPct: number; takePct: number } | null; uncappedTake?: (t: Date) => number | null } = {}) {
+  // window's stop and take-profit distances at the trade's time (the defaults when not given). `cappedEntry` (capped entries, Michael's
+  // answers of 2026-12-03): the cushion and the limit price for a normal entry at a trade's time and price, or null (a market buy, as before).
+  constructor(symbols: readonly string[], opts: { loadActive?: (t: Date) => boolean; loadExits?: (t: Date) => LoadExits; normalExits?: (t: Date) => { stopPct: number; takePct: number } | null; uncappedTake?: (t: Date) => number | null; cappedEntry?: (t: Date, price: number) => { pct: number; limitPrice: number | null } | null } = {}) {
     this.watch = new Set(symbols);
     this.loadActive = opts.loadActive ?? (() => false);
     this.loadExits = opts.loadExits ?? (() => DEFAULT_LOAD_EXITS);
     this.normalExits = opts.normalExits ?? (() => null);
     this.uncappedTake = opts.uncappedTake ?? (() => null);
+    this.cappedEntry = opts.cappedEntry ?? (() => null);
   }
 
   onTrade(t: Trade): Signal | null {
@@ -90,6 +97,9 @@ export class BusyPlaceholder {
     const own = day && far !== null ? { ...day, takePct: far } : day;
     const stopPrice = Math.min(cents(t.price * (1 - (own ? own.stopPct / 100 : STOP_FRACTION))), cents(t.price - 0.02));
     const takeProfitPrice = Math.max(cents(t.price * (1 + (own ? own.takePct / 100 : TAKE_PROFIT_FRACTION))), cents(t.price + 0.02));
+    // Capped entries (answer 4: the exits stay priced from the signal price, above): the same signal carrying its limit price.
+    const capped = this.cappedEntry(time, t.price);
+    if (capped) return { symbol: t.symbol, price: t.price, tradeTime: time, stopPrice, takeProfitPrice, capped: { pct: capped.pct }, ...(capped.limitPrice !== null ? { limitPrice: capped.limitPrice } : {}) };
     return { symbol: t.symbol, price: t.price, tradeTime: time, stopPrice, takeProfitPrice };
   }
 }

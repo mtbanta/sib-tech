@@ -50,6 +50,13 @@ export const STORED_INFO_EVENTS = new Set([
   // Piece b of 2026-12-02 (Michael's yes of 2026-12-03, 5:00 AM, item 1; logging only): an after-close `pair on`/`pair off` that could not be
   // stored for the next trading day (the calendar unreadable, or that day's record missing or not one to switch), as both review briefs say.
   "exit_pair_not_stored",
+  // Capped entries (Michael's answers of 2026-12-03; logging only): the day's switch (`capped on` / `capped off`, for today or stored for the
+  // next trading day), a switch not stored with the reason, each capped entry's outcome with its limit price and cushion (one row an entry, a
+  // second "crossed" row when a fill arrives after its cancel was sent), and a capped entry partly filled at its time limit (answer 3).
+  "capped_switch",
+  "capped_not_stored",
+  "capped_entry",
+  "capped_partial_at_limit",
   // The trailing stop (Michael's approvals of 2026-11-30): the switch; one row a raise; one a position; every safety sale that waited for a raise;
   // a raise taken for refused that Alpaca showed in force after all.
   "trail_switch",

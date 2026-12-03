@@ -110,7 +110,14 @@ export interface EntryOrder {
   // 2026-11-16; before: at or below it), instead of a market buy.
   // Alpaca then checks the exits against this limit price.
   limitPrice?: number;
+  // Capped entries (Michael's answers of 2026-12-03, capped.ts): the limit price is above the reference price and at most 1% above it (the
+  // hard ceiling) instead of at most 1 cent above it. The body sent is the same limit bracket.
+  capped?: boolean;
 }
+
+// The capped entry's hard ceiling as a fraction (capped.ts CAPPED_HARD_CEILING_PCT is 1 percent; a test checks the two agree). Repeated here so
+// the client imports nothing from the strategy side.
+export const CAPPED_LIMIT_CEILING_FRACTION = 0.01;
 
 // The moved take-profit (Michael's decision of 2026-11-18): what a replace of a resting sell may change. Never the quantity (a replace
 // keeps the order's shares, so it can never sell more than the order already could). Built to serve the stepped stop raise later
@@ -523,7 +530,7 @@ export class AlpacaTrading {
   }
 
   // The only way this client opens a position: a long, whole-share market buy (or, with `limitPrice`, a limit buy at most 1 cent above
-  // the reference price, Michael's ruling 3 of 2026-11-16) that carries its exits held at Alpaca. With `takeProfitPrice` it is a bracket (a take-profit limit and a
+  // the reference price, Michael's ruling 3 of 2026-11-16; a capped entry's at most 1% above it) that carries its exits held at Alpaca. With `takeProfitPrice` it is a bracket (a take-profit limit and a
   // protective stop, only one of which can fill); without it, an OTO order (the protective stop only).
   async submitEntry(entry: EntryOrder): Promise<Order> {
     if (!/^[A-Z.]{1,6}$/.test(entry.symbol)) throw new AlpacaError("Bad symbol", 0);
@@ -534,9 +541,14 @@ export class AlpacaTrading {
     if (entry.takeProfitPrice !== undefined && !(entry.takeProfitPrice > entry.referencePrice)) {
       throw new AlpacaError("Take-profit must be above the reference price", 0);
     }
+    if (entry.capped && entry.limitPrice === undefined) throw new AlpacaError("A capped entry needs a limit price", 0);
     if (entry.limitPrice !== undefined) {
+      if (entry.capped) {
+        // Capped entries: above the reference price (the signal price), never more than 1% above it, whatever was asked.
+        if (!Number.isFinite(entry.limitPrice) || !(entry.limitPrice > entry.referencePrice) || entry.limitPrice > entry.referencePrice * (1 + CAPPED_LIMIT_CEILING_FRACTION) + 1e-9) throw new AlpacaError("A capped limit price must be above the reference price and at most 1% above it", 0);
+      }
       // Michael's ruling 3 of 2026-11-16: a load entry may be priced up to 1 cent above the price seen (the reference price), never more.
-      if (!(entry.limitPrice > 0) || !Number.isFinite(entry.limitPrice) || entry.limitPrice > entry.referencePrice + 0.01 + 1e-9) throw new AlpacaError("Limit price must be positive and at most 1 cent above the reference price", 0);
+      else if (!(entry.limitPrice > 0) || !Number.isFinite(entry.limitPrice) || entry.limitPrice > entry.referencePrice + 0.01 + 1e-9) throw new AlpacaError("Limit price must be positive and at most 1 cent above the reference price", 0);
       if (!(entry.stopPrice < entry.limitPrice) || (entry.takeProfitPrice !== undefined && !(entry.takeProfitPrice > entry.limitPrice))) throw new AlpacaError("The exits must be on either side of the limit price", 0);
     }
     if (!/^[\w.-]{8,128}$/.test(entry.clientOrderId)) throw new AlpacaError("Bad client order id", 0);

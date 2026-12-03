@@ -26,6 +26,7 @@ import { dayOrderIndex, isActiveOrder } from "./order-index.ts";
 import type { Signal } from "./strategy.ts";
 import { inRequestScope } from "./request-scope.ts";
 import { centralTime, etDate, minutesBetween } from "./time.ts";
+import { cappedAt, cappedRefusal } from "./capped.ts";
 
 // The refusal while the mid-day cycle has entries paused.
 export const MIDDAY_PAUSED = "paused for the mid-day cycle";
@@ -56,8 +57,9 @@ export interface GateDeps {
   // refuses. `entryAdmitted`: an entry passed the governor (it takes the reduced rate's slot). (Switched off: see the constant, PROTECT_FIRST.)
   protectFirst?: { entryRefusal(recheck?: boolean): string | null; entryAdmitted(): void };
   // The speed release (decision 4): told about each 1-share limit entry Alpaca accepted, so the worker can cancel it if it has not
-  // filled within the load day's wait (entry-expiry.ts). Never waits.
-  onLimitEntrySent?: (e: { clientOrderId: string; alpacaOrderId: string; symbol: string; qty: number }) => void;
+  // filled within the load day's wait (entry-expiry.ts). Never waits. Capped entries (Michael's answers of 2026-12-03, capped.ts): told too,
+  // with `capped` (the limit price, the signal price and the cushion), for their own 5 second wait, of any number of shares.
+  onLimitEntrySent?: (e: { clientOrderId: string; alpacaOrderId: string; symbol: string; qty: number; capped?: { limitPrice: number; signalPrice: number; pct: number } }) => void;
   // Michael's decision of 2026-12-02: the first entry on a normal day, in minutes after the open (the FIRST_ENTRY_MINUTES_AFTER_OPEN setting;
   // first-entry.ts). Not given: the gate's old floor of 5 minutes.
   firstEntryMinutesAfterOpen?: number;
@@ -242,6 +244,16 @@ export class OrderGate {
     // Michael's ruling of 2026-11-06: the ceiling is 150 orders a minute only while a load day's window is switched on, else 100; since
     // his decision of 2026-11-10, only until the mid-day pause.
     const ceiling = tradesCeiling(loadCeilingOn(day, now));
+    // Capped entries (Michael's answers of 2026-12-03, capped.ts): decided from the gate's own read of the day (switch on, a normal day, no
+    // load window, a bracket set), with the limit recomputed from the signal price and its cushion and the hard 1% ceiling checked again;
+    // Alpaca's rule for the exits around the limit is checked too. Any doubt refuses the entry with a stored reason, before any request, the
+    // governor's slot or the record: it never goes out as a market buy instead. A signal without `capped` is not affected.
+    let cappedLimit: number | undefined;
+    if (signal.capped) {
+      const why = cappedRefusal(signal, cappedAt(day, now));
+      if (why) return this.refuse(date, symbol, why, { price: signal.price, limitPrice: signal.limitPrice ?? null, cushionPct: signal.capped.pct });
+      cappedLimit = signal.limitPrice!;
+    }
 
     // Strategy work never spends Alpaca's last request headroom: if the snapshot would have to ask Alpaca for something
     // and the budget is down to the safety reserve, refuse before any request is made. After a failed refresh, wait a
@@ -292,7 +304,8 @@ export class OrderGate {
       }, 0);
     const ctx: EntryContext = {
       symbol,
-      price: signal.price,
+      // Capped entries: sized at the limit price, the worst price the entry can fill at, so the day's largest position holds at any fill.
+      price: cappedLimit ?? signal.price,
       limits: dayLimits,
       stopFlag: false,
       marketOpen: clock.isOpen,
@@ -329,11 +342,13 @@ export class OrderGate {
     }
     // A limit entry (the load window) is checked against its own limit price, at most 1 cent above the price seen since Michael's ruling 3
     // of 2026-11-16 (LOAD_ENTRY_ABOVE_CENTS, below): Alpaca checks its exits against that limit price too.
-    const limitPrice = signal.limitPrice !== undefined && signal.load && hasLoadEntries(day) && decision.qty === 1 ? signal.limitPrice : undefined;
+    // A capped entry's limit (checked above) is its own case; the load window's check below is unchanged for load entries.
+    const loadLimit = !signal.capped && signal.limitPrice !== undefined && signal.load && hasLoadEntries(day) && decision.qty === 1 ? signal.limitPrice : undefined;
+    const limitPrice = cappedLimit ?? loadLimit;
     if (signal.limitPrice !== undefined && limitPrice === undefined) return this.refuse(date, symbol, "a limit entry is only sent in the load window, 1 share");
     const base = limitPrice ?? signal.price;
     // Michael's ruling 3 of 2026-11-16: at most LOAD_ENTRY_ABOVE_CENTS above the price seen (before: at or below it).
-    if (limitPrice !== undefined && !(limitPrice > 0 && limitPrice <= signal.price + LOAD_ENTRY_ABOVE_CENTS / 100 + 1e-9)) return this.refuse(date, symbol, "the limit price is more than 1 cent above the price seen");
+    if (loadLimit !== undefined && !(loadLimit > 0 && loadLimit <= signal.price + LOAD_ENTRY_ABOVE_CENTS / 100 + 1e-9)) return this.refuse(date, symbol, "the limit price is more than 1 cent above the price seen");
     if (!(signal.stopPrice > 0 && signal.stopPrice < base && signal.takeProfitPrice > base && signal.stopPrice < signal.price && signal.takeProfitPrice > signal.price)) return this.refuse(date, symbol, "the exits are not on the right sides of the price");
 
     // Decision 7: the governor's reserve scales with the symbols open (held, or with an entry working), counting this entry.
@@ -388,7 +403,7 @@ export class OrderGate {
     let sent;
     try {
       // Tagged as an entry for the shared request budget's statistics (the redesign of 2026-11-14); limited by the governor, as before.
-      sent = await inRequestScope({ tag: "entry" }, () => this.d.broker.submitEntry({ symbol, qty: decision.qty, stopPrice: signal.stopPrice, takeProfitPrice: signal.takeProfitPrice, referencePrice: signal.price, clientOrderId, ...(limitPrice !== undefined ? { limitPrice } : {}) }));
+      sent = await inRequestScope({ tag: "entry" }, () => this.d.broker.submitEntry({ symbol, qty: decision.qty, stopPrice: signal.stopPrice, takeProfitPrice: signal.takeProfitPrice, referencePrice: signal.price, clientOrderId, ...(limitPrice !== undefined ? { limitPrice } : {}), ...(cappedLimit !== undefined ? { capped: true } : {}) }));
     } catch (err) {
       const reason = (err as Error).message.slice(0, 200);
       // Only a definite "no" from Alpaca (a local refusal, or a 4xx other than 429) means nothing was sent.
@@ -418,7 +433,7 @@ export class OrderGate {
     );
     if (limitPrice !== undefined) {
       try {
-        this.d.onLimitEntrySent?.({ clientOrderId, alpacaOrderId: sent.id, symbol, qty: decision.qty });
+        this.d.onLimitEntrySent?.({ clientOrderId, alpacaOrderId: sent.id, symbol, qty: decision.qty, ...(cappedLimit !== undefined ? { capped: { limitPrice: cappedLimit, signalPrice: signal.price, pct: signal.capped!.pct } } : {}) });
       } catch {
         /* the cancel timer must never break the gate; the order sync and the close-out still see the entry */
       }
