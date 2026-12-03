@@ -1880,3 +1880,17 @@ Michael (2026-12-03, about 2:05 PM CT). Save verbatim in the C2 log and pass to 
 - **So, by Michael's item:** the guard's hooks carry `onFailure: "block"` and a 10 s limit. A crafted command that keeps the guard busy past 10 s is **refused**, not let through. The guard's own 5 s limit (`1879209`) refuses earlier still. Without `onFailure: "block"` the same timeout would let the command through, so that setting must stay.
 - **Also seen, for Michael:** each `claude -p` run warned "this sign-in ends between 2026-12-05 and 2026-12-08 (in 2 days at the earliest) ... Run claude auth login before then, or use claude setup-token for unattended use." That is Claude Code's own sign-in on this Mac. Renewing it is Michael's.
 - **Next:** apply `1879209` (merge into `main` from the main checkout, then push). Then check it with `claude doctor` and everyday commands, and Michael's `/status` and `/permissions`. If anything fails, `git revert` and tell Michael.
+
+## Folder guard stage 1 applied (3:52 PM CT by `date`)
+
+- **Merged:** `1879209` merged into `main` as `58c8940` from the main checkout, and pushed.
+  - Full suite on the merged tree before the commit: 2,066 of 2,066 pass, including the guard's own tests.
+  - Secret scans clean on the commit and the push.
+- **Checked after applying:**
+  - **Everyday commands pass under the guard:** `git status`, listing the scratch folder, free space, a scratch Node script (Healthchecks: up), Fly's release list (v52), and `claude doctor` ("No installation issues found").
+  - **Michael's `/status` and `/permissions`** are his to type. They are owed.
+- **Refusals so far: 2, both by rule e.** The wording, with the path left out because writing the path itself is refused: "folder-guard: refused by rule e (the settings files and the guard are changed by Michael by hand): <the guard file's full path>".
+  1. The builder's `grep` of the guard file (to find whether the guard records its refusals). **Called out:** a read, not a change. Whether rule e should refuse reads of the guard is Michael's call. The builder did not work around it.
+  2. The builder's shell command writing this log entry the first time. Its text quoted the guard file's full path, so the guard refused the whole command, although it neither read nor changed the file. **Called out: a false refusal of a normal command** (a log entry naming the path). Nothing in that command ran. It was rewritten without the path.
+- **Counting:** the builder cannot read the guard to learn whether it keeps its own record of refusals. The builder keeps a tally of the refusals it sees and those its subagents report, in `guard-refusals.txt` in its scratch folder. Each handoff reports it, per Michael's item 3 of 9:15 AM.
+- **The stated limits stand,** plus today's test: a hook past its 10 s limit is refused because of `onFailure: "block"`.
