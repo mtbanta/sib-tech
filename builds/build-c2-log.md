@@ -1186,3 +1186,21 @@ Unchanged: all standing rules in CLAUDE.md. Paper only.
 
 - Read only. Fly release v49 complete; Healthchecks up (last ping 12:20:10 UTC); one `worker_started` since the deploy (12:53:39 AM CT); no warning or error rows.
 - Michael's commands at 5:02 AM CT, stored: `pair on` (`exit_pair_switch` on, date 2026-12-03) and `trail on uncapped` (`trail_switch`; day record `trail` "on uncapped distance day start 0.50 step 0.25"). Thursday's record: approved, bracket stop 1.00 take 2.00, `exitPair` on, trailing on uncapped. So nothing more is needed before 8:40 for exit pairs or trailing.
+
+## Michael's deploy instruction (Thursday 2026-12-03, about 7:00 AM CT), saved verbatim
+
+````text
+Michael (2026-12-03, about 7:00 AM CT): deploy piece b now, before 8:00 AM CT, through the off-hours checker from a clean clone of the commit both groups passed. Confirm after: clean start, and that today's record still shows pair on and trailing on (uncapped). If anything is off, roll back to v49 by the same route and tell me. If it can't be done by 8:00, leave it for after the close.
+````
+
+## Release v50 deployed at 7:02 AM CT (piece b)
+
+- **What:** `release-2026-12-03-b` at `49b5ca9`: v49 plus piece b (`pair on` sent after the close is stored for the next trading day, and the reply says so) plus `exit_pair_not_stored` stored. Group 1 and group 2 PASS in rounds 1 to 3.
+- **Deploy:** clean clone of `49b5ca9` (no key file, `node_modules` copied in). `stacks/cyrus/tools/offhours-deploy.mjs` blob `4fbd02c12f64`, committed at that HEAD.
+  - Check-only at 7:01 AM: Alpaca closed (next open 9:30 ET), 0 positions, 0 open orders, Thursday approved, stop flag off; all checks passed.
+  - Deploy from 7:01:44 to 7:02:39 AM: Healthchecks paused (200); machine `847319a2d79518` healthy; Fly release **v50**.
+- **Start (read only):** `worker_started` at 13:02:31 UTC (7:02:31 AM CT): `deploy` true, `recentStarts` 1, `closeoutMinutesBeforeClose` 15, `firstEntryMinutesAfterOpen` 10, feed iex. No warning or error rows (rechecked at 7:03 AM). Healthchecks up (last ping 13:02:32 UTC).
+- **Today's record after the start:** approved; `exitPair` "on"; `trail` "on uncapped distance day start 0.50 step 0.25"; bracket "stop 1.00 take 2.00". Unchanged from before the deploy, as Michael asked to confirm.
+- **Merged** to `main` as `d137d49` (no difference under `stacks/cyrus` from `49b5ca9`).
+- **Rollback:** v49 (`98f1f16`) by branch `rollback-v49`, through the reviewed checker (before 8:00 AM CT or after the close). v49 honours an `exitPair` stored for the next day. After a rollback, a Thursday-evening `pair off` would go to Thursday's record, so a Friday `on` could be undone only on Friday morning.
+- The 3:10 PM wake for this deploy is no longer needed and is stopped.
