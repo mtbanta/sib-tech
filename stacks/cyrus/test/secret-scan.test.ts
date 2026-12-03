@@ -394,7 +394,7 @@ test("the child's own limit ends a busy child by itself, a little after its pare
   const src = readFileSync(join(repoRoot, "scripts/secret-scan-common.mjs"), "utf8");
   assert.match(src, /^export const CHILD_EXTRA_MS = 60_000;$/m);
   assert.ok(src.includes("await childBackstop(limitMs + CHILD_EXTRA_MS,"));
-  for (const [f, limit] of [["secret-scan.mjs", "COMMIT_SCAN_LIMIT_MS"], ["secret-scan-push.mjs", "PUSH_SCAN_LIMIT_MS"]]) {
+  for (const [f, limit] of [["secret-scan.mjs", "COMMIT_SCAN_LIMIT_MS"], ["secret-scan-push.mjs", "PUSH_SCAN_LIMIT_MS"]] as const) {
     assert.ok(readFileSync(join(repoRoot, "scripts", f), "utf8").includes(`await startChild({ limitMs: ${limit},`), f);
   }
 });
