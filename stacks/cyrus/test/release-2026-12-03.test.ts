@@ -24,6 +24,9 @@ test("help carries v48's pair line and piece d's bracket and load lines, once ea
       assert.equal(help.length, 1, `${message} / ${loadAfternoon}`);
       const h = help[0]!;
       assert.ok(h.length < 2000, String(h.length));
+      // A help over the limit is split by the sender, and its second part need not carry "**Commands**": so also require that nothing said
+      // was a continuation (group 2, round 1 of this release).
+      assert.ok(!r.said("commands").some((t) => t.includes("(continued in the next message)") || t.includes("(cut short)")), "help was not split");
       for (const line of [PAIR_LINE, BRACKET_LINE, LOAD_LINE_START]) assert.equal(h.split(line).length - 1, 1, line);
       assert.ok(!h.includes("(see line 5 of the limits)"));
       assert.ok(!/[–—]/.test(h), "no dashes");
