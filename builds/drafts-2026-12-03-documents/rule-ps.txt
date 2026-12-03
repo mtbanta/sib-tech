@@ -1,0 +1,2 @@
+**Archiving PROJECT_STATE.md (Michael, <date of approval>; the builder's wording of his item 4b of 2026-12-03, approved by him):** "Archive older sections of PROJECT_STATE.md at every session restart, or when it passes about 2,500 lines, whichever comes first. Keep in the live file the current stage and everything still in force; move the rest to the next numbered archive file (`PROJECT_STATE-archive-<n>.md`) with a heading index; prove with a script that the archive's body plus the live file's body equal the old file byte for byte."
+

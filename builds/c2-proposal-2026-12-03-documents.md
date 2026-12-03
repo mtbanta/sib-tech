@@ -9,7 +9,7 @@ Michael's item 4 of 2026-12-03 (about 5:00 AM, verbatim in the C2 log): a propos
 | | Characters | Lines | Tokens |
 | :-- | --: | --: | --: |
 | Now | 61,923 | 241 | about 23,000 (Michael's figure) |
-| Proposed | 31,035 | 153 | about 11,500 (estimate) |
+| Proposed | 31,163 | 153 | about 11,600 (estimate) |
 
 The token figure after is an **estimate**: the character count scaled by Michael's 23,000 for today's file. `/context` after the change turns it into a measurement. The cut is 50% either way, because it is the same file measured the same way.
 
@@ -63,16 +63,18 @@ The builder's script rebuilds today's CLAUDE.md from the new CLAUDE.md and the a
   - Completed, Open Issues, Decisions, the Runs table and Next Steps, unchanged.
   
   The result, with a one-line pointer and the carried items, is 359 lines.
-- **Not in this split:** Open Issues and Next Steps (214 lines) may hold items that are done. Telling which are still in force takes a reading of each, so the first split leaves them whole. The builder can bring a list of items to move at the next restart.
+- **Not in this split:** Open Issues and Next Steps (45 and 213 lines) may hold items that are done. Telling which are still in force takes a reading of each, so the first split leaves them whole. The builder can bring a list of items to move at the next restart.
 - **Proof:** a script removes the carried items and the pointer, puts the moved block back, and gets today's file byte for byte (checked on the drafts).
 
 PROJECT_STATE.md is read at the start of each session, not loaded on every turn, so this saves reading time rather than per-turn tokens.
 
 ## c. Order on a yes
 
-1. Copy in the drafts.
+1. Copy in the drafts and fill the three "<date of approval>" placeholders (the PROJECT_STATE rule line in CLAUDE.md and both archive headers) with the date of his yes.
 2. Rerun both byte-for-byte proofs on the files as written.
 3. Group 2 reviews them (every standing rule still word for word; nothing in force only in an archive; links and headings resolve; the start-of-session rule and the C2 log's file list still true), up to 3 rounds.
 4. Commit and push, then measure with `/context` in the next session.
 
 Paper only. Research input for a human decision.
+
+**Review:** group 2 rounds 1 and 2 CHANGES REQUIRED (fixed as above); round 3 PASS at `80610c9`. Its notes were then folded in: the Next Steps count, the placeholder step, one sentence in the live CLAUDE.md saying Michael's decisions in the archived lines still stand, and a clearer "the latest state line (the next line)". Both proofs were rerun after them.

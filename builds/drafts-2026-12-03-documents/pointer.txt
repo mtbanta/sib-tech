@@ -1,0 +1,3 @@
+## Research runs (archived)
+
+The research-run rules (the `runs/` files, the trajectory file, what done means for a run, the auto-mode carve-out and the one-time Git wiring) are in `builds/claude-md-archive-1.md`, word for word. The builder's note: they are kept there for a research run, should Michael start one; the build override above says which of them build pieces do not follow.
