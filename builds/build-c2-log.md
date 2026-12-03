@@ -2119,3 +2119,31 @@ Read only, from 3:06 to about 3:57 PM CT. I followed `builds/daily-review-brief.
 **Commands that still prompt every time:** none.
 
 - Builder's note: the done line was posted in `commands` (no mention). The reviewer's rule b refusal is in the guard tally (now 3: two by rule e, one by rule b; the rule e path-text refusal and this rule b one are refusals of normal commands, called out). Open for Michael: (1) whether the 2:45 close-out holds on split (b) by the measured contents, or the condition stands as written; (2) the proposal in item 12 (a) (stop counting an order reported cancelled or filled by exact id as holding shares in whole-account sales); nothing is built until he chooses. Review scratch copy deleted.
+
+## Capped entries: built, in review (written 5:06 PM CT by `date`)
+
+- **Built by a builder agent** in worktree `wt-capped` on branch `capped-entries-2026-12-03`, from `main` at `e88826c` (v52's code), to Michael's 11:05 AM answers and the accepted proposal.
+  - **Commits:** `14ca116` (the off-by-default pin test, written and passing before any change), `60f4a58` (the build), `40f2830` (the cancel and partial cases through the worker). Pushed.
+  - **Full suite:** 2,103 of 2,103 pass, with the type check clean.
+  - **Deliberate breaks:** 11 of 12 caught. The missed one, dropping the 1 cent minimum, changes nothing in practice, because rounding up already gives at least a cent.
+- **What it does:** the switch is `capped on`, `capped on N%` (0.05 to 1) or `capped off`.
+  - **Scope:** today only, normal days with a bracket set; it is refused on a load day and in a load window. After the close it is stored for the next trading day, like `pair on`.
+  - **The entry:** a limit bracket at the signal price plus the cushion, which is the larger of 1 cent and N% of the signal, rounded up and cut back under a hard 1% ceiling. The limit is rounded down to the cent.
+  - **Sizing:** at the limit price. The stop and take-profit are still priced from the signal price.
+  - **The 5 s wait:** after 5 s the entry is cancelled once, with no retry. A partly filled entry is not cancelled; a `capped_partial_at_limit` row records it.
+  - **A cancel that crosses a fill** is sold by the existing fast sale.
+  - **Close-outs:** both cancel a working capped entry and sell what it bought.
+  - **Stored rows (four new):** `capped_switch`, `capped_not_stored`, `capped_entry` (one per capped entry) and `capped_partial_at_limit`.
+  - **Where it shows:** in status, help and the morning and Armed lines.
+- **Points for Michael from the builder:**
+  - **Help:** ", with or without a deploy" was removed from the `go` line to keep help under its length. It is a messaging change he did not ask for, and group 2 is judging it.
+  - **Exposure:** pending exposure is still counted at the signal price, up to 1% low. It was left unchanged as asked.
+  - **After `stop`:** a partly filled capped entry keeps working, with its exits held.
+  - **`bracket default` after `capped on`** silently turns capped entries off. Status says why.
+  - **`capped on 1%` with a take-profit of 1% or less** is accepted, but every entry is then refused with a stored row.
+  - **The review briefs** do not yet mention the four new rows.
+- **Guard refusals during the build, both reported word for word by the builder:**
+  - **Rule e:** a perl pattern in a scratch-script edit was misread as a project path. This was a false refusal of a normal command; it was done with the Edit tool instead.
+  - **Rule d:** a background task's output file. This refusal was correct.
+  - The tally is now 5. Three are false refusals of normal commands: rule e twice and rule b once.
+- **Reviews:** group 1 and group 2 round 1 started in parallel, each on a clean clone of `40f2830` with `npm ci`. Free space was 40 GB.
