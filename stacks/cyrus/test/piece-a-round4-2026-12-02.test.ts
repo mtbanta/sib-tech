@@ -5,7 +5,7 @@
 // reads "not known". Logging only: no request, order, decision or timing changes. Every test ends on its own (the rigs' own clocks).
 import { test as nodeTest } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { OrderUpdateHandler, STOP_CANCELS_KEPT, type TradeUpdate } from "../src/order-stream.ts";
 import { stopCancelledBy } from "../src/worker.ts";
 import type { Order } from "../src/alpaca-trading.ts";
@@ -248,11 +248,20 @@ test("stopCancelledBy: Alpaca only with `firstDelivery` true; false or missing r
 // and the worker's `replay` for the trail (which does not); the trail calls `replay` from `revert` and `tellOn` only.
 test("structure: the only routes to the stop-cancel hook are `handle` (first arrival) and the trail's replay (never a first delivery)", () => {
   const src = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
-  const all = ["order-stream.ts", "worker.ts", "trail.ts", "risk.ts", "protection.ts", "sells.ts", "closeout.ts"].map((f) => [f, src(f)] as const);
+  // Every source file of the worker (src/*.ts), so a new caller anywhere is caught.
+  const files = readdirSync(new URL("../src/", import.meta.url)).filter((f) => f.endsWith(".ts")).sort();
+  assert.ok(files.length > 20 && files.includes("order-stream.ts") && files.includes("worker.ts") && files.includes("trail.ts"), files.join(" "));
+  const all = files.map((f) => [f, src(f)] as const);
   const count = (re: RegExp) => all.map(([f, s]) => [f, (s.match(re) ?? []).length] as const).filter(([, n]) => n > 0);
-  assert.deepEqual(count(/onStopCancelled\?\.\(/g), [["order-stream.ts", 1]]);
+  // the hook is called in one place (its definition in worker.ts is `onStopCancelled: (info) =>`, not a call)
+  assert.deepEqual(count(/onStopCancelled\s*(\?\.)?\s*\(/g), [["order-stream.ts", 1]]);
+  // the handler's `apply` is called in two places: `handle` with the flag, the trail's replay without it
   assert.deepEqual(count(/\.apply\(u\b/g), [["order-stream.ts", 1], ["worker.ts", 1]]);
+  assert.deepEqual(count(/[hH]andler\??\.apply\(/g), [["worker.ts", 1]]);
   assert.match(src("order-stream.ts"), /await this\.apply\(u, first\);/);
   assert.match(src("worker.ts"), /replay: \(u\) => void outsideScope\(\(\) => this\.orderHandler\?\.apply\(u\)\.catch/);
-  assert.deepEqual(count(/this\.d\.replay\(/g), [["trail.ts", 2]]);
+  // the trail hands a held report on in two places only (Trail.revert and Trail.tellOn)
+  assert.deepEqual(count(/\.replay\(/g), [["trail.ts", 2]]);
+  // nothing sets the flag true by hand
+  assert.deepEqual(count(/firstDelivery\s*[:=]\s*true/g), []);
 });

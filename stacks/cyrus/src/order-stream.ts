@@ -335,12 +335,16 @@ export class OrderUpdateHandler {
   // Piece a, round 4 (the record only): true when `u` is a stop's cancel report and no cancel report of that order was received before.
   // Every other update: false (it is only read for a stop's cancel). Never throws; changes nothing but its own set.
   private firstStopCancelReport(u: TradeUpdate): boolean {
-    const o = u.order;
-    if (u.event !== "canceled" || o.side !== "sell" || !(o.type === "stop" || o.stopPrice !== null)) return false;
-    if (this.stopCancelsReceived.has(o.id)) return false;
-    if (this.stopCancelsReceived.size >= STOP_CANCELS_KEPT) return false;
-    this.stopCancelsReceived.add(o.id);
-    return true;
+    try {
+      const o = u.order;
+      if (u.event !== "canceled" || o.side !== "sell" || !(o.type === "stop" || o.stopPrice !== null)) return false;
+      if (this.stopCancelsReceived.has(o.id)) return false;
+      if (this.stopCancelsReceived.size >= STOP_CANCELS_KEPT) return false;
+      this.stopCancelsReceived.add(o.id);
+      return true;
+    } catch {
+      return false; // the record must never break the handler
+    }
   }
 
   // What an update means for the entries and their exits (called again by the trail for an update it had held). `firstDelivery` is for the
