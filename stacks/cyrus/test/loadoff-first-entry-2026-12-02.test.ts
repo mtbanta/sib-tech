@@ -67,6 +67,14 @@ test("the normal-day twin, setting 10: refused at 8:36 (first minutes of the ses
   const refusals = await r.store.listRefusals(D);
   assert.ok(refusals.some((x) => x.symbol === "BBB" && x.reason === "first minutes of the session"), JSON.stringify(refusals.map((x) => [x.symbol, x.reason])));
 
+  // 8:39:50 (the ramp's last print): still inside the setting's 10 minutes, refused (group 1 round 2: catches minutes since the open read early).
+  await r.at("14:39:30");
+  await r.ramp("AAA", ramp(40), "14:39:38");
+  await settle();
+  assert.equal(entries(r).length, 0, "no entry at 8:39:50 on a normal day");
+  const late = await r.store.listRefusals(D);
+  assert.ok(late.some((x) => x.symbol === "AAA" && x.reason === "first minutes of the session"), JSON.stringify(late.map((x) => [x.symbol, x.reason])));
+
   // 8:40: the signal comes at 14:40:00 exactly (the ramp's last print), the first entry minute itself.
   await r.at("14:39:45");
   await r.ramp("CCC", ramp(30), "14:39:48");
