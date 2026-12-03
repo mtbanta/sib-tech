@@ -1829,3 +1829,10 @@ Unchanged: all standing rules in CLAUDE.md, including disk hygiene. Paper only.
 - **The piece is ready to deploy after the close, as its own release after v51.** The deploy plan is the checker from a clean clone, unchanged.
   - v51 is `71272aa`, with rollback v50 (`49b5ca9`).
   - Then this piece, `1102d5e` (on top of `71272aa`), with rollback v51.
+
+## Michael's rule on test runs and usage (2026-12-03, about 2:05 PM CT), saved verbatim
+
+````text
+Michael (2026-12-03, about 2:05 PM CT). Save verbatim in the C2 log and pass to every builder and reviewer. To save usage, without removing any test: (1) test runs print only the totals and any failures, never the full list of passing tests; (2) while iterating, run only the tests for the files being changed; run the full suite once per review round and before every commit and deploy; (3) deliberate-break (mutation) checks target only the changed money-touching code, not the whole codebase. No test is deleted or skipped to save usage.
+````
+- Added word for word to the builder's common reviewer and builder rules (`review-prompts/common-rules.txt` in the scratch folder) and to today's end-of-day review prompt, so every builder and reviewer from now on gets it. The builder's own test runs already write output to a file and print only the totals and failures; from now on the builder also runs only the changed files' tests while iterating, and the full suite once per review round and before every commit and deploy (2:20 PM CT).
