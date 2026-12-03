@@ -1475,3 +1475,21 @@ Read only, by one agent of this session (128 Alpaca trading GETs, lowest remaini
   - **Round 2 (`07e3d46`):** group 1 PASS. Group 2 CHANGES REQUIRED: any wording that the count is "the slots refilled" or "lost" was untrue, because the count can be larger than the places the ceiling changed (shown on 4,000 random cases).
   - **Fixed in `91fded1`:** the briefs, comments and test texts now say only what is counted, and that the places changed can be fewer. The close source now says it is not measured whether Alpaca can return a bar for the day itself. The third `why` is pinned by a test. `npm test` 1,792 of 1,792.
   - **Round 3 of 3** sent to both groups on fresh clean clones.
+
+## Release v48 deployed at 6:15 PM CT (piece b, the screen's price ceiling)
+
+- **Reviews:** piece b, `91fded1`, group 1 PASS in round 3 and group 2 PASS in round 3.
+  - Group 1, round 3: comments only since round 2 (comment-stripped files byte for byte identical); its 33 breaks all caught; the gate and the money files untouched; requests never higher than before.
+  - Group 2, round 3: every changed sentence true against the code; the count claim checked on 20,000 random cases; the two briefs' paragraphs identical.
+  - Their non-blocking notes, left as written so as not to undo a passed review:
+    - "places" in the brief's count sentence is loose;
+    - "every one when the list came out short" is bounded by the 15 spare names the screen looks at (it matters only if 16 or more screened names are not tradable);
+    - the morning screen adds one database read (Supabase, not Alpaca) per try.
+- **Deploy:** through `stacks/cyrus/tools/offhours-deploy.mjs` (blob `4fbd02c12f64`, committed at that HEAD) from a clean clone of `91fded1` (no key file, `node_modules` copied in).
+  - Check-only at 6:14 PM: Alpaca closed (next open 2026-12-03 9:30 ET), 0 positions, 0 open orders, today approved, Thursday approved with every limit decided (largest position 250), stop flag off; all checks passed.
+  - Fly release **v48**, machine `847319a2d79518` started (San Jose).
+- **Start:** `worker_started` at 00:15:05 UTC (6:15:05 PM CT) with `deploy: true`, `closeoutMinutesBeforeClose` 15 and `firstEntryMinutesAfterOpen` 10; no warning or error rows. Healthchecks "up", last ping 00:16:11 UTC.
+- **Merged** to `main` as `e57b80d` (no difference under `stacks/cyrus` from `91fded1`); the push scan was clean (1 commit, 11 file versions, 14 local secret values checked).
+- **Rollback:** v47 (`7f645ec`) by branch `rollback-v47`. The tools have not changed since v47, so the branch is v47's own commit.
+- **Thursday:** the 8:15 screen will be the first with the ceiling. The mid-day and end-of-day reviews check its `screen_price_ceiling` row per the new brief section.
+- **Still open tonight:** piece a (group 2 round 1 fixes being built). The flyctl note for later sessions: `flyctl` is not on this shell's path. `~/.fly/bin/fly` works for checks (the folder rule's exception), and the deploy tool calls it by that path.
