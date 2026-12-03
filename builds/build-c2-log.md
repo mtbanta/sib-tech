@@ -1204,3 +1204,28 @@ Michael (2026-12-03, about 7:00 AM CT): deploy piece b now, before 8:00 AM CT, t
 - **Merged** to `main` as `d137d49` (no difference under `stacks/cyrus` from `49b5ca9`).
 - **Rollback:** v49 (`98f1f16`) by branch `rollback-v49`, through the reviewed checker (before 8:00 AM CT or after the close). v49 honours an `exitPair` stored for the next day. After a rollback, a Thursday-evening `pair off` would go to Thursday's record, so a Friday `on` could be undone only on Friday morning.
 - The 3:10 PM wake for this deploy is no longer needed and is stopped.
+
+## Morning summary (2026-12-03, 7:03 AM CT by `date`)
+
+- **Shipped:**
+  - **v49** at 12:53 AM CT: pieces a, d, e and f of the night build of 2026-12-02.
+  - **v50** at 7:02 AM CT: piece b with `exit_pair_not_stored` stored.
+  - Each passed three rounds with both groups. Both clean starts. Rollback: v49 by `rollback-v49`, then v48 by `rollback-v48`.
+  - Piece c (the secret scans) is merged and live for every commit and push. The type check fix on `main` passed group 2 in round 3.
+- **Before 8:40, nothing more to send.**
+  - Already stored for today: approved; bracket stop 1% take 2%; `pair on` and `trail on uncapped` (sent 5:02 AM).
+  - While trailing is on, `bracket default` is refused until `trail off`.
+  - The first entry is 8:40 AM CT. The mid-day pause is 10:30, and the regular close-out 2:45 PM.
+- **Waiting for Michael:**
+  - the documents proposal (`builds/c2-proposal-2026-12-03-documents.md`, group 2 PASS);
+  - folder-safety stage 1 (`builds/c2-proposal-2026-12-02-folder-safety.md`);
+  - the type check guard (`npm test` runs tsc first);
+  - ", exit pairs on" on the status "Next session" line.
+- **Parked from the night, the safer option kept:**
+  - `bracket default` refused while trailing is on, and on load days;
+  - the stop hint after "STOP DID NOT COMPLETE";
+  - the help trim;
+  - the push scan's 10 minute limit;
+  - the trial tool's `cyrus-t-` prefix overlap before any rerun;
+  - the `k1Why` test owed before the trial tool changes.
+- **Today's reviews:** mid-day (wait 15442) and end-of-day (wait 15444), with live K1 by Michael's item 3 words, the K7 watch, the first entry time against the setting, the first `screen_price_ceiling` row and `cancelledBy` counts.
