@@ -609,12 +609,18 @@ export const SALE_SALES_STORED = 10;
 // plain half second, whose answer the wait does not act on; `ok: false` for a look whose reads failed) and one per positions read before
 // its selling step (`by: "step"`, beside the open orders of the wait's last look), each with when it was asked (`at`) and how long its
 // reads took (`openMs`, `positionsMs`; null when not made), and what it showed for each half of the wait's test: the open sells Alpaca
-// still listed (`openSells`: the first 8 characters of the id, the symbol, type, status, shares, filled) and the positions whose free
-// count was below the shares held (`notFree`: the symbol, shares, Alpaca's `qtyAvailable`), with the positions and shares held, and
-// whether the wait went on (`holding`; null for a blind look, a failed look and a step read). Each poll's wait as in SaleChecks.
-// At most CLOSEOUT_LOOKS_STORED looks and polls (the rest counted in `looksMore`, `pollsMore`), CLOSEOUT_LOOK_ITEMS_STORED open sells
-// and positions per look (the rest counted in `openSellsMore`, `notFreeMore`). Recording never throws and adds no request, no wait and no
-// step: what the sale sends, and when, is unchanged.
+// still listed for the symbols the wait tests (the round's positions: `openSells`, the first 8 characters of the id, the symbol, type,
+// status, shares, filled) and the positions whose free count was below the shares held (`notFree`: the symbol, shares, Alpaca's
+// `qtyAvailable`), with the positions and shares held; `heldBy`, which half of the wait's own test was true at this look, computed from
+// the same expressions the loop uses (`openList`: an open sell for one of the round's symbols; `freeCount`: a position whose free count
+// is below its shares; null when not read); whether the wait's counted time had reached its limit at this look (`timedOut`, the loop's
+// own `waited >= waitMs`; null for a blind look, a failed look and a step read); and whether the wait went on (`holding`; null for a
+// blind look, a failed look and a step read). `holding: false` with both halves false is a look that found the shares free;
+// `holding: false` with `timedOut` true is a wait that ran out its time. Each poll's wait as in SaleChecks.
+// Kept: the first CLOSEOUT_LOOKS_FIRST looks in `looks` and the latest CLOSEOUT_LOOKS_LAST after them in `lastLooks` (those between
+// counted in `looksMore`), so a long close-out keeps its start and its end; at most CLOSEOUT_POLLS_STORED polls (the rest in
+// `pollsMore`); CLOSEOUT_LOOK_ITEMS_STORED open sells and positions per look (the rest counted in `openSellsMore`, `notFreeMore`).
+// Recording never throws and adds no request, no wait and no step: what the sale sends, and when, is unchanged.
 export interface CloseoutLook {
   round: number;
   by: "wait" | "step";
@@ -629,16 +635,21 @@ export interface CloseoutLook {
   openSellsMore: number;
   notFree: Array<{ symbol: string; qty: number; qtyAvailable: number }> | null;
   notFreeMore: number;
+  heldBy: { openList: boolean | null; freeCount: boolean | null };
+  timedOut: boolean | null;
   holding: boolean | null;
 }
 export interface CloseoutChecks {
   rounds: number;
   looks: CloseoutLook[];
+  lastLooks: CloseoutLook[];
   looksMore: number;
   polls: Array<{ round: number; at: string; askedMs: number; countedMs: number; ms: number }>;
   pollsMore: number;
 }
-export const CLOSEOUT_LOOKS_STORED = 24;
+export const CLOSEOUT_LOOKS_FIRST = 12;
+export const CLOSEOUT_LOOKS_LAST = 12;
+export const CLOSEOUT_POLLS_STORED = 48;
 export const CLOSEOUT_LOOK_ITEMS_STORED = 20;
 
 export interface LiquidateSteps {
@@ -981,19 +992,26 @@ export class Liquidator {
       return { round, by, at: iso(at), openMs, positionsMs, ok: held !== null, held: held ? (p?.qty ?? 0) : null, qtyAvailable: p?.qtyAvailable ?? null, openSellQty: open ? openSellQty(open, sym) : null, ...(sells.length > 0 ? { openSells: sells.slice(0, 3).map((x) => ({ id: x.id.slice(0, 8), type: x.type, status: x.status, qty: x.qty, filledQty: x.filledQty })) } : {}), free: fin(free), left: fin(left), holding };
     };
     // Michael's decision 2 of 2026-12-03 (logging only): the close-out's looks (CloseoutChecks). Each helper never throws.
-    const coChecks: CloseoutChecks | null = o.recordCloseoutLooks === true && !o.ownEntryOnly ? { rounds: 0, looks: [], looksMore: 0, polls: [], pollsMore: 0 } : null;
-    // What one look showed, account-wide, from the reads it made (no request): `held` and `open` are null when not read.
-    const noteCoLook = (round: number, by: CloseoutLook["by"], at: number, openMs: number | null, positionsMs: number | null, held: Position[] | null, open: Order[] | null, holding: boolean | null, blind: boolean): void => {
+    const coChecks: CloseoutChecks | null = o.recordCloseoutLooks === true && !o.ownEntryOnly ? { rounds: 0, looks: [], lastLooks: [], looksMore: 0, polls: [], pollsMore: 0 } : null;
+    // What one look showed, from the reads it made (no request): `held` and `open` are null when not read; `syms` are the symbols the
+    // wait tests (the round's positions), so `openSells` and `heldBy.openList` follow the loop's own test (group 2, round 1).
+    const noteCoLook = (round: number, by: CloseoutLook["by"], at: number, openMs: number | null, positionsMs: number | null, syms: ReadonlySet<string>, held: Position[] | null, open: Order[] | null, holding: boolean | null, blind: boolean, timedOut: boolean | null = null): void => {
       try {
         if (!coChecks) return;
-        if (coChecks.looks.length >= CLOSEOUT_LOOKS_STORED) {
-          coChecks.looksMore++;
-          return;
-        }
-        const sells = open ? [...new Set([...(held ?? []).map((p) => p.symbol), ...open.flatMap((x) => [x.symbol, ...flattenLegs(x).map((l) => l.symbol)])])].flatMap((sym) => openSellOrdersFor(open, sym).map((x) => ({ id: x.id.slice(0, 8), symbol: sym, type: x.type, status: x.status, qty: x.qty, filledQty: x.filledQty }))) : null;
+        const sells = open ? [...syms].flatMap((sym) => openSellOrdersFor(open, sym).map((x) => ({ id: x.id.slice(0, 8), symbol: sym, type: x.type, status: x.status, qty: x.qty, filledQty: x.filledQty }))) : null;
         const notFree = held ? held.filter((p) => p.qtyAvailable != null && p.qtyAvailable < p.qty - EPS).map((p) => ({ symbol: p.symbol, qty: p.qty, qtyAvailable: p.qtyAvailable as number })) : null;
+        // The two halves of the whole-account wait's test (`stillHolding` below), written the same way.
+        const heldBy = { openList: open ? [...syms].some((sym) => openSellQty(open, sym) > EPS) : null, freeCount: held ? held.some((p) => p.qtyAvailable != null && p.qtyAvailable < p.qty - EPS) : null };
         const N = CLOSEOUT_LOOK_ITEMS_STORED;
-        coChecks.looks.push({ round, by, at: iso(at), openMs, positionsMs, ok: held !== null, ...(blind ? { blind: true as const } : {}), positions: held ? held.length : null, shares: held ? held.reduce((t, p) => t + p.qty, 0) : null, openSells: sells ? sells.slice(0, N) : null, openSellsMore: sells ? Math.max(0, sells.length - N) : 0, notFree: notFree ? notFree.slice(0, N) : null, notFreeMore: notFree ? Math.max(0, notFree.length - N) : 0, holding });
+        const look: CloseoutLook = { round, by, at: iso(at), openMs, positionsMs, ok: held !== null, ...(blind ? { blind: true as const } : {}), positions: held ? held.length : null, shares: held ? held.reduce((t, p) => t + p.qty, 0) : null, openSells: sells ? sells.slice(0, N) : null, openSellsMore: sells ? Math.max(0, sells.length - N) : 0, notFree: notFree ? notFree.slice(0, N) : null, notFreeMore: notFree ? Math.max(0, notFree.length - N) : 0, heldBy, timedOut, holding };
+        if (coChecks.looks.length < CLOSEOUT_LOOKS_FIRST) coChecks.looks.push(look);
+        else {
+          coChecks.lastLooks.push(look);
+          if (coChecks.lastLooks.length > CLOSEOUT_LOOKS_LAST) {
+            coChecks.lastLooks.shift();
+            coChecks.looksMore++;
+          }
+        }
       } catch {
         // logging only
       }
@@ -1650,7 +1668,7 @@ export class Liquidator {
           readOk = false;
           try {
             if (checks) for (const sym of symbols) noteLook(lookOf(round, "wait", lookAt, openReadAt >= lookAt ? openReadAt - lookAt : null, null, sym, null, openReadAt >= lookAt ? openOrders : null, null, null, null));
-            if (coChecks) noteCoLook(round, "wait", lookAt, openReadAt >= lookAt ? openReadAt - lookAt : null, null, null, openReadAt >= lookAt ? openOrders : null, null, false); // decision 2 of 2026-12-03
+            if (coChecks) noteCoLook(round, "wait", lookAt, openReadAt >= lookAt ? openReadAt - lookAt : null, null, symbols, null, openReadAt >= lookAt ? openOrders : null, null, false); // decision 2 of 2026-12-03
           } catch {
             // logging only
           }
@@ -1662,7 +1680,7 @@ export class Liquidator {
           blindWaitDone = true;
           // Decision 2 of 2026-12-03 (logging only): the look made before the plain half second, whose answer the wait does not act on.
           try {
-            if (coChecks) noteCoLook(round, "wait", lookAt, openReadAt - lookAt, this.d.now().getTime() - openReadAt, held, openOrders, null, true);
+            if (coChecks) noteCoLook(round, "wait", lookAt, openReadAt - lookAt, this.d.now().getTime() - openReadAt, symbols, held, openOrders, null, true);
           } catch {
             // logging only
           }
@@ -1689,7 +1707,7 @@ export class Liquidator {
           // Decision 2 of 2026-11-25 (logging only): what this look showed, and whether the wait goes on. The cheap retry's look reuses the
           // sell gate's one read (made, untimed, before the wait), so its read times are null, not 0.
           if (checks) for (const sym of symbols) noteLook(lookOf(round, "wait", lookAt, cheapOk ? null : openReadAt - lookAt, cheapOk ? null : this.d.now().getTime() - openReadAt, sym, held, openOrders, freeNow(sym), leftNow(sym), goesOn));
-          if (coChecks) noteCoLook(round, "wait", lookAt, openReadAt - lookAt, this.d.now().getTime() - openReadAt, held, openOrders, goesOn, false); // decision 2 of 2026-12-03
+          if (coChecks) noteCoLook(round, "wait", lookAt, openReadAt - lookAt, this.d.now().getTime() - openReadAt, symbols, held, openOrders, goesOn, false, waited >= waitMs); // decision 2 of 2026-12-03
         } catch {
           // logging only
         }
@@ -1706,7 +1724,7 @@ export class Liquidator {
           }
           if (coChecks) {
             // decision 2 of 2026-12-03 (logging only)
-            if (coChecks.polls.length >= CLOSEOUT_LOOKS_STORED) coChecks.pollsMore++;
+            if (coChecks.polls.length >= CLOSEOUT_POLLS_STORED) coChecks.pollsMore++;
             else coChecks.polls.push({ round, at: iso(pollAt), askedMs: pause, countedMs: counted, ms: Math.max(0, this.d.now().getTime() - pollAt) });
           }
         } catch {
@@ -1734,7 +1752,7 @@ export class Liquidator {
         try {
           // Decision 2 of 2026-11-25 (logging only): the positions the step acts on, with the open orders of the wait's last look.
           if (checks) for (const sym of symbols) noteLook(lookOf(round, "step", stepAt, null, cheapOk ? null : Math.max(0, this.d.now().getTime() - stepAt), sym, result.lastLookOk ? freshPositions : null, openOrders, null, null, null));
-          if (coChecks) noteCoLook(round, "step", stepAt, null, Math.max(0, this.d.now().getTime() - stepAt), result.lastLookOk ? freshPositions : null, openOrders, null, false); // decision 2 of 2026-12-03
+          if (coChecks) noteCoLook(round, "step", stepAt, null, Math.max(0, this.d.now().getTime() - stepAt), symbols, result.lastLookOk ? freshPositions : null, openOrders, null, false); // decision 2 of 2026-12-03
         } catch {
           // logging only
         }

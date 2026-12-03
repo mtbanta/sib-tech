@@ -5,7 +5,7 @@
 // returns, are the same with the record on and off (pinned below), and no other sale records it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Liquidator, SellGate, CLOSEOUT_LOOKS_STORED, CLOSEOUT_LOOK_ITEMS_STORED, type LiquidateOptions } from "../src/sells.ts";
+import { Liquidator, SellGate, CLOSEOUT_LOOKS_FIRST, CLOSEOUT_LOOKS_LAST, CLOSEOUT_POLLS_STORED, CLOSEOUT_LOOK_ITEMS_STORED, type LiquidateOptions } from "../src/sells.ts";
 import { closeOut } from "../src/closeout.ts";
 import { MemoryStore } from "../src/store.ts";
 import { ensureDay } from "../src/morning.ts";
@@ -108,11 +108,12 @@ test("the close-out stores closeout_result.checks: a blind look, looks that saw 
   assert.equal(res.flat, true);
   const c = result(w).checks;
   assert.ok(c, "closeout_result carries checks");
-  assert.deepEqual(Object.keys(c), ["rounds", "looks", "looksMore", "polls", "pollsMore"]);
+  assert.deepEqual(Object.keys(c), ["rounds", "looks", "lastLooks", "looksMore", "polls", "pollsMore"]);
+  assert.deepEqual(c.lastLooks, [], "a short close-out fits in the first looks");
   assert.ok(c.rounds >= 1);
   assert.equal(c.looksMore, 0);
   const looks = c.looks as any[];
-  for (const l of looks) assert.deepEqual(Object.keys(l).filter((k) => k !== "blind"), ["round", "by", "at", "openMs", "positionsMs", "ok", "positions", "shares", "openSells", "openSellsMore", "notFree", "notFreeMore", "holding"]);
+  for (const l of looks) assert.deepEqual(Object.keys(l).filter((k) => k !== "blind"), ["round", "by", "at", "openMs", "positionsMs", "ok", "positions", "shares", "openSells", "openSellsMore", "notFree", "notFreeMore", "heldBy", "timedOut", "holding"]);
   for (let i = 1; i < looks.length; i++) assert.ok(Date.parse(looks[i - 1].at) <= Date.parse(looks[i].at), "looks in the order they were made");
   const blind = looks.find((l) => l.blind);
   assert.ok(blind && blind.by === "wait" && blind.holding === null && blind.ok, "the look before the plain half second is kept, not acted on");
@@ -125,10 +126,15 @@ test("the close-out stores closeout_result.checks: a blind look, looks that saw 
   const sawFreeOnly = waits.filter((l) => l.holding && l.openSells.length === 0 && l.notFree.length > 0);
   assert.ok(sawOpen.length >= 1, "a look held by the open list");
   assert.ok(sawFreeOnly.length >= 1, "a look held only by the free count");
+  assert.deepEqual(sawOpen[0].heldBy.openList, true);
+  assert.deepEqual(sawFreeOnly[0].heldBy, { openList: false, freeCount: true });
+  for (const l of waits) assert.equal(l.holding, l.heldBy.openList || l.heldBy.freeCount, "holding is the two halves' or, before the time runs out");
   assert.deepEqual(sawFreeOnly[0].notFree, [{ symbol: first, qty: 5, qtyAvailable: 3 }]);
   const lastWait = waits.at(-1);
   assert.equal(lastWait.holding, false, "the wait ended on a look that found the shares free");
-  assert.deepEqual([lastWait.openSells, lastWait.notFree], [[], []]);
+  assert.deepEqual([lastWait.openSells, lastWait.notFree, lastWait.heldBy, lastWait.timedOut], [[], [], { openList: false, freeCount: false }, false], "found the shares free: both halves false, not timed out");
+  assert.ok(waits.every((l) => l.timedOut === false), "no look reached the limit");
+  assert.equal(blind.timedOut, null);
   assert.equal(lastWait.positions, 3);
   assert.equal(lastWait.shares, 5 + 6 + 7);
   for (const x of sawOpen[0].openSells) {
@@ -145,7 +151,7 @@ test("the close-out stores closeout_result.checks: a blind look, looks that saw 
   assert.deepEqual(Object.keys(r), ["path", "flat", "remaining", "sold", "goneWithoutOwnSale", "errors", "waitedMs", "steps", "timing", "checks"]);
 });
 
-test("a look whose reads fail is kept (ok false, holding null), and the sale goes on as before", async () => {
+test("a look whose reads fail is kept (ok false, holding null, timedOut null), and the close-out still ends flat", async () => {
   const w = world();
   await ensureDay({ store: w.store, broker: w.sim, now: w.now }, D);
   await hold(w, "AAA", 10, 20, 1);
@@ -158,12 +164,14 @@ test("a look whose reads fail is kept (ok false, holding null), and the sale goe
   };
   await closeOut(deps(w), D, { closeAt: CLOSE, path: "close-out", timing: { dueAt: null, triggeredAt: w.now().toISOString() } });
   const looks = result(w).checks.looks as any[];
+  assert.equal(result(w).flat, true, "the close-out still ends flat");
   const failed = looks.find((l) => !l.ok);
+  assert.equal(failed?.timedOut, null);
   assert.ok(failed, `a failed look: ${JSON.stringify(looks)}`);
-  assert.deepEqual([failed.by, failed.holding, failed.positions, failed.shares, failed.notFree, failed.positionsMs], ["wait", null, null, null, null, null]);
+  assert.deepEqual([failed.by, failed.holding, failed.positions, failed.shares, failed.notFree, failed.positionsMs, failed.heldBy.freeCount], ["wait", null, null, null, null, null, null]);
 });
 
-test("bounded: at most CLOSEOUT_LOOKS_STORED looks and polls and CLOSEOUT_LOOK_ITEMS_STORED open sells and positions per look; the rest counted; the stored row stays under 100 KB", async () => {
+test("bounded: the first CLOSEOUT_LOOKS_FIRST looks and the last CLOSEOUT_LOOKS_LAST, those between counted; at most CLOSEOUT_POLLS_STORED polls and CLOSEOUT_LOOK_ITEMS_STORED open sells and positions per look, the rest counted; the stored row stays under 100 KB", async () => {
   const w = world();
   await ensureDay({ store: w.store, broker: w.sim, now: w.now }, D);
   for (let i = 0; i < 30; i++) await hold(w, `Q${String(i).padStart(2, "0")}`, 10, 20 + i, i + 1);
@@ -172,14 +180,20 @@ test("bounded: at most CLOSEOUT_LOOKS_STORED looks and polls and CLOSEOUT_LOOK_I
   await closeOut(deps(w), D, { closeAt: CLOSE, path: "midday", alert: false, maxRounds: 4, waitForOwnSells: false });
   const r = result(w);
   const c = r.checks;
-  assert.equal(c.looks.length, CLOSEOUT_LOOKS_STORED);
+  assert.equal(c.looks.length, CLOSEOUT_LOOKS_FIRST);
+  assert.equal(c.lastLooks.length, CLOSEOUT_LOOKS_LAST);
   assert.ok(c.looksMore > 0, `looksMore ${c.looksMore}`);
-  assert.ok(c.polls.length <= CLOSEOUT_LOOKS_STORED);
-  for (const l of c.looks) {
+  assert.equal(c.looks[0].round, 1, "the start is kept");
+  assert.equal(c.lastLooks.at(-1).round, c.rounds, "and the last round's end");
+  assert.equal(c.lastLooks.at(-1).by, "step");
+  assert.ok(c.polls.length <= CLOSEOUT_POLLS_STORED);
+  for (const l of [...c.looks, ...c.lastLooks]) {
     assert.ok((l.openSells?.length ?? 0) <= CLOSEOUT_LOOK_ITEMS_STORED && (l.notFree?.length ?? 0) <= CLOSEOUT_LOOK_ITEMS_STORED);
   }
   assert.ok(c.looks.some((l: any) => l.notFreeMore === 30 - CLOSEOUT_LOOK_ITEMS_STORED), "the positions beyond the cap are counted");
   assert.ok(c.looks.some((l: any) => l.openSellsMore > 0), "the open sells beyond the cap are counted");
+  const timedOut = [...c.looks, ...c.lastLooks].filter((l: any) => l.by === "wait" && !l.blind && l.holding === false);
+  assert.ok(timedOut.length >= 1 && timedOut.every((l: any) => l.heldBy.freeCount === true && l.timedOut === true), "a wait that ran out its time ends on holding false, timedOut true, with a half still true");
   const bytes = Buffer.byteLength(JSON.stringify(r));
   assert.ok(bytes < 100_000, `stored row ${bytes} bytes`);
 });
@@ -194,4 +208,47 @@ test("only the close-out records it: a sale without the option (flatten, the los
   await hold(w2, "AAA", 10, 20, 1);
   const own = await w2.liquidator.flatten({ reason: "missing exits", tradeDate: D, only: ["AAA"], ownEntryOnly: { maxQty: { AAA: 10 } }, recordCloseoutLooks: true });
   assert.equal(own.closeoutChecks, undefined, "never in one position's own sale, even if asked");
+});
+
+test("group 2, round 1: openSells and heldBy follow the wait's own symbols: a retry for some symbols does not list another symbol's resting exits, and an unfilled entry's pending cancel (no position) is not listed", async () => {
+  // (a) A retry for AAA only (the mid-day close-out's retries pass onlySymbols): BBB's exits rest on, untouched.
+  const w = world();
+  await ensureDay({ store: w.store, broker: w.sim, now: w.now }, D);
+  await hold(w, "AAA", 10, 20, 1);
+  await hold(w, "BBB", 5, 30, 2);
+  w.sim.staleHeld.set("AAA", 3);
+  const clearAt = w.sim.simMs + 2_000;
+  const positions = w.sim.listPositions.bind(w.sim);
+  w.sim.listPositions = async () => {
+    if (w.sim.simMs >= clearAt) w.sim.staleHeld.delete("AAA");
+    return positions();
+  };
+  await closeOut(deps(w), D, { closeAt: CLOSE, path: "retry", onlySymbols: ["AAA"], maxRounds: 1, waitForOwnSells: false, alert: false });
+  const looks = [...result(w).checks.looks, ...result(w).checks.lastLooks] as any[];
+  const waits = looks.filter((l) => l.by === "wait" && l.ok);
+  assert.ok(waits.length >= 2);
+  for (const l of looks) if (l.openSells) assert.ok(l.openSells.every((x: any) => x.symbol === "AAA"), `only AAA listed: ${JSON.stringify(l.openSells)}`);
+  const held = waits.filter((l) => l.holding);
+  assert.ok(held.length >= 1 && held.every((l) => l.heldBy.freeCount === true && l.heldBy.openList === false), "held by AAA's free count only");
+  assert.ok(w.sim.orders.some((o) => o.symbol === "BBB" && o.legs.some((x) => x.status === "new" || x.status === "held")), "BBB's exits still rest at Alpaca");
+
+  // (b) The whole account: an unfilled entry (ZZZ, no position) whose cancel stays pending; AAA held only by its free count.
+  const w2 = world();
+  await ensureDay({ store: w2.store, broker: w2.sim, now: w2.now }, D);
+  await hold(w2, "AAA", 10, 20, 1);
+  await w2.sim.submitEntry({ symbol: "ZZZ", qty: 1, stopPrice: 9.87, takeProfitPrice: 10.08, referencePrice: 10, clientOrderId: clientOrderIdFor(D, "ZZZ", 9) });
+  w2.sim.cancelMs = 3_000;
+  w2.sim.staleHeld.set("AAA", 3);
+  const clear2 = w2.sim.simMs + 2_000;
+  const positions2 = w2.sim.listPositions.bind(w2.sim);
+  w2.sim.listPositions = async () => {
+    if (w2.sim.simMs >= clear2) w2.sim.staleHeld.delete("AAA");
+    return positions2();
+  };
+  await closeOut(deps(w2), D, { closeAt: CLOSE, path: "close-out", waitForOwnSells: false, alert: false });
+  const looks2 = [...result(w2).checks.looks, ...result(w2).checks.lastLooks] as any[];
+  for (const l of looks2) if (l.openSells) assert.ok(!l.openSells.some((x: any) => x.symbol === "ZZZ"), `ZZZ not listed: ${JSON.stringify(l.openSells)}`);
+  const held2 = looks2.filter((l) => l.by === "wait" && l.holding === true);
+  assert.ok(held2.length >= 1);
+  assert.ok(held2.at(-1).heldBy.freeCount === true, "the last holding look was held by the free count");
 });
