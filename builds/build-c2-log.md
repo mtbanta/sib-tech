@@ -1166,3 +1166,18 @@ Unchanged: all standing rules in CLAUDE.md. Paper only.
 - **Item 2:** in CLAUDE.md word for word (`7c53543`).
 - **Item 3:** the folder-safety proposal updated for item 2, with where it stands (`96feed9`).
 - **Item 4:** proposal `builds/c2-proposal-2026-12-03-documents.md`. Group 2's round 1 returned CHANGES REQUIRED: the afternoon load window rulings would have stood only in the archive, the archive header contradicted decisions still followed, and open items were not carried. All fixed in `9402f16`. Round 2 running. Nothing applied.
+
+## Piece b release passed both groups; documents proposal passed group 2 (2026-12-03, 5:38 AM CT by `date`)
+
+- **`release-2026-12-03-b` at `49b5ca9`: group 1 PASS and group 2 PASS in rounds 1, 2 and 3** (tsc clean and 2,026 of 2,026 in each).
+  - Group 1, round 2: the day at and around the close (to the millisecond); the calendar read capped at 3 tries with 0.5 s and 1 s waits; the last message wins; a restart keeps the switch; the image differs from v49 only in src.
+  - Group 1, round 3: the hold of up to about 31.5 s after the close happens only on the first pass after a start (the finder keeps the next session), stays inside Healthchecks' 60 s period and 180 s grace and the 60 s pass watchdog, and is not new in kind (v49's `bracket` and `limits` make the same read). Nothing new runs at start-up.
+  - Group 2, round 2: all 19 replies read as Michael would. Friday's reviewers match the evening row by `date` (the next trading day). The tests pass under four time zones and a shifted clock.
+  - Group 2, round 3: nothing false in status, the posts or the briefs; the merge lost nothing from either side.
+- **Notes for Michael (no change made):**
+  - Status after the close shows only the closed day's switch (incomplete, not false; the parked ", exit pairs on" on "Next session" is recommended).
+  - The pair command decides its day by the time it is handled.
+  - After a rollback to v49, a Thursday-evening `pair off` would go to Thursday's record, so a Friday `on` could then be undone only on Friday morning.
+  - The merge message understates one clause: the daily brief's exit-pair heading also carries piece b's "match by `date`" text.
+- **Deploy:** after today's close through the off-hours checker from a clean clone of `49b5ca9`, per Michael's item 1 ("Deploy after today's close through the checker if both pass"). Rollback v49 by a new branch `rollback-v49` at `98f1f16`. A wake is set for 3:10 PM CT.
+- **Documents proposal (item 4):** group 2 CHANGES REQUIRED in rounds 1 and 2 (fixed), PASS in round 3 at `80610c9`; its notes folded in (`a76279a`). Drafts and proof scripts are in `builds/drafts-2026-12-03-documents/`. Nothing applied; it waits for Michael's yes to the list.
