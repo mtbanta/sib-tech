@@ -1396,3 +1396,13 @@ Kept in scratch until after tonight (4.4 GB left):
 The local branch `r2-on-r1` (`5bb0978`, 2026-11-09, not on GitHub) is untouched; only its worktree record was pruned.
 
 Nothing outside the project and this cleanup's named folders was touched.
+
+## Folder guard stage 1: round 2 CHANGES REQUIRED (2026-12-03, 8:28 AM CT by `date`)
+
+- `9162c66` fixed every round 1 case (all 30 now refused).
+- Round 2 found:
+  - the Monitor tool is not guarded, which is a second shell route;
+  - shell forms the guard misreads: `$'...'` escapes, zsh `(a|b)` paths, `~-`/`~+`/`~N`, script text piped into a shell, a variable at the start of a word (`R=/; find $R`), zsh `cd old new` and CDPATH.
+- Round 2's false refusals block nothing needed tonight: the apply, the v51 deploy and `git revert -m 1` recovery all pass.
+- The builder is fixing these. Since round 3 is the last, the guard now refuses whenever it cannot be sure what the shell will do. The fix is checked against round 2's own 22 cases.
+- If round 3 still finds a blocking gap, stage 1 stops and goes to Michael; nothing is applied tonight without a pass.
