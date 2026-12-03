@@ -69,7 +69,7 @@ export function pairReply(on: boolean, day: DayRecord | null, date: string, was:
   const which = phase === "open" ? `today, ${name}` : phase === "before_open" && day.openAt ? `${name} (its session opens at ${centralClock(day.openAt)})` : name;
   return on
     ? `Exit pairs on for ${which}${was ? " (they were already on)" : ""}: leftover shares after a partial take-profit ${phase === "open" ? "now " : ""}get an exit pair (a take-profit at the bracket's own price and the stop, one cancelling the other) instead of a stop alone, so a close-out can move the take-profit to sell. For ${phase === "open" ? "today" : "that day"} only: off again at the start of the next trading day, or with \`pair off\`.`
-    : `Exit pairs off for ${which}${was ? "" : " (they were not on)"}: leftover shares get a stop alone again. Pairs already placed stay as they are and are still moved at a close-out.`;
+    : `Exit pairs off for ${which}${was ? "" : "; they were not on"}: leftover shares get a stop alone again. Pairs already placed stay as they are and are still moved at a close-out.`;
 }
 
 // Why `load afternoon` cannot start now, or null (Michael's standing requirement of 2026-11-11): today has a mid-day cycle, is approved

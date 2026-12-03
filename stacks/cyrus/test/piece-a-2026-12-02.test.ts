@@ -384,6 +384,15 @@ test("cancelledBy, worker level: a cancel 5 ms after a kept-stop piece reads Alp
   }
 });
 
+test("cancelledBy: a selling-limit piece without a group id is never kept, below the cap too (group 1, round 2, break I5)", async () => {
+  const { rig } = await import("./rig.ts");
+  const r = rig({ orderStream: true });
+  const wk: any = r.worker;
+  wk.startOrderStream(D);
+  for (const groupId of [null, undefined, ""]) wk.afterOrderUpdate({ event: "partial_fill", order: { id: "x", clientOrderId: "x", symbol: "AAA", side: "sell", type: "limit", stopPrice: null, limitPrice: 120, qty: 10, filledQty: 1, filledAvgPrice: 120, status: "partially_filled", legs: [], groupId }, positionQty: null, atMs: 1_000, price: 120, fillQty: 1 });
+  assert.equal(wk.lastLimitSellPieceAt.size, 0);
+});
+
 test("cancelledBy: at most LIMIT_PIECES_KEPT brackets' pieces are kept a day, the oldest dropped first (a dropped one reads not known)", async () => {
   const { rig } = await import("./rig.ts");
   const r = rig({ orderStream: true });
@@ -440,6 +449,10 @@ test("cancelledBy, worker level: when Alpaca's update of the cancel carries no t
   w.sim.onOrderEvent = (event, ord, atMs) => send(event, ord, event === "canceled" && ord.type === "stop" ? (null as unknown as number) : atMs);
   w.sim.partialTakeProfitLive(id, 3, 120); // Alpaca's own cancel at the piece: "Alpaca" if its time had come with it
   await settle();
+  // the report without Alpaca's time is still acted on as before (group 1, round 2, break F2): marked and the entry woken
+  const wk: any = w.r.worker;
+  assert.equal(wk.syncMemory.liveStopCancelSeenAt.has(id), true, "the cancel report was taken");
+  assert.equal(wk.stopCancelSeen.has("AAA"), true, "the entry was marked and woken");
   w.sim.onOrderEvent = send;
   await w.go(5_000, 500);
   const rows = w.rows("trail_stop_cancelled_at_partial_take_profit");
