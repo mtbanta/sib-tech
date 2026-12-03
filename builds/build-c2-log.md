@@ -1027,3 +1027,17 @@ Standing: after release v29 the stack is frozen except bug fixes and what the pa
   - Thursday's end-of-day review: **pid 15444**, phase `summary` for 2026-12-03; first look 3:05:30 PM CT; gives up 9:00 PM CT; hard exit 9:02 PM CT.
   - Both need this session open and the Mac awake.
 - **No re-split of this log now:** it was split at 9:25 PM for this restart (archive 4, proved byte for byte) and is at about 1,030 lines, under 2,500 (the precedent of this morning's and this evening's sessions).
+
+## Tonight's plan (2026-12-02, 10:07 PM CT by `date`)
+
+- **Topology.** Builders work in git worktrees in this session's scratch folder (the commit scan runs there; it checks 0 local values because the key file is only in the main checkout, and every push from `main` checks all 14). Reviewers work in fresh clean clones and never commit. Branches are pushed by name from `main`, requiring "SECRET SCAN (push): clean".
+  - **a:** `night-2026-12-02-a` (from `b38585e`), rounds 4 and 5, group 2 and group 1's no-change check; round 5 is the last allowed, so everything goes into round 4.
+  - **b:** stacked on piece a's round 4 commit, because it changes the same `pair` reply. **b cannot ship without a.** Group 2, with a group 1 no-change check (the stored switch decides how the next day's leftover shares are protected; the coordinator's addition, the safer side, as for piece a).
+  - **c:** `scan-2026-12-02` from `main`, group 2. It never goes to Fly; it is merged to `main` last, after the deploy and every other push, so a false refusal by the new scan cannot block the night's pushes.
+  - **d:** `bracket-default-2026-12-02` from `main`. Group 1 reviews the whole piece (the stop hint touches the `stop` command, which is money-touching), group 2 both parts.
+  - **e:** `loadoff-test-2026-12-02` from `main`, test only, group 1.
+  - **f:** `trials-merge-2026-12-02` from `main`, group 2.
+- **The release:** the merge of what passed both groups, with tests and both groups confirming the merged commit, then the off-hours checker from a clean clone before 8:00 AM CT; `rollback-v48` made first.
+- **Piece f, built by the coordinator:** the merge (`94104a1`) adds only the trial tool's 12 new files (6,054 lines; no file outside `tools/trail-trials*` and `test/trail-trials*`). One of its 120 tests failed on today's code: the K9 "misread" test forced a pair's listed legs to `replaced` and expected the stack's own check (`pairBroken`, `src/exit-pair.ts`) to read the stop leg as lost; since v46 that check reads a `replaced` leg as not ended (the trail release), so today's check reads it correctly. Fixed in the test only (`dd33e8e`): the listed legs are forced `canceled` (still read as lost) and the `replaced` case is asserted as read correctly. The tool's code is unchanged. Michael dropped K9 on 2026-12-02 (11:20 AM), so this affects only a test. 120 of 120 trial tests pass; `npx tsc --noEmit` clean.
+- **"The two leftovers" of the scan follow-up:** not defined in the log in so many words. The builder's reading, from "The pre-push secret scan is live (2026-12-01, about 1:58 PM CT)": (L1) after Control-C the push scan could run on and print "clean" although nothing was sent; (L2) a hand-made `receivepack` setting could get through. Both are being fixed (the stricter side); for Michael to correct.
+- **Item 4 (folder safety):** a proposal only, researched from Claude Code's own documentation by one agent under the folder rule; nothing changed.
