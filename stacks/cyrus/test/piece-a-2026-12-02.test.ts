@@ -215,7 +215,7 @@ test("the worker's evening post names 12-24's early close and 12-25's holiday fr
 
 // ---- the three record fields ----
 
-const plain = { ours: false, atFromAlpaca: true } as const;
+const plain = { ours: false, atFromAlpaca: true, firstDelivery: true } as const; // (`firstDelivery`: round 4; its own tests are in piece-a-round4-2026-12-02.test.ts)
 test("stopCancelledBy: 0 to 10 ms after the bracket's selling-limit piece, no sale of ours, Alpaca's clock: Alpaca's own cancel; otherwise not known", () => {
   assert.equal(STOP_CANCEL_AT_PIECE_MS, 10);
   assert.deepEqual(stopCancelledBy(1_001, 1_000, plain), { pieceAt: new Date(1_000).toISOString(), msAfterPiece: 1, cancelAtClock: "Alpaca", cancelledBy: "Alpaca" });
@@ -224,9 +224,9 @@ test("stopCancelledBy: 0 to 10 ms after the bracket's selling-limit piece, no sa
   assert.equal(stopCancelledBy(999, 1_000, plain).cancelledBy, "not known");
   assert.deepEqual(stopCancelledBy(1_000, undefined, plain), { pieceAt: null, msAfterPiece: null, cancelAtClock: "Alpaca", cancelledBy: "not known" });
   // group 2, round 1: any sale of ours (`ours`), or the worker's clock standing in for Alpaca's, is never "Alpaca"
-  assert.deepEqual(stopCancelledBy(1_001, 1_000, { ours: true, atFromAlpaca: true }), { pieceAt: new Date(1_000).toISOString(), msAfterPiece: 1, cancelAtClock: "Alpaca", cancelledBy: "not known" });
-  assert.deepEqual(stopCancelledBy(1_001, 1_000, { ours: false, atFromAlpaca: false }), { pieceAt: new Date(1_000).toISOString(), msAfterPiece: 1, cancelAtClock: "worker", cancelledBy: "not known" });
-  assert.equal(stopCancelledBy(1_001, 1_000, { ours: false, atFromAlpaca: undefined }).cancelAtClock, "worker", "an older caller without the flag: not Alpaca's clock");
+  assert.deepEqual(stopCancelledBy(1_001, 1_000, { ours: true, atFromAlpaca: true, firstDelivery: true }), { pieceAt: new Date(1_000).toISOString(), msAfterPiece: 1, cancelAtClock: "Alpaca", cancelledBy: "not known" });
+  assert.deepEqual(stopCancelledBy(1_001, 1_000, { ours: false, atFromAlpaca: false, firstDelivery: true }), { pieceAt: new Date(1_000).toISOString(), msAfterPiece: 1, cancelAtClock: "worker", cancelledBy: "not known" });
+  assert.equal(stopCancelledBy(1_001, 1_000, { ours: false, atFromAlpaca: undefined, firstDelivery: true }).cancelAtClock, "worker", "an older caller without the flag: not Alpaca's clock");
 });
 
 test("goneWithoutSale: positions the sale's first read held, not in `sold` and not held at the end (RBRK and XYZ of 2026-12-02)", () => {

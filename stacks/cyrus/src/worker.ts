@@ -200,18 +200,21 @@ export const NOT_FLAT_FAIL_ALERT_MS = 30 * 60_000;
 // the cancel. Never "Alpaca" (group 2, round 1): while `guard.ours` is true (a whole-account sale owned the selling, a close-out, `flatten`,
 // the loss stop's sale, a carried sale or the mid-day close-out; this entry's own sale ran; any sale was in the sell queue; or the daily loss
 // stop fired today in this process, whose retry cancels exits itself: any of them may have sent the cancel), nor when the
-// cancel's time is this worker's clock standing in for Alpaca's (`cancelAtClock` "worker"), nor without a piece of that bracket. Then
+// cancel's time is this worker's clock standing in for Alpaca's (`cancelAtClock` "worker"), nor without a piece of that bracket, nor (piece a,
+// round 4) for a report that is not being handled on its first arrival at that moment (`firstDelivery` not true: a report the trail held and
+// handed on later, by its replay after a raise was found rejected or after a raise in flight settled or its wait ended, or a second report of
+// the same order): either way `ours` is not read at the report's first arrival. Then
 // "not known": read Alpaca's records against the sale's own `cancelsSentAt` or the close-out's steps. The exact answer during a sale of ours
 // (from the sale's own cancel times) is parked for Michael.
 export function stopCancelledBy(
   cancelAtMs: number,
   pieceAtMs: number | undefined,
-  guard: { ours: boolean; atFromAlpaca: boolean | undefined },
+  guard: { ours: boolean; atFromAlpaca: boolean | undefined; firstDelivery?: boolean | undefined },
 ): { pieceAt: string | null; msAfterPiece: number | null; cancelAtClock: "Alpaca" | "worker"; cancelledBy: "Alpaca" | "not known" } {
   const cancelAtClock = guard.atFromAlpaca === true ? "Alpaca" : "worker";
   if (pieceAtMs === undefined || !Number.isFinite(pieceAtMs) || !Number.isFinite(cancelAtMs)) return { pieceAt: null, msAfterPiece: null, cancelAtClock, cancelledBy: "not known" };
   const ms = cancelAtMs - pieceAtMs;
-  const alpaca = guard.ours === false && cancelAtClock === "Alpaca" && ms >= 0 && ms <= STOP_CANCEL_AT_PIECE_MS;
+  const alpaca = guard.ours === false && guard.firstDelivery === true && cancelAtClock === "Alpaca" && ms >= 0 && ms <= STOP_CANCEL_AT_PIECE_MS;
   return { pieceAt: new Date(pieceAtMs).toISOString(), msAfterPiece: ms, cancelAtClock, cancelledBy: alpaca ? "Alpaca" : "not known" };
 }
 export const STOP_CANCEL_AT_PIECE_MS = 10;
@@ -2165,7 +2168,7 @@ export class Worker {
             // (Also any sale going through the sell queue, a one-entry sale outside the protection loop such as the fast sale included, and the
             // daily loss stop's retry once it fired in this process: they may cancel a bracket's stop too. From flags already held; group 2, round 1.)
             const anySale = this.liquidator.isLiquidating() || (s !== null && this.lossMemory.firedDate === s.day.tradeDate);
-            by = stopCancelledBy(info.atMs, info.groupId ? this.lastLimitSellPieceAt.get(info.groupId) : undefined, { ours: ours || anySale, atFromAlpaca: info.atFromAlpaca });
+            by = stopCancelledBy(info.atMs, info.groupId ? this.lastLimitSellPieceAt.get(info.groupId) : undefined, { ours: ours || anySale, atFromAlpaca: info.atFromAlpaca, firstDelivery: info.firstDelivery });
           } catch {
             by = {};
           }

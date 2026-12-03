@@ -183,6 +183,9 @@ export class OrderStream {
   }
 }
 
+// Piece a, round 4 (the record only): at most this many stop cancel reports' order ids kept by one handler (one trading day's live updates).
+export const STOP_CANCELS_KEPT = 50_000;
+
 // What freeing a symbol needs from the rest of the worker.
 export interface FreeDeps {
   // The stored entry, by its client id.
@@ -195,8 +198,11 @@ export interface FreeDeps {
   // The speed release (decision 3): a bracket's stop was cancelled while its take-profit had partly filled, so shares are left
   // without a stop. The worker brings the order sync forward to 3 seconds after `atMs`.
   // `groupId` and `atFromAlpaca` are for the record only (piece a of 2026-12-02, group 2 round 1): the bracket's group id, and whether `atMs`
-  // is Alpaca's own time of the cancel (false: the update carried none and this worker's clock stands in).
-  onStopCancelled?: (info: { clientOrderId: string; symbol: string; atMs: number; groupId?: string; atFromAlpaca?: boolean }) => void;
+  // is Alpaca's own time of the cancel (false: the update carried none and this worker's clock stands in). `firstDelivery` (piece a, round 4,
+  // the record only): true only when this report is being handled on its first arrival from the live updates, at that moment (`handle`, not
+  // held by the trail, and no cancel report for the same order received before by this handler). False for a report the trail held and
+  // handed on later (`apply` called by the trail), and for a second report of the same order.
+  onStopCancelled?: (info: { clientOrderId: string; symbol: string; atMs: number; groupId?: string; atFromAlpaca?: boolean; firstDelivery?: boolean }) => void;
   // Group 1 review, round 1: an exit leg of a filled entry of ours was cancelled, expired or rejected. The worker has the next sync
   // look that entry up even if it is older than the sync's 10 minute read (risk.ts SyncMemory.mustLook).
   onExitEnded?: (clientOrderId: string) => void;
@@ -254,6 +260,10 @@ export class OrderUpdateHandler {
   // Decision 1 of 2026-11-06: group id -> the exit legs that have ended (cancelled, expired or rejected), with what each filled.
   private readonly endedLegs = new Map<string, Map<string, number>>();
   private readonly lostReported = new Set<string>(); // group ids already reported
+  // Piece a, round 4 (the record only, for `firstDelivery`): the order ids of the stop cancel reports `handle` has received from the live
+  // updates, marked on arrival, before the trail may hold the report. At most STOP_CANCELS_KEPT; once full, no id is added or dropped and every
+  // further report reads as not a first delivery (the safe side), so nothing is ever forgotten and taken for new.
+  private readonly stopCancelsReceived = new Set<string>();
   readonly lostExits = { reported: 0 };
   private readonly d: FreeDeps;
 
@@ -313,16 +323,29 @@ export class OrderUpdateHandler {
     } catch {
       /* the moves' record must never break the handler */
     }
+    const first = this.firstStopCancelReport(u); // the record only (piece a, round 4): marked before the trail may hold it
     try {
       if (this.d.heldByTrail?.(u)) return;
     } catch {
       /* the trail's record must never break the handler */
     }
-    await this.apply(u);
+    await this.apply(u, first);
   }
 
-  // What an update means for the entries and their exits (called again by the trail for an update it had held).
-  async apply(u: TradeUpdate): Promise<void> {
+  // Piece a, round 4 (the record only): true when `u` is a stop's cancel report and no cancel report of that order was received before.
+  // Every other update: false (it is only read for a stop's cancel). Never throws; changes nothing but its own set.
+  private firstStopCancelReport(u: TradeUpdate): boolean {
+    const o = u.order;
+    if (u.event !== "canceled" || o.side !== "sell" || !(o.type === "stop" || o.stopPrice !== null)) return false;
+    if (this.stopCancelsReceived.has(o.id)) return false;
+    if (this.stopCancelsReceived.size >= STOP_CANCELS_KEPT) return false;
+    this.stopCancelsReceived.add(o.id);
+    return true;
+  }
+
+  // What an update means for the entries and their exits (called again by the trail for an update it had held). `firstDelivery` is for the
+  // record only (`onStopCancelled`): `handle` passes it; any other caller (the trail handing on a report it held) leaves it false.
+  async apply(u: TradeUpdate, firstDelivery = false): Promise<void> {
     const o = u.order;
     const g = o.groupId ?? null;
     const isFill = u.event === "fill" || u.event === "partial_fill";
@@ -372,7 +395,7 @@ export class OrderUpdateHandler {
       const exited = [...(this.exitLegs.get(g) ?? new Map<string, number>()).values()].reduce((a, b) => a + b, 0);
       if (info && info.final && info.filledQty > 0 && exited > 1e-9 && exited < info.filledQty - 1e-9) {
         this.counts.stopGaps++;
-        this.d.onStopCancelled?.({ clientOrderId: info.clientOrderId, symbol: o.symbol, atMs: u.atMs ?? this.d.now(), groupId: g, atFromAlpaca: u.atMs !== null });
+        this.d.onStopCancelled?.({ clientOrderId: info.clientOrderId, symbol: o.symbol, atMs: u.atMs ?? this.d.now(), groupId: g, atFromAlpaca: u.atMs !== null, firstDelivery });
       }
       return;
     }
