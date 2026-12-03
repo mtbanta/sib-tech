@@ -1418,3 +1418,14 @@ Also push the old local branch r2-on-r1 to archive/r2-on-r1 with the same label,
 ````
 - Added to CLAUDE.md word for word, after the PROJECT_STATE archive rule (8:47 AM CT).
 - r2-on-r1 (`5bb0978`) pushed as `archive/r2-on-r1` (`6e81978`, label commit on top; confirmed with `git ls-remote`), its scratch worktree removed, then deleted locally with `git branch -D` (8:48 AM CT). Free space: 43 GB.
+
+## Folder guard stage 1: STOP AND FLAG MICHAEL at group 2's round 3 (2026-12-03, 9:01 AM CT by `date`)
+
+- Round 3 on `8f267f3`: **STOP AND FLAG MICHAEL**. The guard still allows some plain-text reads or listings of the home folder:
+  - (A1) zsh variable flags and modifiers on known variables: `$=HOME`, `$~HOME`, `$PWD:h:h`, `${PWD%/*/*}`;
+  - (A2) `/` or `/Users` passed to programs not on the guard's search list: `diff -rq`, `zip -r`, `pax`, `bsdtar`, `rg --files /`, `grep --directories recurse`, `echo /Users | xargs ls -R`;
+  - (A3) paths after `git -C /Users` are resolved against the wrong folder;
+  - (C, unverified) the guard's run time grows exponentially with many `cd x || true`; 22 of them took over 20 s against the 10 s hook limit. Whether a timeout blocks depends on `onFailure: "block"`, still unconfirmed.
+- **Still true:** all three real slips are refused, everything needed tonight or for recovery passes (merge, push, revert, deploy, fly releases, `claude doctor`, hooks), and every bad input is refused. Round 2's 01 and 62 were the reviewer's own mistakes; 40 and 41 are the honest limit.
+- Nothing is applied. The review copies of rounds 2 and 3 are kept until Michael chooses, since a round 4 would reuse their case scripts.
+- **For Michael:** whether and how to go on (options in the builder's message), and how to read "deploy after the close with stage 1 if both pass" for v51.
