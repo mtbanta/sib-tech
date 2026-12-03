@@ -218,7 +218,9 @@ export function formatMorningLine(day: DayRecord, checklist: string[] = [], firs
 export type Command =
   | { kind: "help" }
   | { kind: "status" }
-  | { kind: "stop" }
+  // The stop hint (Michael, 2026-11-30): `stop` with more words after it still stops; `extra` holds those words (only when there are any), so
+  // the reply can ask "Did you mean `bracket stop ...`?".
+  | { kind: "stop"; extra?: string }
   | { kind: "resume" }
   | { kind: "flatten" }
   | { kind: "limits" }
@@ -236,6 +238,8 @@ export type Command =
   // The day's bracket (Michael's answer 4 of 2026-11-30): `bracket stop X% take Y%`; `bracketInvalid` says why it was refused.
   | { kind: "bracket"; bracket: Bracket }
   | { kind: "bracketInvalid"; why: string }
+  // `bracket default` (Michael's backlog item of 2026-11-30): the day back to the default bracket, before Armed.
+  | { kind: "bracketDefault" }
   // The trailing stop (Michael's approvals of 2026-11-30): `trail on uncapped ...` / `trail off`, today only; `trailInvalid` says why not.
   | { kind: "trail"; on: false }
   | { kind: "trail"; on: true; settings: TrailSettings }
@@ -259,8 +263,13 @@ export function parseCommand(content: string): Command {
       return { kind: "help" };
     case "status":
       return { kind: "status" };
-    case "stop":
-      return { kind: "stop" };
+    case "stop": {
+      // Michael (2026-11-30): "when \"stop\" gets extra words, it still stops, but the reply adds \"Did you mean bracket stop ...?\"". Only
+      // the first word of a line counts, so `bracket stop ...` and `load afternoon stop ...` are unchanged. Backticks are dropped from the
+      // echoed words (they would break the reply's code span) and the echo is cut at 60 characters.
+      const extra = text.split(/\s+/).slice(1).join(" ").replaceAll("`", "").split(/\s+/).filter(Boolean).join(" ");
+      return extra === "" ? { kind: "stop" } : { kind: "stop", extra: extra.length > 60 ? `${extra.slice(0, 60)}...` : extra };
+    }
     case "resume":
       return { kind: "resume" };
     case "flatten":
@@ -274,6 +283,7 @@ export function parseCommand(content: string): Command {
     case "pair":
       return arg2 === undefined && (arg1 === "on" || arg1 === "off") ? { kind: "pair", on: arg1 === "on" } : { kind: "unknown", text: content.slice(0, 40) };
     case "bracket": {
+      if (arg1 === "default" && arg2 === undefined) return { kind: "bracketDefault" };
       const p = parseBracket(text.split(/\s+/).slice(1));
       return "bracket" in p ? { kind: "bracket", bracket: p.bracket } : { kind: "bracketInvalid", why: p.error };
     }

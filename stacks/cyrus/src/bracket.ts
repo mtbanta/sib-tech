@@ -7,11 +7,20 @@
 // of a normal entry's bracket: sizing, limits, the gate's checks and the exits' order types are unchanged. A stored value that does not read
 // back as two values in range gives the defaults.
 //
+// `bracket default` (Michael's backlog item of 2026-11-30, built 2026-12-02) writes BRACKET_DEFAULT_VALUE, read back as the defaults, before
+// Armed under the same timing rule (decideBracketDefault).
+//
 // Research input for a human decision, never an instruction to act. Paper trading only.
 import type { DayRecord } from "./store.ts";
 import { inAfternoonLoad, isLoadDay } from "./load-mode.ts";
+import { STOP_FRACTION, TAKE_PROFIT_FRACTION } from "./strategy.ts";
 
 export const BRACKET_PHASE = "bracket";
+// `bracket default` (Michael's backlog item of 2026-11-30, built 2026-12-02): the phase is written with this word, which storedBracket reads
+// back as null, so the day uses the defaults again. (setPhase writes a value; it cannot remove one.)
+export const BRACKET_DEFAULT_VALUE = "default";
+// The defaults in words, from the strategy's own fractions: "stop 0.4%, take-profit 0.25%".
+export const DEFAULT_BRACKET_IN_WORDS = `stop ${Number((STOP_FRACTION * 100).toFixed(4))}%, take-profit ${Number((TAKE_PROFIT_FRACTION * 100).toFixed(4))}%`;
 export const BRACKET_STOP_MIN_PCT = 1;
 export const BRACKET_STOP_MAX_PCT = 2;
 export const BRACKET_TAKE_MIN_PCT = 1;
@@ -66,12 +75,31 @@ export function bracketLine(day: Pick<DayRecord, "phases">): string | null {
 
 // Michael: "set with the limits". The same timing as a limit before Armed; after Armed it is locked. Pure: no clock, no network.
 export function decideBracket(day: DayRecord, b: Bracket, now: Date, messageAt: Date, mode: "edit" | "tighten"): { ok: true; value: string } | { ok: false; reply: string } {
-  if (!day.isTradingDay) return { ok: false, reply: "That day is not a trading day, so the bracket was not changed." };
-  if (day.status === "lapsed") return { ok: false, reply: "Too late: that day opened with limits undecided, so there is no trading that day and the bracket was not changed." };
+  const why = bracketRefusal(day, now, messageAt, mode);
+  return why ? { ok: false, reply: why } : { ok: true, value: formatBracket(b) };
+}
+
+// Why the day's bracket cannot be changed now, or null. Shared by `bracket stop X% take Y%` and `bracket default` (the same timing rule).
+function bracketRefusal(day: DayRecord, now: Date, messageAt: Date, mode: "edit" | "tighten"): string | null {
+  if (!day.isTradingDay) return "That day is not a trading day, so the bracket was not changed.";
+  if (day.status === "lapsed") return "Too late: that day opened with limits undecided, so there is no trading that day and the bracket was not changed.";
   const asked = day.phases.request && day.phases.request !== "skipped" ? new Date(day.phases.request) : null;
-  if (!asked || messageAt < asked) return { ok: false, reply: "That message is older than the request for that day, so I ignored it." };
-  if (mode === "tighten" || day.phases.armed !== undefined || day.phases.rearm !== undefined) return { ok: false, reply: "Locked: the day is armed, so the bracket can no longer be changed. It opens again with the next evening post." };
-  if (!day.openAt || now >= day.openAt) return { ok: false, reply: "Too late: that day has already opened, so the bracket was not changed." };
-  if (isLoadDay(day)) return { ok: false, reply: "Not changed: it is a load day, and the bracket setting applies on normal days only. Send `load off` first if you want a normal day." };
-  return { ok: true, value: formatBracket(b) };
+  if (!asked || messageAt < asked) return "That message is older than the request for that day, so I ignored it.";
+  if (mode === "tighten" || day.phases.armed !== undefined || day.phases.rearm !== undefined) return "Locked: the day is armed, so the bracket can no longer be changed. It opens again with the next evening post.";
+  if (!day.openAt || now >= day.openAt) return "Too late: that day has already opened, so the bracket was not changed.";
+  if (isLoadDay(day)) return "Not changed: it is a load day, and the bracket setting applies on normal days only. Send `load off` first if you want a normal day.";
+  return null;
+}
+
+// `bracket default` (Michael, 2026-11-30: "a \"bracket default\" command that returns the day to the default bracket before Armed"). The same
+// timing rule as `bracket stop` first, so after Armed it gives the same reason. Then, while trailing is on for that day, it is refused
+// (`trailOn`, the caller's read of the same record): trailing needs a bracket set, so `trail off` comes first (the builder's safer choice,
+// for Michael to confirm). With no bracket set there is nothing to change (`already`). Pure: no clock, no network.
+export function decideBracketDefault(day: DayRecord, now: Date, messageAt: Date, mode: "edit" | "tighten", trailOn: boolean): { ok: true; value: string; was: Bracket } | { ok: false; reply: string; already?: true } {
+  const why = bracketRefusal(day, now, messageAt, mode);
+  if (why) return { ok: false, reply: why };
+  const was = storedBracket(day);
+  if (trailOn) return { ok: false, reply: `Not changed: trailing is on for that day, and it needs a bracket set. Send \`trail off\` first, then \`bracket default\`.` };
+  if (!was) return { ok: false, already: true, reply: `The bracket was already the default (${DEFAULT_BRACKET_IN_WORDS}), so nothing changed.` };
+  return { ok: true, value: BRACKET_DEFAULT_VALUE, was };
 }
