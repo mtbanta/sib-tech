@@ -1318,3 +1318,11 @@ Unchanged: all standing rules in CLAUDE.md. Paper only.
   - a subagent reading the project and scratch.
 - **Recovery:** `git revert -m 1 <merge>` and push passes the guard. If the hook cannot start at all (node not found, for example), it refuses every tool, Bash included, and Michael removes the file by hand. That is why it is applied after the close and tested at once.
 - **Question for Michael:** the auto-memory folder (outside the project) can be written but not read under the guard as built. Kept as built, the safer side, pending his ruling.
+
+## Michael's /context figure for CLAUDE.md (2026-12-03, about 8:00 AM CT), saved verbatim
+
+````text
+The "before" figure: CLAUDE.md was 23.4k tokens in /context on 2026-12-02 at 10:09 PM. The "after" figure comes from /context at the next restart; I will send it then.
+````
+
+- Logged: before, 23.4k tokens (62,968 characters). After: owed at the next restart (the merged file is 30,882 characters; the builder's estimate is about 11.5k tokens, a guess until his figure arrives).
