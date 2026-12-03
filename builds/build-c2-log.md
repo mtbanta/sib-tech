@@ -2162,3 +2162,45 @@ My ruling on the 2:45 close-out and the close-out fix come in my first message a
 ````
 
 - Passed by message to both capped-entries reviewers (group 1 and group 2, round 1). Items 2 and 3 are changes: they go into the round 2 fixes with whatever round 1 finds. Item 3 refuses at the command, so no setting can refuse every entry; item 2 adds the stated words to `bracket default`'s reply when capped entries were on. Items 1 and 4 need no change (item 1 subject to group 2).
+
+## Capped entries: round 1 verdicts and Michael's choices (written 5:38 PM CT by `date`)
+
+- **Group 1 round 1: CHANGES REQUIRED.**
+  - **Blocking:** when Alpaca's live update of a partial fill has not arrived by 5 s, the single cancel goes out on a partly filled entry. The causes include the stream being down, reconnecting or late. This breaks answer 3, and the run log calls it `expired`. The reviewer's probe showed 4 of 9 shares held after the cancel, exits held, and no sale, stop or alert.
+  - **Notes:**
+    - The gate checks the switch but takes the cushion from the signal, not the day's stored value.
+    - On a sub-cent print the limit can be under 1 cent above the signal, always in the safe direction.
+    - The `stop` reply says "Open positions keep their protective stops", which is not true for a partly filled capped entry.
+    - Item 3 must compare against the bracket's own take-profit, allow for rounding, and cover a later `bracket`.
+    - Pending exposure at the signal price is as before.
+    - Two deliberate breaks survived, on redundant checks; 25 of 27 were caught.
+    - Some partial tests encode Alpaca's documented behaviour, not measured behaviour.
+  - **Full suite:** 2,103 of 2,103.
+  - **Guard:** one false refusal by rule b, a regular expression read as a path. Probes A2 and A3 were not run because of it.
+- **Group 2 round 1: CHANGES REQUIRED.**
+  - **Michael's item 1:** nothing he relies on is lost by dropping ", with or without a deploy".
+  - **Blocking findings:**
+    - (1) A fill handled before the entry is scheduled is logged as `filled_within_limit` with no time, so the fastest fills are counted as slow.
+    - (2) The review briefs say nothing about capped entries.
+    - (3) The reply says "at most 0.2% above", but the cushion is rounded up (for example 0.227% at 17.63).
+    - (4) and (5) are Michael's items 2 and 3, with wording advice:
+      - name the day outside a session;
+      - `bracket default` only hid the switch, so a later bracket silently brought capped entries back;
+      - the largest cushion that works depends on price rounding;
+      - the reverse order (bracket after `capped on`) must be covered.
+  - **Notes:**
+    - help does not show the N% form;
+    - several wordings;
+    - the partial is stored twice, and the run-log header comment is now wrong;
+    - `cappedCounts` is never read;
+    - the load summary's failed-cancel count would include capped failures;
+    - missing reply tests.
+  - **Full suite:** 2,103 of 2,103.
+  - **Guard:** no refusals.
+- **Michael's choices (answers to the builder's questions in this session, about 5:45 PM CT; the option chosen, word for word):**
+  1. The partial fix: "Yes, build it (Recommended)". Before the 5 s cancel, read that one order from Alpaca once, with no retry. If any shares have filled, or the read fails, do not cancel; keep it working and log it. Load entries are unchanged.
+  2. The cushion check: "Yes, add the check (Recommended)". The gate refuses a capped entry whose cushion is not the day's stored one.
+  3. Off for the day: "Really off, both (Recommended)". `bracket default` and `load on` both set the switch off for that day, and the reply says so, naming the day when sent outside its session. Capped entries come back only by `capped on`.
+  4. The reverse order: "Bracket set, capped off (Recommended)". A bracket whose take-profit is too small for the cushion is accepted, and capped entries are switched off for that day. The reply says why and names the largest cushion that would work.
+- **Round 2:** the fixes go to the same builder on the same branch. Then group 1 and group 2 round 2 review fresh clones of the new head. The round 1 review copies are deleted now that the verdicts are recorded.
+- **Guard tally: 7.** The two new refusals were the group 1 reviewer's heredoc and my own tally line quoting the same regular expression, both false refusals by rule b. The tally line was written with the Edit tool instead.
