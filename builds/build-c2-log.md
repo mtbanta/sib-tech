@@ -1284,3 +1284,19 @@ Unchanged: all standing rules in CLAUDE.md. Paper only.
 ````text
 (a): run round 5 on 8798e00, then merge
 ````
+
+## Documents job merged (2026-12-03, 7:46 AM CT by `date`)
+
+- Group 2 round 5 (Michael's choice (a)) on `8798e00`: **PASS**.
+  - The index has 114 lines for 114 paragraphs, in body order, none blank.
+  - Both proofs pass byte for byte.
+  - The change touches only `build-ps.py` and the archive.
+  - The trial merge had no conflict.
+- Merged into `main` as `819eaa7`.
+  - CLAUDE.md: 62,968 to 30,882 characters.
+  - PROJECT_STATE.md: 824 to 364 lines, plus this entry.
+- Scripts and proofs: `builds/docs-job-2026-12-03/`.
+- **Owed:** Michael's `/context` figure for CLAUDE.md, before (about 23,000 tokens by his earlier figure) and after.
+  - The builder cannot run `/context`.
+  - CLAUDE.md is loaded when a session starts, so the after figure may need a restart to show.
+- Round 2's notes are handled by the new PROJECT_STATE entry: the proposal no longer waits, the scripts folder is named, and the removed drafts folder is noted. Next Steps' stale opening is left for the next archive pass.
