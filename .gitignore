@@ -1,6 +1,8 @@
 .DS_Store
 .claude/*
 !.claude/agents/
+!.claude/settings.json
+!.claude/hooks/
 .playwright-mcp/
 .env
 .env.*
