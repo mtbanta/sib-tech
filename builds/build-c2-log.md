@@ -1120,3 +1120,8 @@ Standing: after release v29 the stack is frozen except bug fixes and what the pa
 
 - **Measured:** on `main` `4f61162` (a clean clone), the full suite passes 2,012 of 2,012, but `npx tsc --noEmit` fails with two errors in `stacks/cyrus/test/secret-scan.test.ts` (a loop over a two-pair array literal destructured as `[f, limit]`, typed `string | undefined`), from piece c's round 1 test commit `0ee748b`. Its builder reported tsc clean only for `ae964a7`; its reviewers ran the suite (types stripped). No production effect: the worker image holds no tests and nothing in a deploy runs tsc; v49 does not contain piece c.
 - **Fix:** `0c95405` on branch `tsc-fix-2026-12-03` adds `as const` to that array (types only). tsc clean; that test file 35 of 35. Group 2 review round 1 running; merged to `main` only after it passes.
+
+## Type check fix merged (2026-12-03, 1:12 AM CT by `date`)
+
+- `0c95405` (`as const` on one test array) passed group 2 in rounds 1, 2 and 3: one line; identical code once types are stripped; tsc clean after a trial merge into main; mutating either scan's time-limit name still fails the test; full suite 2,012 of 2,012 (the known midday flake once, passing alone). Merged to `main`. No production effect (tests are not in the image; v49 does not contain piece c).
+- **Note for Michael (no change made):** `tsconfig.json` covers only `src` and `test`, so `scripts/*.mjs` (the secret scans) and `tools/*.mjs` are never type checked (their tests check behaviour). Piece c's reviewers ran the suite but not tsc, which is how the two errors reached main. A cheap guard, for his decision: `npm test` runs `tsc --noEmit` first, and every reviewer prompt requires "tsc clean on the exact reviewed commit".
