@@ -29,7 +29,7 @@ test("help carries v48's pair line and piece d's bracket and load lines, once ea
       assert.ok(!r.said("commands").some((t) => t.includes("(continued in the next message)") || t.includes("(cut short)")), "help was not split");
       for (const line of [PAIR_LINE, BRACKET_LINE, LOAD_LINE_START]) assert.equal(h.split(line).length - 1, 1, line);
       assert.ok(!h.includes("(see line 5 of the limits)"));
-      assert.ok(!/[–—]/.test(h), "no dashes");
+      assert.ok(!/[\u2013\u2014]/.test(h), "no dashes");
     }
   }
 });
