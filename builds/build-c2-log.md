@@ -1417,3 +1417,4 @@ Michael (2026-12-03, about 8:50 AM CT). Add to CLAUDE.md as a standing rule, wor
 Also push the old local branch r2-on-r1 to archive/r2-on-r1 with the same label, then delete it locally.
 ````
 - Added to CLAUDE.md word for word, after the PROJECT_STATE archive rule (8:47 AM CT).
+- r2-on-r1 (`5bb0978`) pushed as `archive/r2-on-r1` (`6e81978`, label commit on top; confirmed with `git ls-remote`), its scratch worktree removed, then deleted locally with `git branch -D` (8:48 AM CT). Free space: 43 GB.
