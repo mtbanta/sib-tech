@@ -1894,3 +1894,11 @@ Michael (2026-12-03, about 2:05 PM CT). Save verbatim in the C2 log and pass to 
   2. The builder's shell command writing this log entry the first time. Its text quoted the guard file's full path, so the guard refused the whole command, although it neither read nor changed the file. **Called out: a false refusal of a normal command** (a log entry naming the path). Nothing in that command ran. It was rewritten without the path.
 - **Counting:** the builder cannot read the guard to learn whether it keeps its own record of refusals. The builder keeps a tally of the refusals it sees and those its subagents report, in `guard-refusals.txt` in its scratch folder. Each handoff reports it, per Michael's item 3 of 9:15 AM.
 - **The stated limits stand,** plus today's test: a hook past its 10 s limit is refused because of `onFailure: "block"`.
+
+## Michael's rule on command style under stage 1 (2026-12-03, about 3:55 PM CT), saved verbatim
+
+````text
+Michael (2026-12-03, about 3:55 PM CT), pass to every builder and reviewer: to avoid permission prompts under stage 1, run commands from the project folder without "cd ... &&" chains or compound one-liners where you can: one plain command per call, scripts in your scratch folder for anything complex. Tell me if a needed command still prompts every time, so we can allow it properly.
+````
+
+- Passed by message to the running capped-entries builder and the running end-of-day reviewer, and added word for word to the shared builder and reviewer rules (`review-prompts/common-rules.txt` in the scratch folder), so every later brief carries it. The builder follows it too: one plain command per call where it can, `git -C` instead of `cd` chains, scripts in the scratch folder for anything complex. Any needed command that still prompts every time will be listed for Michael (3:55 PM CT).
