@@ -1721,3 +1721,35 @@ Michael (2026-12-03, about 12:30 PM CT). Save verbatim in the C2 log.
 
 Unchanged: all standing rules in CLAUDE.md, including disk hygiene. Paper only.
 ````
+
+## The close-out's looks (Michael's decision 2 of 2026-12-03, logging only): built, in review (1:01 PM CT by `date`)
+
+- **Item 1 (scoring):**
+  - Today's end-of-day review prompt carries the ruling word for word: score by (b), with each close-out's raw time without a stop per position (worst and median) beside the score.
+  - Both briefs carry it too (`builds/midday-review-brief.md` and `builds/daily-review-brief.md`, after the pass rule), on this piece's branch, so they reach `main` when it merges.
+  - Today's mid-day entry already gives the raw figures (0 / 6.18 / 13.82 s), so no rerun.
+- **Item 2, the build:** branch `closeout-looks-2026-12-03` at `2a41052`. It is based on `71272aa` (the v51 candidate), so v51 still deploys first and separately, and this follows as its own release.
+  - `src/sells.ts`, `recordCloseoutLooks`: the sale keeps one account-wide entry per look of its wait for the shares (`CloseoutChecks`). Each entry holds:
+    - the open sells Alpaca still listed (short id, symbol, type, status, shares, filled);
+    - the positions whose free count was below the shares held;
+    - the positions and shares held;
+    - when the look was asked and how long its reads took;
+    - whether the wait went on.
+  - It also keeps:
+    - the look before the plain half second (read before but never kept), marked `blind`;
+    - a failed look (`ok: false`);
+    - the step's positions read;
+    - each poll.
+  - Caps: 24 looks and polls, and 20 items per list, with counts beyond.
+  - The recording adds no await, no request and no branch. It reads the clock once more per recorded look.
+  - `src/closeout.ts` switches it on for every `closeOut` path and stores it as `closeout_result.checks`.
+  - **Out of scope, stated:** `flatten`, the loss stop, one position's own sale (which keeps its own record), and the close-out's own later wait for its own sells.
+  - Whether the live updates already reported the take-profit cancels is a separate question. It is left for the proposal Michael asked for if the figures point at Alpaca's open list; nothing is added for it now.
+- **Tests:** `test/closeout-looks-2026-12-03.test.ts`, 5 tests:
+  - the same lagging close-out with the record on and off sends the same broker calls, in the same order, at the same simulated times, with the same result and run-log rows;
+  - the record's shape and order;
+  - a failed look;
+  - the caps, with the row under 100 KB;
+  - no record outside the close-out.
+  - `npm test`: 2,031 of 2,031 pass.
+- **Reviews:** group 1 and group 2 round 1 started in parallel. Each has its own clean clone of `2a41052` in the scratch folder. Free space before the copies: 42 GB.
