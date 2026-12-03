@@ -1661,7 +1661,11 @@ export class Liquidator {
         if ((cancelled || v24Cancelled) && polls === 0 && !blindWaitDone) {
           blindWaitDone = true;
           // Decision 2 of 2026-12-03 (logging only): the look made before the plain half second, whose answer the wait does not act on.
-          if (coChecks) noteCoLook(round, "wait", lookAt, openReadAt - lookAt, this.d.now().getTime() - openReadAt, held, openOrders, null, true);
+          try {
+            if (coChecks) noteCoLook(round, "wait", lookAt, openReadAt - lookAt, this.d.now().getTime() - openReadAt, held, openOrders, null, true);
+          } catch {
+            // logging only
+          }
           // A plain half second, never ended early by an update (group 1 review, round 1): Alpaca's open list may not show a filled
           // entry's exits, so this pause is what lets the cancels land before the first look.
           await this.sleep(500);
