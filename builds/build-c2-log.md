@@ -1265,3 +1265,16 @@ Unchanged: all standing rules in CLAUDE.md. Paper only.
 ````text
 (a): run round 4 on 219cc03, then merge
 ````
+
+## Documents job: STOP AND FLAG MICHAEL at round 4 (2026-12-03, 7:41 AM CT by `date`)
+
+- Round 4 (allowed by Michael's choice (a)) on `219cc03`: **STOP AND FLAG MICHAEL**. The index still missed one entry: the paragraph "Backlog added 2026-11-30 (Michael, not that night):", a dated entry of its own (commit `7709e47`), between the 2026-11-30 4:05 PM and 3:40 PM updates.
+  - No text is lost; both proofs pass. The merge was checked: no conflict, and main changed only the C2 log since `66d6846`.
+  - The stop hint that paragraph describes shipped in v49.
+- **Prepared, not reviewed, not merged:** `8798e00`. The index now has one line per paragraph of the moved block (114 lines for 114 paragraph starts, none blank; an "Earlier entry" stub takes its title from the next line). It is complete by construction, instead of guessing which paragraphs are entries. PROJECT_STATE.md is unchanged and the proof passes.
+- **Michael's choice:**
+  - (a) one more round (round 5) on `8798e00`, then merge;
+  - (b) merge `219cc03` as it is (one 2026-11-30 backlog paragraph without an index line);
+  - (c) merge `8798e00` without another round. Not recommended under the review rule.
+  - The builder recommends (a).
+  - Nothing is merged meanwhile; CLAUDE.md and PROJECT_STATE.md on `main` stay untouched.
