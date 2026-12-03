@@ -84,14 +84,18 @@ export const CLOSEOUT_EARLY_ALERT_MS = 3 * 60_000;
 
 // Michael's request of 2026-12-02 (logging only, from what the sale already knows; nothing reads it): `sold` names only what this sale saw
 // sold, its market sales and the moves already filled at its first read after the moves. A position the sale's first read held, that `sold`
-// does not name and that is not held at the end, went another way: most often a moved take-profit that filled after that read (RBRK and
-// XYZ on 2026-12-02), or its own stop. One entry each: the symbol, the shares that first read showed, and whether this sale's move of its
-// take-profit was accepted. It does not say which order sold them: Alpaca's records do. Null when the sale made no first read.
-export function goneWithoutSale(res: Pick<LiquidateResult, "heldBefore" | "sold" | "steps">, remaining: readonly string[]): Array<{ symbol: string; qty: number; moveAccepted: boolean }> | null {
+// does not name and that the last positions read that worked did not show, went another way: most often a moved take-profit that filled
+// after that read (RBRK and XYZ on 2026-12-02), or its own stop. One entry each: the symbol, the shares that first read showed, and whether
+// this sale's move of its take-profit was accepted. It does not say which order sold them: Alpaca's records do. Null when the sale made no
+// first read, and null when the end was not read (group 2, round 1): not flat with no symbol named, or with the "could not read" marker
+// (`UNREAD_POSITIONS`, the liquidator's and this close-out's own), since every read that finds nothing held makes the close-out flat.
+export const UNREAD_POSITIONS = "(could not read positions)";
+export function goneWithoutSale(res: Pick<LiquidateResult, "heldBefore" | "sold" | "steps">, remaining: readonly string[], flat: boolean): Array<{ symbol: string; qty: number; moveAccepted: boolean }> | null {
   if (!res.heldBefore) return null;
+  if (!flat && (remaining.length === 0 || remaining.includes(UNREAD_POSITIONS))) return null;
   const sold = new Set(res.sold.map((x) => x.symbol));
   const accepted = new Set((res.steps?.replaces ?? []).filter((r) => r.accepted).map((r) => r.symbol));
-  const still = new Set(remaining);
+  const still = new Set(flat ? [] : remaining);
   return Object.entries(res.heldBefore)
     .filter(([symbol]) => !sold.has(symbol) && !still.has(symbol))
     .map(([symbol, qty]) => ({ symbol, qty, moveAccepted: accepted.has(symbol) }));
@@ -118,7 +122,7 @@ export async function closeOut(d: CloseoutDeps, tradeDate: string, options: Clos
     try {
       held = (await d.broker.listPositions()).map((p) => p.symbol);
     } catch {
-      held = ["(could not read positions)"];
+      held = [UNREAD_POSITIONS];
     }
     if (held.length > 0) {
       if (alert) {
@@ -143,7 +147,7 @@ export async function closeOut(d: CloseoutDeps, tradeDate: string, options: Clos
       remaining = held.map((p) => p.symbol);
     } catch {
       flat = false;
-      remaining = ["(could not read positions)"];
+      remaining = [UNREAD_POSITIONS];
     }
   }
   let waitedMs = 0;
@@ -226,7 +230,7 @@ export async function closeOut(d: CloseoutDeps, tradeDate: string, options: Clos
   const timing = { dueAt: options.timing?.dueAt ?? null, triggeredAt: options.timing?.triggeredAt ?? null, triggeredBy: options.timing?.triggeredBy ?? null, startedAt: new Date(startedAt).toISOString(), saleStartedAt: res.startedAt ?? null, movePhaseStartedAt: res.movePhaseStartedAt ?? null, reads: res.reads ?? [], readsMore: res.readsMore ?? 0 };
   let goneWithoutOwnSale: ReturnType<typeof goneWithoutSale> = null;
   try {
-    goneWithoutOwnSale = goneWithoutSale(res, flat ? [] : remaining); // Michael's request of 2026-12-02 (logging only)
+    goneWithoutOwnSale = goneWithoutSale(res, remaining, flat); // Michael's request of 2026-12-02 (logging only)
   } catch {
     goneWithoutOwnSale = null;
   }

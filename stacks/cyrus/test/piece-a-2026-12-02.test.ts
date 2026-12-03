@@ -5,7 +5,7 @@ import { test as nodeTest } from "node:test";
 import assert from "node:assert/strict";
 import { pairReply } from "../src/commands.ts";
 import { calendarNote, ensureDay, formatLimitsRequest, NextSessionFinder, postLimitsRequest, type CalendarAnswer } from "../src/morning.ts";
-import { goneWithoutSale } from "../src/closeout.ts";
+import { closeOut, goneWithoutSale, UNREAD_POSITIONS } from "../src/closeout.ts";
 import { STOP_CANCEL_AT_PIECE_MS, stopCancelledBy } from "../src/worker.ts";
 import { exitPairOn } from "../src/exit-pair.ts";
 import { MemoryStore, type DayRecord } from "../src/store.ts";
@@ -56,10 +56,10 @@ test("pair reply on a lapsed day, a weekend, a holiday and a day with no record"
   const lapsed = pairReply(true, tradingDay("2026-12-03", "16:00", "lapsed"), "2026-12-03", false, new Date("2026-12-03T16:00:00Z"));
   assert.match(lapsed, /^Exit pairs on stored for Thursday 2026-12-03, but that day opened with limits undecided, so there is no trading and this changes nothing\. It does not carry/);
   const sat = { ...tradingDay("2026-12-05"), isTradingDay: false, openAt: null, closeAt: null, status: "not_trading_day" } as unknown as DayRecord;
-  assert.equal(pairReply(true, sat, "2026-12-05", false, new Date("2026-12-05T16:00:00Z")), "Today, Saturday 2026-12-05, is not a trading day, so `pair on` changes nothing and nothing was stored. Exit pairs are for one trading day only: send `pair on` on the morning of the trading day.");
+  assert.equal(pairReply(true, sat, "2026-12-05", false, new Date("2026-12-05T16:00:00Z")), "Saturday 2026-12-05 (the date now in New York) is not a trading day, so `pair on` changes nothing and nothing was stored. Exit pairs are for one trading day only: send `pair on` on the morning of the trading day.");
   const xmas = { ...sat, tradeDate: "2026-12-25" } as DayRecord;
-  assert.match(pairReply(false, xmas, "2026-12-25", false, new Date("2026-12-25T16:00:00Z")), /^Today, Friday 2026-12-25, is not a trading day, so `pair off` changes nothing and nothing was stored\./);
-  assert.match(pairReply(true, null, "2026-12-06", false, new Date("2026-12-06T16:00:00Z")), /^Today, Sunday 2026-12-06, is not set up as a trading day, so `pair on` changes nothing and nothing was stored\./);
+  assert.match(pairReply(false, xmas, "2026-12-25", false, new Date("2026-12-25T16:00:00Z")), /^Friday 2026-12-25 \(the date now in New York\) is not a trading day, so `pair off` changes nothing and nothing was stored\./);
+  assert.match(pairReply(true, null, "2026-12-06", false, new Date("2026-12-06T16:00:00Z")), /^Sunday 2026-12-06 \(the date now in New York\) is not set up as a trading day, so `pair on` changes nothing and nothing was stored\./);
 });
 
 async function worker() {
@@ -112,7 +112,7 @@ test("the worker on a Saturday: `pair on` stores nothing and names the day; stat
   await s.at("2026-11-07T16:00:00Z");
   s.ownerSays("pair on", "2026-11-07T16:00:05Z");
   await s.at("2026-11-07T16:00:10Z");
-  assert.ok(s.said("commands").some((t) => t.startsWith("Today, Saturday 2026-11-07, is not a trading day, so `pair on` changes nothing and nothing was stored.")), JSON.stringify(s.said("commands")));
+  assert.ok(s.said("commands").some((t) => t.startsWith("Saturday 2026-11-07 (the date now in New York) is not a trading day, so `pair on` changes nothing and nothing was stored.")), JSON.stringify(s.said("commands")));
   assert.equal(exitPairOn(await s.store.getDay("2026-11-07")), false);
   s.ownerSays("status", "2026-11-07T16:00:11Z");
   await s.at("2026-11-07T16:00:15Z");
@@ -215,13 +215,18 @@ test("the worker's evening post names 12-24's early close and 12-25's holiday fr
 
 // ---- the three record fields ----
 
-test("stopCancelledBy: 0 to 10 ms after a selling limit's piece is Alpaca's own cancel; later, earlier or no piece: not known", () => {
+const plain = { ours: false, atFromAlpaca: true } as const;
+test("stopCancelledBy: 0 to 10 ms after the bracket's selling-limit piece, no sale of ours, Alpaca's clock: Alpaca's own cancel; otherwise not known", () => {
   assert.equal(STOP_CANCEL_AT_PIECE_MS, 10);
-  assert.deepEqual(stopCancelledBy(1_001, 1_000), { pieceAt: new Date(1_000).toISOString(), msAfterPiece: 1, cancelledBy: "Alpaca" });
-  assert.equal(stopCancelledBy(1_010, 1_000).cancelledBy, "Alpaca");
-  assert.equal(stopCancelledBy(1_011, 1_000).cancelledBy, "not known");
-  assert.equal(stopCancelledBy(999, 1_000).cancelledBy, "not known");
-  assert.deepEqual(stopCancelledBy(1_000, undefined), { pieceAt: null, msAfterPiece: null, cancelledBy: "not known" });
+  assert.deepEqual(stopCancelledBy(1_001, 1_000, plain), { pieceAt: new Date(1_000).toISOString(), msAfterPiece: 1, cancelAtClock: "Alpaca", cancelledBy: "Alpaca" });
+  assert.equal(stopCancelledBy(1_010, 1_000, plain).cancelledBy, "Alpaca");
+  assert.equal(stopCancelledBy(1_011, 1_000, plain).cancelledBy, "not known");
+  assert.equal(stopCancelledBy(999, 1_000, plain).cancelledBy, "not known");
+  assert.deepEqual(stopCancelledBy(1_000, undefined, plain), { pieceAt: null, msAfterPiece: null, cancelAtClock: "Alpaca", cancelledBy: "not known" });
+  // group 2, round 1: any sale of ours (`ours`), or the worker's clock standing in for Alpaca's, is never "Alpaca"
+  assert.deepEqual(stopCancelledBy(1_001, 1_000, { ours: true, atFromAlpaca: true }), { pieceAt: new Date(1_000).toISOString(), msAfterPiece: 1, cancelAtClock: "Alpaca", cancelledBy: "not known" });
+  assert.deepEqual(stopCancelledBy(1_001, 1_000, { ours: false, atFromAlpaca: false }), { pieceAt: new Date(1_000).toISOString(), msAfterPiece: 1, cancelAtClock: "worker", cancelledBy: "not known" });
+  assert.equal(stopCancelledBy(1_001, 1_000, { ours: false, atFromAlpaca: undefined }).cancelAtClock, "worker", "an older caller without the flag: not Alpaca's clock");
 });
 
 test("goneWithoutSale: positions the sale's first read held, not in `sold` and not held at the end (RBRK and XYZ of 2026-12-02)", () => {
@@ -230,10 +235,15 @@ test("goneWithoutSale: positions the sale's first read held, not in `sold` and n
     sold: [{ symbol: "CBRS", qty: 2 }, { symbol: "SR", qty: 2 }, { symbol: "OSCR", qty: 9 }],
     steps: { cancelsSentAt: [], cancelsAnsweredAt: [], sells: [], replaces: [{ symbol: "CBRS", at: "", accepted: true }, { symbol: "RBRK", at: "", accepted: true }, { symbol: "SR", at: "", accepted: true }, { symbol: "XYZ", at: "", accepted: true }] },
   } as any;
-  assert.deepEqual(goneWithoutSale(res, []), [{ symbol: "RBRK", qty: 2, moveAccepted: true }, { symbol: "XYZ", qty: 3, moveAccepted: true }]);
-  assert.deepEqual(goneWithoutSale(res, ["XYZ"]), [{ symbol: "RBRK", qty: 2, moveAccepted: true }], "still held at the end: not gone");
-  assert.deepEqual(goneWithoutSale({ ...res, steps: undefined, sold: [] }, [])!.map((x: any) => x.moveAccepted), [false, false, false, false, false]);
-  assert.equal(goneWithoutSale({ sold: [] } as any, []), null);
+  assert.deepEqual(goneWithoutSale(res, [], true), [{ symbol: "RBRK", qty: 2, moveAccepted: true }, { symbol: "XYZ", qty: 3, moveAccepted: true }]);
+  assert.deepEqual(goneWithoutSale(res, ["XYZ"], false), [{ symbol: "RBRK", qty: 2, moveAccepted: true }], "still held at the end: not gone");
+  assert.deepEqual(goneWithoutSale({ ...res, steps: undefined, sold: [] }, [], true)!.map((x: any) => x.moveAccepted), [false, false, false, false, false]);
+  assert.equal(goneWithoutSale({ sold: [] } as any, [], true), null);
+  // group 2, round 1: the end not read gives null, never a list of every unsold position
+  assert.equal(UNREAD_POSITIONS, "(could not read positions)");
+  assert.equal(goneWithoutSale(res, [UNREAD_POSITIONS], false), null, "the marker: the end was not read");
+  assert.equal(goneWithoutSale(res, ["XYZ", UNREAD_POSITIONS], false), null);
+  assert.equal(goneWithoutSale(res, [], false), null, "not flat with nothing named: not a read");
 });
 
 test("the trail's stop-cancel row: Alpaca's cancel at the take-profit's piece is labelled Alpaca; `ours` is unchanged", async () => {
@@ -247,6 +257,7 @@ test("the trail's stop-cancel row: Alpaca's cancel at the take-profit's piece is
   assert.equal(rows.length, 1, JSON.stringify(rows));
   assert.equal(rows[0].ours, false, "no sale of ours owned the selling");
   assert.equal(rows[0].cancelledBy, "Alpaca");
+  assert.equal(rows[0].cancelAtClock, "Alpaca");
   assert.ok(rows[0].msAfterPiece >= 0 && rows[0].msAfterPiece <= 10, JSON.stringify(rows[0]));
   assert.equal(typeof rows[0].pieceAt, "string");
 });
@@ -277,7 +288,7 @@ test("a close-out's moved take-profit that fills: `stop_raise_ended.movedTakePro
 // The three findings of 2026-12-02's 2:45 close-out, reproduced on the simulator: the moves are accepted and do not fill by themselves; as the
 // close-out's cancel-all goes out, Alpaca fills BBB's moved limit whole (as XYZ) and AAA's in part, cancelling AAA's stop 0 ms after that piece
 // (as CHYM, RBRK and PCVX). CCC is sold at market by the close-out.
-test("the 2:45 findings reproduced: `ours` true with `cancelledBy` Alpaca; `takeProfit` 20% with `movedTakeProfit` the moved limit; BBB in `goneWithoutOwnSale`, not in `sold`", async () => {
+test("the 2:45 findings reproduced: `ours` true with `cancelledBy` not known (a whole-account sale may have sent it; the exact answer is parked); `takeProfit` 20% with `movedTakeProfit` the moved limit; BBB in `goneWithoutOwnSale`, not in `sold`", async () => {
   const w = await trailRig({ trail: true });
   const ids: Record<string, string> = {};
   for (const s of ["AAA", "BBB", "CCC"]) ids[s] = await w.hold(s, 10, 100);
@@ -304,7 +315,7 @@ test("the 2:45 findings reproduced: `ours` true with `cancelledBy` Alpaca; `take
   // 1. the raised stop's cancel at the moved limit's piece, during the close-out
   const cancelRows = w.rows("trail_stop_cancelled_at_partial_take_profit");
   assert.equal(cancelRows.length, 1, JSON.stringify(cancelRows));
-  assert.deepEqual([cancelRows[0].symbol, cancelRows[0].ours, cancelRows[0].cancelledBy, cancelRows[0].msAfterPiece], ["AAA", true, "Alpaca", 0]);
+  assert.deepEqual([cancelRows[0].symbol, cancelRows[0].ours, cancelRows[0].cancelledBy, cancelRows[0].msAfterPiece, cancelRows[0].cancelAtClock], ["AAA", true, "not known", 0, "Alpaca"]);
   // 2. BBB's end-of-position row: the order sync never saw the moved order, so `takeProfit` is still the 20% price
   const ended = w.rows("stop_raise_ended");
   const bbb = ended.find((e) => e.symbol === "BBB");
@@ -323,7 +334,254 @@ test("the 2:45 findings reproduced: `ours` true with `cancelledBy` Alpaca; `take
   assert.equal(soldSyms.filter((s: string) => result[0].goneWithoutOwnSale.some((x: any) => x.symbol === s)).length, 0, "no overlap");
 });
 
-test("stopCancelledBy: never Alpaca while the entry's own sale ran (that sale may have sent the cancel)", () => {
-  assert.equal(stopCancelledBy(1_001, 1_000, true).cancelledBy, "not known");
-  assert.equal(stopCancelledBy(1_001, 1_000, false).cancelledBy, "Alpaca");
+
+
+// ---- group 2, round 1 fixes ----
+
+// A piece of an entry's take-profit with its stop KEPT (brief case 7: Alpaca kept the stop at a piece), as the reviewer's probe.
+function keptPiece(sim: SimBroker, clientOrderId: string, qty: number, price: number): void {
+  const s: any = sim;
+  const o = s.orders.find((x: any) => x.clientOrderId === clientOrderId);
+  const tp = o.legs.find((l: any) => l.type === "limit" && ["new", "accepted", "held", "partially_filled"].includes(l.status));
+  tp.filledQty += qty;
+  tp.filledAvgPrice = price;
+  tp.status = "partially_filled";
+  s.removeShares(o.symbol, qty, price);
+  s.onOrderEvent?.("partial_fill", structuredClone(tp), s.simMs);
+}
+// Our own cancel of an entry's stop, landing `ms` after now on Alpaca's clock.
+async function cancelStopAfter(w: Awaited<ReturnType<typeof trailRig>>, clientOrderId: string, ms: number): Promise<void> {
+  (w.sim as any).cancelMs = ms;
+  await w.sim.cancelOrder(w.stopOf(clientOrderId).id);
+  w.sim.advance(ms);
+  await settle();
+}
+
+test("cancelledBy, worker level: a cancel 5 ms after a kept-stop piece reads Alpaca with no sale of ours, and not known while this entry's own sale runs", async () => {
+  for (const ownSale of [false, true]) {
+    const w = await trailRig({ midday: false });
+    const id = await w.hold("AAA", 10, 100);
+    await w.go(11_000, 1_000);
+    const wk: any = w.r.worker;
+    const realBusy = wk.loop.busy.bind(wk.loop);
+    if (ownSale) wk.loop.busy = (x: string) => x === id || realBusy(x); // this entry's own sale is running (it may send the cancel)
+    keptPiece(w.sim, id, 4, 120);
+    await settle();
+    await cancelStopAfter(w, id, 5);
+    wk.loop.busy = realBusy;
+    await w.go(5_000, 500);
+    const rows = w.rows("trail_stop_cancelled_at_partial_take_profit");
+    assert.equal(rows.length, 1, JSON.stringify(rows));
+    assert.deepEqual([rows[0].ours, rows[0].msAfterPiece, rows[0].cancelAtClock, rows[0].cancelledBy], [ownSale, 5, "Alpaca", ownSale ? "not known" : "Alpaca"], JSON.stringify(rows[0]));
+  }
+});
+
+test("cancelledBy, worker level: the 2:45 close-out's cancel-all taking a stop Alpaca kept at a piece 5 ms earlier reads not known (the reviewer's case)", async () => {
+  const w = await trailRig({ trail: true });
+  const ids: Record<string, string> = {};
+  for (const s of ["AAA", "CCC"]) ids[s] = await w.hold(s, 10, 100);
+  await w.go(11_000, 1_000);
+  w.sim.replaceFillDelayMs = 600_000;
+  (w.sim as any).cancelMs = 5;
+  const cancelAll = w.sim.cancelAllOrders.bind(w.sim);
+  let first = true;
+  (w.sim as any).cancelAllOrders = async () => {
+    if (first) {
+      first = false;
+      keptPiece(w.sim, ids.AAA!, 4, 99.99);
+      await settle();
+    }
+    return cancelAll(); // our cancel-all now cancels the kept stop
+  };
+  w.r.setNow("2026-11-02T16:29:59.900Z");
+  await w.r.worker.tick();
+  await settle();
+  await w.go(20_000, 250);
+  const rows = w.rows("trail_stop_cancelled_at_partial_take_profit");
+  assert.equal(rows.length, 1, JSON.stringify(rows));
+  assert.deepEqual([rows[0].symbol, rows[0].ours, rows[0].msAfterPiece, rows[0].cancelledBy], ["AAA", true, 5, "not known"], JSON.stringify(rows[0]));
+});
+
+test("cancelledBy, worker level: when Alpaca's update of the cancel carries no time, the worker's clock stands in, `cancelAtClock` says so and the answer is not known", async () => {
+  const w = await trailRig({ midday: false });
+  const id = await w.hold("AAA", 10, 100);
+  await w.go(11_000, 1_000);
+  const send = w.sim.onOrderEvent!;
+  w.sim.onOrderEvent = (event, ord, atMs) => send(event, ord, event === "canceled" && ord.type === "stop" ? (null as unknown as number) : atMs);
+  w.sim.partialTakeProfitLive(id, 3, 120); // Alpaca's own cancel at the piece: "Alpaca" if its time had come with it
+  await settle();
+  w.sim.onOrderEvent = send;
+  await w.go(5_000, 500);
+  const rows = w.rows("trail_stop_cancelled_at_partial_take_profit");
+  assert.equal(rows.length, 1, JSON.stringify(rows));
+  assert.deepEqual([rows[0].ours, rows[0].cancelAtClock, rows[0].cancelledBy], [false, "worker", "not known"], JSON.stringify(rows[0]));
+});
+
+test("cancelledBy, worker level: the piece is the same bracket's (Alpaca's group id), not another entry's of the same symbol; a stop's own piece is not a selling limit's", async () => {
+  // Two entries of AAA: entry 2's take-profit had a kept-stop piece 30 s ago; entry 1's has one now; entry 2's stop is cancelled 3 ms later.
+  {
+    const w = await trailRig({ midday: false });
+    const id1 = await w.hold("AAA", 10, 100);
+    const id2 = await w.hold("AAA", 10, 100);
+    await w.go(11_000, 1_000);
+    keptPiece(w.sim, id2, 2, 120);
+    await settle();
+    await w.go(30_000, 1_000);
+    keptPiece(w.sim, id1, 2, 120);
+    await settle();
+    await cancelStopAfter(w, id2, 3);
+    await w.go(5_000, 500);
+    const rows = w.rows("trail_stop_cancelled_at_partial_take_profit").filter((r) => r.clientOrderId === id2);
+    assert.equal(rows.length, 1, JSON.stringify(w.rows("trail_stop_cancelled_at_partial_take_profit")));
+    assert.ok(rows[0].msAfterPiece >= 30_000, JSON.stringify(rows[0]));
+    assert.equal(rows[0].cancelledBy, "not known", "entry 1's piece 3 ms before is not entry 2's");
+  }
+  // One entry: a take-profit piece 20 s ago, then a piece of its stop (a stop order, not a selling limit) and the stop's cancel 3 ms later.
+  {
+    const w = await trailRig({ midday: false });
+    const id = await w.hold("AAA", 10, 100);
+    await w.go(11_000, 1_000);
+    keptPiece(w.sim, id, 4, 120);
+    await settle();
+    await w.go(20_000, 1_000);
+    const s: any = w.sim;
+    const stop = w.stopOf(id);
+    stop.filledQty += 2;
+    stop.filledAvgPrice = 99;
+    stop.status = "partially_filled";
+    s.removeShares("AAA", 2, 99);
+    s.onOrderEvent?.("partial_fill", structuredClone(stop), s.simMs);
+    await settle();
+    await cancelStopAfter(w, id, 3);
+    await w.go(5_000, 500);
+    const rows = w.rows("trail_stop_cancelled_at_partial_take_profit");
+    assert.equal(rows.length, 1, JSON.stringify(rows));
+    assert.ok(rows[0].msAfterPiece >= 20_000, JSON.stringify(rows[0]));
+    assert.equal(rows[0].cancelledBy, "not known");
+  }
+});
+
+test("`movedTakeProfit` from the order list: a move accepted and seen by an order read, never filled, then sold at market by the close-out", async () => {
+  const w = await trailRig({ trail: true });
+  const id = await w.hold("AAA", 10, 100);
+  await w.go(11_000, 1_000);
+  w.sim.replaceFillDelayMs = 600_000; // the moved limit never fills: the close-out's backup step sells at market
+  const wk: any = w.r.worker;
+  const replace = w.sim.replaceOrder.bind(w.sim);
+  let seen = 0;
+  (w.sim as any).replaceOrder = async (orderId: string, change: any, t?: number) => {
+    const nu = await replace(orderId, change, t);
+    if (nu.clientOrderId.startsWith("cyrus-m-")) {
+      // what an order read made right after the move would show the trail (the order sync's copy of the entry)
+      const parent = (w.sim as any).orders.find((o: any) => o.legs.some((l: any) => l.id === nu.id));
+      wk.trail.observeEntry(await w.store.getOrder(id), structuredClone(parent), w.sim.simMs);
+      seen++;
+    }
+    return nu;
+  };
+  w.r.setNow("2026-11-02T16:29:59.900Z");
+  await w.r.worker.tick();
+  await settle();
+  await w.go(20_000, 250);
+  await w.go(30_000, 1_000);
+  assert.equal(seen, 1);
+  const moved = w.rows("take_profit_moved").filter((r) => r.symbol === "AAA" && r.accepted);
+  assert.equal(moved.length, 1, JSON.stringify(w.rows("take_profit_moved")));
+  const ended = w.rows("stop_raise_ended").filter((e) => e.symbol === "AAA");
+  assert.equal(ended.length, 1, JSON.stringify(ended));
+  assert.notEqual(ended[0].exitedBy, "moved take-profit", "not reported by a live fill of the moved limit");
+  assert.equal(ended[0].movedTakeProfit, moved[0].limit, JSON.stringify(ended[0]));
+});
+
+test("calendar line: posted on 12-24 after its early close (for 12-28) does not name 12-24 itself, only 12-25", () => {
+  const dec = { from: "2026-12-24", to: "2027-01-07", days: ["2026-12-24", "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07"].map((d) => ({ date: d, open: "09:30", close: d === "2026-12-24" ? "13:00" : "16:00" })) };
+  assert.equal(calendarNote(tradingDay("2026-12-28"), dec, new Date("2026-12-24T18:10:00Z")), "**Calendar:** Friday 2026-12-25 has no session (the market is closed).");
+});
+
+test("goneWithoutOwnSale: null when the close-out could not read the end (its own read after named symbols, or the liquidator's every read after its first)", async () => {
+  const { Liquidator, SellGate } = await import("../src/sells.ts");
+  const { clientOrderIdFor } = await import("../src/gate.ts");
+  const close = new Date(Date.UTC(2026, 10, 2, 21, 0));
+  const world = () => {
+    const sim = new SimBroker(close.getTime() - 15 * 60_000);
+    const say = async () => true;
+    const gate = new SellGate({ broker: sim, say, nowMs: () => sim.simMs, log: () => undefined });
+    const liquidator = new Liquidator({ broker: sim, gate, now: () => new Date(sim.simMs), sleep: sim.sleep, log: () => undefined });
+    const store = new MemoryStore();
+    return { sim, liquidator, store, deps: { broker: sim, liquidator, store, now: () => new Date(sim.simMs), say: say as any, sleep: sim.sleep } };
+  };
+  const hold = async (sim: SimBroker, symbol: string, n: number) => {
+    const id = clientOrderIdFor(D, symbol, n);
+    await sim.submitEntry({ symbol, qty: 10, stopPrice: 19.87, takeProfitPrice: 20.08, referencePrice: 20, clientOrderId: id });
+    sim.fillEntry(id, 20);
+  };
+  const result = (store: MemoryStore) => store.events.filter((e) => e.event === "closeout_result").at(-1)!.data as any;
+
+  // 1. Named symbols: the liquidator sells AAA, then the close-out's own read of the positions fails (its marker).
+  {
+    const w = world();
+    await hold(w.sim, "AAA", 1);
+    await hold(w.sim, "BBB", 2);
+    const flatten = w.liquidator.flatten.bind(w.liquidator);
+    const positions = w.sim.listPositions.bind(w.sim);
+    let failing = false;
+    (w.liquidator as any).flatten = async (o: any) => {
+      const r = await flatten(o);
+      failing = true;
+      return r;
+    };
+    w.sim.listPositions = async () => {
+      if (failing) throw new Error("positions read failed (test)");
+      return positions();
+    };
+    const res = await closeOut(w.deps, D, { closeAt: close, path: "carried", onlySymbols: ["AAA"] });
+    assert.deepEqual([res.flat, res.remaining], [false, [UNREAD_POSITIONS]]);
+    assert.equal(result(w.store).goneWithoutOwnSale, null);
+  }
+  // 2. The whole account: the liquidator's first read works (AAA and BBB held), every later read fails, so nothing is sold and its own
+  //    marker is what it returns. Before the fix both were listed as gone.
+  {
+    const w = world();
+    await hold(w.sim, "AAA", 1);
+    await hold(w.sim, "BBB", 2);
+    const positions = w.sim.listPositions.bind(w.sim);
+    let reads = 0;
+    w.sim.listPositions = async () => {
+      if (++reads > 1) throw new Error("positions read failed (test)");
+      return positions();
+    };
+    const orders = (w.sim as any).listOrdersPaged.bind(w.sim);
+    (w.sim as any).listOrdersPaged = async (...a: any[]) => {
+      if (reads >= 1) throw new Error("orders read failed (test)");
+      return orders(...a);
+    };
+    const res = await closeOut(w.deps, D, { closeAt: close, path: "carried", maxRounds: 2 });
+    const row = result(w.store);
+    assert.equal(res.flat, false);
+    assert.ok(res.remaining.includes(UNREAD_POSITIONS), JSON.stringify({ res, row }));
+    assert.equal(row.sold.length, 0, JSON.stringify(row.sold));
+    assert.equal(row.goneWithoutOwnSale, null, JSON.stringify(row));
+  }
+});
+
+test("pair reply at 11:30 PM CT: the Eastern date is already the next day, and the reply names it without calling it today", async () => {
+  // Friday 2026-12-04 at 11:30 PM CT is Saturday 2026-12-05 in New York.
+  assert.equal(pairReply(true, null, "2026-12-05", false, new Date("2026-12-05T05:30:00Z")), "Saturday 2026-12-05 (the date now in New York) is not set up as a trading day, so `pair on` changes nothing and nothing was stored. Exit pairs are for one trading day only: send `pair on` on the morning of the trading day.");
+  // Thursday 2026-12-24 at 11:30 PM CT is Friday 2026-12-25 (a holiday) in New York.
+  const xmas = { ...tradingDay("2026-12-25"), isTradingDay: false, openAt: null, closeAt: null, status: "not_trading_day" } as unknown as DayRecord;
+  assert.match(pairReply(true, xmas, "2026-12-25", false, new Date("2026-12-25T05:30:00Z")), /^Friday 2026-12-25 \(the date now in New York\) is not a trading day/);
+  // A trading day with no session times kept: named, never "today".
+  const bare = { ...tradingDay("2026-12-07"), openAt: null, closeAt: null } as unknown as DayRecord;
+  assert.match(pairReply(true, bare, "2026-12-07", false, new Date("2026-12-07T05:30:00Z")), /^Exit pairs on for Monday 2026-12-07: /);
+  for (const t of [pairReply(true, null, "2026-12-05", false, new Date("2026-12-05T05:30:00Z")), pairReply(false, xmas, "2026-12-25", false, new Date("2026-12-25T05:30:00Z")), pairReply(true, bare, "2026-12-07", false, new Date("2026-12-07T05:30:00Z"))]) assert.doesNotMatch(t, /today/i);
+  // Through the command processor (the date comes from the clock): Friday 11:30 PM CT.
+  const { rig } = await import("./rig.ts");
+  const fri = new SimBroker(Date.UTC(2026, 11, 5, 5, 25));
+  const s = rig<SimBroker>({ broker: fri, sleep: fri.sleep, simClock: fri });
+  await s.at("2026-12-05T05:25:00Z");
+  s.ownerSays("pair on", "2026-12-05T05:30:00Z");
+  await s.at("2026-12-05T05:30:10Z");
+  const reply = s.said("commands").find((t) => t.includes("`pair on`") || t.startsWith("Exit pairs"));
+  assert.ok(reply && reply.startsWith("Saturday 2026-12-05 (the date now in New York) is not"), JSON.stringify(s.said("commands")));
+  assert.doesNotMatch(reply!, /today/i);
 });

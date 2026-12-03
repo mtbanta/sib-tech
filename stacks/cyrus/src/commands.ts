@@ -54,18 +54,19 @@ export interface CommandDeps {
 // The reply to `pair on` / `pair off` (Michael's request of 2026-12-02, wording only): it names the exact trading day the switch was stored
 // for, which is always the record of today's Eastern date (`date`), the same record the protection code reads. After that day's close, or
 // on a day that opened with limits undecided, the switch is still stored there but changes nothing, and it never carries to the next
-// trading day: the reply says so. `day` null or not a trading day: nothing is stored. Where the switch is stored is unchanged.
+// trading day: the reply says so. `day` null or not a trading day: nothing is stored. Where the switch is stored is unchanged. The reply
+// never calls that day "today" outside its session (group 2, round 1): from 11:00 PM Central the Eastern date is already the next day.
 export function pairReply(on: boolean, day: DayRecord | null, date: string, was: boolean, now: Date): string {
   const word = `pair ${on ? "on" : "off"}`;
   const name = dayWord(date);
   const once = "Exit pairs are for one trading day only: send `pair on` on the morning of the trading day.";
-  if (!day) return `Today, ${name}, is not set up as a trading day, so \`${word}\` changes nothing and nothing was stored. ${once}`;
-  if (!day.isTradingDay) return `Today, ${name}, is not a trading day, so \`${word}\` changes nothing and nothing was stored. ${once}`;
+  if (!day) return `${name} (the date now in New York) is not set up as a trading day, so \`${word}\` changes nothing and nothing was stored. ${once}`;
+  if (!day.isTradingDay) return `${name} (the date now in New York) is not a trading day, so \`${word}\` changes nothing and nothing was stored. ${once}`;
   const notCarried = on ? " It does not carry to the next trading day: send `pair on` again on the morning of that day." : " Every trading day starts with exit pairs off anyway.";
   if (day.status === "lapsed") return `Exit pairs ${on ? "on" : "off"} stored for ${name}, but that day opened with limits undecided, so there is no trading and this changes nothing.${notCarried}`;
   const phase = sessionPhase(day, now);
   if (phase === "after_close") return `Exit pairs ${on ? "on" : "off"} stored for ${name}, whose session has closed, so this changes nothing for trading.${notCarried}`;
-  const which = phase === "before_open" && day.openAt ? `${name} (its session opens at ${centralClock(day.openAt)})` : `today, ${name}`;
+  const which = phase === "open" ? `today, ${name}` : phase === "before_open" && day.openAt ? `${name} (its session opens at ${centralClock(day.openAt)})` : name;
   return on
     ? `Exit pairs on for ${which}${was ? " (they were already on)" : ""}: leftover shares after a partial take-profit ${phase === "open" ? "now " : ""}get an exit pair (a take-profit at the bracket's own price and the stop, one cancelling the other) instead of a stop alone, so a close-out can move the take-profit to sell. For ${phase === "open" ? "today" : "that day"} only: off again at the start of the next trading day, or with \`pair off\`.`
     : `Exit pairs off for ${which}${was ? "" : " (they were not on)"}: leftover shares get a stop alone again. Pairs already placed stay as they are and are still moved at a close-out.`;

@@ -400,7 +400,7 @@ test("`pair on` / `pair off` (the worker): stored in today's record and answered
   s.ownerSays("pair on", "2026-11-07T16:00:05Z");
   await s.at("2026-11-07T16:00:10Z");
   // Piece a of 2026-12-02 (wording only): the reply names the day.
-  assert.ok(s.said("commands").some((t) => t.startsWith("Today, Saturday 2026-11-07, is not a trading day")));
+  assert.ok(s.said("commands").some((t) => t.startsWith("Saturday 2026-11-07 (the date now in New York) is not a trading day")));
   assert.equal(exitPairOn(await s.store.getDay("2026-11-07")), false);
 });
 

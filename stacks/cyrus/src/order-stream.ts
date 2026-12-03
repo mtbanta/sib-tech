@@ -194,7 +194,9 @@ export interface FreeDeps {
   setPosition?: (symbol: string, qty: number, price: number | null) => void;
   // The speed release (decision 3): a bracket's stop was cancelled while its take-profit had partly filled, so shares are left
   // without a stop. The worker brings the order sync forward to 3 seconds after `atMs`.
-  onStopCancelled?: (info: { clientOrderId: string; symbol: string; atMs: number }) => void;
+  // `groupId` and `atFromAlpaca` are for the record only (piece a of 2026-12-02, group 2 round 1): the bracket's group id, and whether `atMs`
+  // is Alpaca's own time of the cancel (false: the update carried none and this worker's clock stands in).
+  onStopCancelled?: (info: { clientOrderId: string; symbol: string; atMs: number; groupId?: string; atFromAlpaca?: boolean }) => void;
   // Group 1 review, round 1: an exit leg of a filled entry of ours was cancelled, expired or rejected. The worker has the next sync
   // look that entry up even if it is older than the sync's 10 minute read (risk.ts SyncMemory.mustLook).
   onExitEnded?: (clientOrderId: string) => void;
@@ -370,7 +372,7 @@ export class OrderUpdateHandler {
       const exited = [...(this.exitLegs.get(g) ?? new Map<string, number>()).values()].reduce((a, b) => a + b, 0);
       if (info && info.final && info.filledQty > 0 && exited > 1e-9 && exited < info.filledQty - 1e-9) {
         this.counts.stopGaps++;
-        this.d.onStopCancelled?.({ clientOrderId: info.clientOrderId, symbol: o.symbol, atMs: u.atMs ?? this.d.now() });
+        this.d.onStopCancelled?.({ clientOrderId: info.clientOrderId, symbol: o.symbol, atMs: u.atMs ?? this.d.now(), groupId: g, atFromAlpaca: u.atMs !== null });
       }
       return;
     }

@@ -190,16 +190,27 @@ export const NOT_FLAT_FAIL_ALERT_MS = 30 * 60_000;
 
 // Michael's request of 2026-12-02 (logging only): who cancelled a bracket's stop that Alpaca's live updates reported cancelled while its
 // take-profit had partly filled. Alpaca cancels a bracket's stop itself at the take-profit's first piece, 1 to 4 ms after it on every case
-// measured (2026-11-30, 2026-12-02), so a cancel 0 to 10 ms after the latest selling-limit piece of the symbol (both on Alpaca's clock; 10 ms
-// is the allowance the K rules give two linked orders) is "Alpaca". Anything else is "not known" from the live updates alone: read Alpaca's
-// records against the sale's own `cancelsSentAt` or the close-out's steps. `ours` (unchanged) only says a sale of ours owned the selling then.
-// `ownSale`: this entry's own sale was running (it may have sent the cancel), so the answer is never "Alpaca" then.
-export function stopCancelledBy(cancelAtMs: number, pieceAtMs: number | undefined, ownSale = false): { pieceAt: string | null; msAfterPiece: number | null; cancelledBy: "Alpaca" | "not known" } {
-  if (pieceAtMs === undefined || !Number.isFinite(pieceAtMs) || !Number.isFinite(cancelAtMs)) return { pieceAt: null, msAfterPiece: null, cancelledBy: "not known" };
+// measured (2026-11-30, 2026-12-02), so a cancel 0 to 10 ms after the latest selling-limit piece of the same bracket (Alpaca's group id; both
+// times Alpaca's own; 10 ms is the allowance the K rules give two linked orders) is "Alpaca", but only when no sale of ours could have sent
+// the cancel. Never "Alpaca" (group 2, round 1): while `ours` is true (a whole-account sale owned the selling, a close-out, `flatten`, the
+// loss stop's sale, a carried sale or the mid-day close-out, or this entry's own sale ran: any of them may have sent the cancel), nor when the
+// cancel's time is this worker's clock standing in for Alpaca's (`cancelAtClock` "worker"), nor without a piece of that bracket. Then
+// "not known": read Alpaca's records against the sale's own `cancelsSentAt` or the close-out's steps. The exact answer during a sale of ours
+// (from the sale's own cancel times) is parked for Michael.
+export function stopCancelledBy(
+  cancelAtMs: number,
+  pieceAtMs: number | undefined,
+  guard: { ours: boolean; atFromAlpaca: boolean | undefined },
+): { pieceAt: string | null; msAfterPiece: number | null; cancelAtClock: "Alpaca" | "worker"; cancelledBy: "Alpaca" | "not known" } {
+  const cancelAtClock = guard.atFromAlpaca === true ? "Alpaca" : "worker";
+  if (pieceAtMs === undefined || !Number.isFinite(pieceAtMs) || !Number.isFinite(cancelAtMs)) return { pieceAt: null, msAfterPiece: null, cancelAtClock, cancelledBy: "not known" };
   const ms = cancelAtMs - pieceAtMs;
-  return { pieceAt: new Date(pieceAtMs).toISOString(), msAfterPiece: ms, cancelledBy: !ownSale && ms >= 0 && ms <= STOP_CANCEL_AT_PIECE_MS ? "Alpaca" : "not known" };
+  const alpaca = guard.ours === false && cancelAtClock === "Alpaca" && ms >= 0 && ms <= STOP_CANCEL_AT_PIECE_MS;
+  return { pieceAt: new Date(pieceAtMs).toISOString(), msAfterPiece: ms, cancelAtClock, cancelledBy: alpaca ? "Alpaca" : "not known" };
 }
 export const STOP_CANCEL_AT_PIECE_MS = 10;
+// At most this many brackets' latest selling-limit piece kept a day (the oldest dropped first; a dropped one reads "not known").
+export const LIMIT_PIECES_KEPT = 5_000;
 
 export class Worker {
   private readonly d: WorkerDeps;
@@ -323,7 +334,8 @@ export class Worker {
   // and the moment the protection loop was woken for (since the redesign of 2026-11-14; the timed sync is gone).
   private readonly stopCancelSeen = new Map<string, { alpacaAtMs: number; receivedMs: number; wokeFor: number }>();
   // Michael's request of 2026-12-02 (logging only): Alpaca's time of the latest piece of a selling limit (a take-profit or a moved one) that the
-  // live updates reported for each symbol today, for `trail_stop_cancelled_at_partial_take_profit.cancelledBy`. Never read by a decision.
+  // live updates reported for each bracket today (by Alpaca's group id, which a bracket's legs and their replacements share), for
+  // `trail_stop_cancelled_at_partial_take_profit.cancelledBy`. Never read by a decision. Cleared each day; at most LIMIT_PIECES_KEPT kept.
   private readonly lastLimitSellPieceAt = new Map<string, number>();
   // The trade digest only (messaging): take-profit legs already counted (Alpaca order ids), so a partial fill and a later fill count once.
   private readonly digestTakeProfits = new Set<string>();
@@ -2110,11 +2122,10 @@ export class Worker {
         // (`ours` only with trailing used that day: with trailing off the line is v45's, { symbol } only; group 1, round 11, B3.)
         this.d.log?.("info", "stop_cancelled_at_partial_take_profit", { symbol: info.symbol, ...(ours && this.trail.used() ? { ours: true } : {}) });
         if (this.trail.used()) {
-          // Michael's request of 2026-12-02 (logging only): who cancelled it, never "Alpaca" while this entry's own sale ran (that sale may have).
+          // Michael's request of 2026-12-02 (logging only): who cancelled it, never "Alpaca" while `ours` (any sale of ours may have sent it).
           let by: ReturnType<typeof stopCancelledBy> | Record<string, never> = {};
           try {
-            const ownSale = this.loop.busy(info.clientOrderId) && !this.syncMemory.stopLookups.has(info.clientOrderId);
-            by = stopCancelledBy(info.atMs, this.lastLimitSellPieceAt.get(info.symbol), ownSale);
+            by = stopCancelledBy(info.atMs, info.groupId ? this.lastLimitSellPieceAt.get(info.groupId) : undefined, { ours, atFromAlpaca: info.atFromAlpaca });
           } catch {
             by = {};
           }
@@ -2254,7 +2265,11 @@ export class Worker {
     // left to cancel). Other ends are forgotten when the sync's order list shows them (forgetEndedBrokenPairs).
     if (o.side === "sell" && u.event === "fill" && this.syncMemory.brokenPairIds.delete(o.clientOrderId)) this.d.log?.("info", "exit_pair_forgotten", { pairClientOrderIds: [o.clientOrderId], by: "live update" });
     // Michael's request of 2026-12-02 (logging only): Alpaca's time of a selling limit's piece, for the trail's stop-cancel row.
-    if (o.side === "sell" && (u.event === "fill" || u.event === "partial_fill") && o.type === "limit" && o.stopPrice === null && u.atMs !== null) this.lastLimitSellPieceAt.set(o.symbol, u.atMs);
+    if (o.side === "sell" && (u.event === "fill" || u.event === "partial_fill") && o.type === "limit" && o.stopPrice === null && u.atMs !== null && o.groupId) {
+      this.lastLimitSellPieceAt.delete(o.groupId);
+      this.lastLimitSellPieceAt.set(o.groupId, u.atMs);
+      if (this.lastLimitSellPieceAt.size > LIMIT_PIECES_KEPT) this.lastLimitSellPieceAt.delete(this.lastLimitSellPieceAt.keys().next().value!);
+    }
     // Decision 4 of 2026-11-06 (shadow only): every fill moves the estimate's own book.
     if ((u.event === "fill" || u.event === "partial_fill") && (o.side === "buy" || o.side === "sell")) {
       try {
