@@ -1300,3 +1300,21 @@ Unchanged: all standing rules in CLAUDE.md. Paper only.
   - The builder cannot run `/context`.
   - CLAUDE.md is loaded when a session starts, so the after figure may need a restart to show.
 - Round 2's notes are handled by the new PROJECT_STATE entry: the proposal no longer waits, the scripts folder is named, and the removed drafts folder is noted. Next Steps' stale opening is left for the next archive pass.
+
+## Folder safety stage 1: built, group 2 round 1 CHANGES REQUIRED (2026-12-03, 7:59 AM CT by `date`)
+
+- **Built:** `b01997a` on branch `folder-guard-2026-12-03`, pushed, not applied. The main checkout's `.claude/` is untouched.
+  - Files: `.claude/settings.json`, `.claude/hooks/folder-guard.mjs`, `.gitignore` lines, `stacks/cyrus/test/folder-guard.test.ts`.
+  - Results: tsc clean; 2,037 of 2,037 tests pass; median guard run 30 ms.
+- **Round 1: CHANGES REQUIRED.** Plain-text forms that reach the home folder were allowed: `$USER` and `$(whoami)` in paths, `$PWD/..` and `$CLAUDE_PROJECT_DIR/..`, brace lists, `${HOME?}` forms, a cd inside a subshell or pipeline, `/Volumes/.../Users`, and a second `-onlyin`.
+  - The builder is fixing these.
+  - The builder also asked for: fail closed when `tool_name` is missing; refuse writes outside the project or the temp folder; allow only this project's temp folder.
+- **Confirmed allowed:**
+  - commit, push, log, worktrees in scratch;
+  - Fly checks and both deploy tools;
+  - test runs in scratch;
+  - log heredocs;
+  - the main session's own task output;
+  - a subagent reading the project and scratch.
+- **Recovery:** `git revert -m 1 <merge>` and push passes the guard. If the hook cannot start at all (node not found, for example), it refuses every tool, Bash included, and Michael removes the file by hand. That is why it is applied after the close and tested at once.
+- **Question for Michael:** the auto-memory folder (outside the project) can be written but not read under the guard as built. Kept as built, the safer side, pending his ruling.
