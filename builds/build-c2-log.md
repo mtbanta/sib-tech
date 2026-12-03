@@ -1499,3 +1499,18 @@ WIDER UNIVERSE, simplified (replaces the five steps): no spares, no swaps during
 
 Unchanged: all standing rules in CLAUDE.md, including disk hygiene. Paper only.
 ````
+
+## Michael's request about the mid-day review (2026-12-03, about 11:15 AM CT), saved verbatim, and what was done (11:13 AM CT by `date`)
+
+````text
+Michael (2026-12-03, about 11:15 AM CT): today's mid-day review didn't run. Run it now per builds/midday-review-brief.md, read only, on today's records since the 10:30 close-out (including the trail, live K1 counting, any cancel during a raise, long fills after 8:40, slippage, and the 10:30 close-out moves). Post the done line in commands. Then tell me in one line why the mid-day wait didn't fire, and confirm the end-of-day wait is running (process id, first look 3:05:30 PM, ends by 9:02 PM). If it isn't, set it now, time-limited and recorded by process id.
+````
+
+- **Why:** the mid-day wait (pid 15442) did fire, at 10:30:32 AM CT ("FIRED after 1 looks: middayFlat yes" in its log). It had been started before this session's conversation was compacted, and the harness never delivered its completion notice to the builder after the compaction, so nothing started the review. The builder did not check the wait's log.
+- The mid-day review was started at about 11:15 AM with Michael's extras.
+- **End-of-day wait:** pid 15444 is running.
+  - first look 2026-12-03T21:05:30Z (3:05:30 PM CT);
+  - gives up 2026-12-04T03:00:00Z (9:00 PM CT);
+  - hard exit 03:02:00Z (9:02 PM CT).
+- **Relay:** because its notice could be lost the same way, a relay watcher was started from the current conversation. It reads that wait's log file every 30 s and ends at 9:05 PM CT at the latest; its pid is recorded below.
+- Relay watcher pid: 34577 (a zsh shell run by the harness; it exits when the end-of-day wait's log shows it fired or ended, or at 9:05 PM CT).
