@@ -1406,3 +1406,14 @@ Nothing outside the project and this cleanup's named folders was touched.
 - Round 2's false refusals block nothing needed tonight: the apply, the v51 deploy and `git revert -m 1` recovery all pass.
 - The builder is fixing these. Since round 3 is the last, the guard now refuses whenever it cannot be sure what the shell will do. The fix is checked against round 2's own 22 cases.
 - If round 3 still finds a blocking gap, stage 1 stops and goes to Michael; nothing is applied tonight without a pass.
+
+## Michael's disk hygiene rule (2026-12-03, about 8:50 AM CT), saved verbatim
+
+````text
+Michael (2026-12-03, about 8:50 AM CT). Add to CLAUDE.md as a standing rule, word for word, and save in the C2 log:
+
+"Disk hygiene. (1) When a review round ends and its verdict is recorded, delete that round's review copies unless the next round reuses them. (2) At every session handoff or restart, delete this session's clean, fully pushed scratch copies and finished worktrees; keep only what an active branch, a pending review, a pending deploy, or the rollback to the current and previous release needs. Work that is not on GitHub is pushed to an archive/ branch labelled 'archived, never reviewed, never merge' before its copy is deleted. (3) Check free space on the startup disk before a build night and before starting a batch of review copies: under 25 GB, clean finished copies first; under 15 GB, stop and tell Michael. (4) Report free space in every handoff and morning summary. All of this applies only inside ~/Projects/sib-tech and your own scratch folder."
+
+Also push the old local branch r2-on-r1 to archive/r2-on-r1 with the same label, then delete it locally.
+````
+- Added to CLAUDE.md word for word, after the PROJECT_STATE archive rule (8:47 AM CT).
