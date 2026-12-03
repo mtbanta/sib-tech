@@ -2220,3 +2220,14 @@ Yes, pass the 5:45 PM rule to the builder too, and to every builder and reviewer
 ````
 
 - Passed by message to the capped-entries builder (round 2 fixes), and added to the shared builder and reviewer rules (`review-prompts/common-rules.txt` in the scratch folder), which every later brief carries. The round 1 re-run instruction (probes A2 and A3) stays in the round 2 reviewers' prompts only (5:45 PM CT).
+
+## Michael's rule: no inline code in shell commands (2026-12-03, about 5:50 PM CT), saved verbatim
+
+````text
+Michael (2026-12-03, about 5:50 PM CT). Pass to every builder and reviewer now, word for word, and save in the C2 log: "No inline code in shell commands: never node -e, perl -e, python -c or similar, never shell variables or $( ) in a path, never cd ... && chains. Write the code to a script file in your scratch folder and run it as one plain command (for example: node /full/path/to/script.mjs). Every command must be one plain call with literal paths." Any command that would still prompt me: stop and tell CC instead of running it.
+````
+
+- Passed by message to the running capped-entries builder, and added word for word to the shared builder and reviewer rules (`review-prompts/common-rules.txt`), which every later brief carries.
+- The shared rules had told agents to time-limit runs with `perl -e 'alarm N; exec @ARGV'` and to set TMPDIR in the shell; both broke this rule. They now use one shared script in the scratch folder, `timelimit.pl`: one plain call with literal paths takes the time limit, the scratch folder (set as TMPDIR) and an output file, runs the command, and stops its whole process group on timeout (checked: `sleep 10` under a 3 s limit was stopped; `node --version` ran and its output was saved).
+- The builder's reading, for Michael to confirm: the review agents have no Write tool, so they write a script file with one call that only writes it (`cat > /full/path <<'EOF2'`), then run the file as its own plain call. Builders use the Write tool.
+- The builder follows it too (5:51 PM CT).
