@@ -1795,3 +1795,18 @@ Unchanged: all standing rules in CLAUDE.md, including disk hygiene. Paper only.
   - The briefs' "first symbols in Alpaca's list order" should say the round's positions order.
   - `heldBy` is the authoritative field; `openSells` can list a sell with nothing left to fill, though in 25 runs the two never disagreed.
 - Group 2 round 2 is still running.
+
+### Close-out looks, round 2, group 2 CHANGES REQUIRED; round 3 started (1:25 PM CT by `date`)
+
+- **Group 2's blocking finding (wording):** the shares can come free on the very look that reaches the 6 s limit. That look stores `holding: false`, both halves false and `timedOut: true`. The briefs and the comment called it "a wait that ran out its time", which contradicts "both halves false found the shares free". It is one poll beyond Thursday's shape.
+- **Fixed at `1102d5e`:**
+  - "both halves false found the shares free whatever `timedOut` says"; a wait ran out its time only with `timedOut` true and a half still true;
+  - a new test pins that look;
+  - the kept ids follow the positions list;
+  - the step look's `openList` is the wait's last read.
+- The source change since group 1's PASS is comment lines only.
+- `npm test`: 2,033 of 2,033 pass.
+- **Round 3 (the last allowed):**
+  - group 2 reviews `1102d5e`;
+  - group 1 confirms that no executable line changed since its PASS.
+- The three test processes group 2 saw in the group 1 copy (started 1:18 PM) had ended by the time the builder checked.
