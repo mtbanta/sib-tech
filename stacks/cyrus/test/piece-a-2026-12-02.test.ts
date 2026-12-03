@@ -357,8 +357,8 @@ async function cancelStopAfter(w: Awaited<ReturnType<typeof trailRig>>, clientOr
   await settle();
 }
 
-test("cancelledBy, worker level: a cancel 5 ms after a kept-stop piece reads Alpaca with no sale of ours, and not known while this entry's own sale runs, any sale is in the sell queue (the fast sale) or the loss stop fired today", async () => {
-  for (const variant of ["none", "own sale", "sell queue", "loss stop"] as const) {
+test("cancelledBy, worker level: a cancel 5 ms after a kept-stop piece reads Alpaca with no sale of ours, and not known while this entry's own sale runs, a whole-account sale owns selling with the queue idle, any sale is in the sell queue (the fast sale) or the loss stop fired today", async () => {
+  for (const variant of ["none", "own sale", "whole account", "sell queue", "loss stop"] as const) {
     const w = await trailRig({ midday: false });
     const id = await w.hold("AAA", 10, 100);
     await w.go(11_000, 1_000);
@@ -366,6 +366,7 @@ test("cancelledBy, worker level: a cancel 5 ms after a kept-stop piece reads Alp
     const realBusy = wk.loop.busy.bind(wk.loop);
     const realLiquidating = wk.liquidator.isLiquidating.bind(wk.liquidator);
     if (variant === "own sale") wk.loop.busy = (x: string) => x === id || realBusy(x); // this entry's own sale is running (it may send the cancel)
+    if (variant === "whole account") wk.middayOwnsSelling = true; // the mid-day close-out owns selling, nothing in the sell queue yet
     if (variant === "sell queue") wk.liquidator.isLiquidating = () => true; // a one-entry sale outside the protection loop (the fast sale)
     if (variant === "loss stop") wk.lossMemory.firedDate = D; // the daily loss stop fired today: its retry cancels exits itself
     keptPiece(w.sim, id, 4, 120);
@@ -374,11 +375,12 @@ test("cancelledBy, worker level: a cancel 5 ms after a kept-stop piece reads Alp
     wk.loop.busy = realBusy;
     wk.liquidator.isLiquidating = realLiquidating;
     wk.lossMemory.firedDate = null;
+    wk.middayOwnsSelling = false;
     await w.go(5_000, 500);
     const rows = w.rows("trail_stop_cancelled_at_partial_take_profit");
     assert.equal(rows.length, 1, `${variant}: ${JSON.stringify(rows)}`);
     // `ours` keeps its old meaning (whole-account sale or this entry's own sale), unchanged by this piece
-    assert.deepEqual([rows[0].ours, rows[0].msAfterPiece, rows[0].cancelAtClock, rows[0].cancelledBy], [variant === "own sale", 5, "Alpaca", variant === "none" ? "Alpaca" : "not known"], `${variant}: ${JSON.stringify(rows[0])}`);
+    assert.deepEqual([rows[0].ours, rows[0].msAfterPiece, rows[0].cancelAtClock, rows[0].cancelledBy], [variant === "own sale" || variant === "whole account", 5, "Alpaca", variant === "none" ? "Alpaca" : "not known"], `${variant}: ${JSON.stringify(rows[0])}`);
   }
 });
 
