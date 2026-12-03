@@ -14,7 +14,8 @@
 //     cancelled and the shares are sold at market, by the missing-exit sale. No second pair.
 //   - Answer 4: `pair on` / `pair off` in `commands`, stored in that day's record (day phase EXIT_PAIR_PHASE), so it is off on every new
 //     trading day and survives a restart the same day. It affects only remainders protected after it is switched on; pairs already placed
-//     stay protected and are still moved at a close-out after `pair off`.
+//     stay protected and are still moved at a close-out after `pair off`. Sent after a day's close, or on a day with no session, it is stored
+//     in the next trading day's record instead (Michael's request of 2026-12-02, night; commands.ts pairForNextDay).
 //
 // What Alpaca does with a pair is not measured on paper yet (Monday 2026-11-23's trials, tools/pair-trials.mjs, check it before Michael
 // switches it on). The code recognises a pair by its order class ("oco") or, should Alpaca's list leave the class out, by our own client id
