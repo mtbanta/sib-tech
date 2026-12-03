@@ -920,7 +920,12 @@ Added word for word from Michael's 9:05 PM items 4 and 5: the hooks exception af
 
 ## A folder-rule break by the builder (2026-12-02, about 9:24 PM CT)
 
-While adding Michael's two rules to CLAUDE.md, the builder passed a small edit script to the shell inline. The script's text contained the folder rule's own quotation of `find /` in backticks, and a quoting fault made the shell run it as a real command: a search of the whole disk from `/`. Its file list went into the failed command's argument and was not shown; only its "Permission denied" lines were printed, which name system folders and a temporary folder under `/private/var/folders`. The command failed (exit 127), nothing was changed by it, and no search was left running (checked by process name). The edit was then made from a script file in the scratch folder. This broke Michael's rule "Never search from / or from my home folder", though not on purpose. Lesson: never pass text that quotes shell commands to the shell inline; write it to a file in the scratch folder first.
+While adding Michael's two rules to CLAUDE.md, the builder passed a small edit script to the shell inline, inside single quotes after `node -e`. The script's text contained the folder rule's own quotation of `find /` in backticks, and the shell ran it as a real command: a search of the whole disk from `/`. A search from `/` walks the home folder too, so it went through Michael's home folder, against his rule "Never search from / or from my home folder".
+- **What was shown:** its file list went into the failed command's argument and was not shown. Its error lines were printed but cut short by the tool (about 20,000 characters not shown), so what they named is not fully known; the part shown names system folders and temporary folders under `/private/var/folders`.
+- **Prompts:** macOS may have shown Michael folder-access prompts while it ran, which is the reason the rule exists. If any appeared, denying them was right.
+- **Effect:** the command failed (exit 127) and changed nothing (`git status` showed CLAUDE.md unchanged). No search was left running (checked by process name).
+- **Cause, a guess and not a measurement:** single quotes should have kept the backticks from running, so something in the script ended the quoting early. What it was is not found. A test in the scratch folder with `echo` in place of the search would make it a measurement; not run, since a misstep could repeat the search.
+- **Since then:** every edit was made from a script file in the scratch folder. Lesson: never pass text that quotes shell commands to the shell inline; write it to a file in the scratch folder first.
 
 ## Handoff before Michael's restart (Wednesday 2026-12-02, about 9:30 PM CT)
 
@@ -932,12 +937,56 @@ While adding Michael's two rules to CLAUDE.md, the builder passed a small edit s
 3. **Nothing to build (decided):** entry slippage (no change now; a capped limit entry in the strategy phase after the slow-fill paper test; the skip-after-a-slip guard stays an option; `builds/c2-analysis-2026-12-02-entry-slippage.md`); cheap-stock stop rounding (no change); a limit decided after the 8:15 screen leaves that day's list unfiltered (as v48 does); the 1 s trigger bound and "not settled (item 2)" kept in the K1 rule; "who cancelled" during close-outs stays "not known".
 4. **The hooks exception** and **5. the subagent results sentence** are in CLAUDE.md (above).
 
+**The round 3 probe, for round 4** (group 2's `revert-replay.test.ts`, from this session's scratch folder, which a new session cannot reach; copied here unchanged). It ran on a review clone of `b38585e` and printed a `trail_stop_cancelled_at_partial_take_profit` row with `ours` false, `cancelAtClock` "Alpaca" and `cancelledBy` "Alpaca". Round 4 should show the same sequence now gives `cancelledBy` "not known". Its two imports point at that clone's `stacks/cyrus/test/rig.ts` and `stacks/cyrus/test/trail-rig.ts`; point them at the new clone's copies. It reaches into the rig's internals (`w.sim`, `w.r.worker`), so it is a probe for the reviewers, not a test to merge as it stands.
+
+```ts
+import { test } from "node:test";
+import { settle } from "/private/tmp/claude-501/-Users-mtbanta-Projects-sib-tech/5cc5872b-26c0-4612-9474-fbb02c56653c/scratchpad/rev-a-r3-g2/stacks/cyrus/test/rig.ts";
+import { trailRig } from "/private/tmp/claude-501/-Users-mtbanta-Projects-sib-tech/5cc5872b-26c0-4612-9474-fbb02c56653c/scratchpad/rev-a-r3-g2/stacks/cyrus/test/trail-rig.ts";
+test("probe: a cancel report swallowed after a raise counted in force, replayed when the raise is rejected later", { timeout: 120_000 }, async () => {
+  const w = await trailRig({ midday: false });
+  const id = await w.hold("AAA", 10, 100);
+  await w.go(11_000);
+  w.sim.pendingReplaceMs = 1;
+  await w.prints("AAA", 101);
+  await w.go(100, 100);
+  console.log("raise:", w.rows("stop_raise")[0]?.outcome);
+  const e = w.entry(id);
+  const nu = e.legs.find((l) => l.type === "stop")!;
+  const oldId = w.sim.replaceLog[0]!.id;
+  const old = { ...structuredClone(nu), id: oldId, replaces: null, stopPrice: 99, status: "canceled", clientOrderId: "alpaca-old" };
+  // a take-profit piece, then Alpaca's cancel of the OLD stop 3 ms later (the raise already counted in force)
+  const s: any = w.sim;
+  const tp = e.legs.find((l) => l.type === "limit")!;
+  tp.filledQty += 3; tp.filledAvgPrice = 120; tp.status = "partially_filled"; s.removeShares("AAA", 3, 120);
+  const pieceAt = w.sim.simMs;
+  s.onOrderEvent("partial_fill", structuredClone(tp), pieceAt);
+  s.onOrderEvent("canceled", structuredClone(old), pieceAt + 3);
+  await settle();
+  console.log("rows right after cancel:", w.rows("trail_stop_cancelled_at_partial_take_profit").length);
+  // a whole-account sale owns selling at the cancel's time
+  const wk: any = w.r.worker;
+  wk.middayOwnsSelling = true;
+  await w.go(1_000, 100);
+  wk.middayOwnsSelling = false; // that sale ended
+  await w.go(5_000, 500);
+  e.legs = [tp, old, { ...nu, status: "rejected" }];
+  const revertAt = w.sim.simMs;
+  s.onOrderEvent("rejected", { ...structuredClone(nu), status: "rejected" }, revertAt);
+  await settle();
+  console.log("reverted:", w.rows("stop_raise_reverted").length, "seconds after the cancel:", (revertAt - pieceAt - 3) / 1000);
+  console.log("rows:", JSON.stringify(w.rows("trail_stop_cancelled_at_partial_take_profit")));
+});
+```
+
 **Thursday 2026-12-03:** limits approved by Michael with `bracket stop 1% take 2%`; he sends `pair on` and `trail on uncapped` in the morning. First normal day with entries from 8:40 AM CT (v47) and the first screen with the price ceiling (largest position 250 dollars, v48). Normal day expected; the session confirms from Alpaca's calendar.
 
-**Waits the new session must set** (each time-limited, ending on its own, its check reading a stored phase, never a process name). This session's wait script is not reachable from a new session's scratch folder; its source is in archive 4, "Handoff before Michael's restart (Wednesday 2026-12-02, 4:15 PM CT)", unchanged (checked by `diff` at 9:27 PM), so copy it from there into the new scratch folder as `phase-wait.mjs`:
+**Waits the new session must set** (each time-limited, ending on its own, its check reading a stored phase, never a process name). This session's wait script is not reachable from a new session's scratch folder; its source is in archive 4, "Handoff before Michael's restart (Wednesday 2026-12-02, 4:15 PM CT)", unchanged (checked by `diff` at about 9:27 PM), so copy it from there into the new scratch folder as `phase-wait.mjs`:
 1. **Thursday's mid-day review** after the 10:30 close-out is flat: `node phase-wait.mjs thu-midday 2026-12-03 midday 2026-12-03T16:30:30Z 30 300 2026-12-03T19:30:00Z 2026-12-03T19:32:00Z` (first look 10:30:30 AM CT, waits 30 s growing by half to 300 s, gives up 1:30 PM CT, hard exit 1:32 PM CT). When it fires: `builds/midday-review-brief.md`, normal-day sections.
 2. **Thursday's end-of-day review** after the 3:05 PM summary: `node phase-wait.mjs thu-eod 2026-12-03 summary 2026-12-03T21:05:30Z 30 300 2026-12-04T03:00:00Z 2026-12-04T03:02:00Z` (first look 3:05:30 PM CT, gives up 9:00 PM CT, hard exit 9:02 PM CT). When it fires: `builds/daily-review-brief.md`.
 Both need the session open and the Mac awake. Start each in the background with `echo $$ > <name>.pid && exec node ...` so its process id is known; stop only that id. **Extra items for both reviews:** live K1 cases if the trail is on (a clean one-raise sale counts as a pass, Michael's decision 3 of 9:05 PM; the live briefs on `main` do not have piece a's K1 text yet); the K7 watch (11:20 AM decision); long fills after the cutoff, with Alpaca's slowest wait to a first piece among entries sent 8:40 to 8:45; the first entry time against the setting from the latest `worker_started`; and the first `screen_price_ceiling` row (8:15 screen; how many skipped, the ceiling 250, the list still 30 names or short). Every review agent's instructions carry the folder rule, its exceptions, the subagent and search rule and the 9:05 PM subagent results sentence, word for word.
+
+**The subagent results sentence, where it must go:** only CLAUDE.md and the C2 log files carry the folder rule word for word; no prompt template or brief in the repo does (searched inside the repo at 9:29 PM), so no other file needs the new sentence. Each builder or reviewer prompt is written per task and must carry it.
 
 **Parked (nothing built; each needs Michael):**
 1. A load day whose window was switched off (`load off` after Armed) still enters from 8:35 (his "load days unchanged"); his call whether the 8:40 cutoff should cover it.
