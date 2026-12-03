@@ -137,7 +137,8 @@ export async function closeOut(d: CloseoutDeps, tradeDate: string, options: Clos
 
   const path: CloseoutPath = options.path ?? "close-out";
   const waitForOwn = options.waitForOwnSells ?? path !== "carried";
-  const res = await d.liquidator.flatten({ reason: path === "midday" ? "mid-day close-out" : "close-out", tradeDate, ...(waitForOwn ? { returnWhenOnlyOwnSells: true } : {}), ...(options.maxRounds !== undefined ? { maxRounds: options.maxRounds } : {}), ...(options.onlySymbols ? { only: options.onlySymbols } : {}) });
+  // recordCloseoutLooks: Michael's decision 2 of 2026-12-03 (logging only): the sale keeps what each look of its wait saw (CloseoutChecks in sells.ts).
+  const res = await d.liquidator.flatten({ reason: path === "midday" ? "mid-day close-out" : "close-out", tradeDate, recordCloseoutLooks: true, ...(waitForOwn ? { returnWhenOnlyOwnSells: true } : {}), ...(options.maxRounds !== undefined ? { maxRounds: options.maxRounds } : {}), ...(options.onlySymbols ? { only: options.onlySymbols } : {}) });
   let flat = res.flat;
   let remaining = res.remaining;
   if (options.onlySymbols) {
@@ -225,6 +226,8 @@ export async function closeOut(d: CloseoutDeps, tradeDate: string, options: Clos
     waitedMs = d.now().getTime() - t0;
   }
   const errors = res.errors.filter((e) => !benignError(e));
+  // Michael's decision 2 of 2026-12-03 (logging only): `checks` holds what each look of the sale's wait for the shares saw (CloseoutChecks in
+  // sells.ts). The close-out's own later wait for its own sells (waitForOwnSells, above) is not recorded there.
   // Decision B of 2026-11-19 (logging only): when the close-out was due, triggered, started (this call, before its clock read), its sale's
   // start (its turn in the sale queue) and its move step's start (null when no move phase ran). Always stored, even when nothing was sent.
   const timing = { dueAt: options.timing?.dueAt ?? null, triggeredAt: options.timing?.triggeredAt ?? null, triggeredBy: options.timing?.triggeredBy ?? null, startedAt: new Date(startedAt).toISOString(), saleStartedAt: res.startedAt ?? null, movePhaseStartedAt: res.movePhaseStartedAt ?? null, reads: res.reads ?? [], readsMore: res.readsMore ?? 0 };
@@ -234,7 +237,7 @@ export async function closeOut(d: CloseoutDeps, tradeDate: string, options: Clos
   } catch {
     goneWithoutOwnSale = null;
   }
-  await d.store.addEvent(flat ? "info" : "error", "closeout_result", { path, flat, remaining: flat ? [] : remaining, sold: res.sold, goneWithoutOwnSale, errors: res.errors.slice(0, 8), waitedMs, steps: res.steps ?? null, timing }).catch(() => undefined);
+  await d.store.addEvent(flat ? "info" : "error", "closeout_result", { path, flat, remaining: flat ? [] : remaining, sold: res.sold, goneWithoutOwnSale, errors: res.errors.slice(0, 8), waitedMs, steps: res.steps ?? null, timing, ...(res.closeoutChecks ? { checks: res.closeoutChecks } : {}) }).catch(() => undefined);
   if (flat) {
     // Flat, but something went wrong on the way (a sell was refused and had to be repeated): say so. Waiting for Alpaca to fill
     // our own sells, or Alpaca saying a cancel was already under way, is not a problem.
