@@ -1429,3 +1429,16 @@ Also push the old local branch r2-on-r1 to archive/r2-on-r1 with the same label,
 - **Still true:** all three real slips are refused, everything needed tonight or for recovery passes (merge, push, revert, deploy, fly releases, `claude doctor`, hooks), and every bad input is refused. Round 2's 01 and 62 were the reviewer's own mistakes; 40 and 41 are the honest limit.
 - Nothing is applied. The review copies of rounds 2 and 3 are kept until Michael chooses, since a round 4 would reuse their case scripts.
 - **For Michael:** whether and how to go on (options in the builder's message), and how to read "deploy after the close with stage 1 if both pass" for v51.
+
+## Michael's decisions on folder safety stage 1 and v51 (2026-12-03, about 9:15 AM CT), saved verbatim
+
+````text
+Michael (2026-12-03, about 9:15 AM CT). Save verbatim in the C2 log.
+
+1. Folder safety stage 1: (a). Apply 8f267f3 tonight as a slip-catcher, with its stated limits saying plainly that it catches mistakes, not deliberate tricks. Fix only the slowdown: the guard refuses on its own after about 5 seconds, and must never let a command through because it ran out of time. One review round (group 2) on that fix alone. After the close, confirm by test how Claude Code treats a hook that times out, and that a timed-out guard blocks. Round 3's other findings go into the known limits, for stage 2. Then delete the round 2 and 3 review copies under the disk-hygiene rule.
+2. v51: deploy after the close whatever happens to stage 1. You read "both" correctly (items 3 and 4).
+3. After stage 1 is applied: count the guard's refusals and report them in each handoff, with any refusal of a normal, allowed command called out so we can fix false refusals quickly.
+4. Stage 2 (the sandbox): design after stage 1 has run a day, as planned.
+
+Unchanged: all standing rules in CLAUDE.md. Paper only.
+````
