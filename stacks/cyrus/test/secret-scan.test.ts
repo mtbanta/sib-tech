@@ -3,10 +3,11 @@
 // Every token is assembled at run time (see fakes.ts), so this file never holds a token shape.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, mkdirSync, rmSync, writeFileSync, chmodSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { shaped } from "./fakes.ts";
 
 const repoRoot = resolve(import.meta.dirname, "../../..");
@@ -25,6 +26,7 @@ before(() => {
   mkdirSync(join(dir, ".githooks"));
   cpSync(join(repoRoot, "scripts/secret-scan.mjs"), join(dir, "scripts/secret-scan.mjs"));
   cpSync(join(repoRoot, "scripts/secret-patterns.mjs"), join(dir, "scripts/secret-patterns.mjs"));
+  cpSync(join(repoRoot, "scripts/secret-scan-common.mjs"), join(dir, "scripts/secret-scan-common.mjs"));
   cpSync(join(repoRoot, ".githooks/pre-commit"), join(dir, ".githooks/pre-commit"));
   chmodSync(join(dir, ".githooks/pre-commit"), 0o755);
   git("init", "-q");
@@ -103,4 +105,182 @@ test("ordinary files commit normally", () => {
   const r = tryCommit("notes/clean.txt", "bought 10 AAPL at 343.43\nhttps://discord.com/api/webhooks/FAKE-ID/FAKE-TOKEN\n");
   assert.equal(r.code, 0, r.out);
   assert.equal(r.moved, true);
+});
+
+// The follow-up of 2026-12-02 (Michael): names scanned and never printed, quoted values compared without their quotes, a file that cannot be read
+// refuses, a time limit, an interrupt. Each runs in this file's own throwaway repository.
+const scanDirect = (...args: string[]) => {
+  const r = spawnSync("node", [join(dir, "scripts/secret-scan.mjs"), ...args], { cwd: dir, env, encoding: "utf8", timeout: 60_000 });
+  return { code: r.status ?? -1, out: `${r.stdout}${r.stderr}` };
+};
+function keyFile(content: string) {
+  writeFileSync(join(dir, ".git/info/exclude"), "stacks/\n"); // so that reset() leaves it in place
+  mkdirSync(join(dir, "stacks/cyrus"), { recursive: true });
+  writeFileSync(join(dir, "stacks/cyrus/.env.local"), content); // never staged (reset cleans it)
+}
+function dropKeyFile() {
+  rmSync(join(dir, "stacks"), { recursive: true, force: true });
+}
+
+test("a key in a file's name, or in a folder's name, is refused and the name is never printed", () => {
+  for (const [label, make] of [["file", (t: string) => `notes/${t}.txt`], ["folder", (t: string) => `notes/${t}/readme.txt`]] as const) {
+    const token = shaped.alpacaKeyId();
+    const r = tryCommit(make(token), "nothing secret in here\n");
+    assert.notEqual(r.code, 0, label);
+    assert.equal(r.moved, false, label);
+    assert.ok(r.out.includes('its name, matches rule "alpaca key id"'), `${label}: ${r.out.replaceAll(token, "<token>")}`);
+    assert.ok(r.out.includes("its name is not shown"), label);
+    assert.ok(!r.out.includes(token) && !r.out.includes("notes/"), `${label}: the path must not be printed`);
+    reset();
+  }
+});
+
+test("a key in a file's name hides the name in its content hits too", () => {
+  const token = shaped.alpacaKeyId();
+  const r = tryCommit(`notes/${token}.txt`, `${shaped.flyToken()}\n`);
+  assert.notEqual(r.code, 0);
+  assert.ok(r.out.includes('(its name is not shown):1 matches rule "fly.io token"'), r.out.replaceAll(token, "<token>"));
+  assert.ok(!r.out.includes(token));
+  reset();
+});
+
+test("a value from .env.local in a file's name is refused and not printed", () => {
+  const value = "plain-looking-local-value-1234";
+  keyFile(`SOME_KEY=${value}\n`);
+  const r = tryCommit(`notes/named-${value}.txt`, "fine\n");
+  assert.notEqual(r.code, 0);
+  assert.ok(r.out.includes("its name, contains a value from a .env.local file"));
+  assert.ok(!r.out.includes(value));
+  dropKeyFile();
+  reset();
+});
+
+test("a value written in quotes in .env.local is compared without its quotes (double, single, with a comment after), and with them", () => {
+  const value = "plain-looking-local-value-1234";
+  for (const line of [`SOME_KEY="${value}"`, `SOME_KEY='${value}'`, `SOME_KEY="${value}" # a note`, `export SOME_KEY = "${value}"`]) {
+    keyFile(`${line}\n`);
+    for (const content of [`oops ${value}\n`, `copied ${line.slice(line.indexOf("=") + 1).trim()}\n`]) {
+      const r = tryCommit("notes/leak.txt", content);
+      assert.notEqual(r.code, 0, `${line} / ${content}`);
+      assert.equal(r.moved, false);
+      assert.ok(r.out.includes("contains a value from a .env.local file"));
+      assert.ok(!r.out.includes(value));
+      reset();
+    }
+    dropKeyFile();
+  }
+});
+
+test("an unquoted value with a comment after it is compared without the comment too", () => {
+  const value = "plain-looking-local-value-1234";
+  keyFile(`SOME_KEY=${value} # a note\n`);
+  const r = tryCommit("notes/leak-after-comment.txt", `oops ${value} (comment case)\n`);
+  assert.notEqual(r.code, 0);
+  assert.equal(r.moved, false);
+  assert.ok(r.out.includes("contains a value from a .env.local file"), r.out.replaceAll(value, "<value>"));
+  assert.ok(!r.out.includes(value));
+  dropKeyFile();
+  reset();
+});
+
+test("a staged file that cannot be read refuses the commit (never skipped), and a key in its name is still not printed", () => {
+  const token = shaped.alpacaKeyId();
+  for (const name of ["notes/plain.txt", `notes/${token}.txt`]) {
+    mkdirSync(join(dir, "notes"), { recursive: true });
+    writeFileSync(join(dir, name), `unique content ${name.length} ${Date.now()}\n`);
+    git("add", name);
+    const id = git("rev-parse", `:${name}`).out.trim();
+    rmSync(join(dir, ".git/objects", id.slice(0, 2), id.slice(2)));
+    const r = scanDirect();
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /could not be read\)\. Refusing the commit\./);
+    assert.ok(!r.out.includes("clean"));
+    assert.ok(!r.out.includes(token), "a name that holds a key is not printed");
+    assert.ok(!/fatal|error:|Command failed/i.test(r.out), "git's own error text is not printed");
+    if (name === "notes/plain.txt") assert.ok(r.out.includes('("notes/plain.txt" could not be read)'), r.out);
+    else assert.ok(r.out.includes("(file number 1 in the list (its name is not shown) could not be read)"), r.out.replaceAll(token, "<token>"));
+    git("rm", "-q", "--cached", "-f", name);
+    reset();
+  }
+});
+
+test("a full check (--tree) refuses a tracked file it cannot read", () => {
+  tryCommit("notes/locked.txt", "fine\n");
+  chmodSync(join(dir, "notes/locked.txt"), 0o000);
+  const r = scanDirect("--tree");
+  chmodSync(join(dir, "notes/locked.txt"), 0o644);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /"notes\/locked\.txt" could not be read\)\. Refusing the commit\./);
+  assert.equal(scanDirect("--tree").code, 0);
+});
+
+test("a key file that is there but cannot be read refuses; one that is not there does not", () => {
+  keyFile("SOME_KEY=plain-looking-local-value-1234\n");
+  chmodSync(join(dir, "stacks/cyrus/.env.local"), 0o000);
+  const locked = tryCommit("notes/fine.txt", "fine\n");
+  chmodSync(join(dir, "stacks/cyrus/.env.local"), 0o600);
+  assert.notEqual(locked.code, 0, locked.out);
+  assert.equal(locked.moved, false);
+  assert.match(locked.out, /a \.env\.local file is there but could not be read\)\. Refusing the commit\./);
+  reset();
+  rmSync(join(dir, "stacks/cyrus/.env.local"));
+  mkdirSync(join(dir, "stacks/cyrus/.env.local")); // a folder in its place
+  assert.notEqual(scanDirect().code, 0);
+  dropKeyFile();
+  mkdirSync(join(dir, "stacks/cyrus"), { recursive: true }); // a stack folder with no key file, as in a worktree
+  const absent = tryCommit("notes/fine.txt", "fine\n");
+  assert.equal(absent.code, 0, absent.out);
+  assert.match(absent.out, /clean \(1 files, 0 local secret values checked\)/);
+  dropKeyFile();
+});
+
+// A line of this kind takes one of the patterns several seconds (40,000 characters: about 12 s measured on 2026-12-02), as group 2 found.
+const slowLine = () => `${"a-".repeat(20_000)}\n`;
+
+test("past its time limit the scan refuses and says so (the limit passed in this process; the real one is a constant)", async () => {
+  const common = await import(pathToFileURL(join(repoRoot, "scripts/secret-scan-common.mjs")).href);
+  mkdirSync(join(dir, "notes"), { recursive: true });
+  writeFileSync(join(dir, "notes/slow.txt"), slowLine());
+  git("add", "notes/slow.txt");
+  const lines: string[] = [];
+  const at = Date.now();
+  const code = await common.guarded({ script: join(dir, "scripts/secret-scan.mjs"), args: [], limitMs: 1_000, cwd: dir, say: (s: string) => lines.push(`SECRET SCAN: ${s}`), sayClean: (s: string) => lines.push(`SECRET SCAN: clean ${s}`), refusal: "Refusing the commit.", handleSignals: false });
+  assert.equal(code, 1);
+  assert.ok(Date.now() - at < 5_000);
+  assert.deepEqual(lines, ["SECRET SCAN: stopped at its time limit (1 s) before the scan was finished, so nothing is known to be clean. Refusing the commit."]);
+  reset();
+  const src = readFileSync(join(repoRoot, "scripts/secret-scan-common.mjs"), "utf8");
+  assert.match(src, /^export const COMMIT_SCAN_LIMIT_MS = 5 \* 60_000;$/m);
+  assert.ok(!src.includes("process.env") && !src.includes("argv.slice"), "no environment value or argument sets the limit");
+  assert.ok(readFileSync(join(repoRoot, "scripts/secret-scan.mjs"), "utf8").includes("limitMs: COMMIT_SCAN_LIMIT_MS,"));
+});
+
+test("interrupted (Control-C) during the scan, it refuses at once and never says clean", async () => {
+  mkdirSync(join(dir, "notes"), { recursive: true });
+  writeFileSync(join(dir, "notes/slow.txt"), slowLine());
+  git("add", "notes/slow.txt");
+  const p = spawn("node", [join(dir, "scripts/secret-scan.mjs")], { cwd: dir, env, stdio: ["ignore", "pipe", "pipe"] });
+  let out = "";
+  p.stdout.on("data", (d) => (out += d));
+  p.stderr.on("data", (d) => (out += d));
+  const over = new Promise<number | null>((s) => p.on("close", (code) => s(code)));
+  await new Promise((s) => setTimeout(s, 1_500));
+  const at = Date.now();
+  p.kill("SIGINT");
+  assert.equal(await over, 1);
+  assert.ok(Date.now() - at < 3_000);
+  await new Promise((s) => setTimeout(s, 500));
+  assert.match(out, /interrupted \(SIGINT\) before the scan was finished, so nothing is known to be clean\. Refusing the commit\./);
+  assert.ok(!out.includes("clean ("), out);
+  reset();
+});
+
+test("the scan refuses when its shared part is missing", () => {
+  rmSync(join(dir, "scripts/secret-scan-common.mjs"));
+  const r = tryCommit("notes/fine.txt", "fine\n");
+  cpSync(join(repoRoot, "scripts/secret-scan-common.mjs"), join(dir, "scripts/secret-scan-common.mjs"));
+  assert.notEqual(r.code, 0);
+  assert.equal(r.moved, false);
+  assert.match(r.out, /a part of the scan is missing\)\. Refusing the commit\./);
+  reset();
 });
