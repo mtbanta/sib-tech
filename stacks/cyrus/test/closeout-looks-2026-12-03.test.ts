@@ -252,3 +252,33 @@ test("group 2, round 1: openSells and heldBy follow the wait's own symbols: a re
   assert.ok(held2.length >= 1);
   assert.ok(held2.at(-1).heldBy.freeCount === true, "the last holding look was held by the free count");
 });
+
+test("group 2, round 2: the shares can come free on the look that reaches the time limit: that look stores holding false, both halves false and timedOut true, and reads as found free", async () => {
+  // First pass: never free, to find when the look that reaches the limit is asked (simulated reads take time, so it is not 6 s in).
+  const probe = async (clearAtMs: number | null) => {
+    const w = world();
+    await ensureDay({ store: w.store, broker: w.sim, now: w.now }, D);
+    await hold(w, "AAA", 10, 20, 1);
+    w.sim.staleHeld.set("AAA", 3);
+    const start = w.sim.simMs;
+    const positions = w.sim.listPositions.bind(w.sim);
+    w.sim.listPositions = async () => {
+      if (clearAtMs !== null && w.sim.simMs - start >= clearAtMs) w.sim.staleHeld.delete("AAA");
+      return positions();
+    };
+    await closeOut(deps(w), D, { closeAt: CLOSE, path: "close-out", maxRounds: 1, waitForOwnSells: false, alert: false });
+    return { w, start, looks: [...result(w).checks.looks, ...result(w).checks.lastLooks] as any[] };
+  };
+  const first = await probe(null);
+  const limitLook = first.looks.find((l) => l.by === "wait" && l.timedOut === true);
+  assert.ok(limitLook && limitLook.holding === false && limitLook.heldBy.freeCount === true, "never free: the wait ran out its time");
+  // The open orders are read first, then the positions: clear just before that look's positions read.
+  const clearAt = Date.parse(limitLook.at) - first.start + limitLook.openMs;
+  const { w, looks } = await probe(clearAt);
+  const end = looks.find((l) => l.by === "wait" && l.holding === false);
+  assert.ok(end, `a look ended the wait: ${JSON.stringify(looks.map((l) => [l.by, l.holding, l.timedOut]))}`);
+  assert.equal(end.at, limitLook.at, "the same look");
+  assert.deepEqual([end.heldBy, end.timedOut, end.notFree, end.openSells], [{ openList: false, freeCount: false }, true, [], []], "found free on the look that reached the limit");
+  assert.ok(looks.filter((l) => l.by === "wait" && l.holding === true).every((l) => l.heldBy.freeCount === true), "held by the free count until then");
+  assert.ok(result(w).steps.sells.some((x: any) => x.symbol === "AAA" && x.qty === 10), "and the sale sold all 10 shares at once");
+});

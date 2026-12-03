@@ -616,7 +616,9 @@ export const SALE_SALES_STORED = 10;
 // is below its shares; null when not read); whether the wait's counted time had reached its limit at this look (`timedOut`, the loop's
 // own `waited >= waitMs`; null for a blind look, a failed look and a step read); and whether the wait went on (`holding`; null for a
 // blind look, a failed look and a step read). `holding: false` with both halves false is a look that found the shares free;
-// `holding: false` with `timedOut` true is a wait that ran out its time. Each poll's wait as in SaleChecks.
+// `holding: false` with `timedOut` true and a half still true is a wait that ran out its time (a look with both halves false found
+// the shares free whatever `timedOut` says). A step look's `heldBy.openList` comes from the wait's last open orders, not a new read.
+// Each poll's wait as in SaleChecks.
 // Kept: the first CLOSEOUT_LOOKS_FIRST looks in `looks` and the latest CLOSEOUT_LOOKS_LAST after them in `lastLooks` (those between
 // counted in `looksMore`), so a long close-out keeps its start and its end; at most CLOSEOUT_POLLS_STORED polls (the rest in
 // `pollsMore`); CLOSEOUT_LOOK_ITEMS_STORED open sells and positions per look (the rest counted in `openSellsMore`, `notFreeMore`).
