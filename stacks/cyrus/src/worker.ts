@@ -204,8 +204,8 @@ export const NOT_FLAT_FAIL_ALERT_MS = 30 * 60_000;
 // round 4) for a report that is not being handled on its first arrival at that moment (`firstDelivery` not true: a report the trail held and
 // handed on later, by its replay after a raise was found rejected or after a raise in flight settled or its wait ended, or a second report of
 // the same order): either way `ours` is not read at the report's first arrival. Then
-// "not known": read Alpaca's records against the sale's own `cancelsSentAt` or the close-out's steps. The exact answer during a sale of ours
-// (from the sale's own cancel times) is parked for Michael.
+// "not known": read Alpaca's records against the sale's own `cancelsSentAt` or the close-out's steps. During a sale of ours it stays "not
+// known" by Michael's ruling of 2026-12-02 (9:05 PM, item 3).
 export function stopCancelledBy(
   cancelAtMs: number,
   pieceAtMs: number | undefined,
