@@ -1093,7 +1093,8 @@ export class CommandProcessor {
       "**Status**",
       `Stop flag: ${flag?.on ? `ON (${flag.reason})` : "off"}`,
       `Market: ${clock.isOpen ? "open" : "closed"} by Alpaca's clock; ${phaseText}${disagree}`,
-      next ? `Next session: ${dayWord(next.date)}, opens ${centralClock(next.openAt)}${nextDay ? `, limits ${nextDay.status}` : ", limits request not posted yet"}` : "",
+      // Michael's yes of 2026-12-03 (about 7:15 AM, item 4): an exit pair switch stored for the next session (an evening `pair on`) shows here.
+      next ? `Next session: ${dayWord(next.date)}, opens ${centralClock(next.openAt)}${nextDay ? `, limits ${nextDay.status}` : ", limits request not posted yet"}${nextDay && exitPairOn(nextDay) ? ", exit pairs on" : ""}` : "",
       day ? `Today (${day.tradeDate}): ${day.status}${day.isTradingDay ? `, limits: ${describeLimits(day.limits)}` : ""}` : "Today: not set up yet",
       day && day.isTradingDay ? loadLine(day).replace(/^5\. mode: /, "Mode today: ") : "",
       day && day.isTradingDay && day.status === "approved" ? firstEntryStatus(day, this.d.settings.firstEntryMinutesAfterOpen) : "",
