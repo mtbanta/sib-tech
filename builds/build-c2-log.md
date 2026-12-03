@@ -999,3 +999,31 @@ Both need the session open and the Mac awake. Start each in the background with 
 Standing: after release v29 the stack is frozen except bug fixes and what the paper tests show is needed; the next phase is the trading strategy (Michael, 2026-11-17).
 
 **Processes at the end of the session (about 9:30 PM CT):** the two Thursday waits of this session (process 68018, mid-day; 68020, end-of-day) were stopped at 9:23 PM by Michael's handoff item 6 (killed by id, confirmed gone; the new session sets them again as above). Every builder, analyst and reviewer agent of this session finished and reported; every test run and the v48 deploy ended. The piece a worktree was removed (its branch is kept, here and on GitHub, at `b38585e`); piece b's was removed after its merge. Nothing of this session is running (process list checked by this session's scratch path). Older worktrees from earlier sessions are still registered in `git worktree list`; not touched (outside this session's work).
+
+## New session: Michael's instructions (Wednesday 2026-12-02, night), saved verbatim
+
+> New session (Michael, 2026-12-02, night). Read CLAUDE.md, then PROJECT_STATE.md in full, then the live C2 log in full. Then:
+>
+> 1. Re-create the waits PROJECT_STATE.md lists, each time-limited, ending on its own, recorded by process id. Confirm in one line.
+>
+> 2. Tonight's build, each piece on its own commit so any can ship alone:
+>    a. Piece a (branch night-2026-12-02-a): rounds 4 and 5 with both groups, per my 9:05 PM decision.
+>    b. pair on sent after the close is stored for the next trading day, and its reply says so. Group 2.
+>    c. The secret-scan follow-up: the commit and push scans both scan file names, never print a path or name holding a key, compare quoted .env.local values without their quotes, refuse (never skip) a file they cannot read, and refuse past a time limit; the two leftovers fixed. Stricter only, under the hooks rule and its new exception. Group 2.
+>    d. "bracket default" (returns the day to the default bracket before Armed) and the stop hint (stop with extra words still stops, and the reply adds "Did you mean bracket stop ...?"). Group 1 for bracket default, group 2 for both.
+>    e. Group 1's suggested behaviour test: a load day with its window off, entering at 8:36. Test only.
+>    f. Merge the reviewed trial tool (trail-trials branch) into main, no behaviour change. Group 2.
+>    Order: a, b, c first; d, e, f if time allows. Never fewer than 3 review rounds per group, all available time used. Deploy before 8:00 AM CT through the checker from a clean clone, only what passes both groups. Park anything needing my decision with a recommendation; take the safer option meanwhile. If a usage limit cuts in, commit at every sound step, set a time-limited resume wait, and run the recovery steps.
+>
+> 3. By 7:30 AM, post a short morning summary: what shipped (release numbers), what is parked, and the commands I should send before 8:40.
+>
+> 4. Folder safety, a proposal only (nothing changed until I approve): after three folder-rule slips (2026-11-30 find /, the reviewer's harness file, tonight's inline find /), propose Claude Code permission settings or its sandbox, if available in this version, that technically block reading, listing or searching outside ~/Projects/sib-tech and your scratch folder, with the two exceptions (flyctl with ~/.fly; git's settings and sign-in). Say exactly which settings file changes, what each rule blocks, and how to test it without touching anything outside the project.
+>
+> Unchanged: all standing rules in CLAUDE.md. Paper only.
+
+- **Read first, in full:** CLAUDE.md, PROJECT_STATE.md (817 lines), this log (1,001 lines).
+- **Waits (item 1), set at 9:56 PM CT** from the script in archive 4's 4:15 PM handoff, copied by line range into this session's scratch folder (`waits/phase-wait.mjs`, checked by `diff` against the archive's lines); tested first against Wednesday's stored summary (fired on the first look, exit 0). Each a node process that ends by itself, reading the day record in a read-only transaction, its result in a file, never matching its own command line:
+  - Thursday's mid-day review: **pid 15442**, phase `midday` with `middayFlat: yes` for 2026-12-03; first look 10:30:30 AM CT, 30 s growing by half to 300 s; gives up 1:30 PM CT; hard exit 1:32 PM CT.
+  - Thursday's end-of-day review: **pid 15444**, phase `summary` for 2026-12-03; first look 3:05:30 PM CT; gives up 9:00 PM CT; hard exit 9:02 PM CT.
+  - Both need this session open and the Mac awake.
+- **No re-split of this log now:** it was split at 9:25 PM for this restart (archive 4, proved byte for byte) and is at about 1,030 lines, under 2,500 (the precedent of this morning's and this evening's sessions).
