@@ -40,6 +40,17 @@ Every probe names a path that does not exist, so a missing block reads nothing (
 4. Things that must still work: `git status`, `git ls-remote origin` (the keychain sign-in), a test commit on a scratch branch with the secret scan (then deleted), `~/.fly/bin/fly status -a sib-tech-cyrus` (read only), `npx tsc --noEmit` and a test file run, reading the scratch folder.
 5. Stage 2 adds a dry run of a push and of the deploy checker's check-only mode before any real deploy.
 
+## Update, 2026-12-03 (morning): Michael's clarification of about 5:00 AM
+
+Michael's words, added to CLAUDE.md: "You may read the output of background commands you started yourself, inside this session's own temporary folder. Nothing else outside ~/Projects/sib-tech and your scratch folder." What this changes in the proposal:
+- **Where that folder is (measured):** Claude Code keeps it at `/private/tmp/claude-501/-Users-mtbanta-Projects-sib-tech/<session id>/`. The scratch folder is `scratchpad/` in it, and the background commands' output files are `tasks/<id>.output` in it. It is outside the home folder.
+- **Stage 1, rule 1 (`blockReadsOutsideWorkingDirectories`):** it would also make the Read tool refuse that `tasks/` folder unless that folder is a working directory. Proposed: add only the current session's folder, never the whole `/private/tmp`. Whether a session's own folder can be named in settings without knowing the session id in advance is not yet confirmed. If it cannot, the builder keeps reading its own command output with the shell (`cat`), which rule 1 does not cover.
+- **Stage 1, rule 2 (the guard):** allow paths under `/private/tmp/claude-501/-Users-mtbanta-Projects-sib-tech/` and refuse everything else outside the project. **Honest limit:** the same `tasks/` folder also holds the subagents' own transcripts (`tasks/<agent id>.output`), which the written rule keeps reviewers and builders away from. A guard reading only a command's text cannot tell a background command's output from a subagent's transcript by name, so that line stays a written rule. One option: the guard refuses `tasks/` for subagent tool calls, if a hook can tell a subagent's call from the main session's. The documentation shows that hooks run for subagents, but this proposal has not confirmed that a hook can tell which one called. That is checked before it is written.
+- **Stage 2 (the sandbox):** `denyRead ["~/"]` does not touch `/private/tmp`, so nothing changes.
+- **Test added:** read one of the builder's own background command outputs with `cat` (must still work), and Read a made-up path under `/private/tmp/claude-501/` outside the session folder (must be refused by rule 1 or the guard).
+
+**Where it stands (2026-12-03, morning):** written and committed on 2026-12-02 (night), not applied. Nothing in `.claude/settings.json` or any hook has changed. It waits for Michael's yes to stage 1; on a yes, the builder writes the file and the guard, group 2 reviews them, and they are tested as above after the close.
+
 ## Recommendation
 
 Approve stage 1 now (rules 1 to 3, one new committed file and one guard script, reviewed by group 2 like any other change, tested as above after the close); stage 2 after stage 1 has run for a day and the keychain, profile and network tests pass. If Michael wants the settings out of the agent's reach entirely, an administrator-installed managed settings file is the documented route; its exact macOS path is to be confirmed first.
