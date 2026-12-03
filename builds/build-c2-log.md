@@ -1243,3 +1243,19 @@ Michael (2026-12-03, about 7:15 AM CT). Save verbatim in the C2 log.
 
 Unchanged: all standing rules in CLAUDE.md. Paper only.
 ````
+
+## Documents job: STOP AND FLAG MICHAEL at group 2's round 3 (2026-12-03, 7:30 AM CT by `date`)
+
+- **Applied on branch `docs-2026-12-03`** (not merged).
+  - `323949b` applies the reviewed proposal. Since the review, two things moved with it: the v49 line now moves too and v50 stays; the dates are filled in.
+  - `768574f`: the carried note now says piece b shipped in v50.
+  - `d790f81`: three blank index labels fixed.
+- **Reviews:** round 1 PASS; round 2 CHANGES REQUIRED (three blank index labels); round 3 **STOP AND FLAG MICHAEL**.
+  - Round 3's finding: `PROJECT_STATE-archive-1.md`'s index has 94 labels for 95 entries. The missing one is the bare all-capitals entry "BUILD C2: FLY RUNS RELEASE V33 ... DEPLOYED 12:03 PM CT ON 2026-11-19", which has no "Update" or "Earlier entry" prefix.
+  - No text is lost: both byte-for-byte proofs pass. Round 3 also checked the merge: no conflict, main unchanged since the branch.
+- **Prepared, not reviewed, not merged:** `219cc03` on the branch. It indexes that entry, giving 95 labels for 95 entries; PROJECT_STATE.md is unchanged and the proof still passes.
+- **Michael's choice:**
+  - (a, recommended) a round 4 on the fixed branch, then merge;
+  - (b) merge `d790f81` as it is, with one index line missing.
+  - Meanwhile nothing is merged, and the builder changes nothing in CLAUDE.md or PROJECT_STATE.md on `main` (the archive would miss it). The /context before and after figures wait for the merge.
+- Round 3's other notes, for the merge entry: 25 of the 94 labels carry no date (their titles have none, or lost it to the 120-character cut).
