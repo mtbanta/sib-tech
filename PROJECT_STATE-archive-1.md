@@ -1,4 +1,4 @@
-# PROJECT_STATE archive 1 (moved out of PROJECT_STATE.md on <date of approval>, by Michael's documents job of 2026-12-03)
+# PROJECT_STATE archive 1 (moved out of PROJECT_STATE.md on 2026-12-03, by Michael's documents job of 2026-12-03)
 
 Word for word from PROJECT_STATE.md, "Current Stage". These entries are history: each was superseded by a later one. Michael's decisions in them still stand unless a later entry, the C2 log or CLAUDE.md changes them; open items found here are carried into PROJECT_STATE.md's "Open Issues".
 

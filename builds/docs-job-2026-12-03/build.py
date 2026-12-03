@@ -16,9 +16,9 @@ ci=next(i for i,l in enumerate(lines) if l.startswith('**Standing rule (Michael,
 assert lines[ci+1]=='' and ci<st[0]
 new=lines[:ci+2]+rule+lines[ci+2:st[0]]+carried+[lines[latest]]+lines[latest+1:rr]+pointer
 open(out+'/CLAUDE.proposed.md','w',encoding='utf-8').write('\n'.join(new)+'\n')
-idx=['# CLAUDE.md archive 1 (moved out of CLAUDE.md on <date of approval>, by Michael\'s documents job of 2026-12-03)','',
+idx=['# CLAUDE.md archive 1 (moved out of CLAUDE.md on 2026-12-03, by Michael\'s documents job of 2026-12-03)','',
 'Word for word from CLAUDE.md. These lines are the release history. What they describe stays as built, and Michael\'s decisions in them still stand unless a later line, the C2 log or CLAUDE.md changes them; the rulings that govern how the builder works, or that would otherwise stand only here, are copied word for word into CLAUDE.md ("Standing rulings carried out of the release history").','',
-'## Index','','- Release history: the "State on ..." lines, 2026-11-05 (evening) to 2026-12-02 (6:25 PM), from CLAUDE.md\'s "Build C2" section','- Research runs: the whole "## Research runs" section','',
+'## Index','','- Release history: the "State on ..." lines, 2026-11-05 (evening) to 2026-12-03 (12:55 AM), from CLAUDE.md\'s "Build C2" section','- Research runs: the whole "## Research runs" section','',
 '## Release history (from CLAUDE.md, "Build override", the "Build C2" list)','']
 arch_head='\n'.join(idx)
 arch='\n'.join([arch_head]+moved+['','<!-- research runs section follows -->']+research)+'\n'
