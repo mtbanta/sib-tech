@@ -1350,3 +1350,19 @@ Michael (2026-12-03, about 8:00 AM CT): the Mac has about 8.7 GB free. A one-tim
   - 5 worktree records point to empty folders in old sessions, 0 MB; `git worktree prune` would clear the records.
 - **Not asked, for information:** this session's own folder is 21.3 GB, mostly its reviewer clones.
 - Nothing deleted; waiting for Michael's yes.
+
+## Michael's cleanup approval (2026-12-03, about 8:10 AM CT), saved verbatim
+
+````text
+Michael (2026-12-03, about 8:10 AM CT). Save verbatim in the C2 log. A one-time exception to the folder rule, for this cleanup only.
+
+1. Yes: delete the 21 old session folders under /private/tmp/claude-501/-Users-mtbanta-Projects-sib-tech/ (not this session's), the 6 clean agent worktrees in .claude/worktrees/, and run git worktree prune for the 5 leftover records. Do it now, before stage 1 is applied tonight.
+
+2. night-item3 and ~/Projects/sib-tech-wt-cap60: save to GitHub first, then delete. Push the night-item3 commit to a branch named archive/night-item3; commit the cap60 edits to a branch named archive/cap60-uncommitted and push it. Both are "archived, never reviewed, never merge". Secret scan on, hooks untouched. Confirm each push is on GitHub, then remove both worktrees with git worktree remove.
+
+3. Delete now any copies in your own scratch folder that are clean, fully pushed, and not in use by a running agent, a pending review, tonight's deploy or a rollback. The rest after tonight's work, as planned.
+
+4. Report the free disk space before and after each step (df for the startup disk). Nothing else outside ~/Projects/sib-tech and your scratch folder is touched.
+
+Unchanged: all standing rules in CLAUDE.md. Paper only.
+````
