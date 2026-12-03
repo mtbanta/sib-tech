@@ -1,6 +1,6 @@
 // Michael's request of 2026-12-02: "the screen skips names priced above the day's largest position". On 2026-12-02 two of the 20
 // listed names (priced about 266 and above, against a 250 dollar largest position) did not trade that day. The screen now passes over a name
-// whose last close is above the day's decided largest position, before the list is cut to size, so the spare ranked names refill it.
+// whose last close is above the day's decided largest position, before the list is cut to size, so the list is filled from the remaining names in rank order.
 // The gate is not touched. Research input for a human decision, never an instruction to act.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -19,7 +19,7 @@ const bars = (c: number, v: number, last = v): Bar[] => Array.from({ length: 5 }
 const named = (c: number, ratio: number): Bar[] => bars(c, 2_000_000, 2_000_000 * ratio);
 
 // ---------- screen() with a price ceiling ----------
-test("screen() with a ceiling: names above it are skipped, the next ranked names refill the list, and the order is otherwise unchanged", () => {
+test("screen() with a ceiling: names above it are skipped, the list is filled from the remaining names in rank order, and the order is otherwise unchanged", () => {
   const m = new Map<string, Bar[]>([
     ["A", named(100, 9)],
     ["DEAR1", named(266, 8)],
@@ -31,10 +31,10 @@ test("screen() with a ceiling: names above it are skipped, the next ranked names
   const opts = { ...DEFAULT_SCREEN, listSize: 3 };
   assert.deepEqual(screen(m, opts).map((c) => c.symbol), ["A", "DEAR1", "B"], "no ceiling: today's list");
   const capped = screenWithSkips(m, { ...opts, priceCeilingUsd: 250 });
-  assert.deepEqual(capped.list.map((c) => c.symbol), ["A", "B", "C"], "the two dear names are replaced by the next ranked");
+  assert.deepEqual(capped.list.map((c) => c.symbol), ["A", "B", "C"], "the dear names are passed over and the list is filled from the remaining names in rank order");
   assert.deepEqual(capped.skippedForPrice.map((s) => [s.symbol, s.lastClose]), [["DEAR1", 266], ["DEAR2", 300]]);
   assert.deepEqual(screen(m, { ...opts, priceCeilingUsd: 250 }).map((c) => c.symbol), ["A", "B", "C"], "screen() gives the same list");
-  // A dear name ranked after the list filled is not counted as skipped (it never took a slot).
+  // A dear name ranked after the list filled is not looked at, so not counted as skipped.
   const m2 = new Map(m);
   m2.set("DEAR3", named(400, 1));
   assert.deepEqual(screenWithSkips(m2, { ...opts, priceCeilingUsd: 250 }).skippedForPrice.map((s) => s.symbol), ["DEAR1", "DEAR2"]);
@@ -74,7 +74,7 @@ test("a load list is unchanged at a 250 dollar largest position (the cheap band,
 });
 
 // ---------- the live list step (main.ts calls screenLiveList) ----------
-test("screenLiveList: the ceiling is applied before the cut, the spares refill, the skipped count stops at the last name listed, no tradable check for a skipped name", async () => {
+test("screenLiveList: the ceiling is applied before the cut, the list is filled from the remaining ranked names, the skipped count stops at the last name listed, no tradable check for a skipped name", async () => {
   const m = new Map<string, Bar[]>();
   // 25 names ranked R00 (highest) to R24; R01 and R05 are dear; R10 is dear too, among the spares after the last name listed; far
   // down, R23 is dear (beyond the spares).
@@ -111,7 +111,7 @@ test("priceCeilingFor: only a decided largest position counts, read from the day
   assert.equal(priceCeilingFor({ decided: {}, limits }).ceilingUsd, null);
   assert.equal(priceCeilingFor({ decided: { position: false, loss: true }, limits }).ceilingUsd, null);
   assert.equal(priceCeilingFor(null).ceilingUsd, null);
-  assert.equal(priceCeilingFor({ decided: { position: true }, limits: { maxPositionUsd: Number.NaN } }).ceilingUsd, null);
+  assert.deepEqual(priceCeilingFor({ decided: { position: true }, limits: { maxPositionUsd: Number.NaN } }), { ceilingUsd: null, why: "the stored largest position is not a positive number" });
 });
 
 // A normal morning: the evening post, Michael's commands, then the clock to the 8:15 AM screen (14:15 UTC on D).

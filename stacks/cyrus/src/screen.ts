@@ -9,7 +9,7 @@
 //   4. keep the top N, where N is the live list size
 // Michael's request of 2026-12-02 ("the screen skips names priced above the day's largest position"): with a price ceiling set
 // (`priceCeilingUsd`, the day's decided largest position in dollars), a name whose last close is above it is passed over in step 4
-// and the next ranked name takes its place, so the list is filled from names of which at least one share can be bought within the largest position at that close.
+// and the list is filled from the remaining names in rank order, so it holds only names of which at least one share can be bought within the largest position at that close.
 // The gate is unchanged: a name that opens above the limit after the screen is still refused there.
 // A load day (load-mode.ts) ranks instead by average daily share volume (the most shares traded gives the most prints on
 // the free feed), with its own price band and list size. A normal day leaves `rankBy` unset and is unchanged.
@@ -55,8 +55,8 @@ export function screen(barsBySymbol: ReadonlyMap<string, readonly Bar[]>, option
   return screenWithSkips(barsBySymbol, options).list;
 }
 
-// The screen, also returning the names passed over for price. Only names ranked ahead of the point where the list filled are counted
-// as skipped (the names that took a slot's place), not every name in the universe above the ceiling.
+// The screen, also returning the names passed over for price: each one met in rank order before the list reached its size (every one
+// when the candidates ran out first). Names ranked after the list filled are not looked at, so not counted.
 export function screenWithSkips(barsBySymbol: ReadonlyMap<string, readonly Bar[]>, options: ScreenOptions = DEFAULT_SCREEN): { list: Candidate[]; skippedForPrice: PriceSkip[] } {
   const out: Candidate[] = [];
   for (const [symbol, bars] of barsBySymbol) {
@@ -74,7 +74,7 @@ export function screenWithSkips(barsBySymbol: ReadonlyMap<string, readonly Bar[]
   // Highest ratio first (or, on a load day, most shares traded); ties broken by symbol so the same data always gives the same list.
   if (options.rankBy === "shares") out.sort((a, b) => b.avgShares - a.avgShares || a.symbol.localeCompare(b.symbol));
   else out.sort((a, b) => b.volumeRatio - a.volumeRatio || a.symbol.localeCompare(b.symbol));
-  // The price ceiling is applied in rank order before the list is cut to size, so the next ranked names refill it. A ceiling that is
+  // The price ceiling is applied in rank order before the list is cut to size, so the list is filled from the remaining names in rank order. A ceiling that is
   // not a positive number is no ceiling (today's behaviour).
   const ceiling = options.priceCeilingUsd;
   const hasCeiling = typeof ceiling === "number" && Number.isFinite(ceiling) && ceiling > 0;
@@ -122,7 +122,7 @@ export async function pickTradable(ranked: readonly string[], size: number, trad
 
 // The screen as the worker's live list uses it (main.ts calls this; kept here so it can be tested): the ranked names plus spares, with
 // the day's price ceiling, then Alpaca's tradable check in rank order. Logs `screen_not_tradable` as before. `skippedForPrice` keeps only
-// the names passed over ahead of the last name listed (when the list is full), so the count is the slots the ceiling refilled.
+// the names passed over ahead of the last name listed when the list is full, and every one when it is short.
 export async function screenLiveList(args: {
   bars: ReadonlyMap<string, readonly Bar[]>;
   base: ScreenOptions;

@@ -45,7 +45,7 @@ const bot = new DiscordBot(settings, redact);
 const logAndStore: LogAndStore = makeLogAndStore(log, store, redact);
 
 // `priceCeilingUsd` (Michael's request of 2026-12-02): the day's decided largest position, passed by the worker; names whose last
-// close is above it are skipped and the spares refill the list (screen.ts). Unset: no ceiling.
+// close is above it are skipped and the list is filled from the remaining names in rank order (screen.ts). Unset: no ceiling.
 async function buildLiveList(opts: { load?: boolean; priceCeilingUsd?: number } = {}): Promise<{ symbols: string[]; names: Record<string, string>; skippedForPrice: Array<{ symbol: string; lastClose: number }> }> {
   const { symbols: universe, names } = await fetchUniverseWithNames();
   const end = new Date(Date.now() - 16 * 60_000).toISOString(); // free history must be 15 minutes old
