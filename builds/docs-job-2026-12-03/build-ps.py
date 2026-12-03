@@ -20,7 +20,15 @@ def label(k):
     nxt=next((m for m in moved[k+1:] if m.strip()),'')
     if '**' in nxt and nxt.split('**')[1].strip(): return '- '+nxt.split('**')[1][:120]
     return '- '+(nxt or l)[:120]
-idx=[label(k) for k,l in enumerate(moved) if l.startswith('**Update') or l.startswith('Earlier entry')]
+import re
+def caps_heading(k):
+    # A bare all-capitals bold entry heading (the v33 entry of 2026-11-19), not one that is the title of an "Earlier entry" line just above it.
+    l=moved[k]
+    if not (l.startswith('**') and '**' in l[2:]): return False
+    if re.search(r'[a-z]', re.sub(r'`[^`]*`','',l.split('**')[1])): return False
+    prev=next((m for m in reversed(moved[:k]) if m.strip()),'')
+    return not (prev.startswith('Earlier entry') and not prev.split('**')[1:2] or prev.rstrip().endswith(':'))
+idx=[label(k) for k,l in enumerate(moved) if l.startswith('**Update') or l.startswith('Earlier entry') or caps_heading(k)]
 body=['','## Current Stage entries, 2026-12-02 (6:25 PM) back to 2026-10-07','']
 arch='\n'.join(head+idx+body)+'\n'+'\n'.join(moved)+'\n'
 open(d+'/PROJECT_STATE-archive-1.proposed.md','w',encoding='utf-8').write(arch)

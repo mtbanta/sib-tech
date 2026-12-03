@@ -38,6 +38,7 @@ Word for word from PROJECT_STATE.md, "Current Stage". These entries are history:
 - Update, 2026-11-20 (3:40 PM CT): Friday end-of-day review written (v34 ran the whole session): holds on every criterion;
 - Update, 2026-11-20 (3:10 PM CT): Fly runs release v35 (`94ad29c`, merged to `main`) = v34 plus the close-out timer (ever
 - Update, 2026-11-19 (4:15 PM CT): Fly runs release v34 (`aaf91f1`, merged to `main`) = v33 plus the night build of 2026-1
+- BUILD C2: FLY RUNS RELEASE V33 (`ba91f3b`, ON `main`), DEPLOYED 12:03 PM CT ON 2026-11-19 BY THE MID-DAY ROUTE WITH MICH
 - BUILD C2: FLY RUNS RELEASE V31 (`8a165fa`, ON `main`), DEPLOYED 3:07 PM CT ON 2026-11-18 AFTER THE CLOSE AND THE DAILY S
 - Update, 2026-11-19 (12:05 PM CT): Fly runs release v33 (`ba91f3b`, merged to `main`) = v32 plus the moved take-profit's 
 - Update, 2026-11-19 (11:17 AM CT): Fly runs release v32 (`d06921c`, merged to `main` as `c692171`) = v31 plus `load after
