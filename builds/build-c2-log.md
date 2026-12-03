@@ -1529,3 +1529,23 @@ Read only, by one agent of this session (128 Alpaca trading GETs, lowest remaini
   - `test/midday.test.ts` "item 4 of 2026-11-16 ... 3 s" is a wall-clock test that failed once in each of two reviewers' full runs while other test runs shared the machine, and passed alone and in every other run. That flakiness predates this piece.
   - Group 1 flagged that the existing `test/secret-scan.test.ts` sets `core.hooksPath` to `.githooks` inside a temporary repo it creates, which switches the scan hooks on there. It is unchanged by this piece and asked group 1 round 3 to judge it.
 - **Round 3 of 3** sent to both groups on fresh clean clones at `b38585e`.
+
+## Piece a, round 3: STOP AND FLAG MICHAEL (group 2), group 1 PASS (2026-12-02, evening)
+
+- **Group 2, round 3 (`b38585e`): STOP AND FLAG MICHAEL**, on one untrue sentence in both briefs. It is not under check 2, 7 or 10, and it touches no money.
+  - **The sentence:** the parenthesis I added in round 3 to the `cancelledBy` limits, "(a moment of up to about a second when the trail holds the cancel report during a raise)". It is untrue for a second path.
+  - **The path:** once a raise counts in force, a later cancel report for the superseded stop is held in `p.prev.held` (`Trail.confirm`). It is replayed only if `Trail.revert` later finds the raise rejected, with no time bound, and `ours` is read at the replay.
+  - **The reviewer's probe** (`revert-replay.test.ts` in its scratch) ran this sequence: a raise in force; a piece, then Alpaca's cancel of the old stop 3 ms later, while a whole-account sale owned the selling; the sale ended; the raise was reported rejected 6.0 s after the cancel. It produced a row with `ours` false, `cancelAtClock` "Alpaca" and **`cancelledBy` "Alpaca"**.
+  - So beyond the sentence, the probe shows the field itself can read "Alpaca" falsely on that rare path (a raise counted in force then found rejected, with a sale of ours running at the cancel). Round 2's wording ("the moment between") did not state a bound. The new parenthesis did, wrongly.
+  - Its other changes checked true: the 6 plus XYZ count, the K1 catch-all, the `pair off` reply in every case, the two new tests.
+- **Group 1, round 3 (`b38585e`): PASS.**
+  - The only running change since round 2 is the `pair off` reply string, which reaches no decision or store.
+  - The broker-call recording against `cec9757` is identical (95 files, 523,048 calls).
+  - Its breaks I5 and F2 are now caught. F5 (the cancel time always from the worker's clock) and F6 (`goneWithoutOwnSale` fed into `flat`) are caught by nothing, and both are guard gaps against future changes, not faults in the piece.
+  - On the hooks test: `test/secret-scan.test.ts` sets the hooks path to `.githooks` only inside the temporary repo it creates, which switches the scan on there, never off. Group 1 judges that no problem, but whether it fits the literal words "never ... change the hooks path, even in a scratch copy" is for Michael.
+  - **Folder-rule disclosure by the group 1 reviewer:** early in its run it read one output file that the harness had saved under the home folder, outside the project and the scratch folder. It said that was its slip. Its recording runs also used the system temp folder (`/var/folders`, not the home folder) for Node's own cache at most. Reported to Michael as a break of the folder rule by a subagent.
+- **What follows, under the rule:** piece a stops here. It is not fixed, re-reviewed or deployed without Michael's decision. Fly stays on v48 (piece b only). The branch `night-2026-12-02-a` at `b38585e` and the worktree are kept as they are.
+- **My recommendation, for Michael's decision:** approve a round 4 and 5 for piece a, as he did for the first-entry release on 2026-12-02.
+  - (a) Mark a replayed cancel report (one passed on by `Trail.revert`, or after a hold) so that `cancelledBy` reads "not known" for it. This is logging only: a flag on the replay, no request, no decision.
+  - (b) Replace the round 3 parenthesis with a true sentence naming the held-report paths.
+  - Then group 2 and group 1 review it again. The safer option meanwhile is what stands: nothing of piece a is live.
