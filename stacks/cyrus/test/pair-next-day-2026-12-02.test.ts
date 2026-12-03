@@ -246,11 +246,31 @@ test("the worker: after Monday's close `pair on` waits for Tuesday's limits post
   sim.advanceTo(z("21:30:00").getTime());
   await r.at("21:30:00");
   assert.ok(await r.store.getDay("2026-11-03"), "Tuesday's record made by the evening post");
+  // Michael's yes of 2026-12-03 (item 4): before the switch, the status "Next session" line has no exit pairs words.
+  r.ownerSays("status", "21:30:02");
+  await r.at("21:30:04");
+  const before = r.said("commands").at(-1)!;
+  assert.match(before, /\nNext session: Tuesday 2026-11-03, opens 8:30 AM CT, limits pending\n/, before);
   r.ownerSays("pair on", "21:30:05");
   await r.at("21:30:10");
   assert.match(r.said("commands").at(-1)!, /^Exit pairs on stored for Tuesday 2026-11-03, the next trading day \(its session opens at 8:30 AM CT\), because Monday 2026-11-02's session has closed\./);
   assert.equal(exitPairOn(await r.store.getDay("2026-11-03")), true);
   assert.equal(exitPairOn(await r.store.getDay(D)), false, "Monday is not touched");
+  // After it: the "Next session" line ends ", exit pairs on"; "Exit pairs today" still reads Monday's record (off).
+  r.ownerSays("status", "21:30:20");
+  await r.at("21:30:25");
+  const after = r.said("commands").at(-1)!;
+  assert.match(after, /\nNext session: Tuesday 2026-11-03, opens 8:30 AM CT, limits pending, exit pairs on\n/, after);
+  assert.ok(after.includes("\nExit pairs today: off"), after);
+  // And `pair off` takes the words away again.
+  r.ownerSays("pair off", "21:30:30");
+  await r.at("21:30:35");
+  r.ownerSays("status", "21:30:40");
+  await r.at("21:30:45");
+  assert.ok(!r.said("commands").at(-1)!.includes("exit pairs on"), r.said("commands").at(-1)!);
+  r.ownerSays("pair on", "21:30:50");
+  await r.at("21:30:55");
+  assert.equal(exitPairOn(await r.store.getDay("2026-11-03")), true);
   // Everything else Michael sends that evening and morning writes the same record; none of it may wipe the switch.
   r.ownerSays("approve\ncap 2\nbracket stop 1% take 2%", "21:31:00");
   await r.at("21:31:10");
