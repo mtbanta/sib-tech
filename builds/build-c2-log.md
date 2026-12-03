@@ -2204,3 +2204,11 @@ My ruling on the 2:45 close-out and the close-out fix come in my first message a
   4. The reverse order: "Bracket set, capped off (Recommended)". A bracket whose take-profit is too small for the cushion is accepted, and capped entries are switched off for that day. The reply says why and names the largest cushion that would work.
 - **Round 2:** the fixes go to the same builder on the same branch. Then group 1 and group 2 round 2 review fresh clones of the new head. The round 1 review copies are deleted now that the verdicts are recorded.
 - **Guard tally: 7.** The two new refusals were the group 1 reviewer's heredoc and my own tally line quoting the same regular expression, both false refusals by rule b. The tally line was written with the Edit tool instead.
+
+## Michael's rule on guard refusals of normal commands (2026-12-03, about 5:45 PM CT), saved verbatim
+
+````text
+Michael (2026-12-03, about 5:45 PM CT), pass to both round 2 reviewers: when the guard refuses a normal command because text in it looks like a path (a regular expression starting with "/", for example), put the command or test in a script file in your scratch folder and run that instead, so no test is skipped. This is for commands that read nothing outside ~/Projects/sib-tech and the scratch folder; never use it to reach anything outside them. Count each such case in the guard tally. Re-run the two partial-fill timing tests that were refused in round 1.
+````
+
+- To be carried word for word in both capped-entries round 2 review prompts (group 1 and group 2), which start when the builder's round 2 fixes are committed. Group 1's prompt names the two tests refused in round 1: probe A2 (a partial fill landing just before 5 s whose live update arrives after the cancel) and probe A3 (the same after an order-stream reconnect). Each case is counted in the guard tally.
