@@ -1278,3 +1278,9 @@ Unchanged: all standing rules in CLAUDE.md. Paper only.
   - (c) merge `8798e00` without another round. Not recommended under the review rule.
   - The builder recommends (a).
   - Nothing is merged meanwhile; CLAUDE.md and PROJECT_STATE.md on `main` stay untouched.
+
+## Michael's choice on the documents job after round 4 (2026-12-03, about 7:44 AM CT), saved verbatim
+
+````text
+(a): run round 5 on 8798e00, then merge
+````
