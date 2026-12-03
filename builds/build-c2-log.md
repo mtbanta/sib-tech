@@ -1810,3 +1810,11 @@ Unchanged: all standing rules in CLAUDE.md, including disk hygiene. Paper only.
   - group 2 reviews `1102d5e`;
   - group 1 confirms that no executable line changed since its PASS.
 - The three test processes group 2 saw in the group 1 copy (started 1:18 PM) had ended by the time the builder checked.
+
+### Close-out looks, round 3 (1:29 PM CT by `date`): group 1 PASS at `1102d5e`
+
+- Only the comment block above `CloseoutLook` changed in `src/`; `closeout.ts` is unchanged.
+- The new wording and the new test are accurate and real.
+- `npm test`: 2,033 of 2,033 pass.
+- Group 1's review copy is deleted (disk hygiene: the round ended and its verdict is recorded, with no further round).
+- Group 2 round 3 is still running.
