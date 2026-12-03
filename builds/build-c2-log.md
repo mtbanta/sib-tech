@@ -1156,3 +1156,13 @@ Unchanged: all standing rules in CLAUDE.md. Paper only.
 ````
 
 - **Builder's note:** under item 2, my two reads of background command output files in this session's task folder (disclosed in "Checks after v49, a correction, and the morning summary draft") are not slips.
+
+## Michael's items of 5:00 AM: progress (2026-12-03, 5:21 AM CT by `date`)
+
+- **Item 1, piece b:** release branch `release-2026-12-03-b`. `fdb3758` merges piece b onto main `7c53543`; under `src` it equals the dead release `1d47fd0`. Only the pair-reply paragraph of the briefs is taken from piece b. A first try took piece b's whole brief files, which would have dropped main's changes; that was caught and redone before any commit. `0ed0b55` stores `exit_pair_not_stored`, with a test through `makeLogAndStore` that fails without the fix. `49b5ca9` writes the dash check in piece b's test with escapes (test only). tsc clean; 2,026 of 2,026.
+  - Round 1 on `0ed0b55`: group 1 PASS (scope; the day chosen correctly, including the early close and weekends; the day just closed never written; rollback to v49 safe) and group 2 PASS (every row, field and reply in the briefs exists and is stored; help true). Round 2 on `49b5ca9` running with both groups.
+  - **Note for Michael (group 1):** the pair command decides its day by the time it is handled, not the time it was sent (the limits and bracket checks also look at the sent time). So after an outage around the close, a `pair on` written before the close is stored for the next trading day. Judged safe: an exit pair keeps the bracket's stop. The reply names the day, and `pair off` clears it.
+  - **Note for Michael (group 2):** status after the close does not show a `pair on` stored for the next day until 11:00 PM CT (the reply is the only confirmation). The parked ", exit pairs on" on the "Next session" line is recommended.
+- **Item 2:** in CLAUDE.md word for word (`7c53543`).
+- **Item 3:** the folder-safety proposal updated for item 2, with where it stands (`96feed9`).
+- **Item 4:** proposal `builds/c2-proposal-2026-12-03-documents.md`. Group 2's round 1 returned CHANGES REQUIRED: the afternoon load window rulings would have stood only in the archive, the archive header contradicted decisions still followed, and open items were not carried. All fixed in `9402f16`. Round 2 running. Nothing applied.
