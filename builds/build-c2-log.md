@@ -1366,3 +1366,33 @@ Michael (2026-12-03, about 8:10 AM CT). Save verbatim in the C2 log. A one-time 
 
 Unchanged: all standing rules in CLAUDE.md. Paper only.
 ````
+
+## Cleanup done (2026-12-03, 8:24 AM CT by `date`), under Michael's one-time exception of about 8:10 AM
+
+Free space on the startup disk (`df -h /`, "Avail"):
+
+| Step | Before | After |
+| :-- | --: | --: |
+| 1a. 21 old session folders deleted (by literal path; only this Claude session was running) | 9.4 GB | 26 GB |
+| 1b. 6 clean agent worktrees removed (each HEAD rechecked as on GitHub) | 26 GB | 27 GB |
+| 1c. `git worktree prune` (5 records to missing folders) | 27 GB | 27 GB |
+| 2. archive pushes, then both worktrees removed | 27 GB | 27 GB |
+| 3a. 69 clean, fully pushed reviewer clones deleted in this session's scratch folder | 27 GB | 41 GB |
+| 3b. 11 finished worktrees removed in scratch | 41 GB | 43 GB |
+
+Step 2 details:
+- `archive/night-item3`, on GitHub at `1a9327b`: `bc1ef09` plus an empty label commit reading "Archived, never reviewed, never merge".
+- `archive/cap60-uncommitted`, on GitHub at `5180ed0`: the 3 edited files committed, with the same label.
+- The secret scan ran clean on both commits and both pushes; hooks were untouched.
+- Each push was confirmed with `git ls-remote`. The node_modules links in the two worktrees were unlinked first; the main copy is intact. Then both were removed with `git worktree remove`.
+
+Kept in scratch until after tonight (4.4 GB left):
+- in use: `wt-status` (v51 deploy), `wt-guard` (stage 1), the running round 2 reviewer;
+- rollback deploy clones `deploy-49b5ca9` (v50) and `deploy-98f1f16` (v49);
+- not fully pushed: `wt-rel-trial` (4 local trial merges), `b-c/clone`, `r-c-g2-r3/real`;
+- 7 reviewer clones with one modified file each;
+- the waits, prompts and scripts.
+
+The local branch `r2-on-r1` (`5bb0978`, 2026-11-09, not on GitHub) is untouched; only its worktree record was pruned.
+
+Nothing outside the project and this cleanup's named folders was touched.
