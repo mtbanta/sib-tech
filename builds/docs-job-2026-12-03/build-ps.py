@@ -14,7 +14,13 @@ open(d+'/PROJECT_STATE.proposed.md','w',encoding='utf-8').write('\n'.join(new))
 head=['# PROJECT_STATE archive 1 (moved out of PROJECT_STATE.md on 2026-12-03, by Michael\'s documents job of 2026-12-03)','',
 'Word for word from PROJECT_STATE.md, "Current Stage". These entries are history: each was superseded by a later one. Michael\'s decisions in them still stand unless a later entry, the C2 log or CLAUDE.md changes them; open items found here are carried into PROJECT_STATE.md\'s "Open Issues".','',
 '## Index','']
-idx=['- '+l.split('**')[1][:120] if '**' in l else '- '+l[:80] for l in moved if l.startswith('**Update') or l.startswith('Earlier entry')]
+def label(k):
+    l=moved[k]
+    if '**' in l and l.split('**')[1].strip(): return '- '+l.split('**')[1][:120]
+    nxt=next((m for m in moved[k+1:] if m.strip()),'')
+    if '**' in nxt and nxt.split('**')[1].strip(): return '- '+nxt.split('**')[1][:120]
+    return '- '+(nxt or l)[:120]
+idx=[label(k) for k,l in enumerate(moved) if l.startswith('**Update') or l.startswith('Earlier entry')]
 body=['','## Current Stage entries, 2026-12-02 (6:25 PM) back to 2026-10-07','']
 arch='\n'.join(head+idx+body)+'\n'+'\n'.join(moved)+'\n'
 open(d+'/PROJECT_STATE-archive-1.proposed.md','w',encoding='utf-8').write(arch)
