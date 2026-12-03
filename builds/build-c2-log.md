@@ -1229,3 +1229,17 @@ Michael (2026-12-03, about 7:00 AM CT): deploy piece b now, before 8:00 AM CT, t
   - the trial tool's `cyrus-t-` prefix overlap before any rerun;
   - the `k1Why` test owed before the trial tool changes.
 - **Today's reviews:** mid-day (wait 15442) and end-of-day (wait 15444), with live K1 by Michael's item 3 words, the K7 watch, the first entry time against the setting, the first `screen_price_ceiling` row and `cancelledBy` counts.
+
+## Michael's approvals (Thursday 2026-12-03, about 7:15 AM CT), saved verbatim
+
+````text
+Michael (2026-12-03, about 7:15 AM CT). Save verbatim in the C2 log.
+
+1. Documents proposal: approved as reviewed. Apply it today; measure CLAUDE.md with /context before and after and tell me both figures.
+2. Folder safety, stage 1 (rules 1 to 3, the settings file and the guard): approved. Build now, group 2 reviews, apply and test after today's close as your proposal says (/status, /permissions, claude doctor). If anything fails, remove the file and tell me. Stage 2 waits until stage 1 has run a day and the keychain, profile and network tests pass.
+3. Yes to the guard that makes the test command also run the type check.
+4. Yes to showing ", exit pairs on" in status for the next session. Group 2; deploy after the close with stage 1 if both pass.
+5. Parked items: keep the safer options as you have them.
+
+Unchanged: all standing rules in CLAUDE.md. Paper only.
+````
