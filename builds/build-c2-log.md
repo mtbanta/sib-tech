@@ -1780,3 +1780,18 @@ Unchanged: all standing rules in CLAUDE.md, including disk hygiene. Paper only.
   - The briefs say what counts as "found the shares free" and note the two clocks.
   - A new test covers a retry with `onlySymbols` and an unfilled entry.
 - The review copies are kept for round 2 (each is updated to the new commit).
+
+### Close-out looks, round 2 (1:21 PM CT by `date`): group 1 PASS at `6c0af2c`
+
+- Round 1's blocking finding is fixed. `heldBy` uses the same expressions as the loop's `stillHolding`, and `timedOut` is the loop's own `waited >= waitMs`.
+- Every stored look met `holding === (openList || freeCount) && !timedOut`.
+- **25 on/off runs through `closeOut`:** identical broker calls, simulated times, results and rows, apart from `checks`.
+- **Five deliberate breaks:**
+  - four were caught by the tests;
+  - a throwing recorder left the sale unchanged.
+- The worst-case row is about 79 KB.
+- `npm test`: 2,032 of 2,032 pass.
+- **Notes:**
+  - The briefs' "first symbols in Alpaca's list order" should say the round's positions order.
+  - `heldBy` is the authoritative field; `openSells` can list a sell with nothing left to fill, though in 25 runs the two never disagreed.
+- Group 2 round 2 is still running.
