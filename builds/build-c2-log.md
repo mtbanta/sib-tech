@@ -1115,3 +1115,8 @@ Standing: after release v29 the stack is frozen except bug fixes and what the pa
 - **Merged** to `main` as `1092268` (no difference under `stacks/cyrus` from `98f1f16`); push scan clean (1 commit, 29 file versions, 14 local secret values checked).
 - **Piece c merged last** as `4f61162` (`0ee748b`). The new full scan, run read-only in the main checkout after the merge: "SECRET SCAN: clean (374 files, 14 local secret values checked)". The push that sent it, checked by the new push scan: "SECRET SCAN (push): clean (1 commits, 35 file versions, 14 local secret values checked)". It is now the live commit and push scan.
 - **Rollback:** v48 (`e57b80d`) by branch `rollback-v48` (the deploy tools have not changed since v48), through the reviewed checker. Group 1 checked that v48 reads everything v49 writes safely (the stored word "default" reads as no bracket).
+
+## Main's type check after piece c (2026-12-03, 1:00 AM CT by `date`)
+
+- **Measured:** on `main` `4f61162` (a clean clone), the full suite passes 2,012 of 2,012, but `npx tsc --noEmit` fails with two errors in `stacks/cyrus/test/secret-scan.test.ts` (a loop over a two-pair array literal destructured as `[f, limit]`, typed `string | undefined`), from piece c's round 1 test commit `0ee748b`. Its builder reported tsc clean only for `ae964a7`; its reviewers ran the suite (types stripped). No production effect: the worker image holds no tests and nothing in a deploy runs tsc; v49 does not contain piece c.
+- **Fix:** `0c95405` on branch `tsc-fix-2026-12-03` adds `as const` to that array (types only). tsc clean; that test file 35 of 35. Group 2 review round 1 running; merged to `main` only after it passes.
