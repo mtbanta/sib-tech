@@ -2212,3 +2212,11 @@ Michael (2026-12-03, about 5:45 PM CT), pass to both round 2 reviewers: when the
 ````
 
 - To be carried word for word in both capped-entries round 2 review prompts (group 1 and group 2), which start when the builder's round 2 fixes are committed. Group 1's prompt names the two tests refused in round 1: probe A2 (a partial fill landing just before 5 s whose live update arrives after the cancel) and probe A3 (the same after an order-stream reconnect). Each case is counted in the guard tally.
+
+## Michael extends the 5:45 PM guard rule to every builder and reviewer (2026-12-03, evening), saved verbatim
+
+````text
+Yes, pass the 5:45 PM rule to the builder too, and to every builder and reviewer from now on, with the same limits and tally.
+````
+
+- Passed by message to the capped-entries builder (round 2 fixes), and added to the shared builder and reviewer rules (`review-prompts/common-rules.txt` in the scratch folder), which every later brief carries. The round 1 re-run instruction (probes A2 and A3) stays in the round 2 reviewers' prompts only (5:45 PM CT).
