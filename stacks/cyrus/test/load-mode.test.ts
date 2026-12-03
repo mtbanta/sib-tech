@@ -108,9 +108,10 @@ test("the load screen keeps 5 to 35 dollar names and ranks them by shares traded
   assert.equal(LOAD_SCREEN.listSize, 30);
   assert.equal(DEFAULT_SCREEN.rankBy, undefined, "a normal day's screen is unchanged");
   const load = await day(true);
-  assert.deepEqual(load.screenOpts, [{ load: true }]);
+  // Michael's request of 2026-12-02: the day's decided largest position (500 here) goes with the screen as its price ceiling.
+  assert.deepEqual(load.screenOpts, [{ load: true, priceCeilingUsd: 500 }]);
   const normal = await day(false);
-  assert.deepEqual(normal.screenOpts, [undefined]);
+  assert.deepEqual(normal.screenOpts, [{ priceCeilingUsd: 500 }]);
 });
 
 // ---------- the churn and the gate ----------

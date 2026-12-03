@@ -12,7 +12,7 @@ export const D = "2026-11-02";
 export const z = (t: string) => new Date(t.includes("T") ? t : `${D}T${t}Z`);
 export const settle = async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setImmediate(r)); };
 
-export function rig<B extends FullBroker = FakeBroker, S extends Store = MemoryStore>(opts: { store?: S; bot?: FakeBot; broker?: B; sleep?: (ms: number) => Promise<void>; governor?: Governor; liveList?: string[]; log?: (level: string, event: string, data?: Record<string, unknown>) => void; simClock?: { simMs: number; advanceTo(ms: number): void }; orderStream?: boolean; midday?: boolean; loadAfternoon?: boolean; closeoutMinutes?: number; firstEntryMinutes?: number; latestQuotes?: (symbols: string[]) => Promise<ReadonlyMap<string, { bid: number; ask: number; atMs: number }>> } = {}) {
+export function rig<B extends FullBroker = FakeBroker, S extends Store = MemoryStore>(opts: { store?: S; bot?: FakeBot; broker?: B; sleep?: (ms: number) => Promise<void>; governor?: Governor; liveList?: string[]; log?: (level: string, event: string, data?: Record<string, unknown>) => void; simClock?: { simMs: number; advanceTo(ms: number): void }; orderStream?: boolean; midday?: boolean; loadAfternoon?: boolean; closeoutMinutes?: number; firstEntryMinutes?: number; latestQuotes?: (symbols: string[]) => Promise<ReadonlyMap<string, { bid: number; ask: number; atMs: number }>>; screenSkips?: Array<{ symbol: string; lastClose: number }> } = {}) {
   const store = (opts.store ?? new MemoryStore()) as S;
   const broker = (opts.broker ?? new FakeBroker()) as B;
   const bot = opts.bot ?? new FakeBot();
@@ -45,13 +45,13 @@ export function rig<B extends FullBroker = FakeBroker, S extends Store = MemoryS
   let streamStarts = 0;
   let streamStops = 0;
   let screens = 0;
-  const screenOpts: Array<{ load?: boolean } | undefined> = [];
+  const screenOpts: Array<{ load?: boolean; priceCeilingUsd?: number } | undefined> = [];
   const worker = new Worker({
     // Michael's night build request of 2026-11-16, item 4: `closeoutMinutes` sets the close-out setting (default 5).
     settings: { ...settings, ...(opts.closeoutMinutes === undefined ? {} : { closeoutMinutesBeforeClose: opts.closeoutMinutes }), ...(opts.firstEntryMinutes === undefined ? {} : { firstEntryMinutesAfterOpen: opts.firstEntryMinutes }) }, broker, store, bot, governor,
     now: getNow,
     ping: async (k) => (pings.push(k), true),
-    buildLiveList: async (o?: { load?: boolean }) => (screens++, screenOpts.push(o), opts.liveList ? { symbols: opts.liveList, names: {} as Record<string, string> } : { symbols: ["AAA", "BBB"], names: { AAA: "Alpha Corp", BBB: "Beta" } as Record<string, string> }),
+    buildLiveList: async (o?: { load?: boolean; priceCeilingUsd?: number }) => (screens++, screenOpts.push(o), { ...(opts.liveList ? { symbols: opts.liveList, names: {} as Record<string, string> } : { symbols: ["AAA", "BBB"], names: { AAA: "Alpha Corp", BBB: "Beta" } as Record<string, string> }), ...(opts.screenSkips ? { skippedForPrice: opts.screenSkips } : {}) }),
     makeStream: (_symbols, cb): StreamLike => {
       onTrade = cb;
       return { start: () => void streamStarts++, stop: () => void streamStops++, status: () => "live" };

@@ -1411,3 +1411,85 @@ process.exit(3);
   - Both need this session open and the Mac awake.
 - **Alpaca's calendar (read only, 4:50 PM):** Thursday 2026-12-03 is a normal day, 9:30 to 16:00 ET. December's other sessions: 12-24 closes at 13:00 ET; 12-25 is absent (holiday).
 - **No re-split of this log now:** it was split at 4:15 PM for this restart (archive 3, proved byte for byte), and it is at 1,388 lines, under 2,500. The precedent is this morning's session ("No re-split of this log now").
+
+## Tonight's plan, and item 3b's stop rounding checked against the records (2026-12-02, about 5:05 PM CT)
+
+- **Item 3b, the stop half, checked first (read only):** every normal-day `base_price` refusal stored since 2026-11-03 (about 40; the orders table's note "stop_loss.stop_price must be <= base_price - 0.01") had its stop the full percent step below the price seen: 0.37 to 0.44 percent under the old 0.4 percent bracket, 0.98 to 1.02 percent on 2026-12-02 (JEM-1, -3, -17, -77 at 19.47 to 25.59 dollars, stops 19 to 26 cents below). None was within a few cents of the code's 2-cent floor (`strategy.ts` keeps every normal stop at least 2 cents and the full percent below the price seen); the normal screen's floor is 10 dollars. The load days' refusals (1.5 to 2 cent stops) are cent-based, not percent. **So the refusals are not a rounding fault:** Alpaca's own price was already more than the stop distance below the IEX print (the same feed gap as item 2, the other way; item 2's analysis tests this against consolidated prices). Rounding "a full cent below Alpaca's price" needs that price before sending (a read per entry, or a retry on the refusal), which is Michael's decision. **Parked with a recommendation (no change); meanwhile the safer option, today's behaviour, stays:** the refusal itself skips the signal and the gate waits its minute.
+- **Topology:** two branches from `main` `9f4e791`, each in its own worktree in this session's scratch folder: `night-2026-12-02-a` (piece a, group 2) and `night-2026-12-02-b` (piece b, the screen's price ceiling only, group 1 and group 2). Each deploys alone if only it passes; if both pass, their merge is checked (tests, and both groups confirm the merged commit) before it deploys. Deploy before 8:00 AM CT through the off-hours checker from a clean clone of the passed commit.
+- **Item 2 (entry slippage):** a read-only analysis by one agent (stored rows, Alpaca's records, consolidated history), no code.
+
+## Piece b built and sent to both groups, round 1 (2026-12-02, about 5:40 PM CT)
+
+- **Built** on `night-2026-12-02-b`, commits `1930d78`, `1d9c65a`, **`791a318`** from `9f4e791` (commit scan clean on each; pushed by name from `main`: "SECRET SCAN (push): clean (3 commits, 14 file versions, 14 local secret values checked)").
+- **What it does:** `screen()` takes a price ceiling and skips, in rank order before the cut, a name whose last daily close is above it, so spares refill the list. The ceiling is the day's largest position only when that limit is decided; undecided, unreadable or not a positive number gives no ceiling (today's behaviour), with the reason stored. The suggested value is never used. The live-list step moved from `main.ts` into `screenLiveList` in `screen.ts` (same `screen_not_tradable` row). One stored row `screen_price_ceiling` (logging only, first screen of each kind a day). The live list post gains one line only when names were skipped ("Skipped for price (above the 250 dollar largest position): 2 names."). Load lists are unchanged in practice (band top 35 dollars). The gate, sizing, limits, orders and the sell path are not in the diff (9 files, +332 / -17). A section at the end of both briefs.
+- **Tests:** `npx tsc --noEmit` clean; `npm test` 1,790 of 1,790 (15 new); the builder's 15 deliberate breaks each fail a test.
+- **Builder's notes for Michael:** if the largest position is undecided at 8:15 and approved before the open, that day's list is not filtered (re-screening would be new money code; recommended: leave it, the reviews count it).
+- **Reviews:** group 1 and group 2 on `791a318` in fresh clean clones, round 1 of up to 3.
+
+## Piece a built and sent for review, round 1 (2026-12-02, about 6:15 PM CT)
+
+- **Built** on `night-2026-12-02-a`, final commit **`27e0442`** (six earlier work-in-progress commits from `9f4e791`; each commit scan clean; the last is a message-only amend of a scanned commit; pushed by name from `main`: "SECRET SCAN (push): clean (7 commits, 18 file versions, 14 local secret values checked)"). 9 files: both briefs, `closeout.ts`, `commands.ts`, `morning.ts`, `trail.ts`, `worker.ts`, two test files.
+- **The three record findings:** the old fields stay as they were because code reads them (`stop_raise_ended.takeProfit` feeds `planRaise`; `closeout_result.sold` is read in `risk.ts`; `ours` kept for comparison with earlier days). New log-only fields: `pieceAt`, `msAfterPiece`, `cancelledBy` ("Alpaca" or "not known") on `trail_stop_cancelled_at_partial_take_profit`; `movedTakeProfit` on `stop_raise_ended`; `goneWithoutOwnSale` on `closeout_result`. The briefs say how to read old and new rows.
+- **Status:** "Exit pairs today: on" or "off". **`pair on` / `pair off` reply:** names the day it was stored for (storage unchanged, today's Eastern date); after the close it says it changes nothing for trading and does not carry to the next trading day. **Limits post:** a "Calendar:" line on the evening post naming an early close or a weekday with no session through the next 7 days, from the calendar answer already fetched (no new request; fails soft with one `limits_calendar_note_missing` warning a day). **Briefs:** section 12 of 2026-11-30 (count rest cancels from `cancelsSentAt` or Alpaca's records); the live K1 rule (PASS needs two raises, every check from Alpaca's records); the log is four files.
+- **Parked by the builder, for Michael:** (1) a `pair on` sent after the close stored for the next session (exit pairs touch money; recommended: store it for the next session and name that day); (2) a clean live sale after one raise, counted apart as "clean, one raise" (recommended: count it a pass if he agrees); (3) a 1 s bound on Alpaca's trigger stamp after the take-profit's cancel in the live K1 rule (recommended: keep 1 s; Wednesday's were 4 to 37 ms). Under the new rule Wednesday's 27 cases would read 20 PASS and 7 "clean, one raise" (the log section is not rewritten).
+- **Tests and proof:** `npx tsc --noEmit` clean; `npm test` 1,794 of 1,794 (19 new); every FakeBroker and SimBroker call (method and full arguments) recorded in all 96 existing test files is identical between `main` and the branch, 522,910 calls.
+- **Reviews, round 1 of up to 3:** group 2 (Michael's class for the piece) and, because the new fields sit in money-touching files, a group 1 check that no money behaviour changed (the coordinator's addition, the safer side). Fresh clean clones.
+
+## Item 2, entry slippage: the analysis (2026-12-02, about 6:45 PM CT): `builds/c2-analysis-2026-12-02-entry-slippage.md`
+
+Read only, by one agent of this session (128 Alpaca trading GETs, lowest remaining 198; 2,915 market-data reads; about 12 read-only database queries; no writes, no orders). The agent could not write files, so the coordinator saved its report to the repo as given.
+- **Signal or fill:** both legs are priced from the price seen (the IEX print), never the fill; they go out inside the buy. JEM-64's stop sat 5.3% below its fill.
+- **How often, 12 normal days, 4,326 market entries (measured):** median slip +0.07%, 99th percentile +0.88%, worst +4.53%; over 1% above: 33 (0.8%), 18 of them on 2026-12-02 in one name; over 0.5% above: 125 (2.9%); over 0.5% below: 6. The 33 cost 104.75 dollars; all entries' slip together 1,427.76 (about 9 bp of money traded on a typical day).
+- **Cause:** not a stale print (prints 0.13 s old, inside the consolidated quote, at about the mid). Paper fills land on the consolidated ask, so a slip is about half the consolidated spread plus any move from signal to fill; spread the larger part in 74 of 125, move in 50 (mostly before 8:40).
+- **Kinds of stock (hints from paper):** a wide consolidated spread above all; moderate usual dollar volume on an unusually busy, wide-ranging day; the first 10 minutes. Price does not matter.
+- **Options and recommendation (the agent's, for Michael):** (a) re-set the stop from the fill (about 4 requests each; the re-set stop would often sit inside the spread); (b) skip a name for the day after its first fill over 1% (0 requests; would have removed 24 of the 33); (c) a capped (limit) entry (needs rule changes and the slow-fill option C paper test first); (d) a quote check (the IEX quote is too wide to filter on; the consolidated one needs live data). Recommended: nothing on the placeholder now; (c) for the strategy phase after the option C paper test; (b) if a guard is wanted now; not (a) alone.
+
+**Corrections to this log from the analysis:**
+- **To "Tonight's plan, and item 3b's stop rounding checked against the records":** that entry's "about 40" normal-day `base_price` refusals and "every one had its stop the full percent step below" were wrong in count and in side. My query matched the word in the order note across load days too, and it did not split the two sides. On normal days there are **53**: **14 on the stop side** ("stop_loss.stop_price must be <= base_price - 0.01") and **39 on the take-profit side** ("take_profit.limit_price must be >= base_price + 0.01"). The conclusion for item 3b stands, and only the 14 bear on it: all 14 had their stops the full percent below the price seen. Alpaca's price best matches the consolidated last sale without odd lots, which was more than the stop distance below the IEX print in 11 of 14, in wide spreads. So it is not rounding.
+- **To "Wednesday 2026-12-02 end-of-day review", section 11, "Fills far above the price seen (IEX)":** its words "the IEX feed's print was behind the market" are not supported. The print was fresh and inside the consolidated quote; JEM-64 filled in a real buying sweep, at the consolidated ask. The section itself is left as written.
+
+## Piece b, round 1 verdicts and round 2 (2026-12-02, about 7:20 PM CT)
+
+- **Round 1 (`791a318`):** group 1 CHANGES REQUIRED, group 2 CHANGES REQUIRED, on the same two brief sentences, with nothing found in the money path (group 1: the gate, sizing, orders, limits, arming and the sell path are unchanged; 13 of its 16 own breaks were caught, and the three it missed were logging only). The two sentences:
+  - (1) "only names ranked ahead of the last name listed, so the count is the slots the spares refilled" was untrue for a list that came out short, where every name skipped for price is counted and each is a slot lost;
+  - (2) "a second afternoon screen the same day adds none" was untrue after a restart (for example a deploy by the own-stop route between two `load afternoon` windows), because the guard is held in memory.
+- **Fixed in `07e3d46`** (by the coordinator; wording and tests only, no code that runs):
+  - both briefs and the comments on `LiveListResult.skippedForPrice` and `logPriceCeiling` now say both cases;
+  - also from the notes: the third `why` reason, the source of the listed names' closes, the gate's refusal reason ("position limit smaller than one share"), no afternoon row on a load day, and two comment wordings;
+  - two tests catch group 1's logging breaks R20, R21 and R28 (each checked as caught).
+  - `npx tsc --noEmit` is clean and `npm test` passes 1,792 of 1,792.
+  - The commit scan in the worktree checked 0 local secret values (the key file is only in the main checkout). The push from `main` checked all 14: "SECRET SCAN (push): clean (1 commits, 5 file versions, 14 local secret values checked)".
+- **Round 2 of up to 3** sent to both groups on fresh clean clones at `07e3d46`.
+
+## Rounds so far, and a time correction (2026-12-02, 6:05 PM CT by `date`)
+
+- **Time correction:** the times in this session's last four headings ("about 5:40 PM", "about 6:15 PM", "about 6:45 PM", "about 7:20 PM") were my estimates and ran ahead of the clock. `date` read 6:01 PM CT just before this entry. The order of events in those entries is right.
+- **Piece a, round 1 (`27e0442`):**
+  - **Group 1 (the no-change check): PASS.** No money behaviour changed. Every added `await` is an old one reworded, and no new timer or request was added. The `pair` switch is stored exactly as before. The limits flow and arming go ahead if the calendar line fails (28 bad calendar inputs were all caught, and the post went out each time). Group 1's own recording matched: 96 files, 522,910 broker calls identical to `main`.
+  - **Group 2: CHANGES REQUIRED** on three texts:
+    - (1) `cancelledBy` could say "Alpaca" when a cancel of ours took the stop. A whole-account sale (close-out, `flatten`, loss stop) was not excluded, which the reviewer forced with a cancel-all landing 5 ms after a piece.
+    - (2) `goneWithoutOwnSale` could list positions as gone when the end was never read (the "(could not read positions)" marker). The brief's "`sold` plus `goneWithoutOwnSale`" is untrue on a close-out that is not flat.
+    - (3) The pair reply's "Today, <day>" is wrong from 11 PM CT, when the Eastern date has already rolled.
+  - A builder is fixing them in `wt-a`. The safer option meanwhile: "not known" for every whole-account sale. The exact version, which reads the liquidator's cancel times, would touch `src/sells.ts` and is parked for Michael.
+- **Piece b:**
+  - **Round 2 (`07e3d46`):** group 1 PASS. Group 2 CHANGES REQUIRED: any wording that the count is "the slots refilled" or "lost" was untrue, because the count can be larger than the places the ceiling changed (shown on 4,000 random cases).
+  - **Fixed in `91fded1`:** the briefs, comments and test texts now say only what is counted, and that the places changed can be fewer. The close source now says it is not measured whether Alpaca can return a bar for the day itself. The third `why` is pinned by a test. `npm test` 1,792 of 1,792.
+  - **Round 3 of 3** sent to both groups on fresh clean clones.
+
+## Release v48 deployed at 6:15 PM CT (piece b, the screen's price ceiling)
+
+- **Reviews:** piece b, `91fded1`, group 1 PASS in round 3 and group 2 PASS in round 3.
+  - Group 1, round 3: comments only since round 2 (comment-stripped files byte for byte identical); its 33 breaks all caught; the gate and the money files untouched; requests never higher than before.
+  - Group 2, round 3: every changed sentence true against the code; the count claim checked on 20,000 random cases; the two briefs' paragraphs identical.
+  - Their non-blocking notes, left as written so as not to undo a passed review:
+    - "places" in the brief's count sentence is loose;
+    - "every one when the list came out short" is bounded by the 15 spare names the screen looks at (it matters only if 16 or more screened names are not tradable);
+    - the morning screen adds one database read (Supabase, not Alpaca) per try.
+- **Deploy:** through `stacks/cyrus/tools/offhours-deploy.mjs` (blob `4fbd02c12f64`, committed at that HEAD) from a clean clone of `91fded1` (no key file, `node_modules` copied in).
+  - Check-only at 6:14 PM: Alpaca closed (next open 2026-12-03 9:30 ET), 0 positions, 0 open orders, today approved, Thursday approved with every limit decided (largest position 250), stop flag off; all checks passed.
+  - Fly release **v48**, machine `847319a2d79518` started (San Jose).
+- **Start:** `worker_started` at 00:15:05 UTC (6:15:05 PM CT) with `deploy: true`, `closeoutMinutesBeforeClose` 15 and `firstEntryMinutesAfterOpen` 10; no warning or error rows. Healthchecks "up", last ping 00:16:11 UTC.
+- **Merged** to `main` as `e57b80d` (no difference under `stacks/cyrus` from `91fded1`); the push scan was clean (1 commit, 11 file versions, 14 local secret values checked).
+- **Rollback:** v47 (`7f645ec`) by branch `rollback-v47`. The tools have not changed since v47, so the branch is v47's own commit.
+- **Thursday:** the 8:15 screen will be the first with the ceiling. The mid-day and end-of-day reviews check its `screen_price_ceiling` row per the new brief section.
+- **Still open tonight:** piece a (group 2 round 1 fixes being built). The flyctl note for later sessions: `flyctl` is not on this shell's path. `~/.fly/bin/fly` works for checks (the folder rule's exception), and the deploy tool calls it by that path.
