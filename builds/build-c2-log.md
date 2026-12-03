@@ -1460,3 +1460,18 @@ Read only, by one agent of this session (128 Alpaca trading GETs, lowest remaini
   - `npx tsc --noEmit` is clean and `npm test` passes 1,792 of 1,792.
   - The commit scan in the worktree checked 0 local secret values (the key file is only in the main checkout). The push from `main` checked all 14: "SECRET SCAN (push): clean (1 commits, 5 file versions, 14 local secret values checked)".
 - **Round 2 of up to 3** sent to both groups on fresh clean clones at `07e3d46`.
+
+## Rounds so far, and a time correction (2026-12-02, 6:05 PM CT by `date`)
+
+- **Time correction:** the times in this session's last four headings ("about 5:40 PM", "about 6:15 PM", "about 6:45 PM", "about 7:20 PM") were my estimates and ran ahead of the clock. `date` read 6:01 PM CT just before this entry. The order of events in those entries is right.
+- **Piece a, round 1 (`27e0442`):**
+  - **Group 1 (the no-change check): PASS.** No money behaviour changed. Every added `await` is an old one reworded, and no new timer or request was added. The `pair` switch is stored exactly as before. The limits flow and arming go ahead if the calendar line fails (28 bad calendar inputs were all caught, and the post went out each time). Group 1's own recording matched: 96 files, 522,910 broker calls identical to `main`.
+  - **Group 2: CHANGES REQUIRED** on three texts:
+    - (1) `cancelledBy` could say "Alpaca" when a cancel of ours took the stop. A whole-account sale (close-out, `flatten`, loss stop) was not excluded, which the reviewer forced with a cancel-all landing 5 ms after a piece.
+    - (2) `goneWithoutOwnSale` could list positions as gone when the end was never read (the "(could not read positions)" marker). The brief's "`sold` plus `goneWithoutOwnSale`" is untrue on a close-out that is not flat.
+    - (3) The pair reply's "Today, <day>" is wrong from 11 PM CT, when the Eastern date has already rolled.
+  - A builder is fixing them in `wt-a`. The safer option meanwhile: "not known" for every whole-account sale. The exact version, which reads the liquidator's cancel times, would touch `src/sells.ts` and is parked for Michael.
+- **Piece b:**
+  - **Round 2 (`07e3d46`):** group 1 PASS. Group 2 CHANGES REQUIRED: any wording that the count is "the slots refilled" or "lost" was untrue, because the count can be larger than the places the ceiling changed (shown on 4,000 random cases).
+  - **Fixed in `91fded1`:** the briefs, comments and test texts now say only what is counted, and that the places changed can be fewer. The close source now says it is not measured whether Alpaca can return a bar for the day itself. The third `why` is pinned by a test. `npm test` 1,792 of 1,792.
+  - **Round 3 of 3** sent to both groups on fresh clean clones.
