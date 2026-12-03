@@ -17,9 +17,9 @@ const OTHER_SID = "99999999-8888-7777-6666-555555555555";
 
 type Call = { tool: string; input: Record<string, unknown>; sub?: boolean; cwd?: string };
 
-function run(raw: string): { code: number | null; err: string } {
+function run(raw: string, extraEnv: Record<string, string> = {}): { code: number | null; err: string } {
   // An explicit environment: never the caller's.
-  const r = spawnSync(process.execPath, [GUARD], { input: raw, env: { CLAUDE_PROJECT_DIR: PROJECT }, encoding: "utf8", timeout: 10_000 });
+  const r = spawnSync(process.execPath, [GUARD], { input: raw, env: { CLAUDE_PROJECT_DIR: PROJECT, ...extraEnv }, encoding: "utf8", timeout: 10_000 });
   return { code: r.status, err: r.stderr };
 }
 
@@ -359,6 +359,44 @@ test("round 2: the builder's own patterns keep passing", () => {
   allow(bash('git commit -m "Apply .claude/settings.json and the guard"'));
   allow(bash(`cat >> builds/build-c2-log.md <<'EOF'\n- applied ${PROJECT}/.claude/settings.json\nEOF`));
   allow(bash(`export TMPDIR=${SC}/b && node t.mjs > $TMPDIR/out.txt 2>&1; echo "exit $?"`));
+});
+
+// Michael's decision of 2026-12-03 (about 9:15 AM): the guard refuses on its own after about 5 seconds and never
+// lets a command through because it ran out of time.
+const shellRaw = (command: string) => JSON.stringify({ session_id: SID, cwd: PROJECT, tool_name: "Bash", tool_input: { command } });
+
+test("time limit: round 3's growing cd case is refused well under 6 s (22, 40 and 200 copies)", () => {
+  for (const n of [22, 40, 200]) {
+    const cmd = Array.from({ length: n }, (_, i) => `cd d${i} || true`).join("; ") + "; cat x";
+    const t0 = Date.now();
+    const r = run(shellRaw(cmd));
+    const ms = Date.now() - t0;
+    assert.equal(r.code, 2, `${n} copies: expected refuse; stderr: ${r.err}`);
+    assert.ok(ms < 6000, `${n} copies took ${ms} ms`);
+  }
+});
+
+test("time limit: a slowed run refuses with the time-limit reason, never allows", () => {
+  // A deadline of 0 ms (test only; the setting can only lower the limit) stands for a check that ran too long.
+  const r = run(shellRaw("git status"), { FOLDER_GUARD_TEST_DEADLINE_MS: "0" });
+  assert.equal(r.code, 2);
+  assert.match(r.err, /the check took too long \(over 5 s\); this is a refusal, not a pass/);
+  // Past the deadline in the middle of a long command's loops.
+  const long = run(shellRaw("echo " + "a ".repeat(100_000)), { FOLDER_GUARD_TEST_DEADLINE_MS: "1" });
+  assert.equal(long.code, 2);
+  assert.match(long.err, /took too long/);
+  // The same calls without the lowered deadline are allowed, and the setting cannot raise the limit.
+  assert.equal(run(shellRaw("git status")).code, 0);
+  assert.equal(run(shellRaw("git status"), { FOLDER_GUARD_TEST_DEADLINE_MS: "60000" }).code, 0);
+  for (const c of [{ tool: "Read", input: { file_path: `${PROJECT}/CLAUDE.md` } }, { tool: "Write", input: { file_path: `${PROJECT}/builds/x.md`, content: "x" } }]) {
+    const w = run(JSON.stringify({ session_id: SID, cwd: PROJECT, tool_name: c.tool, tool_input: c.input }), { FOLDER_GUARD_TEST_DEADLINE_MS: "0" });
+    assert.equal(w.code, 2, `${c.tool} past the deadline must refuse`);
+  }
+});
+
+test("time limit: the set of possible folders is capped at 64, past which relative paths are refused", () => {
+  refuse(bash(Array.from({ length: 7 }, (_, i) => `cd d${i} || true`).join("; ") + "; cat x"), "b");
+  allow(bash("cd d0 || true; cd d1 || true; cat x"));
 });
 
 test("the guard reads only stdin: no file system or child process module in its source", () => {

@@ -36,10 +36,22 @@
 // followed, and a cd or an assignment that may not have happened (in a subshell, a pipeline, an if or a loop,
 // after || or once its && chain ends) leaves every value it could have.
 //
-// Honest limits:
-// - It reads only the call's text. A command that builds a path at run time (printf -v, read, a variable set in an
-//   earlier call, eval of escaped text, a script that joins strings, python or node looking up the home folder, a
-//   program reading its own settings) can slip past it. Stage 2 (the sandbox) is the stronger fence.
+// Time limit (Michael, 2026-12-03, about 9:15 AM): the guard refuses on its own after about 5 seconds and never lets
+// a command through because it ran out of time. The deadline is checked inside every loop that can grow, again
+// just before any "allow", and by a 5.5 second timer for gaps such as reading stdin. The set of folders the shell
+// may be in is capped at 64; past that the folder is unknown and not safe.
+//
+// What this guard is, and is not (Michael, 2026-12-03, about 9:15 AM: "a slip-catcher"):
+// - It catches mistakes, not deliberate tricks. It reads only the text of a tool call, and text alone cannot stop a
+//   determined command. Stopping that is stage 2's job: an operating-system sandbox around the shell.
+// - Known limits, for stage 2 (from group 2's round 3 and earlier rounds):
+//   - zsh flags and modifiers on known variables: $=HOME, $~HOME, $^HOME, $PWD:h:h, ${PWD%/*/*};
+//   - / or /Users given to programs outside the search list: diff -rq, zip -r, pax, bsdtar, mtree, rg --files /,
+//     grep --directories recurse, echo /Users | xargs ls -R;
+//   - git -C with a path resolved against the wrong folder;
+//   - $( ) inside a word standing for one folder name;
+//   - paths built at run time: python, node or perl looking up the home folder, printf -v, read, eval of escaped
+//     text, a variable set in an earlier call, a script that joins strings, a program reading its own settings.
 // - It does not resolve symbolic links (no file system calls). /tmp and /private/tmp, the data volume's
 //   /System/Volumes/Data prefix and /Volumes/<name> are matched by their text.
 // - Paths are compared without regard to letter case, because the Mac's disk ignores case.
@@ -95,6 +107,29 @@ const SAFE = "?safe";
 const UNSAFE = "?unsafe";
 
 class Refusal extends Error {}
+
+// The deadline. FOLDER_GUARD_TEST_DEADLINE_MS, used only by the tests, can lower it (never raise it), so a lowered
+// value can only cause refusals.
+const START = process.hrtime.bigint();
+const DEADLINE_MS = (() => {
+  const t = Number(process.env.FOLDER_GUARD_TEST_DEADLINE_MS);
+  return Number.isFinite(t) && t >= 0 && t < 5000 ? t : 5000;
+})();
+const MSG_SLOW = "folder guard: refused, the check took too long (over 5 s); this is a refusal, not a pass";
+let ticks = 0;
+// Called in every loop that can grow; reads the clock every 64 calls, or at once when forced.
+function tick(force = false) {
+  if (!force && (++ticks & 63) !== 0) return;
+  if (Number(process.hrtime.bigint() - START) / 1e6 > DEADLINE_MS) throw new Refusal(MSG_SLOW);
+}
+// The backstop for gaps the loops cannot see (reading stdin). unref: it never holds the process open by itself.
+setTimeout(() => {
+  process.stderr.write(MSG_SLOW + "\n");
+  process.exit(2);
+}, 5500).unref();
+
+const MAX_FOLDERS = 64;
+
 function refuse(msg, p) {
   throw new Refusal(p === undefined ? msg : `${msg}: ${show(p)}`);
 }
@@ -380,6 +415,7 @@ function lex(src) {
     for (const h of pending) {
       let body = "";
       while (i < n) {
+        tick();
         const nl = src.indexOf("\n", i);
         const line = src.slice(i, nl < 0 ? n : nl);
         i = nl < 0 ? n : nl + 1;
@@ -416,6 +452,7 @@ function lex(src) {
   };
 
   while (i < n) {
+    tick();
     const c = src[i];
     if (mode === "S") {
       if (c === "'") mode = "N";
@@ -606,6 +643,7 @@ function firstGroup(t) {
     const commas = [];
     let j = i;
     for (; j < t.length; j++) {
+      tick();
       const c = t[j];
       if (c === "{") depth++;
       else if (c === "}") {
@@ -635,6 +673,7 @@ function expandBraces(text) {
   const work = [text];
   let steps = 0;
   while (work.length) {
+    tick();
     if (++steps > 256 || out.length + work.length > 64) {
       let t = text;
       let g;
@@ -764,8 +803,12 @@ function isSafeEntry(c, env) {
   return env.rootSegs.some((r) => certainlyInside(s, r)) || certainlyInside(s, TMP_S);
 }
 
+// The set of folders the shell may be in, without repeats, capped at MAX_FOLDERS: past the cap the folder is
+// unknown and not safe (relative paths are then refused).
 function uniq(a) {
-  return [...new Set(a)];
+  tick();
+  const u = [...new Set(a)];
+  return u.length > MAX_FOLDERS ? [UNSAFE] : u;
 }
 
 function singleKnown(list) {
@@ -802,6 +845,7 @@ function candidates(text, loc, isProgWord, relative, env, destructive) {
     for (const cwd of loc.cwds) {
       const t = subst(variant, cwd, loc);
       for (const piece of t.split(PIECE_SPLIT)) {
+        tick();
         if (!piece) continue;
         const u = piece.search(UNK_RE);
         if (u >= 0) {
@@ -882,6 +926,7 @@ function checkSearch(prog, args, loc) {
       for (const cwd of loc.cwds) {
         const t = subst(variant, cwd, loc);
         for (const piece of t.split(PIECE_SPLIT).filter(Boolean)) {
+          tick();
           if (UNK_RE.test(piece) || (!piece.startsWith("/") && !isKnown(cwd))) {
             refuse(MSG.c, `${piece} (the folder it starts in is not known; use a full path)`);
           }
@@ -926,6 +971,7 @@ function analyze(src, env, cwdsIn, oldIn, varsIn, depth) {
   };
 
   for (const seg of lex(src)) {
+    tick();
     // A cd's or an assignment's && chain has ended: either outcome is possible from here.
     if (seg.sepBefore !== "&&") {
       if (chainBase !== null) {
@@ -952,6 +998,7 @@ function analyze(src, env, cwdsIn, oldIn, varsIn, depth) {
 
     // A word starting with an unknown variable or command output is an unknown path.
     for (let j = 0; j < words.length; j++) {
+      tick();
       if (!words[j].unknownStart) continue;
       if (words[j].target || j === prog.idx || (prog.idx >= 0 && j > prog.idx && !NO_FILE.has(prog.name))) refuse(MSG.bvar, words[j].text);
     }
@@ -968,6 +1015,7 @@ function analyze(src, env, cwdsIn, oldIn, varsIn, depth) {
       }
     }
     for (let j = 0; j < words.length; j++) {
+      tick();
       for (const p of candidates(words[j].text, loc, j === prog.idx, !message.has(j), env, destructive)) checkShellPath(p, prog, env, destructive);
     }
 
@@ -1089,6 +1137,7 @@ function checkBash(input, env) {
 function checkMonitor(input, env) {
   const strings = [];
   const walk = (v, d) => {
+    tick();
     if (d > 6) refuse("folder-guard: refused (fail closed): the Monitor input is nested too deep");
     if (typeof v === "string") strings.push(v);
     else if (Array.isArray(v)) for (const x of v) walk(x, d + 1);
@@ -1206,6 +1255,7 @@ async function main() {
     else if (tool === "Read" || tool === "Grep" || tool === "Glob") checkReadTool(input, env);
     else if (tool === "Write" || tool === "Edit" || tool === "NotebookEdit") checkWriteTool(input, env);
     else if (typeof input.tool_input?.command === "string") checkBash(input, env); // any other tool with shell text
+    tick(true); // a check that ran past the deadline is refused even if it decided "allow"
     process.exit(0);
   } catch (e) {
     const msg = e instanceof Refusal ? e.message : "folder-guard: refused (fail closed): the guard hit an error";
