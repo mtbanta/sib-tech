@@ -2364,3 +2364,19 @@ Michael (2026-12-03, about 5:55 PM CT). Save verbatim in the C2 log.
     - the full suite passes 2,148 of 2,148.
   - **Guard:** 1 refusal by rule b, a regular expression in a probe being written. The reviewer rewrote it with plain `includes` checks. It counts as a script-route case under the 5:45 PM rule (tally 10).
 - **Result:** both groups pass in round 3, so the release may deploy before 8:00 AM Friday by Michael's 11:05 AM answer. Group 2's note (1) and its timing wording (3) will be fixed in the briefs as a document-only change on `main` after the merge. The briefs are not part of the worker. The round 3 review copies are deleted now that the verdicts are recorded.
+
+## Release v53 deployed (capped entries, off by default) (written 9:15 PM CT by `date`)
+
+- **The deploy:**
+  - It was due by Michael's 11:05 AM answer: "Deploy before 8:00 AM Friday only if both pass". Group 1 and group 2 passed in round 3.
+  - A rollback branch `rollback-v52` was made at `1102d5e` and pushed.
+  - A clean clone of `3744478` was made with `npm ci`, and the full suite in it passed 2,148 of 2,148, run through `timelimit.pl`.
+  - The off-hours checker passed in check-only mode, then deployed: tool blob `4fbd02c12f64`, outside market hours, 0 positions, 0 open orders, stop flag off. Healthchecks was paused by the tool. The deploy exited 0 at 03:14:25 UTC.
+  - Fly lists release v53, created at 03:14:06 UTC.
+  - The run log since then shows only `worker_started` at 03:14:16.641 UTC (`deploy: true`, `firstEntryMinutesAfterOpen` 10, `closeoutMinutesBeforeClose` 15), so a clean start. Friday's record is pending.
+- **Merged:** the branch was merged into `main` with `--no-ff`.
+- **Briefs (document only, after the merge):** group 2's round 3 notes 1 and 3 are fixed in both briefs.
+  - "Entries with nothing bought" are now the `expired` rows whose entry's final filled quantity in `orders` is 0. The capped rows prove shares were bought when present, but not the reverse.
+  - The 10.5 s is "in the tests' clock, longer if the order sync runs late".
+- **Capped entries are off by default**, so Friday trades as v52 did until Michael sends `capped on`.
+- **Disk hygiene:** the round 3 review copies were deleted when their verdicts were recorded. The deploy clone `deploy-3744478` is kept for the current release, and `deploy-1102d5e` for the rollback.
