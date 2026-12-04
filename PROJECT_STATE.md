@@ -6,7 +6,14 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 
 ## Current Stage
 
-**Update, 2026-12-04 (11:05 AM CT, Friday): Michael's Friday items are live, deployed at mid-day.** `aca04d3`, merged to `main`; start record release label HES2JBVH (inferred v55; the Fly number not read).
+**Update, 2026-12-04 (3:55 PM CT, Friday): WEEKEND HANDOFF, safe to restart.** Read the C2 log's "Weekend handoff (Friday 2026-12-04, ...)" first.
+- **Live:** v55 by Michael's count (`aca04d3`, start record label HES2JBVH), deployed at mid-day. `main` matches it except one comment (`4146faa`, the wording for Michael's 10:25 AM decision, group 2 PASS). Rollback `rollback-v54` (the close-out fix), then `rollback-v53`.
+- **Today:** the mid-day and end-of-day reviews both held on all four criteria. 234 entries, all filled; -173.22; 0 rate-limit answers; lowest remaining 154. Both close-outs were flat (10:30:15.6, 14:45:21.4); worst time without a stop 9.93 s and 18.27 s. The Friday items' rows were all 0. Account flat; Monday's limits wait for Michael.
+- **Michael, 3:35 PM:** "not a valid number" means not finite (confirmed). Zero and negative quantities were already refused (sell gate and replace), so nothing to build.
+- **Next week (Michael's list):** (1) the `capped on` test; (2) close-out speed; (3) the guard's false refusals, the `~/.fly` path first; (4) the option C trial. Carried items are in the handoff and "Next Steps".
+- **Waits:** none over the weekend; Monday's session sets Monday's waits and owes the restart archiving (not due by size). No process running. Free space: 78 GB.
+
+Earlier entry, superseded by the paragraph above: **Update, 2026-12-04 (11:05 AM CT, Friday): Michael's Friday items are live, deployed at mid-day.** `aca04d3`, merged to `main`; start record release label HES2JBVH (inferred v55; the Fly number not read).
 - **What it adds to the close-out fix:**
   - a reported order stops counting once its position is gone, with no sale's size changed (item 2);
   - the sell gate refuses a sell when Alpaca's free count is not a valid number, with a row and an alert, and the selling step and the loss stop retry record where the sale stops (item 3);
@@ -174,6 +181,8 @@ Research runs, oldest first. **Lever** is the one thing changed from the previou
 The full record of each run lives in `runs/`. This table is the index you read first.
 
 ## Next Steps
+
+**As of 2026-12-04 (3:55 PM CT, weekend handoff):** Monday's session starts by reading the C2 log's "Weekend handoff (Friday 2026-12-04, ...)", does the restart archiving of the C2 log and this file, and sets Monday's mid-day and end-of-day waits. Next week, in Michael's order: (1) the `capped on` test day and its review; (2) close-out speed (Alpaca's about 4.9 s hold on the 2:45 market sales, the 3 s move window that cut 5 positions at 10:30, trade-priced moves that did not fill); (3) the guard's false refusals, the `~/.fly/bin/fly` path first; (4) the option C trial. Carried: the wording commit for "not finite" (comments and briefs, group 2); today's group notes; K1's 8 not-settled cases. The paragraphs below stay as history.
 
 **As of 2026-12-02 (9:30 PM CT, handoff):** (1) set the two waits for Thursday 2026-12-03 and run the mid-day and end-of-day reviews when they fire, with the extra items (C2 log, "Handoff before Michael's restart (Wednesday 2026-12-02, about 9:30 PM CT)"; the script's source is in archive 4's 4:15 PM handoff); watch the first 8:40 AM entries and the first screen with the price ceiling. (2) Piece a, rounds 4 and 5 (Michael's yes of 9:05 PM), then the `pair on` after the close stored for the next session (group 2); deploy only what passes both groups, outside market hours, through the checker from a clean clone. (3) Parked items in that handoff. The 4:15 PM paragraph below is superseded by this one.
 

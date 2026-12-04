@@ -1732,3 +1732,31 @@ Research input for a human decision, never an instruction to act. Paper trading 
 - Alpaca's order listing came back incomplete twice; it was re-read in descending pages and merged (16 extra GETs, spaced).
 
 No process left running.
+
+## Michael's message (Friday 2026-12-04, about 3:35 PM CT), saved verbatim
+
+"1. Your reading is right: "not a valid number" means not finite (NaN or infinity). Confirm in one line whether zero and negative quantities are already refused; if not, note it for next week, no build now.
+2. Handoff for the weekend: bring PROJECT_STATE.md and the C2 log up to date (v55 live, today's results, next week's list: capped on test, close-out speed, the guard's false refusals with the ~/.fly path first, option C trial), archive per the standing rules if due, apply disk hygiene, stop every process and wait, commit and push, and reply "safe to restart". No waits over the weekend; Monday's waits are set by Monday's session."
+
+**Item 1, the builder's answer (read from `main`, `src/sells.ts`):** yes, zero and negative quantities are already refused. The sell gate's count check refuses any quantity that is not above 0 (`!(req.qty > 0)`) with its short-sale refusal, a `sell_refused` row and an alert; `replaceWhyNot` refuses it as "named, held" for a replace and for the trailing raise. The test "a zero or negative sell quantity keeps the count's refusal" pins the sell case. So nothing is noted for a build. Michael's confirmation of "not finite" is recorded here. The comments in `src/sells.ts` and the two briefs still mark it "the builder's reading ..., for Michael to confirm"; updating that wording (comments and Markdown only, group 2) goes on next week's list.
+
+## Weekend handoff (Friday 2026-12-04, written about 3:54 PM CT by `date`)
+
+**Live:** `aca04d3` (start record label HES2JBVH; v55 by Michael's count, the Fly number not read by the builder), deployed 11:00 AM CT by the mid-day route. `main` is at `4146faa` plus log commits; its code equals the deployed commit except one comment (the wording commit). Rollback: the close-out fix `f72e6a6` by `rollback-v54`, then v53 by `rollback-v53`. Account flat, no open orders, equity 15,825.48. `stop_flag` off. Monday 2026-12-07's suggested limits were posted at 3:10 PM and wait for Michael.
+
+**Today's results:** mid-day and end-of-day reviews both hold on all four criteria (sections above). 234 entries, all filled; -173.22 for the day; 0 rate-limit answers; lowest remaining 154; both close-outs flat (10:30:15.6, 14:45:21.4). The close-out fix and item 2 ran without harm and decided no look; Alpaca's own list cleared within about 0.8 to 1.0 s of its last cancel both times. Every row of the Friday items was 0 after 11:00:55.
+
+**Next week's list (Michael's order of 3:35 PM, then carried items):**
+1. **The `capped on` test** (capped entries, off by default since v53): a paper day with `capped on`, and its review.
+2. **Close-out speed:** today's worst time without a stop was 18.27 s (2:45, HRL) and 9.93 s (10:30, ASST). Today's leads: Alpaca held both 2:45 market sales about 4.9 s before submitting them; the move phase's 3 s send window cut off 5 positions at 10:30; trade-priced moves did not fill when the bid was far under the stop (DOCU, COIN).
+3. **The guard's false refusals, the `~/.fly` path first** (Michael's item 5 of 7:20 AM: the refusal of `~/.fly/bin/fly` was false). Until it is fixed the builder cannot read the Fly release number; the deploy tools themselves ran (the mid-day tool's Fly call worked today).
+4. **The option C trial** (the slow-fill option C, after its paper test).
+- Carried: the wording commit for Michael's 3:35 PM confirmation of "not finite"; group notes from today's reviews (Infinity not explained in alerts; nested brackets "(daily loss stop (retry))"; a worker restart resets the alert limit; `not_flat` is a single setting); K1's 8 not-settled cases today (late triggers at Alpaca); the parked items in PROJECT_STATE.md's "Next Steps".
+
+**Archiving:** not due by size (the live C2 log 1,734 lines, PROJECT_STATE.md about 250). The restart split is owed by Monday's session at its start, as on earlier handoffs.
+
+**Disk hygiene (Michael's rule of 2026-12-03):** removed the build worktree `wt-fri` (every branch in it, `free-count-and-gone-2026-12-04`, `extras-2026-12-04`, `extras2-2026-12-04`, `wording-2026-12-04`, on GitHub and merged into `main`); deleted every reviewer work folder of the session (finished, verdicts recorded). Kept: `deploy-aca04d3` (the current release) and `deploy-f72e6a6` (the previous one, for rollback). Also deleted, unread: six build certificate and key files (`depot-*`) that Fly's remote builder wrote into the scratch folder during today's and Thursday's deploys (the time-limit script points the temporary folder there). Nothing else in the scratch folder is a copy. Scratch folder now 543 MB. **Free space: 78 GB.**
+
+**Processes and waits:** both of today's waits ended on their own (fired at 10:30:29 and 3:05:28); every subagent finished. A search for processes from this session's folder or any scratch folder (patterns written so they cannot match themselves) found none. **No wait is set for the weekend; Monday's waits are set by Monday's session.**
+
+**Slips today, builder:** one chained read-only git command (logged above); a full process listing whose large output the harness saved to its own file under the home folder (not opened; the check was redone with narrow searches); an earlier large `grep` saved the same way (not opened).
