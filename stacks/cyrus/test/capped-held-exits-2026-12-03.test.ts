@@ -243,6 +243,27 @@ for (const when of ["before", "after"] as const) {
   });
 }
 
+test("held exits that stay held and a sale Alpaca refuses: the order sync looks again and again, but the row, the alert and the bought row come once", async () => {
+  const s = await setup();
+  s.r.setNow(s.at(5_100));
+  for (let i = 0; i < 10; i++) await settle();
+  s.sim.advance(1_000);
+  const landed = s.sim.simMs;
+  // Alpaca answers the cancels of the held exits but never acts on them, and refuses every sale: the entry stays as it is for a minute.
+  const legIds = new Set(s.e.legs.map((l) => l.id));
+  const realCancel = s.sim.cancelOrder.bind(s.sim);
+  s.sim.cancelOrder = async (id: string) => (legIds.has(id) ? undefined : realCancel(id));
+  s.sim.refuseSellIf = () => true;
+  await runOn(s, 6_100, 60);
+  assert.deepEqual(s.e.legs.map((l) => l.status), ["held", "held"], "still held");
+  assert.equal(s.sim.heldQty("AAA"), 4, "nothing sold");
+  assert.ok(s.logged.filter((x) => x.event === "unprotected_position").length >= 2, "the order sync looked again");
+  assert.equal(s.logged.filter((x) => x.event === "held_exits_of_cancelled_entry").length, 1, "one row");
+  assert.equal(s.r.said("alerts").filter((t) => t.includes("left its exits held")).length, 1, "one alert");
+  assert.equal(s.logged.filter((x) => x.event === "capped_entry" && x.data.outcome === "bought_after_cancel").length, 1, "one bought row");
+  assert.ok(landed > 0);
+});
+
 test("K3 with the stream staying down: the regular order sync sells exactly the 4", async () => {
   const s = await setup();
   s.r.setNow(s.at(4_000));
