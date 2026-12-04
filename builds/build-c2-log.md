@@ -2298,3 +2298,29 @@ Michael (2026-12-03, about 5:55 PM CT). Save verbatim in the C2 log.
   - **Slip:** one oversized diff output was saved under the home folder, unread.
 - **Michael's choice (answer to the builder's question, about 6:55 PM CT), the option word for word:** "Treat as unprotected, sell (Recommended)". The missing-exit check counts the held exits of a cancelled entry as no protection and sells exactly those shares through the checked sell path, with a log row and an alert. It acts on the next order sync, whose timing is not yet measured.
 - **Round 3, the last allowed:** the fixes go to the builder: Michael's race fix, group 2's blocking brief wording plus a test of the `crossed` row's `filledQty`, and the notes from both groups. Then group 1 and group 2 round 3 review fresh clones. If round 3 has a blocking finding, stop and flag Michael, and nothing deploys Friday morning. Group 2's round 2 copy is deleted. Group 1's round 2 probes are kept for round 3 to re-run, and its mutation copy is deleted.
+
+## Capped entries: round 3 fixes built, round 3 reviews started (written 8:06 PM CT by `date`)
+
+- **Commits:** `50e9bf3` (Michael's race fix, the briefs, the wording and test notes), `4f6e476` (a test for the once-per-entry guard, which a deliberate break showed was missing) and `3744478` (the row and the alert each once per entry, separately, after an advisor check; the worst-case timing test; brief corrections). Pushed. The full suite passes 2,148 of 2,148.
+- **Michael's race fix (`risk.ts`):** a new rule, `heldExitsOfCancelledEntry`. It applies when Alpaca shows a buy cancelled or expired, with 0 < filled < quantity, every open exit `held`, and no exit filled.
+  - Such held exits no longer count as protection. This changes two places only: the missing-exit check, and the clean-up sale's fresh look.
+  - The sale is the existing missing-exit sale: it cancels the entry's open exits and sells at most the filled shares through the sell gate.
+  - It stores a `held_exits_of_cancelled_entry` row once per entry, and alerts in `alerts` once per entry, not waited for.
+  - The capped_entry outcome is `bought_after_cancel`. It is not written after a worker restart.
+  - **Scope, the builder's choice:** the rule follows the order's shape, not its capped identity, because the order record has no capped marker. A 1-share load entry can never match, which a test pins. A market entry of more than 1 share cancelled after a partial fill would also be covered. Group 1 is asked to judge this.
+- **Timing, measured in the tests' clock:** the next regular order sync (every 10 s) or the reconnect sync finds the case, and the sale follows 0.5 s later.
+  - From Alpaca's cancel to the sale: K2 1.5 s, K3 1.4 s, K1 4.35 s (after the fast sale finds the exits kept).
+  - Worst case 10.4 s, asserted within 10.5 s.
+  - When Alpaca cancels the exits in time, the fast sale is the only sale.
+- **Other changes:**
+  - `cancelUnfilledEntriesNow` gained a counting-only out-parameter; the builder says its cancel loop is byte-identical.
+  - The stop clause now reads "until it fills completely or the close-out" and shows whenever a partly filled limit buy is still working.
+  - The refusal says "The largest cushion in steps of 0.05% that works".
+  - The `capped on` range comes from the day's take-profit.
+  - The rounding wording is true on sub-cent signals.
+  - The briefs count shares from final filled quantities, with the two-clock note, the refusals table and the request counts.
+  - The entry-expiry header says "no retry" applies to the read only.
+  - The help-length comment is updated, and the `crossed` row's `filledQty` (first fill only) is pinned.
+- **Deliberate breaks:** 11 of 12, then the missed guard was covered; 3 of 3 on the last commit. The alert's not-waiting has no break.
+- **Builder's rules:** no hook refusals. Slips: one `;`-joined command and several piped greps. Two oversized outputs were saved by the harness under the home folder, unread.
+- **Round 3 reviews (the last allowed round):** group 1 and group 2 started on fresh clones of `3744478` with `npm ci` (free space 40 GB). Group 1's round 2 probes were copied into its round 3 folder to re-run, and the round 2 copy was deleted. A blocking finding now means stop and flag Michael: no deploy Friday morning.
