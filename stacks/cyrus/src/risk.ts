@@ -55,6 +55,9 @@ export interface RiskDeps {
   lateNoticeContext?: (symbol: string) => Record<string, unknown>;
   // A4 (counting only): told about each fresh stop placed for a remainder, for the summary's stop-gap line. Must not throw.
   onFreshStop?: (x: { symbol: string; shares: number }) => void;
+  // Logging only (capped entries, 2026-12-03): told once per entry when the missing-exit check finds the held exits of a cancelled entry
+  // (heldExitsOfCancelledEntry), so the worker can store that entry's `capped_entry` row with the shares it bought. Must not throw.
+  onHeldExitsOfCancelled?: (x: { clientOrderId: string; symbol: string; filledQty: number; qty: number; status: string }) => void;
   // The redesign of 2026-11-14, part 1: the shared request budget every retry, recheck and status check draws from (request-budget.ts).
   // The worker passes its own; without one, a budget of their own is kept in the sync's or the loss stop's memory.
   budget?: RequestBudget;
@@ -367,6 +370,10 @@ export class SyncMemory {
   readonly awaitingFill = new Map<string, AwaitingFill>();
   // Entries already logged as `late_notice` (once per entry: a stuck entry's retries are not new late notices).
   readonly lateLogged = new Set<string>();
+  // Capped entries (2026-12-03): entries already told as having the held exits of a cancelled entry (once per entry; at most 2,000 kept).
+  readonly heldExitsTold = new Set<string>();
+  // And those whose alert was posted (once per entry, only while the symbol showed held; at most 2,000 kept).
+  readonly heldExitsAlerted = new Set<string>();
   // A4 of the proposal of 2026-11-12: entries (client ids) whose remainder is protected by a fresh stop the stack placed.
   readonly freshStops = new Map<string, FreshStop>();
   // The exit pair, answer 3 (2026-11-21): client ids of pairs seen broken (take-profit part filled, or stop leg ended), kept after the entry's
@@ -892,6 +899,20 @@ export function bareRemainder(o: Order, liveCancelledAtMs?: number, trailUsed = 
 // A live exit leg of an entry: a sell leg that can still execute.
 export const hasLiveExit = (o: Order): boolean => flattenLegs(o).some((l) => l.side === "sell" && OPEN_STATUSES.has(l.status));
 const exitFilledQty = (o: Order): number => flattenLegs(o).filter((l) => l.side === "sell").reduce((n, l) => n + l.filledQty, 0);
+// Michael's approved change of 2026-12-03 (about 6:55 PM CT, "Treat as unprotected, sell"): "The missing-exit check counts the held exits of
+// a cancelled entry as no protection, and sells exactly those shares through the checked sell path, with a log row and an alert." True when
+// Alpaca shows the entry itself cancelled or expired with some, not all, of its shares bought, and every exit that could still execute is
+// `held` (Alpaca's word for an exit waiting for its entry to fill completely, which a cancelled entry never will), none of them having sold
+// anything. A capped entry whose fill crosses its 5 second cancel is the case this is for (group 1's K1 to K4). A load entry (1 share) can
+// never match: one share cannot be partly bought. An entry still working (partly filled) never matches: its held exits wake when it fills.
+export function heldExitsOfCancelledEntry(o: Order): boolean {
+  if (o.side !== "buy" || (o.status !== "canceled" && o.status !== "expired")) return false;
+  if (!(o.filledQty > 1e-9) || !(o.filledQty < o.qty - 1e-9)) return false;
+  const open = flattenLegs(o).filter((l) => l.side === "sell" && OPEN_STATUSES.has(l.status));
+  return open.length > 0 && open.every((l) => l.status === "held") && !(exitFilledQty(o) > 1e-9);
+}
+// A live exit that protects the entry's shares: as hasLiveExit, except the held exits of a cancelled entry (above), which never protect.
+const protectingExit = (o: Order): boolean => hasLiveExit(o) && !heldExitsOfCancelledEntry(o);
 
 // Kept for older callers and tests: the protective stop leg, if Alpaca shows one.
 export function stopLeg(o: Order, trailUsed = true): Order | undefined {
@@ -1280,6 +1301,38 @@ const ask = (ctx: WalkCtx, at: number): void => {
   ctx.recheckAt = ctx.recheckAt === undefined ? at : Math.min(ctx.recheckAt, at);
 };
 
+// Michael's approved change of 2026-12-03 (about 6:55 PM CT): the missing-exit check found an entry Alpaca shows cancelled (or expired) after
+// it bought some of its shares, with its exits held, which never protect them. Once per entry: a stored row (`held_exits_of_cancelled_entry`),
+// the worker told (for its `capped_entry` row), and one alert in `alerts` (the footer is added there) while the position list still shows the
+// symbol held. The alert is not waited for (a slow Discord never delays the sale). The sale itself is the missing-exit sale that follows, as
+// for any position with no live exit. Messaging and records only: nothing here sends an order. Never throws.
+// The row and the alert are each once per entry, apart: a first look whose position list missed the symbol writes the row, and a later look
+// that shows it held still posts the alert.
+function noteHeldExitsOfCancelled(d: RiskDeps, mem: SyncMemory, s: OrderRecord, o: Order, nowMs: number, foundBy: "lookup" | "listing", held: boolean): void {
+  if (!mem.heldExitsTold.has(s.clientOrderId)) {
+    mem.heldExitsTold.add(s.clientOrderId);
+    if (mem.heldExitsTold.size > 2_000) mem.heldExitsTold.delete(mem.heldExitsTold.values().next().value!);
+    const endedAt = o.canceledAt ?? o.updatedAt ?? null;
+    const t = endedAt ? Date.parse(endedAt) : NaN;
+    try {
+      d.log?.("held_exits_of_cancelled_entry", { symbol: s.symbol, clientOrderId: s.clientOrderId, status: o.status, qty: o.qty, filledQty: o.filledQty, exits: flattenLegs(o).filter((l) => l.side === "sell").map((l) => l.status), msFromEnded: Number.isFinite(t) ? Math.max(0, nowMs - t) : null, foundBy, streamLive: mem.streamLive });
+      d.onHeldExitsOfCancelled?.({ clientOrderId: s.clientOrderId, symbol: s.symbol, filledQty: o.filledQty, qty: o.qty, status: o.status });
+    } catch {
+      /* records must never break the sync */
+    }
+  }
+  if (!held || mem.heldExitsAlerted.has(s.clientOrderId)) return;
+  mem.heldExitsAlerted.add(s.clientOrderId);
+  if (mem.heldExitsAlerted.size > 2_000) mem.heldExitsAlerted.delete(mem.heldExitsAlerted.values().next().value!);
+  const n = o.filledQty;
+  const text = `**${s.symbol}: Alpaca ${o.status === "expired" ? "ended" : "cancelled"} its entry after it bought ${n} of ${o.qty} shares, and left its exits held (they never start for a cancelled entry), so I count ${n === 1 ? "that share" : `those ${n} shares`} as unprotected and am selling exactly ${n}.** I will post again when ${n === 1 ? "it is" : "they are"} sold.`;
+  try {
+    void Promise.resolve(d.say("alerts", text)).catch(() => undefined); // an alert that fails must never stop the sale
+  } catch {
+    /* (a say that throws at once) */
+  }
+}
+
 // The walk's decision for one entry that has shares and is not closed: whether it needs a sale, a fresh stop, a check, a recheck, or nothing.
 async function protectEntry(ctx: WalkCtx, s: OrderRecord, o: Order): Promise<void> {
   const { d, day, mem, opts, nowMs, listed, held, heldQty, latestPerSymbol, sellingSymbols, lookedUp, listAgeMs, fromMs, createdMs, lateNotice, timedCleanup } = ctx;
@@ -1364,7 +1417,9 @@ async function protectEntry(ctx: WalkCtx, s: OrderRecord, o: Order): Promise<voi
   // from before: with no exit shown the same path is taken as always.
   const pairPart = mem.pairPartEntries.has(id) && hasLiveExit(o) && held.has(s.symbol);
   if (brokenMine && hasLiveExit(o) && !pairPart) pairWait("the order list still shows a live exit of the bracket"); // decision 4, logging only
-  if (!hasLiveExit(o) || pairPart) {
+  if (!protectingExit(o) || pairPart) {
+    // Michael's approved change of 2026-12-03 (about 6:55 PM CT): the held exits of a cancelled entry are no protection; told once per entry.
+    if (heldExitsOfCancelledEntry(o)) noteHeldExitsOfCancelled(d, mem, s, o, nowMs, lookedUp.has(s.clientOrderId) ? "lookup" : "listing", held.has(s.symbol));
     // Item 2 of 2026-11-13: an entry whose timed-out stop is known open with its cancel accepted or pending waits for that stop to end
     // (status checks, no sale tries); one known to have ended is tried at once.
     if (hasTimedOut(mem, s.clientOrderId)) {
@@ -2219,7 +2274,9 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
   const ownShares = o.filledQty - exitFilledQty(o) - (extra.pairPart?.sold ?? 0);
   // A5: at the moment the entry's fill arrives, Alpaca has not cancelled its exits yet, so they still look live: the sale goes ahead and
   // waits for that cancel in sells.ts (if Alpaca keeps the exits, nothing is sold).
-  const stillNeeded = extra.fast || extra.pairPart ? true : kind === "missing" ? !hasLiveExit(o) : bareRemainder(o, undefined, mem.trail?.used() === true) !== null;
+  // Michael's approved change of 2026-12-03 (about 6:55 PM CT): the held exits of a cancelled entry are no protection here either (the entry's
+  // own lookup above still shows them held); this sale cancels them with the entry's other open exits and sells exactly its bought shares.
+  const stillNeeded = extra.fast || extra.pairPart ? true : kind === "missing" ? !protectingExit(o) : bareRemainder(o, undefined, mem.trail?.used() === true) !== null;
   if (!(ownShares > EPS_QTY) || !stillNeeded) {
     d.log?.("cleanup_skipped", { symbol: s.symbol, clientOrderId: s.clientOrderId, kind, ownShares, liveExit: hasLiveExit(o) });
     await resolveStuck(d, mem, s.clientOrderId, ownShares > EPS_QTY ? "it has a live exit again" : "its own exit orders sold the shares");

@@ -14,6 +14,7 @@ import { LOAD_MAX_POSITION_USD, LOAD_NOTE_PHASE, LOAD_PHASE, LOAD_SWITCH_DEADLIN
 import type { Say } from "./sells.ts";
 import { parseTrail, trailLine, trailSuffix, type TrailSettings } from "./trail.ts";
 import { bracketLine, parseBracket, storedBracket, bracketInWords, type Bracket } from "./bracket.ts";
+import { cappedSuffix, parseCapped } from "./capped.ts";
 import { addMinutes, centralClock, dayWord, etDate, etInstant, sessionPhase } from "./time.ts";
 import { firstEntryClock } from "./first-entry.ts";
 
@@ -260,7 +261,7 @@ export function armedLine(day: DayRecord, cap: number, start: number, firstEntry
         ? ` Load window switched off: the normal placeholder, still at most ${LOAD_MAX_POSITION_USD} dollars a position until the mid-day pause, then a normal day.`
         : "";
   const first = firstEntryClock(day, firstEntryMinutes);
-  return `Armed for ${dayWord(day.tradeDate)}: cap ${cap}, long only, the day starts at ${start.toFixed(2)} dollars${bracketSuffix(day)}${trailSuffix(day)}${first ? `; first entry ${first}` : ""}.${load}`;
+  return `Armed for ${dayWord(day.tradeDate)}: cap ${cap}, long only, the day starts at ${start.toFixed(2)} dollars${bracketSuffix(day)}${trailSuffix(day)}${cappedSuffix(day)}${first ? `; first entry ${first}` : ""}.${load}`;
 }
 
 // A checklist line that needs no attention (stop flag off, account flat, long only at Alpaca, the feed). The others are warnings.
@@ -280,7 +281,7 @@ export function formatMorningLine(day: DayRecord, checklist: string[] = [], firs
   const first = firstEntryClock(day, firstEntryMinutes);
   const armedAt = day.openAt ? centralClock(addMinutes(day.openAt, -5)) : "?";
   const warnings = checklist.filter((l) => !routineCheck(l));
-  return [`**Good morning: ${dayWord(day.tradeDate)}**, all four limits decided (${describeLimits(day.limits)}); ${loadLine(day).replace(/^5\. mode: /, "mode: ")}${bracketSuffix(day)}${trailSuffix(day)}. Armed at ${armedAt}, market opens ${open}${first ? `, first entry ${first}` : ""}. Change a limit before Armed, or type \`limits\` for the list.`, ...warnings].join("\n");
+  return [`**Good morning: ${dayWord(day.tradeDate)}**, all four limits decided (${describeLimits(day.limits)}); ${loadLine(day).replace(/^5\. mode: /, "mode: ")}${bracketSuffix(day)}${trailSuffix(day)}${cappedSuffix(day)}. Armed at ${armedAt}, market opens ${open}${first ? `, first entry ${first}` : ""}. Change a limit before Armed, or type \`limits\` for the list.`, ...warnings].join("\n");
 }
 
 export type Command =
@@ -312,6 +313,11 @@ export type Command =
   | { kind: "trail"; on: false }
   | { kind: "trail"; on: true; settings: TrailSettings }
   | { kind: "trailInvalid"; why: string }
+  // Capped entries (Michael's answers of 2026-12-03): `capped on` / `capped on N%` / `capped off`, one trading day (after the close, the next
+  // one); `cappedInvalid` says why the words were not accepted (nothing changes).
+  | { kind: "capped"; on: false }
+  | { kind: "capped"; on: true; pct: number }
+  | { kind: "cappedInvalid"; why: string }
   | { kind: "deployApproval"; commit: string }
   | { kind: "unknown"; text: string };
 
@@ -358,6 +364,10 @@ export function parseCommand(content: string): Command {
     case "trail": {
       const p = parseTrail(text.split(/\s+/).slice(1));
       return "error" in p ? { kind: "trailInvalid", why: p.error } : p.on ? { kind: "trail", on: true, settings: p.settings } : { kind: "trail", on: false };
+    }
+    case "capped": {
+      const p = parseCapped(text.split(/\s+/).slice(1));
+      return "error" in p ? { kind: "cappedInvalid", why: p.error } : p.on ? { kind: "capped", on: true, pct: p.pct } : { kind: "capped", on: false };
     }
     case "approve": {
       if (arg1 === undefined || arg1 === "all") return { kind: "approve", name: "all" };

@@ -32,6 +32,7 @@ import { ProgressGap, RetryBackoff } from "./retry-backoff.ts";
 import { BARE_GRACE_MS, enforceDailyLoss, fastLostExitSale, LossStopMemory, notePairBroken, notePairPartFilled, noteTimedOutStopEnded, settleFreshStop, SyncMemory, sweepEntriesWhileStopped, syncOrders } from "./risk.ts";
 import { isExitPair } from "./exit-pair.ts";
 import { bracketAt } from "./bracket.ts";
+import { CAPPED_WAIT_MS, cappedEntryAt } from "./capped.ts";
 import { CLOSEOUT_QUIET_MS, TRAIL_CAPPED, isUncappedEntry, stopInForce, Trail, trailStateKey, trailUsed, uncappedTakeAt } from "./trail.ts";
 import type { SelfMonitor } from "./self-monitor.ts";
 import { SCREEN_MINUTES_BEFORE_OPEN, AFTERNOON_FLAT_PHASE, AFTERNOON_PAUSE_REASON, LOAD_ENTRY_WAIT_MS, LOAD_NOTE_PHASE, afternoonCloseoutPending, afternoonLoadStart, afternoonLoadWindow, inLoadWindow, isLoadDay, loadExitsAt, loadLine, loadWindow, type LoadExits } from "./load-mode.ts";
@@ -50,7 +51,7 @@ import { PAPER_ONLY } from "./discord.ts";
 import { CLOSEOUT_RETRY_MOST, MIDDAY_NOT_FLAT_ALERT_AFTER_MS, MIDDAY_NOTE_PHASE, MIDDAY_PHASE, MIDDAY_RETRY_MS, blockedNext, lossPast, middayFlat, middayTimes, readHold, readPause, resumedByText, retrySymbols, startupAction, updatePause } from "./midday.ts";
 import { Reservation, RequestBudget, withReservation } from "./request-budget.ts";
 import { ProtectFirst } from "./protect-first.ts";
-import { inRequestScope, outsideScope } from "./request-scope.ts";
+import { inRequestScope, outsideScope, type ScopeReservation } from "./request-scope.ts";
 import { ProtectionLoop, type WakeKind } from "./protection.ts";
 import type { PingKind } from "./heartbeat.ts";
 
@@ -151,6 +152,10 @@ export function remainderAlert(sales: Array<{ symbol: string; shares: number; hi
   return by.length === 0 ? `${head} (${own.replace(": ", "): ")}.` : `${head}: Alpaca cancelled the stop when the take-profit partly filled: ${list(by)}; ${own}.`;
 }
 const FLUSH_EVERY_MS = 60_000;
+// Capped entries (Michael's choice 1 of 2026-12-03, about 5:45 PM): the read of one capped entry just before its 5 second cancel is sent
+// once, with no retry: this scope leaves the Alpaca client no room for a retry (retryAllowedInScope). Its one request is counted in the shared
+// request budget like every other (the client's onSend, tagged "entry"); nothing is reserved for it.
+export const READ_ONCE: ScopeReservation ={ charge: () => undefined, retryRoomLeft: () => 0 };
 // The close-out's first retry wait before the close (item 3 of 2026-11-13: then 40 s, at most 60, and 20 s again in the last minute).
 const CLOSEOUT_RETRY_MS = 20_000;
 // Michael's change B of 2026-11-14: from this long before the close (2:58 PM Central on a normal day) the regular close-out's retry (at
@@ -468,7 +473,7 @@ export class Worker {
       lookupRoom: () => this.budget.urgentRoom(1),
     });
     // The load window's 5 second cancels are part of entering (tagged as entries for the shared request budget's statistics).
-    this.entryExpiry = new EntryExpiry({ cancelOrder: (id) => inRequestScope({ tag: "entry" }, () => deps.broker.cancelOrder(id)), wasFilled: (id) => this.orderHandler?.wasFilled(id) ?? false, log: (e, data) => deps.log?.("info", e, data), nowMs: () => deps.now().getTime(), ...(deps.setTimer ? { setTimer: deps.setTimer } : {}) });
+    this.entryExpiry = new EntryExpiry({ cancelOrder: (id) => inRequestScope({ tag: "entry" }, () => deps.broker.cancelOrder(id)), wasFilled: (id) => this.orderHandler?.wasFilled(id) ?? false, fillState: (id) => this.orderHandler?.entryFill(id) ?? null, readOrder: (id) => inRequestScope({ tag: "entry", reservation: READ_ONCE }, () => deps.broker.getOrderById(id)), log: (e, data) => deps.log?.("info", e, data), nowMs: () => deps.now().getTime(), ...(deps.setTimer ? { setTimer: deps.setTimer } : {}) });
     this.commands = new CommandProcessor({
       sessions: this.sessions,
       settings: deps.settings,
@@ -498,7 +503,8 @@ export class Worker {
       log: (e, data) => deps.log?.("info", e, data),
       entryBlock: () => this.entryBlockReason(),
       protectFirst: this.protectFirst,
-      onLimitEntrySent: (e) => this.entryExpiry.schedule(e, LOAD_ENTRY_WAIT_MS),
+      // Capped entries (Michael's answer 2 of 2026-12-03): their own 5 second limit, of any number of shares (entry-expiry.ts).
+      onLimitEntrySent: (e) => this.entryExpiry.schedule(e, e.capped ? CAPPED_WAIT_MS : LOAD_ENTRY_WAIT_MS),
       firstEntryMinutesAfterOpen: deps.settings.firstEntryMinutesAfterOpen,
     });
   }
@@ -701,6 +707,14 @@ export class Worker {
       log: (e: string, data?: Record<string, unknown>) => this.d.log?.("info", e, data),
       onBareSale: (sale: { symbol: string; shares: number; takeProfit: number | null; atMs: number; clientOrderId?: string }) => this.stopGap.onSale(sale),
       onFreshStop: (x: { symbol: string; shares: number }) => this.stopGap.onFreshStop(x),
+      // Capped entries (log only): the `capped_entry` row saying shares were bought after the cancel (entry-expiry.ts). Never throws.
+      onHeldExitsOfCancelled: (x: { clientOrderId: string; filledQty: number; status: string }) => {
+        try {
+          this.entryExpiry.noteBoughtAfterCancel(x.clientOrderId, x.filledQty, x.status);
+        } catch {
+          /* logging only */
+        }
+      },
       budget: this.budget,
       // Item 3 of the night build: first tries wait for room (at most 3 s) with the worker's own clock.
       ...(this.d.sleep ? { sleep: this.d.sleep } : {}),
@@ -1996,7 +2010,7 @@ export class Worker {
   private makeStrategy(day: DayRecord, symbols: string[]): BusyPlaceholder {
     // Michael's request of 2026-11-18: the afternoon load window's own stop and take-profit, read from the same latest copy of the day.
     const latest = () => (this.lastDay?.tradeDate === day.tradeDate ? this.lastDay : day);
-    return new BusyPlaceholder(symbols, { loadActive: (t) => inLoadWindow(latest(), t), loadExits: (t) => loadExitsAt(latest(), t), normalExits: (t) => bracketAt(latest(), t), uncappedTake: (t) => uncappedTakeAt(latest(), t) });
+    return new BusyPlaceholder(symbols, { loadActive: (t) => inLoadWindow(latest(), t), loadExits: (t) => loadExitsAt(latest(), t), normalExits: (t) => bracketAt(latest(), t), uncappedTake: (t) => uncappedTakeAt(latest(), t), cappedEntry: (t, price) => cappedEntryAt(latest(), t, price) });
   }
 
   // `load afternoon` on a normal morning (Michael's standing requirement of 2026-11-11): the command has checked every condition and
@@ -2233,6 +2247,12 @@ export class Worker {
       // A5 of 2026-11-12: an entry filled after the load window's 5 second cancel was sent: its exits are most likely being cancelled by
       // Alpaca, so its share is sold at once (the sale waits for that cancel; nothing is sold if Alpaca kept the exits).
       onEntryFill: (info) => {
+        // Capped entries (log only): the time of the first fill, and a fill after the cancel was sent logged as "crossed". Never throws on.
+        try {
+          this.entryExpiry.noteEntryFill(info.clientOrderId, info.filledQty, info.atMs);
+        } catch {
+          /* the log must never stop the fast sale below */
+        }
         const sentAt = this.entryExpiry.cancelSentAt(info.clientOrderId);
         if (sentAt === undefined) return;
         this.protectFirst.mark(info.clientOrderId, info.symbol, "a load entry filled after its cancel was sent");
@@ -2708,7 +2728,7 @@ export class Worker {
       loadWindow: isLoadDay(day) ? loadWindow(day) : afternoonLoadWindow(day),
       loadWindowKind: isLoadDay(day) ? "morning" : "afternoon",
       afternoonOnLoadDay: isLoadDay(day) ? afternoonLoadWindow(day) : null,
-      ...(isLoadDay(day) || afternoonLoadWindow(day) ? { loadExtras: { orderStream: this.orderStreamStats(), entryExpiry: { ...this.entryExpiry.counts } } } : {}),
+      ...(isLoadDay(day) || afternoonLoadWindow(day) ? { loadExtras: { orderStream: this.orderStreamStats(), entryExpiry: { ...this.entryExpiry.loadCounts } } } : {}),
       stopGap: this.stopGapDate === date ? this.stopGap.totals() : await this.d.store.getControl<StopGapDay>(stopGapKey(date)).catch(() => null),
       carriedAtStart: Boolean(day.phases[CARRIED_PHASE]),
       fillsCheck,
