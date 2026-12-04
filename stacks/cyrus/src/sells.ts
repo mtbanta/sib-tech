@@ -80,7 +80,8 @@ export function endedNotCounted(ended: EndedLookup | null | undefined, pos: Posi
   };
 }
 
-// Michael's item 3 of 2026-12-04: at most one alert about an invalid free count per symbol in this time (rows are never held back).
+// At most one alert about an invalid free count per symbol in this time (rows are never held back). Builder's reading of Michael's "One
+// alert per symbol per sale" (his choice of about 7:35 AM CT on 2026-12-04), for Michael to confirm: item 3 itself says only "an alert".
 export const INVALID_FREE_COUNT_ALERT_GAP_MS = 10 * 60_000;
 // The invalid value as shown to Michael: "NaN" is explained.
 function invalidShown(raw: string): string {
@@ -176,8 +177,8 @@ const FAR_PAST = "2000-01-01T00:00:00Z";
 export class SellGate {
   private readonly d: SellGateDeps;
   private readonly nowMs: () => number;
-  // Michael's item 3 of 2026-12-04: when the last alert about an invalid free count went out, by symbol (one alert per symbol every
-  // INVALID_FREE_COUNT_ALERT_GAP_MS; every row is still written).
+  // When the last alert about an invalid free count was handed to Discord, by symbol (one alert per symbol every
+  // INVALID_FREE_COUNT_ALERT_GAP_MS, the builder's reading for Michael to confirm; every row is still written).
   private readonly invalidAlertAt = new Map<string, number>();
   private chain: Promise<unknown> = Promise.resolve();
   private view: { positions: Position[]; open: Order[]; at: number } | null = null;
@@ -204,7 +205,8 @@ export class SellGate {
   // nothing is left out.
   // A free count Alpaca sent that is not a finite number refuses every sell of that symbol that reaches this check, whoever asks (Michael's
   // item 3 of 2026-12-04; `sell_refused` with `invalidFreeCount`, and an alert at most once per symbol every 10 minutes). With NaN or minus
-  // infinity the callers find no shares to ask for and stop before this check; they record it through `noteInvalidFreeCount`.
+  // infinity the Liquidator's selling step and the loss stop's retry find no shares to ask for and stop before this check; they record it
+  // through `noteInvalidFreeCount`. Other callers that ask are refused here.
   sell(req: { symbol: string; qty: number; clientOrderId: string; reason: string; stopPrice?: number; takeProfitPrice?: number; raiseSale?: RaiseSale; ended?: EndedLookup }, time?: GateReadTimer): Promise<SellResult> {
     const behind = this.behindRaise(req.reason, req.symbol, req.raiseSale);
     const run = this.chain.then(() => (behind?.(), this.run(req, time)));
@@ -411,7 +413,8 @@ export class SellGate {
   }
 
   // One alert per symbol every INVALID_FREE_COUNT_ALERT_GAP_MS, whichever path saw the invalid free count (the loss stop's retry comes
-  // round every 5 to 30 s). Not awaited: Discord's own rate limit must never hold up a sale. Whether it was sent goes in the row.
+  // round every 5 to 30 s; builder's reading, for Michael to confirm). Not awaited: Discord's own rate limit must never hold up a sale.
+  // The row's `alerted` says the alert was handed to Discord; delivery is not checked, and a failed post still starts the 10 minutes.
   private alertInvalidFreeCount(symbol: string, text: string): boolean {
     const t = this.nowMs();
     for (const [s, at] of this.invalidAlertAt) if (t - at >= INVALID_FREE_COUNT_ALERT_GAP_MS) this.invalidAlertAt.delete(s);

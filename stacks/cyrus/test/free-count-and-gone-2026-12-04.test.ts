@@ -15,6 +15,7 @@ import { SimBroker } from "./sim-broker.ts";
 import { D, rig, z } from "./rig.ts";
 import { FakeBroker } from "./helpers.ts";
 import { CONTROL_STOP, type StopFlag } from "../src/store.ts";
+import { STORED_INFO_EVENTS } from "../src/run-log.ts";
 
 const START = Date.UTC(2026, 11, 4, 20, 45);
 
@@ -129,6 +130,37 @@ test("a sale through the liquidator that reaches the gate with an invalid free c
   assert.ok(refused.length >= 1 && refused.every((e) => e.data.symbol === "AAA" && e.data.invalidFreeCount === "Infinity"), "the gate's own refusal");
   assert.equal(w.says.filter((s) => s.includes("Alpaca's free count for AAA is not a valid number")).length, 1);
   assert.equal(w.sim.oversellAttempts, 0);
+  assert.ok(!w.events.some((e) => e.event === "invalid_free_count"), "shares were free by the count, so the step did not stop: no step row");
+});
+
+test("invalid_free_count rows are stored in the run log (STORED_INFO_EVENTS)", () => {
+  assert.ok(STORED_INFO_EVENTS.has("invalid_free_count"));
+});
+
+test("noteInvalidFreeCount never throws into a sale: a log or an alert that throws, at once or later, leaves the close-out selling the others", async () => {
+  for (const mode of ["log throws", "say throws at once", "say fails later"] as const) {
+    for (const bad of [Number.NaN, Number.NEGATIVE_INFINITY]) {
+      const sim = new SimBroker(START);
+      sim.cancelMs = 200;
+      const log = (event: string) => {
+        if (mode === "log throws" && event === "invalid_free_count") throw new Error("log down (test)");
+      };
+      const say = (_channel: string, _text: string): Promise<boolean> => {
+        if (mode === "say throws at once") throw new Error("say down (test)");
+        return mode === "say fails later" ? Promise.reject(new Error("say down (test)")) : Promise.resolve(true);
+      };
+      const gate = new SellGate({ broker: sim, say, nowMs: () => sim.simMs, log });
+      const liquidator = new Liquidator({ broker: sim, gate, now: () => new Date(sim.simMs), sleep: sim.sleep, log });
+      const w = { sim } as unknown as World;
+      await hold(w, "AAA", 7, 20, 1);
+      await hold(w, "BBB", 5, 30, 2);
+      freeCountIs(w, "AAA", bad);
+      await liquidator.flatten({ reason: "close-out", tradeDate: D, maxRounds: 2 });
+      assert.equal(sim.sellLog.filter((s) => s.symbol === "BBB").reduce((n, s) => n + s.qty, 0), 5, `${mode}, ${String(bad)}: BBB still sold`);
+      assert.equal(sim.sellLog.filter((s) => s.symbol === "AAA").length, 0, `${mode}, ${String(bad)}: nothing of AAA`);
+      assert.doesNotThrow(() => gate.noteInvalidFreeCount("loss stop retry", "CCC", Number.NaN, "daily loss stop (retry)"));
+    }
+  }
 });
 
 test("a valid free count writes no invalid_free_count row and no alert (the same close-out as above)", async () => {
