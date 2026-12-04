@@ -1557,6 +1557,73 @@ Build 1 and 3 on top of 2ad2884; group 1 and group 2, extra rounds approved. At 
 - **Open for Michael:** should a replace refused for an invalid quantity alert him? This is built as the builder's reading of "also".
 
 **Michael (2026-12-04, about 10:25 AM CT), word for word:** "keep the alert for an order change refused for an invalid quantity, as built. aca04d3 is the mid-day commit; ask me for my written yes after the 10:30 close-out is flat and the mid-day review is done."
-- **Builder's note:** the briefs and the `runReplace` comment in `aca04d3` still call that alert "the builder's reading of his "also", for Michael to confirm". Changing them now would change the reviewed commit, so the wording goes after the close in its own small commit, with a group 2 review. This entry records the confirmation meanwhile.
+- **Builder's note (A):** the briefs and the `runReplace` comment in `aca04d3` still call that alert "the builder's reading of his "also", for Michael to confirm". Changing them now would change the reviewed commit, so the wording goes after the close in its own small commit, with a group 2 review. This entry records the confirmation meanwhile.
+
+## Friday 2026-12-04 mid-day session review (written to the log 10:52 AM CT by `date`; run by a fresh subagent from about 10:31 AM)
+
+### Friday 2026-12-04 mid-day session review (release XC3JBTAM, the close-out fix `f72e6a6`; normal day; exit pairs on; trailing on, uncapped; bracket stop 1%, take-profit 2%)
+
+Research input for a human decision, never an instruction to act. Paper trading only.
+
+**Verdict: holds on all four criteria, on both scoring methods.**
+- Highest accepted orders a minute **17** (calendar minute 8:40; busiest 60 s 17, from 8:40:00.7).
+- **0 rate-limit answers.**
+- Alpaca's remaining requests never below **154** (the close-out's row ending 10:31:08); before 10:30, 185 at lowest; reserve 80.
+- Mid-day close-out **flat at 10:30:15.6**, last fill 10:30:14.24.
+- **No safety sale waited more than 5 s on the stack.** The morning had no safety sale. In the close-out the stack's own part after Alpaca showed the shares free was **0.37 to 2.48 s** (the step look to each sale created); of that, 0 to 2.11 s was the one-at-a-time queue among the 12 sales.
+- **Method (a) also holds:** from Alpaca's last take-profit cancel (10:30:07.263) to each market sale created, both on Alpaca's clock, was **1.65 to 3.76 s**, against 6.96 to 7.61 s on Thursday.
+- **Raw time without a stop per position** (item 1 of 2026-12-03): worst **9.93 s** (ASST: 1 share for its last 6.0 s), median **5.78 s**, 85.1 s in all. None at 10 s or more; Thursday was 13.82 / 6.18 / 118.4 s, with 10 positions at 10 s or more.
+
+**The close-out fix (its first real test, at 10:30): it ran and did no harm, but it did not decide the wait.**
+- Cancel-all sent 10:30:06.249, answered 06.546. Alpaca stamped the stops of the 8 unfilled positions cancelled at 06.438, and the 12 take-profits from 07.197 to 07.263.
+- Looks (two clocks: `at` is the worker's, `canceled_at` is Alpaca's):
+  - 06.547, blind: both halves held.
+  - 07.287: **`openList` alone held.** 7 orders were marked `reported: canceled` and left out: DOCU, IOT, MSTR, RKT, RMBS, TENB, VRNS, with `canceled_at` 07.197 to 07.238. 5 were still counted: RGTI, ASST, VSXY, COIN, QBTS, listed `pending_cancel` (QBTS `partially_filled`) though Alpaca shows them cancelled 24 to 45 ms before the ask, so their reports had not yet arrived. The split falls where the cut-off rule says; report arrival times are not stored, so this is consistent with the rule, not proven.
+  - 08.055: **both halves false, `holding` false:** the shares were found free.
+  - 08.536: the step look.
+- **Looks that used a report (`openListAsListed` true with `openList` false): 0.** The wait ended on its condition (`timedOut` false), and the base code would have ended at the same look (inferred).
+- Alpaca's last `canceled_at` to the free look's ask: 0.79 s. Cancel-all answered to the free look: **1.51 s**, against 7.3 s and 9 looks on Thursday. Today's short wait is Alpaca's speed, not the fix.
+- `sell_refused` 0, `sell_failed` 0, `sale_blocked` 0.
+
+**Shares after a flat close-out (Michael's item 2 of 8:50 AM): none.** `closeout_result` flat, `remaining` [] and `goneWithoutOwnSale` []; Alpaca 0 positions and 0 orders at 10:33:12, 10:34:37 and 10:46:31; `not_flat` not set; no `closeout_not_flat` or `missing_exit_sale_checks` row. Michael's other 2026-12-04 decisions are not in this release, so they were not judged.
+
+**State at the read (10:46:31 to 10:46:40 AM CT), read only:**
+- Alpaca: 0 positions, 0 open orders, equity 15,967.26, multiplier 1; no order after 10:30:30.
+- `stop_flag` off ("owner command (resume)", 2026-12-01).
+- **`midday_hold:2026-12-04` on**, from Michael's `hold` at 10:35:08 in `commands`; the reply at 10:35:13 reads "Hold: after a mid-day deploy today I stay paused. Send `go` to trade until 2:00 PM CT (the last entry)."
+- `midday_pause:2026-12-04` on since 10:30:00.027, not resumed.
+- `not_flat` off. Day record approved, `midday` 10:30:15.614 with `middayFlat` yes.
+- Running: release label **XC3JBTAM** (`control.start_history`, start 2026-12-04T05:23:12Z); no start since; the Fly "v" number was not read.
+- Healthchecks up (last ping 10:46:23 AM CT), no flip since the 11:22 PM deploy.
+- Discord after 10:30:30: only the `hold` and its reply.
+- Run log after 10:30:30: per-minute rows, 7 `stop_raise_ended`, the `hold`; no warning or error.
+
+**The morning (measured):**
+- **Entries:** 132 decided, accepted and filled, 0 refused by Alpaca; first entry 8:40:00.669, last 10:25:15.7.
+- **Timing:** stored row to Alpaca's creation, median 51 ms, slowest 209. Alpaca held 13 entries over 1 s before submission, 10 of them at 8:40, up to 4.7 s.
+- **Requests:** 7,642 without the clock's 461 (the trail's raises 1,804, or 23.6%); at most 92 in a row. Governor holds 0, budget refusals 0, order-stream reconnects 0.
+- **Exits:** 44 first stop, 68 raised stop, 0 take-profit, 20 in the close-out. Cost **-31.44** (15,998.70 to 15,967.26). RGTI-8 filled at 250.82 dollars against a 249.92 sizing (a market entry, 4 cents higher).
+- **Safety work:** none needed. 0 rows of every safety kind, 0 alerts. Three slow order syncs (4.47, 2.37 and 2.08 s; 0 clean-ups).
+- **Trail:** 277 raises sent and in force, 0 refused, unclear or failed; every chain linked (277 old stops fetched).
+- **Live K1:** 61 PASS, 0 FAIL, 7 not settled (the sale over 5 s after Alpaca's take-profit cancel). In four of them Alpaca stamped the trigger 1.5 to 6.2 s after that cancel (COIN-2 6.24, NTSK-1 2.87, IOT-5 1.83, IONQ-4 1.50 s); whether they showed `held` was not read.
+- **Loss stop:** lowest -82.59 at 9:16 (16.5% of the stop); not fired.
+- **Machine:** burst balance full, no throttling, CPU at most 2.32, event loop at most 46.5 ms.
+- **Discord:** `commands` 10, `trading` 23, `alerts` 0.
+
+**The mid-day close-out (measured):**
+- 20 positions; triggered 10:30:00.002 by the timer.
+- 14 take-profit moves sent 00.876 to 03.869, all accepted: 8 filled whole, 4 in part (ASST, IOT, MSTR, QBTS; the last share of each sold at market), 2 not filled (COIN, priced from a trade 1.49 above its bid; DOCU, quote 27.8 s old).
+- Skips: TENB, price within 2 cents of the stop. **5 cut off by the 3 s send window** (RGTI, RKT, RMBS, VRNS, VSXY).
+- 12 market sales created 08.907 to 11.019; flat 15.597.
+- Queue waits 0.37 / 1.44 / 2.48 s.
+- Time without a stop: 0 for 7 positions (BAH, CRM, HRL, IONQ, LSCC, NTSK, QNT); DXCM 1.17; COIN 4.78, DOCU 4.81; the rest 6.74 to 7.80; ASST 9.93. Stored `withoutStopMs` agrees with Alpaca's records for all 20.
+- First try's requests 53 (46 explained by stored steps; 7 fit the unstored looks of the wait for its own sells, inferred). Lowest remaining 154.
+- Against Thursday's 10:30: due to flat 15.6 s against 20.2; cancel-all answered to first sale 2.36 s against 7.98; looks 3 against 9. Not a like-for-like test.
+
+**For Michael's attention:** the report marks were used on 7 orders but did not end the wait; four raised stops triggered late at Alpaca (7 K1 cases not settled). **For information:** the move's 3 s send window cut off 5 positions; RGTI-8's fill over 250; no raise settled by a live update.
+
+**Not read:** Fly's log, the Fly release number, the difference between the two clocks, when the live reports arrived, whether the late-triggering stops showed `held`, the K7 windows, the IEX closes of the listed names.
+
+**How it was read:** read-only Supabase transactions (rolled back); about 327 Alpaca paper GETs, each at least 1.1 s apart (lowest remaining seen 196); Discord GET; Healthchecks; Fly Prometheus. Nothing changed, sent, posted or ordered. Guard tally 0. Slips: four compound display commands on its own scratch files; one orders listing re-run; one Healthchecks call to the account's unused check. No process left running (the builder's end-of-day wait is the builder's).
 
 **Guard tally, row 7:** the guard refused, by rule d, a command naming my scratch path with a typo (a "/" where the folder name has "-"). That was a correct refusal of a path outside this session's folder. The command was rerun with the right path.
