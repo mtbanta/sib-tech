@@ -66,6 +66,43 @@ for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINIT
   });
 }
 
+test("a second invalid quantity of the same stock within 10 minutes is refused with a row but no new alert", async () => {
+  const w = world();
+  await holdFree(w, "AAA", 10);
+  await w.gate.sell({ symbol: "AAA", qty: Number.NaN, clientOrderId: "cyrus-x-q-8", reason: "close-out" });
+  await settle();
+  w.sim.advance(1_000);
+  await w.gate.sell({ symbol: "AAA", qty: Number.POSITIVE_INFINITY, clientOrderId: "cyrus-x-q-9", reason: "close-out" });
+  assert.deepEqual(w.events.filter((e) => e.event === "sell_refused").map((e) => [e.data.invalidQty, e.data.alerted]), [["NaN", true], ["Infinity", false]]);
+  assert.equal(w.posts.length, 1);
+  assert.equal(w.sim.sellLog.length, 0);
+});
+
+test("an infinite quantity against a position Alpaca reports as infinite shares with no free count is refused (it used to pass the count and be sent)", async () => {
+  const w = world();
+  await holdFree(w, "AAA", 10);
+  const read = w.sim.listPositions.bind(w.sim);
+  w.sim.listPositions = async () => (await read()).map((p: Position) => (p.symbol === "AAA" ? { ...p, qty: Number.POSITIVE_INFINITY, qtyAvailable: null } : p));
+  w.gate.invalidate();
+  const r = await w.gate.sell({ symbol: "AAA", qty: Number.POSITIVE_INFINITY, clientOrderId: "cyrus-x-q-10", reason: "daily loss stop (retry)" });
+  assert.equal(r.status, "refused");
+  assert.equal(w.sim.sellLog.length, 0, "nothing reached Alpaca");
+  assert.equal(w.events.find((e) => e.event === "sell_refused")!.data.invalidQty, "Infinity");
+});
+
+test("when both the quantity and Alpaca's free count are invalid, the quantity refusal is the one recorded; nothing is sent", async () => {
+  const w = world();
+  await holdFree(w, "AAA", 10);
+  const read = w.sim.listPositions.bind(w.sim);
+  w.sim.listPositions = async () => (await read()).map((p: Position) => (p.symbol === "AAA" ? { ...p, qtyAvailable: Number.NaN } : p));
+  w.gate.invalidate();
+  assert.equal((await w.gate.sell({ symbol: "AAA", qty: Number.NaN, clientOrderId: "cyrus-x-q-11", reason: "close-out" })).status, "refused");
+  const row = w.events.find((e) => e.event === "sell_refused")!.data;
+  assert.equal(row.invalidQty, "NaN");
+  assert.equal("invalidFreeCount" in row, false);
+  assert.equal(w.sim.sellLog.length, 0);
+});
+
 test("a zero or negative sell quantity keeps the count's refusal (the short-sale row with open and unseen), as before", async () => {
   for (const qty of [0, -3]) {
     const w = world();

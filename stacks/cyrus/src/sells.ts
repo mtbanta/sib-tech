@@ -85,6 +85,7 @@ export function endedNotCounted(ended: EndedLookup | null | undefined, pos: Posi
 // minutes: OK", and "the 10-minute alert limit starts only after a Discord post succeeds".
 export const INVALID_FREE_COUNT_ALERT_GAP_MS = 10 * 60_000;
 // After a failed post, the wait before the next try for that symbol: 30 s, doubling with each failure in a row, at most the 10 minutes.
+// The builder's numbers, for Michael to confirm, under the standing rule of 2026-11-13 (every retry has a limit and a backoff).
 export function invalidAlertRetryMs(failuresInARow: number): number {
   return Math.min(INVALID_FREE_COUNT_ALERT_GAP_MS, 30_000 * 2 ** Math.max(0, Math.min(failuresInARow, 20) - 1));
 }
@@ -185,7 +186,7 @@ export class SellGate {
   // The alerts about an invalid number (a free count from Alpaca, or a sell quantity), by symbol: no new alert before `until`. Michael's
   // rulings of about 8:50 AM CT on 2026-12-04: "At most one alert per stock every 10 minutes: OK", and "the 10-minute alert limit starts
   // only after a Discord post succeeds". `seq` ties a post's answer to the try that sent it; `failures` counts failed posts in a row.
-  private readonly invalidAlertAt = new Map<string, { until: number; sending: boolean; failures: number; seq: number }>();
+  private readonly invalidAlertAt = new Map<string, { until: number; failures: number; seq: number }>();
   private invalidAlertSeq = 0;
   private chain: Promise<unknown> = Promise.resolve();
   private view: { positions: Position[]; open: Order[]; at: number } | null = null;
@@ -214,7 +215,8 @@ export class SellGate {
   // item 3 of 2026-12-04; `sell_refused` with `invalidFreeCount`, and an alert at most once per symbol every 10 minutes). With NaN or minus
   // infinity the Liquidator's selling step and the loss stop's retry find no shares to ask for and stop before this check; they record it
   // through `noteInvalidFreeCount`. Other callers that ask are refused here. A sell quantity that is not a finite number is refused here too,
-  // with `invalidQty` in the row and the same alert, limit included (Michael's item 4 of 2026-12-04, about 8:50 AM CT).
+  // with `invalidQty` in the row and an alert of the same kind under the same limit (Michael's item 4 of 2026-12-04, about 8:50 AM CT;
+  // "not finite" is the builder's reading of his "not a valid number", for Michael to confirm).
   sell(req: { symbol: string; qty: number; clientOrderId: string; reason: string; stopPrice?: number; takeProfitPrice?: number; raiseSale?: RaiseSale; ended?: EndedLookup }, time?: GateReadTimer): Promise<SellResult> {
     const behind = this.behindRaise(req.reason, req.symbol, req.raiseSale);
     const run = this.chain.then(() => (behind?.(), this.run(req, time)));
@@ -422,11 +424,12 @@ export class SellGate {
 
   // At most one alert per symbol every INVALID_FREE_COUNT_ALERT_GAP_MS, whichever path saw the invalid number (Michael's "At most one
   // alert per stock every 10 minutes: OK", 2026-12-04, about 8:50 AM CT). The 10 minutes start only when Discord answers that the post
-  // succeeded (his ruling of the same time). While a post is waiting for its answer no second one is sent for that symbol (at most 10
-  // minutes, then a stuck post no longer holds the next alert back). A failed post (Discord answered no, or the post threw) lets the next
-  // alert for that symbol go after a wait that doubles with each failure in a row: 30 s, 60 s, 2, 4 and 8 minutes, then 10 minutes at
-  // most (the standing rule of 2026-11-13: a limit and a backoff; the loss stop's retry comes round every 5 to 30 s). Not awaited: Discord's
-  // own rate limit must never hold up a sale. The row's `alerted` says the alert was handed to Discord, not that it was delivered.
+  // succeeded (his ruling of the same time). The rest is the builder's, for Michael to confirm, under the standing rule of 2026-11-13 (a
+  // limit and a backoff; the loss stop's retry comes round every 5 to 30 s): while a post is waiting for its answer no second one is sent
+  // for that symbol (at most 10 minutes, then a stuck post no longer holds the next alert back); a failed post (Discord answered no, or the
+  // post threw) lets the next alert for that symbol go after a wait that doubles with each failure in a row: 30 s, 60 s, 2, 4 and 8
+  // minutes, then 10 minutes at most (the count starts again once an entry is pruned, 10 quiet minutes past its wait). Not awaited:
+  // Discord's own rate limit must never hold up a sale. The row's `alerted` says the alert was handed to Discord, not that it was delivered.
   private alertInvalidFreeCount(symbol: string, text: string): boolean {
     const t = this.nowMs();
     for (const [s, e] of this.invalidAlertAt) if (t - e.until >= INVALID_FREE_COUNT_ALERT_GAP_MS) this.invalidAlertAt.delete(s);
@@ -434,14 +437,14 @@ export class SellGate {
     if (prev && t < prev.until) return false;
     const seq = ++this.invalidAlertSeq;
     const failures = prev?.failures ?? 0;
-    this.invalidAlertAt.set(symbol, { until: t + INVALID_FREE_COUNT_ALERT_GAP_MS, sending: true, failures, seq });
+    this.invalidAlertAt.set(symbol, { until: t + INVALID_FREE_COUNT_ALERT_GAP_MS, failures, seq });
     const answered = (ok: boolean) => {
       try {
         const e = this.invalidAlertAt.get(symbol);
         if (!e || e.seq !== seq) return; // a later try owns the entry now
         const at = this.nowMs();
-        if (ok) this.invalidAlertAt.set(symbol, { until: at + INVALID_FREE_COUNT_ALERT_GAP_MS, sending: false, failures: 0, seq });
-        else this.invalidAlertAt.set(symbol, { until: at + invalidAlertRetryMs(failures + 1), sending: false, failures: failures + 1, seq });
+        if (ok) this.invalidAlertAt.set(symbol, { until: at + INVALID_FREE_COUNT_ALERT_GAP_MS, failures: 0, seq });
+        else this.invalidAlertAt.set(symbol, { until: at + invalidAlertRetryMs(failures + 1), failures: failures + 1, seq });
       } catch {
         // logging only
       }
@@ -468,9 +471,11 @@ export class SellGate {
     const pos = v.positions.find((p) => p.symbol === req.symbol);
     const held = pos?.qty ?? 0;
     // Michael's item 4 of 2026-12-04 (about 8:50 AM CT): "the sell gate refuses a sell quantity that is not a valid number (same row and
-    // alert as item 3)". A quantity that is not a finite number (NaN, or plus or minus infinity) was already refused by the count below,
-    // but under the short-sale row and alert; it is now refused here first, with its own row and the alert of item 3, held to the same
-    // one per symbol every 10 minutes. Zero and negative quantities are valid numbers and keep the count's refusal, as before.
+    // alert as item 3)". A quantity that is not a finite number (NaN, or plus or minus infinity; the builder's reading of "not a valid
+    // number", for Michael to confirm) was already refused by the count below, but under the short-sale row and alert, with one exception
+    // (group 1's review): an infinite quantity against a position Alpaca reported as infinite shares with no free count passed the count and
+    // was sent to Alpaca. It is now refused here first, with its own row (`invalidQty`) and an alert of the same kind with its own text, held to the same one per symbol every
+    // 10 minutes. Zero and negative quantities keep the count's refusal, as before (by the same reading).
     if (!Number.isFinite(req.qty)) {
       const raw = String(req.qty);
       const reason = `refused a sell of ${req.symbol} (${req.reason}): the sell quantity is not a valid number (${invalidShown(raw)}), so it cannot be checked`;
