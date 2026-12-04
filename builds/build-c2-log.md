@@ -1176,3 +1176,48 @@ Michael's item 4 of the night instructions. Branch `closeout-fix-2026-12-03` at 
   - Full suite at `e24a714`: 2,162 of 2,162.
 - **Also on the branch** (test only, group 2): `test/folder-guard.test.ts` now expects `blockReadsOutsideWorkingDirectories` absent. `main` had failed that one test since Michael's `1eaa409`, which landed after v53's deploy, so v53's own full suite was clean.
 - **Round 1:** group 1 (money) and group 2 (wording and logs) started at about 10:20 PM CT on separate review copies, `rv-g1-r1` and `rv-g2-r1`. Round 3 is the last allowed.
+- **Correction:** the new test file had 14 tests at `e24a714`, not 16 as written above and in both round 1 prompts.
+
+## The close-out fix: round 1 verdicts and round 2 (written 10:54 PM CT by `date`)
+
+**Group 1, round 1: PASS** (no blocking finding).
+- What it ran: probes P1 to P8, a lag model of 60 cells, 135 cells in the production settings (close-out, loss stop, `flatten`), its own deliberate breaks, and the full suite (2,162 of 2,162).
+- What it found:
+  - No sell above the shares held while Alpaca's positions read was current.
+  - A too-large sell reached Alpaca only when the positions read was older than the sale's own earlier sell. v53 sends such sells in most of the same simulated cases, and Alpaca refused every one.
+  - No request was added, and no retry loop was added or changed.
+- Non-blocking notes, in summary:
+  1. The leftover exposure above, which needs positions to lag; the logs show no such lag.
+  2. No test pinned the wait's cutoff.
+  3. A free count that is not a number gets past the check. The gate's own handling of that case is older than this piece; changing the gate needs Michael's yes.
+  4. Two existing behaviours, for Michael's list, not caused by this piece and not asked for: under a lagging list, v53 can cancel its own market sales through the hidden-hold test (the fix reduced this and never increased it); and the gate's `unseen` count leaves out sells kept by `SEEN_MARGIN_MS`.
+  5. A symbol whose position is gone leaves nothing out (cautious).
+  6. The folder-guard test matches `1eaa409`.
+  7. Two failures came from its own first-draft probes, both corrected.
+- Not measured: whether Alpaca refuses a sell of shares not held at all when shorting is off. A paper sell of 1 share not held would measure it.
+- Guard refusals: none.
+
+**Group 2, round 1: CHANGES REQUIRED** (5 findings, wording and records; none on checks 2, 7 or 10).
+1. The brief paragraph:
+   - (a) its list of whole-account sales was ambiguous;
+   - (b) it did not say a report is used only for a symbol whose position is in that read;
+   - (c) "any look used a report" also matched blind and step looks;
+   - (d) `flatten` and the loss stop store no looks.
+2. `sell_refused`'s `open` silently became the counted figure.
+3. The existing look paragraph, and the new look comment, were untrue about step looks.
+4. The worker comment got the order wrong ("before the trail may hold it").
+5. The builder's reading of clause 2 was stated nowhere it mattered.
+- Non-blocking: the record helper could throw if given a lookup that throws when asked again (not with today's lookup); ids are shortened to 8 characters; lists are capped with no "more" count; `size()` was said to be recorded, but nothing records it.
+- Full suite: 2,162 of 2,162. Guard tally: 1, the `cat >` of a script holding a pattern that starts with "/", rewritten with `new RegExp`.
+
+**Round 2: `17cc77e`** (pushed, with "SECRET SCAN (push): clean").
+- Group 2's findings 1 to 5 are answered:
+  - Both briefs: the paragraph is rewritten (where it applies, the three conditions, the clause 2 reading, non-blind wait looks only, no looks for `flatten` or the loss stop, each field), and the step-look sentence is corrected.
+  - `sell_refused` keeps `open` as Alpaca's listed figure and adds `openCounted`, `qtyAvailable`, `notCounted` and `notCountedMore`; its alert says how many listed orders were left out.
+  - The record helper cannot throw; `sale_blocked` adds `notCountedMore`.
+  - The comments are corrected, and the clause 2 reading is now in the `ended-reports.ts` header.
+- Group 1's notes 2 and 3 are taken, as in-scope guards: a test now pins the wait's cutoff, and a free count that is not a finite number counts as none.
+- No sell decision changed; the gate's refusal test is untouched, and `open` is computed again for the record only.
+- Tests: the file now has 16 tests. Deliberate breaks: 17 of 17 caught (the round 1 points, plus "the wait uses reports that came after its look began" and "a free count that is not a number"). Full suite: 2,164 of 2,164.
+- **Builder's reading, for Michael to confirm (restated):** clause 2 needs no rule of its own. The per-id rule, together with the wait's free-count half, covers it, and nothing is left out without its own report by exact id. The fix is also narrower than clause 1 as written: it applies only where Alpaca reports a position's free count.
+- Round 2 started at about 10:52 PM CT for both groups, reusing the round 1 review copies, moved to `17cc77e`; group 1 is asked to rule on group 2's probe A2 note.
