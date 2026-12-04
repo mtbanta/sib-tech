@@ -80,9 +80,14 @@ export function endedNotCounted(ended: EndedLookup | null | undefined, pos: Posi
   };
 }
 
-// At most one alert about an invalid free count per symbol in this time (rows are never held back). Builder's reading of Michael's "One
-// alert per symbol per sale" (his choice of about 7:35 AM CT on 2026-12-04), for Michael to confirm: item 3 itself says only "an alert".
+// At most one alert about an invalid number (a free count from Alpaca, or a sell quantity) per symbol in this time, counted from the
+// post Discord answered as sent (rows are never held back). Michael, 2026-12-04, about 8:50 AM CT: "At most one alert per stock every 10
+// minutes: OK", and "the 10-minute alert limit starts only after a Discord post succeeds".
 export const INVALID_FREE_COUNT_ALERT_GAP_MS = 10 * 60_000;
+// After a failed post, the wait before the next try for that symbol: 30 s, doubling with each failure in a row, at most the 10 minutes.
+export function invalidAlertRetryMs(failuresInARow: number): number {
+  return Math.min(INVALID_FREE_COUNT_ALERT_GAP_MS, 30_000 * 2 ** Math.max(0, Math.min(failuresInARow, 20) - 1));
+}
 // The invalid value as shown to Michael: "NaN" is explained.
 function invalidShown(raw: string): string {
   return raw === "NaN" ? "NaN, meaning not a number" : raw;
@@ -177,9 +182,11 @@ const FAR_PAST = "2000-01-01T00:00:00Z";
 export class SellGate {
   private readonly d: SellGateDeps;
   private readonly nowMs: () => number;
-  // When the last alert about an invalid free count was handed to Discord, by symbol (one alert per symbol every
-  // INVALID_FREE_COUNT_ALERT_GAP_MS, the builder's reading for Michael to confirm; every row is still written).
-  private readonly invalidAlertAt = new Map<string, number>();
+  // The alerts about an invalid number (a free count from Alpaca, or a sell quantity), by symbol: no new alert before `until`. Michael's
+  // rulings of about 8:50 AM CT on 2026-12-04: "At most one alert per stock every 10 minutes: OK", and "the 10-minute alert limit starts
+  // only after a Discord post succeeds". `seq` ties a post's answer to the try that sent it; `failures` counts failed posts in a row.
+  private readonly invalidAlertAt = new Map<string, { until: number; sending: boolean; failures: number; seq: number }>();
+  private invalidAlertSeq = 0;
   private chain: Promise<unknown> = Promise.resolve();
   private view: { positions: Position[]; open: Order[]; at: number } | null = null;
   private sent: Array<{ symbol: string; qty: number; at: number }> = [];
@@ -206,7 +213,8 @@ export class SellGate {
   // A free count Alpaca sent that is not a finite number refuses every sell of that symbol that reaches this check, whoever asks (Michael's
   // item 3 of 2026-12-04; `sell_refused` with `invalidFreeCount`, and an alert at most once per symbol every 10 minutes). With NaN or minus
   // infinity the Liquidator's selling step and the loss stop's retry find no shares to ask for and stop before this check; they record it
-  // through `noteInvalidFreeCount`. Other callers that ask are refused here.
+  // through `noteInvalidFreeCount`. Other callers that ask are refused here. A sell quantity that is not a finite number is refused here too,
+  // with `invalidQty` in the row and the same alert, limit included (Michael's item 4 of 2026-12-04, about 8:50 AM CT).
   sell(req: { symbol: string; qty: number; clientOrderId: string; reason: string; stopPrice?: number; takeProfitPrice?: number; raiseSale?: RaiseSale; ended?: EndedLookup }, time?: GateReadTimer): Promise<SellResult> {
     const behind = this.behindRaise(req.reason, req.symbol, req.raiseSale);
     const run = this.chain.then(() => (behind?.(), this.run(req, time)));
@@ -412,15 +420,40 @@ export class SellGate {
     }
   }
 
-  // One alert per symbol every INVALID_FREE_COUNT_ALERT_GAP_MS, whichever path saw the invalid free count (the loss stop's retry comes
-  // round every 5 to 30 s; builder's reading, for Michael to confirm). Not awaited: Discord's own rate limit must never hold up a sale.
-  // The row's `alerted` says the alert was handed to Discord; delivery is not checked, and a failed post still starts the 10 minutes.
+  // At most one alert per symbol every INVALID_FREE_COUNT_ALERT_GAP_MS, whichever path saw the invalid number (Michael's "At most one
+  // alert per stock every 10 minutes: OK", 2026-12-04, about 8:50 AM CT). The 10 minutes start only when Discord answers that the post
+  // succeeded (his ruling of the same time). While a post is waiting for its answer no second one is sent for that symbol (at most 10
+  // minutes, then a stuck post no longer holds the next alert back). A failed post (Discord answered no, or the post threw) lets the next
+  // alert for that symbol go after a wait that doubles with each failure in a row: 30 s, 60 s, 2, 4 and 8 minutes, then 10 minutes at
+  // most (the standing rule of 2026-11-13: a limit and a backoff; the loss stop's retry comes round every 5 to 30 s). Not awaited: Discord's
+  // own rate limit must never hold up a sale. The row's `alerted` says the alert was handed to Discord, not that it was delivered.
   private alertInvalidFreeCount(symbol: string, text: string): boolean {
     const t = this.nowMs();
-    for (const [s, at] of this.invalidAlertAt) if (t - at >= INVALID_FREE_COUNT_ALERT_GAP_MS) this.invalidAlertAt.delete(s);
-    if (this.invalidAlertAt.has(symbol)) return false;
-    this.invalidAlertAt.set(symbol, t);
-    void this.d.say("alerts", text, { mentionOwner: true }).catch(() => undefined);
+    for (const [s, e] of this.invalidAlertAt) if (t - e.until >= INVALID_FREE_COUNT_ALERT_GAP_MS) this.invalidAlertAt.delete(s);
+    const prev = this.invalidAlertAt.get(symbol);
+    if (prev && t < prev.until) return false;
+    const seq = ++this.invalidAlertSeq;
+    const failures = prev?.failures ?? 0;
+    this.invalidAlertAt.set(symbol, { until: t + INVALID_FREE_COUNT_ALERT_GAP_MS, sending: true, failures, seq });
+    const answered = (ok: boolean) => {
+      try {
+        const e = this.invalidAlertAt.get(symbol);
+        if (!e || e.seq !== seq) return; // a later try owns the entry now
+        const at = this.nowMs();
+        if (ok) this.invalidAlertAt.set(symbol, { until: at + INVALID_FREE_COUNT_ALERT_GAP_MS, sending: false, failures: 0, seq });
+        else this.invalidAlertAt.set(symbol, { until: at + invalidAlertRetryMs(failures + 1), sending: false, failures: failures + 1, seq });
+      } catch {
+        // logging only
+      }
+    };
+    let post: Promise<boolean>;
+    try {
+      post = this.d.say("alerts", text, { mentionOwner: true });
+    } catch {
+      answered(false);
+      return true;
+    }
+    void Promise.resolve(post).then((ok) => answered(ok === true), () => answered(false));
     return true;
   }
 
@@ -434,6 +467,19 @@ export class SellGate {
     }
     const pos = v.positions.find((p) => p.symbol === req.symbol);
     const held = pos?.qty ?? 0;
+    // Michael's item 4 of 2026-12-04 (about 8:50 AM CT): "the sell gate refuses a sell quantity that is not a valid number (same row and
+    // alert as item 3)". A quantity that is not a finite number (NaN, or plus or minus infinity) was already refused by the count below,
+    // but under the short-sale row and alert; it is now refused here first, with its own row and the alert of item 3, held to the same
+    // one per symbol every 10 minutes. Zero and negative quantities are valid numbers and keep the count's refusal, as before.
+    if (!Number.isFinite(req.qty)) {
+      const raw = String(req.qty);
+      const reason = `refused a sell of ${req.symbol} (${req.reason}): the sell quantity is not a valid number (${invalidShown(raw)}), so it cannot be checked`;
+      // No `open` or `unseen` in this row: the refusal comes before any count. `qty` is null (JSON has no NaN); `invalidQty` keeps it as text.
+      const alerted = this.alertInvalidFreeCount(req.symbol, `**Michael: ${reason}.** Nothing was sent. This points to a fault in how the sale was sized; check the position at Alpaca.`);
+      this.d.log?.("sell_refused", { symbol: req.symbol, qty: null, held, reason: req.reason, invalidQty: raw, alerted });
+      this.view = null; // look again next time
+      return { status: "refused", reason };
+    }
     // Michael's item 3 of 2026-12-04 (about 7:20 AM CT): "the sell gate refuses any sell when Alpaca's free count is not a valid number (no
     // fall-through to Alpaca's refusal), with a log row and an alert." A free count Alpaca sent that is not a finite number (NaN, or plus
     // or minus infinity) refuses every sell of the symbol, before any count; a missing free count (null, not reported) keeps the check by

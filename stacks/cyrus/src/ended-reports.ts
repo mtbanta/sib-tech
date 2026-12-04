@@ -16,7 +16,7 @@
 // record it, do ask for a position gone from a positions read that succeeded (sells.ts, `endedNotCountedForWait`); the selling step and
 // the sell gate still do not.
 //
-// Builder's reading, for Michael to confirm: his second clause ("when Alpaca's positions show the shares free and the only orders the list
+// Builder's reading, accepted by Michael (2026-12-04, about 7:20 AM CT: "Clause 2: your reading is accepted"): his second clause ("when Alpaca's positions show the shares free and the only orders the list
 // says hold them are already reported cancelled or filled") needs no rule of its own. It is what the per-id rule gives together with the
 // other half of the whole-account wait's test (a position whose free count is below its shares still holds the wait): nothing is ever left
 // out without its own report by exact id.
