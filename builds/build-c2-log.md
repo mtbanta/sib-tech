@@ -1543,4 +1543,17 @@ Build 1 and 3 on top of 2ad2884; group 1 and group 2, extra rounds approved. At 
   - Breaks: 37 of 37 caught. Full suite: 2,202 of 2,202.
   - Round 2 started at about 10:01 AM CT.
 
+**The 9:40 items: group 1 and group 2 PASS in round 2 at `aca04d3` (written 10:07 AM CT by `date`).**
+- **Group 2, round 2: PASS.** The finding and notes are resolved, and the quotes are exact. Full suite: 2,202 of 2,202. Guard tally: 0.
+- **Group 1, round 2: PASS.**
+  - The alert string is the only executable change.
+  - N5 and N6 are now caught (12 of 13); N4 is left as is, matching `2ad2884`.
+  - Full suite: 2,202 of 2,202. Guard tally: 0.
+- **Release candidate for the mid-day deploy (Michael's 9:40 instruction): `aca04d3`**, branch `extras2-2026-12-04`.
+  - It carries Friday's items 2 and 3, the 8:50 item 4, and the 9:40 items 1 and 3.
+  - Clean clone `deploy-aca04d3`: full suite 2,202 of 2,202, still clean after the run.
+  - Review copies and the `2ad2884` deploy copy deleted. Kept: `deploy-f72e6a6`, the current release, for rollback.
+  - Free space: 77 GB.
+- **Open for Michael:** should a replace refused for an invalid quantity alert him? This is built as the builder's reading of "also".
+
 **Guard tally, row 7:** the guard refused, by rule d, a command naming my scratch path with a typo (a "/" where the folder name has "-"). That was a correct refusal of a path outside this session's folder. The command was rerun with the right path.
