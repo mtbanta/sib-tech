@@ -1236,3 +1236,25 @@ Michael's item 4 of the night instructions. Branch `closeout-fix-2026-12-03` at 
   - The cutoff wording ("just before" the positions read) is loose for the wait and the gate.
   - The round 2 commit message says the alert "names" the left-out orders; it gives a count only.
 - Full suite: 2,164 of 2,164 (its own probe files apart). Guard tally: 0.
+
+## The close-out fix: group 1 round 2 and round 3 (written 11:12 PM CT by `date`)
+
+**Group 1, round 2: PASS** (no blocking finding; received about 11:07 PM CT).
+- Round 2 changed no sell decision. Every round 1 probe row was identical at `17cc77e`.
+- Its deliberate breaks: the wait's cutoff is now pinned. Not pinned by any test: the gate's cutoff and the step's cutoff (when moved to "now"). The record helper's catch is not really reached by its test. These hold because the free-count cap does the refusing.
+- **Ruling on group 2's probe A2 note:** a real behaviour, not a probe artifact, and not caused by the fix.
+  - A fixed close-out sells everything about 0.5 s after the cancel-all, and round 2 then runs its wait on a frozen list after the positions are gone.
+  - In 27 cells (close-out, `flatten`, loss stop) the fix never returned or sold later than v53, held nothing without a stop and sent nothing above the free shares. Not blocking.
+  - **Question for Michael** (no change made): a fixed close-out can still record a ran-out wait in round 2 after the account is already flat, which criterion B scoring would read as a fail. Should a reported-ended order also stop counting for a symbol whose position is gone? That would go beyond his clause 2 as the builder reads it.
+- Full suite: 2,164 of 2,164. Guard tally: 0.
+
+**Round 3: `f72e6a6`** (pushed, with "SECRET SCAN (push): clean").
+- `sell_refused` always keeps `open` as Alpaca's listed figure whenever the fix was in play (group 2's R2a case). The decision lines are unchanged.
+- The cutoff comments now say when each cutoff is taken. The briefs add the memory bounds, the 20-item cap, the generic alert note, and that a `flatten` which used a report and went through leaves no trace.
+- Tests (group 1's round 2 notes 1 and 2):
+  - the gate's cutoff is pinned with every share free;
+  - the record helper's catch is reached directly;
+  - the "asked twice" test checks the row's figures.
+- **Still not pinned, said plainly:** the selling step's own cutoff. I found no simple test that separates it from the wait's and the gate's checks. Group 1 rated it non-blocking.
+- The file has 17 tests. Deliberate breaks: 20 of 20 caught. Full suite: 2,165 of 2,165.
+- Disk hygiene: group 1's break copies (`g1-r1/mut`, `g1-r2/mut`) were deleted. Both review copies were moved to `f72e6a6` for round 3, the last allowed, started at about 11:11 PM CT.
