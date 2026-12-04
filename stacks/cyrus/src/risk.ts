@@ -372,6 +372,8 @@ export class SyncMemory {
   readonly lateLogged = new Set<string>();
   // Capped entries (2026-12-03): entries already told as having the held exits of a cancelled entry (once per entry; at most 2,000 kept).
   readonly heldExitsTold = new Set<string>();
+  // And those whose alert was posted (once per entry, only while the symbol showed held; at most 2,000 kept).
+  readonly heldExitsAlerted = new Set<string>();
   // A4 of the proposal of 2026-11-12: entries (client ids) whose remainder is protected by a fresh stop the stack placed.
   readonly freshStops = new Map<string, FreshStop>();
   // The exit pair, answer 3 (2026-11-21): client ids of pairs seen broken (take-profit part filled, or stop leg ended), kept after the entry's
@@ -1304,19 +1306,24 @@ const ask = (ctx: WalkCtx, at: number): void => {
 // the worker told (for its `capped_entry` row), and one alert in `alerts` (the footer is added there) while the position list still shows the
 // symbol held. The alert is not waited for (a slow Discord never delays the sale). The sale itself is the missing-exit sale that follows, as
 // for any position with no live exit. Messaging and records only: nothing here sends an order. Never throws.
+// The row and the alert are each once per entry, apart: a first look whose position list missed the symbol writes the row, and a later look
+// that shows it held still posts the alert.
 function noteHeldExitsOfCancelled(d: RiskDeps, mem: SyncMemory, s: OrderRecord, o: Order, nowMs: number, foundBy: "lookup" | "listing", held: boolean): void {
-  if (mem.heldExitsTold.has(s.clientOrderId)) return;
-  mem.heldExitsTold.add(s.clientOrderId);
-  if (mem.heldExitsTold.size > 2_000) mem.heldExitsTold.delete(mem.heldExitsTold.values().next().value!);
-  const endedAt = o.canceledAt ?? o.updatedAt ?? null;
-  const t = endedAt ? Date.parse(endedAt) : NaN;
-  try {
-    d.log?.("held_exits_of_cancelled_entry", { symbol: s.symbol, clientOrderId: s.clientOrderId, status: o.status, qty: o.qty, filledQty: o.filledQty, exits: flattenLegs(o).filter((l) => l.side === "sell").map((l) => l.status), msFromEnded: Number.isFinite(t) ? Math.max(0, nowMs - t) : null, foundBy, streamLive: mem.streamLive });
-    d.onHeldExitsOfCancelled?.({ clientOrderId: s.clientOrderId, symbol: s.symbol, filledQty: o.filledQty, qty: o.qty, status: o.status });
-  } catch {
-    /* records must never break the sync */
+  if (!mem.heldExitsTold.has(s.clientOrderId)) {
+    mem.heldExitsTold.add(s.clientOrderId);
+    if (mem.heldExitsTold.size > 2_000) mem.heldExitsTold.delete(mem.heldExitsTold.values().next().value!);
+    const endedAt = o.canceledAt ?? o.updatedAt ?? null;
+    const t = endedAt ? Date.parse(endedAt) : NaN;
+    try {
+      d.log?.("held_exits_of_cancelled_entry", { symbol: s.symbol, clientOrderId: s.clientOrderId, status: o.status, qty: o.qty, filledQty: o.filledQty, exits: flattenLegs(o).filter((l) => l.side === "sell").map((l) => l.status), msFromEnded: Number.isFinite(t) ? Math.max(0, nowMs - t) : null, foundBy, streamLive: mem.streamLive });
+      d.onHeldExitsOfCancelled?.({ clientOrderId: s.clientOrderId, symbol: s.symbol, filledQty: o.filledQty, qty: o.qty, status: o.status });
+    } catch {
+      /* records must never break the sync */
+    }
   }
-  if (!held) return;
+  if (!held || mem.heldExitsAlerted.has(s.clientOrderId)) return;
+  mem.heldExitsAlerted.add(s.clientOrderId);
+  if (mem.heldExitsAlerted.size > 2_000) mem.heldExitsAlerted.delete(mem.heldExitsAlerted.values().next().value!);
   const n = o.filledQty;
   const text = `**${s.symbol}: Alpaca ${o.status === "expired" ? "ended" : "cancelled"} its entry after it bought ${n} of ${o.qty} shares, and left its exits held (they never start for a cancelled entry), so I count ${n === 1 ? "that share" : `those ${n} shares`} as unprotected and am selling exactly ${n}.** I will post again when ${n === 1 ? "it is" : "they are"} sold.`;
   try {

@@ -81,6 +81,10 @@ function soldExactlyOnce(s: S, landedAt: number) {
   assert.equal(alerts.length, 1, s.r.said("alerts").join(" | "));
   assert.ok(alerts[0]!.includes("bought 4 of 9 shares") && alerts[0]!.includes("selling exactly 4"), alerts[0]!);
   assert.ok(alerts[0]!.trimEnd().endsWith("Paper trading only."), "the alerts footer");
+  // Then the existing sale's own line, as the alert promised ("I will post again when they are sold").
+  const all = s.r.said("alerts");
+  const soldLine = all.findIndex((t) => t.startsWith("**AAA: I could not confirm a live protective stop, so I sold it.**"));
+  assert.ok(soldLine > all.indexOf(alerts[0]!), all.join(" | "));
   const capped = s.logged.filter((x) => x.event === "capped_entry").map((x) => x.data);
   const bought = capped.filter((x) => x.outcome === "bought_after_cancel");
   assert.equal(bought.length, 1, capped.map((x) => x.outcome).join(","));
@@ -262,6 +266,59 @@ test("held exits that stay held and a sale Alpaca refuses: the order sync looks 
   assert.equal(s.r.said("alerts").filter((t) => t.includes("left its exits held")).length, 1, "one alert");
   assert.equal(s.logged.filter((x) => x.event === "capped_entry" && x.data.outcome === "bought_after_cancel").length, 1, "one bought row");
   assert.ok(landed > 0);
+});
+
+test("the first look's position list misses the symbol: the row is written then, the alert at the next look that shows it held, each once", async () => {
+  const s = await setup();
+  s.r.setNow(s.at(5_100));
+  for (let i = 0; i < 10; i++) await settle();
+  s.sim.advance(1_000);
+  // Alpaca answers the cancels of the held exits but never acts on them, and refuses every sale, so the entry stays as it is.
+  const legIds = new Set(s.e.legs.map((l) => l.id));
+  const realCancel = s.sim.cancelOrder.bind(s.sim);
+  s.sim.cancelOrder = async (id: string) => (legIds.has(id) ? undefined : realCancel(id));
+  s.sim.refuseSellIf = () => true;
+  // Every position read leaves the symbol out (a read a moment stale) until the row is written; every later read is Alpaca's own. At the
+  // first read after the row, the alerts posted so far are counted: none, since the look that wrote the row did not see the symbol held.
+  const heldAlerts = () => s.r.said("alerts").filter((t) => t.includes("left its exits held")).length;
+  const rows = () => s.logged.filter((x) => x.event === "held_exits_of_cancelled_entry").length;
+  const realPositions = s.sim.listPositions.bind(s.sim);
+  let staleReads = 0;
+  let alertsAtRow = -1;
+  s.sim.listPositions = async () => {
+    const p = await realPositions();
+    if (rows() === 0) {
+      staleReads++;
+      return p.filter((x) => x.symbol !== "AAA");
+    }
+    if (alertsAtRow < 0) alertsAtRow = heldAlerts();
+    return p;
+  };
+  for (let k = 1; k <= 40; k++) await s.r.at(s.at(6_100 + k * 1_000));
+  assert.ok(staleReads > 0, "the stale reads were used");
+  assert.equal(rows(), 1, "one row");
+  assert.equal(alertsAtRow, 0, "no alert from the look whose position list did not show the symbol");
+  assert.equal(heldAlerts(), 1, "one alert, at a later look");
+});
+
+test("the worst case: a regular order sync runs just before Alpaca's cancel lands, so the held exits are found at the next one, 10 s later, and sold half a second after", async () => {
+  const s = await setup();
+  s.r.setNow(s.at(5_100));
+  for (let i = 0; i < 10; i++) await settle();
+  assert.ok((s.r.worker as any).entryExpiry.cancelSentAt(s.e.clientOrderId) !== undefined, "the cancel was sent");
+  await s.r.at(s.at(5_250)); // a regular sync: the entry still working (pending cancel), 4 bought, nothing to do
+  const syncAt = (s.r.worker as any).lastSync as number;
+  assert.equal(syncAt, s.sim.simMs, "a regular order sync ran at this pass");
+  assert.notEqual(s.e.status, "canceled", "the cancel has not landed yet");
+  await s.r.at(s.at(5_350)); // the simulator's cancel lands (200 ms after it was sent)
+  assert.equal(s.e.status, "canceled");
+  const landed = Date.parse(s.e.canceledAt!);
+  assert.ok(!s.logged.some((x) => x.event === "held_exits_of_cancelled_entry"), "not seen yet");
+  const soldAt = await runOn(s, 5_350, 30);
+  const row = s.logged.find((x) => x.event === "held_exits_of_cancelled_entry")!;
+  assert.ok(row.at - syncAt >= 10_000 && row.at - syncAt <= 10_100, `found by the next regular sync: ${row.at - syncAt} ms after the one before`);
+  assert.ok(soldAt !== null && soldAt - landed <= 10_500 && soldAt - row.at === 500, `sold ${soldAt === null ? "never" : soldAt - landed} ms after the cancel landed, ${soldAt === null ? "" : soldAt - row.at} ms after it was found`);
+  soldExactlyOnce(s, landed);
 });
 
 test("K3 with the stream staying down: the regular order sync sells exactly the 4", async () => {
