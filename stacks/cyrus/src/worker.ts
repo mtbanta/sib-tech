@@ -707,6 +707,14 @@ export class Worker {
       log: (e: string, data?: Record<string, unknown>) => this.d.log?.("info", e, data),
       onBareSale: (sale: { symbol: string; shares: number; takeProfit: number | null; atMs: number; clientOrderId?: string }) => this.stopGap.onSale(sale),
       onFreshStop: (x: { symbol: string; shares: number }) => this.stopGap.onFreshStop(x),
+      // Capped entries (log only): the `capped_entry` row saying shares were bought after the cancel (entry-expiry.ts). Never throws.
+      onHeldExitsOfCancelled: (x: { clientOrderId: string; filledQty: number; status: string }) => {
+        try {
+          this.entryExpiry.noteBoughtAfterCancel(x.clientOrderId, x.filledQty, x.status);
+        } catch {
+          /* logging only */
+        }
+      },
       budget: this.budget,
       // Item 3 of the night build: first tries wait for room (at most 3 s) with the worker's own clock.
       ...(this.d.sleep ? { sleep: this.d.sleep } : {}),

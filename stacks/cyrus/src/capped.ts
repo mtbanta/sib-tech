@@ -106,7 +106,7 @@ export function cappedTakeRoomWords(pct: number, takePct: number, ref: string, l
   const head = `a ${pctWords(pct)} cushion leaves ${room} under the ${pctWords(takePct)} take-profit set for ${ref} (Alpaca needs the take-profit above the limit price).`;
   return largest === null
     ? `${head} No cushion from ${CAPPED_MIN_PCT}% works with it: set a larger take-profit with \`bracket stop X% take Y%\` first.`
-    : `${head} The largest cushion that works is ${pctWords(largest)}: send \`capped on ${pctWords(largest)}\`. Cheap stocks may still be refused because of rounding to the cent.`;
+    : `${head} The largest cushion in steps of ${CAPPED_MIN_PCT}% that works is ${pctWords(largest)}: send \`capped on ${pctWords(largest)}\`. Cheap stocks may still be refused because of rounding to the cent.`;
 }
 
 // The cushion in force for a normal entry signalled at time t, or null (entries go out as market buys, as before).
@@ -169,9 +169,18 @@ export function cappedRefusal(s: { price: number; stopPrice: number; takeProfitP
 
 // ---- words ----
 
-const WHAT = (pct: number) => `each new entry is a limit buy priced ${pctWords(pct)} above its signal price, rounded up to the cent (at least 1 cent, never more than ${CAPPED_HARD_CEILING_PCT}%), cancelled if nothing has filled ${CAPPED_WAIT_MS / 1000} seconds after Alpaca accepts it (one partly filled by then keeps working); the stop and take-profit stay priced from the signal price`;
+// Round 3 (group 2 note 6): the "at least 1 cent" is the cushion's; the limit price is then rounded down to the cent, so on a signal price
+// with a fraction of a cent the limit can sit less than 1 cent above it (never at or below it: no capped price then, the entry is refused).
+const WHAT = (pct: number) => `each new entry is a limit buy priced ${pctWords(pct)} above its signal price (the cushion rounded up to the cent, at least 1 cent; the limit price rounded down to the cent, never more than ${CAPPED_HARD_CEILING_PCT}% above the signal price), cancelled if nothing has filled ${CAPPED_WAIT_MS / 1000} seconds after Alpaca accepts it (one partly filled by then keeps working); the stop and take-profit stay priced from the signal price`;
 
-const ANOTHER = `\`capped on 0.3%\` sets another cushion, from ${CAPPED_MIN_PCT}% to ${CAPPED_MAX_PCT}%.`;
+// Round 3 (group 2 note 4): the cushions offered are only those the day's take-profit accepts (below the take-profit less 0.05 points, in
+// steps of 0.05%). `takePct`: the day's bracket take-profit (null: not known, the full range is named). `ref`: "today" or "that day".
+function another(takePct: number | null, ref: string): string {
+  const room = takePct === null ? null : cappedTakeRoom(CAPPED_MAX_PCT, takePct);
+  if (!room) return `\`capped on 0.3%\` sets another cushion, from ${CAPPED_MIN_PCT}% to ${CAPPED_MAX_PCT}%.`;
+  if (room.largest === null) return `No other cushion works with the ${pctWords(takePct!)} take-profit set for ${ref}.`;
+  return `\`capped on N%\` sets another cushion, from ${CAPPED_MIN_PCT}% to ${pctWords(room.largest)} with the ${pctWords(takePct!)} take-profit set for ${ref} (below the take-profit less ${CAPPED_TAKE_MARGIN_PCT} points, in steps of ${CAPPED_MIN_PCT}%).`;
+}
 
 // For the one-line posts (Armed, the morning line): only when it will be used that day (on, a normal day, a bracket set).
 export function cappedSuffix(day: DayRecord): string {
@@ -185,7 +194,7 @@ export function cappedStatusLine(day: DayRecord): string {
   if (pct === null) return "Capped entries today: off";
   if (isLoadDay(day)) return `Capped entries today: on (cushion ${pctWords(pct)}) but NOT used: it is a load day, and they are for normal days only`;
   if (!storedBracket(day)) return `Capped entries today: on (cushion ${pctWords(pct)}) but NOT used: no bracket is set for today`;
-  return `Capped entries today: on, cushion ${pctWords(pct)} (rounded up to the cent, at least 1 cent), ${CAPPED_WAIT_MS / 1000} second limit, never used in a load window`;
+  return `Capped entries today: on, cushion ${pctWords(pct)} (rounded up to the cent, at least 1 cent; the limit price rounded down to the cent), ${CAPPED_WAIT_MS / 1000} second limit, never used in a load window`;
 }
 
 // Why `capped on` (cushion `pct`) cannot be stored for that day, or null. `now` decides the afternoon window (only for today's record).
@@ -218,17 +227,18 @@ export function cappedReply(cmd: { on: false } | { on: true; pct: number }, day:
   if (day.status === "lapsed") return `Capped entries ${cmd.on ? "on" : "off"} stored for ${name}, but that day opened with limits undecided, so there is no trading and this changes nothing.`;
   if (!cmd.on) return `Capped entries off for ${which}${was !== null ? ": new entries are market buys again" : "; they were not on: new entries are market buys"}. A capped entry already working keeps its ${CAPPED_WAIT_MS / 1000} second limit.`;
   const before = was === null ? "" : was === cmd.pct ? " (they were already on)" : ` (the cushion was ${pctWords(was)})`;
-  return `Capped entries on for ${which}${before}, cushion ${pctWords(cmd.pct)}: from now on ${WHAT(cmd.pct)}. For ${phase === "open" ? "today" : "that day"} only: off again at the start of the next trading day, or with \`capped off\`. ${ANOTHER}`;
+  const ref = phase === "open" ? "today" : "that day";
+  return `Capped entries on for ${which}${before}, cushion ${pctWords(cmd.pct)}: from now on ${WHAT(cmd.pct)}. For ${ref} only: off again at the start of the next trading day, or with \`capped off\`. ${another(storedBracket(day)?.takePct ?? null, ref)}`;
 }
 
 // Stored for the next trading day (sent after the close, or on a day with no session), as pairNextReply words it.
-export function cappedNextReply(cmd: { on: false } | { on: true; pct: number }, nextDate: string, openAt: Date | null, why: string, was: number | null): string {
+export function cappedNextReply(cmd: { on: false } | { on: true; pct: number }, nextDate: string, openAt: Date | null, why: string, was: number | null, takePct: number | null = null): string {
   const name = dayWord(nextDate);
   const opens = openAt ? ` (its session opens at ${centralClock(openAt)})` : "";
   const head = `Capped entries ${cmd.on ? `on (cushion ${pctWords(cmd.pct)})` : "off"} stored for ${name}, the next trading day${opens}${why ? `, because ${why}` : ""}`;
   if (!cmd.on) return `${head}${was !== null ? "; the `capped on` stored for that day is cleared" : "; they were not on for that day"}. That day, entries are market buys.`;
   const before = was === null ? "" : was === cmd.pct ? "; they were already on for that day" : `; the cushion stored for that day was ${pctWords(was)}`;
-  return `${head}${before}. That day, ${WHAT(cmd.pct)}. For that day only: off again at the start of the trading day after it, or with \`capped off\`. ${ANOTHER}`;
+  return `${head}${before}. That day, ${WHAT(cmd.pct)}. For that day only: off again at the start of the trading day after it, or with \`capped off\`. ${another(takePct, "that day")}`;
 }
 
 // Nothing stored: as pairNotStoredReply, plus the refusals (a load day, an afternoon window, no bracket). `nextDate` null: the calendar.

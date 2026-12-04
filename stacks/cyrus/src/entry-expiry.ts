@@ -16,17 +16,25 @@
 // Each cancel is one request to Alpaca (not an order: it does not count against the trades-a-minute ceiling).
 //
 // CAPPED ENTRIES (Michael's answers of 2026-12-03, capped.ts): a capped entry is a limit bracket of any number of shares on a normal day. It
-// gets the same wait (CAPPED_WAIT_MS, 5 seconds from Alpaca's acceptance) and the same single cancel, sent once with no retry (answer 2), with
-// one difference: a capped entry partly filled at its time limit is NOT cancelled (answer 3: "keep working until Friday's option C test
+// gets the same wait (CAPPED_WAIT_MS, 5 seconds from Alpaca's acceptance) and the same single cancel (answer 2), with one difference: a
+// capped entry partly filled at its time limit is NOT cancelled (answer 3: "keep working until Friday's option C test
 // answers what Alpaca does"); it is logged (`capped_partial_at_limit`, logging only) and keeps working. Any fill arrived on the live updates
 // means no cancel, as for load entries. Since Michael's choice 1 of 2026-12-03 (about 5:45 PM, "Yes, build it"), a partial fill the live
 // updates never delivered is caught too: just before the cancel of a capped entry, that one order is read from Alpaca once, with no retry
 // (`readOrder`: a scope that allows the client no retry; counted in the shared request budget like every read). If any shares have filled,
 // or the read fails, it is not cancelled: it keeps working, is logged, and is left to the close-outs. Load entries are exactly as before (no
-// read). A cancel that crosses a fill is the A5 case above: the worker's fast sale sells the whole filled quantity through the sell gate.
+// read). "No retry" is the read's alone: the cancel itself is the client's cancelOrder, unchanged from the load entries' (one request,
+// retried up to 5 times on a 429, a 5xx or a network error, waiting 0.25, 0.5, 1, 2 and 2 s, while its request scope allows; an order already
+// gone, 404 or 422, counts as cancelled). So an unfilled capped entry costs up to 3 requests (the entry, the read, the cancel), more when the
+// cancel is retried. A cancel that crosses a fill is the A5 case above: the worker's fast sale sells the whole filled quantity through the
+// sell gate when Alpaca cancels the exits; when Alpaca instead leaves them held under the cancelled entry, the order sync's missing-exit check
+// counts them as no protection and sells exactly the bought shares (Michael's approved change of 2026-12-03, about 6:55 PM CT; risk.ts
+// heldExitsOfCancelledEntry).
 // Each capped entry's outcome is logged once (`capped_entry`: filled at once, filled within the limit, partial at the limit, expired, the
-// cancel failed, or the read failed), plus a second row "crossed" when a fill arrives after its cancel was sent. A partly filled one also has
-// its `capped_partial_at_limit` row (both are kept: the review briefs name both). Logging only: no outcome changes what is sent.
+// cancel failed, or the read failed), plus a second row "crossed" when a fill arrives on the live updates after its cancel was sent, and a
+// row "bought_after_cancel" when the order sync finds it cancelled with shares bought and its exits held (noteBoughtAfterCancel). A partly
+// filled one also has its `capped_partial_at_limit` row (both are kept: the review briefs name both). Logging only: no outcome changes what
+// is sent.
 
 import { CAPPED_AT_ONCE_MS } from "./capped.ts";
 
@@ -72,6 +80,7 @@ interface CappedEntry {
   acceptedAt: number;
   firstFillAt?: number;
   fillBeforeAnswer?: boolean;
+  boughtAfterCancelLogged?: boolean;
 }
 
 export class EntryExpiry {
@@ -139,6 +148,17 @@ export class EntryExpiry {
     if (c.firstFillAt === undefined) c.firstFillAt = at;
     const sentAt = this.cancelSent.get(clientOrderId);
     if (sentAt !== undefined) this.logCapped(c, "crossed", { filledQty, msFromCancel: Math.max(0, c.firstFillAt - sentAt) });
+  }
+
+  // Capped entries (log only; Michael's approved change of 2026-12-03, about 6:55 PM CT): the order sync found this entry cancelled (or
+  // expired) by Alpaca after it bought `filledQty` of its shares, its exits left held; the missing-exit sale sells them. Its earlier row may
+  // say "expired" (the cancel was sent when nothing had filled), so one more row says shares were bought: "bought_after_cancel", once an
+  // entry, whether or not a "crossed" row came first (the live update of the fill may arrive late or never).
+  noteBoughtAfterCancel(clientOrderId: string, filledQty: number, status: string): void {
+    const c = this.capped.get(clientOrderId);
+    if (!c || c.boughtAfterCancelLogged) return;
+    c.boughtAfterCancelLogged = true;
+    this.logCapped(c, "bought_after_cancel", { filledQty, status, seenBy: "order sync", cancelSent: this.cancelSent.has(clientOrderId) });
   }
 
   private logCapped(c: CappedEntry, outcome: string, extra: Record<string, unknown> = {}): void {

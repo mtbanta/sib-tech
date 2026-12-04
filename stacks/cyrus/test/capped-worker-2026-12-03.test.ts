@@ -309,6 +309,9 @@ test("through the worker, crossing in two fills: the cancel is sent, 4 shares fi
   assert.equal(w.sim.sellLog.reduce((s, x) => s + x.qty, 0), 7, JSON.stringify(w.sim.sellLog.map((x) => [x.symbol, x.qty])));
   assert.equal(w.sim.heldQty("AAA"), 0);
   assert.equal(w.sim.oversellAttempts, 0);
+  // Round 3 (group 2): the `crossed` row stores the first fill only (4), not the 7 finally bought; the briefs say so.
+  const crossed = w.logged.filter((x) => x.event === "capped_entry" && x.data.outcome === "crossed");
+  assert.deepEqual(crossed.map((x) => x.data.filledQty), [4], JSON.stringify(crossed.map((x) => x.data)));
 });
 
 test("through the worker, answer 3: partly filled (4 of 9) at the time limit: no cancel, the row from the live updates' own counts, and minutes of the worker's syncs sell nothing and alert nothing", async () => {

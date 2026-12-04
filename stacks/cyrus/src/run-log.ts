@@ -4,7 +4,8 @@
 // unprotected positions, sale problems, the start and stop of the worker. Per-trade events (signals, each entry
 // sent) are NOT stored here: the orders table already holds every entry, and a busy day would bury this log. One exception, by Michael's
 // answers of 2026-12-03 on capped entries: each capped entry's outcome (`capped_entry`, with its limit price and cushion) and a capped entry
-// partly filled at its time limit (`capped_partial_at_limit`) are stored, one or two rows per capped entry, so the reviews can judge them.
+// partly filled at its time limit (`capped_partial_at_limit`) are stored, a few rows per capped entry, so the reviews can judge them; and
+// one `held_exits_of_cancelled_entry` row for each entry Alpaca cancelled after it bought some shares, its exits left held (2026-12-03).
 import type { Logger } from "./log.ts";
 import type { Redactor } from "./redact.ts";
 import type { Store } from "./store.ts";
@@ -54,11 +55,15 @@ export const STORED_INFO_EVENTS = new Set([
   "exit_pair_not_stored",
   // Capped entries (Michael's answers of 2026-12-03; logging only): the day's switch (`capped on` / `capped off`, for today or stored for the
   // next trading day; also set to off by `bracket default`, `load on` or a bracket too small for the cushion, with `by`), a switch not stored with the reason, each capped entry's outcome with its limit price and cushion (one row an entry, a
-  // second "crossed" row when a fill arrives after its cancel was sent), and a capped entry partly filled at its time limit (answer 3).
+  // further row "crossed" when a fill arrives after its cancel was sent, and "bought_after_cancel" when the order sync finds it cancelled with
+  // shares bought and its exits held), and a capped entry partly filled at its time limit (answer 3).
   "capped_switch",
   "capped_not_stored",
   "capped_entry",
   "capped_partial_at_limit",
+  // Michael's approved change of 2026-12-03 (about 6:55 PM CT): an entry Alpaca cancelled after it bought some shares, its exits left held
+  // (no protection), found by the missing-exit check, whose sale then sells exactly those shares (one row an entry).
+  "held_exits_of_cancelled_entry",
   // The trailing stop (Michael's approvals of 2026-11-30): the switch; one row a raise; one a position; every safety sale that waited for a raise;
   // a raise taken for refused that Alpaca showed in force after all.
   "trail_switch",

@@ -230,8 +230,9 @@ const HELP = [
   "`flatten` stop, then sell everything now",
   "`limits` today's limits",
   "`approve` or `approve cap` accept the next trading day's limits; `position 1500`, `loss 150`, `trades 20`, `cap 2` change one (`trades` is orders a minute, 1 to 100, or up to 150 on a load day: send `load on` first, or in the same message). Until the `Armed` message 5 minutes before the open you can change any limit; after it only tighten (lower) a limit, until the evening post.",
-  // Capped entries (Michael's answers of 2026-12-03): named on the day switches' line. Help was 1,989 characters at most (inside a
-  // several-line message with the afternoon window on), so the room was made by dropping ", with or without a deploy" from the `go` line.
+  // Capped entries (Michael's answers of 2026-12-03): named on the day switches' line; the room was made by dropping ", with or without a
+  // deploy" from the `go` line. With the afternoon window on, help is 1,987 characters alone and 1,997 at most inside a several-line message
+  // (measured in round 3; Discord's limit is 2,000), so the `stop` line is left as it is.
   "`go` end the mid-day pause now (the pause starts at 10:30 AM CT; `go` works once the mid-day close-out is flat). `hold` no automatic resume after a mid-day deploy today (the automatic resume ends at 1:30 PM CT, or at the last entry if earlier; `go` still resumes).",
   "`pair on`/`pair off` exit pairs, `trail on uncapped`/`trail off`, `capped on`/`capped off` entries: one day.",
   "`bracket stop 1% take 2%`/`bracket default` exits, before `Armed`.",
@@ -419,8 +420,9 @@ export class CommandProcessor {
         const saved = await this.trySetStop(true, "owner command (stop)", now);
         let n = 0;
         let cancelFailed = false;
+        const seen = { partlyFilled: 0 };
         try {
-          n = await this.cancelUnfilledEntries();
+          n = await this.cancelUnfilledEntries(seen);
         } catch {
           cancelFailed = true;
         }
@@ -431,9 +433,11 @@ export class CommandProcessor {
           await this.say("Stop flag is set, so no new entries. But **cancelling unfilled entries failed**: check Alpaca's dashboard for open buy orders.");
         } else {
           // Capped entries (group 1, round 1, wording only): a partly filled capped entry keeps working after `stop` (Michael's item 4 of
-          // 2026-12-03, about 5:20 PM), and its exits are held until it fills completely, so the reply says so on a day capped entries are on.
+          // 2026-12-03, about 5:20 PM), and its exits are held until it fills completely, so the reply says so on a day capped entries are on,
+          // and (round 3, group 2 note 3 and group 1 note 7) whenever the open list just read shows a buy partly filled and still working, for
+          // example after a mid-day `capped off`.
           const cappedToday = await this.d.store.getDay(etDate(now)).then((d) => cappedWillApply(d), () => null);
-          const cappedClause = cappedToday !== null ? " (a capped entry already partly filled keeps working until the close-out, and its shares have no active stop until it fills completely)" : "";
+          const cappedClause = cappedToday !== null || seen.partlyFilled > 0 ? " (a capped entry already partly filled keeps working until it fills completely or the close-out, and its shares have no active stop until it fills completely)" : "";
           await this.say(`Stopped. No new entries. Cancelled ${n} unfilled entr${n === 1 ? "y" : "ies"}. Open positions keep their protective stops${cappedClause} and will be closed at the end of the day (or type \`flatten\`).`);
         }
         if (screenCancelled) await this.say(screenCancelledLine(screenCancelled, "stop", { lossStop: (await this.lossStillPast(now)) !== null, tooLate: await this.afternoonTooLate(now) }));
@@ -884,7 +888,7 @@ export class CommandProcessor {
     const was = storedCapped(target);
     await setPhase(this.d.store, next.date, CAPPED_PHASE, cmd.on ? formatCapped(cmd.pct) : "off");
     this.d.log?.("capped_switch", { date: next.date, on, ...pct, was, sentOn: date, nextTradingDay: true });
-    await this.say(cappedNextReply(cmd, next.date, target.openAt ?? next.openAt, nextWhy, was));
+    await this.say(cappedNextReply(cmd, next.date, target.openAt ?? next.openAt, nextWhy, was, storedBracket(target)?.takePct ?? null));
   }
 
   // The stop flag is the first thing a stop does; if it cannot be saved the broker side still gets its turn.
@@ -986,11 +990,14 @@ export class CommandProcessor {
 
   // Cancels buy orders that have not filled at all. Protective stops of filled entries are left alone.
   // A first try of safety work (the redesign of 2026-11-14): counted by the shared request budget, never refused.
-  private async cancelUnfilledEntries(): Promise<number> {
-    return inRequestScope({ tag: "first" }, () => this.cancelUnfilledEntriesNow());
+  // `seen` (wording only, capped entries round 3): how many limit buys the same open list showed partly filled and still working (a capped
+  // entry; a load entry is 1 share and cannot be partly filled), which this never cancels (no extra request; nothing it cancels changes).
+  private async cancelUnfilledEntries(seen?: { partlyFilled: number }): Promise<number> {
+    return inRequestScope({ tag: "first" }, () => this.cancelUnfilledEntriesNow(seen));
   }
-  private async cancelUnfilledEntriesNow(): Promise<number> {
+  private async cancelUnfilledEntriesNow(seen?: { partlyFilled: number }): Promise<number> {
     const open = await this.d.broker.listOrders("open");
+    if (seen) seen.partlyFilled = open.filter((o) => o.side === "buy" && o.type === "limit" && o.filledQty > 0 && o.filledQty < o.qty && o.status === "partially_filled").length;
     let n = 0;
     for (const o of open) {
       if (o.side === "buy" && o.filledQty === 0) {
