@@ -2324,3 +2324,43 @@ Michael (2026-12-03, about 5:55 PM CT). Save verbatim in the C2 log.
 - **Deliberate breaks:** 11 of 12, then the missed guard was covered; 3 of 3 on the last commit. The alert's not-waiting has no break.
 - **Builder's rules:** no hook refusals. Slips: one `;`-joined command and several piped greps. Two oversized outputs were saved by the harness under the home folder, unread.
 - **Round 3 reviews (the last allowed round):** group 1 and group 2 started on fresh clones of `3744478` with `npm ci` (free space 40 GB). Group 1's round 2 probes were copied into its round 3 folder to re-run, and the round 2 copy was deleted. A blocking finding now means stop and flag Michael: no deploy Friday morning.
+
+## Capped entries: round 3, group 1 PASS and group 2 PASS (written 9:11 PM CT by `date`)
+
+- **Group 1 round 3: PASS**, with no blocking findings. Michael's 6:55 PM wording, as quoted in the log, was checked word for word.
+  - **Notes, none blocking:**
+    - (1) The rule follows the order's shape. The reviewer judged this within Michael's words ("the held exits of a cancelled entry"). A still-working partly filled entry never matches; this is pinned by a test, a caught break, and probes A2a, A3a and A3c.
+    - (2) The alert can promise a sale that is then skipped, when the exits wake between the listing and the sale's own lookup (about half a second). The outcome is safe, and only the wording is wrong.
+    - (3) No repo test checks that the alert is not waited for. The reviewer's probe P2 shows the sale still goes, and the break that waits for it is caught by P2.
+    - (4) and (5) Two breaks survived on pre-existing or redundant lines: doubling `maxQty` is hidden by the sell gate, and the second once-per-entry guard is redundant.
+    - (6) Exits woken by Alpaca after the sale's lookup: the result is flat, never an oversell.
+    - (7) Timing: K1 4.35 s, K2 1.5 s, K3 1.4 s, K4 10.5 s.
+    - (8) The cancel loop in `cancelUnfilledEntriesNow` is untouched; only a counting line was added.
+    - (9) The memory sets are bounded at 2,000, with no new loop.
+    - (10) Nothing under checks 2, 7 or 10.
+  - **Ran:**
+    - the full suite, 2,148 of 2,148;
+    - K1 to K4 re-run, 4 of 4: each sold exactly 4, with one row, one bought row and one alert;
+    - the round 2 A probes, 6 of 6;
+    - race probes, 11 of 11;
+    - timed and live-configuration probes with `pair on` and `trail on uncapped`, 18 of 18;
+    - overlap probe, 12 of 12;
+    - deliberate breaks, 11 of 13 caught, plus the waited-alert break, caught by P2.
+  - **Guard:** no refusals and no prompts.
+- **Group 2 round 3: PASS**, with no blocking findings.
+  - **Notes:**
+    - (1) One sentence in both briefs is false: "Entries with nothing bought are the `expired` rows with no `crossed` row, no `bought_after_cancel` row and no `held_exits_of_cancelled_entry` row". When Alpaca cancels the exits too and no live update of the fill arrives, bought and sold shares sit behind a lone `expired` row. The same bullet already says share counts come from the `orders` table's final filled quantity, which the reviewer's probes show is right. The reviewer suggested replacement wording.
+    - (2) The stuck alert says "its exits are gone" when they are held.
+    - (3) The briefs' 10.5 s is in the tests' clock; real time can be longer if the sync runs late.
+    - (4) The held-exits row can appear on a day without capped entries, but the briefs list it only in the capped paragraph.
+    - (5) After a restart, the held-exits row and alert can come once more.
+    - (6) "in steps of 0.05%" understates.
+    - (7) The alert's promise to post again held in every probe.
+    - (8) `status` says off after a mid-day `capped off` while a partly filled entry still works.
+  - **Checked:**
+    - the new alert ends "Paper trading only." with no mention, as with the missing-exit alert;
+    - help stays under 2,000 characters;
+    - the briefs are purely additive (9 lines added, 0 removed, each);
+    - the full suite passes 2,148 of 2,148.
+  - **Guard:** 1 refusal by rule b, a regular expression in a probe being written. The reviewer rewrote it with plain `includes` checks. It counts as a script-route case under the 5:45 PM rule (tally 10).
+- **Result:** both groups pass in round 3, so the release may deploy before 8:00 AM Friday by Michael's 11:05 AM answer. Group 2's note (1) and its timing wording (3) will be fixed in the briefs as a document-only change on `main` after the merge. The briefs are not part of the worker. The round 3 review copies are deleted now that the verdicts are recorded.
