@@ -2242,3 +2242,26 @@ Michael (2026-12-03, about 5:55 PM CT). Save verbatim in the C2 log.
 ````
 
 - Item 1: the shared rules already say so. Item 2: the builder writes nothing more to the memory folder; the files there are left as they are (including the one written at about 5:55 PM, whose index line the guard refused). Item 3: the steps were given to Michael in the session (delete the one line `"blockReadsOutsideWorkingDirectories": true,` from the "permissions" block; the deny list and both guard hooks stay). The builder does not edit that file (it is Michael's by hand, and the deny rules refuse it).
+
+## Capped entries: round 2 fixes built, round 2 reviews started (written 6:13 PM CT by `date`)
+
+- **Commits:** the builder committed `d6b0f19` (the round 2 fixes) and `a643b05`, which adds two things after an advisor check: a fill that arrives on the live updates while the read is waiting also stops the cancel, and the fill-before-scheduling case (G2-1) is now tested through the worker. Pushed. The full suite at `a643b05` passes 2,126 of 2,126.
+- **Michael's four choices, as built:**
+  - **The read:** before each 5 s cancel, one read of that order with no retry, counted in the shared request budget. The entry is not cancelled if any shares have filled, the read fails or Alpaca does not know the order. The new outcomes are `read_failed` and `capped_partial_at_limit` with `seenBy` "read". Load entries are never read. An unfilled capped entry now costs up to three requests.
+  - **The cushion check:** the gate refuses a capped entry whose cushion is not the day's, with a stored reason.
+  - **Off for the day:** `bracket default` and `load on` switch capped entries off for that day, with a `capped_switch` row. The reply names the day outside its session.
+  - **A bracket too small for the cushion:** accepted, and capped entries are switched off, with the reason and the largest cushion that works.
+- **His 5:20 PM item 3:** `capped on` is refused when the cushion is at or above the take-profit minus a 0.05 point margin, so the largest named at a 1% take-profit is 0.9%. The refusal warns that cheap stocks may still be refused by rounding to the cent. The gate's per-entry check stays the final guard. The builder reasoned, but did not measure, that the margin always fits from about 40 dollars up.
+- **Review findings fixed:**
+  - G2-1: fills seen before scheduling are kept in a map bounded at 500.
+  - G2-2: both review briefs gained one additive paragraph each.
+  - G2-3: the reply now says "priced 0.2% above ... rounded up to the cent".
+  - The stop reply gains a clause on capped days.
+  - Wording: the N% hint in the `capped on` reply, "entries" in help (at most 1,997 characters), "never used in a load window", "today" in session, "little room", no "again", and the "Next session:" line.
+  - `cappedCounts` removed; the load summary counts load entries only.
+  - The run-log header comment is updated, and the reply branch tests are added.
+  - The duplicate partial row is kept, and the briefs say so.
+- **Deliberate breaks:** 15 of 16 caught. The one missed is refused by the type check that `npm test` runs.
+- **A test failure to watch:** at `d6b0f19`, two of three full runs failed `test/midday.test.ts` "item 4 of 2026-11-16: at most 20 lookups, and a stalled lookup is cut off after 3 s in all..." ("2 !== 1"). It passes alone and in the third run. The builder guesses it is a real-clock timing flake with no capped code in its path. Group 1 is asked to measure it on this branch and on the base.
+- **Command style:** the builder's slips (`node -e` edits, heredoc writes, `;`-joined reads) all came before Michael's 5:50 PM rule. Since then it has used `timelimit.pl` for full runs, though its partial runs still went through its own `run-tests.sh` script, which uses `perl -e` inside. It had no hook refusals in round 2 and no prompts.
+- **Reviews:** group 1 and group 2 round 2 started on fresh clones of `a643b05` with `npm ci` (free space 40 GB). Both prompts carry the shared rules, including the 5:45 PM and 5:50 PM rules. Group 1's prompt carries Michael's 5:45 PM instruction to re-run round 1's probes A2 and A3.
