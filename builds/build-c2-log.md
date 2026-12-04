@@ -1145,6 +1145,7 @@ Unchanged: all standing rules in CLAUDE.md, including disk hygiene and the no-in
 ```text
 1 | 2026-12-03 about 9:58 PM CT | coordinator | git diff --output to the harness's scratch path (/private/tmp/claude-501/s/...) | refused by rule d ("claude temporary folders: only this project's; task outputs only this session's own, never from a subagent") | not worked around: the scratch folder was moved to the project's own temporary folder, which the guard accepts (the grep of the same path, refused the same way, counted with it)
 2 | 2026-12-03 about 9:59 PM CT | coordinator | a grep of the C2 log whose pattern was the text "/private/tmp/claude-501/[^ ..." | refused by rule d, same wording | FALSE refusal of a normal command (a pattern read as a path); a plain grep for "claude-501" instead
+3 | 2026-12-03 about 11:04 PM CT | coordinator | a sed substitution in the C2 log whose pattern held "\*\*Corrected, 11:30 PM CT\*\*" | "folder-guard: refused by rule e (the settings files and the guard are changed by Michael by hand): /Users/mtbanta/Projects/sib-tech/**Corrected" | FALSE refusal of a normal command (a pattern read as a path); the same one-line change made with the edit tool instead
 ```
 
 ## The close-out fix: built, round 1 reviews started (written 10:22 PM CT by `date`)
@@ -1216,8 +1217,22 @@ Michael's item 4 of the night instructions. Branch `closeout-fix-2026-12-03` at 
   - `sell_refused` keeps `open` as Alpaca's listed figure and adds `openCounted`, `qtyAvailable`, `notCounted` and `notCountedMore`; its alert says how many listed orders were left out.
   - The record helper cannot throw; `sale_blocked` adds `notCountedMore`.
   - The comments are corrected, and the clause 2 reading is now in the `ended-reports.ts` header.
-- Group 1's notes 2 and 3 are taken, as in-scope guards: a test now pins the wait's cutoff, and a free count that is not a finite number counts as none.
-- No sell decision changed; the gate's refusal test is untouched, and `open` is computed again for the record only.
+- Group 1's notes 2 and 3 are taken, as in-scope guards: a test now pins the wait's cutoff, and a free count that is not a finite number counts as none **for the fix's own leaving-out of reported orders only** (`endedNotCounted`).
+- **Corrected, 11:04 PM CT by `date`** (group 2, round 2, blocking finding 1):
+  - The sell gate's older handling of a free count that is not a finite number is unchanged. In that case its check passes a sell of any size, and only Alpaca's own refusal stops it (group 2's probe R2b at `17cc77e`).
+  - That handling is not caused by this piece. It stays on Michael's list, because changing the gate needs his yes.
+  - The record answers changed no sell decision: the gate's refusal test is untouched, and `open` is computed again for the record only.
+  - The free-count guard does change which orders count, in the cautious direction: with such a free count, the fix leaves nothing out, as on v53.
 - Tests: the file now has 16 tests. Deliberate breaks: 17 of 17 caught (the round 1 points, plus "the wait uses reports that came after its look began" and "a free count that is not a number"). Full suite: 2,164 of 2,164.
 - **Builder's reading, for Michael to confirm (restated):** clause 2 needs no rule of its own. The per-id rule, together with the wait's free-count half, covers it, and nothing is left out without its own report by exact id. The fix is also narrower than clause 1 as written: it applies only where Alpaca reports a position's free count.
 - Round 2 started at about 10:52 PM CT for both groups, reusing the round 1 review copies, moved to `17cc77e`; group 1 is asked to rule on group 2's probe A2 note.
+
+**Group 2, round 2: CHANGES REQUIRED** (1 finding; none on checks 2, 7 or 10; received about 11:03 PM CT).
+- All five round 1 findings were fixed and true to the code at `17cc77e`.
+- The one blocking finding was in this log, not in the code: the round 2 entry read as if the gate's handling of a free count that is not a number had changed. It is corrected above ("Corrected, 11:04 PM CT"). No code change was asked for.
+- Non-blocking notes:
+  - `sell_refused` can still store the counted figure if the record's second ask finds no report (practically unreachable today).
+  - The briefs could say that a `flatten` which used a report and went through leaves no trace, could add the memory bounds to the list of reasons an order goes unmarked, and could say that an order past the 20-item cap is not in `openSells` at all.
+  - The cutoff wording ("just before" the positions read) is loose for the wait and the gate.
+  - The round 2 commit message says the alert "names" the left-out orders; it gives a count only.
+- Full suite: 2,164 of 2,164 (its own probe files apart). Guard tally: 0.
