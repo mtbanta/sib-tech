@@ -185,6 +185,31 @@ test("the gate: a report that arrived after its read began is not used (the orde
   assert.equal(w.ended.endedBefore(tp.id, (view as any).at), null);
   const r = await w.gate.sell({ symbol: "AAA", qty: 10, clientOrderId: "cyrus-x-test-1", reason: "close-out", ended: w.ended });
   assert.equal(r.status, "refused", "the view from before the report still counts the take-profit");
+  const row = w.events.find((e) => e.event === "sell_refused")!.data;
+  assert.equal(row.open, 10);
+  assert.equal("openCounted" in row, false, "nothing was left out, so the row is as before the fix");
+  assert.ok(!w.says.some((s) => s.includes("not counted")));
+  assert.equal(w.sim.oversellAttempts, 0);
+});
+
+test("the gate's cutoff: positions show every share free, but the report arrived after the gate's read began, so its view still refuses", async () => {
+  const w = world({ ended: true });
+  await hold(w, "AAA", 10, 20, 1);
+  // The reports reach the worker late: held back here, delivered after the gate's read.
+  const late: Array<[string, Order, number]> = [];
+  w.sim.onOrderEvent = (event, o, atMs) => void late.push([event, o, atMs]);
+  w.sim.freeze(); // the list keeps showing both exits
+  for (const l of w.sim.orders.find((o) => o.symbol === "AAA" && o.side === "buy")!.legs) await w.sim.cancelOrder(l.id);
+  w.sim.advance(300); // cancelled at Alpaca: the positions show all 10 free
+  w.gate.invalidate();
+  const view = await w.gate.look();
+  w.sim.advance(10);
+  for (const [event, o, atMs] of late) w.ended.note({ event: event as any, order: o, positionQty: null, atMs });
+  assert.ok(late.length > 0, "the cancels were reported, after the read");
+  const pos = (view as any).positions.find((p: any) => p.symbol === "AAA");
+  assert.equal(pos.qtyAvailable, 10, "Alpaca's free count does not hold the sell back");
+  const r = await w.gate.sell({ symbol: "AAA", qty: 10, clientOrderId: "cyrus-x-test-6", reason: "close-out", ended: w.ended });
+  assert.equal(r.status, "refused", "a report after the read began is not used, even with every share free");
   assert.equal(w.sim.oversellAttempts, 0);
 });
 
@@ -354,8 +379,17 @@ test("the record helper never throws into a sale: a lookup that throws when aske
   };
   const r = await w.gate.sell({ symbol: "AAA", qty: 10, clientOrderId: "cyrus-x-test-5", reason: "close-out", ended: awkward });
   assert.equal(r.status, "refused");
-  assert.ok(w.events.some((e) => e.event === "sell_refused"), "the refusal row is still written");
-  assert.deepEqual(notCountedSells(w.sim.orders, "AAA", { endedBefore: () => { throw new Error("x"); } }, () => true, w.sim.simMs), [], "the helper returns an empty list");
+  const row = w.events.find((e) => e.event === "sell_refused")!.data;
+  assert.ok(row, "the refusal row is still written");
+  // Group 2, round 2 note: the record's own asks found no report, yet the check left orders out; `open` stays Alpaca's listed figure.
+  assert.equal(row.open, 10, "open is the figure on Alpaca's list as it came");
+  assert.equal(row.openCounted, 0, "what the check used");
+  assert.deepEqual(row.notCounted, []);
+  assert.ok(w.says.some((s) => s.includes("0 already being sold (orders Alpaca still listed, reported cancelled or filled, not counted), so 6 can be sold")));
+  // Group 1, round 2 note 2: the helper's own catch, reached directly (an open sell it must ask about, a lookup that throws).
+  const tpOpen = { id: "TP-open-1", clientOrderId: "TP-open-1", symbol: "AAA", side: "sell", type: "limit", status: "pending_cancel", qty: 10, filledQty: 0, legs: [] } as unknown as Order;
+  const held = { id: "E-1", clientOrderId: "E-1", symbol: "AAA", side: "buy", type: "limit", status: "filled", qty: 10, filledQty: 10, legs: [tpOpen] } as unknown as Order;
+  assert.deepEqual(notCountedSells([held], "AAA", { endedBefore: () => { throw new Error("x"); } }, () => true, w.sim.simMs), [], "the helper returns an empty list");
   assert.equal(w.sim.oversellAttempts, 0);
 });
 

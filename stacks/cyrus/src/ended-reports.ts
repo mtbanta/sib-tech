@@ -7,10 +7,10 @@
 //
 // This module only remembers, by exact Alpaca order id, the orders the live updates reported `canceled` or `fill` (filled in full), with the
 // worker's clock at the report's FIRST arrival. Never `partial_fill`, `pending_cancel`, `replaced`, `expired` or any update for the symbol. It
-// sends nothing and never retries. A sale asks `endedBefore(id, cutoffMs)`: the report counts only if it arrived at or before `cutoffMs`, the
-// moment just before the sale's read of the positions it acts on began, so that read already shows the report's effect (a filled sale's
-// shares gone, a cancelled order's shares back). Where Alpaca does not report a free count (`qtyAvailable`) for the position, or the position
-// is not in that read, the sales do not ask at all (narrower than Michael's first clause; every sale and the sell gate keep each sell under
+// sends nothing and never retries. A sale asks `endedBefore(id, cutoffMs)`: the report counts only if it arrived at or before `cutoffMs`, a
+// moment before the sale's read of the positions it acts on began (for a wait look and the gate, before their open orders were read too),
+// so that read already shows the report's effect (a filled sale's shares gone, a cancelled order's shares back). Where Alpaca does not report
+// a finite free count (`qtyAvailable`) for the position, or the position is not in that read, the sales do not ask at all (narrower than Michael's first clause; every sale and the sell gate keep each sell under
 // that free count).
 //
 // Builder's reading, for Michael to confirm: his second clause ("when Alpaca's positions show the shares free and the only orders the list

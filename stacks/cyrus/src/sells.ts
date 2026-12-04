@@ -65,8 +65,9 @@ export function openSellOrdersFor(orders: Order[], symbol: string): Array<{ id: 
 // The close-out fix (Michael's approval of 2026-12-03, night, item 4; ended-reports.ts): in a whole-account sale, the orders Alpaca's live
 // updates reported cancelled or filled, by exact id, no longer count as holding a symbol's shares. Only when Alpaca reports a free count for
 // the position (`qtyAvailable`), which every sale and the sell gate still keep their quantity under, and only for a report that arrived at
-// or before `cutoffMs` (the moment just before the read of the positions the count is set against began). Undefined (every order counts, as
-// before) without a lookup, without the position, or without its free count.
+// or before `cutoffMs`, a moment before the read of the positions the count is set against began (a wait look and the gate: before their
+// open orders were read, then the positions; the selling step: before its positions read). Undefined (every order counts, as before)
+// without a lookup, without the position, or without a finite free count.
 export function endedNotCounted(ended: EndedLookup | null | undefined, pos: Position | undefined, cutoffMs: number): ((id: string) => boolean) | undefined {
   // Group 1, round 1 note 3: a free count that is not a finite number (a NaN read from Alpaca) counts as no free count.
   if (!ended || !pos || pos.qtyAvailable == null || !Number.isFinite(pos.qtyAvailable)) return undefined;
@@ -381,19 +382,20 @@ export class SellGate {
     const byCount = held - open - unseen;
     const free = pos?.qtyAvailable != null ? Math.min(byCount, pos.qtyAvailable - unseen) : byCount;
     if (!(req.qty > 0) || req.qty > free + EPS) {
-      // The close-out fix (logging only): the orders shown that this check left out because the live updates had reported them ended. When
-      // any was, `open` stays the figure on Alpaca's list as it came (as before the fix), `openCounted` is what this check used, and the
-      // alert says how many listed orders were left out.
+      // The close-out fix (logging only): `open` is always the figure on Alpaca's list as it came (as before the fix). When this check left
+      // any order out because the live updates had reported it ended (`openCounted`, what the check used, is below it, or an order is
+      // named), the row adds `openCounted` and the orders, and the alert says how many listed orders were left out.
       const left = notCounted ? notCountedSells(v.open, req.symbol, req.ended, notCounted, v.at) : [];
       let listed = open;
       try {
-        if (left.length > 0) listed = openSellQty(v.open, req.symbol);
+        if (notCounted) listed = openSellQty(v.open, req.symbol);
       } catch {
         listed = open;
       }
-      const leftNote = left.length > 0 ? ` (${left.length} more order${left.length === 1 ? "" : "s"} Alpaca still listed, reported cancelled or filled, not counted)` : "";
+      const leftOutAny = left.length > 0 || listed > open + EPS;
+      const leftNote = !leftOutAny ? "" : left.length > 0 ? ` (${left.length} more order${left.length === 1 ? "" : "s"} Alpaca still listed, reported cancelled or filled, not counted)` : " (orders Alpaca still listed, reported cancelled or filled, not counted)";
       const reason = `refused a sell of ${req.qty} ${req.symbol} (${req.reason}): ${held} held, ${open + unseen} already being sold${leftNote}, so ${Math.max(0, free)} can be sold`;
-      this.d.log?.("sell_refused", { symbol: req.symbol, qty: req.qty, held, open: listed, unseen, reason: req.reason, ...(left.length > 0 ? { openCounted: open, qtyAvailable: pos?.qtyAvailable ?? null, notCounted: left.slice(0, 5), notCountedMore: Math.max(0, left.length - 5) } : {}) });
+      this.d.log?.("sell_refused", { symbol: req.symbol, qty: req.qty, held, open: listed, unseen, reason: req.reason, ...(leftOutAny ? { openCounted: open, qtyAvailable: pos?.qtyAvailable ?? null, notCounted: left.slice(0, 5), notCountedMore: Math.max(0, left.length - 5) } : {}) });
       this.view = null; // look again next time
       // Not awaited: Discord's own rate limit must never hold up the next sell, close-out sells included.
       void this.d.say("alerts", `**Michael: ${reason}.** A sell larger than the position would be a short sale, and this stack is long only. Nothing was sent.`, { mentionOwner: true }).catch(() => undefined);
