@@ -349,8 +349,8 @@ export class SellGate {
     // own); it is what the check below compares. A quantity that is not finite (the builder's reading of "not a valid number", as for the
     // sell) was mostly refused by that check already ("named, held"), but an infinite quantity against a position reported as infinite
     // shares could pass its first clause. It is now refused here first, with `invalidQty` in the row and an alert of the same kind as the
-    // sell's, under the same one per symbol every 10 minutes (the alert is the builder's reading of "also", for Michael to confirm; the
-    // other replace refusals still send none). The trailing stop's raise is unchanged.
+    // sell's, under the same one per symbol every 10 minutes (the alert kept by Michael, 2026-12-04, about 10:25 AM CT: "keep the alert for
+    // an order change refused for an invalid quantity, as built."; the other replace refusals still send none). The trailing stop's raise is unchanged.
     if (!Number.isFinite(req.qty)) {
       const raw = String(req.qty);
       const reason = `refused a replace for ${req.symbol} (${req.reason}): the quantity is not a valid number (${invalidShown(raw)}), so it cannot be checked`;
