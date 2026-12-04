@@ -322,7 +322,8 @@ export class SellGate {
   // shares to what is being sold and is not added to this gate's memory of sells sent. The check, against the broker's view as the sells use
   // it (read again when more than a second old): the shares named are no more than the shares held, and the order, when the open list shows
   // it, is a sell of that symbol for those shares. A stop leg is not shown in Alpaca's open list (2026-11-18), so an order not shown is not
-  // refused for that alone. No retry here or in the client (Michael: "no retry").
+  // refused for that alone. No retry here or in the client (Michael: "no retry"). Before that check, a quantity that is not finite is
+  // refused with `invalidQty` and an alert (Michael's item 3 of 2026-12-04, about 9:40 AM CT; see runReplace).
   // `view` (optional): the caller's own read of the open orders and positions, taken at `atMs` (the earlier of the two reads). Used for the
   // check only while it is younger than `maxAgeMs` (default VIEW_MAX_AGE_MS, the sells' rule; at most 10 s); else the gate reads as usual. A
   // replace adds no shares (Alpaca keeps the order's own quantity, already held against the position), so a read a few seconds old cannot let
@@ -353,7 +354,7 @@ export class SellGate {
     if (!Number.isFinite(req.qty)) {
       const raw = String(req.qty);
       const reason = `refused a replace for ${req.symbol} (${req.reason}): the quantity is not a valid number (${invalidShown(raw)}), so it cannot be checked`;
-      const alerted = this.alertInvalidFreeCount(req.symbol, `**Michael: ${reason}.** Nothing was sent. This points to a fault in how the order change was sized; check the order at Alpaca.`);
+      const alerted = this.alertInvalidFreeCount(req.symbol, `**Michael: ${reason}.** Nothing was sent. This points to a fault in the shares the order change named; check the order at Alpaca.`);
       this.d.log?.("replace_refused", { symbol: req.symbol, orderId: req.orderId, qty: null, held, reason: req.reason, invalidQty: raw, alerted });
       this.view = null;
       return { status: "refused", reason };

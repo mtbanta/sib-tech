@@ -1,7 +1,9 @@
 // Michael's item 4 of 2026-12-04 (about 8:50 AM CT): "the sell gate refuses a sell quantity that is not a valid number (same row and alert
 // as item 3), and the 10-minute alert limit starts only after a Discord post succeeds. The trailing stop's raise is not covered."
-// Also his "At most one alert per stock every 10 minutes: OK" of the same time. The limit's backoff after a failed post (30 s, doubling,
-// at most 10 minutes) is the builder's, under the standing rule of 2026-11-13 (every retry has a limit and a backoff).
+// Also his "At most one alert per stock every 10 minutes: OK" of the same time. The backoff after a failed post is Michael's (2026-12-04,
+// about 9:40 AM CT, item 1: "keep the backoff (my retry rule), starting at 30 seconds and doubling, but capped at 2 minutes instead of
+// 10"), as is one post waiting at a time per stock (item 2: "fine"); the 10-minute limit for a post that never answers is the builder's.
+// His item 3 of 9:40 AM CT: "the gate's plain order change (replace) also refuses a quantity that isn't a valid number."
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -207,11 +209,26 @@ for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINIT
     const row = w.events.find((e) => e.event === "replace_refused")!.data;
     assert.deepEqual(row, { symbol: "AAA", orderId: tp, qty: null, held: 10, reason: "test", invalidQty: String(bad), alerted: true });
     assert.equal(w.posts.length, 1);
-    assert.ok(w.posts[0]!.includes("This points to a fault in how the order change was sized; check the order at Alpaca."));
+    assert.ok(w.posts[0]!.includes("This points to a fault in the shares the order change named; check the order at Alpaca."));
     // A valid replace of the same order still goes.
     assert.equal((await w.gate.replace({ orderId: tp, symbol: "AAA", qty: 10, limitPrice: 19.99, reason: "test" })).status, "sent");
   });
 }
+
+test("a second invalid replace quantity of the same stock within 10 minutes is refused with a row but no new alert", async () => {
+  const w = world();
+  const id = clientOrderIdFor(D, "AAA", 1);
+  await w.sim.submitEntry({ symbol: "AAA", qty: 10, stopPrice: 19.87, takeProfitPrice: 20.08, referencePrice: 20, clientOrderId: id });
+  w.sim.fillEntry(id, 20);
+  const tp = w.sim.orders[0]!.legs.find((l) => l.type === "limit")!.id;
+  await w.gate.replace({ orderId: tp, symbol: "AAA", qty: Number.NaN, limitPrice: 19.99, reason: "test" });
+  await settle();
+  w.sim.advance(1_000);
+  await w.gate.replace({ orderId: tp, symbol: "AAA", qty: Number.NaN, limitPrice: 19.99, reason: "test" });
+  assert.deepEqual(w.events.filter((e) => e.event === "replace_refused").map((e) => e.data.alerted), [true, false]);
+  assert.equal(w.posts.length, 1);
+  assert.equal(w.sim.replaceLog.length, 0);
+});
 
 test("a replace with an infinite quantity against a position reported as infinite shares is refused by the new check", async () => {
   const w = world();
