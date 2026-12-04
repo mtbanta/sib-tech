@@ -292,6 +292,28 @@ test("choice 1: the read fails, or Alpaca does not know the order: not cancelled
   assert.deepEqual(s.reads, []);
 });
 
+test("choice 1: a fill that arrives on the live updates while the read is in flight (the read said nothing filled): not cancelled", async () => {
+  const o: { filled?: boolean; state?: { filledQty: number; final: boolean } | null } = {};
+  const w = expiry({
+    read: async () => {
+      // The live update lands while Alpaca's answer (taken a moment earlier) is on its way.
+      o.filled = true;
+      o.state = { filledQty: 4, final: false };
+      return { filledQty: 0, qty: 9, status: "new" };
+    },
+  });
+  // expiry() reads `filled` and `state` from its own options object: point them at `o`.
+  (w.ex as any).d.wasFilled = () => o.filled === true;
+  (w.ex as any).d.fillState = () => o.state ?? null;
+  w.ex.schedule({ clientOrderId: "c1", alpacaOrderId: "a1", symbol: "AAA", qty: 9, capped: w.capped }, CAPPED_WAIT_MS);
+  await w.fire();
+  assert.deepEqual(w.reads, ["a1"]);
+  assert.deepEqual(w.cancels, [], "not cancelled");
+  assert.equal(w.ex.cancelSentAt("c1"), undefined);
+  assert.deepEqual(outcomes(w), ["partial_at_limit"]);
+  assert.equal(w.events.find((e) => e.event === "capped_partial_at_limit")!.data.filledQty, 4);
+});
+
 test("choice 1: load entries are exactly as before: never read", async () => {
   const w = expiry({ read: async () => ({ filledQty: 1, qty: 1, status: "filled" }) });
   w.ex.schedule({ clientOrderId: "l1", alpacaOrderId: "a1", symbol: "AAA", qty: 1 }, 5_000);

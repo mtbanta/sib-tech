@@ -332,6 +332,42 @@ test("through the worker, answer 3: partly filled (4 of 9) at the time limit: no
   assert.ok(!w.logged.some((x) => x.level === "error"), w.logged.filter((x) => x.level === "error").map((x) => x.event).join(","));
 });
 
+// G2-1 of round 1, through the worker: the fill's live update is handled before the gate's continuation after Alpaca's answer schedules the
+// 5 second wait. The outcome is timed from the update's own time: filled at once, marked fillBeforeAnswer.
+test("G2-1 through the worker: a fill delivered before the HTTP answer's continuation is logged filled_at_once with fillBeforeAnswer", async () => {
+  const sim = new SimBroker(Date.UTC(2026, 10, 1, 22, 0));
+  sim.hideFilledParents = true;
+  const logged: Array<{ level: string; event: string; data: any }> = [];
+  const cancelled = recordCancels(sim);
+  const r = rig<SimBroker>({ broker: sim, sleep: sim.sleep, simClock: sim, orderStream: true, log: (level, event, data) => void logged.push({ level, event, data }) });
+  const realSubmit = sim.submitEntry.bind(sim);
+  sim.submitEntry = async (x) => {
+    const o = await realSubmit(x);
+    // Alpaca fills it at once, and its live update is handled before the answer reaches the gate.
+    sim.fillEntry(x.clientOrderId, 100.05);
+    await r.orderUpdate({ event: "fill", order: order({ id: o.id, clientOrderId: x.clientOrderId, symbol: x.symbol, side: "buy", status: "filled", qty: x.qty, filledQty: x.qty, filledAvgPrice: 100.05, groupId: o.groupId }), positionQty: x.qty, atMs: sim.simMs, price: 100.05, fillQty: x.qty } as any);
+    return o;
+  };
+  await r.at("2026-11-01T22:10:00Z");
+  r.ownerSays("position 1000\napprove\nbracket stop 1% take 2%", "2026-11-01T22:20:00Z");
+  await r.at("2026-11-01T22:20:10Z");
+  await r.at("13:30:00");
+  r.ownerSays("capped on", "14:10:00");
+  await r.at("14:10:05");
+  await r.at("14:25:00");
+  await r.at("14:40:00");
+  await r.ramp("AAA", [...Array(12).fill(99.5), 99.9], "14:40:01");
+  for (let i = 0; i < 5; i++) await settle();
+  const e = sim.orders.find((o) => o.side === "buy" && o.symbol === "AAA")!;
+  assert.ok(e && e.status === "filled");
+  r.setNow(new Date(sim.simMs + 5_100).toISOString().slice(11, 23));
+  for (let i = 0; i < 10; i++) await settle();
+  assert.ok(!cancelled.includes(e.id), "not cancelled");
+  const row = logged.find((x) => x.event === "capped_entry");
+  assert.ok(row, logged.map((x) => x.event).join(","));
+  assert.deepEqual([row.data.outcome, row.data.msToFill, row.data.fillBeforeAnswer], ["filled_at_once", 0, true]);
+});
+
 // Michael's choice 1 of 2026-12-03 (about 5:45 PM, "Yes, build it"): the read of that one order just before the 5 second cancel.
 test("choice 1, through the worker: a partial fill (4 of 9) the live updates never deliver: the read finds it, no cancel, `capped_partial_at_limit` seen by the read; minutes later nothing sold", async () => {
   const w = await workerWithEntry();

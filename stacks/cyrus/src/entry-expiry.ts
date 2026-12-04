@@ -206,6 +206,12 @@ export class EntryExpiry {
         this.cappedFilled(c, { filledQty: o.filledQty, final: o.status !== "partially_filled" && o.filledQty >= o.qty - 1e-9 }, "read");
         return;
       }
+      // A fill that arrived on the live updates while the read was in flight: not cancelled either (choice 1: "If any shares have filled").
+      if (this.d.wasFilled(e.clientOrderId)) {
+        this.counts.filledFirst++;
+        this.cappedFilled(c, this.d.fillState?.(e.clientOrderId) ?? null, "live update");
+        return;
+      }
     }
     this.cancelSent.set(e.clientOrderId, this.now());
     if (this.cancelSent.size > CANCEL_SENT_KEEP) this.cancelSent.delete(this.cancelSent.keys().next().value!);
