@@ -1426,3 +1426,16 @@ Guard tally, continued
   4. Deploy through `tools/midday-deploy.mjs` from a clean clone of `de945ac` after a full suite run.
 - If not deployed by 12:30 PM CT, deploy after the close through the off-hours checker.
 - Both review copies were deleted (disk hygiene). Free space: 77 GB.
+
+## Michael's instructions (Friday 2026-12-04, about 8:50 AM CT), saved verbatim
+
+Michael (2026-12-04, about 8:50 AM CT). Save verbatim in the C2 log.
+
+1. At most one alert per stock every 10 minutes: OK.
+2. A held position missing from three positions reads in a row ending the close-out "flat": acceptable. The reviews report any case where shares turn up after a close-out ended flat.
+3. A missing free count keeps today's check: confirmed.
+4. Build now, on top of de945ac: the sell gate refuses a sell quantity that is not a valid number (same row and alert as item 3), and the 10-minute alert limit starts only after a Discord post succeeds. The trailing stop's raise is not covered. Group 1 and group 2; extra rounds beyond 3 are approved for this piece.
+5. Mid-day deploy, by the mid-day route after the 10:30 close-out is flat and the mid-day review is done, with my written yes (ask me here with the commit and release number; I'll send hold first):
+   - if the extras have passed both groups by then, deploy that commit;
+   - if not, deploy de945ac as reviewed, and the extras go after the close once they pass.
+   The mid-day cutoff stays 12:30 PM.
