@@ -11,7 +11,10 @@
 // moment before the sale's read of the positions it acts on began (for a wait look and the gate, before their open orders were read too),
 // so that read already shows the report's effect (a filled sale's shares gone, a cancelled order's shares back). Where Alpaca does not report
 // a finite free count (`qtyAvailable`) for the position, or the position is not in that read, the sales do not ask at all (narrower than Michael's first clause; every sale and the sell gate keep each sell under
-// that free count).
+// that free count). One exception, by Michael's item 2 of 2026-12-04 ("a reported-cancelled or filled order also stops counting when its
+// position is already gone. It must not change how any sale is sized."): the whole-account wait's test, and the close-out looks that
+// record it, do ask for a position gone from a positions read that succeeded (sells.ts, `endedNotCountedForWait`); the selling step and
+// the sell gate still do not.
 //
 // Builder's reading, for Michael to confirm: his second clause ("when Alpaca's positions show the shares free and the only orders the list
 // says hold them are already reported cancelled or filled") needs no rule of its own. It is what the per-id rule gives together with the

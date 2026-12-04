@@ -80,6 +80,13 @@ export function endedNotCounted(ended: EndedLookup | null | undefined, pos: Posi
   };
 }
 
+// Michael's item 3 of 2026-12-04: at most one alert about an invalid free count per symbol in this time (rows are never held back).
+export const INVALID_FREE_COUNT_ALERT_GAP_MS = 10 * 60_000;
+// The invalid value as shown to Michael: "NaN" is explained.
+function invalidShown(raw: string): string {
+  return raw === "NaN" ? "NaN, meaning not a number" : raw;
+}
+
 // Michael's item 2 of 2026-12-04 (about 7:20 AM CT): "a reported-cancelled or filled order also stops counting when its position is already
 // gone. It must not change how any sale is sized." So this is used ONLY by the whole-account wait's test (and the close-out looks that
 // record it), never by a selling step or the sell gate: for a symbol whose position is missing from a positions read that succeeded
@@ -169,6 +176,9 @@ const FAR_PAST = "2000-01-01T00:00:00Z";
 export class SellGate {
   private readonly d: SellGateDeps;
   private readonly nowMs: () => number;
+  // Michael's item 3 of 2026-12-04: when the last alert about an invalid free count went out, by symbol (one alert per symbol every
+  // INVALID_FREE_COUNT_ALERT_GAP_MS; every row is still written).
+  private readonly invalidAlertAt = new Map<string, number>();
   private chain: Promise<unknown> = Promise.resolve();
   private view: { positions: Position[]; open: Order[]; at: number } | null = null;
   private sent: Array<{ symbol: string; qty: number; at: number }> = [];
@@ -192,8 +202,9 @@ export class SellGate {
   // cancelled or filled, by exact id, before this check's read began, are not counted as already being sold (`endedNotCounted`); the sell
   // must still fit under Alpaca's own free count (`qtyAvailable`) less the sells this gate sent since the read, and without a free count
   // nothing is left out.
-  // A free count Alpaca sent that is not a finite number refuses every sell of that symbol, whoever asks (Michael's item 3 of 2026-12-04;
-  // `sell_refused` with `invalidFreeCount`, and an alert).
+  // A free count Alpaca sent that is not a finite number refuses every sell of that symbol that reaches this check, whoever asks (Michael's
+  // item 3 of 2026-12-04; `sell_refused` with `invalidFreeCount`, and an alert at most once per symbol every 10 minutes). With NaN or minus
+  // infinity the callers find no shares to ask for and stop before this check; they record it through `noteInvalidFreeCount`.
   sell(req: { symbol: string; qty: number; clientOrderId: string; reason: string; stopPrice?: number; takeProfitPrice?: number; raiseSale?: RaiseSale; ended?: EndedLookup }, time?: GateReadTimer): Promise<SellResult> {
     const behind = this.behindRaise(req.reason, req.symbol, req.raiseSale);
     const run = this.chain.then(() => (behind?.(), this.run(req, time)));
@@ -385,6 +396,31 @@ export class SellGate {
     return this.view;
   }
 
+  // Michael's item 3 of 2026-12-04 and his choice of about 7:35 AM CT ("Add where the sale stops"): a sale that stops before the gate because
+  // Alpaca's free count for the symbol is not a valid number (the selling step of every sale through the Liquidator, and the daily loss
+  // stop's retry) writes an `invalid_free_count` row and alerts Michael here, the same alert as the gate's own refusal. Logging and the
+  // alert only: which sells are sent, and their size, do not change. Never throws.
+  noteInvalidFreeCount(where: "selling step" | "loss stop retry", symbol: string, value: number, reason: string, round?: number): void {
+    try {
+      const raw = String(value);
+      const alerted = this.alertInvalidFreeCount(symbol, `**Michael: Alpaca's free count for ${symbol} is not a valid number (${invalidShown(raw)}), so I did not sell ${symbol} (${reason}).** No sell of ${symbol} goes out until Alpaca reports a valid free count. Check the position at Alpaca.`);
+      this.d.log?.("invalid_free_count", { symbol, where, reason, invalidFreeCount: raw, alerted, ...(round !== undefined ? { round } : {}) });
+    } catch {
+      // logging only
+    }
+  }
+
+  // One alert per symbol every INVALID_FREE_COUNT_ALERT_GAP_MS, whichever path saw the invalid free count (the loss stop's retry comes
+  // round every 5 to 30 s). Not awaited: Discord's own rate limit must never hold up a sale. Whether it was sent goes in the row.
+  private alertInvalidFreeCount(symbol: string, text: string): boolean {
+    const t = this.nowMs();
+    for (const [s, at] of this.invalidAlertAt) if (t - at >= INVALID_FREE_COUNT_ALERT_GAP_MS) this.invalidAlertAt.delete(s);
+    if (this.invalidAlertAt.has(symbol)) return false;
+    this.invalidAlertAt.set(symbol, t);
+    void this.d.say("alerts", text, { mentionOwner: true }).catch(() => undefined);
+    return true;
+  }
+
   private async run(req: { symbol: string; qty: number; clientOrderId: string; reason: string; stopPrice?: number; takeProfitPrice?: number; ended?: EndedLookup }, time?: GateReadTimer): Promise<SellResult> {
     let v: { positions: Position[]; open: Order[]; at: number };
     try {
@@ -401,11 +437,11 @@ export class SellGate {
     // the count below, as before.
     if (pos && pos.qtyAvailable != null && !Number.isFinite(pos.qtyAvailable)) {
       const raw = String(pos.qtyAvailable);
-      const reason = `refused a sell of ${req.qty} ${req.symbol} (${req.reason}): Alpaca's free count for ${req.symbol} is not a valid number (${raw}), so no sell of it can be checked`;
-      this.d.log?.("sell_refused", { symbol: req.symbol, qty: req.qty, held, reason: req.reason, invalidFreeCount: raw });
+      const reason = `refused a sell of ${req.qty} ${req.symbol} (${req.reason}): Alpaca's free count for ${req.symbol} is not a valid number (${invalidShown(raw)}), so no sell of it can be checked`;
+      // No `open` or `unseen` in this row: the refusal comes before any count.
+      const alerted = this.alertInvalidFreeCount(req.symbol, `**Michael: ${reason}.** Every sell of ${req.symbol} is refused until Alpaca reports a valid free count. Nothing was sent.`);
+      this.d.log?.("sell_refused", { symbol: req.symbol, qty: req.qty, held, reason: req.reason, invalidFreeCount: raw, alerted });
       this.view = null; // look again next time
-      // Not awaited: Discord's own rate limit must never hold up the next sell.
-      void this.d.say("alerts", `**Michael: ${reason}.** Every sell of ${req.symbol} is refused until Alpaca reports a valid free count. Nothing was sent.`, { mentionOwner: true }).catch(() => undefined);
       return { status: "refused", reason };
     }
     // The close-out fix (2026-12-03, night): a whole-account market sell leaves out orders reported ended before this read began.
@@ -1895,6 +1931,10 @@ export class Liquidator {
           // The close-out fix (2026-12-03, night): a whole-account sale leaves out orders reported ended before this step's positions read began.
           const notCounted = endedNotCounted(ended, p, stepAt);
           const free = Math.min(p.qty - openSellQty(openOrders, p.symbol, notCounted), p.qtyAvailable ?? Infinity, cap);
+          // Michael's item 3 of 2026-12-04 and his choice of about 7:35 AM CT (logging and the alert only): an invalid free count from Alpaca
+          // stops this sale here, before the gate (`free` is not above 0), so the row and the alert are made here (SellGate.noteInvalidFreeCount).
+          const invalidFree = p.qtyAvailable != null && !Number.isFinite(p.qtyAvailable) ? String(p.qtyAvailable) : null;
+          if (invalidFree !== null && !(free > EPS)) this.d.gate.noteInvalidFreeCount("selling step", p.symbol, p.qtyAvailable as number, o.reason, round);
           // A4 (group 1 review, rounds 1 and 2): a resting fresh stop of ours (cyrus-p-) holds the shares (for example after a restart, when
           // the worker's memory of it is gone). It counts as protection only when it covers the symbol's WHOLE holding (it is placed only
           // when its entry holds the whole symbol); then nothing is sold, nothing is cancelled, and it is not stuck. With another position
@@ -2045,6 +2085,8 @@ export class Liquidator {
               openSellQty: openSellQty(openOrders, p.symbol),
               openSells: openSellOrdersFor(openOrders, p.symbol).slice(0, 5),
               ...(leftOut.length > 0 ? { openSellQtyCounted: openSellQty(openOrders, p.symbol, notCounted), notCounted: leftOut.slice(0, 5), notCountedMore: Math.max(0, leftOut.length - 5) } : {}),
+              // Item 3 of 2026-12-04 (logging only): `qtyAvailable` above is null for an invalid value (JSON has no NaN); this keeps it as text.
+              ...(invalidFree !== null ? { invalidFreeCount: invalidFree } : {}),
               openListAgeMs: this.d.now().getTime() - openReadAt,
               waitedMs: waited,
               hiddenHold: hidden,

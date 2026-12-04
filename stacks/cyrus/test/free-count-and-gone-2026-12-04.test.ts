@@ -12,7 +12,9 @@ import { EndedReports } from "../src/ended-reports.ts";
 import type { Order, Position } from "../src/alpaca-trading.ts";
 import { clientOrderIdFor } from "../src/gate.ts";
 import { SimBroker } from "./sim-broker.ts";
-import { D } from "./rig.ts";
+import { D, rig, z } from "./rig.ts";
+import { FakeBroker } from "./helpers.ts";
+import { CONTROL_STOP, type StopFlag } from "../src/store.ts";
 
 const START = Date.UTC(2026, 11, 4, 20, 45);
 
@@ -64,17 +66,19 @@ for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINIT
       w.gate.invalidate();
       const r = await w.gate.sell(req);
       assert.equal(r.status, "refused", `${req.reason}: refused`);
-      assert.match((r as any).reason, new RegExp(`Alpaca's free count for AAA is not a valid number \\(${String(bad)}\\)`));
+      const shown = bad !== bad ? "NaN, meaning not a number" : String(bad);
+      assert.ok((r as any).reason.includes(`Alpaca's free count for AAA is not a valid number (${shown}), so no sell of it can be checked`), (r as any).reason);
     }
     assert.equal(w.sim.sellLog.length, 0, "nothing reached Alpaca");
     assert.equal(w.sim.oversellAttempts, 0);
     const rows = w.events.filter((e) => e.event === "sell_refused");
-    assert.equal(rows.length, 3);
+    assert.equal(rows.length, 3, "a row for every refusal");
     for (const row of rows) {
       assert.equal(row.data.invalidFreeCount, String(bad), "the row keeps the value as text (JSON has no NaN)");
       assert.equal(row.data.held, 10);
     }
-    assert.equal(w.says.filter((s) => s.includes("is not a valid number") && s.includes("Every sell of AAA is refused until Alpaca reports a valid free count. Nothing was sent.")).length, 3);
+    assert.deepEqual(rows.map((row) => row.data.alerted), [true, false, false], "one alert per symbol every 10 minutes");
+    assert.equal(w.says.filter((s) => s.includes("is not a valid number") && s.includes("Every sell of AAA is refused until Alpaca reports a valid free count. Nothing was sent.")).length, 1);
   });
 }
 
@@ -90,15 +94,101 @@ test("a missing free count (not reported) keeps the check by the count, as befor
   assert.ok(!w.events.some((e) => e.event === "sell_refused"));
 });
 
-test("an invalid free count for one symbol: the other symbols are still sold, and nothing of that symbol reaches Alpaca", async () => {
+for (const bad of [Number.NaN, Number.NEGATIVE_INFINITY]) {
+  test(`an invalid free count (${String(bad)}) stops the selling step before the gate: an invalid_free_count row each round, one alert, the others sold`, async () => {
+    const w = world();
+    await hold(w, "AAA", 7, 20, 1);
+    await hold(w, "BBB", 5, 30, 2);
+    freeCountIs(w, "AAA", bad);
+    await w.liquidator.flatten({ reason: "close-out", tradeDate: D, maxRounds: 2 });
+    assert.equal(w.sim.sellLog.filter((s) => s.symbol === "AAA").length, 0, "nothing of AAA reaches Alpaca");
+    assert.equal(w.sim.sellLog.filter((s) => s.symbol === "BBB").reduce((n, s) => n + s.qty, 0), 5, "BBB is sold as before");
+    assert.equal(w.sim.oversellAttempts, 0);
+    const rows = w.events.filter((e) => e.event === "invalid_free_count");
+    assert.ok(rows.length >= 1, "a row where the sale stopped");
+    for (const row of rows) assert.deepEqual({ symbol: row.data.symbol, where: row.data.where, reason: row.data.reason, value: row.data.invalidFreeCount }, { symbol: "AAA", where: "selling step", reason: "close-out", value: String(bad) });
+    assert.equal(rows.filter((r) => r.data.alerted === true).length, 1, "only the first row's alert went out");
+    const blocked = w.events.filter((e) => e.event === "sale_blocked" && e.data.symbol === "AAA");
+    assert.ok(blocked.length >= 1 && blocked.every((e) => e.data.invalidFreeCount === String(bad)), "sale_blocked keeps the value as text");
+    const alerts = w.says.filter((s) => s.includes("Alpaca's free count for AAA is not a valid number"));
+    assert.equal(alerts.length, 1, "one alert for the sale");
+    assert.ok(alerts[0]!.includes(`(${bad !== bad ? "NaN, meaning not a number" : String(bad)}), so I did not sell AAA (close-out).** No sell of AAA goes out until Alpaca reports a valid free count. Check the position at Alpaca.`), String(alerts[0]));
+    assert.ok(!w.events.some((e) => e.event === "sell_refused"), "the gate was never asked");
+  });
+}
+
+test("a sale through the liquidator that reaches the gate with an invalid free count (Infinity) is refused there: nothing of it is sent", async () => {
   const w = world();
   await hold(w, "AAA", 7, 20, 1);
   await hold(w, "BBB", 5, 30, 2);
-  freeCountIs(w, "AAA", Number.NaN);
+  freeCountIs(w, "AAA", Number.POSITIVE_INFINITY);
   await w.liquidator.flatten({ reason: "close-out", tradeDate: D, maxRounds: 2 });
-  assert.equal(w.sim.sellLog.filter((s) => s.symbol === "AAA").length, 0);
+  assert.equal(w.sim.sellLog.filter((s) => s.symbol === "AAA").length, 0, "nothing of AAA reaches Alpaca");
   assert.equal(w.sim.sellLog.filter((s) => s.symbol === "BBB").reduce((n, s) => n + s.qty, 0), 5);
+  const refused = w.events.filter((e) => e.event === "sell_refused");
+  assert.ok(refused.length >= 1 && refused.every((e) => e.data.symbol === "AAA" && e.data.invalidFreeCount === "Infinity"), "the gate's own refusal");
+  assert.equal(w.says.filter((s) => s.includes("Alpaca's free count for AAA is not a valid number")).length, 1);
   assert.equal(w.sim.oversellAttempts, 0);
+});
+
+test("a valid free count writes no invalid_free_count row and no alert (the same close-out as above)", async () => {
+  const w = world();
+  await hold(w, "AAA", 7, 20, 1);
+  await w.liquidator.flatten({ reason: "close-out", tradeDate: D, maxRounds: 2 });
+  assert.ok(!w.events.some((e) => e.event === "invalid_free_count"));
+  assert.ok(!w.says.some((s) => s.includes("not a valid number")));
+});
+
+test("the alerts about an invalid free count: one per symbol every 10 minutes across the gate and the stopped sales; every row is written", async () => {
+  const w = world();
+  await hold(w, "AAA", 10, 20, 1);
+  await hold(w, "BBB", 10, 30, 2);
+  for (const o of w.sim.orders.filter((x) => x.side === "buy")) for (const l of o.legs) await w.sim.cancelOrder(l.id);
+  w.sim.advance(300);
+  freeCountIs(w, "AAA", Number.POSITIVE_INFINITY);
+  w.gate.invalidate();
+  assert.equal((await w.gate.sell({ symbol: "AAA", qty: 1, clientOrderId: "cyrus-x-fc-5", reason: "close-out" })).status, "refused");
+  w.gate.noteInvalidFreeCount("loss stop retry", "AAA", Number.NaN, "daily loss stop (retry)");
+  w.gate.noteInvalidFreeCount("selling step", "BBB", Number.NaN, "close-out", 1); // another symbol: its own alert
+  w.sim.advance(10 * 60_000 - 1);
+  w.gate.noteInvalidFreeCount("selling step", "AAA", Number.NaN, "close-out", 2); // still inside the 10 minutes
+  w.sim.advance(1);
+  w.gate.noteInvalidFreeCount("selling step", "AAA", Number.NaN, "close-out", 3); // 10 minutes after the first: alerts again
+  const refused = w.events.find((e) => e.event === "sell_refused")!.data;
+  assert.equal(refused.alerted, true);
+  assert.equal("open" in refused, false, "no count was made");
+  assert.deepEqual(w.events.filter((e) => e.event === "invalid_free_count").map((e) => [e.data.symbol, e.data.where, e.data.alerted]), [
+    ["AAA", "loss stop retry", false],
+    ["BBB", "selling step", true],
+    ["AAA", "selling step", false],
+    ["AAA", "selling step", true],
+  ]);
+  assert.equal(w.says.filter((s) => s.includes("not a valid number")).length, 3);
+});
+
+test("the loss stop's retry, through the worker: an invalid free count stops its sale with an invalid_free_count row and one alert; nothing is sent", async () => {
+  const broker = new FakeBroker();
+  const events: Array<{ event: string; data: any }> = [];
+  let sells = 0;
+  const log = (_l: string, e: string, d?: Record<string, unknown>) => void events.push({ event: e, data: d });
+  const r = rig({ broker, midday: false, log });
+  await r.at("2026-11-01T22:10:00Z");
+  r.ownerSays("approve", "2026-11-01T22:20:00Z");
+  await r.at("2026-11-01T22:20:10Z");
+  await r.at("14:25:00");
+  await r.at("14:30:05");
+  await r.store.setControl(CONTROL_STOP, { on: true, at: z("20:00:00").toISOString(), reason: "daily loss stop reached (500.00 dollars)" } satisfies StopFlag);
+  broker.positions = [{ symbol: "AAA", qty: 10, qtyAvailable: Number.NaN, marketValue: 1000, avgEntryPrice: 100, unrealizedPl: 0 }];
+  broker.onSell = async () => {
+    sells++;
+    throw new Error("no sell should be sent (test)");
+  };
+  for (let t = z("20:01:00").getTime(); t < z("20:03:00").getTime(); t += 5_000) await r.at(new Date(t).toISOString());
+  const rows = events.filter((e) => e.event === "invalid_free_count" && e.data?.where === "loss stop retry");
+  assert.ok(rows.length >= 2, `the retry came round and wrote its row each time (${rows.length})`);
+  assert.ok(rows.every((e) => e.data.symbol === "AAA" && e.data.invalidFreeCount === "NaN" && e.data.reason === "daily loss stop (retry)"));
+  assert.equal(r.said("alerts").filter((s) => s.includes("Alpaca's free count for AAA is not a valid number")).length, 1, "one alert in the 10 minutes");
+  assert.equal(sells, 0, "nothing was sent");
 });
 
 // Item 2.
