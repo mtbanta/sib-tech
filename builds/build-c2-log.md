@@ -1146,3 +1146,33 @@ Unchanged: all standing rules in CLAUDE.md, including disk hygiene and the no-in
 1 | 2026-12-03 about 9:58 PM CT | coordinator | git diff --output to the harness's scratch path (/private/tmp/claude-501/s/...) | refused by rule d ("claude temporary folders: only this project's; task outputs only this session's own, never from a subagent") | not worked around: the scratch folder was moved to the project's own temporary folder, which the guard accepts (the grep of the same path, refused the same way, counted with it)
 2 | 2026-12-03 about 9:59 PM CT | coordinator | a grep of the C2 log whose pattern was the text "/private/tmp/claude-501/[^ ..." | refused by rule d, same wording | FALSE refusal of a normal command (a pattern read as a path); a plain grep for "claude-501" instead
 ```
+
+## The close-out fix: built, round 1 reviews started (written 10:22 PM CT by `date`)
+
+Michael's item 4 of the night instructions. Branch `closeout-fix-2026-12-03` at `e24a714` (pushed, with "SECRET SCAN (push): clean"), built in the worktree `wt-closeout` in the scratch folder. Built by the coordinating session itself (no builder agent, to save usage). Free space before the review copies: 41 GB.
+
+- **What it does:** a sale of the whole account (every close-out but a retry of named symbols, `flatten`, the daily loss stop's first sale) no longer counts as holding shares an order that Alpaca's live updates reported `canceled` or `fill` (filled in full), by its exact id. Used in three places: the wait's test, the selling step's own count of free shares, and the sell gate's check (given only on that sale's market sell).
+- **Its limits** (each covered by a test and a deliberate break):
+  - It applies only where Alpaca reports the position's free count (`qtyAvailable`). Every sale and the gate still keep each sell under that count, less the sells the gate sent since its read.
+  - It uses a report only if the report arrived before the read the count is set against began: the wait's look, the step's positions read, or the gate's own read. So that read already shows the report's effect.
+  - It reads each leg by its own id, so a linked leg with no report still counts.
+  - It never counts `partial_fill`, `pending_cancel`, `replaced` or `expired`.
+  - Memory: 15 minutes, at most 20,000 reports. When full, a new report is not added and that order keeps counting, as before.
+- **Not changed:**
+  - every one-entry sale, the cheap retry and a close-out retry of named symbols;
+  - the cancel logic (when "cancel every order" is sent again, the hidden-hold test, the lookups);
+  - `returnWhenOnlyOwnSells`;
+  - the loss stop's retry reads.
+  - No request was added. In the Thursday-shape test, the fixed sale makes fewer requests.
+- **Builder's reading, for Michael to confirm:** clause 2 of his request ("when Alpaca's positions show the shares free and the only orders the list says hold them are already reported cancelled or filled") is met by the per-id rule together with the wait's other half: a position whose free count is below its shares still holds the wait. No separate rule was built, and nothing is left out without a report by exact id.
+- **Records** (logging only):
+  - In the close-out looks, `openSells` stays Alpaca's list as it came, and a left-out order carries `reported`.
+  - `heldBy.openList` is the wait's test after the fix, and `heldBy.openListAsListed` is the same test before it.
+  - `sale_blocked` and `sell_refused` add `notCounted` (and `openSellQtyCounted`) when any order was left out.
+  - Both review briefs gained a paragraph, "The close-out fix (Michael's approval of 2026-12-03, night, item 4; ...)".
+- **Tests:** `test/closeout-fix-2026-12-03.test.ts` (16 tests).
+  - In Thursday's shape (the list frozen after the cancel-all, the positions free), every position sold in round 1, under 2 s after the cancel-all, and no sell was refused or too big. Without the reports, the same shape is blocked for the 6 s wait, as on v53.
+  - Deliberate breaks of the changed money code: 15 of 15 caught.
+  - Full suite at `e24a714`: 2,162 of 2,162.
+- **Also on the branch** (test only, group 2): `test/folder-guard.test.ts` now expects `blockReadsOutsideWorkingDirectories` absent. `main` had failed that one test since Michael's `1eaa409`, which landed after v53's deploy, so v53's own full suite was clean.
+- **Round 1:** group 1 (money) and group 2 (wording and logs) started at about 10:20 PM CT on separate review copies, `rv-g1-r1` and `rv-g2-r1`. Round 3 is the last allowed.
