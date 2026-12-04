@@ -1294,3 +1294,15 @@ Michael's item 4 of the night instructions. Branch `closeout-fix-2026-12-03` at 
 Guard tally, continued
 4 | 2026-12-03 about 11:25 PM CT | coordinator | the Fly program by its full path under the home folder, to list the releases (timelimit.pl ... /Users/mtbanta/.fly/bin/fly releases -a sib-tech-cyrus) | "folder-guard: refused by rule b (no path in the home folder outside ~/Projects/sib-tech): /Users/mtbanta/.fly/bin/fly" | a real refusal (a path outside the project), not worked around; Michael's exception (1) allows flyctl to use ~/.fly, but the guard does not know it; the release number is left for Michael to confirm
 ```
+
+## Michael's instructions (Friday 2026-12-04, about 7:20 AM CT), saved verbatim
+
+Michael (2026-12-04, about 7:20 AM CT). Save verbatim in the C2 log.
+1. Clause 2: your reading is accepted.
+2. Build now: a reported-cancelled or filled order also stops counting when its position is already gone. It must not change how any sale is sized.
+3. Build now: the sell gate refuses any sell when Alpaca's free count is not a valid number (no fall-through to Alpaca's refusal), with a log row and an alert.
+4. Both on one commit or two, group 1 and group 2, up to 3 rounds. Target: deploy at today's mid-day pause by the mid-day route, after the 10:30 close-out is flat and the mid-day review is done, with my written yes (ask me here with the commit and release number; I'll send hold first). If both groups haven't passed by 12:30 PM, deploy after the close instead.
+5. The guard refused ~/.fly/bin/fly, one of my two allowed exceptions. Record it as a false refusal; it goes first in next week's guard fix. Tell me today's release number from the worker's start-up record or Discord, without running fly.
+6. No capped on today.
+
+**Builder's note (7:17 AM CT by `date`):** by item 5, guard tally row 4 (the Fly program, 2026-12-03 about 11:25 PM CT) is reclassified as a FALSE refusal of an allowed exception (Michael's exception (1), flyctl and ~/.fly); it goes first in next week's guard fix. Item 1 closes the clause 2 question. Item 6: no `capped on` today.
