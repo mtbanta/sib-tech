@@ -68,7 +68,8 @@ export function openSellOrdersFor(orders: Order[], symbol: string): Array<{ id: 
 // or before `cutoffMs` (the moment just before the read of the positions the count is set against began). Undefined (every order counts, as
 // before) without a lookup, without the position, or without its free count.
 export function endedNotCounted(ended: EndedLookup | null | undefined, pos: Position | undefined, cutoffMs: number): ((id: string) => boolean) | undefined {
-  if (!ended || !pos || pos.qtyAvailable == null) return undefined;
+  // Group 1, round 1 note 3: a free count that is not a finite number (a NaN read from Alpaca) counts as no free count.
+  if (!ended || !pos || pos.qtyAvailable == null || !Number.isFinite(pos.qtyAvailable)) return undefined;
   return (id: string) => {
     try {
       return ended.endedBefore(id, cutoffMs) !== null;
@@ -79,16 +80,20 @@ export function endedNotCounted(ended: EndedLookup | null | undefined, pos: Posi
 }
 
 // Logging only: the open sell orders shown for a symbol that `notCounted` leaves out, with the report each had (Alpaca's raw list stays in
-// `openSells` beside it).
+// `openSells` beside it). Ids are the first 8 characters. Never throws (an empty list if anything fails), so a record cannot stop a sale.
 export function notCountedSells(orders: Order[], symbol: string, ended: EndedLookup | null | undefined, notCounted: ((id: string) => boolean) | undefined, cutoffMs: number): Array<{ id: string; type: string; status: string; qty: number; filledQty: number; reported: EndedEvent }> {
-  if (!ended || !notCounted) return [];
-  const out: Array<{ id: string; type: string; status: string; qty: number; filledQty: number; reported: EndedEvent }> = [];
-  for (const x of openSellOrdersFor(orders, symbol)) {
-    if (!notCounted(x.id)) continue;
-    const reported = ended.endedBefore(x.id, cutoffMs);
-    if (reported) out.push({ id: x.id.slice(0, 8), type: x.type, status: x.status, qty: x.qty, filledQty: x.filledQty, reported });
+  try {
+    if (!ended || !notCounted) return [];
+    const out: Array<{ id: string; type: string; status: string; qty: number; filledQty: number; reported: EndedEvent }> = [];
+    for (const x of openSellOrdersFor(orders, symbol)) {
+      if (!notCounted(x.id)) continue;
+      const reported = ended.endedBefore(x.id, cutoffMs);
+      if (reported) out.push({ id: x.id.slice(0, 8), type: x.type, status: x.status, qty: x.qty, filledQty: x.filledQty, reported });
+    }
+    return out;
+  } catch {
+    return [];
   }
-  return out;
 }
 
 export function flattenLegs(o: Order): Order[] {
@@ -376,10 +381,19 @@ export class SellGate {
     const byCount = held - open - unseen;
     const free = pos?.qtyAvailable != null ? Math.min(byCount, pos.qtyAvailable - unseen) : byCount;
     if (!(req.qty > 0) || req.qty > free + EPS) {
-      const reason = `refused a sell of ${req.qty} ${req.symbol} (${req.reason}): ${held} held, ${open + unseen} already being sold, so ${Math.max(0, free)} can be sold`;
-      // `notCounted` (logging only): the orders shown that this check left out because the live updates had reported them ended.
+      // The close-out fix (logging only): the orders shown that this check left out because the live updates had reported them ended. When
+      // any was, `open` stays the figure on Alpaca's list as it came (as before the fix), `openCounted` is what this check used, and the
+      // alert says how many listed orders were left out.
       const left = notCounted ? notCountedSells(v.open, req.symbol, req.ended, notCounted, v.at) : [];
-      this.d.log?.("sell_refused", { symbol: req.symbol, qty: req.qty, held, open, unseen, reason: req.reason, ...(left.length > 0 ? { qtyAvailable: pos?.qtyAvailable ?? null, notCounted: left.slice(0, 5) } : {}) });
+      let listed = open;
+      try {
+        if (left.length > 0) listed = openSellQty(v.open, req.symbol);
+      } catch {
+        listed = open;
+      }
+      const leftNote = left.length > 0 ? ` (${left.length} more order${left.length === 1 ? "" : "s"} Alpaca still listed, reported cancelled or filled, not counted)` : "";
+      const reason = `refused a sell of ${req.qty} ${req.symbol} (${req.reason}): ${held} held, ${open + unseen} already being sold${leftNote}, so ${Math.max(0, free)} can be sold`;
+      this.d.log?.("sell_refused", { symbol: req.symbol, qty: req.qty, held, open: listed, unseen, reason: req.reason, ...(left.length > 0 ? { openCounted: open, qtyAvailable: pos?.qtyAvailable ?? null, notCounted: left.slice(0, 5), notCountedMore: Math.max(0, left.length - 5) } : {}) });
       this.view = null; // look again next time
       // Not awaited: Discord's own rate limit must never hold up the next sell, close-out sells included.
       void this.d.say("alerts", `**Michael: ${reason}.** A sell larger than the position would be a short sale, and this stack is long only. Nothing was sent.`, { mentionOwner: true }).catch(() => undefined);
@@ -662,10 +676,14 @@ export const SALE_SALES_STORED = 10;
 // the shares free whatever `timedOut` says). A step look's `heldBy.openList` comes from the wait's last open orders, not a new read.
 // Each poll's wait as in SaleChecks.
 // The close-out fix (Michael's approval of 2026-12-03, night, item 4): `openSells` stays Alpaca's list as it came; an order in it that the
-// live updates had reported cancelled or filled (by exact id) before the look began, for a position whose free count Alpaca reports, carries
-// `reported` ("canceled" or "fill") and is not counted by the wait. `heldBy.openList` is the wait's own test with those orders left out;
-// `heldBy.openListAsListed` is the same test on the list as it came (what the wait tested before the fix). They differ only when a report
-// was used.
+// live updates had reported cancelled or filled (by exact id) before the cutoff, for a symbol whose position is in that look's positions
+// read with a free count from Alpaca, carries `reported` ("canceled" or "fill") and is not counted. The cutoff is the look's `at` (asked
+// before its open orders, then its positions, were read); for a step look it is the step's own positions read (`at`), beside the wait's last
+// open orders, so a step look can leave out an order the wait's last look still counted. An order reported for a symbol with no position or
+// no free count in that read is counted and carries no `reported`. `heldBy.openList` is the test with those orders left out;
+// `heldBy.openListAsListed` (present only in a whole-account sale) is the same test on the list as it came (what the wait tested before the
+// fix). They differ only when a report was used. Only non-blind `by: "wait"` looks are the wait's own test; a blind look and a step look are
+// recorded the same way but the wait does not act on them.
 // Kept: the first CLOSEOUT_LOOKS_FIRST looks in `looks` and the latest CLOSEOUT_LOOKS_LAST after them in `lastLooks` (those between
 // counted in `looksMore`), so a long close-out keeps its start and its end; at most CLOSEOUT_POLLS_STORED polls (the rest in
 // `pollsMore`); CLOSEOUT_LOOK_ITEMS_STORED open sells and positions per look (the rest counted in `openSellsMore`, `notFreeMore`).
@@ -1989,7 +2007,7 @@ export class Liquidator {
               qtyAvailable: p.qtyAvailable ?? null,
               openSellQty: openSellQty(openOrders, p.symbol),
               openSells: openSellOrdersFor(openOrders, p.symbol).slice(0, 5),
-              ...(leftOut.length > 0 ? { openSellQtyCounted: openSellQty(openOrders, p.symbol, notCounted), notCounted: leftOut.slice(0, 5) } : {}),
+              ...(leftOut.length > 0 ? { openSellQtyCounted: openSellQty(openOrders, p.symbol, notCounted), notCounted: leftOut.slice(0, 5), notCountedMore: Math.max(0, leftOut.length - 5) } : {}),
               openListAgeMs: this.d.now().getTime() - openReadAt,
               waitedMs: waited,
               hiddenHold: hidden,

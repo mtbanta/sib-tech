@@ -2330,7 +2330,8 @@ export class Worker {
   private afterOrderUpdate(u: TradeUpdate): void {
     const o = u.order;
     this.cancelSeen.note(u); // item 2 of 2026-11-24 (evening); never throws
-    // The close-out fix (2026-12-03, night): every update on its arrival, before the trail may hold it (never throws).
+    // The close-out fix (2026-12-03, night): every update, as it arrives from the live updates, whether or not the trail holds it (the
+    // handler's own trail check runs just before this; a report the trail holds is still noted here, once). Never throws.
     this.endedReports.note(u);
     for (const w of [...this.waiters]) if (w.symbols.has(o.symbol)) w.wake();
     const nowMs = this.d.now().getTime();

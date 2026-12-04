@@ -2,14 +2,21 @@
 // when Alpaca's live updates have reported that exact order cancelled or filled, or when Alpaca's positions show the shares free and the only
 // orders the list says hold them are already reported cancelled or filled. No extra requests."
 //
-// Why: at the 2:45 close-out of 2026-12-03 Alpaca's open-orders list kept showing the take-profits as pending_cancel 5 to 15 s after Alpaca's
-// own records had them cancelled, while its positions already showed every share free; the sale's wait ran out twice on that list.
+// Why: at the 2:45 close-out of 2026-12-03 Alpaca's open-orders list still showed the take-profits as pending_cancel 5.4 s and 15.5 s after
+// Alpaca's own records had them cancelled (the two blocked looks), while its positions already showed every share free; the sale's wait ran out twice on that list.
 //
 // This module only remembers, by exact Alpaca order id, the orders the live updates reported `canceled` or `fill` (filled in full), with the
 // worker's clock at the report's FIRST arrival. Never `partial_fill`, `pending_cancel`, `replaced`, `expired` or any update for the symbol. It
 // sends nothing and never retries. A sale asks `endedBefore(id, cutoffMs)`: the report counts only if it arrived at or before `cutoffMs`, the
 // moment just before the sale's read of the positions it acts on began, so that read already shows the report's effect (a filled sale's
-// shares gone, a cancelled order's shares back). Where Alpaca does not report a free count (`qtyAvailable`), the sales do not ask at all.
+// shares gone, a cancelled order's shares back). Where Alpaca does not report a free count (`qtyAvailable`) for the position, or the position
+// is not in that read, the sales do not ask at all (narrower than Michael's first clause; every sale and the sell gate keep each sell under
+// that free count).
+//
+// Builder's reading, for Michael to confirm: his second clause ("when Alpaca's positions show the shares free and the only orders the list
+// says hold them are already reported cancelled or filled") needs no rule of its own. It is what the per-id rule gives together with the
+// other half of the whole-account wait's test (a position whose free count is below its shares still holds the wait): nothing is ever left
+// out without its own report by exact id.
 //
 // Bounds: a report older than ENDED_REPORTS_MEMORY_MS is dropped, and at most ENDED_REPORTS_MAX are kept. When the memory is full after the old
 // reports are dropped, a new report is NOT added (it is counted in `full`), so the order keeps counting as holding shares, as before this fix:
@@ -72,7 +79,7 @@ export class EndedReports implements EndedLookup {
     return r.event;
   }
 
-  // For tests and the record: how many reports are remembered.
+  // For tests: how many reports are remembered (nothing stores it, nor `counts`).
   size(): number {
     return this.seen.size;
   }

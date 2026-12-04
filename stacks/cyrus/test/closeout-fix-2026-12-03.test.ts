@@ -8,7 +8,7 @@
 // share free. Research input for a human decision, never an instruction to act. Paper trading only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Liquidator, SellGate, openSellQty, endedNotCounted, type LiquidateResult } from "../src/sells.ts";
+import { Liquidator, SellGate, openSellQty, endedNotCounted, notCountedSells, type LiquidateResult } from "../src/sells.ts";
 import { EndedReports, ENDED_REPORTS_MAX, ENDED_REPORTS_MEMORY_MS } from "../src/ended-reports.ts";
 import type { Order } from "../src/alpaca-trading.ts";
 import { clientOrderIdFor } from "../src/gate.ts";
@@ -25,7 +25,11 @@ function world(opts: { ended: boolean; reportQtyAvailable?: boolean }) {
   if (opts.reportQtyAvailable === false) sim.reportQtyAvailable = false;
   const events: Array<{ event: string; data: any }> = [];
   const log = (event: string, data?: Record<string, unknown>) => void events.push({ event, data });
-  const say = async () => true;
+  const says: string[] = [];
+  const say = async (_channel: string, text: string) => {
+    says.push(text);
+    return true;
+  };
   const gate = new SellGate({ broker: sim, say, nowMs: () => sim.simMs, log });
   const ended = new EndedReports(() => sim.simMs);
   sim.onOrderEvent = (event, o, atMs) => ended.note({ event, order: o, positionQty: null, atMs });
@@ -40,7 +44,7 @@ function world(opts: { ended: boolean; reportQtyAvailable?: boolean }) {
       return f(...a);
     };
   }
-  return { sim, events, gate, ended, liquidator, calls, start: () => (recording = true) };
+  return { sim, events, says, gate, ended, liquidator, calls, start: () => (recording = true) };
 }
 type World = ReturnType<typeof world>;
 
@@ -199,6 +203,13 @@ test("the gate: with the report in before its read, the sell goes, and is still 
   assert.equal(big.status, "refused");
   const refused = w.events.find((e) => e.event === "sell_refused")!.data;
   assert.equal(refused.notCounted[0].reported, "canceled", "the refusal names the order left out");
+  // Round 2 (group 2, round 1 finding 2): `open` stays the figure on Alpaca's list as it came; `openCounted` is what the check used.
+  assert.equal(refused.open, 10, "Alpaca's list still showed the bracket's 10");
+  assert.equal(refused.openCounted, 0, "the check left both reported exits out");
+  assert.equal(refused.qtyAvailable, 6);
+  assert.equal(refused.notCountedMore, 0);
+  const alert = w.says.find((s) => s.includes("refused a sell of 10 AAA"))!;
+  assert.match(alert, /0 already being sold \(2 more orders Alpaca still listed, reported cancelled or filled, not counted\), so 6 can be sold/);
   w.gate.invalidate();
   const ok = await w.gate.sell({ symbol: "AAA", qty: 6, clientOrderId: "cyrus-x-test-3", reason: "close-out", ended: w.ended });
   assert.equal(ok.status, "sent");
@@ -238,6 +249,7 @@ test("endedNotCounted: nothing is left out without a lookup, without the positio
   assert.equal(endedNotCounted(e, undefined, 2_000), undefined);
   assert.equal(endedNotCounted(e, { ...pos, qtyAvailable: undefined }, 2_000), undefined);
   assert.equal(endedNotCounted(e, { ...pos, qtyAvailable: null }, 2_000), undefined);
+  assert.equal(endedNotCounted(e, { ...pos, qtyAvailable: Number.NaN }, 2_000), undefined, "a free count that is not a number is no free count");
   assert.equal(endedNotCounted(e, pos, 2_000)!("X"), true);
   assert.equal(endedNotCounted(e, pos, 999)!("X"), false, "a report after the cutoff is not used");
 });
@@ -286,6 +298,65 @@ test("a close-out look records Alpaca's list as it came, the orders left out wit
   assert.equal(used!.openSells![0]!.status, "pending_cancel", "the status stays as Alpaca listed it");
   assert.equal(used!.heldBy.openListAsListed, true);
   assert.equal(used!.heldBy.openList, false);
+});
+
+test("the wait's cutoff: a report that arrives after a look began (between its open-orders read and its positions read) is not used by that look", async () => {
+  const w = world({ ended: true });
+  w.sim.cancelMs = 2_000; // the cancels finish after the plain half second, so the first look the wait acts on comes before them
+  await hold(w, "AAA", 7, 20, 1);
+  staleListAfterCancelAll(w, 30_000);
+  // In the first positions read of a look the wait acts on (after the blind look): the cancels finish and are reported just before it, after
+  // that look's open orders were read.
+  const cancelAll = w.sim.cancelAllOrders.bind(w.sim);
+  let cancelAt = Infinity;
+  w.sim.cancelAllOrders = async () => {
+    const r = await cancelAll();
+    if (cancelAt === Infinity) cancelAt = w.sim.simMs;
+    return r;
+  };
+  const listPositions = w.sim.listPositions.bind(w.sim);
+  let reportedAt = Infinity;
+  w.sim.listPositions = async (...a: Parameters<SimBroker["listPositions"]>) => {
+    if (reportedAt === Infinity && w.sim.simMs >= cancelAt + 450) {
+      w.sim.advance(2_000);
+      reportedAt = w.sim.simMs;
+    }
+    return listPositions(...a);
+  };
+  const res = await w.liquidator.flatten({ reason: "close-out", tradeDate: D, recordCloseoutLooks: true });
+  assert.ok(Number.isFinite(reportedAt), "the reports came during a look");
+  const looks = [...(res.closeoutChecks?.looks ?? []), ...(res.closeoutChecks?.lastLooks ?? [])].filter((l) => l.by === "wait" && !l.blind);
+  const during = looks.filter((l) => Date.parse(l.at) < reportedAt).at(-1);
+  assert.ok(during, "a wait look began before the reports");
+  assert.equal(during!.heldBy.openList, true, "that look still counts the take-profit (its report came after the look began)");
+  assert.ok(!during!.openSells?.some((s) => s.reported), "and marks nothing as reported");
+  assert.ok(looks.some((l) => Date.parse(l.at) >= reportedAt && l.heldBy.openList === false), "the next look uses the report");
+  assert.equal(res.flat, true);
+  assert.equal(w.sim.oversellAttempts, 0);
+});
+
+test("the record helper never throws into a sale: a lookup that throws when asked again still leaves the gate's refusal and its row", async () => {
+  const w = world({ ended: true });
+  await hold(w, "AAA", 10, 20, 1);
+  w.sim.freeze();
+  for (const l of w.sim.orders.find((o) => o.symbol === "AAA" && o.side === "buy")!.legs) await w.sim.cancelOrder(l.id);
+  w.sim.advance(300);
+  w.sim.staleHeld.set("AAA", 4);
+  w.gate.invalidate();
+  const asked = new Map<string, number>();
+  const awkward = {
+    endedBefore(id: string, cutoffMs: number) {
+      const n = (asked.get(id) ?? 0) + 1;
+      asked.set(id, n);
+      if (n > 1) throw new Error("asked twice");
+      return w.ended.endedBefore(id, cutoffMs);
+    },
+  };
+  const r = await w.gate.sell({ symbol: "AAA", qty: 10, clientOrderId: "cyrus-x-test-5", reason: "close-out", ended: awkward });
+  assert.equal(r.status, "refused");
+  assert.ok(w.events.some((e) => e.event === "sell_refused"), "the refusal row is still written");
+  assert.deepEqual(notCountedSells(w.sim.orders, "AAA", { endedBefore: () => { throw new Error("x"); } }, () => true, w.sim.simMs), [], "the helper returns an empty list");
+  assert.equal(w.sim.oversellAttempts, 0);
 });
 
 test("the worker: every live update reaches the reports on arrival, and the worker's sales are given them", async () => {
