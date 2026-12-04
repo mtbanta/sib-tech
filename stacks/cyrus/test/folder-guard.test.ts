@@ -409,10 +409,12 @@ test(".claude/settings.json carries the documented keys and both hooks block on 
   type Hook = { type: string; command: string; timeout: number; onFailure: string };
   type Entry = { matcher: string; hooks: Hook[] };
   const s = JSON.parse(readFileSync(SETTINGS, "utf8")) as {
-    permissions: { blockReadsOutsideWorkingDirectories: boolean; deny: string[]; additionalDirectories?: unknown };
+    permissions: { blockReadsOutsideWorkingDirectories?: boolean; deny: string[]; additionalDirectories?: unknown };
     hooks: { PreToolUse: Entry[] };
   };
-  assert.equal(s.permissions.blockReadsOutsideWorkingDirectories, true);
+  // Michael removed the read block by hand (his item 3 of 2026-12-03, about 5:55 PM CT; commit 1eaa409); the guard hooks stay.
+  assert.equal(s.permissions.blockReadsOutsideWorkingDirectories, undefined);
+  assert.deepEqual(Object.keys(s.permissions), ["deny"]);
   assert.deepEqual(s.permissions.deny, ["Edit(/.claude/settings.json)", "Edit(/.claude/settings.local.json)", "Edit(/.claude/hooks/**)"]);
   assert.equal(s.permissions.additionalDirectories, undefined);
   assert.deepEqual(

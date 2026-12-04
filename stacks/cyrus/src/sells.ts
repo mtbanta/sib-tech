@@ -18,6 +18,7 @@ import { MAX_EARLY_WAKES } from "./early-wake.ts";
 import type { PauseEnd } from "./cancel-seen.ts";
 import { MOVED_TAKE_PROFIT, MOVE_CLIENT_ID_PREFIX, MOVE_FILL_WAIT_MS, MOVE_MAX_PER_SALE, MOVE_SEND_WINDOW_MS, MOVE_SETS_CLIENT_ID, type MoveRow, type MoveWatch, MOVE_REPLACE_TIMEOUT_MS, MOVE_STOPS_TIMEOUT_MS, MOVE_VIEW_MAX_AGE_MS, pricedMoves, type QuoteIn, type Skip, stopVerdict, structuralCandidates, withStops } from "./moved-take-profit.ts";
 import { isExitPair, pairBroken, pairStopLeg } from "./exit-pair.ts";
+import type { EndedEvent, EndedLookup } from "./ended-reports.ts";
 
 export type Say = (channel: "commands" | "trading" | "alerts", text: string, opts?: { mentionOwner?: boolean }) => Promise<boolean>;
 
@@ -31,9 +32,12 @@ const remaining = (o: Order) => Math.max(0, o.qty - o.filledQty);
 // Shares that open sell orders could still sell, for one symbol. Two linked exit orders (a bracket's take-profit and
 // stop, or any order with sell legs under it) are one-cancels-other, only one can fill, so a linked group counts once
 // (its largest member), not twice.
-export function openSellQty(orders: Order[], symbol: string): number {
+// `notCounted` (the close-out fix of 2026-12-03, night; whole-account sales only, see `endedNotCounted`): an order (or leg) for which it
+// returns true is left out, each by its own id, so a linked order the live updates have not reported still counts. Absent: every order
+// shown counts, as before.
+export function openSellQty(orders: Order[], symbol: string, notCounted?: (id: string) => boolean): number {
   let total = 0;
-  const live = (o: Order) => o.symbol === symbol && o.side === "sell" && OPEN_STATUSES.has(o.status);
+  const live = (o: Order) => o.symbol === symbol && o.side === "sell" && OPEN_STATUSES.has(o.status) && !(notCounted?.(o.id) ?? false);
   for (const o of orders) {
     if (o.side === "buy") {
       const legs = flattenLegs(o).filter(live);
@@ -54,6 +58,35 @@ export function openSellOrdersFor(orders: Order[], symbol: string): Array<{ id: 
   for (const o of orders) {
     const group = o.side === "buy" ? flattenLegs(o).filter(live) : o.symbol === symbol ? [o, ...flattenLegs(o)].filter(live) : [];
     for (const x of group) out.push({ id: x.id, clientOrderId: o.clientOrderId, type: x.type, status: x.status, qty: x.qty, filledQty: x.filledQty });
+  }
+  return out;
+}
+
+// The close-out fix (Michael's approval of 2026-12-03, night, item 4; ended-reports.ts): in a whole-account sale, the orders Alpaca's live
+// updates reported cancelled or filled, by exact id, no longer count as holding a symbol's shares. Only when Alpaca reports a free count for
+// the position (`qtyAvailable`), which every sale and the sell gate still keep their quantity under, and only for a report that arrived at
+// or before `cutoffMs` (the moment just before the read of the positions the count is set against began). Undefined (every order counts, as
+// before) without a lookup, without the position, or without its free count.
+export function endedNotCounted(ended: EndedLookup | null | undefined, pos: Position | undefined, cutoffMs: number): ((id: string) => boolean) | undefined {
+  if (!ended || !pos || pos.qtyAvailable == null) return undefined;
+  return (id: string) => {
+    try {
+      return ended.endedBefore(id, cutoffMs) !== null;
+    } catch {
+      return false; // when in doubt the order counts
+    }
+  };
+}
+
+// Logging only: the open sell orders shown for a symbol that `notCounted` leaves out, with the report each had (Alpaca's raw list stays in
+// `openSells` beside it).
+export function notCountedSells(orders: Order[], symbol: string, ended: EndedLookup | null | undefined, notCounted: ((id: string) => boolean) | undefined, cutoffMs: number): Array<{ id: string; type: string; status: string; qty: number; filledQty: number; reported: EndedEvent }> {
+  if (!ended || !notCounted) return [];
+  const out: Array<{ id: string; type: string; status: string; qty: number; filledQty: number; reported: EndedEvent }> = [];
+  for (const x of openSellOrdersFor(orders, symbol)) {
+    if (!notCounted(x.id)) continue;
+    const reported = ended.endedBefore(x.id, cutoffMs);
+    if (reported) out.push({ id: x.id.slice(0, 8), type: x.type, status: x.status, qty: x.qty, filledQty: x.filledQty, reported });
   }
   return out;
 }
@@ -131,7 +164,11 @@ export class SellGate {
   // held minus the sells already open.
   // `time` (item 1 of 2026-11-21, logging only): the sale's timer for the gate's own reads, when this sell makes them.
   // `takeProfitPrice` (the exit pair, 2026-11-21), with `stopPrice`: one OCO order of a limit at that price and the stop; the same check.
-  sell(req: { symbol: string; qty: number; clientOrderId: string; reason: string; stopPrice?: number; takeProfitPrice?: number; raiseSale?: RaiseSale }, time?: GateReadTimer): Promise<SellResult> {
+  // `ended` (the close-out fix of 2026-12-03, night): given only by a whole-account sale's market sell. Orders Alpaca's live updates reported
+  // cancelled or filled, by exact id, before this check's read began, are not counted as already being sold (`endedNotCounted`); the sell
+  // must still fit under Alpaca's own free count (`qtyAvailable`) less the sells this gate sent since the read, and without a free count
+  // nothing is left out.
+  sell(req: { symbol: string; qty: number; clientOrderId: string; reason: string; stopPrice?: number; takeProfitPrice?: number; raiseSale?: RaiseSale; ended?: EndedLookup }, time?: GateReadTimer): Promise<SellResult> {
     const behind = this.behindRaise(req.reason, req.symbol, req.raiseSale);
     const run = this.chain.then(() => (behind?.(), this.run(req, time)));
     this.chain = run.catch(() => undefined);
@@ -304,7 +341,8 @@ export class SellGate {
     return this.read();
   }
 
-  private async read(time?: GateReadTimer): Promise<{ positions: Position[]; open: Order[] }> {
+  // `at`: this gate's clock just before the open orders were read (the positions are read after them).
+  private async read(time?: GateReadTimer): Promise<{ positions: Position[]; open: Order[]; at: number }> {
     const t = this.nowMs();
     if (this.view && t - this.view.at < VIEW_MAX_AGE_MS) return this.view;
     // Open orders FIRST, then positions: a sell that fills between the two reads then shows up in both (the shares gone
@@ -321,8 +359,8 @@ export class SellGate {
     return this.view;
   }
 
-  private async run(req: { symbol: string; qty: number; clientOrderId: string; reason: string; stopPrice?: number; takeProfitPrice?: number }, time?: GateReadTimer): Promise<SellResult> {
-    let v: { positions: Position[]; open: Order[] };
+  private async run(req: { symbol: string; qty: number; clientOrderId: string; reason: string; stopPrice?: number; takeProfitPrice?: number; ended?: EndedLookup }, time?: GateReadTimer): Promise<SellResult> {
+    let v: { positions: Position[]; open: Order[]; at: number };
     try {
       v = await this.read(time);
     } catch (err) {
@@ -331,13 +369,17 @@ export class SellGate {
     }
     const pos = v.positions.find((p) => p.symbol === req.symbol);
     const held = pos?.qty ?? 0;
-    const open = openSellQty(v.open, req.symbol);
+    // The close-out fix (2026-12-03, night): a whole-account market sell leaves out orders reported ended before this read began.
+    const notCounted = endedNotCounted(req.ended, pos, v.at);
+    const open = openSellQty(v.open, req.symbol, notCounted);
     const unseen = this.sent.filter((x) => x.symbol === req.symbol && x.at >= (this.view?.at ?? 0)).reduce((n, x) => n + x.qty, 0);
     const byCount = held - open - unseen;
     const free = pos?.qtyAvailable != null ? Math.min(byCount, pos.qtyAvailable - unseen) : byCount;
     if (!(req.qty > 0) || req.qty > free + EPS) {
       const reason = `refused a sell of ${req.qty} ${req.symbol} (${req.reason}): ${held} held, ${open + unseen} already being sold, so ${Math.max(0, free)} can be sold`;
-      this.d.log?.("sell_refused", { symbol: req.symbol, qty: req.qty, held, open, unseen, reason: req.reason });
+      // `notCounted` (logging only): the orders shown that this check left out because the live updates had reported them ended.
+      const left = notCounted ? notCountedSells(v.open, req.symbol, req.ended, notCounted, v.at) : [];
+      this.d.log?.("sell_refused", { symbol: req.symbol, qty: req.qty, held, open, unseen, reason: req.reason, ...(left.length > 0 ? { qtyAvailable: pos?.qtyAvailable ?? null, notCounted: left.slice(0, 5) } : {}) });
       this.view = null; // look again next time
       // Not awaited: Discord's own rate limit must never hold up the next sell, close-out sells included.
       void this.d.say("alerts", `**Michael: ${reason}.** A sell larger than the position would be a short sale, and this stack is long only. Nothing was sent.`, { mentionOwner: true }).catch(() => undefined);
@@ -619,6 +661,11 @@ export const SALE_SALES_STORED = 10;
 // `holding: false` with `timedOut` true and a half still true is a wait that ran out its time (a look with both halves false found
 // the shares free whatever `timedOut` says). A step look's `heldBy.openList` comes from the wait's last open orders, not a new read.
 // Each poll's wait as in SaleChecks.
+// The close-out fix (Michael's approval of 2026-12-03, night, item 4): `openSells` stays Alpaca's list as it came; an order in it that the
+// live updates had reported cancelled or filled (by exact id) before the look began, for a position whose free count Alpaca reports, carries
+// `reported` ("canceled" or "fill") and is not counted by the wait. `heldBy.openList` is the wait's own test with those orders left out;
+// `heldBy.openListAsListed` is the same test on the list as it came (what the wait tested before the fix). They differ only when a report
+// was used.
 // Kept: the first CLOSEOUT_LOOKS_FIRST looks in `looks` and the latest CLOSEOUT_LOOKS_LAST after them in `lastLooks` (those between
 // counted in `looksMore`), so a long close-out keeps its start and its end; at most CLOSEOUT_POLLS_STORED polls (the rest in
 // `pollsMore`); CLOSEOUT_LOOK_ITEMS_STORED open sells and positions per look (the rest counted in `openSellsMore`, `notFreeMore`).
@@ -633,11 +680,11 @@ export interface CloseoutLook {
   blind?: true;
   positions: number | null;
   shares: number | null;
-  openSells: Array<{ id: string; symbol: string; type: string; status: string; qty: number; filledQty: number }> | null;
+  openSells: Array<{ id: string; symbol: string; type: string; status: string; qty: number; filledQty: number; reported?: EndedEvent }> | null;
   openSellsMore: number;
   notFree: Array<{ symbol: string; qty: number; qtyAvailable: number }> | null;
   notFreeMore: number;
-  heldBy: { openList: boolean | null; freeCount: boolean | null };
+  heldBy: { openList: boolean | null; openListAsListed?: boolean | null; freeCount: boolean | null };
   timedOut: boolean | null;
   holding: boolean | null;
 }
@@ -811,6 +858,10 @@ export interface LiquidatorDeps {
   // The trailing stop (2026-11-30): the raise in flight a sale of these symbols (null: the whole account) waits for, and where each wait is told.
   // `unsettledIds`: the new stops, where known, of raises not settled, which a sale cancels by name.
   raise?: RaiseWaits;
+  // The close-out fix (Michael's approval of 2026-12-03, night, item 4): the orders Alpaca's live updates reported cancelled or filled, by
+  // exact id (ended-reports.ts). Read only by a sale of the whole account (no `only`): its wait's test, its own count of the shares free and
+  // its sell gate check leave those orders out (`endedNotCounted`). Unset: every order shown counts, as before.
+  ended?: EndedLookup;
 }
 
 // At most MAX_EARLY_WAKES early wake-ups in one liquidation, so a burst of updates cannot turn the waits into a run of extra looks (5
@@ -935,6 +986,8 @@ export class Liquidator {
     const raiseSale: RaiseSale = o.raiseSale ?? { waitedMs: 0 }; // the trailing stop: what this sale waits because of raises, on one clock
     const waitMs = o.waitCancelMs ?? 6_000;
     const only = o.only ? new Set(o.only) : null;
+    // The close-out fix (2026-12-03, night): only a sale of the whole account reads the live updates' reports of ended orders.
+    const ended: EndedLookup | null = only === null ? (this.d.ended ?? null) : null;
     const result: LiquidateResult = { flat: false, remaining: [], sold: [], errors: [] };
     const steps: LiquidateSteps = { cancelsSentAt: [], cancelsAnsweredAt: [], sells: [] };
     const stamp = () => this.d.now().toISOString();
@@ -1000,10 +1053,24 @@ export class Liquidator {
     const noteCoLook = (round: number, by: CloseoutLook["by"], at: number, openMs: number | null, positionsMs: number | null, syms: ReadonlySet<string>, held: Position[] | null, open: Order[] | null, holding: boolean | null, blind: boolean, timedOut: boolean | null = null): void => {
       try {
         if (!coChecks) return;
-        const sells = open ? [...syms].flatMap((sym) => openSellOrdersFor(open, sym).map((x) => ({ id: x.id.slice(0, 8), symbol: sym, type: x.type, status: x.status, qty: x.qty, filledQty: x.filledQty }))) : null;
+        // The close-out fix (2026-12-03, night): which orders the wait leaves out at this look (reports that arrived by `at`).
+        const notCountedOf = (sym: string) => endedNotCounted(ended, held?.find((p) => p.symbol === sym), at);
+        const sells = open
+          ? [...syms].flatMap((sym) => {
+              const nc = notCountedOf(sym);
+              return openSellOrdersFor(open, sym).map((x) => {
+                const reported = nc?.(x.id) ? ended?.endedBefore(x.id, at) : null;
+                return { id: x.id.slice(0, 8), symbol: sym, type: x.type, status: x.status, qty: x.qty, filledQty: x.filledQty, ...(reported ? { reported } : {}) };
+              });
+            })
+          : null;
         const notFree = held ? held.filter((p) => p.qtyAvailable != null && p.qtyAvailable < p.qty - EPS).map((p) => ({ symbol: p.symbol, qty: p.qty, qtyAvailable: p.qtyAvailable as number })) : null;
-        // The two halves of the whole-account wait's test (`stillHolding` below), written the same way.
-        const heldBy = { openList: open ? [...syms].some((sym) => openSellQty(open, sym) > EPS) : null, freeCount: held ? held.some((p) => p.qtyAvailable != null && p.qtyAvailable < p.qty - EPS) : null };
+        // The two halves of the whole-account wait's test (`stillHolding` below), written the same way; `openListAsListed` without the fix.
+        const heldBy = {
+          openList: open ? [...syms].some((sym) => openSellQty(open, sym, notCountedOf(sym)) > EPS) : null,
+          ...(ended ? { openListAsListed: open ? [...syms].some((sym) => openSellQty(open, sym) > EPS) : null } : {}),
+          freeCount: held ? held.some((p) => p.qtyAvailable != null && p.qtyAvailable < p.qty - EPS) : null,
+        };
         const N = CLOSEOUT_LOOK_ITEMS_STORED;
         const look: CloseoutLook = { round, by, at: iso(at), openMs, positionsMs, ok: held !== null, ...(blind ? { blind: true as const } : {}), positions: held ? held.length : null, shares: held ? held.reduce((t, p) => t + p.qty, 0) : null, openSells: sells ? sells.slice(0, N) : null, openSellsMore: sells ? Math.max(0, sells.length - N) : 0, notFree: notFree ? notFree.slice(0, N) : null, notFreeMore: notFree ? Math.max(0, notFree.length - N) : 0, heldBy, timedOut, holding };
         if (coChecks.looks.length < CLOSEOUT_LOOKS_FIRST) coChecks.looks.push(look);
@@ -1700,9 +1767,11 @@ export class Liquidator {
         };
         // Fix A: against the recounted shares, so a count that the take-profit made stale no longer holds the wait for 6 seconds.
         const leftNow = (sym: string): number => ownLeft(sym, held.find((x) => x.symbol === sym)?.qty ?? 0, openOrders);
+        // The close-out fix (2026-12-03, night): in a sale of the whole account (`ended` set), an order the live updates reported cancelled or
+        // filled before this look began is not counted (only where Alpaca reports the position's free count, which the second half tests).
         const stillHolding = own
           ? [...symbols].some((sym) => leftNow(sym) > EPS && freeNow(sym) < leftNow(sym) - EPS)
-          : [...symbols].some((sym) => openSellQty(openOrders, sym) > EPS) || held.some((p) => p.qtyAvailable != null && p.qtyAvailable < p.qty - EPS);
+          : [...symbols].some((sym) => openSellQty(openOrders, sym, endedNotCounted(ended, held.find((p) => p.symbol === sym), lookAt)) > EPS) || held.some((p) => p.qtyAvailable != null && p.qtyAvailable < p.qty - EPS);
         // Whether the wait goes on (the same condition as before, written once so the record below and the loop share it).
         const goesOn = stillHolding && !(waited >= waitMs) && !(own && !cancelledInAttempt);
         try {
@@ -1768,7 +1837,9 @@ export class Liquidator {
             if (ownOpenSellQty(openOrders, p.symbol) > EPS) (result.coveredByOwnSale ??= []).push(p.symbol);
             continue; // that entry's own shares are sold, or gone at its own exits (part B, fix A)
           }
-          const free = Math.min(p.qty - openSellQty(openOrders, p.symbol), p.qtyAvailable ?? Infinity, cap);
+          // The close-out fix (2026-12-03, night): a whole-account sale leaves out orders reported ended before this step's positions read began.
+          const notCounted = endedNotCounted(ended, p, stepAt);
+          const free = Math.min(p.qty - openSellQty(openOrders, p.symbol, notCounted), p.qtyAvailable ?? Infinity, cap);
           // A4 (group 1 review, rounds 1 and 2): a resting fresh stop of ours (cyrus-p-) holds the shares (for example after a restart, when
           // the worker's memory of it is gone). It counts as protection only when it covers the symbol's WHOLE holding (it is placed only
           // when its entry holds the whole symbol); then nothing is sold, nothing is cancelled, and it is not stuck. With another position
@@ -1908,6 +1979,8 @@ export class Liquidator {
             // Something is still holding the shares; the next round cancels again. Michael's decision of 2026-11-09 (logging only, no
             // request added): say what held them, from the reads already made.
             blocked++;
+            // The close-out fix (logging only): the orders shown that this step left out (reported ended), beside Alpaca's list as it came.
+            const leftOut = notCountedSells(openOrders, p.symbol, ended, notCounted, stepAt);
             this.d.log?.("sale_blocked", {
               symbol: p.symbol,
               reason: o.reason,
@@ -1916,6 +1989,7 @@ export class Liquidator {
               qtyAvailable: p.qtyAvailable ?? null,
               openSellQty: openSellQty(openOrders, p.symbol),
               openSells: openSellOrdersFor(openOrders, p.symbol).slice(0, 5),
+              ...(leftOut.length > 0 ? { openSellQtyCounted: openSellQty(openOrders, p.symbol, notCounted), notCounted: leftOut.slice(0, 5) } : {}),
               openListAgeMs: this.d.now().getTime() - openReadAt,
               waitedMs: waited,
               hiddenHold: hidden,
@@ -1924,7 +1998,7 @@ export class Liquidator {
           }
           const id = `cyrus-x-${o.tradeDate.replaceAll("-", "")}-${p.symbol}-${this.d.now().getTime().toString(36)}-${round}`;
           const saleAskedAt = this.d.now().getTime(); // decision 2 of 2026-11-25 (logging only)
-          const r = await this.d.gate.sell({ symbol: p.symbol, qty: free, clientOrderId: id, reason: o.reason, raiseSale }, gateTimer);
+          const r = await this.d.gate.sell({ symbol: p.symbol, qty: free, clientOrderId: id, reason: o.reason, raiseSale, ...(ended ? { ended } : {}) }, gateTimer);
           try {
             if (checks && checks.sales.length < SALE_SALES_STORED) checks.sales.push({ round, qty: free, askedAt: iso(saleAskedAt), answeredAt: iso(this.d.now().getTime()), status: r.status });
           } catch {
