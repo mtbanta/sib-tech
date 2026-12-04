@@ -20,6 +20,7 @@ export const STORED_INFO_EVENTS = new Set([
   "loss_stop_sale_retried",
   "future_days_reset",
   "sell_refused",
+  "invalid_free_count", // Michael's item 3 of 2026-12-04: a sale stopped before the gate by an invalid free count from Alpaca
   "sell_failed",
   "liquidation_result",
   "unprotected_position_already_gone",

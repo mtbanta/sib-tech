@@ -2848,6 +2848,9 @@ async function retryLossStopCheck(d: RiskDeps, day: DayRecord, mem: LossStopMemo
     const openMine = openSellQty(mine, p.symbol);
     const openOthers = openSellQty(others, p.symbol);
     const free = Math.min(p.qty - openMine - openOthers, p.qtyAvailable ?? Infinity);
+    // Michael's item 3 of 2026-12-04 and his choice of about 7:35 AM CT (logging and the alert only): an invalid free count from Alpaca stops
+    // this retry's sale of the symbol here, before the gate, so the row and the alert are made here (sells.ts, SellGate.noteInvalidFreeCount).
+    if (!(free > 1e-6) && p.qtyAvailable != null && !Number.isFinite(p.qtyAvailable)) gate.noteInvalidFreeCount("loss stop retry", p.symbol, p.qtyAvailable, "daily loss stop (retry)");
     if (free > 1e-6) {
       const cost = gate.needsRead() ? 3 : 1; // the gate reads again (2 requests) after a refused sell
       if (!canSpend(cost)) {
