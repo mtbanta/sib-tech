@@ -1439,3 +1439,25 @@ Michael (2026-12-04, about 8:50 AM CT). Save verbatim in the C2 log.
    - if the extras have passed both groups by then, deploy that commit;
    - if not, deploy de945ac as reviewed, and the extras go after the close once they pass.
    The mid-day cutoff stays 12:30 PM.
+
+## The extras built (`6b806a5`, branch `extras-2026-12-04`), round 1 started (written 8:59 AM CT by `date`)
+
+**Builder's finding before building:** a sell quantity that is not a number was already refused by the gate and never sent. The count check `!(req.qty > 0) || req.qty > free + EPS` is true for NaN and both infinities. It was refused under the short-sale row and alert, so item 4 gives it its own row and the item 3 alert. Group 1's round 1 question 3 ("would still pass the gate's count") was wrong on this point.
+
+**Built, on top of `de945ac`:**
+- **The sell quantity:** the gate refuses a quantity that is not finite, right after its read and before the item 3 check.
+  - Row: `sell_refused` with `invalidQty`, `qty` null, `held` and `alerted`.
+  - Alert: the item 3 alert, under the same per-symbol limit.
+  - **Builder's reading:** "not a valid number" means not finite. Zero and negative quantities keep the short-sale refusal.
+- **The alert limit:**
+  - The 10 minutes start when Discord answers that the post succeeded.
+  - One post in flight per symbol, at most 10 minutes.
+  - After a failed post (Discord answered no, the post failed, or it threw at once), the next try for that symbol waits 30 s, doubling to at most 10 minutes. **Builder's backoff**, under the standing rule that every retry has a limit and a backoff.
+  - A late answer from an earlier try is ignored.
+- The trailing stop's raise is not covered, as Michael said.
+- **Briefs:** Michael's items 1 and 3 cited as his; item 2's report of shares found after a flat close-out added for the reviewers; clause 2 marked accepted (his 7:20 AM item 1). The same clause 2 note was updated in the `ended-reports.ts` comment.
+- **Tests:** new file `test/sell-qty-and-alert-limit-2026-12-04.test.ts` (12 tests). Deliberate breaks: 29 of 29 caught across both Friday test files. Full suite: 2,192 of 2,192.
+- **Branch:** `free-count-and-gone-2026-12-04` stays at `de945ac` for the fallback deploy.
+- Round 1 started at about 8:58 AM CT for both groups, on new copies `rv-ext-g1` and `rv-ext-g2`.
+
+**Guard tally, row 7:** the guard refused, by rule d, a command naming my scratch path with a typo (a "/" where the folder name has "-"). That was a correct refusal of a path outside this session's folder. The command was rerun with the right path.
