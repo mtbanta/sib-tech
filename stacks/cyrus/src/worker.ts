@@ -21,6 +21,7 @@ import type { Governor } from "./governor.ts";
 import { Liquidator, OPEN_STATUSES, SellGate, flattenLegs } from "./sells.ts";
 import { MoveWatch } from "./moved-take-profit.ts";
 import { CancelSeen } from "./cancel-seen.ts";
+import { EndedReports } from "./ended-reports.ts";
 import type { Order } from "./alpaca-trading.ts";
 import { formatLiveList } from "./universe.ts";
 import { priceCeilingFor, priceSkipLine } from "./screen.ts";
@@ -455,10 +456,15 @@ export class Worker {
     this.moveWatch = new MoveWatch(() => deps.now().getTime());
     // Michael's approval of 2026-11-24 (evening), item 2: the live cancel confirmations by exact order id (never sends anything).
     this.cancelSeen = new CancelSeen({ now: () => deps.now().getTime(), live: () => this.orderStreamLive(), sleep: deps.sleep ?? ((t: number) => new Promise<void>((r) => setTimeout(r, t))) });
+    // The close-out fix (Michael's approval of 2026-12-03, night, item 4): the live updates' reports of ended orders, by exact id, on the same
+    // clock as the sell gate and the sales (never sends anything).
+    this.endedReports = new EndedReports(() => deps.now().getTime());
     const latestQuotes = deps.latestQuotes;
     this.liquidator = new Liquidator({ broker: deps.broker, gate: this.sellGate, now: deps.now, sleep: deps.sleep, log: (e, data) => deps.log?.("info", e, data), waitEvent: (symbols, ms) => this.waitEvent(symbols, ms),
       // Item 2 of 2026-11-24 (evening): one position's own sale ends its half-second pause once every order it cancelled is reported cancelled.
       waitCancelled: (ids, ms) => this.cancelSeen.wait(ids, ms),
+      // The close-out fix: read only by a sale of the whole account.
+      ended: this.endedReports,
       // The moved take-profit (Michael's decision of 2026-11-18): each replace only with room for one more request above the urgent floor.
       ...(latestQuotes ? { moves: { quotes: (symbols: string[]) => latestQuotes(symbols), stopsFor: (legs: Array<{ legId: string; groupId: string; symbol: string }>) => this.stopsForMoves(legs), watch: this.moveWatch, room: () => this.budget.urgentRoom(1), live: () => this.orderStreamLive(), isRaisedStop: (o: Order) => this.trail.isRaisedStop(o) } } : {}),
       // The trailing stop: a sale waits for a raise in flight (at most 1 s, stored).
@@ -571,6 +577,8 @@ export class Worker {
   }
   // Item 2 of 2026-11-24 (evening): orders the live updates reported cancelled, by exact id (cancel-seen.ts).
   readonly cancelSeen: CancelSeen;
+  // The close-out fix (2026-12-03, night): orders the live updates reported cancelled or filled, by exact id (ended-reports.ts).
+  readonly endedReports: EndedReports;
 
   // The moved take-profit: the stop price of each take-profit leg's bracket, from what the worker already holds (no request). First the order
   // sync's copy of the entry (its stop leg, exactly as Alpaca holds it); else the entry's stored row, its stop rounded down to the cent as it
@@ -2322,6 +2330,9 @@ export class Worker {
   private afterOrderUpdate(u: TradeUpdate): void {
     const o = u.order;
     this.cancelSeen.note(u); // item 2 of 2026-11-24 (evening); never throws
+    // The close-out fix (2026-12-03, night): every update, as it arrives from the live updates, whether or not the trail holds it (the
+    // handler's own trail check runs just before this; a report the trail holds is still noted here, once). Never throws.
+    this.endedReports.note(u);
     for (const w of [...this.waiters]) if (w.symbols.has(o.symbol)) w.wake();
     const nowMs = this.d.now().getTime();
     // Michael's decision 4 of 2026-11-24: a remembered broken pair that Alpaca reports filled is forgotten (its shares are sold; nothing is
