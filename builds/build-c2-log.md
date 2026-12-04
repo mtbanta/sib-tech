@@ -1646,3 +1646,89 @@ Research input for a human decision, never an instruction to act. Paper trading 
 - **Tests:** the builder's full suite at `4146faa`, 2,202 of 2,202. The reviewer ran the alert test file (22 of 22) and the 12 files that read the briefs or `sells.ts` as text (324 of 324). It did not run the full suite or the type check (no `node_modules` in its copy; a comment cannot change types).
 - **Group 2, round 1: PASS, no blocking finding.** Checked: 0 non-comment lines changed; the quote matches the log word for word; nothing in the four files still calls the alert unconfirmed; the "not finite" reading still marked; no dashes; no secrets; nothing in stack D. Non-blocking: "the alert kept by Michael ..." has no verb; one comment line is longer than its neighbours. Neither was changed. Reviewer's slips: two large outputs went to the harness's own files under the home folder before it switched to the time-limit script; it says it did not read them. Guard tally 0.
 - **Merged:** `main` fast-forwarded to `4146faa`. **Not deployed, and none needed.** Fly runs `aca04d3`, whose code differs from `main` only in that comment. The review copy and its work folder are deleted.
+
+## Friday 2026-12-04 end-of-day session review (written to the log 3:28 PM CT by `date`; run by a fresh subagent from 3:06 PM)
+
+### Friday 2026-12-04 end-of-day session review (two releases: XC3JBTAM, the close-out fix `f72e6a6`, inferred v54, until 11:00 AM; HES2JBVH, `aca04d3`, inferred v55, from 11:00:55 AM; normal day; exit pairs on; trail on uncapped; bracket stop 1%, take-profit 2%)
+
+Research input for a human decision, never an instruction to act. Paper trading only.
+
+**Verdict: the day holds on all four criteria, on split (b).** The morning is in "Friday 2026-12-04 mid-day session review" above.
+- **Orders a minute:** highest accepted **17** (8:40; busiest 60 s 17). The afternoon's highest was 12 (busiest 60 s from 11:06:48.6).
+- **Rate-limit answers: 0** in every `governor_stats` row of both runs.
+- **Remaining requests:** lowest **154** (the 10:30 close-out). The afternoon's lowest was 172 (the 2:45 close-out). The reserve is 80.
+- **Both close-outs flat:** 10:30:15.6 and **14:45:21.4**.
+- **No safety sale waited more than 5 s on the stack**, and there was no safety sale outside the close-outs. At 2:45 the wait ended on its condition (look 14:45:08.073: `holding` false, both halves false, `timedOut` false). From that look to each sale sent took DOCU 0.70 s and HRL 0.88 s (0.18 s of it the queue).
+- **Raw time without a stop per position** (item 1 of 2026-12-03):
+  - 2:45: worst **18.27 s** (HRL), median **1.95 s**, 35.2 s in all over 6 positions.
+  - 10:30: worst 9.93 s, median 5.78 s.
+
+**The Friday items (HES2JBVH, judged from 11:00:55): every row 0.** `invalid_free_count`, `sell_refused` (none with `invalidFreeCount` or `invalidQty`), `replace_refused`, `sell_failed` and `sale_blocked` all 0.
+- The alert limit was never tested: 0 `alerts` posts all day.
+- Item 2 (a reported order stops counting once its position is gone) applied at 2:45 to TENB, NTSK and VRNS, and changed no outcome.
+
+**The 2:45 close-out** (`closeoutMinutesBeforeClose` 15; 6 positions, 31 shares: BAH 2, DOCU 2, HRL 12, NTSK 7, TENB 4, VRNS 4):
+- **Timing:** triggered 00.001 by the timer. The 6 moves were sent 00.513 to 01.606 and all accepted. The cancel-all was sent 04.186 and answered 04.618.
+- **Moves:**
+  - filled whole: 4 (BAH, NTSK, TENB, VRNS), 2,728 / 4,005 / 5,015 ms;
+  - HRL filled 9 of 12;
+  - DOCU did not fill: it was priced from a trade with its bid 4.17 below its stop.
+  - The cancel-all took DOCU's and HRL's moved limits (Alpaca 07.039 and 07.028).
+- **Looks:**
+  - 04.618, blind: both halves held. TENB was marked `reported: fill` (position gone).
+  - 05.405 and 06.134: both halves held (four moved limits listed `pending_cancel`, none marked).
+  - 07.057: `openList` alone held. NTSK and VRNS were marked `reported: fill` and left out. DOCU and HRL were still listed `pending_cancel`, though Alpaca shows them cancelled 18 to 29 ms before the ask (two clocks; consistent with the cut-off rule, not proven).
+  - 08.073: **free, on the wait's own condition.**
+  - 08.442: the step look.
+- **Looks that used a report: 0.** The marks were used on 3 orders, but DOCU and HRL held the list each time. Without item 2 the result would have been the same.
+- **To the free look and the sales:** Alpaca's last `canceled_at` to the free look was 1.03 s (two clocks). To each market sale created, on Alpaca's clock: DOCU 1.69 s, HRL 1.86 s.
+- **Alpaca held both market sales about 4.9 s before submitting them** (DOCU 4.90 s, HRL 4.95 s). That is Alpaca's part.
+- **Time without a stop:** TENB 0, BAH 1.58, NTSK 1.93, VRNS 1.97, DOCU 11.48 (stop taken by the cancel-all), HRL 18.27 s (3 shares bare from the first piece at 02.532 to 20.801). Stored `withoutStopMs` matches all 6.
+- **Result:** `closeout_result` flat at 21.354, `remaining` [], with `sold` DOCU 2 and HRL 3 and `goneWithoutOwnSale` the other 4. No retry and no NOT FLAT. The row ending 14:45:51 held 96 requests; lowest remaining 172.
+- **Against Thursday's 2:45:** due to flat 21.4 s against 42.2; worst and median without a stop 18.27 / 1.95 against 36.88 / 31.92 s; one round ended on its condition, against rounds timed out on a stale list. Not like for like (6 positions against 12).
+
+**Shares after a flat close-out (Michael's item 2 of 8:50 AM): none, at either close-out.**
+
+**The afternoon:**
+- **Resume:** Michael's `go` at 11:06:45 resumed trading (pause ended 11:06:46.119).
+- **Entries:** 102, all filled, from 11:06:48.6 to 13:59:35.4; 0 refused by Alpaca. Largest 249.97 dollars. Every entry had a stop 1% below and a take-profit 20% above (102 of 102). Acceptance median 178 ms, slowest 427.
+- **Exits:** first stop 59, raised stop 37, moved take-profit 4, close-out market sale 2.
+- **No safety work**, governor holds 0, budget refusals 0.
+- **Loss stop:** not fired. The lowest was -173.81 at 2:07 PM (34.8% of the 500 dollar stop).
+- **Trail:** 108 raises, all in force, 0 failed of any kind.
+- **Live K1:** afternoon 36 PASS, 0 FAIL, 1 not settled (HRL-3: the sale filled 5.76 s after the take-profit cancel; trigger 8 ms after it). Whole day 97 PASS, 0 FAIL, 8 not settled.
+- **K7 watch:** none (108 raises checked).
+
+**Whole day:**
+- **Entries and sells:** 234 entries, all filled; 239 sells (first stop 103, raised stop 105, moved take-profit 17, market 14).
+- **P and L: -173.22** (morning -31.44, afternoon -141.78). Equity 15,998.70 to 15,825.48 matches.
+- **Long fills over 10 s:** 0.
+- **Daily summary:** every checked line agrees with the account (76 won, 162 lost, 1 even; 20 symbol nets; refused 8,907; fees 1.11 estimated; running total 55.51 matches `fees_running`). Its "lowest budget 172" and "busiest minute 12" cover only the time since the restart, with the restart note present.
+- **Discord:** `alerts` 0, `trading` 61, `commands` 13.
+- **Healthchecks:** up. The only flips were the two deploys.
+- **Fly:** throttling 0. The burst balance fell to 4,987 at 11:01 (the new machine refilling) and was full from 13:40. CPU at most 3.27 (11:02), steal at most 1.45, memory available at least 338.6 MB.
+
+**For Michael's attention (watch only, no fix proposed):**
+1. HRL-3's K1 sale came at 5.76 s.
+2. Alpaca held both 2:45 market sales about 4.9 s before submitting them.
+3. Trade-priced moves did not fill when the bid was far under the stop (DOCU at 2:45, COIN at 10:30). Selling sooner at market would not shorten their time without a stop, because the stop still falls to the cancel-all.
+4. Monday's suggested limits were posted at 3:10 PM and wait for him. Today cost 0.74 dollars an entry.
+
+**State at the read (3:19:58 PM CT):**
+- Alpaca: 0 positions, 0 open orders, equity 15,825.48, multiplier 1.
+- Controls: `stop_flag` off; `not_flat` off; `midday_pause:2026-12-04` off (resumed by `go`); `midday_hold:2026-12-04` still stored on (matters only after a deploy).
+- Day record: `closeout` 14:45:21.748 `flat` yes; `summary` 15:05:10.498. Monday 2026-12-07 is pending (request 15:10:02).
+- Running HES2JBVH (latest start 17:00:55.452Z). Healthchecks up.
+
+**How it was read:** 2 read-only Supabase transactions (rolled back); 103 Alpaca paper GETs at least 1.2 s apart (lowest remaining seen 198); Discord 4 GETs; Healthchecks 2; Fly Prometheus 7 queries. No fly or flyctl. Nothing changed, sent, posted or ordered.
+
+**Not read:** Fly's log, the Fly release numbers, the difference between the two clocks, report arrival times, the old orders of 5 afternoon raises (the stack's window used for K7), the CAT part of the fee.
+
+**Guard tally:** 0.
+
+**Slips:**
+- One large display command went to the harness's own results file outside its folder; it did not open the file.
+- It used `mkdir -p` rather than a plain `mkdir`.
+- Alpaca's order listing came back incomplete twice; it was re-read in descending pages and merged (16 extra GETs, spaced).
+
+No process left running.
