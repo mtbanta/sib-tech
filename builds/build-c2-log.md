@@ -1523,4 +1523,24 @@ Build 1 and 3 on top of 2ad2884; group 1 and group 2, extra rounds approved. At 
 - **Branches:** `extras-2026-12-04` stays at `2ad2884`, the fallback; its deploy clone `deploy-2ad2884` is kept.
 - Round 1 started at about 9:53 AM CT with the same two reviewers, on new copies `rv-x2-g1` and `rv-x2-g2`.
 
+**The 9:40 items, round 1 verdicts and round 2 at `aca04d3` (written 10:01 AM CT by `date`).**
+- **Group 2, round 1: CHANGES REQUIRED** (1 finding).
+  - The new test file's header still gave the backoff as "at most 10 minutes" and called it the builder's.
+  - Notes:
+    - The briefs' replace sentence leaned on the sell sentence for the "not finite" reading.
+    - The comment above `SellGate.replace` did not name the new check.
+    - "how the order change was sized" is misleading, since a replace sends no quantity.
+  - Full suite: 2,200 of 2,201; the one failure was the known `midday.test.ts` 3 s flake, and that file passed alone, 33 of 33. Guard tally: 0.
+- **Group 1, round 1: PASS.**
+  - A comparison of 240 replace cases against `2ad2884` gave identical results for every finite quantity.
+  - **Correction to my log:** the old check's last clause refused an infinite quantity only when the open list showed the order. Alpaca's list does not show stop legs, so `2ad2884` sent such a replace (prices only) against infinite shares held. It is now refused.
+  - The cap: posts at most every 2 minutes in an hour of failed posts. The raise is untouched.
+  - The replace alert does not break the 2026-11-03 rule (it is a message only), but stays a question for Michael.
+  - Breaks: 10 of 13 caught; missed: N4 (view reset, harmless) and N5 and N6 (the replace alert's limit). Full suite: 2,201 of 2,201. Guard tally: 0.
+- **Round 2: `aca04d3`.**
+  - Group 2's finding and notes fixed. The replace alert now ends "This points to a fault in the shares the order change named; check the order at Alpaca."; that string is the only executable change.
+  - Group 1's note 1: a test of the replace alert's limit.
+  - Breaks: 37 of 37 caught. Full suite: 2,202 of 2,202.
+  - Round 2 started at about 10:01 AM CT.
+
 **Guard tally, row 7:** the guard refused, by rule d, a command naming my scratch path with a typo (a "/" where the folder name has "-"). That was a correct refusal of a path outside this session's folder. The command was rerun with the right path.
