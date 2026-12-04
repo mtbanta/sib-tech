@@ -1478,4 +1478,24 @@ Michael (2026-12-04, about 8:50 AM CT). Save verbatim in the C2 log.
   - Breaks: 32 of 32 caught. Full suite: 2,195 of 2,195.
   - Round 2 started at about 9:13 AM CT with the same two reviewers.
 
+**The extras: group 1 and group 2 PASS in round 2 at `2ad2884` (written 9:21 AM CT by `date`).**
+- **Group 2, round 2: PASS.**
+  - Both findings fixed; every record the item 2 report names exists in the code (`closeout_result` with `sold`, `missing_exit_sale_checks`, `closeout_not_flat`, `not_flat`).
+  - Full suite: 2,195 of 2,195. Guard tally: 0.
+  - Notes:
+    - `not_flat` is a single setting that clears once the account is seen flat, so read afterwards it usually shows nothing. The off-hours find leaves only that setting and a Discord alert.
+    - A worker restart resets the alert limit, so a quick second alert can follow a restart without any failed post.
+    - One comment line is long.
+    - Infinity unexplained, and the nested brackets, as before.
+- **Group 1, round 2: PASS.**
+  - Removing `sending` changes nothing.
+  - Its breaks M3, M5 and M7 are now caught (19 of 22). The rest are harmless: M4 the view reset, M14 a non-boolean answer, M17 pruning.
+  - Comparison against `de945ac` again: the only difference is the infinite-shares corner.
+  - Full suite: 2,195 of 2,195. Guard tally: 0.
+- **Release candidate for the mid-day deploy (Michael's item 5, first branch): `2ad2884`**, branch `extras-2026-12-04`.
+  - Clean clone `deploy-2ad2884`: full suite 2,195 of 2,195, still clean after the run.
+  - Review copies and the `de945ac` deploy copy deleted (disk hygiene).
+  - Kept: `deploy-f72e6a6`, the current release, for rollback.
+- **Open for Michael:** the backoff after a failed post and the one-post-in-flight hold (the builder's choices), and whether `replace` should refuse a quantity that is not a number.
+
 **Guard tally, row 7:** the guard refused, by rule d, a command naming my scratch path with a typo (a "/" where the folder name has "-"). That was a correct refusal of a path outside this session's folder. The command was rerun with the right path.
