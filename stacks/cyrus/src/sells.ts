@@ -84,10 +84,12 @@ export function endedNotCounted(ended: EndedLookup | null | undefined, pos: Posi
 // post Discord answered as sent (rows are never held back). Michael, 2026-12-04, about 8:50 AM CT: "At most one alert per stock every 10
 // minutes: OK", and "the 10-minute alert limit starts only after a Discord post succeeds".
 export const INVALID_FREE_COUNT_ALERT_GAP_MS = 10 * 60_000;
-// After a failed post, the wait before the next try for that symbol: 30 s, doubling with each failure in a row, at most the 10 minutes.
-// The builder's numbers, for Michael to confirm, under the standing rule of 2026-11-13 (every retry has a limit and a backoff).
+// After a failed post, the wait before the next try for that symbol: 30 s, doubling with each failure in a row, at most 2 minutes (30 s,
+// 60 s, then 2 minutes). Michael, 2026-12-04, about 9:40 AM CT: "keep the backoff (my retry rule), starting at 30 seconds and doubling, but
+// capped at 2 minutes instead of 10."
+export const INVALID_ALERT_RETRY_CAP_MS = 2 * 60_000;
 export function invalidAlertRetryMs(failuresInARow: number): number {
-  return Math.min(INVALID_FREE_COUNT_ALERT_GAP_MS, 30_000 * 2 ** Math.max(0, Math.min(failuresInARow, 20) - 1));
+  return Math.min(INVALID_ALERT_RETRY_CAP_MS, 30_000 * 2 ** Math.max(0, Math.min(failuresInARow, 20) - 1));
 }
 // The invalid value as shown to Michael: "NaN" is explained.
 function invalidShown(raw: string): string {
@@ -341,6 +343,21 @@ export class SellGate {
       return { status: "error", reason: `could not read the position to check the replace: ${(err as Error).message.slice(0, 120)}`, unclear: false, notSent: true };
     }
     const held = v.positions.find((p) => p.symbol === req.symbol)?.qty ?? 0;
+    // Michael's item 3 of 2026-12-04 (about 9:40 AM CT): "the gate's plain order change (replace) also refuses a quantity that isn't a valid
+    // number. Only that check; no held-shares check on the trailing raise." The quantity is not sent to Alpaca (a replace keeps the order's
+    // own); it is what the check below compares. A quantity that is not finite (the builder's reading of "not a valid number", as for the
+    // sell) was mostly refused by that check already ("named, held"), but an infinite quantity against a position reported as infinite
+    // shares could pass its first clause. It is now refused here first, with `invalidQty` in the row and an alert of the same kind as the
+    // sell's, under the same one per symbol every 10 minutes (the alert is the builder's reading of "also", for Michael to confirm; the
+    // other replace refusals still send none). The trailing stop's raise is unchanged.
+    if (!Number.isFinite(req.qty)) {
+      const raw = String(req.qty);
+      const reason = `refused a replace for ${req.symbol} (${req.reason}): the quantity is not a valid number (${invalidShown(raw)}), so it cannot be checked`;
+      const alerted = this.alertInvalidFreeCount(req.symbol, `**Michael: ${reason}.** Nothing was sent. This points to a fault in how the order change was sized; check the order at Alpaca.`);
+      this.d.log?.("replace_refused", { symbol: req.symbol, orderId: req.orderId, qty: null, held, reason: req.reason, invalidQty: raw, alerted });
+      this.view = null;
+      return { status: "refused", reason };
+    }
     const why = replaceWhyNot(v, req);
     if (why) {
       this.d.log?.("replace_refused", { symbol: req.symbol, orderId: req.orderId, qty: req.qty, held, reason: req.reason, why });
@@ -424,11 +441,12 @@ export class SellGate {
 
   // At most one alert per symbol every INVALID_FREE_COUNT_ALERT_GAP_MS, whichever path saw the invalid number (Michael's "At most one
   // alert per stock every 10 minutes: OK", 2026-12-04, about 8:50 AM CT). The 10 minutes start only when Discord answers that the post
-  // succeeded (his ruling of the same time). The rest is the builder's, for Michael to confirm, under the standing rule of 2026-11-13 (a
-  // limit and a backoff; the loss stop's retry comes round every 5 to 30 s): while a post is waiting for its answer no second one is sent
-  // for that symbol (at most 10 minutes, then a stuck post no longer holds the next alert back); a failed post (Discord answered no, or the
-  // post threw) lets the next alert for that symbol go after a wait that doubles with each failure in a row: 30 s, 60 s, 2, 4 and 8
-  // minutes, then 10 minutes at most (the count starts again once an entry is pruned, 10 quiet minutes past its wait). Not awaited:
+  // succeeded (his ruling of the same time). While a post is waiting for its answer no second one is sent for that symbol (Michael,
+  // 2026-12-04, about 9:40 AM CT: "One post waiting at a time per stock: fine"; at most 10 minutes, then a stuck post no longer holds the
+  // next alert back, the builder's limit). A failed post (Discord answered no, or the post threw) lets the next alert for that symbol go
+  // after a wait that doubles with each failure in a row: 30 s, 60 s, then 2 minutes at most (Michael, same time: "keep the backoff (my
+  // retry rule), starting at 30 seconds and doubling, but capped at 2 minutes instead of 10"; the loss stop's retry comes round every 5 to
+  // 30 s). The count of failures starts again once an entry is pruned, 10 quiet minutes past its wait. Not awaited:
   // Discord's own rate limit must never hold up a sale. The row's `alerted` says the alert was handed to Discord, not that it was delivered.
   private alertInvalidFreeCount(symbol: string, text: string): boolean {
     const t = this.nowMs();

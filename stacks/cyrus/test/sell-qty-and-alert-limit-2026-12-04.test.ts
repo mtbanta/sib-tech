@@ -4,6 +4,7 @@
 // at most 10 minutes) is the builder's, under the standing rule of 2026-11-13 (every retry has a limit and a backoff).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { SellGate, INVALID_FREE_COUNT_ALERT_GAP_MS, invalidAlertRetryMs } from "../src/sells.ts";
 import type { Position } from "../src/alpaca-trading.ts";
 import { clientOrderIdFor } from "../src/gate.ts";
@@ -173,8 +174,73 @@ for (const failure of ["no", "reject", "throw"] as const) {
   });
 }
 
-test("the wait after failed posts doubles from 30 s and stops at 10 minutes", () => {
-  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 50].map(invalidAlertRetryMs), [30_000, 60_000, 120_000, 240_000, 480_000, 600_000, 600_000, 600_000]);
+test("the wait after failed posts doubles from 30 s and stops at 2 minutes (Michael, 9:40 AM CT)", () => {
+  assert.deepEqual([1, 2, 3, 4, 5, 50].map(invalidAlertRetryMs), [30_000, 60_000, 120_000, 120_000, 120_000, 120_000]);
+});
+
+test("with Discord failing every time, alerts for one stock go at most every 2 minutes after the first two tries", async () => {
+  const w = world(Array(10).fill("no"));
+  const at: number[] = [];
+  for (let s = 0; s <= 600; s++) {
+    const before = w.posts.length;
+    w.gate.noteInvalidFreeCount("loss stop retry", "AAA", Number.NaN, "daily loss stop (retry)");
+    if (w.posts.length > before) at.push(s);
+    await settle();
+    w.sim.advance(1_000);
+  }
+  assert.deepEqual(at, [0, 30, 90, 210, 330, 450, 570]);
+});
+
+// The plain order change (replace), Michael's item 3 of 9:40 AM CT.
+for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+  test(`a replace with a quantity of ${String(bad)} is refused with invalidQty and the alert; nothing reaches Alpaca`, async () => {
+    const w = world();
+    const id = clientOrderIdFor(D, "AAA", 1);
+    await w.sim.submitEntry({ symbol: "AAA", qty: 10, stopPrice: 19.87, takeProfitPrice: 20.08, referencePrice: 20, clientOrderId: id });
+    w.sim.fillEntry(id, 20);
+    const tp = w.sim.orders[0]!.legs.find((l) => l.type === "limit")!.id;
+    const r = await w.gate.replace({ orderId: tp, symbol: "AAA", qty: bad, limitPrice: 19.99, reason: "test" });
+    assert.equal(r.status, "refused");
+    const shown = bad !== bad ? "NaN, meaning not a number" : String(bad);
+    assert.equal((r as any).reason, `refused a replace for AAA (test): the quantity is not a valid number (${shown}), so it cannot be checked`);
+    assert.equal(w.sim.replaceLog.length, 0, "nothing reached Alpaca");
+    const row = w.events.find((e) => e.event === "replace_refused")!.data;
+    assert.deepEqual(row, { symbol: "AAA", orderId: tp, qty: null, held: 10, reason: "test", invalidQty: String(bad), alerted: true });
+    assert.equal(w.posts.length, 1);
+    assert.ok(w.posts[0]!.includes("This points to a fault in how the order change was sized; check the order at Alpaca."));
+    // A valid replace of the same order still goes.
+    assert.equal((await w.gate.replace({ orderId: tp, symbol: "AAA", qty: 10, limitPrice: 19.99, reason: "test" })).status, "sent");
+  });
+}
+
+test("a replace with an infinite quantity against a position reported as infinite shares is refused by the new check", async () => {
+  const w = world();
+  const id = clientOrderIdFor(D, "AAA", 1);
+  await w.sim.submitEntry({ symbol: "AAA", qty: 10, stopPrice: 19.87, takeProfitPrice: 20.08, referencePrice: 20, clientOrderId: id });
+  w.sim.fillEntry(id, 20);
+  const read = w.sim.listPositions.bind(w.sim);
+  w.sim.listPositions = async () => (await read()).map((p: Position) => (p.symbol === "AAA" ? { ...p, qty: Number.POSITIVE_INFINITY, qtyAvailable: null } : p));
+  w.gate.invalidate();
+  const tp = w.sim.orders[0]!.legs.find((l) => l.type === "limit")!.id;
+  assert.equal((await w.gate.replace({ orderId: tp, symbol: "AAA", qty: Number.POSITIVE_INFINITY, limitPrice: 19.99, reason: "test" })).status, "refused");
+  assert.equal(w.events.find((e) => e.event === "replace_refused")!.data.invalidQty, "Infinity");
+  assert.equal(w.sim.replaceLog.length, 0);
+});
+
+test("other replace refusals are unchanged (no invalidQty, no alert), and the trailing stop's raise does not use the new check", async () => {
+  const w = world();
+  const id = clientOrderIdFor(D, "AAA", 1);
+  await w.sim.submitEntry({ symbol: "AAA", qty: 10, stopPrice: 19.87, takeProfitPrice: 20.08, referencePrice: 20, clientOrderId: id });
+  w.sim.fillEntry(id, 20);
+  const tp = w.sim.orders[0]!.legs.find((l) => l.type === "limit")!.id;
+  assert.equal((await w.gate.replace({ orderId: tp, symbol: "AAA", qty: 11, limitPrice: 19.99, reason: "test" })).status, "refused");
+  const row = w.events.find((e) => e.event === "replace_refused")!.data;
+  assert.equal(row.why, "11 AAA named, 10 held");
+  assert.equal("invalidQty" in row, false);
+  assert.equal(w.posts.length, 0, "no alert");
+  const src = readFileSync(new URL("../src/sells.ts", import.meta.url), "utf8");
+  const raise = src.slice(src.indexOf("  private async runRaise("), src.indexOf("  replace(req:"));
+  assert.ok(raise.length > 0 && !raise.includes("Number.isFinite(req.qty)"), "the raise has no invalid quantity check of its own");
 });
 
 test("a post that never answers holds the next alert back for at most 10 minutes; its late answer then changes nothing", async () => {
