@@ -1333,3 +1333,31 @@ Guard tally, continued
 5 | 2026-12-04 about 7:21 AM CT | coordinator | git -C <repo> checkout -- stacks/cyrus/src/sells.ts (to undo my own uncommitted edit in main) | "folder-guard: refused by rule e (the settings files and the guard are changed by Michael by hand): /Users/mtbanta/Projects/sib-tech" | FALSE refusal (the command touches one source file, not a settings file or the guard); not worked around in the shell; the same undo made with the edit tool
 6 | 2026-12-04 about 7:22 AM CT | coordinator | git -C <repo> apply -R <scratch>/item2.patch (the same undo) | refused by rule e, same wording | FALSE refusal, as row 5; the undo made with the edit tool
 ```
+
+## Friday's piece: round 1 verdicts, Michael's choice, round 2 (written 8:18 AM CT by `date`)
+
+**Group 2, round 1: CHANGES REQUIRED** (3 findings; none on checks 2, 7 or 10).
+1. **The row and alert never fired on the real paths.** With NaN or minus infinity, every caller of the gate finds no shares to ask for (`free` is not above 0) and stops before the gate. Nothing is sent, but there is no `sell_refused` row and no alert; the selling step writes `sale_blocked` with `qtyAvailable` stored as null. Only plus infinity reached the new refusal. The briefs, the comment and the commit message promised the row and the alert.
+2. The briefs' "`sell_refused` keeps `open`" was untrue for the new row.
+3. The `ended-reports.ts` header missed the gone-position exception.
+- Notes: "(NaN)" is jargon; the alert repeats on every try; the file had 8 tests, not 9 as I wrote.
+- Full suite: 2,173 of 2,173. Guard tally: 0.
+
+**Group 1, round 1: PASS** (no blocking finding).
+- Item 2: no sale's size changed in 48 fuzz runs and the new-buy, pending-fill and failed-read cases; the early end of the wait is real (154,500 ms total against 469,050 ms on the base code).
+- Item 3 closes the hole when only the gate's read is bad (the base code sent AAA 7 for NaN and plus infinity).
+- Breaks: 11 of 13 caught. Survived: the view not reset after the new refusal (safe), and the look record treating a failed read as gone (logging only).
+- Full suite: 2,173 of 2,173. Guard tally: 0.
+- **Questions for Michael** (no change made):
+  1. With a stale open list, a held position left out of three positions reads in a row now ends the close-out "flat" with no stop, as the base code already does with a live list. Is that acceptable, given that the missing-exit check and the close-out retries look again?
+  2. The row and alert where the sale stops: answered by Michael's choice below.
+  3. The gate's `replace` and `raise` check only the shares held, and a sell quantity that is NaN with a valid free count would still pass the gate's count. Does he want either covered?
+
+**Michael's choice (about 7:35 AM CT), asked under his 2026-11-03 rule:** "Add where the sale stops (Recommended)". The option read: "Keep the gate refusal as built. Also record the bad value and alert you where the sale actually stops: the close-out/flatten/loss-stop/one-entry selling step and the loss stop's retry. One alert per symbol per sale. No change to which sells are sent or their size."
+
+**Round 2: `10c9faa`** (pushed, with "SECRET SCAN (push): clean"):
+- `SellGate.noteInvalidFreeCount` (logging and the alert only, never throws) writes `invalid_free_count` rows, stored in the run log, and alerts Michael. The selling step and the loss stop retry call it where they stop, and the step's `sale_blocked` adds `invalidFreeCount`.
+- **Builder's reading of "One alert per symbol per sale":** one alert per symbol every 10 minutes, shared by every path including the gate's own refusal, because the loss stop's retry comes round every 5 to 30 s and each pass is its own sale. Every row is written, with `alerted`.
+- Group 2's findings 1 to 3 are answered in the briefs, comments and header. Group 1's note 1 is answered by a liquidator sale that reaches the gate's refusal.
+- Tests: the file has 13 tests. Deliberate breaks: 14 of 14 caught, one of them in `risk.ts`. Full suite: 2,178 of 2,178.
+- Round 2 started at about 8:18 AM CT for both groups, on the round 1 copies moved to `10c9faa`.
