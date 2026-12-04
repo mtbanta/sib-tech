@@ -2387,3 +2387,56 @@ Michael (2026-12-03, about 5:55 PM CT). Save verbatim in the C2 log.
 - **What the builder checked:** the file now holds the three deny rules and both folder-guard hooks, unchanged, and nothing else in the commit. The builder pushed it from the main checkout, and the push scan printed "SECRET SCAN (push): clean".
 - **What still catches slips:** the folder guard, on every command, read, search and write.
 - **The screenshot:** Michael sent the path of a screenshot on his Desktop. The builder did not open it, because it is outside the project, and checked the repo instead.
+
+## Handoff before Michael's restart (Thursday 2026-12-03, about 9:40 PM CT)
+
+Read this first in the new session. Nothing of this session is running: no agents, no waits, no background commands (checked).
+
+- **Live:** Fly release v53 (`3744478`, merged to `main`), capped entries, off by default. It started cleanly at 9:14 PM CT. Rollback is v52 by `rollback-v52`, then v51 by `rollback-v51`.
+  - Michael's read block is removed (`1eaa409`), and the folder guard stays.
+  - `main` is clean and pushed. Free space is 40 GB.
+- **Owed by the new session (standing rules):**
+  - Archive the C2 log and PROJECT_STATE.md at the restart, with the byte-for-byte proof.
+  - Set Friday's two waits, recorded by process id and time-limited: the mid-day review after the 10:30 close-out, and the end-of-day review after the 3:05 PM summary.
+  - After any compaction, check each wait's own log.
+- **Open for Michael:**
+  - (1) His ruling on the 2:45 close-out under split (b), and whether to build the close-out fix: stop counting an order reported cancelled or filled as holding shares. He said both come in his first message after the restart.
+  - (2) Renew the Claude Code sign-in, `claude auth login`, before 2026-12-05.
+  - (3) `/status` and `/permissions` are his to type.
+  - (4) Capped entries stay off until he sends `capped on`, which works for today only, any time that day.
+- **Friday:**
+  - The option C trial step (KC): built in the morning, reviewed by both groups before 10:30, and run at the mid-day pause with Michael's stop. Fewer than 2 useful tries reads "not settled".
+  - v52's close-out look record gets its first real data at the 10:30 close-out.
+  - Later: the wider universe (live-list size setting, default 25; a re-screen at 10:30).
+- **Small capped-entry wording left by the round 3 reviewers (none blocks):**
+  - In a half-second window the held-exits alert can promise a sale that is then skipped.
+  - The stuck alert says the exits "are gone" when they are held.
+  - `status` says off after a mid-day `capped off` while a partly filled entry still works.
+  - "in steps of 0.05%" understates.
+  - No repo test checks that the held-exits alert is not waited for; the reviewer's probe P2 checked it.
+- **Session tools, now in the repo** (the new session gets a new scratch folder), in `builds/session-tools/`:
+  - `common-rules.txt`: the rules block that opens every builder and reviewer brief. It carries Michael's verbatim rules of 2:05 PM, 3:55 PM, 5:45 PM and 5:50 PM. Its time-limit path now points at the repo copy, and the scratch folder line has `<SCRATCH>/<NAME>` to fill in.
+  - `timelimit.pl`: one plain call that takes seconds, a TMPDIR folder, an output file and the command, and stops the whole process group on timeout.
+  - `post-commands.mjs`: posts one line to `commands` with no mention, reading keys only through `process.loadEnvFile`.
+  - `check-start.mjs`: read-only run-log rows since a time, and a day's record.
+- **Guard tally for this session: 10.** Each line has the number, the time, who, the command, the refusal and the note:
+
+```text
+1 | 2026-12-03 about 3:50 PM CT | builder | a grep (read) of the guard file | refused by rule e | called out: a read, not a change
+2 | 2026-12-03 about 3:52 PM CT | builder | a shell command writing a log entry that quoted the guard file's full path | refused by rule e | called out: a FALSE refusal of a normal command (text naming the path, no read or change of the file)
+3 | 2026-12-03 between 3:06 and 3:57 PM CT | end-of-day reviewer | a sed -n whose line range used a shell variable | refused by rule b, word for word: "PreToolUse:Bash hook error: [command hook]: folder-guard: refused by rule b (a word that starts with a variable or command output the guard cannot know): *,*p" | called out: a refusal of a normal read-only command inside the scratch folder (the guard cannot resolve the variable); re-run without the variable
+4 | 2026-12-03 evening | capped builder | a perl edit of a scratch script whose pattern text contained 1e-6 and slashes | refused by rule e (false match: the text read as a path under the project) | called out: a FALSE refusal of a normal command; done with the Edit tool instead
+5 | 2026-12-03 evening | capped builder | reading a background task's output file in the session's tasks folder | refused by rule d | correct refusal (subagents may not read task outputs)
+6 | 2026-12-03 evening | capped group 1 reviewer | a quoted heredoc appending probes to its scratch test file; the text held a JavaScript regular expression starting with a slash | refused by rule b ("no path in the home folder outside ~/Projects/sib-tech"), the flagged text being that regular expression | called out: a FALSE refusal of a normal command (a regex read as a path); its probes A2 and A3 were not run
+7 | 2026-12-03 evening | coordinator | a printf appending item 6 to this tally, quoting the same regular expression | refused by rule b, same wording | called out: a FALSE refusal of a normal command; written with the Edit tool instead
+8 | 2026-12-03 about 5:55 PM CT | coordinator | a printf appending a pointer line to Claude Code's memory index (MEMORY.md in the memory folder under ~/.claude) | refused by rule b ("no path in the home folder outside ~/Projects/sib-tech") | not worked around; a correct refusal under the folder rule as written (the memory folder is outside the project); put to Michael whether the memory folder is allowed (the memory file itself had just been written with the Write tool)
+9 | 2026-12-03 evening | capped group 1 round 2 reviewer | a heredoc writing a scratch script (count-dots.mjs) containing a slash-form regular expression | refused by rule b ("no path in the home folder outside ~/Projects/sib-tech"), the flagged text being that regular expression | FALSE refusal of a normal command; script-route case under Michael's 5:45 PM rule (rewritten with new RegExp(...) and written to the scratch folder)
+10 | 2026-12-03 evening | capped group 2 round 3 reviewer | a heredoc writing a scratch probe (rows-probe.test.ts) containing a slash-form regular expression | refused by rule b ("no path in the home folder outside ~/Projects/sib-tech"), the flagged text being that regular expression | FALSE refusal of a normal command; script-route case under Michael's 5:45 PM rule (rewritten with plain includes checks, written to the scratch folder)
+```
+
+- **Count:** 7 of the 10 were refusals of normal commands, and 5 of those were regular expressions read as paths. Rule b could allow text inside quotes when Michael designs stage 2. No command prompted.
+- **Disk hygiene done:**
+  - review copies deleted as their verdicts were recorded;
+  - worktrees `wt-capped`, `wt-colooks`, `wt-guard`, `wt-status` removed (merged and pushed);
+  - `wt-rel-trial` (`8a7c84b`, a superseded trial merge of the v49 release) pushed to `archive/rel-trial-2026-12-03-archived-never-reviewed-never-merge`, then removed;
+  - deploy clones of v49, v50 and v51 deleted, and those of v53 and v52 kept (in this session's scratch folder).
