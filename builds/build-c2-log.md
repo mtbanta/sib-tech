@@ -2265,3 +2265,36 @@ Michael (2026-12-03, about 5:55 PM CT). Save verbatim in the C2 log.
 - **A test failure to watch:** at `d6b0f19`, two of three full runs failed `test/midday.test.ts` "item 4 of 2026-11-16: at most 20 lookups, and a stalled lookup is cut off after 3 s in all..." ("2 !== 1"). It passes alone and in the third run. The builder guesses it is a real-clock timing flake with no capped code in its path. Group 1 is asked to measure it on this branch and on the base.
 - **Command style:** the builder's slips (`node -e` edits, heredoc writes, `;`-joined reads) all came before Michael's 5:50 PM rule. Since then it has used `timelimit.pl` for full runs, though its partial runs still went through its own `run-tests.sh` script, which uses `perl -e` inside. It had no hook refusals in round 2 and no prompts.
 - **Reviews:** group 1 and group 2 round 2 started on fresh clones of `a643b05` with `npm ci` (free space 40 GB). Both prompts carry the shared rules, including the 5:45 PM and 5:50 PM rules. Group 1's prompt carries Michael's 5:45 PM instruction to re-run round 1's probes A2 and A3.
+
+## Capped entries: round 2 verdicts and Michael's race-fix choice (written 7:24 PM CT by `date`)
+
+- **Group 2 round 2: CHANGES REQUIRED.** Round 1's G2-1 to G2-3 are fixed, and so are Michael's items 2 and 3.
+  - **Blocking:** both briefs give the wrong formula for shares not bought ("`expired` minus `crossed`"). It counts rows, not shares. The `crossed` row's `filledQty` is the first fill only. A `crossed` row can follow `cancel_failed`. An `expired` row can hide bought shares when Alpaca's 404 or 422 answer to the cancel meant "already filled".
+  - **Notes:**
+    - "the largest cushion that works is 0.9%" is not exact, since 0.94% is accepted;
+    - the `stop` clause should say "until it fills completely or the close-out" and should also show after a mid-day `capped off`;
+    - the `capped on` reply's "from 0.05% to 1%" ignores the margin;
+    - the timing fields mix two clocks, and a read-seen fill stores no time;
+    - "at least 1 cent" can be untrue on a sub-cent signal;
+    - the gate-refusal bullet names no table;
+    - a stale help-length comment;
+    - untested paths.
+  - **Checked:** help is at most 1,997 characters in every state. The full suite passed 2,126 of 2,126, including the mid-day test.
+  - **Guard and rules:** no refusals. One slip: an oversized output was saved by the harness under the home folder, unread.
+- **Group 1 round 2: CHANGES REQUIRED.** Michael's four choices are built as approved.
+  - **Blocking:** a partial fill between the read (0 filled) and Alpaca acting on the cancel leaves shares whose exits stay `held`, with no sale and no alert until the close-out, logged `expired`. Probes K1 to K4 show this with the simulator's own cancel behaviour. With the exits cancelled by hand (A2b, A3b), the existing fast sale or reconnect check sells exactly the shares. The outcome depends on what Alpaca does, which Friday's option C test answers. The builder's crossing-with-a-partial tests set the exits to cancelled by hand.
+  - **Notes:**
+    - the cancel itself retries up to 5 times on 429, 5xx or network errors (bounded, unchanged from base), so an unfilled capped entry costs up to 8 requests, not 3, and the "sent once with no retry" comment overstates;
+    - the read is not held back by the governor's reserve (bounded by entries, arithmetic only);
+    - every read answer was checked;
+    - switch-offs and the room check hold in both orders, and the trail cannot get around them;
+    - the margin is now measured: 79,602,495 cases, 75,100 refused, none at or above 40 dollars, the highest refused price 24.49;
+    - other round 2 changes are logging or wording only;
+    - off by default is still pinned.
+  - **The mid-day test:** 3 of 3 full suites and 5 of 5 alone passed on `a643b05`. Neither `midday.ts` nor its test is in the diff.
+  - **Michael's 5:45 PM re-run of probes A2 and A3:** 5 of 5 pass. A2a and A3a: no cancel, keeps working. A2b and A3b: the 4 shares are sold, no oversell. A3c: a failed read means no cancel.
+  - **Deliberate breaks:** 22 of 22 caught.
+  - **Guard:** 1 refusal by rule b, a regular expression in a script being written. The reviewer rewrote it with `new RegExp(...)` and wrote the file the same way. The tally counts it as a script-route case under the 5:45 PM rule (tally 9).
+  - **Slip:** one oversized diff output was saved under the home folder, unread.
+- **Michael's choice (answer to the builder's question, about 6:55 PM CT), the option word for word:** "Treat as unprotected, sell (Recommended)". The missing-exit check counts the held exits of a cancelled entry as no protection and sells exactly those shares through the checked sell path, with a log row and an alert. It acts on the next order sync, whose timing is not yet measured.
+- **Round 3, the last allowed:** the fixes go to the builder: Michael's race fix, group 2's blocking brief wording plus a test of the `crossed` row's `filledQty`, and the notes from both groups. Then group 1 and group 2 round 3 review fresh clones. If round 3 has a blocking finding, stop and flag Michael, and nothing deploys Friday morning. Group 2's round 2 copy is deleted. Group 1's round 2 probes are kept for round 3 to re-run, and its mutation copy is deleted.
