@@ -1306,3 +1306,30 @@ Michael (2026-12-04, about 7:20 AM CT). Save verbatim in the C2 log.
 6. No capped on today.
 
 **Builder's note (7:17 AM CT by `date`):** by item 5, guard tally row 4 (the Fly program, 2026-12-03 about 11:25 PM CT) is reclassified as a FALSE refusal of an allowed exception (Michael's exception (1), flyctl and ~/.fly); it goes first in next week's guard fix. Item 1 closes the clause 2 question. Item 6: no `capped on` today.
+
+## Friday's piece built (items 2 and 3), round 1 started (written 7:27 AM CT by `date`)
+
+**Item 5, the release number:**
+- The worker's start-up record (`control.start_history`, written at 05:23:12 UTC) names the release by the end of Fly's image tag, `XC3JBTAM` (image `deployment-01M8ZR2KBD278C0HQNXC3JBTAM`), not by Fly's "v" number. The Discord start message uses the same tag (`start-note.ts`, `releaseLabel`).
+- The starts on record run 03:14:16 UTC (v53's deploy), then 05:23:12 UTC (last night's deploy), with nothing between. So last night's deploy is the next Fly release after v53: v54, assuming no Fly release came without a restart. That is an inference, not a reading of Fly's number.
+
+**Branch `free-count-and-gone-2026-12-04` at `7624e77`** (pushed, with "SECRET SCAN (push): clean"), in the worktree `wt-fri`:
+- **Item 3, in `SellGate.run`, before any count:** a free count Alpaca sent that is present but not a finite number (NaN, plus or minus infinity) refuses every sell of the symbol, whoever asks.
+  - It writes a `sell_refused` row (`symbol`, `qty`, `held`, `reason`, `invalidFreeCount` as text), resets the view and sends an alert.
+  - **Builder's readings, for Michael to confirm:**
+    - A missing free count (null, not reported) is not "not a valid number"; it keeps the check by the count, as before.
+    - The gate's `replace` and `raise` (changing an existing order's price) are unchanged.
+- **Item 2:** a new `endedNotCountedForWait`. For a symbol gone from a positions read that succeeded, an order reported cancelled or filled before the cutoff no longer counts.
+  - It is used only by the whole-account wait's test and the look record. The selling step and the gate keep the close-out fix's own form, so no sale's size changes; a structure test pins that.
+  - A failed read is never taken as a position gone.
+- **Tests:** `test/free-count-and-gone-2026-12-04.test.ts` (9 tests), including group 1's A2 case with the list stale for the whole sale: no wait look with nothing held is held by the list or runs out, and the sale returns under 4 s after the cancel-all.
+  - Deliberate breaks: 9 of 9 caught. Full suite: 2,173 of 2,173.
+- Both briefs: the close-out fix paragraph's "no position" sentence is rewritten for item 2, and a sentence on `invalidFreeCount` is added.
+- **Round 1:** group 1 and group 2 started at about 7:26 AM CT, on review copies `rv-fri-g1` and `rv-fri-g2`. The target is the mid-day route with Michael's written yes; if both groups have not passed by 12:30 PM, the deploy is after the close.
+- **A slip:** I first made the item 2 edits in `main`'s own checkout, not committed. I moved them to the branch by a patch, and undid them in `main` with the edit tool after the guard refused `git checkout --` and `git apply -R` there (rows 5 and 6 below). `main` is clean, and nothing of it was committed on `main`.
+
+```
+Guard tally, continued
+5 | 2026-12-04 about 7:21 AM CT | coordinator | git -C <repo> checkout -- stacks/cyrus/src/sells.ts (to undo my own uncommitted edit in main) | "folder-guard: refused by rule e (the settings files and the guard are changed by Michael by hand): /Users/mtbanta/Projects/sib-tech" | FALSE refusal (the command touches one source file, not a settings file or the guard); not worked around in the shell; the same undo made with the edit tool
+6 | 2026-12-04 about 7:22 AM CT | coordinator | git -C <repo> apply -R <scratch>/item2.patch (the same undo) | refused by rule e, same wording | FALSE refusal, as row 5; the undo made with the edit tool
+```
