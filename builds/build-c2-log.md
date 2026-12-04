@@ -1506,4 +1506,21 @@ Michael (2026-12-04, about 9:40 AM CT). Save verbatim in the C2 log.
 3. Yes: the gate's plain order change (replace) also refuses a quantity that isn't a valid number. Only that check; no held-shares check on the trailing raise.
 Build 1 and 3 on top of 2ad2884; group 1 and group 2, extra rounds approved. At the mid-day pause, deploy that commit if both groups have passed it; otherwise deploy 2ad2884 as reviewed and these go after the close. Cutoff 12:30 PM.
 
+## Michael's 9:40 items built (`3a2a54a`, branch `extras2-2026-12-04`), round 1 started (written 9:53 AM CT by `date`)
+
+- **Item 1:** the backoff after a failed post is capped at 2 minutes (`INVALID_ALERT_RETRY_CAP_MS`): 30 s, 60 s, then every 2 minutes. The 10-minute limit for a post that never answers, and the pruning, are unchanged.
+- **Item 2:** cited in the comments and the briefs.
+- **Item 3:** `SellGate.runReplace` refuses a quantity that is not finite, after its read and before its existing check.
+  - Row: `replace_refused` with `invalidQty`, `qty` null, `held` and `alerted`, plus an alert under the same limit.
+  - **Builder's findings:**
+    - A replace never sends the quantity to Alpaca; it is only what the check compares.
+    - The existing check already refused NaN and most infinities. An infinite quantity against infinite shares held passed its first clause, and its last clause likely refused it.
+  - **Builder's reading, for Michael to confirm:** the alert, from his "also". Other replace refusals still send none.
+  - The trailing stop's raise is unchanged.
+- **Briefs:** updated for both items.
+- **Tests:** 21 in the extras file. Deliberate breaks: 36 of 36 caught.
+- **Full suite:** 2,201 of 2,201. One earlier run hit the known `midday.test.ts` 3 s flake; that file passed alone, 33 of 33.
+- **Branches:** `extras-2026-12-04` stays at `2ad2884`, the fallback; its deploy clone `deploy-2ad2884` is kept.
+- Round 1 started at about 9:53 AM CT with the same two reviewers, on new copies `rv-x2-g1` and `rv-x2-g2`.
+
 **Guard tally, row 7:** the guard refused, by rule d, a command naming my scratch path with a typo (a "/" where the folder name has "-"). That was a correct refusal of a path outside this session's folder. The command was rerun with the right path.
