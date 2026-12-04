@@ -1460,4 +1460,22 @@ Michael (2026-12-04, about 8:50 AM CT). Save verbatim in the C2 log.
 - **Branch:** `free-count-and-gone-2026-12-04` stays at `de945ac` for the fallback deploy.
 - Round 1 started at about 8:58 AM CT for both groups, on new copies `rv-ext-g1` and `rv-ext-g2`.
 
+**The extras, round 1 verdicts and round 2 at `2ad2884` (written 9:13 AM CT by `date`).**
+- **Group 2, round 1: CHANGES REQUIRED** (2 findings, wording only).
+  1. My readings were written as Michael's: "not finite" for "not a valid number", the backoff numbers, and the one-post-in-flight hold.
+  2. Item 2's report was too broad (it took in new afternoon entries) and named no records.
+  - Full suite: 2,192 of 2,192. Guard tally: 0. Slips: one grep ran without the time-limit script, inside allowed folders.
+- **Group 1, round 1: PASS** (no blocking finding).
+  - A comparison of 312 cases against `de945ac` gave identical results for every finite quantity.
+  - **Correction to my claim** that every such quantity was already refused: an infinite quantity against a position Alpaca reported as infinite shares with no free count passed the old count and was sent. The new check refuses it.
+  - The alert limit is bounded in a two-hour simulation: at most 5 posts per stock in any 10 minutes while Discord fails; one entry per stock.
+  - Breaks: 16 of 22 caught. Full suite: 2,192 of 2,192. Guard tally: 0.
+  - Questions for Michael: does he accept the backoff, given that a post that timed out but was delivered could be followed by another 30 s later? Does he accept the one-post-in-flight hold?
+- **Round 2: `2ad2884`** (pushed, with "SECRET SCAN (push): clean").
+  - Group 2's findings 1 and 2 fixed.
+  - Group 1's note 1 (the exception named in the comment and the briefs, with a test) and note 2 (tests for a second invalid quantity and for the order of the refusals).
+  - The unused `sending` field removed; this is the only executable change.
+  - Breaks: 32 of 32 caught. Full suite: 2,195 of 2,195.
+  - Round 2 started at about 9:13 AM CT with the same two reviewers.
+
 **Guard tally, row 7:** the guard refused, by rule d, a command naming my scratch path with a typo (a "/" where the folder name has "-"). That was a correct refusal of a path outside this session's folder. The command was rerun with the right path.
