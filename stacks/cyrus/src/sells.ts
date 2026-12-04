@@ -80,6 +80,24 @@ export function endedNotCounted(ended: EndedLookup | null | undefined, pos: Posi
   };
 }
 
+// Michael's item 2 of 2026-12-04 (about 7:20 AM CT): "a reported-cancelled or filled order also stops counting when its position is already
+// gone. It must not change how any sale is sized." So this is used ONLY by the whole-account wait's test (and the close-out looks that
+// record it), never by a selling step or the sell gate: for a symbol whose position is missing from a positions read that succeeded
+// (`positionsRead`), an order reported cancelled or filled at or before `cutoffMs` no longer counts either. Otherwise exactly
+// `endedNotCounted`. A failed read is never taken as a position gone.
+export function endedNotCountedForWait(ended: EndedLookup | null | undefined, pos: Position | undefined, cutoffMs: number, positionsRead: boolean): ((id: string) => boolean) | undefined {
+  if (ended && !pos && positionsRead) {
+    return (id: string) => {
+      try {
+        return ended.endedBefore(id, cutoffMs) !== null;
+      } catch {
+        return false; // when in doubt the order counts
+      }
+    };
+  }
+  return endedNotCounted(ended, pos, cutoffMs);
+}
+
 // Logging only: the open sell orders shown for a symbol that `notCounted` leaves out, with the report each had (Alpaca's raw list stays in
 // `openSells` beside it). Ids are the first 8 characters. Never throws (an empty list if anything fails), so a record cannot stop a sale.
 export function notCountedSells(orders: Order[], symbol: string, ended: EndedLookup | null | undefined, notCounted: ((id: string) => boolean) | undefined, cutoffMs: number): Array<{ id: string; type: string; status: string; qty: number; filledQty: number; reported: EndedEvent }> {
@@ -174,6 +192,8 @@ export class SellGate {
   // cancelled or filled, by exact id, before this check's read began, are not counted as already being sold (`endedNotCounted`); the sell
   // must still fit under Alpaca's own free count (`qtyAvailable`) less the sells this gate sent since the read, and without a free count
   // nothing is left out.
+  // A free count Alpaca sent that is not a finite number refuses every sell of that symbol, whoever asks (Michael's item 3 of 2026-12-04;
+  // `sell_refused` with `invalidFreeCount`, and an alert).
   sell(req: { symbol: string; qty: number; clientOrderId: string; reason: string; stopPrice?: number; takeProfitPrice?: number; raiseSale?: RaiseSale; ended?: EndedLookup }, time?: GateReadTimer): Promise<SellResult> {
     const behind = this.behindRaise(req.reason, req.symbol, req.raiseSale);
     const run = this.chain.then(() => (behind?.(), this.run(req, time)));
@@ -375,6 +395,19 @@ export class SellGate {
     }
     const pos = v.positions.find((p) => p.symbol === req.symbol);
     const held = pos?.qty ?? 0;
+    // Michael's item 3 of 2026-12-04 (about 7:20 AM CT): "the sell gate refuses any sell when Alpaca's free count is not a valid number (no
+    // fall-through to Alpaca's refusal), with a log row and an alert." A free count Alpaca sent that is not a finite number (NaN, or plus
+    // or minus infinity) refuses every sell of the symbol, before any count; a missing free count (null, not reported) keeps the check by
+    // the count below, as before.
+    if (pos && pos.qtyAvailable != null && !Number.isFinite(pos.qtyAvailable)) {
+      const raw = String(pos.qtyAvailable);
+      const reason = `refused a sell of ${req.qty} ${req.symbol} (${req.reason}): Alpaca's free count for ${req.symbol} is not a valid number (${raw}), so no sell of it can be checked`;
+      this.d.log?.("sell_refused", { symbol: req.symbol, qty: req.qty, held, reason: req.reason, invalidFreeCount: raw });
+      this.view = null; // look again next time
+      // Not awaited: Discord's own rate limit must never hold up the next sell.
+      void this.d.say("alerts", `**Michael: ${reason}.** Every sell of ${req.symbol} is refused until Alpaca reports a valid free count. Nothing was sent.`, { mentionOwner: true }).catch(() => undefined);
+      return { status: "refused", reason };
+    }
     // The close-out fix (2026-12-03, night): a whole-account market sell leaves out orders reported ended before this read began.
     const notCounted = endedNotCounted(req.ended, pos, v.at);
     const open = openSellQty(v.open, req.symbol, notCounted);
@@ -1073,8 +1106,9 @@ export class Liquidator {
     const noteCoLook = (round: number, by: CloseoutLook["by"], at: number, openMs: number | null, positionsMs: number | null, syms: ReadonlySet<string>, held: Position[] | null, open: Order[] | null, holding: boolean | null, blind: boolean, timedOut: boolean | null = null): void => {
       try {
         if (!coChecks) return;
-        // The close-out fix (2026-12-03, night): which orders the wait leaves out at this look (reports that arrived by `at`).
-        const notCountedOf = (sym: string) => endedNotCounted(ended, held?.find((p) => p.symbol === sym), at);
+        // The close-out fix (2026-12-03, night): which orders the wait leaves out at this look (reports that arrived by `at`; for a position
+        // gone from a positions read that succeeded, too, by Michael's item 2 of 2026-12-04).
+        const notCountedOf = (sym: string) => endedNotCountedForWait(ended, held?.find((p) => p.symbol === sym), at, held != null);
         const sells = open
           ? [...syms].flatMap((sym) => {
               const nc = notCountedOf(sym);
@@ -1788,10 +1822,11 @@ export class Liquidator {
         // Fix A: against the recounted shares, so a count that the take-profit made stale no longer holds the wait for 6 seconds.
         const leftNow = (sym: string): number => ownLeft(sym, held.find((x) => x.symbol === sym)?.qty ?? 0, openOrders);
         // The close-out fix (2026-12-03, night): in a sale of the whole account (`ended` set), an order the live updates reported cancelled or
-        // filled before this look began is not counted (only where Alpaca reports the position's free count, which the second half tests).
+        // filled before this look began is not counted (where Alpaca reports the position's free count, which the second half tests; and,
+        // by Michael's item 2 of 2026-12-04, where the position is already gone from this look's positions read).
         const stillHolding = own
           ? [...symbols].some((sym) => leftNow(sym) > EPS && freeNow(sym) < leftNow(sym) - EPS)
-          : [...symbols].some((sym) => openSellQty(openOrders, sym, endedNotCounted(ended, held.find((p) => p.symbol === sym), lookAt)) > EPS) || held.some((p) => p.qtyAvailable != null && p.qtyAvailable < p.qty - EPS);
+          : [...symbols].some((sym) => openSellQty(openOrders, sym, endedNotCountedForWait(ended, held.find((p) => p.symbol === sym), lookAt, true)) > EPS) || held.some((p) => p.qtyAvailable != null && p.qtyAvailable < p.qty - EPS);
         // Whether the wait goes on (the same condition as before, written once so the record below and the loop share it).
         const goesOn = stillHolding && !(waited >= waitMs) && !(own && !cancelledInAttempt);
         try {
