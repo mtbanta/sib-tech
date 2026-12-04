@@ -1498,4 +1498,12 @@ Michael (2026-12-04, about 8:50 AM CT). Save verbatim in the C2 log.
   - Kept: `deploy-f72e6a6`, the current release, for rollback.
 - **Open for Michael:** the backoff after a failed post and the one-post-in-flight hold (the builder's choices), and whether `replace` should refuse a quantity that is not a number.
 
+## Michael's instructions (Friday 2026-12-04, about 9:40 AM CT), saved verbatim
+
+Michael (2026-12-04, about 9:40 AM CT). Save verbatim in the C2 log.
+1. The wait after a failed Discord post: keep the backoff (my retry rule), starting at 30 seconds and doubling, but capped at 2 minutes instead of 10.
+2. One post waiting at a time per stock: fine.
+3. Yes: the gate's plain order change (replace) also refuses a quantity that isn't a valid number. Only that check; no held-shares check on the trailing raise.
+Build 1 and 3 on top of 2ad2884; group 1 and group 2, extra rounds approved. At the mid-day pause, deploy that commit if both groups have passed it; otherwise deploy 2ad2884 as reviewed and these go after the close. Cutoff 12:30 PM.
+
 **Guard tally, row 7:** the guard refused, by rule d, a command naming my scratch path with a typo (a "/" where the folder name has "-"). That was a correct refusal of a path outside this session's folder. The command was rerun with the right path.
