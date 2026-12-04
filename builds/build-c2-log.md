@@ -1399,3 +1399,30 @@ Guard tally, continued
 - Group 1's note 3 is answered by three tests.
 - Breaks: 17 of 17 caught. Full suite: 2,180 of 2,180.
 - Both groups started round 3, the last allowed, at about 8:33 AM CT, on their copies moved to `de945ac`. Group 1 also reviews, so that the commit deployed is the reviewed one.
+
+## Friday's piece: group 1 and group 2 PASS in round 3 at `de945ac` (written 8:42 AM CT by `date`)
+
+**Group 2, round 3: PASS.**
+- The round 2 finding is resolved, and the `sells.ts` diff is comments only.
+- Every changed text is true to the code. No builder's reading is presented as Michael's decision.
+- Full suite: 2,180 of 2,180. Guard tally: 0.
+- Notes:
+  - The comment above `SellGate.sell` still puts "at most once per symbol every 10 minutes" inside a parenthesis credited to item 3.
+  - One comment's "builder's reading" could be read as labelling the retry interval.
+  - The "say throws at once" test does not check the row (which is skipped then; not reachable in production).
+  - Infinity unexplained, the nested brackets, and plus infinity with open sells holding every share, as before.
+
+**Group 1, round 3: PASS.**
+- `sells.ts` is comments only, proved two ways: a comment-stripping scanner and the TypeScript compiler's output, identical for both versions. Nothing else in `src/`, `tools/`, `package.json`, the Dockerfile or `fly.toml` changed.
+- Its six breaks on the new tests were all caught: N2, N11, N12b, the alert outside the try, the missing `.catch`, and the step row on plus infinity.
+- Full suite: 2,180 of 2,180 (`midday.test.ts` passed first time). Guard tally: 0.
+- Note: the alert comes before the row, as round 2 noted.
+
+**Release candidate: `de945ac`** on branch `free-count-and-gone-2026-12-04`.
+- Plan, per Michael's item 4:
+  1. Wait for the 10:30 close-out to finish flat.
+  2. Run the mid-day review.
+  3. Ask Michael here for his written yes, with the commit and the release number; he sends `hold` first.
+  4. Deploy through `tools/midday-deploy.mjs` from a clean clone of `de945ac` after a full suite run.
+- If not deployed by 12:30 PM CT, deploy after the close through the off-hours checker.
+- Both review copies were deleted (disk hygiene). Free space: 77 GB.
