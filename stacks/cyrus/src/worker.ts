@@ -51,7 +51,7 @@ import { PAPER_ONLY } from "./discord.ts";
 import { CLOSEOUT_RETRY_MOST, MIDDAY_NOT_FLAT_ALERT_AFTER_MS, MIDDAY_NOTE_PHASE, MIDDAY_PHASE, MIDDAY_RETRY_MS, blockedNext, lossPast, middayFlat, middayTimes, readHold, readPause, resumedByText, retrySymbols, startupAction, updatePause } from "./midday.ts";
 import { Reservation, RequestBudget, withReservation } from "./request-budget.ts";
 import { ProtectFirst } from "./protect-first.ts";
-import { inRequestScope, outsideScope } from "./request-scope.ts";
+import { inRequestScope, outsideScope, type ScopeReservation } from "./request-scope.ts";
 import { ProtectionLoop, type WakeKind } from "./protection.ts";
 import type { PingKind } from "./heartbeat.ts";
 
@@ -152,6 +152,10 @@ export function remainderAlert(sales: Array<{ symbol: string; shares: number; hi
   return by.length === 0 ? `${head} (${own.replace(": ", "): ")}.` : `${head}: Alpaca cancelled the stop when the take-profit partly filled: ${list(by)}; ${own}.`;
 }
 const FLUSH_EVERY_MS = 60_000;
+// Capped entries (Michael's choice 1 of 2026-12-03, about 5:45 PM): the read of one capped entry just before its 5 second cancel is sent
+// once, with no retry: this scope leaves the Alpaca client no room for a retry (retryAllowedInScope). Its one request is counted in the shared
+// request budget like every other (the client's onSend, tagged "entry"); nothing is reserved for it.
+export const READ_ONCE: ScopeReservation ={ charge: () => undefined, retryRoomLeft: () => 0 };
 // The close-out's first retry wait before the close (item 3 of 2026-11-13: then 40 s, at most 60, and 20 s again in the last minute).
 const CLOSEOUT_RETRY_MS = 20_000;
 // Michael's change B of 2026-11-14: from this long before the close (2:58 PM Central on a normal day) the regular close-out's retry (at
@@ -469,7 +473,7 @@ export class Worker {
       lookupRoom: () => this.budget.urgentRoom(1),
     });
     // The load window's 5 second cancels are part of entering (tagged as entries for the shared request budget's statistics).
-    this.entryExpiry = new EntryExpiry({ cancelOrder: (id) => inRequestScope({ tag: "entry" }, () => deps.broker.cancelOrder(id)), wasFilled: (id) => this.orderHandler?.wasFilled(id) ?? false, fillState: (id) => this.orderHandler?.entryFill(id) ?? null, log: (e, data) => deps.log?.("info", e, data), nowMs: () => deps.now().getTime(), ...(deps.setTimer ? { setTimer: deps.setTimer } : {}) });
+    this.entryExpiry = new EntryExpiry({ cancelOrder: (id) => inRequestScope({ tag: "entry" }, () => deps.broker.cancelOrder(id)), wasFilled: (id) => this.orderHandler?.wasFilled(id) ?? false, fillState: (id) => this.orderHandler?.entryFill(id) ?? null, readOrder: (id) => inRequestScope({ tag: "entry", reservation: READ_ONCE }, () => deps.broker.getOrderById(id)), log: (e, data) => deps.log?.("info", e, data), nowMs: () => deps.now().getTime(), ...(deps.setTimer ? { setTimer: deps.setTimer } : {}) });
     this.commands = new CommandProcessor({
       sessions: this.sessions,
       settings: deps.settings,
@@ -2237,7 +2241,7 @@ export class Worker {
       onEntryFill: (info) => {
         // Capped entries (log only): the time of the first fill, and a fill after the cancel was sent logged as "crossed". Never throws on.
         try {
-          this.entryExpiry.noteEntryFill(info.clientOrderId, info.filledQty);
+          this.entryExpiry.noteEntryFill(info.clientOrderId, info.filledQty, info.atMs);
         } catch {
           /* the log must never stop the fast sale below */
         }
@@ -2716,7 +2720,7 @@ export class Worker {
       loadWindow: isLoadDay(day) ? loadWindow(day) : afternoonLoadWindow(day),
       loadWindowKind: isLoadDay(day) ? "morning" : "afternoon",
       afternoonOnLoadDay: isLoadDay(day) ? afternoonLoadWindow(day) : null,
-      ...(isLoadDay(day) || afternoonLoadWindow(day) ? { loadExtras: { orderStream: this.orderStreamStats(), entryExpiry: { ...this.entryExpiry.counts } } } : {}),
+      ...(isLoadDay(day) || afternoonLoadWindow(day) ? { loadExtras: { orderStream: this.orderStreamStats(), entryExpiry: { ...this.entryExpiry.loadCounts } } } : {}),
       stopGap: this.stopGapDate === date ? this.stopGap.totals() : await this.d.store.getControl<StopGapDay>(stopGapKey(date)).catch(() => null),
       carriedAtStart: Boolean(day.phases[CARRIED_PHASE]),
       fillsCheck,

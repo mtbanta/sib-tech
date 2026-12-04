@@ -18,6 +18,7 @@ import { MemoryStore, setPhase } from "../src/store.ts";
 import { ensureDay } from "../src/morning.ts";
 import { clientOrderIdFor } from "../src/gate.ts";
 import { CAPPED_PHASE, cappedLimitPrice } from "../src/capped.ts";
+import { AlpacaError } from "../src/alpaca-trading.ts";
 import { SimBroker } from "./sim-broker.ts";
 import { rig, settle, z, D } from "./rig.ts";
 import { order } from "./helpers.ts";
@@ -329,4 +330,46 @@ test("through the worker, answer 3: partly filled (4 of 9) at the time limit: no
   assert.equal(w.sim.heldQty("AAA"), 4);
   assert.equal(w.mentioned().length, 0, "no alert to Michael");
   assert.ok(!w.logged.some((x) => x.level === "error"), w.logged.filter((x) => x.level === "error").map((x) => x.event).join(","));
+});
+
+// Michael's choice 1 of 2026-12-03 (about 5:45 PM, "Yes, build it"): the read of that one order just before the 5 second cancel.
+test("choice 1, through the worker: a partial fill (4 of 9) the live updates never deliver: the read finds it, no cancel, `capped_partial_at_limit` seen by the read; minutes later nothing sold", async () => {
+  const w = await workerWithEntry();
+  const reads: string[] = [];
+  const real = w.sim.getOrderById.bind(w.sim);
+  w.sim.getOrderById = async (id: string) => {
+    reads.push(id);
+    return real(id);
+  };
+  w.sim.advance(1_000);
+  w.sim.partialFillEntry(w.e.clientOrderId, 4, 100.05); // no live update for it
+  w.r.setNow(w.at(5_100));
+  for (let i = 0; i < 10; i++) await settle();
+  assert.deepEqual(reads, [w.e.id], "read once");
+  assert.ok(!w.cancelled.includes(w.e.id), "not cancelled");
+  assert.equal((w.r.worker as any).entryExpiry.cancelSentAt(w.e.clientOrderId), undefined);
+  const row = w.logged.find((x) => x.event === "capped_partial_at_limit");
+  assert.ok(row, w.logged.map((x) => x.event).join(","));
+  assert.deepEqual([row.data.filledQty, row.data.qty, row.data.seenBy], [4, 9, "read"]);
+  for (let s = 10; s <= 120; s += 10) await w.r.at(w.at(5_100 + s * 1_000));
+  assert.ok(!w.cancelled.includes(w.e.id), "never cancelled");
+  assert.equal(w.sim.sellLog.length, 0);
+  assert.equal(w.sim.heldQty("AAA"), 4);
+  assert.equal(w.mentioned().length, 0);
+});
+
+test("choice 1, through the worker: the read fails: no cancel, outcome read_failed; the entry is left to the close-outs", async () => {
+  const w = await workerWithEntry();
+  let reads = 0;
+  w.sim.getOrderById = async () => {
+    reads++;
+    throw new AlpacaError("internal error (test)", 500);
+  };
+  w.r.setNow(w.at(5_100));
+  for (let i = 0; i < 10; i++) await settle();
+  assert.equal(reads, 1, "one read, no retry");
+  assert.ok(!w.cancelled.includes(w.e.id), "not cancelled");
+  const row = w.logged.find((x) => x.event === "capped_entry")!;
+  assert.deepEqual([row.data.outcome, row.data.qty], ["read_failed", 9]);
+  assert.equal(w.e.status, "accepted", "still working");
 });

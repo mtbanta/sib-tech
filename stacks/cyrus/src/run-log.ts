@@ -2,7 +2,9 @@
 // only warnings and errors were stored and the day logged none (the close-out failure was logged at info level).
 // Now the info events that tell the story of a day are stored too: commands, limit decisions, the stream start,
 // unprotected positions, sale problems, the start and stop of the worker. Per-trade events (signals, each entry
-// sent) are NOT stored here: the orders table already holds every entry, and a busy day would bury this log.
+// sent) are NOT stored here: the orders table already holds every entry, and a busy day would bury this log. One exception, by Michael's
+// answers of 2026-12-03 on capped entries: each capped entry's outcome (`capped_entry`, with its limit price and cushion) and a capped entry
+// partly filled at its time limit (`capped_partial_at_limit`) are stored, one or two rows per capped entry, so the reviews can judge them.
 import type { Logger } from "./log.ts";
 import type { Redactor } from "./redact.ts";
 import type { Store } from "./store.ts";
@@ -51,7 +53,7 @@ export const STORED_INFO_EVENTS = new Set([
   // stored for the next trading day (the calendar unreadable, or that day's record missing or not one to switch), as both review briefs say.
   "exit_pair_not_stored",
   // Capped entries (Michael's answers of 2026-12-03; logging only): the day's switch (`capped on` / `capped off`, for today or stored for the
-  // next trading day), a switch not stored with the reason, each capped entry's outcome with its limit price and cushion (one row an entry, a
+  // next trading day; also set to off by `bracket default`, `load on` or a bracket too small for the cushion, with `by`), a switch not stored with the reason, each capped entry's outcome with its limit price and cushion (one row an entry, a
   // second "crossed" row when a fill arrives after its cancel was sent), and a capped entry partly filled at its time limit (answer 3).
   "capped_switch",
   "capped_not_stored",
