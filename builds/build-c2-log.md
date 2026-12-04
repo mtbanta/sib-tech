@@ -1361,3 +1361,41 @@ Guard tally, continued
 - Group 2's findings 1 to 3 are answered in the briefs, comments and header. Group 1's note 1 is answered by a liquidator sale that reaches the gate's refusal.
 - Tests: the file has 13 tests. Deliberate breaks: 14 of 14 caught, one of them in `risk.ts`. Full suite: 2,178 of 2,178.
 - Round 2 started at about 8:18 AM CT for both groups, on the round 1 copies moved to `10c9faa`.
+
+## Friday's piece: round 2 verdicts, round 3 at `de945ac` (written 8:35 AM CT by `date`)
+
+**Group 2, round 2: CHANGES REQUIRED** (1 finding, wording only; none on checks 2, 7 or 10).
+- Round 1 findings 1 to 3 are resolved. Its probe gave the rows, `sale_blocked`'s `invalidFreeCount`, one alert and BBB sold, for NaN, minus infinity and plus infinity.
+- **Finding 1:** the briefs and two `sells.ts` comments wrote the 10-minute alert gap as Michael's rule. It is the builder's reading of his "One alert per symbol per sale", and the two differ: a second sale within 10 minutes gets no alert, while a sale that keeps failing alerts again every 10 minutes. "Accepted for the build" also overstated the missing-free-count reading.
+- Notes:
+  - `alerted` means handed to Discord, not delivered.
+  - Infinity is still unexplained in the alert.
+  - The alert has nested brackets: "(daily loss stop (retry))".
+  - Plus infinity can give the step's row when open sells hold every share.
+  - A narrow plus infinity wait has no row.
+  - The comment above `SellGate.sell` was broader than the code.
+- Full suite: 2,178 of 2,178. Guard tally: 0. One slip: its first diff call ran without the time-limit script, and the harness saved that output under the home folder; the reviewer did not read it.
+
+**Group 1, round 2: PASS** (no blocking finding).
+- The round 2 changes alter no sell decision, size or request.
+- `noteInvalidFreeCount` cannot throw into a sale: its probe threw from the log and from `say` (at once and later), and BBB was still sold.
+- The alert map stays bounded.
+- A second symbol, and refusals for other reasons, still alert.
+- Round 1 probes give the same sales, requests and times; only the alert count fell (4 to 1).
+- Breaks: 11 of 14 caught. N2, N11 and N12b survived; tests for them were added in round 3.
+- Full suite: 2,177 of 2,178. The one failure was `midday.test.ts`'s 3 s lookup test, outside this piece: it failed 1 of 2 whole-file reruns and passed 8 of 8 alone. The reviewer reads it, unmeasured, as a timer race.
+- Notes for Michael:
+  1. A failed Discord post still uses up the symbol's 10 minutes.
+  2. The alert is tried before the row is written; this is not reachable in production.
+  3. The loss stop retry with NaN writes one stored row per check, up to 12 a minute per symbol.
+  4. A one-entry sale can alert "I did not sell" for shares a resting stop already protects.
+  5. A minus infinity close-out takes 109 requests and 29.7 s, the same as at `7624e77`.
+- Questions for Michael:
+  - Is the 10-minute alert gap acceptable?
+  - Still open from round 1: the stale positions read, and `replace` and `raise` with a NaN share count.
+
+**Round 3: `de945ac`** (pushed, with "SECRET SCAN (push): clean").
+- Group 2's finding 1 is fixed in the briefs and the `sells.ts` comments. Comments only; no code change.
+- Group 1's note 3 is answered by three tests.
+- Breaks: 17 of 17 caught. Full suite: 2,180 of 2,180.
+- Both groups started round 3, the last allowed, at about 8:33 AM CT, on their copies moved to `de945ac`. Group 1 also reviews, so that the commit deployed is the reviewed one.
