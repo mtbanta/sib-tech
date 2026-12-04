@@ -2380,3 +2380,10 @@ Michael (2026-12-03, about 5:55 PM CT). Save verbatim in the C2 log.
   - The 10.5 s is "in the tests' clock, longer if the order sync runs late".
 - **Capped entries are off by default**, so Friday trades as v52 did until Michael sends `capped on`.
 - **Disk hygiene:** the round 3 review copies were deleted when their verdicts were recorded. The deploy clone `deploy-3744478` is kept for the current release, and `deploy-1102d5e` for the rollback.
+
+## The read block removed by Michael by hand (written 9:39 PM CT by `date`)
+
+- **Michael's change:** by his item 3 of about 5:55 PM, he deleted the line `"blockReadsOutsideWorkingDirectories": true,` from `.claude/settings.json` himself and committed it as `1eaa409` ("Remove the read block; the guard hook stays", 1 deletion).
+- **What the builder checked:** the file now holds the three deny rules and both folder-guard hooks, unchanged, and nothing else in the commit. The builder pushed it from the main checkout, and the push scan printed "SECRET SCAN (push): clean".
+- **What still catches slips:** the folder guard, on every command, read, search and write.
+- **The screenshot:** Michael sent the path of a screenshot on his Desktop. The builder did not open it, because it is outside the project, and checked the repo instead.
