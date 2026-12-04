@@ -1556,4 +1556,7 @@ Build 1 and 3 on top of 2ad2884; group 1 and group 2, extra rounds approved. At 
   - Free space: 77 GB.
 - **Open for Michael:** should a replace refused for an invalid quantity alert him? This is built as the builder's reading of "also".
 
+**Michael (2026-12-04, about 10:25 AM CT), word for word:** "keep the alert for an order change refused for an invalid quantity, as built. aca04d3 is the mid-day commit; ask me for my written yes after the 10:30 close-out is flat and the mid-day review is done."
+- **Builder's note:** the briefs and the `runReplace` comment in `aca04d3` still call that alert "the builder's reading of his "also", for Michael to confirm". Changing them now would change the reviewed commit, so the wording goes after the close in its own small commit, with a group 2 review. This entry records the confirmation meanwhile.
+
 **Guard tally, row 7:** the guard refused, by rule d, a command naming my scratch path with a typo (a "/" where the folder name has "-"). That was a correct refusal of a path outside this session's folder. The command was rerun with the right path.
