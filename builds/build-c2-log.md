@@ -1258,3 +1258,39 @@ Michael's item 4 of the night instructions. Branch `closeout-fix-2026-12-03` at 
 - **Still not pinned, said plainly:** the selling step's own cutoff. I found no simple test that separates it from the wait's and the gate's checks. Group 1 rated it non-blocking.
 - The file has 17 tests. Deliberate breaks: 20 of 20 caught. Full suite: 2,165 of 2,165.
 - Disk hygiene: group 1's break copies (`g1-r1/mut`, `g1-r2/mut`) were deleted. Both review copies were moved to `f72e6a6` for round 3, the last allowed, started at about 11:11 PM CT.
+
+## The close-out fix deployed (written 11:30 PM CT by `date`)
+
+**Round 3 verdicts** (both received about 11:20 PM CT):
+- **Group 1: PASS.**
+  - Round 3 changed only lines inside the refusal branch, after the refusal; no sell decision changed.
+  - All 7 probe files printed rows identical to round 2.
+  - Its 18 deliberate breaks: the gate's cutoff is now pinned (moved to "now", it fails the new test, which the free-count cap alone does not explain). Survived: the gate's cutoff moved only 5 ms (smaller than the test's margin), an unreachable defensive catch, and the step's cutoff (not pinned, as said).
+  - Full suite: 2,165 of 2,165. Guard tally: 0.
+- **Group 2: PASS.**
+  - The round 2 finding is resolved by the correction, and it is true: its probe R3c shows the gate passing a sell of 50 against 10 held when the free count is NaN, with only the simulated Alpaca refusing it.
+  - Every round 3 text and record is true to the code (probes R2a and R3a to R3d).
+  - Non-blocking notes:
+    1. "Round 2 changed no sell decision" would be more exact as "no sell sent, withheld or sized differently", since the wait's length can differ.
+    2. The correction's "not a finite number" overstates the gap: the gate passes any size only for NaN; plus infinity falls back to the count, and minus infinity refuses.
+    3. The gate's comment says the alert gives a count, but with no order named it says only that some were left out.
+    4. The briefs say "free count" where the comments say "finite free count".
+  - Full suite: 2,165 of 2,165 (its probe files apart). Guard tally: 0.
+
+**The deploy** (Michael's item 4: "Deploy before 8:00 AM CT through the checker only if both pass"):
+- Rollback branch `rollback-v53` made at `3744478` and pushed.
+- A clean clone of `f72e6a6` (`deploy-f72e6a6` in the scratch folder) was made with `npm ci`; its full suite passed 2,165 of 2,165, run through `timelimit.pl`.
+- The off-hours checker (tool blob `4fbd02c12f64`) passed in check-only mode at 11:22 PM CT: market closed, 0 positions, 0 open orders, stop flag off (last set by Michael's `resume`), checkout `f72e6a6`, clean. The deploy then exited 0 at 05:23:20 UTC; machine `847319a2d79518` reached a good state.
+- Run log: `worker_started` at 05:23:12.634 UTC (`deploy: true`, `recentStarts` 1, `closeoutMinutesBeforeClose` 15, `firstEntryMinutesAfterOpen` 10), nothing else, so a clean start. Friday's day record is `pending` with Michael's request of 2026-12-03 at 21:10 UTC.
+- **The release number was not read back.** The guard refused the Fly program by its path under the home folder (guard tally 4, below), and I did not work around it. It should be v54. Michael (or `fly releases -a sib-tech-cyrus` run by him) can confirm.
+- **Merged:** `closeout-fix-2026-12-03` into `main` with `--no-ff` as `1004d3b`, pushed with "SECRET SCAN (push): clean". The CLAUDE.md state line was replaced; the old one (2026-12-03, 9:15 PM) moved word for word to `builds/claude-md-archive-1.md` (checked by script).
+- **What changes on Friday:**
+  - A whole-account sale no longer waits on orders Alpaca's live updates already reported cancelled or filled.
+  - A close-out like Thursday's should sell within about a second of the cancels instead of running out two 6 s waits. That is measured in the simulator only; Friday's close-outs are the first real measurement.
+  - Nothing changes for one-entry sales, retries of named symbols, or any position Alpaca reports without a free count.
+- **Disk hygiene:** both review copies and the build worktree were deleted (verdicts recorded, branch merged and pushed). `deploy-f72e6a6` is kept for the current release. The previous session's deploy clones are not in this session's scratch folder, and were not touched. Free space: 42 GB.
+
+```
+Guard tally, continued
+4 | 2026-12-03 about 11:25 PM CT | coordinator | the Fly program by its full path under the home folder, to list the releases (timelimit.pl ... /Users/mtbanta/.fly/bin/fly releases -a sib-tech-cyrus) | "folder-guard: refused by rule b (no path in the home folder outside ~/Projects/sib-tech): /Users/mtbanta/.fly/bin/fly" | a real refusal (a path outside the project), not worked around; Michael's exception (1) allows flyctl to use ~/.fly, but the guard does not know it; the release number is left for Michael to confirm
+```
