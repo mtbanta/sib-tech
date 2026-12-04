@@ -6,7 +6,18 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 
 ## Current Stage
 
-**Update, 2026-12-03 (11:30 PM CT, Thursday): the close-out fix is live.** `f72e6a6`, merged to `main` as `1004d3b`.
+**Update, 2026-12-04 (11:05 AM CT, Friday): Michael's Friday items are live, deployed at mid-day.** `aca04d3`, merged to `main`; start record release label HES2JBVH (inferred v55; the Fly number not read).
+- **What it adds to the close-out fix:**
+  - a reported order stops counting once its position is gone, with no sale's size changed (item 2);
+  - the sell gate refuses a sell when Alpaca's free count is not a valid number, with a row and an alert, and the selling step and the loss stop retry record where the sale stops (item 3);
+  - the gate refuses a sell quantity, and its plain order change a quantity, that is not a valid number (8:50 AM item 4, 9:40 AM item 3; the order-change alert kept by Michael at 10:25 AM);
+  - those alerts at most one per stock every 10 minutes, counted from a successful post; a failed post retried after 30 s, doubling to a 2 minute cap.
+- **Review:** group 1 and group 2 PASS in round 2; 37 of 37 deliberate breaks caught.
+- **Deploy:** at about 11:00 AM CT by the mid-day pause route with Michael's written yes, after the 10:30 close-out finished flat and the mid-day review held (logged). Full suite 2,202 of 2,202 in the clean clone. Clean start at 11:00:55; the worker stays paused under Michael's `hold` until he sends `go`. Rollback: the close-out fix by `rollback-v54`.
+- **The mid-day review:** held on all four criteria. The close-out fix's first real test ran without harm but did not decide the wait (0 looks used a report).
+- **Still owed:** the wording commit (the briefs and the `runReplace` comment still call the order-change alert the builder's reading), group 2 review, after the close; the end-of-day review (wait fires 3:05:30 PM CT). Free space: 77 GB.
+
+Earlier entry, superseded by the paragraph above: **Update, 2026-12-03 (11:30 PM CT, Thursday): the close-out fix is live.** `f72e6a6`, merged to `main` as `1004d3b`.
 - **What it does:** a whole-account sale (every close-out except a retry of named symbols, `flatten`, the loss stop's first sale) no longer counts as holding shares an order that Alpaca's live updates reported cancelled or filled, by its exact id. It applies only where the position is in the read with a finite free count from Alpaca, and only for a report that arrived before that read began. Every sell is still kept under Alpaca's free count, and no request was added.
 - **Review:** group 1 PASS in rounds 1 to 3; group 2 PASS in round 3, after changes in rounds 1 and 2.
 - **Deploy:** at about 11:23 PM CT through the off-hours checker, from a clean clone, after a full suite (2,165 of 2,165). Clean start. The release number was not read back (the guard refused the Fly program's path); it should be v54. Rollback is v53 by `rollback-v53`.
