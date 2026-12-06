@@ -85,12 +85,27 @@ test("KC rules: each outcome as written, and each way it is not settled", { time
     "outcome 3, a read between showed the take-profit live": three({}, { after: [{ at: at(4_000), msAfterCancel: 3_000, entry: E(), legs: [TP({ status: "new", canceled_at: null }), held3.stop] }] }),
     "outcome 3, the position 0": three({ position: 0 }),
     "outcome 3 shape, but resized to 4 (held)": three({ tp: TP({ status: "held", qty: "4", canceled_at: null }), stop: SP({ status: "held", qty: "4", canceled_at: null }) }),
+    "outcome 1 shape, but the take-profit resized and still held": one({ tp: TP({ status: "held", qty: "4", canceled_at: null }) }),
+    "outcome 1, the take-profit read in time and the stop only after 10 s": one({ tpMsAfterCancel: 9_000, stopMsAfterCancel: 10_100 }, { after: [{ at: at(1_500), msAfterCancel: 500, entry: E(), legs: null }] }),
+    "outcome 3, a read between showed both held for 4": three({}, { after: [{ at: at(4_000), msAfterCancel: 3_000, entry: E(), legs: [TP({ status: "held", qty: "4", canceled_at: null }), SP({ status: "held", qty: "4", canceled_at: null })] }] }),
+    "the cancel refused, the entry read filled for a part only": kcRow({ cancel: { ok: false, refused: true, unclear: false, http: 422 }, final: { ...kcRow().kc.final, entry: E({ status: "filled", filled_qty: "4" }) } }),
+    "the entry read filled for a part only": fin({ entry: E({ status: "filled", filled_qty: "4" }) }),
   })) {
     assert.equal(out(r), "not settled", what);
     assert.equal(T.judgeKC(r).informative, false, what);
     assert.ok(T.judgeKC(r).why.length > 0, what);
   }
   assert.match(T.judgeKC(fin({ stop: SP({ status: "held", qty: "4", canceled_at: null }) })).why, /mixed or unclear/);
+  assert.match(T.judgeKC(kcRow({ cancel: { ok: false, refused: false, unclear: true, http: 0 } })).why, /the cancel got no clear answer, and the entry did not read filled whole/);
+  assert.match(T.judgeKC(fin({ entry: E({ status: "pending_cancel" }) })).why, /the entry still read pending_cancel at the end/);
+  assert.match(T.judgeKC(fin({ entry: E({ filled_qty: "10" }) })).why, /read 10 of 10 bought, not a part/);
+  // The shape of one read, by itself.
+  assert.equal(T.kcShape(E(), TP(), SP(), 10), "2");
+  assert.equal(T.kcShape(E({ status: "filled", filled_qty: "4" }), TP(), SP(), 10), null, "filled for a part is not crossed");
+  assert.equal(T.kcShape(E({ status: "filled", filled_qty: "10" }), null, null, 10), "crossed");
+  assert.equal(T.kcShape(E({ status: "partially_filled" }), TP(), SP(), 10), null, "the entry not yet cancelled");
+  assert.equal(T.kcShape(E({ status: "pending_cancel" }), held3.tp, held3.stop, 10), null);
+  assert.equal(T.kcShape(E({ filled_qty: "10", status: "canceled" }), TP(), SP(), 10), null, "all 10 bought is not a part");
   assert.match(T.judgeKC(kcRow({ cancel: { ok: false, refused: true, unclear: false, http: 422 }, final: { ...kcRow().kc.final, entry: E({ status: "partially_filled" }) } })).why, /refused the cancel \(HTTP 422\)/);
 });
 
@@ -127,6 +142,9 @@ test("KC answer: one outcome in at least 2 tries and no other; anything else is 
   const notFlat = runs(one(), { ...one(), cleanup: { flat: false } });
   assert.equal(T.overallKC(notFlat).cleanups.verdict, "fail");
   assert.match(T.criteriaLines(notFlat).join("\n"), /Note: the clean-ups did not pass \(fail\)/);
+  // The final look not flat, or not flat seen at the end: the clean-ups fail.
+  assert.equal(T.overallKC([...runs(one(), one()).slice(0, -1), { ...end, finalFlat: false }]).cleanups.verdict, "fail");
+  assert.equal(T.overallKC([...runs(one(), one()).slice(0, -1), { ...end, notFlatSeen: "AAA 4" }]).cleanups.verdict, "fail");
   // A record that is not whole: the clean-ups not settled, in words.
   const broken = runs(one(), one()).slice(0, -1);
   assert.equal(T.overallKC(broken).cleanups.verdict, "not settled");
