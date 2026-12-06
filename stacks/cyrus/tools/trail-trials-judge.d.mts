@@ -15,3 +15,8 @@ export function holdSummary(rows: any[]): any;
 export function holdLines(rows: any[]): string[];
 export function readSummary(rows: any[]): any;
 export function criteriaLines(rows: any[], extraProblems?: string[]): string[];
+export const KC_AFTER_MS: number;
+export function kcShape(entry: any, tp: any, stop: any, qty: number): "1" | "2" | "3" | "crossed" | null;
+export function judgeKC(row: any): { outcome: "1" | "2" | "3" | "crossed" | "no partial" | "not run" | "not settled"; informative: boolean; why: string; words: string };
+export function overallKC(rows: any[], extraProblems?: string[]): { tries: number; informative: number; counts: Record<string, number>; answer: "1" | "2" | "3" | null; verdict: string; why: string; caughtUnsettled: number; cleanups: { verdict: string; passes: number; runs: number; problems: string[] } };
+export function kcLines(rows: any[], extraProblems?: string[]): string[];

@@ -80,7 +80,18 @@ export class FakeAlpaca {
   refuseOtoReplace = false;
   keepsReplaceClientId = true;
   stopSurvivesTakeProfit = false;
-  sweepUnfilledBuys = false; // the worker's sweep while its stop is on
+  sweepUnfilledBuys = false; // the worker's sweep while its stop is on: it cancels a live buy with nothing filled (src/risk.ts, sweepEntriesWhileStopped)
+  // KC (the option C trial). `entryPlan(i)`, for the i-th buy (from 0): a first part of `firstQty` shares at `fillMs`, then the rest `restMs` later (null:
+  // never), or `never` (nothing fills). Null or no plan: the whole buy fills at once at `fillMs`, as before.
+  entryPlan: ((i: number) => { firstQty?: number; restMs?: number | null; never?: boolean } | null) | null = null;
+  private buysSeen = 0;
+  // What a cancel of a partly filled bracket entry does to its exits (made up, one per outcome the trial tells apart): "cancel" both (outcome 2, as
+  // before: the entry and its exits end together); "resize" them to the shares bought, the take-profit new and the stop held (outcome 1); the same by
+  // replacing each with a new order ("resize-replace"); leave both "hold" for the full quantity (outcome 3); or "mixed" (the take-profit cancelled, the
+  // stop held for the shares bought).
+  partialEntryCancel: "cancel" | "resize" | "resize-replace" | "hold" | "mixed" = "cancel";
+  heldCancelRefused = false; // made up: a held exit of a cancelled entry refuses a cancel (422)
+  otherCancelAfterPartialMs: number | null = null; // something other than the tool (the worker's sweep racing a fill) cancels the entry this long after its first part
   clockOpen = true;
   price: (symbol: string, t: number) => number;
   quoteAgeMs = 500;
@@ -152,6 +163,30 @@ export class FakeAlpaca {
     }
     if (o.side === "buy" && whole)
       for (const l of this.orders.values()) if (l.parent === o.id && l.status === "held" && (l.type === "limit" || o.order_class === "oto")) this.set(l, "new");
+    if (o.side === "buy" && !whole && done === qty && this.otherCancelAfterPartialMs !== null)
+      this.later(this.otherCancelAfterPartialMs, () => {
+        if (!this.live(o) || o.status === "pending_cancel") return;
+        this.set(o, "pending_cancel");
+        this.later(this.cancelMs, () => this.live(o) && this.endEntry(o));
+      });
+  }
+  // A cancelled buy: a partly filled bracket entry by `partialEntryCancel`; anything else as before (the buy and its live exits cancelled).
+  private endEntry(o: Raw): void {
+    const filled = Number(o.filled_qty);
+    if (!(filled > 0 && filled < Number(o.qty)) || this.partialEntryCancel === "cancel") return this.endBuy(o);
+    this.set(o, "canceled", { canceled_at: this.iso() });
+    const legs = [...this.orders.values()].filter((l) => l.parent === o.id && this.live(l));
+    for (const l of legs) {
+      const live = l.type === "limit" ? "new" : "held";
+      if (this.partialEntryCancel === "resize") this.set(l, live, { qty: String(filled) });
+      else if (this.partialEntryCancel === "resize-replace") {
+        const nl = this.mk({ ...l, id: this.id(), replaces: l.id, replaced_by: null, qty: String(filled), status: live, created_at: this.iso(), submitted_at: this.iso() });
+        this.set(l, "replaced", { replaced_by: nl.id, replaced_at: this.iso() });
+      } else if (this.partialEntryCancel === "mixed") {
+        if (l.type === "limit") this.set(l, "canceled", { canceled_at: this.iso() });
+        else this.set(l, "held", { qty: String(filled) });
+      }
+    }
   }
   // Advances the market to now in 100 ms steps: due work, triggered stops, crossed limits.
   private step(): void {
@@ -197,7 +232,7 @@ export class FakeAlpaca {
           });
         }
       }
-      if (this.sweepUnfilledBuys) for (const o of [...this.orders.values()]) if (o.side === "buy" && this.live(o) && this.clock.t - Date.parse(o.created_at) > 400) this.endBuy(o);
+      if (this.sweepUnfilledBuys) for (const o of [...this.orders.values()]) if (o.side === "buy" && this.live(o) && Number(o.filled_qty) === 0 && this.clock.t - Date.parse(o.created_at) > 400) this.endBuy(o);
       this.clock.t = real;
     }
   }
@@ -229,7 +264,14 @@ export class FakeAlpaca {
     const o = this.mk({ client_order_id: b.client_order_id, symbol: b.symbol, side: "buy", qty: b.qty, type: "market", status: "accepted", order_class: b.order_class ?? "" });
     if (b.take_profit) this.mk({ symbol: b.symbol, side: "sell", qty: b.qty, type: "limit", order_class: b.order_class, limit_price: b.take_profit.limit_price, status: "held", parent: o.id });
     if (b.stop_loss) this.mk({ symbol: b.symbol, side: "sell", qty: b.qty, type: "stop", order_class: b.order_class, stop_price: b.stop_loss.stop_price, status: "held", parent: o.id });
-    this.later(this.fillMs, () => this.fill(o, qty, this.price(b.symbol, this.clock.t)));
+    const plan = this.entryPlan?.(this.buysSeen++) ?? null;
+    const first = plan?.firstQty ?? 0;
+    if (plan?.never) {
+      // nothing fills
+    } else if (first > 0 && first < qty) {
+      this.later(this.fillMs, () => this.fill(o, first, this.price(b.symbol, this.clock.t)));
+      if (plan?.restMs !== null && plan?.restMs !== undefined) this.later(this.fillMs + plan.restMs, () => this.fill(o, qty - first, this.price(b.symbol, this.clock.t)));
+    } else this.later(this.fillMs, () => this.fill(o, qty, this.price(b.symbol, this.clock.t)));
     this.snap();
     return { status: 200, json: this.out(o, [...this.orders.values()]) };
   }
@@ -286,11 +328,12 @@ export class FakeAlpaca {
     const o = this.orders.get(id);
     if (!o) return { status: 404, json: { message: "order not found" } };
     if (!this.live(o) || o.status === "pending_cancel" || o.status === "pending_replace") return { status: 422, json: { message: `order is already in "${o.status}" state` } };
+    if (this.heldCancelRefused && o.status === "held" && this.orders.get(o.parent)?.status === "canceled") return { status: 422, json: { message: "order is not cancelable" } };
     this.set(o, "pending_cancel");
     if (!this.stuckCancels)
       this.later(this.cancelMs, () => {
         if (!this.live(o)) return;
-        if (o.side === "buy") return this.endBuy(o);
+        if (o.side === "buy") return this.endEntry(o);
         this.set(o, "canceled", { canceled_at: this.iso() });
         this.cancelSibling(o);
       });

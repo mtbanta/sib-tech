@@ -628,6 +628,8 @@ export const K7_OLD = "neither (the old stop is still live)";
 const k7Words = (k) => (!k?.winner ? "the winner is not known" : (K7_WORDS[k.winner] ?? "neither took effect: the old stop stayed in force"));
 
 export function criteriaLines(rows, extraProblems = []) {
+  // A KC run (the option C trial) has its own lines; the trailing-stop lines (K1 to K9, uncapped, capped) would be false for it.
+  if (rows.some((r) => ["trial", "begin"].includes(r.event) && r.trial === "KC") || rows.some((r) => r.event === "start" && r.trials === "KC")) return kcLines(rows, extraProblems);
   const trials = rows.filter((r) => r.event === "trial");
   const o = overall(rows, extraProblems);
   const lines = ['WHAT EACH STEP FOUND (K1 to K9 are the trial\'s steps 1 to 9; "not settled" means the trial did not see enough to say yes or no; it is never a pass)'];
@@ -659,5 +661,155 @@ export function criteriaLines(rows, extraProblems = []) {
   lines.push(...holdLines(rows));
   lines.push(`UNCAPPED TEST STEPS: ${o.uncapped.state}${o.uncapped.text ? ` (${o.uncapped.text})` : ""}. The 20 percent take-profit (K6), which uncapped needs: ${o.K6.verdict}.`);
   lines.push(`CAPPED TRAIL STEPS: ${o.capped.state}${o.capped.text ? ` (${o.capped.text})` : ""}.`);
+  return lines;
+}
+
+// ---- KC, the option C trial (builds/c2-proposal-2026-12-03-option-c-trial.md, section 3, written before the run; Michael accepted the plan on 2026-12-03,
+// about 11:05 AM CT: "Fewer than 2 useful tries reads "not settled".") ----
+// One try is judged from its recorded reads. Each try is one of:
+//   OUTCOME 1, the exits resized and active: within 10 s of the cancel the take-profit reads live (new or accepted) and the stop reads waiting (held or
+//      accepted), each for a quantity equal to the shares bought, nothing sold; the position equals that quantity. (The builder's reading, for Michael to
+//      confirm: the plan says both exits read new or accepted, but a working bracket's stop rests `held` once its entry has filled whole, measured on paper,
+//      and a bracket stop that reads `new` has triggered and is selling. So the take-profit's status and the two quantities tell outcome 1 from outcome 3.)
+//   OUTCOME 2, the exits cancelled: both exits read canceled, nothing sold, each canceled_at at or after the entry's (allowing TOL_MS, 10 ms); the position
+//      is above zero.
+//   OUTCOME 3, the exits held: read 10 s or more after the cancel, both exits still read held for the original 10 shares, and every read between that
+//      showed them showed them so; the position is above zero.
+//   CROSSED: the entry read filled whole despite the cancel. Counted, not informative.
+//   NO PARTIAL CAUGHT: the entry filled whole, or ended with nothing bought, or bought nothing within 3 s, before a partial fill was seen. Counted, not
+//      informative.
+//   NOT SETTLED: anything else (a missing time, a read that failed, an order still settling, a mixed answer such as one exit cancelled and one live, a
+//      cancel refused or unclear without a whole fill, a time limit, the position unread or not as the outcome needs).
+// THE ANSWER over a run: an outcome (1, 2 or 3) seen in at least 2 tries, with no other of the three seen, is the answer; anything else is NOT SETTLED,
+// which is never read as a pass. Fewer than 2 useful tries is NOT SETTLED (Michael).
+export const KC_AFTER_MS = 10_000;
+const KC_TP_LIVE = new Set(["new", "accepted"]);
+const KC_STOP_WAITING = new Set(["held", "accepted"]);
+const isLimitLeg = (o) => o?.type === "limit" && o?.side === "sell";
+const isStopLeg = (o) => /^stop/.test(String(o?.type ?? "")) && o?.side === "sell";
+// The shape one read shows (the entry and its two exits, each as recorded): "1", "2" or "3" as above without the time and position rules, "crossed", or
+// null (none of them). Used by the try itself to stop reading early ("1", "2" or "crossed"), and by judgeKC.
+export function kcShape(entry, tp, stop, qty) {
+  if (!entry) return null;
+  if (entry.status === "filled" && Number(entry.filled_qty) === qty) return "crossed";
+  if (entry.status !== "canceled") return null;
+  const bought = Number(entry.filled_qty);
+  if (!(bought > 0 && bought < qty) || !tp || !stop) return null;
+  if (!(Number(tp.filled_qty) === 0 && Number(stop.filled_qty) === 0)) return null;
+  if (tp.status === "canceled" && stop.status === "canceled") return "2";
+  if (KC_TP_LIVE.has(tp.status) && KC_STOP_WAITING.has(stop.status) && Number(tp.qty) === bought && Number(stop.qty) === bought) return "1";
+  if (tp.status === "held" && stop.status === "held" && Number(tp.qty) === qty && Number(stop.qty) === qty) return "3";
+  return null;
+}
+const KC_WORDS = {
+  1: "outcome 1, the exits resized to the shares bought and active",
+  2: "outcome 2, the exits cancelled with the rest (the shares left with no exits)",
+  3: "outcome 3, the exits still held for the full quantity (never active)",
+  crossed: "crossed, the entry filled whole despite the cancel (counted, not informative)",
+  "no partial": "no partial fill caught (counted, not informative)",
+  "not run": "not run",
+  "not settled": "not settled",
+};
+const KC_ANSWER = {
+  1: "the exits are resized to the shares bought and stay active: capped entries could cancel a partly filled rest at their time limit, with Alpaca's protection",
+  2: "the exits are cancelled with the rest: cancelling the rest leaves the bought shares with no exits",
+  3: "the exits stay held for the full quantity and never start: the shares would look protected and are not",
+};
+// One KC try: { outcome, informative, why, words }.
+export function judgeKC(row) {
+  const qty = Number(row.qty) || 10;
+  const out = (outcome, why) => ({ outcome, informative: ["1", "2", "3"].includes(outcome), why, words: `${KC_WORDS[outcome]}${why ? ` (${why})` : ""}` });
+  if (row.notRun) return out("not run", row.notRun);
+  const k = row.kc;
+  const ended = row.ended && row.ended !== "complete" ? row.ended : null;
+  if (!k) return out("not settled", ended ?? "the try ended before its entry was watched");
+  if (!k.partialSeen) {
+    if (k.otherEnd) return out("not settled", `the entry read ${k.otherEnd} after a partial fill, before this tool sent any cancel (the worker's sweep, perhaps)`);
+    if (k.watchEnd === "filled") return out("no partial", "the entry filled whole before a partial fill was seen");
+    if (ENDED_BADLY.includes(k.watchEnd)) return out("no partial", `the entry ended ${k.watchEnd} before any share was bought; while Michael's stop is on, the worker's sweep cancels a buy that has not started to fill`);
+    if (k.watchEnd === "no fill" && k.complete) return out("no partial", "nothing was bought within 3 s");
+    return out("not settled", ended ?? "the entry could not be read while it was watched");
+  }
+  const c = k.cancel;
+  if (!c) return out("not settled", ended ?? "no cancel was sent");
+  const reads = (k.after ?? []).filter((a) => a.entry);
+  const e = k.final?.entry ?? reads[reads.length - 1]?.entry ?? null;
+  if (e?.status === "filled" && Number(e.filled_qty) === qty) return out("crossed", c.ok ? "" : c.refused ? `Alpaca refused the cancel, HTTP ${c.http}` : "the cancel got no clear answer");
+  if (c.unclear) return out("not settled", "the cancel got no clear answer, and the entry did not read filled whole");
+  if (!c.ok) return out("not settled", `Alpaca refused the cancel (HTTP ${c.http}), and the entry did not read filled whole`);
+  if (!k.complete) return out("not settled", ended ?? "the reads after the cancel were cut short");
+  if (!e) return out("not settled", "the entry could not be read after the cancel");
+  if (e.status !== "canceled") return out("not settled", `the entry still read ${e.status} at the end`);
+  const bought = Number(e.filled_qty);
+  if (!(bought > 0 && bought < qty)) return out("not settled", `the entry read ${e.filled_qty} of ${qty} bought, not a part`);
+  const f = k.final;
+  const tp = f?.tp ?? null;
+  const s = f?.stop ?? null;
+  if (!tp || !s) return out("not settled", "an exit could not be read");
+  const pos = f.position;
+  const posWords = typeof pos !== "number" ? "the position could not be read" : null;
+  const shape = kcShape(e, tp, s, qty);
+  if (shape === "2") {
+    if (posWords) return out("not settled", posWords);
+    if (!(pos > 0)) return out("not settled", "the position was not seen above zero");
+    const ec = when(e.canceled_at);
+    const tc = when(tp.canceled_at);
+    const sc = when(s.canceled_at);
+    if (![ec, tc, sc].every(Number.isFinite)) return out("not settled", "a cancel time is missing");
+    if (tc < ec - TOL_MS || sc < ec - TOL_MS) return out("not settled", "an exit reads cancelled before the entry, by more than 10 ms");
+    return out("2", `${bought} of ${qty} bought; the take-profit cancelled ${tc - ec} ms and the stop ${sc - ec} ms after the entry`);
+  }
+  if (shape === "1") {
+    const seen = reads.some((a) => a.legs && a.msAfterCancel <= KC_AFTER_MS && kcShape(a.entry, a.legs.find(isLimitLeg) ?? null, a.legs.find(isStopLeg) ?? null, qty) === "1") || (f.tpMsAfterCancel <= KC_AFTER_MS && f.stopMsAfterCancel <= KC_AFTER_MS);
+    if (!seen) return out("not settled", "the exits read resized and live only later than 10 s after the cancel");
+    if (posWords) return out("not settled", posWords);
+    if (pos !== bought) return out("not settled", `the position read ${pos}, not the ${bought} bought`);
+    return out("1", `${bought} of ${qty} bought; the take-profit ${tp.status} and the stop ${s.status}, each for ${bought}`);
+  }
+  if (shape === "3") {
+    if (!(f.tpMsAfterCancel >= KC_AFTER_MS && f.stopMsAfterCancel >= KC_AFTER_MS)) return out("not settled", "the exits were not read 10 s after the cancel");
+    const steady = reads.every((a) => !a.legs || kcShape(a.entry, a.legs.find(isLimitLeg) ?? null, a.legs.find(isStopLeg) ?? null, qty) === "3");
+    if (!steady) return out("not settled", "a read between the cancel and the last read showed the exits otherwise");
+    if (posWords) return out("not settled", posWords);
+    if (!(pos > 0)) return out("not settled", "the position was not seen above zero");
+    return out("3", `${bought} of ${qty} bought; both exits still held for ${qty}, ${(Math.min(f.tpMsAfterCancel, f.stopMsAfterCancel) / 1000).toFixed(1)} s after the cancel`);
+  }
+  return out("not settled", `a mixed or unclear answer: ${bought} of ${qty} bought; the take-profit read ${tp.status} for ${tp.qty} (${tp.filled_qty} sold), the stop ${s.status} for ${s.qty} (${s.filled_qty} sold)`);
+}
+// Over every recorded row of one KC run.
+export function overallKC(rows, extraProblems = []) {
+  const tries = rows.filter((r) => r.event === "trial" && r.trial === "KC");
+  const judged = tries.map((r) => ({ r, j: judgeKC(r) }));
+  const count = (o) => judged.filter((x) => x.j.outcome === o).length;
+  const counts = { 1: count("1"), 2: count("2"), 3: count("3"), crossed: count("crossed"), "no partial": count("no partial"), "not settled": count("not settled"), "not run": count("not run") };
+  const informative = counts[1] + counts[2] + counts[3];
+  const seen = ["1", "2", "3"].filter((o) => counts[o] > 0);
+  const answer = seen.length === 1 && counts[seen[0]] >= 2 ? seen[0] : null;
+  const why = answer ? "" : informative === 0 ? "no try caught a partial fill and read it through to an outcome" : seen.length > 1 ? `different outcomes were seen (${seen.map((o) => `outcome ${o} in ${counts[o]}`).join(", ")})` : `only 1 useful try (outcome ${seen[0]}), and 2 are needed: fewer than 2 useful tries reads not settled (Michael)`;
+  const caughtUnsettled = judged.filter((x) => x.r.kc?.partialSeen && x.j.outcome === "not settled").length;
+  const end = rows.find((r) => r.event === "end");
+  const problems = [...extraProblems, ...recordProblems(rows)];
+  const bad = tries.some((r) => r.cleanup?.flat !== true || r.surprise) || end?.finalFlat === false || Boolean(end?.notFlatSeen);
+  const cleanups = { verdict: bad ? "fail" : problems.length || !tries.length ? "not settled" : "pass", passes: tries.filter((r) => r.cleanup?.flat === true && !r.surprise).length, runs: tries.length, problems };
+  return { tries: tries.length, informative, counts, answer, verdict: answer ? `outcome ${answer}` : "not settled", why, caughtUnsettled, cleanups };
+}
+export function kcLines(rows, extraProblems = []) {
+  const o = overallKC(rows, extraProblems);
+  const n = o.counts;
+  const lines = ['OPTION C TRIAL (KC): what Alpaca does with a bracket\'s take-profit and stop when the unfilled rest of a partly filled entry is cancelled ("not settled" means the tries did not show enough to answer; it is never a pass)'];
+  lines.push(`Tries: ${o.tries} (at most 40). A partial fill caught and read through to an outcome: ${o.informative}. Outcome 1: ${n[1]}; outcome 2: ${n[2]}; outcome 3: ${n[3]}; crossed: ${n.crossed}; no partial caught: ${n["no partial"]}; not settled: ${n["not settled"]}; not run: ${n["not run"]}.`);
+  for (const r of rows.filter((x) => x.event === "trial" && x.trial === "KC")) {
+    const j = judgeKC(r);
+    const early = r.ended && r.ended !== "complete" && r.ended !== r.notRun && !j.why.includes(r.ended) ? `; it ended early: ${r.ended}` : "";
+    lines.push(`   try ${r.run} on ${r.symbol ?? "no stock"}: ${j.words}${early}${r.cleanup?.flat === true ? "" : "; NOT FLAT after it"}${r.surprise ? `; surprise: ${r.surprise}` : ""}`);
+  }
+  lines.push(`Clean-ups: every try ended flat: ${o.cleanups.verdict} (${o.cleanups.passes} of ${o.cleanups.runs} passed; all needed)`);
+  for (const p of o.cleanups.problems) lines.push(`   the record: ${p}`);
+  if (o.answer) {
+    lines.push(`THE ANSWER: outcome ${o.answer}, ${KC_ANSWER[o.answer]}. Seen in ${n[o.answer]} tries, and no other outcome seen.`);
+    if (o.caughtUnsettled) lines.push(`   Note: ${o.caughtUnsettled} ${o.caughtUnsettled === 1 ? "try that caught a partial fill did" : "tries that caught a partial fill did"} not settle (listed above); read ${o.caughtUnsettled === 1 ? "it" : "them"} in the record before relying on the answer.`);
+    if (o.cleanups.verdict !== "pass") lines.push(`   Note: the clean-ups did not pass (${o.cleanups.verdict}); read the record before relying on the answer.`);
+  } else lines.push(`THE ANSWER: NOT SETTLED (${o.why}). Every try is listed above.`);
+  lines.push("Paper only. Research input for a human decision, never an instruction to act.");
   return lines;
 }

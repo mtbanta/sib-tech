@@ -138,10 +138,31 @@
 // counted as "not in force". The longest is printed only among raises read still on their way. From the reads the trial makes anyway; never part of a verdict.
 // RECORDS: a "begin" row before each buy (no row, no buy), an "ids" row after it, one row a trial, one end row.
 //
+// KC, THE OPTION C TRIAL (--trials KC; builds/c2-proposal-2026-12-03-option-c-trial.md; Michael, 2026-12-03, about 11:05 AM CT: "OPTION C TEST: your plan
+// accepted. ... Fewer than 2 useful tries reads "not settled"."; his request of 2026-12-06, about 12:30 PM CT: "The option C trial step (buy 10 shares,
+// cancel the rest at the first partial fill, read what Alpaca does with the stop and take-profit) in the reviewed trial tool, for Monday's first pause
+// with my stop."). Run alone; the plan above is not run with it, and its numbers are unchanged.
+//   ONE TRY: 10 shares bought as a market bracket priced as the worker prices a normal entry (the day's `bracket`, else the defaults), client id trial-<date>-...
+//   (never cyrus-, so the worker never takes it for its own). The entry is marketable on purpose: while Michael's stop is on, the worker's sweep cancels a
+//   buy that has not started to fill, and leaves one that has. The entry read by its id 4 times a second for up to 3 s after Alpaca accepts it; at the first
+//   read showing it partly filled, ONE cancel to the entry. Then the entry, its two exits nested, read every 0.5 s for up to 10 s; then each exit by its
+//   own id and the position (at most 3 reads). Then the clean-up, as for every trial. Nothing is sent twice; only reads repeat, on fixed schedules.
+//   JUDGED by the rules written before the run (judgeKC in trail-trials-judge.mjs): outcome 1 (exits resized and active), 2 (exits cancelled), 3 (exits
+//   still held for 10), crossed, no partial caught, not run, not settled. THE ANSWER: an outcome seen in at least 2 tries, with no other outcome seen;
+//   anything else is NOT SETTLED (never a pass).
+//   GUARDS: as above, before the start and before every try, with KC's own numbers: before 11:15 AM Central; symbols entered by the stack today at 5 to 60
+//   dollars; 10 shares within the day's largest position; at most 80 trading requests in any 60 s (a try's own steps stop at 64). New: at most 40 tries
+//   and 15 minutes; the run ends early after 3 informative tries, after a try whose exits could not both be read, after a clean-up that could not show
+//   flat, and (the builder's addition) after two tries in a row that could not be run. KC never resumes trading and never writes to the database or Discord.
+//
 // Run from the clean checkout of the reviewed commit (a fresh clone with no node_modules link: a link shows as an untracked file and is refused):
+//   node <clean clone>/stacks/cyrus/tools/trail-trials.mjs --dir <clean clone>/stacks/cyrus --reviewed <commit> --date 2026-12-07
+//        --out <new file outside the repo> --trials KC [--symbols A,B] [--max-minutes 15] [--check-only]
+//
+// The trailing-stop plan, the same way:
 //   node <clean clone>/stacks/cyrus/tools/trail-trials.mjs --dir <clean clone>/stacks/cyrus --reviewed <commit> --date 2026-12-01
 //        --out <new file outside the repo> [--symbols A,B,C] [--max-minutes 15] [--check-only]
-//   node ... trail-trials.mjs --criteria --out <file>     judges one run's record file again; no key file, no network.
+//   node ... trail-trials.mjs --criteria --out <file>     judges one run's record file again (a KC run by KC's rules); no key file, no network.
 // Exit codes: 0 done, 2 refused, 3 not flat, a surprise, an error or a record that could not be written. Ctrl-C (or a closed window) ends the trial, cleans up and stops. Never prints a key.
 // Paper only. Research input for a human decision, never an instruction to act.
 import { spawnSync } from "node:child_process";
@@ -198,6 +219,9 @@ const maxArg = args.includes("--max-minutes") ? Number(value("--max-minutes")) :
 if (!(maxArg >= 1 && maxArg <= MAX_RUN_MS / 60_000)) refuse("--max-minutes must be 1 to 15");
 const chosen = args.includes("--symbols") ? [...new Set((value("--symbols") ?? "").split(",").map((x) => x.trim().toUpperCase()).filter(Boolean))] : null;
 if (chosen !== null && (chosen.length < 1 || chosen.length > 6 || chosen.some((x) => !/^[A-Z]{1,5}$/.test(x)))) refuse("--symbols takes 1 to 6 symbols, comma separated");
+// --trials KC: the option C trial alone (KC in trail-trials-core.mjs). Without --trials, the trailing-stop plan runs as before. Nothing else is taken.
+const trials = args.includes("--trials") ? value("--trials") : null;
+if (args.includes("--trials") && trials !== "KC") refuse("--trials takes KC (the option C trial); leave it out for the trailing-stop plan");
 // The paths first (by their real places, links followed), then whether --out already holds a run; neither needs the checkout.
 const realOf = (p) => {
   try {
@@ -299,6 +323,7 @@ const runner = new TrailRunner({
   date,
   maxMs: maxArg * 60_000,
   chosen,
+  trials,
 });
 for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => runner.stop(`interrupted (${sig})`));
 try {

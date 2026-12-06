@@ -4,11 +4,14 @@
 // Paper only. Research input for a human decision, never an instruction to act.
 import { AlpacaTrading, parseOrder } from "../src/alpaca-trading.ts";
 export * from "./trail-trials-judge.mjs";
-import { criteriaLines, judgeK8Trigger, judgeRow, overall, readSummary } from "./trail-trials-judge.mjs";
+import { criteriaLines, judgeK8Trigger, judgeKC, judgeRow, kcShape, overall, overallKC, readSummary } from "./trail-trials-judge.mjs";
+import { storedBracket } from "../src/bracket.ts";
 import { assertPaperHost, DATA_BASE_URL, PAPER_TRADING_BASE_URL } from "../src/config.ts";
 import { pairBroken } from "../src/exit-pair.ts";
+import { isLoadDay } from "../src/load-mode.ts";
 import { middayFlat } from "../src/midday.ts";
 import { bareRemainder } from "../src/risk.ts";
+import { STOP_FRACTION, TAKE_PROFIT_FRACTION } from "../src/strategy.ts";
 
 // ---- fixed numbers ----
 export const MAX_PER_MINUTE = 60; // Alpaca trading requests in any 60 s, the guards and clean-ups included
@@ -32,10 +35,12 @@ export const UNCLEAR_BUY_MS = 15_000; // how long an unclear buy is looked for
 export const ABSENT_READS = 4; // an unclear sale or replace is taken as never landed only after this many "not known" answers, at least 1 s apart, over ABSENT_MS
 export const ABSENT_MS = 6_000;
 // Whole-trial limits (guards, buy, steps and clean-up), in ms.
-export const LIMIT_MS = { K1: 85_000, K2: 60_000, K3: 60_000, K4: 75_000, K6: 60_000, K7: 60_000, K8: 60_000, K9: 60_000 };
+// KC (the option C trial): about 16 s of steps, 15 s of clean-up, the rest spare.
+export const LIMIT_MS = { K1: 85_000, K2: 60_000, K3: 60_000, K4: 75_000, K6: 60_000, K7: 60_000, K8: 60_000, K9: 60_000, KC: 45_000 };
 // The trading requests a trial is expected to need. The wait for that much room comes before the trial, while the account is flat, so pacing does
 // not hold a bought share up half way through (it still can, if a trial needs more; nothing then goes over the cap).
-export const NEED = { K1: 41, K2: 32, K3: 22, K4: 33, K6: 31, K7: 29, K8: 36, K9: 33 };
+// KC: the guards (about 6) and the burst kept before its buy (KC.burst, 34).
+export const NEED = { K1: 41, K2: 32, K3: 22, K4: 33, K6: 31, K7: 29, K8: 36, K9: 33, KC: 40 };
 export const NEED_REPEAT = { K1: 38, K4: 22, K8: 28 }; // a repeat reads less
 export const needOf = (kind, run) => (run > 1 ? (NEED_REPEAT[kind] ?? NEED[kind]) : NEED[kind]);
 // The plan, in priority order. The guaranteed slots (one each of K1, K2, K4; three of K8) must run; the second and third K1 (Michael's answer 4 of 5:50 PM:
@@ -58,6 +63,37 @@ export const PLAN = [
 export const EXTRA_CAP = { K1: 2, K2: 2, K4: 8, K8: 2, K7: 1 };
 export const EXTRA_MOST = 10;
 export const GUARANTEED_MIN_MS = 30_000; // a guaranteed slot may start with this much left (its steps are still cut at the run's limit)
+// THE OPTION C TRIAL (KC, `--trials KC`; builds/c2-proposal-2026-12-03-option-c-trial.md, accepted by Michael on 2026-12-03, about 11:05 AM CT):
+// its own numbers, from that plan. The trailing-stop plan above keeps its own (60 and 48 a minute, 11:13, 10 to 249 dollars), unchanged.
+export const KC = {
+  tries: 40, // at most 40 tries (new guard a)
+  qty: 10, // 10 shares a try
+  perMinute: 80, // at most 80 trading requests in any 60 s, the guards and clean-ups included
+  bodyPerMinute: 64, // a try's own steps stop here, so a clean-up always has 16 requests of room
+  cutoff: { hour: 11, minute: 15 }, // Central: no try starts from here on, and the guards refuse
+  minPrice: 5, // the symbols: entered by the stack today, priced 5 to 60 dollars
+  maxPrice: 60,
+  enough: 3, // the run ends early after 3 informative tries (new guard b)
+  watchReads: 12, // the entry, 4 reads a second for up to 3 s after Alpaca accepts it
+  watchGapMs: 250,
+  afterReads: 20, // after the cancel, one read every 0.5 s for up to 10 s
+  afterGapMs: 500,
+  burst: 34, // room kept before the buy, so no pacing wait falls inside the timed part (the buy, 12 watch reads, the cancel, 20 reads after it)
+  notRunInARow: 2, // the builder's guard: two tries in a row that could not be run end the run (nothing would change on a third)
+};
+const PLAN_BAND = { min: MIN_PRICE, max: MAX_PRICE };
+const KC_BAND = { min: KC.minPrice, max: KC.maxPrice };
+const cents = (x) => Math.round(x * 100) / 100; // as the strategy rounds a signal's exits (src/strategy.ts)
+// KC's bracket, exactly as the worker prices a normal entry (src/strategy.ts, src/bracket.ts): the day's own `bracket` when one is stored and it is
+// not a load day, else the defaults (0.4 percent down, 0.25 percent up); each at least 2 cents from the price.
+export function kcBracket(day, price) {
+  const own = day && !isLoadDay(day) ? storedBracket(day) : null;
+  const stopFraction = own ? own.stopPct / 100 : STOP_FRACTION;
+  const takeFraction = own ? own.takePct / 100 : TAKE_PROFIT_FRACTION;
+  return { from: own ? "the day's bracket" : "the defaults", stopPct: Number((stopFraction * 100).toFixed(4)), takePct: Number((takeFraction * 100).toFixed(4)), stopPrice: Math.min(cents(price * (1 - stopFraction)), cents(price - 0.02)), takeProfitPrice: Math.max(cents(price * (1 + takeFraction)), cents(price + 0.02)) };
+}
+// KC's client ids start `trial-`, never `cyrus-`, so the worker never takes one of its orders for its own.
+export const kcId = (date, part, symbol, stamp) => `trial-${date.replaceAll("-", "")}-${part}-${symbol}-${stamp.toString(36)}`;
 
 const EPS = 1e-9;
 const ENDED_BADLY = ["rejected", "expired", "canceled", "done_for_day"];
@@ -107,10 +143,11 @@ export const raiseId = (date, symbol, stamp) => `cyrus-t-${date.replaceAll("-", 
 // lossStopEvents (how many daily loss stops today's stored events hold), equity (the account's, now), noShorting, clockOpen, positions, open }.
 const positive = (x) => (x === null || x === undefined || x === "" ? NaN : Number(x));
 export const maxPositionOf = (day) => positive(day?.limits?.maxPositionUsd);
-export function guardProblems(facts, date) {
+// `cutoff`: the trailing-stop plan's 11:13 AM, or KC's 11:15 AM (Central).
+export function guardProblems(facts, date, cutoff = CUTOFF) {
   const out = [];
   if (facts.nyDate !== date) out.push(`today is ${facts.nyDate}, not ${date}`);
-  if (facts.central.hour * 60 + facts.central.minute >= CUTOFF.hour * 60 + CUTOFF.minute) out.push("it is 11:13 AM Central or later");
+  if (facts.central.hour * 60 + facts.central.minute >= cutoff.hour * 60 + cutoff.minute) out.push(`it is ${cutoff.hour}:${String(cutoff.minute).padStart(2, "0")} AM Central or later`);
   if (!facts.day?.is_trading_day) out.push("not a trading day by the day record");
   else if (!middayFlat({ phases: facts.day.phases ?? {} })) out.push("the mid-day close-out has not finished flat");
   if (!(maxPositionOf(facts.day) > 0)) out.push("the day's largest position could not be read");
@@ -136,17 +173,17 @@ export function guardProblems(facts, date) {
 }
 // What a market buy could cost at most, for the day's largest position: the highest of the prices seen, plus half a percent, rounded up to the cent.
 export const buyCost = (price, qty) => qty * ceilCents(Math.max(price.ask ?? 0, price.trade ?? 0, price.base) * COST_MARGIN);
-// The names the stack entered today, priced MIN_PRICE to MAX_PRICE by the stored entry. `traded`: rows { symbol, n, px }.
-export const acceptedSymbols = (traded) => (traded ?? []).filter((r) => /^[A-Z]{1,5}$/.test(r.symbol) && Number(r.px) >= MIN_PRICE && Number(r.px) <= MAX_PRICE).map((r) => r.symbol);
+// The names the stack entered today, priced MIN_PRICE to MAX_PRICE by the stored entry (KC: its own band, 5 to 60). `traded`: rows { symbol, n, px }.
+export const acceptedSymbols = (traded, band = PLAN_BAND) => (traded ?? []).filter((r) => /^[A-Z]{1,5}$/.test(r.symbol) && Number(r.px) >= band.min && Number(r.px) <= band.max).map((r) => r.symbol);
 // Ranked by the number of trades today on the feed, among names with a live two-sided quote and a narrow spread.
-export function rankSymbols(accepted, snapshots, nowMs) {
+export function rankSymbols(accepted, snapshots, nowMs, band = PLAN_BAND) {
   const out = [];
   for (const s of accepted) {
     const x = snapshots?.[s];
     const bid = Number(x?.latestQuote?.bp);
     const ask = Number(x?.latestQuote?.ap);
     const trade = Number(x?.latestTrade?.p);
-    if (!(bid > 0 && ask >= bid && trade >= MIN_PRICE && trade <= MAX_PRICE)) continue;
+    if (!(bid > 0 && ask >= bid && trade >= band.min && trade <= band.max)) continue;
     if (!(nowMs - when(x.latestTrade.t) <= 60_000 && nowMs - when(x.latestQuote.t) <= 60_000)) continue;
     if (ask - bid > Math.max(0.02, trade * 0.0015) + EPS) continue;
     out.push({ symbol: s, n: Number(x?.dailyBar?.n ?? 0) });
@@ -155,7 +192,7 @@ export function rankSymbols(accepted, snapshots, nowMs) {
 }
 // One usable price now: a trade at most 10 s old, with the bid when the bid agrees with it (within 0.3 percent); without one, the bid of a fresh
 // narrow quote. Null when neither is fresh (then nothing is sent).
-export function usablePrice(snap, nowMs) {
+export function usablePrice(snap, nowMs, band = PLAN_BAND) {
   const bid = Number(snap?.latestQuote?.bp);
   const ask = Number(snap?.latestQuote?.ap);
   const trade = Number(snap?.latestTrade?.p);
@@ -166,7 +203,7 @@ export function usablePrice(snap, nowMs) {
   const near = quoteOk && tradeOk && Math.abs(bid - trade) <= trade * 0.003;
   const narrow = quoteOk && ask - bid <= Math.max(0.02, bid * 0.002) + EPS;
   const base = tradeOk ? (near ? bid : trade) : narrow ? bid : null;
-  if (base === null || !(base >= MIN_PRICE && base <= MAX_PRICE)) return null;
+  if (base === null || !(base >= band.min && base <= band.max)) return null;
   return { base, from: tradeOk ? (near ? "bid" : "trade") : "bid (no fresh trade)", bid: quoteOk ? bid : null, ask: quoteOk && ask > base && ask - base <= base * 0.003 ? ask : floorCents(base + 0.01), trade: tradeOk ? trade : null, quoteAgeMs, tradeAgeMs, quoteAt: quoteOk ? (snap?.latestQuote?.t ?? null) : null };
 }
 
@@ -256,11 +293,19 @@ class NotRun extends TrialEnd {}
 class PriceEnd extends TrialEnd {}
 
 // ---- the runner ----
-// d: { http, clock: {now, sleep}, readDb, facts: {nyDate(nowMs), central(nowMs)}, record, say, scrub, date, maxMs, chosen }.
+// d: { http, clock: {now, sleep}, readDb, facts: {nyDate(nowMs), central(nowMs)}, record, say, scrub, date, maxMs, chosen, trials }.
 // http({ host, method, path, body, timeoutMs }) answers { status, json, remaining } or throws (no answer).
+// `trials`: "KC" runs the option C trial alone, with its own numbers (KC above); anything else runs the trailing-stop plan, as before.
 export class TrailRunner {
   constructor(d) {
     this.d = d;
+    this.kcMode = d.trials === "KC";
+    this.cap = this.kcMode ? KC.perMinute : MAX_PER_MINUTE;
+    this.bodyCap = this.kcMode ? KC.bodyPerMinute : BODY_PER_MINUTE;
+    this.cutoff = this.kcMode ? KC.cutoff : CUTOFF;
+    this.band = this.kcMode ? KC_BAND : PLAN_BAND;
+    this.day = null; // today's day record, as the guards last read it (KC prices its bracket from it)
+    this.kcEnd = null; // why a KC run ended, when it ended by its own rules
     this.total = 0; // trading requests sent in the whole run
     this.sent = []; // when each trading request was sent, for the last 60 s
     this.used = new Map(); // sends per order: POST and PATCH once, DELETE at most twice
@@ -292,10 +337,10 @@ export class TrailRunner {
   leftMs() {
     return this.firstBuyAt === null ? this.d.maxMs : this.firstBuyAt + this.d.maxMs - this.now();
   }
-  // The time left for starting trials: the run's, and 11:13 AM Central (no trial starts from then on), whichever is shorter.
+  // The time left for starting trials: the run's, and 11:13 AM Central (KC: 11:15; no trial starts from then on), whichever is shorter.
   startLeftMs() {
     const c = this.d.facts.central(this.now());
-    const toCutoff = (CUTOFF.hour * 60 + CUTOFF.minute - (c.hour * 60 + c.minute)) * 60_000 - (this.now() % 60_000);
+    const toCutoff = (this.cutoff.hour * 60 + this.cutoff.minute - (c.hour * 60 + c.minute)) * 60_000 - (this.now() % 60_000);
     return Math.min(this.leftMs(), toCutoff);
   }
   stop(why) {
@@ -338,7 +383,7 @@ export class TrailRunner {
   async req(method, path, body = null, o = {}) {
     const ctx = o.ctx ?? null;
     if (ctx) this.checkGo(ctx);
-    await this.pace(ctx ? BODY_PER_MINUTE : MAX_PER_MINUTE, 1, ctx);
+    await this.pace(ctx ? this.bodyCap : this.cap, 1, ctx);
     if (ctx) this.checkGo(ctx);
     const key = method === "POST" ? `POST ${body?.client_order_id}` : method === "GET" ? null : `${method} ${path}`;
     if (key) {
@@ -381,7 +426,7 @@ export class TrailRunner {
   }
   async price(symbol) {
     const s = await this.data(`/v2/stocks/snapshots?symbols=${symbol}&feed=iex`);
-    return s ? usablePrice(s[symbol], this.now()) : null;
+    return s ? usablePrice(s[symbol], this.now(), this.band) : null;
   }
   async mustPrice(ctx) {
     this.checkGo(ctx);
@@ -406,7 +451,7 @@ export class TrailRunner {
   // Room for a burst, so pacing never falls inside a timed step.
   async room(ctx, n) {
     this.checkGo(ctx);
-    await this.pace(BODY_PER_MINUTE, n, ctx);
+    await this.pace(this.bodyCap, n, ctx);
     this.checkGo(ctx);
   }
   // ---- guards ----
@@ -449,16 +494,17 @@ export class TrailRunner {
     facts.nyDate = this.d.facts.nyDate(this.now());
     facts.central = this.d.facts.central(this.now());
     this.maxPos = maxPositionOf(facts.day);
-    const problems = guardProblems(facts, this.d.date);
+    this.day = facts.day;
+    const problems = guardProblems(facts, this.d.date, this.cutoff);
     if (this.firstBuyAt !== null) {
       if (a.positions?.length || a.open?.length) this.notFlatSeen = this.describe(a);
       else if (!a.flat) this.guardUnread = true;
     }
-    const names = acceptedSymbols(db.traded);
+    const names = acceptedSymbols(db.traded, this.band);
     if (this.d.chosen) {
       const bad = this.d.chosen.filter((x) => !names.includes(x));
-      if (bad.length) problems.push(`not entered by the stack today at ${MIN_PRICE} to ${MAX_PRICE} dollars: ${bad.join(", ")}`);
-    } else if (names.length < 2) problems.push("fewer than 2 symbols entered by the stack today in the price range");
+      if (bad.length) problems.push(`not entered by the stack today at ${this.band.min} to ${this.band.max} dollars: ${bad.join(", ")}`);
+    } else if (this.kcMode ? names.length < 1 : names.length < 2) problems.push(this.kcMode ? "no symbol entered by the stack today in the price range" : "fewer than 2 symbols entered by the stack today in the price range");
     if (this.stopReason) problems.push(this.stopReason);
     return { problems, accepted: this.d.chosen ?? names };
   }
@@ -469,10 +515,12 @@ export class TrailRunner {
   }
   async rank(names) {
     const s = await this.data(`/v2/stocks/snapshots?symbols=${names.slice(0, 40).join(",")}&feed=iex`);
-    const ranked = rankSymbols(names.slice(0, 40), s, this.now());
+    const ranked = rankSymbols(names.slice(0, 40), s, this.now(), this.band);
     for (const x of names.slice(0, 40)) this.seen.set(x, Number(s?.[x]?.latestTrade?.p));
     // Chosen names keep their order; each still needs a fresh price at its own trial.
     if (this.d.chosen) return [...this.d.chosen];
+    // KC: the 8 most traded that fit 10 shares in the day's largest position (each try checks again with a fresh price).
+    if (this.kcMode) return ranked.filter((x) => this.seen.get(x) * KC.qty * COST_MARGIN <= this.maxPos).slice(0, 8);
     // The 8 most traded, and up to 4 more that fit three shares (K4).
     const fits = ranked.filter((x) => this.seen.get(x) * 3 * COST_MARGIN <= this.maxPos);
     return [...new Set([...ranked.slice(0, 8), ...fits.slice(0, 4)])];
@@ -555,7 +603,9 @@ export class TrailRunner {
     return { qty, available: Number.isFinite(a) ? a : null };
   }
   // ---- trial steps ----
-  async buy(ctx, body, price, firstLookMs = 300) {
+  // The buy itself, sent once: the day's largest position checked with the price just seen, a "begin" row before it and an "ids" row after it.
+  // A refusal ends the trial as not run; an unclear answer stops the run (the clean-up looks for the buy). Shared by the K trials and KC.
+  async sendEntry(ctx, body, price) {
     // The day's largest position, with the price just seen.
     if (!(buyCost(price, Number(body.qty)) <= this.maxPos)) throw new NotRun(NO_FIT);
     // Written before the send, so a crash leaves a trace; no trace, no buy.
@@ -574,6 +624,10 @@ export class TrailRunner {
       throw new TrialEnd("the entry's answer was unclear");
     }
     ctx.entryId = r.json.id;
+    return r;
+  }
+  async buy(ctx, body, price, firstLookMs = 300) {
+    const r = await this.sendEntry(ctx, body, price);
     const f = await this.until(
       async () => {
         const o = await this.get(ctx, r.json.id);
@@ -996,6 +1050,8 @@ export class TrailRunner {
       }
       case "K9":
         return this.k9(ctx, LOOKS);
+      case "KC":
+        return this.kc(ctx);
       default:
         throw new TrialEnd("unknown trial");
     }
@@ -1221,6 +1277,113 @@ export class TrailRunner {
     await this.priced(ctx, async () => this.moveUntilFilled(ctx, "move", await this.mustPrice(ctx)));
     return this.finalState(ctx);
   }
+  // ---- KC, the option C trial: one try (the plan's section 1) ----
+  // Buys 10 shares as a market bracket priced as the worker would, watches the entry by its id 4 times a second for up to 3 s after Alpaca accepts it, and
+  // at the first read that shows it partly filled sends ONE cancel to the entry. Then it reads the entry (its two exits come with it, nested) every 0.5 s
+  // for up to 10 s, then each exit by its own id (following a replacement) and the position. The clean-up (cleanUp, as for every trial) follows.
+  // Bounds: the watch is at most 12 reads at fixed 0.25 s gaps; the reads after the cancel at most 20 at fixed 0.5 s gaps; the position at most 3 reads,
+  // 0.5 s then 1 s apart; the exits at most 5 reads each (chase). Nothing is ever sent again: the buy and the cancel go once (req refuses a second
+  // POST of one client id, and counts DELETEs), and only reads repeat, on those fixed schedules (Michael's rule of 2026-11-13: a limit and a backoff).
+  async kc(ctx) {
+    const p = await this.price(ctx.symbol);
+    if (!p) throw new NotRun("not run: no fresh price");
+    ctx.row.priceAtEntry = p;
+    const b = kcBracket(this.day, p.base);
+    ctx.row.bracket = b;
+    const body = entryBody({ symbol: ctx.symbol, qty: KC.qty, stopPrice: b.stopPrice, takeProfitPrice: b.takeProfitPrice, clientOrderId: kcId(this.d.date, "e", ctx.symbol, this.stamp()) });
+    if (!(buyCost(p, KC.qty) <= this.maxPos)) throw new NotRun(NO_FIT);
+    // Room for the whole burst first, while flat, so no pacing wait can fall between a partial fill and its cancel.
+    await this.room(ctx, KC.burst);
+    const k = (ctx.row.kc = { watch: [], watchEnd: null, partialSeen: false, partialQty: null, partialAt: null, otherEnd: null, cancel: null, after: [], final: null, exitUnread: false, complete: false });
+    const r = await this.sendEntry(ctx, body, p);
+    const ids = { tp: null, stop: null };
+    const noteLegs = (o) => {
+      ids.tp ??= (o?.legs ?? []).find(isLimit)?.id ?? null;
+      ids.stop ??= (o?.legs ?? []).find(isStop)?.id ?? null;
+    };
+    noteLegs(r.json);
+    // The watch: reads at fixed times from Alpaca's answer (0, 0.25, ... 2.75 s); a slow read only makes the next one come at once.
+    const accepted = r.sentAt + r.ms;
+    let partial = null;
+    for (let i = 0; i < KC.watchReads && !partial; i++) {
+      const wait = accepted + i * KC.watchGapMs - this.now();
+      if (wait > 0) await this.d.clock.sleep(wait);
+      const at = this.now();
+      const o = await this.get(ctx, ctx.entryId);
+      if (!o) {
+        k.watch.push({ at: iso(at), msAfterAccepted: at - accepted, unread: true });
+        k.watchEnd = "unread";
+        continue;
+      }
+      k.watch.push({ at: iso(at), msAfterAccepted: at - accepted, status: o.status, filledQty: o.filled_qty });
+      noteLegs(o);
+      const filled = Number(o.filled_qty);
+      if (filled > 0 && filled < KC.qty) {
+        if (o.status === "partially_filled") partial = o;
+        else {
+          // A part bought and the entry already being ended, or ended, before this tool sent anything (the worker's sweep, perhaps): no cancel of ours.
+          k.otherEnd = o.status;
+          k.final = { entry: pick(o) };
+          break;
+        }
+      } else if (o.status === "filled") {
+        k.watchEnd = "filled";
+        break;
+      } else if (ENDED_BADLY.includes(o.status)) {
+        k.watchEnd = o.status; // ended with nothing bought (while the stop is on, the worker's sweep cancels a buy that has not started to fill)
+        break;
+      } else k.watchEnd = "no fill";
+    }
+    if (!partial) {
+      k.complete = k.watchEnd !== "unread" && k.watchEnd !== null;
+      return;
+    }
+    k.partialSeen = true;
+    k.partialQty = Number(partial.filled_qty);
+    k.partialAt = k.watch[k.watch.length - 1].at;
+    try {
+      // The one cancel. Never sent again by this step (the clean-up may cancel an order still open, at most once more, at least 4 s later).
+      ctx.cancelsSent++;
+      const c = await this.req("DELETE", `/v2/orders/${ctx.entryId}`, null, { ctx });
+      k.cancel = { sentAt: iso(c.sentAt), answeredAt: iso(c.sentAt + c.ms), ms: c.ms, http: c.status, ok: c.ok, refused: c.refused, unclear: c.unclear, error: c.error };
+      // The reads after it: at fixed times from its answer (0.5, 1.0, ... 10.0 s), ending early once the answer is plain (the exits resized and live,
+      // both cancelled, or the entry filled whole). Outcome 3 (both still held) needs the full 10 s.
+      const t0 = c.sentAt + c.ms;
+      for (let i = 1; i <= KC.afterReads; i++) {
+        const wait = t0 + i * KC.afterGapMs - this.now();
+        if (wait > 0) await this.d.clock.sleep(wait);
+        const at = this.now();
+        const o = await this.get(ctx, ctx.entryId);
+        if (!o) {
+          k.after.push({ at: iso(at), msAfterCancel: at - t0, unread: true });
+          continue;
+        }
+        noteLegs(o);
+        const legs = Array.isArray(o.legs) ? o.legs.map(pick) : null;
+        k.after.push({ at: iso(at), msAfterCancel: at - t0, entry: pick(o), legs });
+        if (["1", "2", "crossed"].includes(kcShape(pick(o), legs?.find(isLimit) ?? null, legs?.find(isStop) ?? null, KC.qty) ?? "")) break;
+      }
+      // Each exit by its own id (a replacement followed), then the position.
+      const t1 = this.now();
+      const tp = ids.tp ? await this.chase(ctx, ids.tp) : null;
+      const t2 = this.now();
+      const stop = ids.stop ? await this.chase(ctx, ids.stop) : null;
+      k.final = { entry: ctx.known.get(ctx.entryId) ?? null, tp: pick(tp), tpReadAt: iso(t1), tpMsAfterCancel: t1 - t0, stop: pick(stop), stopReadAt: iso(t2), stopMsAfterCancel: t2 - t0, position: null, positionReads: [] };
+      const bought = Number(k.final.entry?.filled_qty);
+      for (let i = 0; i < 3; i++) {
+        if (i) await this.d.clock.sleep(500 * 2 ** (i - 1));
+        const at = this.now();
+        const h = await this.held(ctx);
+        k.final.positionReads.push({ at: iso(at), qty: h?.qty ?? null });
+        if (h) k.final.position = h.qty;
+        if (h && h.qty === bought) break;
+      }
+      k.complete = true;
+    } finally {
+      // New guard (b): a try whose exits could not both be read ends the run (runKC).
+      if (!(k.final?.tp && k.final?.stop)) k.exitUnread = true;
+    }
+  }
   // ---- clean-up: this trial's own orders and shares only; never more than held; never cut short by the run's limits ----
   ownNet(ctx) {
     // A replaced order's fills are counted in the order that replaced it (measured on paper, 2026-11-18).
@@ -1341,7 +1504,7 @@ export class TrailRunner {
         const qty = Math.min(net, h.qty, h.available ?? h.qty);
         if (qty > EPS && sales < CLEANUP_SALES) {
           sales++;
-          const id = testId(this.d.date, "x", ctx.symbol, this.stamp());
+          const id = ctx.kind === "KC" ? kcId(this.d.date, "x", ctx.symbol, this.stamp()) : testId(this.d.date, "x", ctx.symbol, this.stamp());
           sells.add(id);
           const s = await this.req("POST", "/v2/orders", sellBody(ctx.symbol, qty, id));
           notes.push(`round ${round}: sale of ${qty} sent (${s.status || "no answer"}${s.error ? ` ${s.error.slice(0, 80)}` : ""})`);
@@ -1376,7 +1539,12 @@ export class TrailRunner {
     const own = await this.refreshOwn(ctx);
     const stop = own.open.find(isStop);
     const other = own.open.filter((o) => !isStop(o));
-    return `${ctx.symbol}: ${h === null ? "an unknown number of" : h.qty} share(s) left; ${stop ? `its stop still rests (${stop.status}, at ${stop.stop_price})` : own.unread ? "whether a stop still rests could not be read" : "NO stop rests"}; ${other.length ? `also open: ${other.map((o) => `${o.side} ${o.type} (${o.status})`).join(", ")}` : "no other order of the trial's is open"}`;
+    // KC: a stop that reads held under its cancelled entry never starts (Alpaca starts a bracket's exits only once the entry has filled whole), so it is not
+    // called a resting stop.
+    const entry = ctx.entryId ? ctx.known.get(ctx.entryId) : null;
+    const inert = ctx.kind === "KC" && stop?.status === "held" && ["canceled", "expired"].includes(entry?.status) && Number(entry?.filled_qty) < Number(entry?.qty);
+    const stopWords = inert ? `a stop reads held (at ${stop.stop_price}) under the cancelled entry; held exits never start, so these shares have NO working stop` : stop ? `its stop still rests (${stop.status}, at ${stop.stop_price})` : own.unread ? "whether a stop still rests could not be read" : "NO stop rests";
+    return `${ctx.symbol}: ${h === null ? "an unknown number of" : h.qty} share(s) left; ${stopWords}; ${other.length ? `also open: ${other.map((o) => `${o.side} ${o.type} (${o.status})`).join(", ")}` : "no other order of the trial's is open"}`;
   }
   surprise(ctx, why) {
     ctx.row.surprise ??= why;
@@ -1393,7 +1561,7 @@ export class TrailRunner {
     }
     // The symbol: in rotation, one this trial has not used yet if there is one, with a fresh price now whose cost fits the day's largest position
     // (at most 4 price looks).
-    const qty = kind === "K4" ? 3 : 1;
+    const qty = kind === "K4" ? 3 : kind === "KC" ? KC.qty : 1;
     const usedBy = new Set(this.rows.filter((r) => r.trial === kind && r.entry?.ok).map((r) => r.symbol));
     const all = this.symbols.filter((s) => g.accepted.includes(s));
     const pool = all.filter((s) => !(this.seen.get(s) * qty * COST_MARGIN > this.maxPos));
@@ -1442,31 +1610,62 @@ export class TrailRunner {
     return this.finish(row);
   }
   finish(row) {
-    row.judged = judgeRow(row);
+    row.judged = row.trial === "KC" ? judgeKC(row) : judgeRow(row);
     this.rows.push(row);
     this.rec(row);
-    this.d.say(`${row.trial} run ${row.run} on ${row.symbol ?? "no stock"}: ${row.judged.verdict}${row.ended === "complete" ? "" : `, ended: ${row.ended}`}; ${row.cleanup.flat ? "flat" : "NOT FLAT"} after it; ${row.requests ?? 0} requests in ${Math.round(((row.bodyMs ?? 0) + (row.cleanupMs ?? 0)) / 1000)} s${row.surprise ? `; surprise: ${row.surprise}` : ""}`);
+    const said = row.trial === "KC" ? `KC try ${row.run} on ${row.symbol ?? "no stock"}: ${row.judged.words}` : `${row.trial} run ${row.run} on ${row.symbol ?? "no stock"}: ${row.judged.verdict}`;
+    this.d.say(`${said}${row.ended === "complete" ? "" : `, ended: ${row.ended}`}; ${row.cleanup.flat ? "flat" : "NOT FLAT"} after it; ${row.requests ?? 0} requests in ${Math.round(((row.bodyMs ?? 0) + (row.cleanupMs ?? 0)) / 1000)} s${row.surprise ? `; surprise: ${row.surprise}` : ""}`);
     return row;
+  }
+  // KC's tries (the plan's section 2): at most 40, inside the 15 minutes and before 11:15 AM Central; the run ends early after 3 informative tries, after a
+  // try whose exits could not both be read, after a clean-up that could not show flat (trial() stops the run), or after two tries in a row that could not
+  // be run. Bounded: at most KC.tries turns, each with a bounded wait for request room.
+  async runKC() {
+    let notRun = 0;
+    for (let i = 0; i < KC.tries && !this.stopReason; i++) {
+      if (this.startLeftMs() < LIMIT_MS.KC) {
+        this.kcEnd = "the 15 minutes or 11:15 AM Central left no room for another try";
+        break;
+      }
+      // Wait for room while flat, before the guards and the buy.
+      await this.pace(this.bodyCap, NEED.KC);
+      if (this.stopReason) break;
+      if (this.startLeftMs() < LIMIT_MS.KC) {
+        this.kcEnd = "the 15 minutes or 11:15 AM Central left no room for another try";
+        break;
+      }
+      const row = await this.trial("KC", i + 1);
+      if (!row) break; // the guards refused: trial() has stopped the run
+      if (row.kc?.exitUnread) this.stop(`KC try ${row.run}: an exit could not be read`);
+      notRun = row.notRun ? notRun + 1 : 0;
+      if (notRun >= KC.notRunInARow) this.stop(`${KC.notRunInARow} tries in a row could not be run (the last: ${row.notRun})`);
+      if (this.rows.filter((x) => x.trial === "KC" && x.judged?.informative).length >= KC.enough) {
+        this.kcEnd = `${KC.enough} informative tries`;
+        break;
+      }
+      if (i === KC.tries - 1) this.kcEnd = `${KC.tries} tries`;
+    }
   }
   async run({ checkOnly = false } = {}) {
     const g = await this.guards().catch((err) => ({ problems: [`could not check the guards: ${this.d.scrub(err?.message ?? "").slice(0, 160)}`], accepted: [] }));
     const ranked = g.problems.length ? [] : await this.rank(g.accepted);
-    if (!g.problems.length && ranked.length === 0) g.problems.push("no accepted symbol has a live two-sided quote now");
-    if (!this.rec({ event: "start", guards: g.problems, symbols: ranked, checkOnly, maxMs: this.d.maxMs })) g.problems.push("the record could not be written");
+    if (!g.problems.length && ranked.length === 0) g.problems.push(this.kcMode ? `no symbol entered today at ${KC.minPrice} to ${KC.maxPrice} dollars has a live narrow quote and fits ${KC.qty} shares in the day's largest position` : "no accepted symbol has a live two-sided quote now");
+    if (!this.rec({ event: "start", guards: g.problems, symbols: ranked, checkOnly, maxMs: this.d.maxMs, ...(this.kcMode ? { trials: "KC" } : {}) })) g.problems.push("the record could not be written");
     this.d.say(`symbols: ${ranked.length ? ranked.join(", ") : "none"}`);
     if (g.problems.length) return { refused: g.problems };
-    if (ranked.length < 2) this.d.say("note: only one symbol, so K1 and K2 cannot read pass (two symbols each are needed)");
+    if (ranked.length < 2 && !this.kcMode) this.d.say("note: only one symbol, so K1 and K2 cannot read pass (two symbols each are needed)");
     if (checkOnly) {
       this.d.say("all guards passed (check only; nothing sent)");
       return { refused: null, checked: true };
     }
     this.symbols = ranked;
-    let pending = [...PLAN];
+    let pending = this.kcMode ? [] : [...PLAN];
     const extras = {};
     const runsOf = (k) => this.rows.filter((r) => r.trial === k);
     try {
+      if (this.kcMode) await this.runKC();
       // Bounded: at most the plan's slots plus EXTRA_MOST turns.
-      for (let i = 0; i < PLAN.length + EXTRA_MOST && !this.stopReason; i++) {
+      for (let i = 0; i < PLAN.length + EXTRA_MOST && !this.stopReason && !this.kcMode; i++) {
         const choose = () => chooseTrial(pending, this.rows, extras, this.startLeftMs());
         // Wait for room while flat, then choose again with the time that is left.
         const first = choose();
@@ -1497,11 +1696,12 @@ export class TrailRunner {
         left = `the last look failed: ${this.d.scrub(err?.message ?? "").slice(0, 120)}`;
       }
     } else finalFlat = true;
-    const end = { event: "end", stopReason: this.stopReason, crashed: this.crashed, recordFailed: this.recordFailed, finalFlat, left, notFlatSeen: this.notFlatSeen, guardUnread: this.guardUnread, elapsedMs: this.firstBuyAt === null ? 0 : this.now() - this.firstBuyAt, lowestRemaining: this.lowestRemaining, requests: this.total, notRun: pending.map((x) => x.kind) };
-    end.criteria = overall([...this.all, end]);
-    end.reads = readSummary(this.rows);
+    const end = { event: "end", stopReason: this.stopReason, crashed: this.crashed, recordFailed: this.recordFailed, finalFlat, left, notFlatSeen: this.notFlatSeen, guardUnread: this.guardUnread, elapsedMs: this.firstBuyAt === null ? 0 : this.now() - this.firstBuyAt, lowestRemaining: this.lowestRemaining, requests: this.total, notRun: pending.map((x) => x.kind), ...(this.kcMode ? { trials: "KC", kcEnd: this.kcEnd } : {}) };
+    end.criteria = this.kcMode ? overallKC([...this.all, end]) : overall([...this.all, end]);
+    if (!this.kcMode) end.reads = readSummary(this.rows);
     if (!this.rec(end)) end.recordFailed = true;
-    const criteria = overall(this.all);
+    const criteria = this.kcMode ? overallKC(this.all) : overall(this.all);
+    if (this.kcMode && this.kcEnd && !this.stopReason) this.d.say(`the tries ended: ${this.kcEnd}`);
     if (this.stopReason) this.d.say(`stopped early: ${this.stopReason}`);
     const notFlat = finalFlat !== true || this.notFlatSeen !== null || this.guardUnread || this.rows.some((r) => r.cleanup?.flat !== true);
     if (notFlat) {

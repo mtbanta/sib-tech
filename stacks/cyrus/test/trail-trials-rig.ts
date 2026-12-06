@@ -14,7 +14,7 @@ export const DAY = { is_trading_day: true, phases: { midday: "x", middayFlat: "y
 export const STOP = { on: true, reason: "owner command (stop)", at: "x" };
 export const part = (t: number, tz: string, k: string) => Number(new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(t)).find((x) => x.type === k)!.value);
 
-export function rig(o: { maxMs?: number; chosen?: string[] | null; start?: number; recordFails?: (r: any) => boolean } = {}) {
+export function rig(o: { maxMs?: number; chosen?: string[] | null; start?: number; recordFails?: (r: any) => boolean; trials?: string | null } = {}) {
   const clock = new VirtualClock(o.start ?? START);
   const a = new FakeAlpaca(clock);
   const db = { day: DAY as any, stop: STOP as any, lossStopEvents: 0 as any, traded: [{ symbol: "AAA", n: 9, px: 50 }, { symbol: "BBB", n: 8, px: 120 }, { symbol: "CCC", n: 7, px: 33 }, { symbol: "PENNY", n: 6, px: 4 }] };
@@ -38,6 +38,7 @@ export function rig(o: { maxMs?: number; chosen?: string[] | null; start?: numbe
     date: DATE,
     maxMs: o.maxMs ?? 15 * 60_000,
     chosen: o.chosen ?? null,
+    trials: o.trials ?? null,
   });
   return { clock, a, db, rows, said, runner, trials: () => rows.filter((r) => r.event === "trial"), end: () => rows.find((r) => r.event === "end"), dbReads: () => dbReads };
 }

@@ -29,10 +29,13 @@ export function sellBody(symbol: string, qty: number, clientOrderId: string): Re
 export function replaceBody(o: { limitPrice?: number; stopPrice?: number; clientOrderId?: string }): Record<string, unknown>;
 export function testId(date: string, kind: string, symbol: string, nowMs: number): string;
 export function raiseId(date: string, symbol: string, nowMs: number): string;
-export function guardProblems(facts: any, date: string): string[];
-export function acceptedSymbols(traded: any[]): string[];
-export function rankSymbols(accepted: string[], snapshots: any, nowMs: number): string[];
-export function usablePrice(snap: any, nowMs: number): any;
+export function guardProblems(facts: any, date: string, cutoff?: { hour: number; minute: number }): string[];
+export function acceptedSymbols(traded: any[], band?: { min: number; max: number }): string[];
+export function rankSymbols(accepted: string[], snapshots: any, nowMs: number, band?: { min: number; max: number }): string[];
+export function usablePrice(snap: any, nowMs: number, band?: { min: number; max: number }): any;
+export const KC: { tries: number; qty: number; perMinute: number; bodyPerMinute: number; cutoff: { hour: number; minute: number }; minPrice: number; maxPrice: number; enough: number; watchReads: number; watchGapMs: number; afterReads: number; afterGapMs: number; burst: number; notRunInARow: number };
+export function kcBracket(day: any, price: number): { from: string; stopPct: number; takePct: number; stopPrice: number; takeProfitPrice: number };
+export function kcId(date: string, part: string, symbol: string, stamp: number): string;
 export function stopView(orders: any, ids: { symbol: string; entryId: string | null; oldId: string; newId: string | null }): { label: string; parentListed: boolean; stops: any[] };
 export function workerMisreads(orders: any, entryId: string, pair: boolean): boolean | null;
 export function nextSlot(pending: Slot[], leftMs: number): Slot | null;
@@ -52,6 +55,7 @@ export interface RunnerDeps {
   date: string;
   maxMs: number;
   chosen: string[] | null;
+  trials?: string | null;
 }
 export class TrailRunner {
   constructor(d: RunnerDeps);
@@ -63,6 +67,8 @@ export class TrailRunner {
   maxPos: number;
   seen: Map<string, number>;
   sent: number[];
+  kcMode: boolean;
+  kcEnd: string | null;
   ownNet(ctx: any): number;
   stop(why: string): void;
   trial(kind: string, run: number, opts?: any): Promise<any>;
