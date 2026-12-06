@@ -282,6 +282,13 @@ test("a full day with two pauses: the second close-out sells to flat, records it
   assert.ok(rowsOf(w).some((e) => e.event === "midday2_closeout" && e.data!.flat === true));
   await r.at("18:30:05"); // the re-screen at the second pause, while still paused
   await until(async () => Boolean(await phase(w, "rescreen2")));
+  await r.at("18:30:30");
+  await r.at("18:31:00");
+  await r.at("18:32:00");
+  await until(() => !r.worker["inflight"].has("midday"));
+  assert.equal(rowsOf(w).filter((e) => e.event === "midday2_closeout").length, 1, "no further try once flat");
+  assert.equal(r.said("trading").filter((t) => t.startsWith("Second mid-day close-out done")).length, 1, "posted once while paused");
+  assert.equal(r.worker["middayOwnsSellingAt"]((await r.store.getDay(D))!, z("18:32:00")), false, "once flat, the second close-out no longer owns selling");
   // `go` ends the second pause, with its own words
   r.ownerSays("go", "18:40:00");
   await r.at("18:40:05");
@@ -319,6 +326,7 @@ test("non-default times (11:00 and 13:00): both pauses run at their set times, a
   await r.at("17:00:00");
   await until(async () => Boolean(await phase(w, MIDDAY_PHASE)));
   assert.equal((await readPause(r.store, D))!.since, z("17:00:00").toISOString());
+  assert.ok(r.said("commands").some((t) => t.startsWith("Morning (open to 11:00 AM CT): ")), "the morning line names the set time");
   r.ownerSays("go", "17:05:00");
   await r.at("17:05:05");
   await r.at("18:30:00");
@@ -326,6 +334,8 @@ test("non-default times (11:00 and 13:00): both pauses run at their set times, a
   await r.at("19:00:00");
   await until(async () => Boolean(await phase(w, MIDDAY2_PHASE)));
   assert.equal((await readPause2(r.store, D))!.since, z("19:00:00").toISOString());
+  assert.ok(r.said("commands").some((t) => t.startsWith("Session 2 (11:05 AM CT to 1:00 PM CT): ")), r.said("commands").filter((t) => t.startsWith("Session")).join(" | "));
+  assert.ok(r.said("trading").includes("Second mid-day close-out done: the account is flat. Paused for the second mid-day pause."));
   r.ownerSays("status\nhelp", "19:01:00");
   await r.at("19:01:05");
   assert.ok(r.said("commands").some((t) => t.includes("Settings: mid-day pauses 11:00 AM CT and 1:00 PM CT")));
@@ -361,6 +371,10 @@ test("the second close-out keeps trying until flat (a retry is one round), with 
   await until(async () => r.said("alerts").some((t) => t.includes("the second mid-day close-out is NOT FLAT yet")));
   assert.equal((await readPause2(r.store, D))!.on, true);
   assert.equal(await phase(w, MIDDAY2_PHASE), undefined);
+  r.ownerSays("go", "18:30:08");
+  await r.at("18:30:09");
+  assert.ok(r.said("commands").some((t) => t === "Not resumed: the second mid-day close-out has not finished flat yet."), r.said("commands").slice(-1).join(""));
+  assert.equal((await readPause2(r.store, D))!.on, true, "`go` refused while not flat");
   await r.at("18:30:30");
   await until(() => !r.worker["inflight"].has("midday"));
   assert.equal(await phase(w, MIDDAY2_PHASE), undefined, "not flat: no phase yet");
@@ -650,7 +664,7 @@ test("the re-screen: at each pause once flat, the 8:15 screen again (normal-day 
   assert.equal(row.data!.size, 3);
   assert.equal(row.data!.newestBarDate, "2026-10-30");
   assert.equal(row.data!.screenAt, z("16:30:05").toISOString());
-  assert.ok(r.said("trading").some((t) => t.startsWith("Live list for session 2 (3), re-screened at the mid-day pause with this morning's ranking:") && t.endsWith("Paper trading only.")));
+  assert.ok(r.said("trading").some((t) => t.startsWith("Live list for session 2 (3), re-screened at the mid-day pause by the 8:15 screen's rules on the latest daily bars:") && t.endsWith("Paper trading only.")));
   assert.equal(await phase(w, "rescreen1"), rescreenValue("done", z("16:30:05"), "3"));
   // the switch happened while paused: the pause was still on when the list changed (the `go` came after)
   assert.ok(rowsOf(w).findIndex((e) => e.event === "rescreen_done") >= 0);
@@ -832,4 +846,142 @@ test("an early-close day: the first pause runs, there is no second pause and not
   assert.equal(await readPause2(r.store, D), null);
   assert.equal(await phase(w, MIDDAY2_SKIPPED_PHASE), undefined);
   assert.ok(!r.said("commands").some((t) => t.includes("Second mid-day pause:")), "no second-pause line in status");
+});
+
+// ---------------- round B: the lines the first mutation run left uncovered ----------------
+
+test("the deploy check's first-pause route follows the pause's stored start (a moved first pause, 9:30): a deploy at 9:40 is not 'before the close-out'", () => {
+  const day = { isTradingDay: true, openAt: z("14:30:00"), closeAt: z("21:00:00"), phases: { [MIDDAY_PHASE]: z("15:31:00").toISOString(), middayFlat: "yes" } };
+  const f: DeployFacts = { now: z("15:40:00"), day, pause: { ...emptyPause(), on: true, since: z("15:30:00").toISOString() }, pause2: null, positions: 0, openOrders: 0, afterOneThirtyAllowed: false, michaelYes: "Michael in the session, 9:39 AM: yes, deploy it", reviewedCommit: "abc1234", checkedOutCommit: "abc1234def", gitStatus: "" };
+  assert.deepEqual(deployRefusals(f), [], "the tool's module default is 10:30, but the stored start is 9:30");
+  assert.equal(deployRoute(f), "mid-day pause");
+  assert.ok(deployRefusals({ ...f, now: z("15:29:00") }).some((x) => x === "mid-day pause route: it is before the mid-day close-out"));
+  // no stored start: the default time, as before
+  assert.ok(deployRefusals({ ...f, pause: { ...emptyPause(), on: true } }).some((x) => x === "mid-day pause route: it is before the mid-day close-out"));
+});
+
+test("the second close-out that cannot get flat: after its unlimited first try, its requests stay within 60 a minute, the order sync stands aside, one alert and one 5 minute alert, then flat once Alpaca accepts", { timeout: 120_000 }, async () => {
+  const w = await armedDay();
+  const { sim, r } = w;
+  await firstPauseThenGo(w);
+  sim.onRate = (remaining) => r.governor.observe({ path: "/v2/orders", status: 200, limit: 200, remaining, reset: null });
+  sim.advanceTo(z("18:00:00").getTime());
+  for (let i = 0; i < 40; i++) await hold(sim, r.store, `S${i}`, 1, 10, 3);
+  sim.refuseSellsTimes = 1_000_000;
+  const reqDuring: number[] = [];
+  const midday = () => r.worker["inflight"].has("midday");
+  for (const fn of ["listPositions", "listOrders", "listOrdersPaged", "cancelOrder", "cancelAllOrders", "submitSell", "getAccount", "findOrderByClientId"] as const) {
+    const orig = (sim as any)[fn].bind(sim);
+    (sim as any)[fn] = (...a: unknown[]) => { if (midday()) reqDuring.push(sim.simMs); return orig(...a); };
+  }
+  const tries = () => rowsOf(w).filter((e) => e.event === "midday2_closeout").length;
+  await r.at("18:30:00");
+  await until(() => tries() === 1 && !midday(), 2000);
+  const firstEnd = sim.simMs;
+  let t = Math.ceil(firstEnd / 5000) * 5000;
+  while (t <= z("18:40:00").getTime()) {
+    await r.at(new Date(t).toISOString());
+    await until(() => !midday(), 2000);
+    t = Math.max(t + 5000, Math.ceil(sim.simMs / 5000) * 5000);
+  }
+  const retryReqs = reqDuring.filter((x) => x > firstEnd);
+  let worst = 0;
+  for (let i = 0; i < retryReqs.length; i++) worst = Math.max(worst, retryReqs.filter((x) => x >= retryReqs[i]! && x < retryReqs[i]! + 60_000).length);
+  assert.ok(tries() >= 3, `retries happened (${tries()} tries)`);
+  assert.ok(rowsOf(w).filter((e) => e.event === "midday2_closeout").slice(1).every((e) => e.data!.step === "retry"));
+  assert.ok(worst <= 60, `second close-out requests in any 60 seconds after the first try: ${worst}`);
+  assert.equal(r.said("alerts").filter((x) => x.includes("the second mid-day close-out is NOT FLAT yet")).length, 1, "one alert");
+  assert.equal(r.said("alerts").filter((x) => x.includes("the second mid-day close-out is still NOT FLAT after 5 minutes")).length, 1, "one 5 minute alert");
+  assert.equal((await readPause2(r.store, D))!.on, true);
+  assert.ok(!w.events.some((e) => e.e === "unprotected_position"), "the order sync's missing-exit check stood aside while the second close-out owned the selling");
+  sim.refuseSellsTimes = 0;
+  for (let k = 0; k < 80 && !(await phase(w, MIDDAY2_PHASE)); k++) {
+    t += 5000;
+    await r.at(new Date(t).toISOString());
+    await until(() => !midday(), 2000);
+  }
+  assert.ok(await phase(w, MIDDAY2_PHASE), "flat in the end");
+  assert.equal((await sim.listPositions()).length, 0);
+  assert.equal(sim.oversellAttempts, 0);
+});
+
+test("no second close-out try starts once the regular close-out time has come; only the regular close-out sells", async () => {
+  const w = await armedDay();
+  const { sim, r } = w;
+  await firstPauseThenGo(w);
+  sim.advanceTo(z("18:00:00").getTime());
+  await hold(sim, r.store, "AAA", 10, 50, 3);
+  sim.refuseSellsTimes = 100_000;
+  const tries = () => rowsOf(w).filter((e) => e.event === "midday2_closeout").length;
+  await r.at("18:30:00");
+  await until(() => tries() === 1 && !r.worker["inflight"].has("midday"));
+  const before = tries();
+  assert.equal(r.worker["midday2Due"]((await r.store.getDay(D))!, z("20:54:59")), true, "due until the regular close-out time");
+  assert.equal(r.worker["midday2Due"]((await r.store.getDay(D))!, z("20:55:00")), false, "not from the regular close-out time on");
+  await r.at("20:55:00");
+  await until(() => !r.worker["inflight"].has("midday") && !r.worker["inflight"].has("closeout"));
+  await r.at("20:55:30");
+  await until(() => !r.worker["inflight"].has("midday") && !r.worker["inflight"].has("closeout"));
+  assert.equal(tries(), before, "from the regular close-out time on, only the regular close-out sells");
+});
+
+test("the re-screen does not switch when the pause ends while the screen runs (checked before the list is written)", async () => {
+  let n = 0;
+  const w: W = await armedDay({ screen: async () => {
+    n++;
+    if (n === 2) await updatePause(w.r.store, D, { on: false, resumedAt: z("16:30:06").toISOString(), resumedBy: "go" });
+    return { symbols: n === 1 ? ["AAA", "BBB"] : ["ZZZ"], names: {} };
+  } });
+  await w.r.at("16:30:00");
+  await until(async () => Boolean(await phase(w, MIDDAY_PHASE)));
+  await w.r.at("16:30:05");
+  await until(async () => Boolean(await phase(w, "rescreen1")));
+  assert.deepEqual((await w.r.store.getDay(D))!.liveList, ["AAA", "BBB"], "not switched");
+  assert.ok(rowsOf(w).some((e) => e.event === "rescreen_skipped" && e.data!.why === "the pause ended meanwhile"));
+  assert.ok(!rowsOf(w).some((e) => e.event === "rescreen_done"));
+});
+
+test("the re-screen puts the old list back when the pause ends after the new list was written (the second check)", async () => {
+  const s = screens(["AAA", "BBB"], ["ZZZ"]);
+  const w = await armedDay({ screen: s.screen });
+  const orig = w.r.store.setControl.bind(w.r.store);
+  let armed = true;
+  w.r.store.setControl = (async (key: string, value: unknown) => {
+    const out = await orig(key, value);
+    if (armed && key === `live_names:${D}` && s.calls() === 2) {
+      armed = false;
+      await updatePause(w.r.store, D, { on: false, resumedAt: z("16:30:06").toISOString(), resumedBy: "go" });
+    }
+    return out;
+  }) as Store["setControl"];
+  const before = w.r.counts();
+  await w.r.at("16:30:00");
+  await until(async () => Boolean(await phase(w, MIDDAY_PHASE)));
+  await w.r.at("16:30:05");
+  await until(async () => Boolean(await phase(w, "rescreen1")));
+  assert.equal(armed, false, "the pause really ended after the list was written");
+  assert.deepEqual((await w.r.store.getDay(D))!.liveList, ["AAA", "BBB"], "the old list written back");
+  assert.ok(rowsOf(w).some((e) => e.event === "rescreen_list_restored" && e.data!.why === "the pause ended meanwhile"));
+  assert.ok(rowsOf(w).some((e) => e.event === "rescreen_skipped"));
+  assert.ok(!rowsOf(w).some((e) => e.event === "rescreen_done"));
+  assert.deepEqual(w.r.counts().streamStops, before.streamStops, "the price feed was not switched");
+});
+
+test("a failed write of the re-screen's outcome never starts it again in the same process, and is not counted as a failed screen", async () => {
+  const s = screens(["AAA", "BBB"], ["ZZZ"], ["YYY"]);
+  const w = await armedDay({ screen: s.screen });
+  const orig = w.r.store.updateDay.bind(w.r.store);
+  w.r.store.updateDay = (async (date: string, patch: any) => {
+    if (patch?.phases && Object.prototype.hasOwnProperty.call(patch.phases, "rescreen1")) throw new Error("database down (test)");
+    return orig(date, patch);
+  }) as Store["updateDay"];
+  await w.r.at("16:30:00");
+  await until(async () => Boolean(await phase(w, MIDDAY_PHASE)));
+  await w.r.at("16:30:05");
+  await until(() => rowsOf(w).some((e) => e.event === "rescreen_phase_write_failed"));
+  for (const t of ["16:30:40", "16:31:20", "16:32:30", "16:33:00"]) await w.r.at(t);
+  assert.equal(s.calls(), 2, "one re-screen only");
+  assert.deepEqual((await w.r.store.getDay(D))!.liveList, ["ZZZ"]);
+  assert.ok(!rowsOf(w).some((e) => e.event === "rescreen_failed"), "not a failed screen");
+  assert.ok(!w.r.said("alerts").some((t) => t.startsWith("Re-screen at")), "no alert");
 });

@@ -2287,8 +2287,14 @@ export class Worker {
   private readonly rescreenEnded = new Set<string>();
   private async markRescreen(date: string, n: PauseNo, value: string): Promise<void> {
     this.rescreenEnded.add(`${date}:${n}`);
-    const written = await setPhase(this.d.store, date, rescreenPhase(n), value);
-    if (this.lastDay?.tradeDate === date) this.lastDay = written;
+    // A failed write is logged and changes nothing else: it is never counted as a failed screen (no alert, no further try), and this
+    // process's memory above still stops a second run; after a restart the run log has the outcome's row.
+    try {
+      const written = await setPhase(this.d.store, date, rescreenPhase(n), value);
+      if (this.lastDay?.tradeDate === date) this.lastDay = written;
+    } catch (err) {
+      this.d.log?.("error", "rescreen_phase_write_failed", { date, pause: n, outcome: value.split("|")[0], error: (err as Error).message.slice(0, 160) });
+    }
   }
 
   // Why the re-screen must not switch the list now, or null: the pause no longer on, an afternoon load window asked for (its screen then
@@ -2371,7 +2377,7 @@ export class Worker {
       this.d.log?.("info", "rescreen_done", { date, pause: n, size: list.length, in: change.in, out: change.out, screenAt: screenAt.toISOString(), durationMs: this.d.now().getTime() - screenAt.getTime(), newestBarDate: r.newestBarDate ?? null, ceilingUsd: ceiling.ceilingUsd, tries: state.tries });
       await this.markRescreen(date, n, rescreenValue("done", this.d.now(), String(list.length)));
       const skipLine = priceSkipLine(r.skippedForPrice?.length ?? 0, ceiling.ceilingUsd);
-      await this.say("trading", `Live list for session ${n + 1} (${list.length}), re-screened at ${pauseName(n)} with this morning's ranking:\n${formatLiveList(list, r.names)}\n${skipLine ? `${skipLine}\n` : ""}${PAPER_ONLY}`);
+      await this.say("trading", `Live list for session ${n + 1} (${list.length}), re-screened at ${pauseName(n)} by the 8:15 screen's rules on the latest daily bars:\n${formatLiveList(list, r.names)}\n${skipLine ? `${skipLine}\n` : ""}${PAPER_ONLY}`);
     } catch (err) {
       const why = (err as Error).message.slice(0, 150).replace(/\.$/, "");
       const final = state.tries >= RESCREEN_MOST_TRIES;

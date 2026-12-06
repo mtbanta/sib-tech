@@ -297,7 +297,10 @@ function pauseRouteRefusals(f: DeployFacts): string[] {
   if (!f.day || !times) out.push("today has no mid-day cycle");
   else {
     if (!middayFlat(f.day)) out.push("the mid-day close-out has not finished flat (day phase `midday` with `middayFlat: yes`)");
-    if (f.now < times.pauseAt) out.push("it is before the mid-day close-out");
+    // Since 2026-12-06 the first pause's time is a setting the deploy tool does not read: its stored start is used when there is one (as
+    // for the second pause), else the default time (the words unchanged).
+    const startedAt = f.pause?.since && !Number.isNaN(Date.parse(f.pause.since)) ? new Date(f.pause.since) : times.pauseAt;
+    if (f.now < startedAt) out.push("it is before the mid-day close-out");
     if (f.now >= times.resumeUntil && !f.afterOneThirtyAllowed) out.push(`it is ${centralClock(times.resumeUntil)} or later (pass --after-130 only if Michael asked)`);
     if (f.day.closeAt && f.now >= f.day.closeAt) out.push("the market is closed: use a normal deploy");
   }
