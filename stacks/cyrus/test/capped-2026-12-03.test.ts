@@ -466,10 +466,17 @@ test("shown in status, the morning line and the Armed line, the way trail is; no
   await w.store.updateDay(D, { status: "approved", decided: { position: true, loss: true, trades: true, cap: true } });
   await setPhase(w.store, D, "bracket", BRACKET);
   const off = await w.send("status");
-  assert.ok(off.includes("\nCapped entries today: off"), off);
+  // The wording of 2026-12-06 (group 2's round 3 note 8): "off" is said of new entries, true also after a mid-day `capped off` while a
+  // partly filled capped entry still works.
+  const offLine = "\nCapped entries today: off for new entries (a capped entry already sent keeps its 5 second limit, and one partly filled by then keeps working until it fills completely or the close-out)";
+  assert.ok(off.includes(offLine), off);
   await w.send("capped on");
   const on = await w.send("status");
   assert.ok(on.includes("\nCapped entries today: on, cushion 0.2% (rounded up to the cent, at least 1 cent; the limit price rounded down to the cent), 5 second limit, never used in a load window"), on);
+  await w.send("capped off");
+  const offAgain = await w.send("status");
+  assert.ok(offAgain.includes(offLine), offAgain);
+  await w.send("capped on");
   const day = (await w.store.getDay(D))!;
   assert.match(formatMorningLine(day), /; bracket: stop 1%, take-profit 2%; capped entries: cushion 0\.2%\. Armed at/);
   assert.match(armedLine(day, 1, 20000), /; bracket: stop 1%, take-profit 2%; capped entries: cushion 0\.2%\./);

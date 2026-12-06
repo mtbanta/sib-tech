@@ -1325,7 +1325,10 @@ function noteHeldExitsOfCancelled(d: RiskDeps, mem: SyncMemory, s: OrderRecord, 
   mem.heldExitsAlerted.add(s.clientOrderId);
   if (mem.heldExitsAlerted.size > 2_000) mem.heldExitsAlerted.delete(mem.heldExitsAlerted.values().next().value!);
   const n = o.filledQty;
-  const text = `**${s.symbol}: Alpaca ${o.status === "expired" ? "ended" : "cancelled"} its entry after it bought ${n} of ${o.qty} shares, and left its exits held (they never start for a cancelled entry), so I count ${n === 1 ? "that share" : `those ${n} shares`} as unprotected and am selling exactly ${n}.** I will post again when ${n === 1 ? "it is" : "they are"} sold.`;
+  // Wording (group 1's round 3 note 2 of 2026-12-03): the sale's own fresh look follows about half a second later, and if Alpaca has started
+  // the exits by then that look finds them protecting the shares and sells nothing; so the promise says so, and the follow-up post is
+  // promised only for a sale. Messaging only: the sale and its decision are unchanged.
+  const text = `**${s.symbol}: Alpaca ${o.status === "expired" ? "ended" : "cancelled"} its entry after it bought ${n} of ${o.qty} shares, and left its exits held (they never start for a cancelled entry), so I count ${n === 1 ? "that share" : `those ${n} shares`} as unprotected and am selling exactly ${n}, unless Alpaca starts the exits first (then they protect ${n === 1 ? "it" : "them"} and I sell nothing).** If I sell, I will post again when ${n === 1 ? "it is" : "they are"} sold.`;
   try {
     void Promise.resolve(d.say("alerts", text)).catch(() => undefined); // an alert that fails must never stop the sale
   } catch {
@@ -2627,7 +2630,9 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
   st.protecting = protecting;
   // (A raised stop the copy does not show: only what is known. Its take-profit is not open, or filled part; the stop itself may be working, cancelled or
   // selling.)
-  const how = hiddenStop !== null ? (kind === "missing" ? "its take-profit is no longer open and its raised stop is not shown, so I cannot tell whether that stop is working or selling" : "its take-profit filled part and its raised stop is not shown") : kind === "missing" ? "its exits are gone" : "Alpaca cancelled the stop when the take-profit partly filled";
+  // (Group 2's round 3 note 2 of 2026-12-03, messaging only: the held exits of a cancelled entry are not gone, they are held and never start;
+  // the words follow the entry's copy this sale decided on.)
+  const how = hiddenStop !== null ? (kind === "missing" ? "its take-profit is no longer open and its raised stop is not shown, so I cannot tell whether that stop is working or selling" : "its take-profit filled part and its raised stop is not shown") : kind === "missing" ? (heldExitsOfCancelledEntry(o) ? `Alpaca ${o.status === "expired" ? "ended" : "cancelled"} its entry after a partial fill, and its exits are held, which never start for a cancelled entry` : "its exits are gone") : "Alpaca cancelled the stop when the take-profit partly filled";
   // The shares still held, as this sale last saw them, when fewer (a raised stop the copy does not show may have sold some).
   const held = r.heldAfter?.[s.symbol];
   const told = held !== undefined && held < left - EPS_QTY ? Math.max(0, held) : left;

@@ -91,9 +91,20 @@ export const INVALID_ALERT_RETRY_CAP_MS = 2 * 60_000;
 export function invalidAlertRetryMs(failuresInARow: number): number {
   return Math.min(INVALID_ALERT_RETRY_CAP_MS, 30_000 * 2 ** Math.max(0, Math.min(failuresInARow, 20) - 1));
 }
-// The invalid value as shown to Michael: "NaN" is explained.
+// The invalid value as shown to Michael, inside the brackets after "is not a valid number": the value, what it means, and what a valid
+// number is. "Not a valid number" means not finite, that is NaN or infinity (Michael, 2026-12-04, about 3:35 PM CT: "Your reading is
+// right: "not a valid number" means not finite (NaN or infinity)."). Wording only: which values are refused is decided by the callers'
+// own checks (Number.isFinite), never here.
 function invalidShown(raw: string): string {
-  return raw === "NaN" ? "NaN, meaning not a number" : raw;
+  const what = raw === "NaN" ? "NaN, meaning not a number" : raw === "Infinity" ? "Infinity, meaning endlessly large" : raw === "-Infinity" ? "minus Infinity, meaning endlessly far below zero" : raw;
+  return `it is ${what}; only a finite number is valid`;
+}
+// A sale's reason as shown inside brackets in a message: a reason with its own brackets, such as "daily loss stop (retry)", is shown as
+// "daily loss stop, retry", so a message never has brackets inside brackets (a group 2 note of 2026-12-04). Wording only: the reason the
+// caller gave, as stored in every row's `reason` field, is unchanged; only the message texts (the alerts and the refusal's own words) show
+// it this way.
+function reasonShown(reason: string): string {
+  return reason.replace(/ \(([^()]*)\)/g, ", $1");
 }
 
 // Michael's item 2 of 2026-12-04 (about 7:20 AM CT): "a reported-cancelled or filled order also stops counting when its position is already
@@ -218,7 +229,7 @@ export class SellGate {
   // infinity the Liquidator's selling step and the loss stop's retry find no shares to ask for and stop before this check; they record it
   // through `noteInvalidFreeCount`. Other callers that ask are refused here. A sell quantity that is not a finite number is refused here too,
   // with `invalidQty` in the row and an alert of the same kind under the same limit (Michael's item 4 of 2026-12-04, about 8:50 AM CT;
-  // "not finite" is the builder's reading of his "not a valid number", for Michael to confirm).
+  // "not a valid number" means not finite, NaN or infinity, as Michael confirmed on 2026-12-04, about 3:35 PM CT).
   sell(req: { symbol: string; qty: number; clientOrderId: string; reason: string; stopPrice?: number; takeProfitPrice?: number; raiseSale?: RaiseSale; ended?: EndedLookup }, time?: GateReadTimer): Promise<SellResult> {
     const behind = this.behindRaise(req.reason, req.symbol, req.raiseSale);
     const run = this.chain.then(() => (behind?.(), this.run(req, time)));
@@ -346,14 +357,14 @@ export class SellGate {
     const held = v.positions.find((p) => p.symbol === req.symbol)?.qty ?? 0;
     // Michael's item 3 of 2026-12-04 (about 9:40 AM CT): "the gate's plain order change (replace) also refuses a quantity that isn't a valid
     // number. Only that check; no held-shares check on the trailing raise." The quantity is not sent to Alpaca (a replace keeps the order's
-    // own); it is what the check below compares. A quantity that is not finite (the builder's reading of "not a valid number", as for the
-    // sell) was mostly refused by that check already ("named, held"), but an infinite quantity against a position reported as infinite
+    // own); it is what the check below compares. A quantity that is not finite (NaN or infinity: what "not a valid number" means, as for
+    // the sell; Michael confirmed it on 2026-12-04, about 3:35 PM CT) was mostly refused by that check already ("named, held"), but an infinite quantity against a position reported as infinite
     // shares could pass its first clause. It is now refused here first, with `invalidQty` in the row and an alert of the same kind as the
     // sell's, under the same one per symbol every 10 minutes (the alert kept by Michael, 2026-12-04, about 10:25 AM CT: "keep the alert for
     // an order change refused for an invalid quantity, as built."; the other replace refusals still send none). The trailing stop's raise is unchanged.
     if (!Number.isFinite(req.qty)) {
       const raw = String(req.qty);
-      const reason = `refused a replace for ${req.symbol} (${req.reason}): the quantity is not a valid number (${invalidShown(raw)}), so it cannot be checked`;
+      const reason = `refused a replace for ${req.symbol} (${reasonShown(req.reason)}): the quantity is not a valid number (${invalidShown(raw)}), so it cannot be checked`;
       const alerted = this.alertInvalidFreeCount(req.symbol, `**Michael: ${reason}.** Nothing was sent. This points to a fault in the shares the order change named; check the order at Alpaca.`);
       this.d.log?.("replace_refused", { symbol: req.symbol, orderId: req.orderId, qty: null, held, reason: req.reason, invalidQty: raw, alerted });
       this.view = null;
@@ -363,7 +374,7 @@ export class SellGate {
     if (why) {
       this.d.log?.("replace_refused", { symbol: req.symbol, orderId: req.orderId, qty: req.qty, held, reason: req.reason, why });
       this.view = null;
-      return { status: "refused", reason: `refused a replace for ${req.symbol} (${req.reason}): ${why}` };
+      return { status: "refused", reason: `refused a replace for ${req.symbol} (${reasonShown(req.reason)}): ${why}` };
     }
     try {
       const order = await this.d.broker.replaceOrder(req.orderId, { ...(req.limitPrice !== undefined ? { limitPrice: req.limitPrice } : {}), ...(req.stopPrice !== undefined ? { stopPrice: req.stopPrice } : {}), ...(req.clientOrderId !== undefined ? { clientOrderId: req.clientOrderId } : {}) }, req.timeoutMs);
@@ -433,7 +444,7 @@ export class SellGate {
   noteInvalidFreeCount(where: "selling step" | "loss stop retry", symbol: string, value: number, reason: string, round?: number): void {
     try {
       const raw = String(value);
-      const alerted = this.alertInvalidFreeCount(symbol, `**Michael: Alpaca's free count for ${symbol} is not a valid number (${invalidShown(raw)}), so I did not sell ${symbol} (${reason}).** No sell of ${symbol} goes out until Alpaca reports a valid free count. Check the position at Alpaca.`);
+      const alerted = this.alertInvalidFreeCount(symbol, `**Michael: Alpaca's free count for ${symbol} is not a valid number (${invalidShown(raw)}), so I did not sell ${symbol} (${reasonShown(reason)}).** No sell of ${symbol} goes out until Alpaca reports a valid free count. Check the position at Alpaca.`);
       this.d.log?.("invalid_free_count", { symbol, where, reason, invalidFreeCount: raw, alerted, ...(round !== undefined ? { round } : {}) });
     } catch {
       // logging only
@@ -490,14 +501,14 @@ export class SellGate {
     const pos = v.positions.find((p) => p.symbol === req.symbol);
     const held = pos?.qty ?? 0;
     // Michael's item 4 of 2026-12-04 (about 8:50 AM CT): "the sell gate refuses a sell quantity that is not a valid number (same row and
-    // alert as item 3)". A quantity that is not a finite number (NaN, or plus or minus infinity; the builder's reading of "not a valid
-    // number", for Michael to confirm) was already refused by the count below, but under the short-sale row and alert, with one exception
+    // alert as item 3)". A quantity that is not a finite number (NaN, or plus or minus infinity: what "not a valid number" means, as
+    // Michael confirmed on 2026-12-04, about 3:35 PM CT) was already refused by the count below, but under the short-sale row and alert, with one exception
     // (group 1's review): an infinite quantity against a position Alpaca reported as infinite shares with no free count passed the count and
     // was sent to Alpaca. It is now refused here first, with its own row (`invalidQty`) and an alert of the same kind with its own text, held to the same one per symbol every
-    // 10 minutes. Zero and negative quantities keep the count's refusal, as before (by the same reading).
+    // 10 minutes. Zero and negative quantities are finite, so they keep the count's refusal, as before.
     if (!Number.isFinite(req.qty)) {
       const raw = String(req.qty);
-      const reason = `refused a sell of ${req.symbol} (${req.reason}): the sell quantity is not a valid number (${invalidShown(raw)}), so it cannot be checked`;
+      const reason = `refused a sell of ${req.symbol} (${reasonShown(req.reason)}): the sell quantity is not a valid number (${invalidShown(raw)}), so it cannot be checked`;
       // No `open` or `unseen` in this row: the refusal comes before any count. `qty` is null (JSON has no NaN); `invalidQty` keeps it as text.
       const alerted = this.alertInvalidFreeCount(req.symbol, `**Michael: ${reason}.** Nothing was sent. This points to a fault in how the sale was sized; check the position at Alpaca.`);
       this.d.log?.("sell_refused", { symbol: req.symbol, qty: null, held, reason: req.reason, invalidQty: raw, alerted });
@@ -510,7 +521,7 @@ export class SellGate {
     // the count below, as before.
     if (pos && pos.qtyAvailable != null && !Number.isFinite(pos.qtyAvailable)) {
       const raw = String(pos.qtyAvailable);
-      const reason = `refused a sell of ${req.qty} ${req.symbol} (${req.reason}): Alpaca's free count for ${req.symbol} is not a valid number (${invalidShown(raw)}), so no sell of it can be checked`;
+      const reason = `refused a sell of ${req.qty} ${req.symbol} (${reasonShown(req.reason)}): Alpaca's free count for ${req.symbol} is not a valid number (${invalidShown(raw)}), so no sell of it can be checked`;
       // No `open` or `unseen` in this row: the refusal comes before any count.
       const alerted = this.alertInvalidFreeCount(req.symbol, `**Michael: ${reason}.** Every sell of ${req.symbol} is refused until Alpaca reports a valid free count. Nothing was sent.`);
       this.d.log?.("sell_refused", { symbol: req.symbol, qty: req.qty, held, reason: req.reason, invalidFreeCount: raw, alerted });
@@ -536,7 +547,7 @@ export class SellGate {
       }
       const leftOutAny = left.length > 0 || listed > open + EPS;
       const leftNote = !leftOutAny ? "" : left.length > 0 ? ` (${left.length} more order${left.length === 1 ? "" : "s"} Alpaca still listed, reported cancelled or filled, not counted)` : " (orders Alpaca still listed, reported cancelled or filled, not counted)";
-      const reason = `refused a sell of ${req.qty} ${req.symbol} (${req.reason}): ${held} held, ${open + unseen} already being sold${leftNote}, so ${Math.max(0, free)} can be sold`;
+      const reason = `refused a sell of ${req.qty} ${req.symbol} (${reasonShown(req.reason)}): ${held} held, ${open + unseen} already being sold${leftNote}, so ${Math.max(0, free)} can be sold`;
       this.d.log?.("sell_refused", { symbol: req.symbol, qty: req.qty, held, open: listed, unseen, reason: req.reason, ...(leftOutAny ? { openCounted: open, qtyAvailable: pos?.qtyAvailable ?? null, notCounted: left.slice(0, 5), notCountedMore: Math.max(0, left.length - 5) } : {}) });
       this.view = null; // look again next time
       // Not awaited: Discord's own rate limit must never hold up the next sell, close-out sells included.

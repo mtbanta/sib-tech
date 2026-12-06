@@ -54,7 +54,7 @@ for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINIT
     await holdFree(w, "AAA", 10);
     const r = await w.gate.sell({ symbol: "AAA", qty: bad, clientOrderId: "cyrus-x-q-1", reason: "close-out" });
     assert.equal(r.status, "refused");
-    const shown = bad !== bad ? "NaN, meaning not a number" : String(bad);
+    const shown = bad !== bad ? "it is NaN, meaning not a number; only a finite number is valid" : bad > 0 ? "it is Infinity, meaning endlessly large; only a finite number is valid" : "it is minus Infinity, meaning endlessly far below zero; only a finite number is valid";
     assert.equal((r as any).reason, `refused a sell of AAA (close-out): the sell quantity is not a valid number (${shown}), so it cannot be checked`);
     assert.equal(w.sim.sellLog.length, 0, "nothing reached Alpaca");
     assert.equal(w.sim.oversellAttempts, 0);
@@ -203,7 +203,7 @@ for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINIT
     const tp = w.sim.orders[0]!.legs.find((l) => l.type === "limit")!.id;
     const r = await w.gate.replace({ orderId: tp, symbol: "AAA", qty: bad, limitPrice: 19.99, reason: "test" });
     assert.equal(r.status, "refused");
-    const shown = bad !== bad ? "NaN, meaning not a number" : String(bad);
+    const shown = bad !== bad ? "it is NaN, meaning not a number; only a finite number is valid" : bad > 0 ? "it is Infinity, meaning endlessly large; only a finite number is valid" : "it is minus Infinity, meaning endlessly far below zero; only a finite number is valid";
     assert.equal((r as any).reason, `refused a replace for AAA (test): the quantity is not a valid number (${shown}), so it cannot be checked`);
     assert.equal(w.sim.replaceLog.length, 0, "nothing reached Alpaca");
     const row = w.events.find((e) => e.event === "replace_refused")!.data;

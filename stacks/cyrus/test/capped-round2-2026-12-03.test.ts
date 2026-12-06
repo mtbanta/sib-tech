@@ -74,18 +74,21 @@ const SESSION = `${D}T15:00:00Z`; // Monday 9:00 AM CT, in the session
 test("item 3, `capped on` after the bracket: a 1% cushion with a 1% take-profit is refused for that day, naming 0.9%; `capped on 0.9%` is accepted", async () => {
   const w = await cmdWorld(EVENING);
   await setPhase(w.store, T, "bracket", "stop 1.00 take 1.00");
-  assert.equal(await w.send("capped on 1%"), "Nothing was stored: `capped on 1%` is for Tuesday 2026-11-03, the next trading day (Monday 2026-11-02's session has closed), and a 1% cushion leaves no room under the 1% take-profit set for that day (Alpaca needs the take-profit above the limit price). The largest cushion in steps of 0.05% that works is 0.9%: send `capped on 0.9%`. Cheap stocks may still be refused because of rounding to the cent.");
+  assert.equal(await w.send("capped on 1%"), "Nothing was stored: `capped on 1%` is for Tuesday 2026-11-03, the next trading day (Monday 2026-11-02's session has closed), and a 1% cushion leaves no room under the 1% take-profit set for that day (Alpaca needs the take-profit above the limit price). The largest cushion that works is 0.94% (below the take-profit less 0.05 points, at most two decimals), or 0.9% in steps of 0.05%: send `capped on 0.9%`. Cheap stocks may still be refused because of rounding to the cent.");
   assert.equal(await cappedOf(w.store, T), undefined);
   assert.deepEqual([w.events.at(-1)!.event, w.events.at(-1)!.data.reason], ["capped_not_stored", "refused"]);
   assert.match(await w.send("capped on 0.95%"), /a 0\.95% cushion leaves too little room under the 1% take-profit/);
   assert.match(await w.send("capped on 0.9%"), /^Capped entries on \(cushion 0\.9%\) stored for Tuesday 2026-11-03/);
   assert.equal(await cappedOf(w.store, T), "on 0.90");
+  // The wording of 2026-12-06 (group 2's round 3 note 6): the largest cushion the words name, 0.94%, is accepted too.
+  assert.match(await w.send("capped on 0.94%"), /^Capped entries on \(cushion 0\.94%\) stored for Tuesday 2026-11-03/);
+  assert.equal(await cappedOf(w.store, T), "on 0.94");
 });
 
 test("item 3 in the session: the refusal says \"today\"", async () => {
   const w = await cmdWorld(SESSION);
   await setPhase(w.store, D, "bracket", "stop 1.00 take 1.00");
-  assert.equal(await w.send("capped on 1%"), "Capped entries not switched on: a 1% cushion leaves no room under the 1% take-profit set for today (Alpaca needs the take-profit above the limit price). The largest cushion in steps of 0.05% that works is 0.9%: send `capped on 0.9%`. Cheap stocks may still be refused because of rounding to the cent.");
+  assert.equal(await w.send("capped on 1%"), "Capped entries not switched on: a 1% cushion leaves no room under the 1% take-profit set for today (Alpaca needs the take-profit above the limit price). The largest cushion that works is 0.94% (below the take-profit less 0.05 points, at most two decimals), or 0.9% in steps of 0.05%: send `capped on 0.9%`. Cheap stocks may still be refused because of rounding to the cent.");
   assert.equal(await cappedOf(w.store, D), undefined);
 });
 
@@ -94,7 +97,7 @@ test("choice 4, the bracket after `capped on`: a take-profit too small for the c
   await setPhase(w.store, T, "bracket", "stop 1.00 take 2.00");
   await w.send("capped on 1%");
   assert.equal(await cappedOf(w.store, T), "on 1.00");
-  assert.equal(await w.send("bracket stop 1% take 1%"), "Bracket for Tuesday 2026-11-03: stop 1%, take-profit 1%, for normal entries that day only. Capped entries are off for Tuesday 2026-11-03: a 1% cushion leaves no room under the 1% take-profit set for that day (Alpaca needs the take-profit above the limit price). The largest cushion in steps of 0.05% that works is 0.9%: send `capped on 0.9%`. Cheap stocks may still be refused because of rounding to the cent.");
+  assert.equal(await w.send("bracket stop 1% take 1%"), "Bracket for Tuesday 2026-11-03: stop 1%, take-profit 1%, for normal entries that day only. Capped entries are off for Tuesday 2026-11-03: a 1% cushion leaves no room under the 1% take-profit set for that day (Alpaca needs the take-profit above the limit price). The largest cushion that works is 0.94% (below the take-profit less 0.05 points, at most two decimals), or 0.9% in steps of 0.05%: send `capped on 0.9%`. Cheap stocks may still be refused because of rounding to the cent.");
   assert.equal((await w.store.getDay(T))!.phases.bracket, "stop 1.00 take 1.00", "the bracket is set");
   assert.equal(await cappedOf(w.store, T), "off");
   assert.deepEqual(w.events.filter((e) => e.event === "capped_switch").at(-1)!.data, { date: T, on: false, was: 1, by: "bracket", sentOn: D, nextTradingDay: true });
