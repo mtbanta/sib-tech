@@ -8,7 +8,7 @@ Files in this folder:
 
 - `folder-guard.mjs`: the full proposed guard (the live guard plus this change).
 - `folder-guard.diff`: the exact lines that change, from the live guard to the proposed one.
-- `folder-guard-proposed.test.ts`: the test. It holds every case of the project's own guard test, plus 15 new groups of cases.
+- `folder-guard-proposed.test.ts`: the test. It holds every case of the project's own guard test (33 groups), plus 18 new groups of cases.
 - `INSTRUCTIONS.md`: this file.
 
 ## 1. What the change does
@@ -17,19 +17,27 @@ Each point is the builder's reading of your words, for you to confirm.
 
 **Point 1. The Fly program (your exception 1).**
 
-- Allowed: `~/.fly/bin/fly` and `~/.fly/bin/flyctl` (or plain `fly` and `flyctl`) may name files in `~/.fly`. This now also works when they run through the project's time-limit script (`perl ~/Projects/sib-tech/builds/session-tools/timelimit.pl SECONDS FOLDER OUTPUT-FILE COMMAND`) and through the usual wrappers such as `env` and `timeout`. That route is what was refused on Thursday night (2026-12-03, about 11:25 PM CT), when the builder tried to read the release number.
+- Allowed: `~/.fly/bin/fly` and `~/.fly/bin/flyctl` (or plain `fly` and `flyctl`) may name files in `~/.fly`. This now also works when they run through the project's time-limit script (`perl ~/Projects/sib-tech/builds/session-tools/timelimit.pl SECONDS FOLDER OUTPUT-FILE COMMAND`) and through the usual wrappers such as `env` and `timeout`. That route is what was refused on Thursday night (2026-12-03, about 11:25 PM CT), when the builder tried to read the release number. A setting written before the program (such as `PATH=~/.fly/bin:$PATH fly status`) keeps working.
 - Still refused:
   - any other program naming anything in `~/.fly`, for example `cat ~/.fly/config.yml`;
   - the time-limit script's own folder and output file, if they point into `~/.fly`. Its output file also may never be the guard or a settings file.
 - Newly refused (stricter than today):
   - a shell redirect into `~/.fly`, for example `fly status > ~/.fly/out.txt`. That would be the shell writing there, not Fly;
+  - a `~/.fly` path written in a heredoc fed to Fly;
   - a program merely named `fly` that is not in `~/.fly/bin`.
+- **A side effect, for every program, not only Fly:** the guard now sees through the time-limit script to the program it runs. Today it sees only `perl` and checks every word against that.
+  - Some commands become stricter (live allows them, the new guard refuses), because that program's own rules now apply: a search started at `/` or `/Users` (`find / ...`, `grep -r x /Users`), `bash -c` text that names a home path, and a git command that changes files given the project folder.
+  - A command that opens no file, such as `echo $X`, becomes allowed.
+  - Each case is in the test.
 
 **Point 2. git's settings (your exception 2).**
 
 - Allowed: git may name its three settings files, `~/.gitconfig`, `~/.config/git/config` and `~/.config/git/ignore`, but only when git is the program and it only reads them (`git config` with a read option such as `--get` or `--list`). Today only `~/.gitconfig` is accepted.
 - Still refused: any other program reading those files (for example `cat ~/.gitconfig`), and any other file, such as a credentials file.
-- Newly refused (stricter than today): git writing a settings file by name (`git config -f ~/.gitconfig user.name x`), or printing it some other way (`git diff --no-index ~/.gitconfig ...`).
+- Newly refused (stricter than today):
+  - git writing a settings file by name (`git config -f ~/.gitconfig user.name x`);
+  - git printing it some other way (`git diff --no-index ~/.gitconfig ...`);
+  - a shell redirect into it.
 - No git settings refusal is recorded in the C2 log or its archives. This point covers git reading its normal files, as asked.
 
 **Point 3. Reads of the guard and the settings files.**
@@ -45,11 +53,14 @@ Each point is the builder's reading of your words, for you to confirm.
 The guard now decides by where a word sits in the command, not by its quotes. A real quoted path such as `cat "/Users/mtbanta/x"` is still refused. These positions are treated as text, not as paths:
 
 - **grep and rg patterns.** The pattern (the first word that is not an option), or each `-e` value. This applies only when every option before it is one the guard knows, and no option comes after it.
+  - The guard's list of options comes from the tools' documentation. In Claude Code's shell on this Mac, grep runs ugrep 7.8.4 and rg runs the ripgrep that ships with Claude Code.
+  - Measured on 2026-12-06: ugrep's `-C`, `-m` and `-d` and rg's `-g` and `-r` each take the next word as their value.
+  - If the list is wrong, the result can only be an extra refusal, never a missed one.
 - **Simple sed scripts.** Only `s/old/new/` substitutions with plain flags, and `p` or `d` with simple line addresses. A script with any other command is checked as today: `w` (write a file), `r` (read a file), `e` (run a program) or a variable.
 - **git messages.** The message of git commit, tag, merge and notes, including a message fed in from a quoted heredoc with `-F -`.
 - **Quoted heredocs written with cat.** The body of a quoted heredoc written with `cat >` or `cat >>` to a file that is certainly inside the project or a scratch folder. This is how to write a log entry or a script that mentions a path or a regular expression.
 
-None of these apply when the command's output goes on into a pipe (grep's pattern apart). They also do not apply inside `$( )`, backticks, `<( )` or `>( )`, because there the text could become another program's argument.
+None of these apply when the command's output goes on into a pipe (grep's pattern apart). They also do not apply inside `$( )`, backticks, `<( )` or `>( )`, or when `xargs` runs the command, because there the text could become another program's argument.
 
 Not covered, and checked as today:
 
@@ -99,7 +110,7 @@ Then check the proposed copy is the reviewed one:
 shasum -a 256 builds/guard-change-2026-12-06/folder-guard.mjs
 ```
 
-Expected: `2a31177fac614da248b53fdf770563b2206294a88f7bac90fb9fbc2c27076163`. If it differs, stop and tell CC.
+Expected: `ba1bad73d481c10fbe08d5b5962cd3606ab84cd685ae1a221abb79ead8c21f9d`. If it differs, stop and tell CC.
 
 ## 3. Copy the new guard in
 
@@ -113,7 +124,7 @@ Check it:
 shasum -a 256 .claude/hooks/folder-guard.mjs
 ```
 
-Expected: `2a31177fac614da248b53fdf770563b2206294a88f7bac90fb9fbc2c27076163`. It takes effect at the next tool call. No restart is needed, because Claude Code runs the guard file afresh for every call and the settings file does not change.
+Expected: `ba1bad73d481c10fbe08d5b5962cd3606ab84cd685ae1a221abb79ead8c21f9d`. It takes effect at the next tool call. No restart is needed, because Claude Code runs the guard file afresh for every call and the settings file does not change.
 
 ## 4. Run the tests
 
@@ -129,7 +140,7 @@ The same test against the guard that is now live:
 FOLDER_GUARD=live node --test builds/guard-change-2026-12-06/folder-guard-proposed.test.ts
 ```
 
-Each should end with `tests 48`, `pass 48`, `fail 0`.
+Each should end with `tests 51`, `pass 51`, `fail 0`.
 
 The project's own guard test, now testing the new live guard:
 

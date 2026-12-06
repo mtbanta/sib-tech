@@ -33,9 +33,10 @@
 // 1. The fly program. ~/.fly/bin/fly and ~/.fly/bin/flyctl (or a bare fly or flyctl) may name paths in ~/.fly when
 //    they are the program, also when run through the wrappers below or the project's time-limit script
 //    (perl ~/Projects/sib-tech/builds/session-tools/timelimit.pl SECONDS DIR OUT COMMAND...). The exception covers
-//    the program word and its own arguments only: never a wrapper's words, a redirect target or a heredoc body.
-//    The time-limit script is read as a wrapper: its DIR and OUT words are still checked, OUT counts as a file
-//    it writes (rule e), and neither may start with an unknown variable.
+//    the program word, its own arguments and NAME=value words before it only: never the time-limit script's
+//    words, a redirect target or a heredoc body. The time-limit script is read as a wrapper, for every program
+//    it runs (so the rules for the program it runs now apply to it): its DIR and OUT words are still checked,
+//    OUT counts as a file it writes (rule e), and neither may start with an unknown variable.
 // 2. git's settings. ~/.gitconfig, ~/.config/git/config and ~/.config/git/ignore may be named only when git is
 //    the program and it only reads them (git config with a read option such as --get or --list, and no write
 //    option). Same limits on which words count as in point 1.
@@ -46,7 +47,10 @@
 // 4. Text that only looks like a path, chosen by its position in the command, never by its quotes (a quoted
 //    path given to cat is still a path). These words are not checked as paths; every other word is:
 //    a. the pattern of grep, egrep, fgrep or rg (the first argument that is not an option, or each -e or
-//       --regexp value), only when every option before it is one the guard knows and no option comes after it;
+//       --regexp value), only when every option before it is one the guard knows and no option comes after it
+//       (the option lists come from the tools' documentation; in Claude Code's shell on this Mac grep runs ugrep
+//       7.8.4 and rg the bundled ripgrep; measured on 2026-12-06: ugrep's -C, -m and -d and rg's -g and -r take
+//       a value; an option wrongly listed as taking no value can only cause a refusal);
 //    b. a sed script made only of s commands with plain flags and p or d commands with simple addresses (no w,
 //       r, e or other command, no variable), only when every option is known; a sed -i whose suffix is a
 //       separate word also has its script checked as one whole path (as another sed would read it);
@@ -56,8 +60,8 @@
 //       are all certainly inside the project or a scratch folder (the way to write a log entry or a script that
 //       quotes a path or a regular expression).
 //    None of these apply when the command's output goes into a pipe (grep's pattern apart: grep prints only
-//    lines of its input), or when the command sits inside $( ), backticks, <( ) or >( ), or holds a <( ) or
-//    >( ): then the text could become another program's argument. Not covered, so checked as before: awk (its
+//    lines of its input), when the command sits inside $( ), backticks, <( ) or >( ), or holds a <( ) or >( ),
+//    or when xargs runs it: then the text could become another program's argument. Not covered, so checked as before: awk (its
 //    program text can open files and run programs), perl -e, and the words of echo and printf (echo $HOME stays
 //    refused, as tested since 2026-12-03).
 // 5. Not changed: this session's harness scratch folder (/private/tmp/claude-501/s/<number>/scratchpad) stays
@@ -761,11 +765,12 @@ function isTimelimit(w) {
 
 // The program of a segment: the first word after NAME=value words, shell keywords, the perl alarm prefix, the
 // project's time-limit script and common wrappers. "outs" and "dirs" hold the time-limit script's OUT and DIR
-// words (OUT is a file it writes).
+// words (OUT is a file it writes); "viaXargs" says xargs runs the program.
 function findProgram(words) {
   let k = 0;
   const outs = [];
   const dirs = [];
+  let viaXargs = false;
   while (k < words.length) {
     tick();
     const w = words[k];
@@ -787,6 +792,7 @@ function findProgram(words) {
     }
     const b = base(w.text);
     if (WRAPPERS.has(b)) {
+      if (b === "xargs") viaXargs = true; // it turns its input into the program's arguments
       k++;
       while (k < words.length && words[k].text.startsWith("-")) {
         k += VALUE_OPTS.has(words[k].text) ? 2 : 1;
@@ -794,9 +800,9 @@ function findProgram(words) {
       if (b === "timeout" && k < words.length) k++;
       continue;
     }
-    return { idx: k, name: b, word: w.text, outs, dirs };
+    return { idx: k, name: b, word: w.text, outs, dirs, viaXargs };
   }
-  return { idx: -1, name: "", word: "", outs, dirs };
+  return { idx: -1, name: "", word: "", outs, dirs, viaXargs };
 }
 
 const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh", "fish"]);
@@ -1298,7 +1304,7 @@ function targetsCertain(words, loc, env) {
 // The words and heredoc bodies of one segment that are text, not paths.
 function textPositions(seg, prog, words, loc, env) {
   const none = { skip: new Set(), whole: [], bodyFree: false };
-  if (prog.idx < 0 || seg.inSub || seg.psub) return none;
+  if (prog.idx < 0 || seg.inSub || seg.psub || prog.viaXargs) return none;
   const piped = seg.sepAfter === "|";
   const idx = [];
   for (let j = prog.idx + 1; j < words.length; j++) if (!words[j].target) idx.push(j);
@@ -1330,14 +1336,28 @@ function textPositions(seg, prog, words, loc, env) {
   return none;
 }
 
-// A word checked as one whole path, the way a program given it as a file name would read it.
-function checkWhole(text, loc, prog, env, destructive) {
+// A word checked as one whole path that a program writes, the way it would read it as a file name. Text holding
+// no shell wildcard (* ? [ ] { }) is compared letter for letter, since $ | ( ) in it were quoted; text holding one
+// (it may have been unquoted) gets the usual check.
+function checkWhole(text, loc, prog, env) {
+  const literal = !/[*?[\]{}]/.test(text);
   for (const cwd of loc.cwds) {
     tick();
-    const t = subst(text, cwd, loc);
-    if (t.startsWith("/")) checkShellPath(canon(t), prog, env, destructive);
-    else if (isKnown(cwd)) checkShellPath(canon(cwd + "/" + t), prog, env, destructive);
-    else unknownRel(t, cwd, env, destructive);
+    if (!text.startsWith("/") && !isKnown(cwd)) {
+      unknownRel(text, cwd, env, true);
+      continue;
+    }
+    const p = canon(text.startsWith("/") ? text : cwd + "/" + text);
+    if (!literal) {
+      checkShellPath(p, prog, env, true);
+      continue;
+    }
+    const segs = lowerSegs(p);
+    const within = (a, root) => a.length >= root.length && root.every((r, i) => a[i] === r);
+    for (const t of env.targets) if (within(segs, t) || within(t, segs)) refuse(MSG.e, p);
+    if (within(segs, CLAUDE_TMP_S) && !tmpAllowed(segs, env.isSub, env.sid)) refuse(MSG.d, p);
+    if (env.rootSegs.some((r) => within(segs, r))) continue;
+    if (within(segs, HOME_S)) refuse(MSG.b, p);
   }
 }
 
@@ -1412,13 +1432,14 @@ function analyze(src, env, cwdsIn, oldIn, varsIn, depth) {
     for (let j = 0; j < words.length; j++) {
       tick();
       if (text.skip.has(j)) continue;
-      // The time-limit script writes its OUT file (rule e). The fly and git exceptions cover only the program and
-      // its own arguments.
+      // The time-limit script writes its OUT file (rule e). The fly and git exceptions cover only the program, its
+      // own arguments and NAME=value words (settings for the program), never a redirect target or a time-limit word.
       const destr = destructive || prog.outs.includes(j);
-      const exc = prog.idx >= 0 && j >= prog.idx && !words[j].target;
+      const own = j >= prog.idx || (/^[A-Za-z_][A-Za-z0-9_]*\+?=/.test(words[j].text) && !prog.dirs.includes(j) && !prog.outs.includes(j));
+      const exc = prog.idx >= 0 && own && !words[j].target;
       for (const p of candidates(words[j].text, loc, j === prog.idx, !message.has(j), env, destr)) checkShellPath(p, prog, env, destr, false, exc);
     }
-    for (const j of text.whole) checkWhole(words[j].text, loc, prog, env, true);
+    for (const j of text.whole) checkWhole(words[j].text, loc, prog, env);
 
     const shell = SHELLS.has(prog.name);
     for (const h of seg.heredocs) {

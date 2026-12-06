@@ -13,7 +13,7 @@
  //   rule c: no search or listing started at /, /Users, the home folder, the data volume or /Volumes.
  //   rule d: in shell commands, claude temporary folders: only this project's; task output folders never for a
  //           subagent and only the session's own for the main session.
-@@ -27,6 +27,42 @@
+@@ -27,6 +27,46 @@
  //
  // It never reads, lists or writes any file; it reads only stdin.
  //
@@ -23,9 +23,10 @@
 +// 1. The fly program. ~/.fly/bin/fly and ~/.fly/bin/flyctl (or a bare fly or flyctl) may name paths in ~/.fly when
 +//    they are the program, also when run through the wrappers below or the project's time-limit script
 +//    (perl ~/Projects/sib-tech/builds/session-tools/timelimit.pl SECONDS DIR OUT COMMAND...). The exception covers
-+//    the program word and its own arguments only: never a wrapper's words, a redirect target or a heredoc body.
-+//    The time-limit script is read as a wrapper: its DIR and OUT words are still checked, OUT counts as a file
-+//    it writes (rule e), and neither may start with an unknown variable.
++//    the program word, its own arguments and NAME=value words before it only: never the time-limit script's
++//    words, a redirect target or a heredoc body. The time-limit script is read as a wrapper, for every program
++//    it runs (so the rules for the program it runs now apply to it): its DIR and OUT words are still checked,
++//    OUT counts as a file it writes (rule e), and neither may start with an unknown variable.
 +// 2. git's settings. ~/.gitconfig, ~/.config/git/config and ~/.config/git/ignore may be named only when git is
 +//    the program and it only reads them (git config with a read option such as --get or --list, and no write
 +//    option). Same limits on which words count as in point 1.
@@ -36,7 +37,10 @@
 +// 4. Text that only looks like a path, chosen by its position in the command, never by its quotes (a quoted
 +//    path given to cat is still a path). These words are not checked as paths; every other word is:
 +//    a. the pattern of grep, egrep, fgrep or rg (the first argument that is not an option, or each -e or
-+//       --regexp value), only when every option before it is one the guard knows and no option comes after it;
++//       --regexp value), only when every option before it is one the guard knows and no option comes after it
++//       (the option lists come from the tools' documentation; in Claude Code's shell on this Mac grep runs ugrep
++//       7.8.4 and rg the bundled ripgrep; measured on 2026-12-06: ugrep's -C, -m and -d and rg's -g and -r take
++//       a value; an option wrongly listed as taking no value can only cause a refusal);
 +//    b. a sed script made only of s commands with plain flags and p or d commands with simple addresses (no w,
 +//       r, e or other command, no variable), only when every option is known; a sed -i whose suffix is a
 +//       separate word also has its script checked as one whole path (as another sed would read it);
@@ -46,8 +50,8 @@
 +//       are all certainly inside the project or a scratch folder (the way to write a log entry or a script that
 +//       quotes a path or a regular expression).
 +//    None of these apply when the command's output goes into a pipe (grep's pattern apart: grep prints only
-+//    lines of its input), or when the command sits inside $( ), backticks, <( ) or >( ), or holds a <( ) or
-+//    >( ): then the text could become another program's argument. Not covered, so checked as before: awk (its
++//    lines of its input), when the command sits inside $( ), backticks, <( ) or >( ), or holds a <( ) or >( ),
++//    or when xargs runs it: then the text could become another program's argument. Not covered, so checked as before: awk (its
 +//    program text can open files and run programs), perl -e, and the words of echo and printf (echo $HOME stays
 +//    refused, as tested since 2026-12-03).
 +// 5. Not changed: this session's harness scratch folder (/private/tmp/claude-501/s/<number>/scratchpad) stays
@@ -56,7 +60,7 @@
  // How it reads a shell command (Bash, and every string field of a Monitor call): quote aware, split into simple
  // commands at ; & | && || newlines ( ) $( ) and backticks. $HOME, ${HOME}, ~ and ~/ mean the home folder; $USER
  // and ${USER} mean mtbanta; $PWD and $OLDPWD are the folder it tracks; plain NAME=value assignments made earlier
-@@ -57,8 +93,13 @@
+@@ -57,8 +97,13 @@
  // - Paths are compared without regard to letter case, because the Mac's disk ignores case.
  // - git commands that change files without naming them (a branch checkout, a merge, a reset, a stash) are not seen
  //   by rule e.
@@ -72,7 +76,7 @@
  
  const HOME = "/Users/mtbanta";
  const DEFAULT_PROJECT = "/Users/mtbanta/Projects/sib-tech";
-@@ -177,7 +218,11 @@
+@@ -177,7 +222,11 @@
  const TMP_S = lowerSegs(TMPROOT);
  const CLAUDE_TMP_S = lowerSegs(CLAUDE_TMP);
  const FLY_S = lowerSegs(HOME + "/.fly");
@@ -85,7 +89,7 @@
  const MEMORY_S = lowerSegs(MEMORY);
  const DATA_S = lowerSegs("/System/Volumes/Data");
  const VOLUMES_S = lowerSegs("/Volumes");
-@@ -321,7 +366,7 @@
+@@ -321,7 +370,7 @@
    const ctx = [];
    const pending = [];
    let lastSep = "start";
@@ -94,7 +98,7 @@
    let cur = newSeg();
    let word = null;
    let mode = "N";
-@@ -349,6 +394,8 @@
+@@ -349,6 +398,8 @@
      nextTarget = false;
      cur.sepAfter = sep;
      cur.depth = ctx.length;
@@ -103,7 +107,7 @@
      if (cur.words.length || cur.heredocs.length || cur.writes) out.push(cur);
      lastSep = sep;
      cur = newSeg();
-@@ -707,11 +754,20 @@
+@@ -707,11 +758,21 @@
    return typeof s === "string" && /alarm\s*\(?\s*\d+/.test(s) && /exec\s*\(?\s*@ARGV/.test(s);
  }
  
@@ -116,17 +120,18 @@
 +
 +// The program of a segment: the first word after NAME=value words, shell keywords, the perl alarm prefix, the
 +// project's time-limit script and common wrappers. "outs" and "dirs" hold the time-limit script's OUT and DIR
-+// words (OUT is a file it writes).
++// words (OUT is a file it writes); "viaXargs" says xargs runs the program.
  function findProgram(words) {
    let k = 0;
 +  const outs = [];
 +  const dirs = [];
++  let viaXargs = false;
    while (k < words.length) {
 +    tick();
      const w = words[k];
      if (w.target || RESERVED.has(w.text) || /^[A-Za-z_][A-Za-z0-9_]*\+?=/.test(w.text)) {
        k++;
-@@ -721,6 +777,14 @@
+@@ -721,8 +782,17 @@
        k += 3;
        continue;
      }
@@ -140,20 +145,23 @@
 +    }
      const b = base(w.text);
      if (WRAPPERS.has(b)) {
++      if (b === "xargs") viaXargs = true; // it turns its input into the program's arguments
        k++;
-@@ -730,9 +794,9 @@
+       while (k < words.length && words[k].text.startsWith("-")) {
+         k += VALUE_OPTS.has(words[k].text) ? 2 : 1;
+@@ -730,9 +800,9 @@
        if (b === "timeout" && k < words.length) k++;
        continue;
      }
 -    return { idx: k, name: b, word: w.text };
-+    return { idx: k, name: b, word: w.text, outs, dirs };
++    return { idx: k, name: b, word: w.text, outs, dirs, viaXargs };
    }
 -  return { idx: -1, name: "", word: "" };
-+  return { idx: -1, name: "", word: "", outs, dirs };
++  return { idx: -1, name: "", word: "", outs, dirs, viaXargs };
  }
  
  const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh", "fish"]);
-@@ -768,6 +832,8 @@
+@@ -768,6 +838,8 @@
  function isReadOnlySeg(prog, args) {
    if (prog.idx < 0) return true;
    if (READ_ONLY.has(prog.name)) return true;
@@ -162,7 +170,7 @@
    if (prog.name === "git") {
      // --output writes a file, and -c overrides (a pager, an external diff) can run programs: not read-only.
      const writes = args.some((a) => a.startsWith("--output") || a === "-c" || a.startsWith("--config-env"));
-@@ -868,7 +934,40 @@
+@@ -868,7 +940,40 @@
  
  // ---------- the shell check ----------
  
@@ -204,7 +212,7 @@
    const segs = lowerSegs(p);
    for (const t of env.targets) {
      if (destructive && (couldBeInside(segs, t) || couldBeAncestorOrEqual(segs, t))) refuse(MSG.e, p);
-@@ -877,9 +976,8 @@
+@@ -877,9 +982,8 @@
    if (couldBeInside(segs, CLAUDE_TMP_S) && !tmpAllowed(segs, env.isSub, env.sid)) refuse(MSG.d, p);
    if (env.rootSegs.some((r) => certainlyInside(segs, r))) return;
    if (couldBeInside(segs, HOME_S)) {
@@ -216,13 +224,10 @@
      refuse(MSG.b, p);
    }
  }
-@@ -951,9 +1049,298 @@
-   if (prog.name === "eval" && (seg.sepBefore === "|" || seg.hereString)) refuse(MSG.gfeed, "eval");
-   if (prog.name === "source" || prog.name === ".") {
-     if (seg.psub || seg.sepBefore === "|" || args.some((a) => /^\/dev\/(stdin|fd(\/|$))|^\/proc\/self\/fd/.test(a))) refuse(MSG.gfeed, prog.name);
-+  }
-+}
-+
+@@ -954,6 +1058,309 @@
+   }
+ }
+ 
 +// ---------- text that only looks like a path (change of 2026-12-06, point 4) ----------
 +// Each reader returns the word indexes that are text, not paths, or nothing when anything is unclear (then every
 +// word is checked as before). Redirect targets are never text.
@@ -376,10 +381,10 @@
 +    } else if (cmd !== "p" && cmd !== "d") return false;
 +    ws();
 +    if (i < n && s[i] !== ";" && s[i] !== "\n") return false;
-   }
++  }
 +  return true;
- }
- 
++}
++
 +const SED_SHORT_NOVAL = new Set("nErsu");
 +const SED_LONG_NOVAL = new Set(["--quiet", "--silent", "--regexp-extended", "--separate", "--unbuffered", "--posix"]);
 +
@@ -469,7 +474,7 @@
 +// The words and heredoc bodies of one segment that are text, not paths.
 +function textPositions(seg, prog, words, loc, env) {
 +  const none = { skip: new Set(), whole: [], bodyFree: false };
-+  if (prog.idx < 0 || seg.inSub || seg.psub) return none;
++  if (prog.idx < 0 || seg.inSub || seg.psub || prog.viaXargs) return none;
 +  const piped = seg.sepAfter === "|";
 +  const idx = [];
 +  for (let j = prog.idx + 1; j < words.length; j++) if (!words[j].target) idx.push(j);
@@ -501,21 +506,35 @@
 +  return none;
 +}
 +
-+// A word checked as one whole path, the way a program given it as a file name would read it.
-+function checkWhole(text, loc, prog, env, destructive) {
++// A word checked as one whole path that a program writes, the way it would read it as a file name. Text holding
++// no shell wildcard (* ? [ ] { }) is compared letter for letter, since $ | ( ) in it were quoted; text holding one
++// (it may have been unquoted) gets the usual check.
++function checkWhole(text, loc, prog, env) {
++  const literal = !/[*?[\]{}]/.test(text);
 +  for (const cwd of loc.cwds) {
 +    tick();
-+    const t = subst(text, cwd, loc);
-+    if (t.startsWith("/")) checkShellPath(canon(t), prog, env, destructive);
-+    else if (isKnown(cwd)) checkShellPath(canon(cwd + "/" + t), prog, env, destructive);
-+    else unknownRel(t, cwd, env, destructive);
++    if (!text.startsWith("/") && !isKnown(cwd)) {
++      unknownRel(text, cwd, env, true);
++      continue;
++    }
++    const p = canon(text.startsWith("/") ? text : cwd + "/" + text);
++    if (!literal) {
++      checkShellPath(p, prog, env, true);
++      continue;
++    }
++    const segs = lowerSegs(p);
++    const within = (a, root) => a.length >= root.length && root.every((r, i) => a[i] === r);
++    for (const t of env.targets) if (within(segs, t) || within(t, segs)) refuse(MSG.e, p);
++    if (within(segs, CLAUDE_TMP_S) && !tmpAllowed(segs, env.isSub, env.sid)) refuse(MSG.d, p);
++    if (env.rootSegs.some((r) => within(segs, r))) continue;
++    if (within(segs, HOME_S)) refuse(MSG.b, p);
 +  }
 +}
 +
  function analyze(src, env, cwdsIn, oldIn, varsIn, depth) {
    if (depth > 4) refuse("folder-guard: refused (fail closed): commands nested too deep to check");
    if (hasControl(src)) refuse(MSG.gctl);
-@@ -990,22 +1377,30 @@
+@@ -990,22 +1397,30 @@
      }
      const prog = findProgram(words);
      const args = prog.idx < 0 ? [] : words.slice(prog.idx + 1).map((w) => w.text);
@@ -550,19 +569,20 @@
      const message = new Set();
      if (prog.name === "git" && GIT_MESSAGE.has(gitSub(args))) {
        for (let k = 0; k < args.length; k++) {
-@@ -1016,13 +1411,20 @@
+@@ -1016,13 +1431,21 @@
      }
      for (let j = 0; j < words.length; j++) {
        tick();
 -      for (const p of candidates(words[j].text, loc, j === prog.idx, !message.has(j), env, destructive)) checkShellPath(p, prog, env, destructive);
 +      if (text.skip.has(j)) continue;
-+      // The time-limit script writes its OUT file (rule e). The fly and git exceptions cover only the program and
-+      // its own arguments.
++      // The time-limit script writes its OUT file (rule e). The fly and git exceptions cover only the program, its
++      // own arguments and NAME=value words (settings for the program), never a redirect target or a time-limit word.
 +      const destr = destructive || prog.outs.includes(j);
-+      const exc = prog.idx >= 0 && j >= prog.idx && !words[j].target;
++      const own = j >= prog.idx || (/^[A-Za-z_][A-Za-z0-9_]*\+?=/.test(words[j].text) && !prog.dirs.includes(j) && !prog.outs.includes(j));
++      const exc = prog.idx >= 0 && own && !words[j].target;
 +      for (const p of candidates(words[j].text, loc, j === prog.idx, !message.has(j), env, destr)) checkShellPath(p, prog, env, destr, false, exc);
      }
-+    for (const j of text.whole) checkWhole(words[j].text, loc, prog, env, true);
++    for (const j of text.whole) checkWhole(words[j].text, loc, prog, env);
  
      const shell = SHELLS.has(prog.name);
      for (const h of seg.heredocs) {

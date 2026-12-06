@@ -476,9 +476,26 @@ test("D stays refused, change 1: nothing else in ~/.fly, and the time-limit scri
   refuse(bash(`perl ${TL} 60 ${SC}/f ${SC}/f/out.txt cat /Users/mtbanta/x`), "b");
 });
 
-test("D tightened, change 1: a redirect into ~/.fly, and a program named fly outside ~/.fly/bin", () => {
+test("D tightened, change 1: a redirect into ~/.fly, a heredoc body, and a program named fly outside ~/.fly/bin", () => {
   refuse(bash("~/.fly/bin/fly status -a sib-tech-cyrus > ~/.fly/out.txt"), "b");
   refuse(bash(`${SC}/fly ~/.fly/config.yml`), "b");
+  refuse(bash("~/.fly/bin/fly ssh console -a sib-tech-cyrus <<'EOF'\nls /Users/mtbanta/.fly\nEOF"), "b");
+});
+
+test("D both allow, change 1: a NAME=value word before fly keeps the exception", () => {
+  allow(bash("PATH=~/.fly/bin:$PATH fly status -a sib-tech-cyrus"));
+});
+
+// The time-limit script is read as a wrapper for every program it runs, so the rules for that program now apply.
+test("D tightened, change 1: commands run through the time-limit script get their own program's checks", () => {
+  refuse(bash(`perl ${TL} 60 ${SC}/f ${SC}/f/o.txt find / -name x`), "c");
+  refuse(bash(`perl ${TL} 60 ${SC}/f ${SC}/f/o.txt grep -r x /Users`), "c");
+  refuse(bash(`perl ${TL} 60 ${SC}/f ${SC}/f/o.txt bash -c 'cat ~/x'`), "b");
+  refuse(bash(`perl ${TL} 60 ${SC}/f ${SC}/f/o.txt git -C ${PROJECT} checkout -- stacks/cyrus/src/sells.ts`), "e");
+});
+
+test("D new allow, change 1: a command that opens no file, run through the time-limit script", () => {
+  allow(bash(`perl ${TL} 60 ${SC}/f ${SC}/f/o.txt echo $X`));
 });
 
 test("D new allow, change 2: git reads its settings files", () => {
@@ -558,6 +575,8 @@ test("D both allow, change 4", () => {
   allow(bash("grep -n claude-501 builds/build-c2-log.md"));
   allow(bash("sed -n '1,20p' builds/build-c2-log.md"));
   allow(bash(`cat >> builds/build-c2-log.md <<'EOF'\n- applied ${PROJECT}/.claude/settings.json\nEOF`));
+  allow(bash("sed -i '' 's|x|y|' builds/a.md"));
+  allow(bash("sed -i '' '$d' builds/a.md"));
 });
 
 test("D stays refused, change 4: real paths in every other position", () => {
@@ -593,6 +612,9 @@ test("D stays refused, change 4: real paths in every other position", () => {
   refuse(bash(`cat /Users/mtbanta/x > ${SC}/y <<'EOF'\nz\nEOF`), "b");
   refuse(bash(`cat > ${SC}/x <<'EOF' | xargs cat\n/Users/mtbanta/y\nEOF`), "b");
   refuse(bash("cat > $OUT <<'EOF'\n/Users/mtbanta/y\nEOF"), "b");
+  refuse(bash(`xargs cat > ${SC}/x <<'EOF'\n/Users/mtbanta/y\nEOF`), "b");
+  refuse(bash("xargs git commit -F - <<'EOF'\n/Users/mtbanta/y\nEOF"), "b");
+  refuse(bash("xargs grep -e x <<'EOF'\n/Users/mtbanta/y\nEOF"), "b");
   refuse(bash("cat > /dev/null <<'EOF'\n/Users/mtbanta/y\nEOF"), "b");
   refuse(bash(`cat > ${HARNESS}/x <<'EOF'\nz\nEOF`), "d");
   refuse(bash(`cat > ${SC}/x <<'EOF'\n/Users/mtbanta/y\nEOF\ncat /Users/mtbanta/z`), "b");
