@@ -107,7 +107,19 @@ node <CLONE>/stacks/cyrus/tools/trail-trials.mjs --criteria --out <SCRATCH>/kc-r
 
 **What Michael may see in Discord while it runs.** The worker's sweep line in `commands`, if the worker cancels a trial buy that had bought nothing yet. That is expected and harmless: the try reads "no partial caught" and the tool goes on. The tool itself never posts anything, never writes to the database, and never resumes trading.
 
-**If it prints NOT FLAT.** Read what it lists as left. If it says a stop "reads held ... under the cancelled entry ... these shares have NO working stop", those shares are unprotected. Tell CC at once, and do not send `resume` or `go` until CC confirms the account is flat with no open orders. This can happen in outcome 3, if Alpaca refuses to cancel the held exits: the clean-up sells only once none of the trial's own orders is open. The tool stops there and says so plainly; it does not force a sale.
+**If it prints NOT FLAT.** Send `flatten` in `commands`. It cancels every open order and sells every position, the trial's included. Wait for its reply that the account is flat, then tell CC. Do not send `resume` or `go` until the account is flat.
+
+- If the tool's list says a stop "reads held ... under the cancelled entry ... these shares have NO working stop", those shares are unprotected until `flatten` sells them.
+- This can happen in outcome 3 if Alpaca refuses to cancel the held exits. The tool's clean-up sells only once none of the trial's own orders is open, so it stops there and says so plainly; it does not force a sale.
+- `flatten` asks Alpaca to cancel every order in the account in one call, which is not the same request as the tool's own cancel, and then sells.
+- If Alpaca keeps the shares tied up even so, `flatten` cannot sell them either. Its reply then says the account is not flat yet, names the stock, and says to close positions by hand. In that case close that position by hand on Alpaca's paper dashboard, then tell CC. Still no `resume` or `go` until the account is flat.
+
+Nothing in the worker acts on the trial's shares by itself while the stop is on:
+
+- **The carried-position check** looks only for a stock with no order from today. The trial's stock always has one, because KC picks only stocks the stack entered today.
+- **The missing-exit check** walks only the worker's own entries.
+
+So `flatten` is the recovery.
 
 ## 3. Afterwards: what Michael sends
 
