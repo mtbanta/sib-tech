@@ -90,6 +90,23 @@ test("the count's refusal shows the loss stop retry's reason without nested brac
   assert.ok(!w.posts.some((p) => p.includes("(retry))")), w.posts.join(" | "));
 });
 
+// Group 2's round 1 note 2 of 2026-12-06: the reason shown never throws on a reason that is not text, so the row and the alert are kept, as
+// with main's plain interpolation.
+for (const odd of [undefined, null, 42] as unknown as string[]) {
+  test(`a reason that is not text (${String(odd)}) never throws: the free-count row and alert are kept, and the sell gate's refusal shows it as text`, async () => {
+    const w = world();
+    assert.doesNotThrow(() => w.gate.noteInvalidFreeCount("selling step", "AAA", Number.NaN, odd, 1));
+    assert.deepEqual(w.posts, [`**Michael: Alpaca's free count for AAA is not a valid number (${SHOWN.NaN}), so I did not sell AAA (${String(odd)}).** No sell of AAA goes out until Alpaca reports a valid free count. Check the position at Alpaca.`]);
+    const row = w.events.find((e) => e.event === "invalid_free_count")!.data;
+    assert.deepEqual([row.symbol, row.invalidFreeCount, row.alerted, row.round], ["AAA", "NaN", true, 1]);
+    assert.equal(row.reason, odd);
+    await holdFree(w, "BBB", 10);
+    const r = await w.gate.sell({ symbol: "BBB", qty: Number.NaN, clientOrderId: "cyrus-x-w-5", reason: odd });
+    assert.equal(r.status, "refused");
+    assert.ok((r as any).reason.startsWith(`refused a sell of BBB (${String(odd)}): `), (r as any).reason);
+  });
+}
+
 test("a reason without brackets is shown as it is; a replace refused for a quantity of NaN explains it too", async () => {
   const w = world();
   await holdFree(w, "AAA", 10);

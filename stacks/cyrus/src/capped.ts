@@ -201,9 +201,11 @@ export function cappedSuffix(day: DayRecord): string {
 // The `status` line for a trading day.
 export function cappedStatusLine(day: DayRecord): string {
   const pct = storedCapped(day);
-  // (Group 2's round 3 note 8 of 2026-12-03, wording only: after a mid-day `capped off`, a capped entry partly filled before it keeps
-  // working, so "off" is said of new entries.)
-  if (pct === null) return `Capped entries today: off for new entries (a capped entry already sent keeps its ${CAPPED_WAIT_MS / 1000} second limit, and one partly filled by then keeps working until it fills completely or the close-out)`;
+  // (Group 2's round 3 note 8 of 2026-12-03, wording only: after a mid-day `capped off`, or a switch forced off, a capped entry sent before
+  // it can still be working, so "off" is said of new entries, with what happens to those already sent (entry-expiry.ts: the cancel at the
+  // limit, skipped when anything has filled or the read before it fails; a whole-account sale cancels every order; `stop` cancels only buys
+  // with nothing filled). Shown only when the day's stored switch is "off"; never set, the plain line as before.)
+  if (pct === null) return day.phases?.[CAPPED_PHASE] === "off" ? `Capped entries today: off for new entries (a capped entry already sent with nothing filled at its ${CAPPED_WAIT_MS / 1000} second limit is cancelled then, unless the read just before that cancel fails; one partly filled by then, or whose read failed, keeps working until it fills completely or a close-out, \`flatten\` or the daily loss stop's sale cancels it; \`stop\` also cancels one with nothing filled)` : "Capped entries today: off";
   if (isLoadDay(day)) return `Capped entries today: on (cushion ${pctWords(pct)}) but NOT used: it is a load day, and they are for normal days only`;
   if (!storedBracket(day)) return `Capped entries today: on (cushion ${pctWords(pct)}) but NOT used: no bracket is set for today`;
   return `Capped entries today: on, cushion ${pctWords(pct)} (rounded up to the cent, at least 1 cent; the limit price rounded down to the cent), ${CAPPED_WAIT_MS / 1000} second limit, never used in a load window`;

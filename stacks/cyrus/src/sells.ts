@@ -103,8 +103,9 @@ function invalidShown(raw: string): string {
 // "daily loss stop, retry", so a message never has brackets inside brackets (a group 2 note of 2026-12-04). Wording only: the reason the
 // caller gave, as stored in every row's `reason` field, is unchanged; only the message texts (the alerts and the refusal's own words) show
 // it this way.
+// Never throws (group 2's round 1 note 2 of 2026-12-06): a reason that is not text is first made text, as the plain `${reason}` did before.
 function reasonShown(reason: string): string {
-  return reason.replace(/ \(([^()]*)\)/g, ", $1");
+  return String(reason).replace(/ \(([^()]*)\)/g, ", $1");
 }
 
 // Michael's item 2 of 2026-12-04 (about 7:20 AM CT): "a reported-cancelled or filled order also stops counting when its position is already
