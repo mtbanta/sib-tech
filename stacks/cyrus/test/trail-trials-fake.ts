@@ -83,7 +83,8 @@ export class FakeAlpaca {
   sweepUnfilledBuys = false; // the worker's sweep while its stop is on: it cancels a live buy with nothing filled (src/risk.ts, sweepEntriesWhileStopped)
   // KC (the option C trial). `entryPlan(i)`, for the i-th buy (from 0): a first part of `firstQty` shares at `fillMs`, then the rest `restMs` later (null:
   // never), or `never` (nothing fills). Null or no plan: the whole buy fills at once at `fillMs`, as before.
-  entryPlan: ((i: number) => { firstQty?: number; restMs?: number | null; never?: boolean } | null) | null = null;
+  // `firstMs`, when set, is when the first part fills (instead of `fillMs`).
+  entryPlan: ((i: number) => { firstQty?: number; firstMs?: number; restMs?: number | null; never?: boolean } | null) | null = null;
   private buysSeen = 0;
   // What a cancel of a partly filled bracket entry does to its exits (made up, one per outcome the trial tells apart): "cancel" both (outcome 2, as
   // before: the entry and its exits end together); "resize" them to the shares bought, the take-profit new and the stop held (outcome 1); the same by
@@ -269,8 +270,9 @@ export class FakeAlpaca {
     if (plan?.never) {
       // nothing fills
     } else if (first > 0 && first < qty) {
-      this.later(this.fillMs, () => this.fill(o, first, this.price(b.symbol, this.clock.t)));
-      if (plan?.restMs !== null && plan?.restMs !== undefined) this.later(this.fillMs + plan.restMs, () => this.fill(o, qty - first, this.price(b.symbol, this.clock.t)));
+      const at = plan?.firstMs ?? this.fillMs;
+      this.later(at, () => this.fill(o, first, this.price(b.symbol, this.clock.t)));
+      if (plan?.restMs !== null && plan?.restMs !== undefined) this.later(at + plan.restMs, () => this.fill(o, qty - first, this.price(b.symbol, this.clock.t)));
     } else this.later(this.fillMs, () => this.fill(o, qty, this.price(b.symbol, this.clock.t)));
     this.snap();
     return { status: 200, json: this.out(o, [...this.orders.values()]) };

@@ -10,7 +10,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as T from "../tools/trail-trials-core.mjs";
-import { DATE, DAY, part, rig, STOP } from "./trail-trials-rig.ts";
+import { DATE, DAY, part, rig, START, STOP } from "./trail-trials-rig.ts";
 import { at } from "./trail-trials-rows.ts";
 
 // ---- recorded rows, for the rules ----
@@ -141,6 +141,14 @@ test("KC's own numbers: the bracket as the worker prices it, the trial- ids, 11:
   assert.equal(T.kcBracket(day({ bracket: "stop 1.00 take 2.00", load: "on" }), 20).from, "the defaults", "never the day's bracket on a load day");
   assert.equal(T.kcBracket(day({}), 5).stopPrice, 4.98, "at least 2 cents under");
   assert.equal(T.kcBracket(day({}), 5).takeProfitPrice, 5.02, "at least 2 cents over");
+  assert.equal(T.kcBracket(day({}), 3).stopPrice, 2.98, "at least 2 cents under (0.4 percent of 3 dollars is 1.2 cents)");
+  // The runner's own pacing numbers: KC's 80 and 64, the plan's 60 and 48.
+  const kr = rig({ trials: "KC" }).runner as any;
+  const pr = rig().runner as any;
+  assert.deepEqual([kr.cap, kr.bodyCap, kr.kcMode], [80, 64, true]);
+  assert.deepEqual([pr.cap, pr.bodyCap, pr.kcMode], [60, 48, false]);
+  assert.ok(T.NEED.KC! >= T.KC.burst + 6 && T.NEED.KC! <= 64, "room for the guards and the whole try, within the 64");
+  assert.equal(T.KC.burst, 1 + 12 + 1 + 20 + 10 + 3);
   assert.match(T.kcId("2026-12-07", "e", "AAA", 123456), /^trial-20261207-e-AAA-/);
   const ok = { nyDate: DATE, central: { hour: 11, minute: 14 }, day: DAY, stop: STOP, lossStopEvents: 0, equity: "15501", noShorting: true, clockOpen: true, positions: [], open: [] };
   assert.deepEqual(T.guardProblems(ok, DATE, T.KC.cutoff), []);
@@ -230,6 +238,8 @@ for (const [mode, outcome, words] of [
       assert.equal(t.cleanup.sales, 1, "the 4 bought shares sold by the clean-up");
       assert.match(t.entry.clientOrderId, /^trial-20261201-e-/);
       assert.ok(t.kc.after.length <= 20 && t.kc.watch.length <= 12);
+      assert.ok(t.kc.final.stopMsAfterCancel >= t.kc.final.tpMsAfterCancel && t.kc.final.stopMsAfterCancel < 15_000, "the stop's read time, after the take-profit's");
+      assert.equal(t.kc.final.position, 4);
       if (outcome === "3") assert.ok(t.kc.final.tpMsAfterCancel >= 10_000, "outcome 3 read through the full 10 s");
       else assert.ok(t.kc.after.length < 20, "the reads after the cancel end early once the answer is plain");
     }
@@ -304,8 +314,112 @@ test("KC run: the worker's sweep cancels an entry with nothing filled (no partia
   assert.ok(outcomes(o).every((x) => x === "not settled"));
   assert.match(tries(o)[0].judged.why, /after a partial fill, before this tool sent any cancel/);
   assert.equal(tries(o)[0].kc.cancel, null);
+  for (const t of tries(o)) assert.equal(t.kc.watch.filter((w: any) => Number(w.filledQty) > 0).length, 1, "the watch ends at the read that showed it ended by something else");
   kcInvariants(o);
   flat(o);
+});
+
+test("KC run: an entry that fills whole ends the watch at that read (no partial caught); a slow cancel still reads outcome 3", { timeout: 120_000 }, async () => {
+  const w = kcRig({ maxMs: 2 * 60_000 });
+  await w.runner.run();
+  assert.ok(tries(w).length >= 1);
+  for (const t of tries(w)) {
+    assert.equal(t.judged.outcome, "no partial");
+    assert.equal(t.kc.watch.filter((x: any) => x.status === "filled").length, 1);
+    assert.equal(t.kc.watch[t.kc.watch.length - 1].status, "filled");
+  }
+  kcInvariants(w);
+  flat(w);
+  // The cancel takes 0.8 s to land: the first reads after it show the entry pending_cancel and both exits held for 10.
+  const s = kcRig();
+  partly(s);
+  s.a.partialEntryCancel = "hold";
+  s.a.cancelMs = 800;
+  await s.runner.run();
+  assert.deepEqual(outcomes(s), ["3", "3", "3"]);
+  assert.equal(tries(s)[0].kc.after[0].entry.status, "pending_cancel");
+  kcInvariants(s);
+  flat(s);
+});
+
+test("KC run: room is kept for the whole try, so no wait for request room falls inside it, even after quick tries", { timeout: 120_000 }, async () => {
+  // The first two buys fill whole at once (quick tries), then every buy is caught partly filled at the end of the watch (all 12 reads) and its exits
+  // stay held (all 20 reads after the cancel): the longest try.
+  const r = kcRig();
+  r.a.entryPlan = (i) => (i < 2 ? null : { firstQty: 4, firstMs: 2_700, restMs: null });
+  r.a.partialEntryCancel = "hold";
+  await r.runner.run();
+  assert.deepEqual(outcomes(r), ["no partial", "no partial", "3", "3", "3"]);
+  assert.ok(tries(r).filter((x) => x.kc.partialSeen).every((t) => t.kc.watch.length >= 11 && t.kc.after.length === 20));
+  for (const t of tries(r)) {
+    assert.equal(t.ended, "complete", `try ${t.run} ended: ${t.ended}`);
+    assert.equal(t.kc.exitUnread, false);
+  }
+  assert.equal(r.end().stopReason, null);
+  // From each buy to its last read before the clean-up, nothing waited: the gaps are the fixed schedules only.
+  for (const t of tries(r).filter((x) => x.kc.partialSeen)) assert.ok(Date.parse(t.kc.final.stopReadAt) - Date.parse(t.entry.sentAt) < 16_000);
+  kcInvariants(r);
+  flat(r);
+  // 8 to 30 requests sent just before the run (as by a run moments earlier): whatever the number, the try waits for room before its guards and its
+  // buy, never inside it.
+  for (let n = 8; n <= 30; n++) {
+    const b = kcRig();
+    b.a.entryPlan = () => ({ firstQty: 4, firstMs: 2_700, restMs: null });
+    b.a.partialEntryCancel = "hold";
+    const busy = b.runner as any;
+    for (let i = 0; i < n; i++) busy.sent.push(b.clock.now());
+    await b.runner.run();
+    assert.deepEqual(outcomes(b), ["3", "3", "3"], `with ${n} sent before`);
+    for (const t of tries(b)) {
+      assert.equal(t.ended, "complete", `with ${n} sent before, try ${t.run} ended: ${t.ended}`);
+      assert.ok(Date.parse(t.kc.final.stopReadAt) - Date.parse(t.entry.sentAt) < 16_000, `with ${n} sent before`);
+    }
+    assert.equal(b.end().stopReason, null, `with ${n} sent before`);
+    kcInvariants(b);
+    flat(b);
+  }
+});
+
+test("KC run: the position is read again (at most 3 times) when it lags the fill", { timeout: 120_000 }, async () => {
+  const r = kcRig();
+  partly(r);
+  r.a.posLagMs = 2_000;
+  await r.runner.run();
+  assert.deepEqual(outcomes(r), ["2", "2", "2"]);
+  for (const t of tries(r)) {
+    assert.ok(t.kc.final.positionReads.length >= 2 && t.kc.final.positionReads.length <= 3);
+    assert.equal(t.kc.final.position, 4);
+  }
+  kcInvariants(r);
+  flat(r);
+});
+
+test("KC run: no fresh price at a try is not run; one not-run try between two that ran does not end the run", { timeout: 120_000 }, async () => {
+  // From the first try's guards on, every quote is a minute old: two tries not run, then the run stops.
+  const r = kcRig();
+  partly(r);
+  let n = 0;
+  const d = (r.runner as any).d;
+  const read = d.readDb;
+  d.readDb = async () => {
+    if (++n === 2) r.a.quoteAgeMs = 60_000;
+    return read();
+  };
+  await r.runner.run();
+  assert.deepEqual(outcomes(r), ["not run", "not run"]);
+  assert.equal(tries(r)[0].notRun, "not run: no symbol with a fresh price", "the pick of the stock refuses first; the try's own read refuses again if the quote goes stale in between");
+  assert.equal(r.a.log.filter((x) => x.method === "POST").length, 0);
+  assert.match(r.end().stopReason, /2 tries in a row could not be run/);
+  // Refused, ran, refused, ran: never two in a row, so the run goes on.
+  const g = kcRig();
+  partly(g);
+  let buysSent = 0;
+  g.a.faults = [{ when: (q) => q.method === "POST" && q.body?.side === "buy" && [0, 2].includes(buysSent++), what: "refuse", message: "refused by the test" }];
+  await g.runner.run();
+  assert.deepEqual(outcomes(g), ["not run", "2", "not run", "2", "2"]);
+  assert.equal(g.end().stopReason, null);
+  kcInvariants(g);
+  flat(g);
 });
 
 test("KC run: at most 40 tries, however quick they are", { timeout: 60_000 }, async () => {
@@ -375,6 +489,7 @@ test("KC run: a read that fails during the watch or after the cancel is recorded
   assert.equal(tries(r)[0].judged.outcome, "not settled");
   assert.match(tries(r)[0].judged.why, /could not be read while it was watched/);
   assert.ok(tries(r)[0].kc.watch.every((w: any) => w.unread));
+  assert.equal(tries(r)[0].kc.complete, false);
   assert.ok(outcomes(r).slice(1).every((x) => x === "2"));
   assert.equal(r.end().criteria.answer, "2");
   kcInvariants(r);

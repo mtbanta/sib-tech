@@ -80,7 +80,7 @@ node <CLONE>/stacks/cyrus/tools/trail-trials.mjs --dir <CLONE>/stacks/cyrus --re
 - 2 tries in a row could not be run;
 - any guard fails before a try (for example, the stop flag went off).
 
-Expect about 20 to 30 seconds a try.
+**How many tries, a guess.** Before each try the tool waits until the last minute's requests leave room for that whole try at its longest (about 53 requests, within its own 64 a minute). In the simulated runs that meant about one try a minute, so expect about 10 to 15 tries in the 15 minutes, not 40. This is a guess from the simulation, not a measurement; the run's record measures it. If partial fills are rare, the answer may read NOT SETTLED for want of tries.
 
 **What it prints:**
 

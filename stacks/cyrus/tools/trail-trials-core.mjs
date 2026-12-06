@@ -39,8 +39,8 @@ export const ABSENT_MS = 6_000;
 export const LIMIT_MS = { K1: 85_000, K2: 60_000, K3: 60_000, K4: 75_000, K6: 60_000, K7: 60_000, K8: 60_000, K9: 60_000, KC: 45_000 };
 // The trading requests a trial is expected to need. The wait for that much room comes before the trial, while the account is flat, so pacing does
 // not hold a bought share up half way through (it still can, if a trial needs more; nothing then goes over the cap).
-// KC: the guards (about 6) and the burst kept before its buy (KC.burst, 34).
-export const NEED = { K1: 41, K2: 32, K3: 22, K4: 33, K6: 31, K7: 29, K8: 36, K9: 33, KC: 40 };
+// KC: the guards (about 6) and the room kept before its buy for the whole try (KC.burst, 47).
+export const NEED = { K1: 41, K2: 32, K3: 22, K4: 33, K6: 31, K7: 29, K8: 36, K9: 33, KC: 53 };
 export const NEED_REPEAT = { K1: 38, K4: 22, K8: 28 }; // a repeat reads less
 export const needOf = (kind, run) => (run > 1 ? (NEED_REPEAT[kind] ?? NEED[kind]) : NEED[kind]);
 // The plan, in priority order. The guaranteed slots (one each of K1, K2, K4; three of K8) must run; the second and third K1 (Michael's answer 4 of 5:50 PM:
@@ -78,7 +78,10 @@ export const KC = {
   watchGapMs: 250,
   afterReads: 20, // after the cancel, one read every 0.5 s for up to 10 s
   afterGapMs: 500,
-  burst: 34, // room kept before the buy, so no pacing wait falls inside the timed part (the buy, 12 watch reads, the cancel, 20 reads after it)
+  // Room kept before the buy for the whole try at its most, so no pacing wait can fall anywhere between the buy and its clean-up (a wait there would
+  // hold bought shares longer, or end the try by its time limit before its exits were read): the buy, 12 watch reads, the cancel, 20 reads after it,
+  // each exit by its own id (at most 5 reads each, following replacements) and the position (at most 3 reads): 1 + 12 + 1 + 20 + 10 + 3.
+  burst: 47,
   notRunInARow: 2, // the builder's guard: two tries in a row that could not be run end the run (nothing would change on a third)
 };
 const PLAN_BAND = { min: MIN_PRICE, max: MAX_PRICE };

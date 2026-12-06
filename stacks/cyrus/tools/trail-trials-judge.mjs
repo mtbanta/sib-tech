@@ -674,7 +674,7 @@ export function criteriaLines(rows, extraProblems = []) {
 //   OUTCOME 2, the exits cancelled: both exits read canceled, nothing sold, each canceled_at at or after the entry's (allowing TOL_MS, 10 ms); the position
 //      is above zero.
 //   OUTCOME 3, the exits held: read 10 s or more after the cancel, both exits still read held for the original 10 shares, and every read between that
-//      showed them showed them so; the position is above zero.
+//      showed them showed them so (whatever the entry read then, so a slow cancel does not hide it); the position is above zero.
 //   CROSSED: the entry read filled whole despite the cancel. Counted, not informative.
 //   NO PARTIAL CAUGHT: the entry filled whole, or ended with nothing bought, or bought nothing within 3 s, before a partial fill was seen. Counted, not
 //      informative.
@@ -768,7 +768,10 @@ export function judgeKC(row) {
   }
   if (shape === "3") {
     if (!(f.tpMsAfterCancel >= KC_AFTER_MS && f.stopMsAfterCancel >= KC_AFTER_MS)) return out("not settled", "the exits were not read 10 s after the cancel");
-    const steady = reads.every((a) => !a.legs || kcShape(a.entry, a.legs.find(isLimitLeg) ?? null, a.legs.find(isStopLeg) ?? null, qty) === "3");
+    // Every read that showed the exits showed both held for the original quantity, nothing sold. The exits alone are compared: a read taken while the
+    // entry still read pending_cancel (a slow cancel) counts when its exits read so.
+    const heldFull = (l) => l && l.status === "held" && Number(l.qty) === qty && Number(l.filled_qty) === 0;
+    const steady = reads.every((a) => !a.legs || (heldFull(a.legs.find(isLimitLeg)) && heldFull(a.legs.find(isStopLeg))));
     if (!steady) return out("not settled", "a read between the cancel and the last read showed the exits otherwise");
     if (posWords) return out("not settled", posWords);
     if (!(pos > 0)) return out("not settled", "the position was not seen above zero");
