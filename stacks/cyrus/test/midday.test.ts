@@ -26,12 +26,13 @@ const until = async (cond: () => boolean | Promise<boolean>, n = 400) => {
 };
 
 // An approved, armed day in the simulator (cap 2, so a cap left alone is visible), with the order rig's clock on the simulator's.
-async function armedDay(opts: { early?: boolean } = {}) {
+// `secondOff` (request A of 2026-12-06): the second mid-day pause switched off, for a test that pins the one-pause wording.
+async function armedDay(opts: { early?: boolean; secondOff?: boolean } = {}) {
   const sim = new SimBroker(Date.UTC(2026, 10, 1, 22, 0));
   if (opts.early) sim.calendar = [{ date: "2026-11-02", open: "09:30", close: "13:00" }];
   const events: Array<{ e: string; d: any }> = [];
   const bot = new FakeBot();
-  const r = rig<SimBroker>({ broker: sim, sleep: sim.sleep, simClock: sim, bot, log: (_l, e, d) => void events.push({ e, d }) });
+  const r = rig<SimBroker>({ broker: sim, sleep: sim.sleep, simClock: sim, bot, log: (_l, e, d) => void events.push({ e, d }), ...(opts.secondOff ? { middayPause2: null } : {}) });
   await r.at("2026-11-01T22:10:00Z");
   r.ownerSays("cap 2\napprove", "2026-11-01T22:20:00Z");
   await r.at("2026-11-01T22:20:10Z");
@@ -304,7 +305,9 @@ test("`go` and `hold`: parsed as one word only; every refusal of `go`; `go` resu
   assert.equal(parseCommand("go long").kind, "unknown");
   assert.equal(parseCommand("hold on").kind, "unknown");
 
-  const w = await armedDay();
+  // Request A of 2026-12-06 (CC's yes): a one-pause day, so `hold` after the resume has no pause left (the two-pause case:
+  // three-sessions-2026-12-06.test.ts).
+  const w = await armedDay({ secondOff: true });
   const { r } = w;
   w.r.ownerSays("go", "16:00:00");
   await r.at("16:00:05");

@@ -13,6 +13,8 @@
 // The gate is unchanged: a name that opens above the limit after the screen is still refused there.
 // A load day (load-mode.ts) ranks instead by average daily share volume (the most shares traded gives the most prints on
 // the free feed), with its own price band and list size. A normal day leaves `rankBy` unset and is unchanged.
+import { DEFAULT_LIVE_LIST_SIZE } from "./config.ts";
+
 export interface Bar {
   t: string;
   o: number;
@@ -33,7 +35,9 @@ export interface ScreenOptions {
   priceCeilingUsd?: number;
 }
 
-export const DEFAULT_SCREEN: ScreenOptions = { minPrice: 10, maxPrice: 500, minDollarVolume: 100_000_000, minSessions: 4, listSize: 20 };
+// listSize: since Michael's request A of 2026-12-06 the live list's size on a normal day is the setting LIVE_LIST_SIZE (default 25, config.ts),
+// which main.ts passes as the size; this default matches it.
+export const DEFAULT_SCREEN: ScreenOptions = { minPrice: 10, maxPrice: 500, minDollarVolume: 100_000_000, minSessions: 4, listSize: DEFAULT_LIVE_LIST_SIZE };
 
 export interface Candidate {
   symbol: string;
@@ -139,6 +143,15 @@ export async function screenLiveList(args: {
   // The list is full: count only the names skipped ahead of its last name. Not full: every ranked name was looked at, so all count.
   const reach = symbols.length >= args.size && symbols.length > 0 ? ranked.indexOf(symbols[symbols.length - 1]!) : Infinity;
   return { symbols, skippedForPrice: skippedForPrice.filter((s) => s.keptBefore <= reach).map((s) => ({ symbol: s.symbol, lastClose: s.lastClose })) };
+}
+
+// The date (YYYY-MM-DD, as the bar's own time starts) of the newest daily bar the screen saw, or null with no bars. Logging only (Michael's
+// request A of 2026-12-06; main.ts buildLiveList reads it from the same bars): the re-screen at a pause records it, so the first day
+// measures whether a mid-day read of daily bars includes today's partial bar. The ranking never reads it.
+export function newestBarDay(bars: ReadonlyMap<string, readonly Bar[]>): string | null {
+  let newest: string | null = null;
+  for (const list of bars.values()) for (const b of list) if (typeof b.t === "string" && (newest === null || b.t > newest)) newest = b.t;
+  return newest === null ? null : newest.slice(0, 10);
 }
 
 // The price ceiling for a screen (Michael's request of 2026-12-02): the day's largest position as stored when the screen runs, if

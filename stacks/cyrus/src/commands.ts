@@ -18,6 +18,8 @@ import { MAX_TRADES_PER_MINUTE, MAX_TRADES_PER_MINUTE_LOAD_DAY, MIN_MINUTES_BEFO
 import { firstEntryClock, firstEntryMinutes } from "./first-entry.ts";
 import { addMinutes, centralClock, dayWord, etDate, sessionPhase } from "./time.ts";
 import { blockedNext, goRefusal, lossPast, middayFlat, middayTimes, readHold, readPause, resumedByText, setHold, updatePause, type MiddayPause } from "./midday.ts";
+import { MIDDAY2_SKIPPED_PHASE, currentPause, holdTarget, middayPauseTimes, midday2Flat, pauseFlat, readPause2, secondPauseAt, type PauseNo } from "./midday.ts";
+import { clockWords } from "./config.ts";
 
 export type CommandBot = Pick<DiscordBot, "post" | "latestCommandMessageId" | "commandMessagesAfter">;
 
@@ -111,7 +113,10 @@ export function pairNotStoredReply(on: boolean, nextDate: string | null, why: st
 // Michael's ruling of 2026-11-12 (afternoon): it is also accepted while the account is flat and a plain stop flag is on (his `stop` or
 // `flatten`, never the daily loss stop), after the mid-day close-out finished flat and before 1:30 PM, whether or not the pause is
 // still on; it then clears the stop and starts the window (startAfternoonWindow).
-export function loadAfternoonRefusal(o: { day: DayRecord | null; now: Date; pause: MiddayPause | null; stop: StopFlag | null; notFlat: NotFlatState | null; positions: number | null; openOrders: number | null; equity?: number | null }): string | null {
+// Michael's request A of 2026-12-06 (design point 7): "the mid-day pause" is read as "a mid-day pause": `pause` is the current pause
+// (currentPause) and `pauseNo` says which (absent: the first, as before), so the pause route is accepted at either pause once its own
+// close-out has finished flat.
+export function loadAfternoonRefusal(o: { day: DayRecord | null; now: Date; pause: MiddayPause | null; pauseNo?: PauseNo; stop: StopFlag | null; notFlat: NotFlatState | null; positions: number | null; openOrders: number | null; equity?: number | null }): string | null {
   const times = o.day ? middayTimes(o.day) : null;
   if (!o.day || !times) return "there is no mid-day cycle today";
   if (o.day.status !== "approved" || !o.day.phases.armed) return "today is not approved and armed";
@@ -128,7 +133,8 @@ export function loadAfternoonRefusal(o: { day: DayRecord | null; now: Date; paus
     if (o.equity === null) return "I could not read the account";
     if (o.equity !== undefined && lossPast(o.day, o.equity)) return "today's loss is past the daily loss stop";
   } else {
-    const go = goRefusal({ hasCycle: true, pause: o.pause, flat: middayFlat(o.day), stop: o.stop });
+    const n = o.pauseNo ?? 1;
+    const go = goRefusal({ hasCycle: true, pause: o.pause, flat: pauseFlat(o.day, n), stop: o.stop, n });
     if (go) return go;
   }
   if (o.notFlat?.on) return "the account was not flat after the last close-out";
@@ -218,11 +224,14 @@ export function afternoonStatusLine(day: DayRecord, now: Date, pause: MiddayPaus
 }
 
 const RAISES_PAUSE = "No stop is raised while a stop flag is on; raises come back after `resume` (the first may be up to 60 seconds later).";
-const LOAD_AFTERNOON_HELP = "`load afternoon` while flat, during the mid-day pause or after `stop` or `flatten`, which it clears, before 1:30 PM CT (or the last entry, if earlier): a load window of at most 30 minutes (1 share churn, 75 dollars a position, up to 150 orders a minute even above today's approved limit), then entries pause and a close-out sells to flat. `load afternoon stop 5 take 3`: that window only (stop 2 to 10 cents, take 1 to 10; default 2, 1). On a normal morning the cheap-symbol screen runs first (a few minutes; `stop`, `flatten` or `go` meanwhile cancels it: after `stop` or `flatten` send `load afternoon` again, after a `go` first `stop` or `flatten`).";
+const LOAD_AFTERNOON_HELP = "`load afternoon` while flat, during a mid-day pause or after `stop` or `flatten`, which it clears, before 1:30 PM CT (or the last entry, if earlier): a load window of at most 30 minutes (1 share churn, 75 dollars a position, up to 150 orders a minute even above today's approved limit), then entries pause and a close-out sells to flat. `load afternoon stop 5 take 3`: that window only (stop 2 to 10 cents, take 1 to 10; default 2, 1). On a normal morning the cheap-symbol screen runs first (a few minutes; `stop`, `flatten` or `go` meanwhile cancels it: after `stop` or `flatten` send `load afternoon` again, after a `go` first `stop` or `flatten`).";
 const LOAD_AFTERNOON_OFF_HELP = "`load afternoon` is switched off in this release while a fix to it is finished; it changes nothing.";
 export const LOAD_AFTERNOON_OFF = "`load afternoon` is switched off in this release while a fix to it is finished, so nothing changed. `go` still resumes a normal afternoon.";
 
-const HELP = [
+export function helpText(): string {
+  const t = middayPauseTimes();
+  const pauses = t.second === null ? clockWords(t.first) : `${clockWords(t.first)} and ${clockWords(t.second)}`;
+  return [
   "**Commands** (only you, only here)",
   "`status` what the stack is doing",
   "`stop` no new entries; unfilled entries are cancelled; positions keep their stops until the close-out",
@@ -233,12 +242,15 @@ const HELP = [
   // Capped entries (Michael's answers of 2026-12-03): named on the day switches' line; the room was made by dropping ", with or without a
   // deploy" from the `go` line. With the afternoon window on, help is 1,987 characters alone and 1,997 at most inside a several-line message
   // (measured in round 3; Discord's limit is 2,000), so the `stop` line is left as it is.
-  "`go` end the mid-day pause now (the pause starts at 10:30 AM CT; `go` works once the mid-day close-out is flat). `hold` no automatic resume after a mid-day deploy today (the automatic resume ends at 1:30 PM CT, or at the last entry if earlier; `go` still resumes).",
+  // Michael's request A of 2026-12-06: the pause times come from the settings (one or two pauses); this line is shorter than the one it
+  // replaced, so help stays under Discord's 2,000 characters (measured in the test of 2026-12-06).
+  `\`go\` end a mid-day pause (at ${pauses}) once its close-out is flat. \`hold\` no automatic resume after a deploy in the current or next pause (that resume ends at 1:30 PM CT, or the last entry if earlier).`,
   "`pair on`/`pair off` exit pairs, `trail on uncapped`/`trail off`, `capped on`/`capped off` entries: one day.",
   "`bracket stop 1% take 2%`/`bracket default` exits, before `Armed`.",
   "`load on` / `load off` make the next trading day a load day or a normal day; `load on` until the morning screen, 15 minutes before the open (8:15 AM CT); after `Armed` only `load off`.",
   "Several commands: one per line.",
-].join("\n");
+  ].join("\n");
+}
 
 // The limits list that ends a reply to a limit or load command (once per message), with a closing line on what it means.
 export function limitsListFor(day: DayRecord, mode: "edit" | "tighten"): string {
@@ -403,7 +415,7 @@ export class CommandProcessor {
     this.d.log?.("command", { kind: cmd.kind });
     switch (cmd.kind) {
       case "help":
-        await this.say([HELP, this.d.loadAfternoonEnabled ? LOAD_AFTERNOON_HELP : LOAD_AFTERNOON_OFF_HELP].join("\n"));
+        await this.say([helpText(), this.d.loadAfternoonEnabled ? LOAD_AFTERNOON_HELP : LOAD_AFTERNOON_OFF_HELP].join("\n"));
         return;
       case "unknown":
         await this.say(`I did not understand the line "${cmd.text}". Nothing was done for it. Type \`help\` for the list.`);
@@ -510,20 +522,24 @@ export class CommandProcessor {
         // The mid-day cycle (Michael, 2026-11-09): end the pause, only when the mid-day close-out is flat and no stop is on.
         const date = etDate(now);
         const day = await this.d.store.getDay(date);
-        const pause = await readPause(this.d.store, date);
+        // Michael's request A of 2026-12-06 (design point 5): `go` ends whichever pause is current (the second once it has started), with that
+        // pause's own refusals; the first pause's words are unchanged.
+        const cur = currentPause(await readPause(this.d.store, date), await readPause2(this.d.store, date));
+        const pause = cur.pause;
         const stop = await this.d.store.getControl<StopFlag>(CONTROL_STOP);
         // Michael, 2026-11-12 (afternoon): never while the close-out after the afternoon load window is still selling.
         const closeoutAt = day?.closeAt ? addMinutes(day.closeAt, -this.d.settings.closeoutMinutesBeforeClose) : null;
         const pendingWhy = closeoutAt && now >= closeoutAt ? "the close-out after the afternoon load window did not finish flat (the regular close-out has taken over)" : "the close-out after the afternoon load window has not finished flat yet";
-        const why = day && afternoonCloseoutPending(day, now) ? pendingWhy : goRefusal({ hasCycle: Boolean(day && middayTimes(day)), pause, flat: Boolean(day && middayFlat(day)), stop });
+        const why = day && afternoonCloseoutPending(day, now) ? pendingWhy : goRefusal({ hasCycle: Boolean(day && middayTimes(day)), pause, flat: Boolean(day && pauseFlat(day, cur.n)), stop, n: cur.n });
         if (why) {
           await this.say(`Not resumed: ${why}.`);
           if (screenCancelled) await this.say(screenCancelledLine(screenCancelled, "go-refused", { lossStop: Boolean(stop?.on && stop.reason.startsWith("daily loss stop")), why, tooLate: await this.afternoonTooLate(now), ownStop: plainStop(stop) }));
           return;
         }
-        await updatePause(this.d.store, date, { on: false, resumedAt: now.toISOString(), resumedBy: "go" });
+        await updatePause(this.d.store, date, { on: false, resumedAt: now.toISOString(), resumedBy: "go" }, cur.n);
         const lastEntryAt = middayTimes(day!)!.lastEntryAt;
-        await this.say(now >= lastEntryAt ? `The mid-day pause is over, but no entries are left today (last entry ${centralClock(lastEntryAt)}).` : "Resumed: the mid-day pause is over. Same limits as this morning; the loss stop counts from the open.");
+        const which = cur.n === 2 ? "the second mid-day pause" : "the mid-day pause";
+        await this.say(now >= lastEntryAt ? `${cur.n === 2 ? "The second mid-day pause" : "The mid-day pause"} is over, but no entries are left today (last entry ${centralClock(lastEntryAt)}).` : `Resumed: ${which} is over. Same limits as this morning; the loss stop counts from the open.`);
         if (screenCancelled) await this.say(screenCancelledLine(screenCancelled, "go-resumed", { lossStop: false, tooLate: await this.afternoonTooLate(now), lastEntryPassed: now >= lastEntryAt }));
         return;
       }
@@ -610,20 +626,29 @@ export class CommandProcessor {
           await this.say("There is no mid-day cycle today, so `hold` changes nothing.");
           return;
         }
-        const pause = await readPause(this.d.store, date);
-        if (pause?.resumedAt && !pause.on) {
-          await this.say("Trading has already resumed today, so `hold` changes nothing. Send `stop` to halt new entries.");
+        // Michael's request A of 2026-12-06 (design point 5): the hold is for the pause in progress, else the next pause still to come today;
+        // a hold for the first pause does not carry to the second. With no pause left, it changes nothing (the first pause's words).
+        const p1 = await readPause(this.d.store, date);
+        const p2 = await readPause2(this.d.store, date);
+        const at2 = secondPauseAt(day);
+        const secondPending = at2 !== null && !day.phases[MIDDAY2_SKIPPED_PHASE] && !afternoonLoadStart(day);
+        const n = holdTarget(p1, p2, secondPending);
+        if (n === null) {
+          await this.say(p2?.resumedAt ? "Trading has already resumed after the second mid-day pause, so `hold` changes nothing. Send `stop` to halt new entries." : "Trading has already resumed today, so `hold` changes nothing. Send `stop` to halt new entries.");
           return;
         }
-        await setHold(this.d.store, date, now.toISOString());
+        const pause = n === 1 ? p1 : p2;
+        await setHold(this.d.store, date, now.toISOString(), n);
         const times = middayTimes(day)!;
+        const pauseAt = n === 1 ? times.pauseAt : at2!;
         const stop = await this.d.store.getControl<StopFlag>(CONTROL_STOP);
         // Wording only: after a daily loss stop, is the loss still past the limit? Before the pause, `go` cannot be used yet.
         const equity = stop?.on && stop.reason.startsWith("daily loss stop") ? ((await this.d.broker.getAccount().catch(() => null))?.equity ?? null) : null;
-        const blocked = blockedNext({ stop, now, lastEntryAt: times.lastEntryAt, lossPast: lossPast(day, equity), pauseAt: pause?.on ? null : times.pauseAt });
-        if (blocked) await this.say(`Hold noted. ${blocked}`);
-        else if (pause?.on) await this.say(`Hold: after a mid-day deploy today I stay paused. Send \`go\` to trade until ${centralClock(times.lastEntryAt)} (the last entry).`);
-        else await this.say("Hold: after today's mid-day deploy I will stay paused until you send `go`.");
+        const blocked = blockedNext({ stop, now, lastEntryAt: times.lastEntryAt, lossPast: lossPast(day, equity), pauseAt: pause?.on ? null : pauseAt, n });
+        const forWhich = n === 2 ? ` (for the second mid-day pause, ${centralClock(at2!)})` : "";
+        if (blocked) await this.say(`Hold noted${forWhich}. ${blocked}`);
+        else if (pause?.on) await this.say(n === 2 ? `Hold: after a deploy during the second mid-day pause I stay paused. Send \`go\` to trade until ${centralClock(times.lastEntryAt)} (the last entry).` : `Hold: after a mid-day deploy today I stay paused. Send \`go\` to trade until ${centralClock(times.lastEntryAt)} (the last entry).`);
+        else await this.say(n === 2 ? `Hold: after a deploy during the second mid-day pause (${centralClock(at2!)}) I will stay paused until you send \`go\`.` : "Hold: after today's mid-day deploy I will stay paused until you send `go`.");
         return;
       }
       case "bracketInvalid": {
@@ -977,6 +1002,9 @@ export class CommandProcessor {
       if (now >= lastEntryAt) return `Stop cleared. Today's last entry time (${centralClock(lastEntryAt)}) has passed, so there are no more entries today.`;
       const pause = middayTimes(day) ? await readPause(this.d.store, day.tradeDate) : null;
       if (pause?.on) return "Stop cleared. Today's limits are approved, but entries stay paused for the mid-day cycle until you send `go`.";
+      // The second mid-day pause (2026-12-06), as the gate refuses it.
+      const pause2 = middayTimes(day) ? await readPause2(this.d.store, day.tradeDate) : null;
+      if (pause2?.on) return "Stop cleared. Today's limits are approved, but entries stay paused for the second mid-day pause until you send `go`.";
       if (beforeLoadWindow(day, now)) return `Stop cleared. It is a load day, so entries start at ${centralClock(loadWindow(day)!.start)}.`;
       if (beforeFirstEntry) return `Stop cleared. Entries start at ${entryWords}.`;
       return "Stop cleared. Entries resume now under today's approved limits.";
@@ -1012,7 +1040,10 @@ export class CommandProcessor {
   // (null when Alpaca cannot be read: refused, fail closed).
   private async afternoonFacts(date: string) {
     const day = await this.d.store.getDay(date);
-    const pause = await readPause(this.d.store, date);
+    // Michael's request A of 2026-12-06 (design point 7): the current pause, either of the two (currentPause).
+    const cur = currentPause(await readPause(this.d.store, date), await readPause2(this.d.store, date));
+    const pause = cur.pause;
+    const pauseNo: PauseNo = cur.n;
     const stop = await this.d.store.getControl<StopFlag>(CONTROL_STOP);
     const notFlat = await this.d.store.getControl<NotFlatState>(CONTROL_NOT_FLAT);
     let positions: number | null = null;
@@ -1027,7 +1058,7 @@ export class CommandProcessor {
     }
     // The stop route also checks the day's loss (one account read, only then).
     if (plainStop(stop)) equity = await this.d.broker.getAccount().then((a) => a.equity).catch(() => null);
-    return { day, pause, stop, notFlat, positions, openOrders, ...(equity !== undefined ? { equity } : {}) };
+    return { day, pause, pauseNo, stop, notFlat, positions, openOrders, ...(equity !== undefined ? { equity } : {}) };
   }
 
   // Michael's request of 2026-11-17: his `stop` or `flatten` while the afternoon load window is on is written down (a day phase), so
@@ -1072,14 +1103,16 @@ export class CommandProcessor {
     const written = await setPhase(this.d.store, date, LOAD_AFTERNOON_PHASE, at.toISOString(), { [LOAD_AFTERNOON_EXITS_PHASE]: formatLoadExits(exits), ...(previous ? { [LOAD_AFTERNOON_PREVIOUS_PHASE]: previous.toISOString(), [AFTERNOON_FLAT_PHASE]: "" } : {}) });
     // Before the pause ends or the stop clears (both written next), so no entry can be priced from an earlier copy of the day.
     this.d.dayWritten?.(written);
-    await updatePause(this.d.store, date, { on: false, resumedAt: at.toISOString(), resumedBy: "load afternoon" });
+    // Ends the current pause (2026-12-06: the second, when the window starts during it). The pause after the window is written on the first
+    // pause's record (afternoonCloseoutPhase), as before, so `go` after the window ends it there.
+    await updatePause(this.d.store, date, { on: false, resumedAt: at.toISOString(), resumedBy: "load afternoon" }, facts.pauseNo);
     if (clearsStop) await this.setStop(false, "owner command (load afternoon)", at);
     this.d.log?.("load_afternoon", { date, switched: r.switched, symbols: r.list.length, clearedStop: clearsStop, stopCents: exits.stopCents, takeProfitCents: exits.takeProfitCents, ...(previous ? { again: true, previousStart: previous.toISOString() } : {}) });
     const day = facts.day!;
     const end = afternoonLoadWindow({ ...day, phases: { ...day.phases, [LOAD_AFTERNOON_PHASE]: at.toISOString() } })?.end ?? middayTimes(day)!.lastEntryAt;
     const closeoutAt = day.closeAt ? centralClock(addMinutes(day.closeAt, -this.d.settings.closeoutMinutesBeforeClose)) : "the usual time";
     await this.say(
-      `${previous ? "Afternoon load window on again (the earlier one ended early by your stop or flatten) " : "Afternoon load window on "}until ${centralClock(end)}: ${loadWindowRules(exits)}; at most ${LOAD_MAX_POSITION_USD} dollars a position and up to ${MAX_TRADES_PER_MINUTE_LOAD_DAY} orders a minute (your ruling, this window only). ${r.switched ? `The live list is now ${r.list.length} cheap names (posted in trading). ` : ""}${clearsStop ? (facts.pause?.on ? "Stop cleared, and the mid-day pause is over: trading resumed. " : "Stop cleared: trading resumed. ") : "Resumed: the mid-day pause is over. "}At ${centralClock(end)} entries pause and a close-out sells to flat; trading does not resume on its own after it. The loss stop counts from the open; the regular close-out runs at ${closeoutAt}. In force for this window only: ${exitsInWords(exits)}${exits.stopCents === DEFAULT_LOAD_EXITS.stopCents && exits.takeProfitCents === DEFAULT_LOAD_EXITS.takeProfitCents ? " (the defaults)" : `; after it, back to the defaults (${exitsInWords(DEFAULT_LOAD_EXITS)})`}.`,
+      `${previous ? "Afternoon load window on again (the earlier one ended early by your stop or flatten) " : "Afternoon load window on "}until ${centralClock(end)}: ${loadWindowRules(exits)}; at most ${LOAD_MAX_POSITION_USD} dollars a position and up to ${MAX_TRADES_PER_MINUTE_LOAD_DAY} orders a minute (your ruling, this window only). ${r.switched ? `The live list is now ${r.list.length} cheap names (posted in trading). ` : ""}${clearsStop ? (facts.pause?.on ? `Stop cleared, and ${facts.pauseNo === 2 ? "the second mid-day pause" : "the mid-day pause"} is over: trading resumed. ` : "Stop cleared: trading resumed. ") : `Resumed: ${facts.pauseNo === 2 ? "the second mid-day pause" : "the mid-day pause"} is over. `}At ${centralClock(end)} entries pause and a close-out sells to flat; trading does not resume on its own after it. The loss stop counts from the open; the regular close-out runs at ${closeoutAt}. In force for this window only: ${exitsInWords(exits)}${exits.stopCents === DEFAULT_LOAD_EXITS.stopCents && exits.takeProfitCents === DEFAULT_LOAD_EXITS.takeProfitCents ? " (the defaults)" : `; after it, back to the defaults (${exitsInWords(DEFAULT_LOAD_EXITS)})`}.`,
     );
   }
 
@@ -1184,6 +1217,25 @@ export class CommandProcessor {
     return `Mid-day cycle: pause at ${centralClock(middayTimes(day)!.pauseAt)}${hold}`;
   }
 
+  // The second mid-day pause's status line (Michael's request A of 2026-12-06), empty on a day without one.
+  private async midday2Status(day: DayRecord | null): Promise<string> {
+    const at = day ? secondPauseAt(day) : null;
+    if (!day || !at) return "";
+    const p = await readPause2(this.d.store, day.tradeDate).catch(() => null);
+    const hold = (await readHold(this.d.store, day.tradeDate, 2).catch(() => false)) ? "; `hold` is set for it" : "";
+    const skipped = day.phases[MIDDAY2_SKIPPED_PHASE];
+    if (p?.on) return `Second mid-day pause: entries paused since ${p.since ? centralClock(new Date(p.since)) : "?"} (${midday2Flat(day) ? "flat" : "second mid-day close-out still selling"})${hold}`;
+    if (p?.resumedAt) return `Second mid-day pause: resumed at ${centralClock(new Date(p.resumedAt))} (${resumedByText(p.resumedBy)})`;
+    if (typeof skipped === "string" && skipped) return `Second mid-day pause: not run today (${skipped})`;
+    return `Second mid-day pause: at ${centralClock(at)}${hold}`;
+  }
+
+  // The settings of Michael's request A of 2026-12-06, as in use.
+  private pauseSettingsLine(): string {
+    const t = middayPauseTimes();
+    return `Settings: mid-day pauses ${clockWords(t.first)} and ${t.second === null ? "off (no second pause)" : clockWords(t.second)}; live list size on a normal day ${this.d.settings.liveListSize} (a load day 30)`;
+  }
+
   private async statusText(now: Date): Promise<string> {
     const flag = await this.d.store.getControl<StopFlag>(CONTROL_STOP);
     const day = await this.d.store.getDay(etDate(now));
@@ -1215,6 +1267,8 @@ export class CommandProcessor {
       `Entries today: ${orders.filter((o) => o.status !== "failed" && o.status !== "rejected").length}; positions now: ${positions.length}`,
       `Equity: ${account.equity.toFixed(2)} (day start ${day?.dayStartEquity?.toFixed(2) ?? "?"})`,
       await this.middayStatus(day),
+      await this.midday2Status(day),
+      this.pauseSettingsLine(),
       ...((await this.d.extraStatus?.()) ?? []),
     ];
     return lines.filter(Boolean).join("\n");
