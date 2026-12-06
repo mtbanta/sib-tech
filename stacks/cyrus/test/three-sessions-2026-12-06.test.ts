@@ -429,6 +429,7 @@ test("the second pause is skipped after an afternoon load window, and on a day w
   await r.at("17:10:20");
   await until(async () => Boolean(await phase(w, "afternoonFlat")));
   assert.ok(await phase(w, "afternoonFlat"), "the window's close-out finished flat");
+  assert.equal(r.worker["midday2Due"]((await r.store.getDay(D))!, z("18:30:00")), false, "after an afternoon window the second close-out is never due (so it never owns selling)");
   const sold = w.sim.sellLog.length;
   await r.at("18:29:55");
   assert.equal(await phase(w, MIDDAY2_SKIPPED_PHASE), undefined, "nothing before 12:30");
@@ -627,6 +628,21 @@ test("`load afternoon` is accepted while flat during the second pause; it ends t
   assert.equal(p2.resumedBy, "load afternoon");
   const reply = r.said("commands").find((t) => t.startsWith("Afternoon load window on until"))!;
   assert.ok(reply && reply.includes("Resumed: the second mid-day pause is over."), reply);
+  // the window's end (30 minutes after 18:40:10): its close-out, then the pause on the first pause's record
+  await r.at("19:10:15");
+  await r.at("19:10:20");
+  await until(async () => Boolean(await phase(w, "afternoonFlat")));
+  assert.ok(await phase(w, "afternoonFlat"), "the window's close-out finished flat");
+  assert.equal((await readPause(r.store, D))!.on, true, "the pause after the window is on the first record");
+  assert.equal((await readPause2(r.store, D))!.on, false, "the second record stays resumed");
+  const tries = rowsOf(w).filter((e) => e.event === "midday2_closeout").length;
+  r.ownerSays("go", "19:15:00");
+  await r.at("19:15:05");
+  assert.equal((await readPause(r.store, D))!.on, false, "`go` resumes on the first record");
+  assert.equal((await readPause(r.store, D))!.resumedBy, "go");
+  await r.at("19:15:30");
+  await r.at("19:16:00");
+  assert.equal(rowsOf(w).filter((e) => e.event === "midday2_closeout").length, tries, "no second close-out try follows");
 });
 
 test("`load afternoon` before the second close-out is flat is refused with the second pause's words", async () => {
@@ -984,4 +1000,54 @@ test("a failed write of the re-screen's outcome never starts it again in the sam
   assert.deepEqual((await w.r.store.getDay(D))!.liveList, ["ZZZ"]);
   assert.ok(!rowsOf(w).some((e) => e.event === "rescreen_failed"), "not a failed screen");
   assert.ok(!w.r.said("alerts").some((t) => t.startsWith("Re-screen at")), "no alert");
+});
+
+// ---------------- round C ----------------
+
+test("the second close-out starts at 12:30:00 by its own timer (due, triggered by the timer), and owns selling from that moment", async () => {
+  const w = await armedDay();
+  const { sim, r } = w;
+  await firstPauseThenGo(w);
+  sim.advanceTo(z("18:00:00").getTime());
+  await hold(sim, r.store, "AAA", 1, 50, 3);
+  await r.at("18:29:50"); // a pass 10 s before the second pause sets its timer
+  const timers = r.worker["closeoutTimers"] as Map<string, { dueMs: number }>;
+  assert.equal(timers.get("midday2")?.dueMs, z("18:30:00").getTime(), "the second pause's timer is set for its time");
+  const before = r.store.events.filter((e) => e.event === "closeout_result" && e.data!.path === "midday").length;
+  r.setNow("18:30:00"); // the timer fires, no pass runs
+  assert.equal(r.worker["inflight"].has("midday"), true, "started by the timer, before any pass");
+  assert.equal(r.worker["middayOwnsSelling"], true, "the missing-exit check stands aside from the first moment");
+  await r.worker.tick();
+  await until(async () => Boolean(await phase(w, MIDDAY2_PHASE)) && !r.worker["inflight"].has("midday"));
+  const rows = r.store.events.filter((e) => e.event === "closeout_result" && e.data!.path === "midday").slice(before).map((e) => e.data as any);
+  assert.equal(rows.length, 1, "one try, flat");
+  assert.equal(rows[0].timing.dueAt, z("18:30:00").toISOString());
+  assert.equal(rows[0].timing.triggeredBy, "timer");
+});
+
+test("the re-screen and `load afternoon` never switch over each other: a window asked for while the re-screen's screen runs wins, and the re-screen is skipped", async () => {
+  let release: () => void = () => undefined;
+  let normal = 0;
+  const w: W = await armedDay({ loadAfternoon: true, screen: async (o) => {
+    if (o?.load) return { symbols: ["L1", "L2"], names: {} };
+    normal++;
+    if (normal === 1) return { symbols: ["AAA", "BBB"], names: {} };
+    await new Promise<void>((res) => { release = res; });
+    return { symbols: ["ZZZ"], names: {} };
+  } });
+  const { r } = w;
+  await r.at("16:30:00");
+  await until(async () => Boolean(await phase(w, MIDDAY_PHASE)));
+  await r.at("16:30:05"); // the re-screen starts and its screen is held open
+  await until(() => normal === 2);
+  r.ownerSays("load afternoon", "16:30:10");
+  await r.at("16:30:15"); // the cheap-symbol screen starts and finishes
+  await settle();
+  release();
+  await until(async () => Boolean(await phase(w, "rescreen1")));
+  assert.ok(rowsOf(w).some((e) => e.event === "rescreen_skipped" && e.data!.why === "the afternoon load window was asked for, so its own screen decides the list"), JSON.stringify(rowsOf(w).filter((e) => e.event.startsWith("rescreen")).map((e) => e.data)));
+  assert.ok(!rowsOf(w).some((e) => e.event === "rescreen_done"));
+  await r.at("16:30:20");
+  await until(async () => Boolean(await phase(w, LOAD_AFTERNOON_PHASE)));
+  assert.deepEqual((await r.store.getDay(D))!.liveList, ["L1", "L2"], "the load list is the live one");
 });
