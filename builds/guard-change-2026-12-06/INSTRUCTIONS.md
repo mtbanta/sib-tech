@@ -54,8 +54,9 @@ The guard now decides by where a word sits in the command, not by its quotes. A 
 
 - **grep and rg patterns.** The pattern (the first word that is not an option), or each `-e` value. This applies only when every option before it is one the guard knows, and no option comes after it.
   - The guard's list of options comes from the tools' documentation. In Claude Code's shell on this Mac, grep runs ugrep 7.8.4 and rg runs the ripgrep that ships with Claude Code.
-  - Measured on 2026-12-06: ugrep's `-C`, `-m` and `-d` and rg's `-g` and `-r` each take the next word as their value.
-  - If the list is wrong, the result can only be an extra refusal, never a missed one.
+  - Measured on 2026-12-06: ugrep's `-C`, `-m`, `-d`, `-J`, `-M` and `-O` and rg's `-g` and `-r` each take the next word as their value. ugrep's `-a`, `-b`, `-G`, `-I`, `-P` and `-s` and rg's `-N`, `-S` and `-I` take none.
+  - The guard's list of options that take no value keeps only letters that take none in every grep. A wrong letter there could swallow a following `-e` and let a file name pass as text. Any option missing from the lists only means the word is checked as today.
+  - A pattern or message that starts with a shell variable (for example `grep "$X" file`) is still refused, as today.
 - **Simple sed scripts.** Only `s/old/new/` substitutions with plain flags, and `p` or `d` with simple line addresses. A script with any other command is checked as today: `w` (write a file), `r` (read a file), `e` (run a program) or a variable.
 - **git messages.** The message of git commit, tag, merge and notes, including a message fed in from a quoted heredoc with `-F -`.
 - **Quoted heredocs written with cat.** The body of a quoted heredoc written with `cat >` or `cat >>` to a file that is certainly inside the project or a scratch folder. This is how to write a log entry or a script that mentions a path or a regular expression.
@@ -110,7 +111,7 @@ Then check the proposed copy is the reviewed one:
 shasum -a 256 builds/guard-change-2026-12-06/folder-guard.mjs
 ```
 
-Expected: `ba1bad73d481c10fbe08d5b5962cd3606ab84cd685ae1a221abb79ead8c21f9d`. If it differs, stop and tell CC.
+Expected: `97ddc82bca3d3a8016b0e5d67c06fb868ab3f40834fbef736075ba00587461b1`. If it differs, stop and tell CC.
 
 ## 3. Copy the new guard in
 
@@ -124,7 +125,7 @@ Check it:
 shasum -a 256 .claude/hooks/folder-guard.mjs
 ```
 
-Expected: `ba1bad73d481c10fbe08d5b5962cd3606ab84cd685ae1a221abb79ead8c21f9d`. It takes effect at the next tool call. No restart is needed, because Claude Code runs the guard file afresh for every call and the settings file does not change.
+Expected: `97ddc82bca3d3a8016b0e5d67c06fb868ab3f40834fbef736075ba00587461b1`. It takes effect at the next tool call. No restart is needed, because Claude Code runs the guard file afresh for every call and the settings file does not change.
 
 ## 4. Run the tests
 
