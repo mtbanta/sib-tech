@@ -36,7 +36,11 @@
 //    the program word, its own arguments and NAME=value words before it only: never the time-limit script's
 //    words, a redirect target or a heredoc body. The time-limit script is read as a wrapper, for every program
 //    it runs (so the rules for the program it runs now apply to it): its DIR and OUT words are still checked,
-//    OUT counts as a file it writes (rule e), and neither may start with an unknown variable.
+//    both count as places it writes (rule e: OUT is its output file, DIR becomes the program's TMPDIR), and
+//    neither may start with an unknown variable. A cd, pushd or popd run by a program outside the shell (the
+//    time-limit script, the perl alarm prefix, env, nohup, nice, timeout, xargs, sudo, caffeinate, exec) leaves
+//    the shell's folder unchanged; through command or time alone the guard keeps both folders, since bash's
+//    command cd moves and zsh's does not (measured on 2026-12-06 in /bin/bash and /bin/zsh); builtin cd moves.
 // 2. git's settings. ~/.gitconfig, ~/.config/git/config and ~/.config/git/ignore may be named only when git is
 //    the program and it only reads them (git config with a read option such as --get or --list, and no write
 //    option). Same limits on which words count as in point 1.
@@ -62,12 +66,20 @@
 //    d. the body of a quoted heredoc given to cat with no file argument, written by a redirect to files that
 //       are all certainly inside the project or a scratch folder (the way to write a log entry or a script that
 //       quotes a path or a regular expression).
-//    None of these apply when the command's output goes into a pipe (grep's pattern apart: grep prints only
-//    lines of its input), when the command sits inside $( ), backticks, <( ) or >( ), or holds a <( ) or >( ),
-//    or when xargs runs it: then the text could become another program's argument. A text word that starts with
-//    an unknown variable or command output is still refused, as before. Not covered, so checked as before: awk (its
-//    program text can open files and run programs), perl -e, and the words of echo and printf (echo $HOME stays
-//    refused, as tested since 2026-12-03).
+//    A heredoc body (c and d) is text only when its delimiter is a plain word of letters, digits and _ in single
+//    quotes (<<'EOF' or <<-'EOF'), which every shell reads the way the guard does, and the command is not inside
+//    (( )), where << is a shift. A word (a to c) is text only when it holds no variable or command output the guard
+//    cannot know, and only when every word from the start of the command up to it (every word of the command, for
+//    a heredoc body) stays one word: no unquoted wildcard or brace (* ? [ { }) and no unquoted variable or command
+//    output that could hold a space or a wildcard, because the shell could turn those into other words and move a
+//    real file name into a text position. Quoting the pattern keeps it text.
+//    None of these apply when the command's output goes into a pipe (grep's pattern apart: the pipe carries
+//    grep's output, which the next program may still use, for example xargs reading file names, and that output
+//    is not checked; see the known limits), when the command sits inside $( ), backticks, <( ) or >( ), or holds a
+//    <( ) or >( ), or when xargs runs it: then the text could become another program's argument. A text word that
+//    starts with an unknown variable or command output is still refused, as before. Not covered, so checked as
+//    before: awk (its program text can open files and run programs), perl -e, and the words of echo and printf
+//    (echo $HOME stays refused, as tested since 2026-12-03).
 // 5. Not changed: this session's harness scratch folder (/private/tmp/claude-501/s/<number>/scratchpad) stays
 //    refused by rule d; see the instructions for the optional step and its trade-off.
 //
@@ -103,9 +115,13 @@
 //   by rule e.
 // - Text that merely mentions a home folder path is refused too, except in the positions listed in point 4 of the
 //   change of 2026-12-06: elsewhere the guard cannot tell a mention from a use.
-// - Text let through by point 4 can still reach a program later by a route the guard does not read (a script
-//   written to the scratch folder and run afterwards, a file of names read by xargs). Those are paths built at
-//   run time, as above.
+// - Text let through by point 4 can still reach a program by a route the guard does not read: a script written by
+//   a quoted heredoc and run in the same command or later (cat > x <<'EOF' ... EOF && bash x passes with a home
+//   path in the body), a file of names read by xargs, or grep's output piped on (grep -o prints the matched text,
+//   and xargs can take it as file names). Those are paths built at run time, as above.
+// - env -C DIR (and sudo -D DIR) runs the program in another folder; the guard reads DIR as the program and checks
+//   the program's relative paths from the shell's folder (found in round 2 of group 2's review, as in the live
+//   guard; not changed).
 // - A body of an unquoted heredoc is checked only for the paths written in it; a $( ) inside it is not read as a
 //   command (unchanged by the change of 2026-12-06).
 
@@ -374,7 +390,7 @@ function lex(src) {
   const ctx = [];
   const pending = [];
   let lastSep = "start";
-  const newSeg = () => ({ words: [], writes: false, heredocs: [], hereString: false, psub: false, sepBefore: lastSep, sepAfter: "", depth: 0, inSub: false });
+  const newSeg = () => ({ words: [], writes: false, heredocs: [], hereString: false, psub: false, sepBefore: lastSep, sepAfter: "", depth: 0, inSub: false, inArith: false });
   let cur = newSeg();
   let word = null;
   let mode = "N";
@@ -382,13 +398,38 @@ function lex(src) {
   let i = 0;
   const n = src.length;
 
+  // Counts kept with the stack, so a deep stack costs no time per segment: entries that are not ( ), and ( )
+  // entries that are arithmetic.
+  let nSub = 0;
+  let nArith = 0;
+  const ctxPush = (e) => {
+    ctx.push(e);
+    if (e.kind !== "paren") nSub++;
+    else if (e.arith) nArith++;
+  };
+  const ctxPop = () => {
+    const e = ctx.pop();
+    if (e !== undefined) {
+      if (e.kind !== "paren") nSub--;
+      else if (e.arith) nArith--;
+    }
+    return e;
+  };
+
+  // A word also records an unquoted wildcard or brace (glob) and an unquoted variable, $( ) or backtick (unq):
+  // the shell may turn either into other or more words (round 2, item 1).
   const ensure = () => {
-    if (word === null) word = { text: "", marks: [], target: nextTarget };
+    if (word === null) word = { text: "", marks: [], target: nextTarget, glob: false, unq: false };
   };
   const append = (s, quoted) => {
     ensure();
     if (!quoted && (s === "~" || s === ":")) word.marks.push(word.text.length);
+    if (!quoted && "*?[{}".includes(s)) word.glob = true;
     word.text += s;
+  };
+  const markUnq = () => {
+    ensure();
+    word.unq = true;
   };
   const finishWord = () => {
     if (word !== null) {
@@ -403,14 +444,16 @@ function lex(src) {
     cur.sepAfter = sep;
     cur.depth = ctx.length;
     // Inside $( ), backticks, <( ) or >( ): its output becomes part of another command (change of 2026-12-06).
-    cur.inSub = ctx.some((c) => c.kind !== "paren");
+    cur.inSub = nSub > 0;
+    // Inside (( )) or $(( )): arithmetic, where << is a shift, not a heredoc (round 2, item 3).
+    cur.inArith = nArith > 0;
     if (cur.words.length || cur.heredocs.length || cur.writes) out.push(cur);
     lastSep = sep;
     cur = newSeg();
   };
   const pushSub = (kind) => {
     if (kind === "psub") cur.psub = true;
-    ctx.push({ kind, seg: cur, word, mode, nextTarget });
+    ctxPush({ kind, seg: cur, word, mode, nextTarget });
     lastSep = kind === "bq" ? "`" : "$(";
     cur = newSeg();
     word = null;
@@ -419,12 +462,15 @@ function lex(src) {
   };
   const closeSub = () => {
     endSeg(")");
-    const c = ctx.pop();
+    const c = ctxPop();
     cur = c.seg;
     word = c.word;
     mode = c.mode;
     nextTarget = c.nextTarget;
-    if (c.kind !== "psub") append(SUB_M, true); // the output of $( ) or backticks is unknown text
+    if (c.kind !== "psub") {
+      append(SUB_M, true); // the output of $( ) or backticks is unknown text
+      if (c.mode === "N") markUnq();
+    }
   };
   const dollar = () => {
     if (src.startsWith("$(", i)) {
@@ -433,6 +479,7 @@ function lex(src) {
       return;
     }
     if (mode === "N" && src[i + 1] === "'") refuse(MSG.gansi);
+    if (mode === "N" && /^\$[A-Za-z_{0-9@*#?$!-]/.test(src.slice(i, i + 2))) markUnq();
     const rest = src.slice(i, i + 1024);
     let m = /^\$\{([^}]*)\}/.exec(rest);
     if (m) {
@@ -478,14 +525,17 @@ function lex(src) {
         if (cmp === h.delim) break;
         body += line + "\n";
       }
-      h.seg.heredocs.push({ body, quoted: h.quoted });
+      h.seg.heredocs.push({ body, quoted: h.quoted, plain: h.plain });
     }
     pending.length = 0;
   };
+  // "plain": the delimiter is a word of letters, digits and _ in single quotes, which every shell reads the way
+  // this reader does (round 2, item 3); only such a heredoc's body can be data.
   const readDelim = () => {
     let d = "";
     let quoted = false;
     while (i < n && (src[i] === " " || src[i] === "\t")) i++;
+    const start = i;
     while (i < n && !/[\s;|&<>()]/.test(src[i])) {
       const c = src[i];
       if (c === "'" || c === '"') {
@@ -503,7 +553,7 @@ function lex(src) {
         i++;
       }
     }
-    return { d, quoted };
+    return { d, quoted, plain: /^'[A-Za-z0-9_]+'$/.test(src.slice(start, i)) };
   };
 
   while (i < n) {
@@ -567,7 +617,7 @@ function lex(src) {
       // "(" inside a word is a zsh glob group or qualifier (or a function definition): not read. NAME=( is an array.
       if (word !== null && !/^[A-Za-z_][A-Za-z0-9_]*\+?=$/.test(word.text)) refuse(MSG.gzsh);
       endSeg("(");
-      ctx.push({ kind: "paren" });
+      ctxPush({ kind: "paren", arith: src[i + 1] === "(" || src[i - 1] === "(" });
       i++;
     } else if (c === ")") {
       const top = ctx[ctx.length - 1];
@@ -576,7 +626,7 @@ function lex(src) {
         // ")" with text right after it (")/x") is a zsh glob group.
         if (top && top.kind === "paren" && i + 1 < n && !/[\s;&|)<>]/.test(src[i + 1])) refuse(MSG.gzsh);
         endSeg(")");
-        if (top && top.kind === "paren") ctx.pop();
+        if (top && top.kind === "paren") ctxPop();
       }
       i++;
     } else if (c === ";") {
@@ -620,8 +670,8 @@ function lex(src) {
           strip = true;
           i++;
         }
-        const { d, quoted } = readDelim();
-        pending.push({ delim: d, strip, quoted, seg: cur });
+        const { d, quoted, plain } = readDelim();
+        pending.push({ delim: d, strip, quoted, plain, seg: cur });
       } else if (c === "<" && nx === ">") {
         cur.writes = true;
         i += 2;
@@ -651,7 +701,7 @@ function lex(src) {
     const top = ctx[ctx.length - 1];
     if (top.kind === "paren") {
       endSeg(")");
-      ctx.pop();
+      ctxPop();
       continue;
     }
     closeSub();
@@ -688,7 +738,7 @@ function expandWord(w, vars) {
     return v;
   });
   const unknownStart = raw.startsWith(UNKV_M) || raw.startsWith(SUB_M);
-  return { text: raw.replace(WILD_RE, "*"), raw, target: w.target, unknownStart };
+  return { text: raw.replace(WILD_RE, "*"), raw, target: w.target, unknownStart, glob: w.glob, unq: w.unq };
 }
 
 // Brace expansion: {a,b} gives each choice, {1..9} a wildcard; past 64 results every group becomes a wildcard.
@@ -769,12 +819,20 @@ function isTimelimit(w) {
 
 // The program of a segment: the first word after NAME=value words, shell keywords, the perl alarm prefix, the
 // project's time-limit script and common wrappers. "outs" and "dirs" hold the time-limit script's OUT and DIR
-// words (OUT is a file it writes); "viaXargs" says xargs runs the program.
+// words (OUT is a file it writes); "viaXargs" says xargs runs the program. "cdMode" says what a cd, pushd or popd
+// run this way does to the shell's folder (round 2, item 2; measured on 2026-12-06 in /bin/bash and /bin/zsh):
+// "none" when a program outside the shell runs it (the time-limit script, the perl alarm prefix, env, nohup, nice,
+// timeout, xargs, sudo, caffeinate, exec), "maybe" through command or time alone (bash's command cd moves, zsh's
+// runs /usr/bin/cd and does not), "moves" with no wrapper or through builtin alone.
+const OUTSIDE_SHELL = new Set(["env", "nohup", "nice", "timeout", "xargs", "sudo", "caffeinate", "exec"]);
 function findProgram(words) {
   let k = 0;
   const outs = [];
   const dirs = [];
   let viaXargs = false;
+  let outside = false;
+  let maybe = false;
+  const done = (idx, name, word) => ({ idx, name, word, outs, dirs, viaXargs, cdMode: outside ? "none" : maybe ? "maybe" : "moves" });
   while (k < words.length) {
     tick();
     const w = words[k];
@@ -783,12 +841,14 @@ function findProgram(words) {
       continue;
     }
     if (w.text === "perl" && words[k + 1]?.text === "-e" && isAlarmScript(words[k + 2]?.text)) {
+      outside = true;
       k += 3;
       continue;
     }
     // perl TIMELIMIT SECONDS DIR OUT COMMAND...: only with all four words plain (no redirect between them) and a
     // command after them.
     if (base(w.text) === "perl" && isTimelimit(words[k + 1]) && k + 5 < words.length && [2, 3, 4].every((d) => !words[k + d].target)) {
+      outside = true;
       dirs.push(k + 3);
       outs.push(k + 4);
       k += 5;
@@ -797,6 +857,8 @@ function findProgram(words) {
     const b = base(w.text);
     if (WRAPPERS.has(b)) {
       if (b === "xargs") viaXargs = true; // it turns its input into the program's arguments
+      if (OUTSIDE_SHELL.has(b)) outside = true;
+      else if (b !== "builtin") maybe = true;
       k++;
       while (k < words.length && words[k].text.startsWith("-")) {
         k += VALUE_OPTS.has(words[k].text) ? 2 : 1;
@@ -804,9 +866,9 @@ function findProgram(words) {
       if (b === "timeout" && k < words.length) k++;
       continue;
     }
-    return { idx: k, name: b, word: w.text, outs, dirs, viaXargs };
+    return done(k, b, w.text);
   }
-  return { idx: -1, name: "", word: "", outs, dirs, viaXargs };
+  return done(-1, "", "");
 }
 
 const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh", "fish"]);
@@ -958,6 +1020,8 @@ const GIT_CONFIG_READ = new Set(["--get", "--get-all", "--get-regexp", "--get-ur
 function isGitConfigRead(args) {
   const k = args.indexOf("config");
   if (k < 0 || gitSub(args) !== "config") return false;
+  // -c and --config-env set a setting for this run (a pager, a program to run): not only a read (round 2, item 5).
+  if (args.some((a) => a === "-c" || a.startsWith("--config-env"))) return false;
   const rest = args.slice(k + 1);
   let read = false;
   for (let i = 0; i < rest.length; i++) {
@@ -1307,37 +1371,78 @@ function targetsCertain(words, loc, env) {
   return true;
 }
 
+// git commit, tag, merge and notes options that take the next word as their value (any that may: a wrong entry only
+// means more words are checked).
+const GIT_VALUE_OPTS = new Set([
+  "-F", "--file", "-t", "--template", "-C", "-c", "--reuse-message", "--reedit-message", "--author", "--date",
+  "--cleanup", "--fixup", "--squash", "--trailer", "--pathspec-from-file", "--local-user", "--strategy", "-X",
+  "--strategy-option", "--ref", "--into-name",
+]);
+
+// A word the shell keeps as exactly one word with exactly this text: no unquoted wildcard or brace (brace and
+// file name expansion), and no unquoted variable or command output whose value could hold a space or a wildcard
+// (bash splits and expands those). Round 2, item 1.
+function oneWord(w) {
+  if (w.glob) return false;
+  if (!w.unq) return true;
+  return !ANY_MARK.test(w.raw) && !/[\s*?[\]{}]/.test(w.raw);
+}
+
 // The words and heredoc bodies of one segment that are text, not paths.
 function textPositions(seg, prog, words, loc, env) {
   const none = { skip: new Set(), whole: [], bodyFree: false };
   if (prog.idx < 0 || seg.inSub || seg.psub || prog.viaXargs) return none;
+  // Every word from the start of the segment up to the last text word (all of them when a heredoc body is text)
+  // must stay one word: otherwise the shell may move a real file name into a text position (round 2, item 1).
+  const settled = (r) => {
+    let last = prog.idx;
+    for (const j of [...r.skip, ...r.whole]) if (j > last) last = j;
+    if (r.bodyFree) last = words.length - 1;
+    for (let j = 0; j <= last; j++) {
+      tick();
+      if (j < prog.idx && RESERVED.has(words[j].text)) continue; // a keyword such as { or if, never expanded
+      if (!words[j].target && !oneWord(words[j])) return none;
+    }
+    return r;
+  };
   const piped = seg.sepAfter === "|";
   const idx = [];
   for (let j = prog.idx + 1; j < words.length; j++) if (!words[j].target) idx.push(j);
   const name = prog.name;
   if (name === "grep" || name === "egrep" || name === "fgrep" || name === "rg") {
     const skip = grepText(prog, words, idx);
-    return skip === null ? none : { skip, whole: [], bodyFree: false };
+    if (skip === null) return none;
+    // A pattern holding a variable or command output the guard cannot know is checked as before (round 2, item 6).
+    for (const j of skip) if (ANY_MARK.test(words[j].raw)) return none;
+    return settled({ skip, whole: [], bodyFree: false });
   }
   if (piped) return none;
   if (name === "sed") {
     const r = sedText(words, idx);
-    return r === null ? none : { skip: r.skip, whole: r.whole, bodyFree: false };
+    return r === null ? none : settled({ skip: r.skip, whole: r.whole, bodyFree: false });
   }
-  const quotedBodies = seg.heredocs.length > 0 && seg.heredocs.every((h) => h.quoted) && !seg.hereString;
+  // A heredoc body can be data only when every delimiter is a plain word in single quotes and the segment is not
+  // inside (( )) (round 2, item 3).
+  const quotedBodies = seg.heredocs.length > 0 && seg.heredocs.every((h) => h.quoted && h.plain) && !seg.hereString && !seg.inArith;
   const args = idx.map((j) => words[j].text);
   if (name === "git" && GIT_MESSAGE.has(gitSub(args))) {
     const skip = new Set();
     for (let q = 0; q < idx.length; q++) {
       const a = args[q];
+      // An option that takes the next word as its value (git commit -F -m x reads a file named -m): that word is
+      // not a message option. Reading one wrongly only checks more words.
+      if (GIT_VALUE_OPTS.has(a)) {
+        q++;
+        continue;
+      }
       if ((a === "-m" || a === "--message") && q + 1 < idx.length) skip.add(idx[q + 1]);
       else if ((a.startsWith("-m") && a.length > 2) || a.startsWith("--message=")) skip.add(idx[q]);
     }
     const fromStdin = args.some((a, q) => ((a === "-F" || a === "--file") && args[q + 1] === "-") || a === "--file=-" || a === "-F-");
-    return { skip, whole: [], bodyFree: quotedBodies && fromStdin };
+    return settled({ skip, whole: [], bodyFree: quotedBodies && fromStdin });
   }
   if (name === "cat" && quotedBodies && args.every((a) => a.startsWith("-")) && targetsCertain(words, loc, env)) {
-    return { skip: new Set(), whole: [], bodyFree: true };
+    return settled({ skip: new Set(), whole: [], bodyFree: true });
   }
   return none;
 }
@@ -1438,9 +1543,10 @@ function analyze(src, env, cwdsIn, oldIn, varsIn, depth) {
     for (let j = 0; j < words.length; j++) {
       tick();
       if (text.skip.has(j)) continue;
-      // The time-limit script writes its OUT file (rule e). The fly and git exceptions cover only the program, its
-      // own arguments and NAME=value words (settings for the program), never a redirect target or a time-limit word.
-      const destr = destructive || prog.outs.includes(j);
+      // The time-limit script writes its OUT file, and the program it runs may write in its DIR (made TMPDIR), so
+      // both count for rule e (DIR: round 2, item 4). The fly and git exceptions cover only the program, its own
+      // arguments and NAME=value words (settings for the program), never a redirect target or a time-limit word.
+      const destr = destructive || prog.outs.includes(j) || prog.dirs.includes(j);
       const own = j >= prog.idx || (/^[A-Za-z_][A-Za-z0-9_]*\+?=/.test(words[j].text) && !prog.dirs.includes(j) && !prog.outs.includes(j));
       const exc = prog.idx >= 0 && own && !words[j].target;
       for (const p of candidates(words[j].text, loc, j === prog.idx, !message.has(j), env, destr)) checkShellPath(p, prog, env, destr, false, exc);
@@ -1510,7 +1616,10 @@ function analyze(src, env, cwdsIn, oldIn, varsIn, depth) {
       }
     }
 
-    if (prog.name === "cd" || prog.name === "pushd" || prog.name === "popd") {
+    // A cd run by a program outside the shell (cdMode "none") leaves the shell's folder as it was.
+    if ((prog.name === "cd" || prog.name === "pushd" || prog.name === "popd") && prog.cdMode === "none") {
+      if (prog.name === "cd" && args.filter((a) => !/^-[LPe@]+$/.test(a) && a !== "--").length === 0) refuse(MSG.bcd);
+    } else if (prog.name === "cd" || prog.name === "pushd" || prog.name === "popd") {
       const cdArgs = args.filter((a) => !/^-[LPe@]+$/.test(a) && a !== "--");
       if (prog.name === "cd" && cdArgs.length === 0) refuse(MSG.bcd);
       const unknownFrom = (c) => (isSafeEntry(c, env) ? SAFE : UNSAFE);
@@ -1528,9 +1637,14 @@ function analyze(src, env, cwdsIn, oldIn, varsIn, depth) {
         });
       }
       // Sure to have happened for what follows in its && chain only when it is not in a subshell, a pipeline,
-      // the background, next to ||, or inside an if, a loop or a case.
+      // the background, next to ||, or inside an if, a loop or a case, and not run through command or time.
       const precise =
-        seg.depth === 0 && block === 0 && seg.sepBefore !== "|" && seg.sepBefore !== "||" && !["|", "&", "||"].includes(seg.sepAfter);
+        seg.depth === 0 &&
+        block === 0 &&
+        seg.sepBefore !== "|" &&
+        seg.sepBefore !== "||" &&
+        !["|", "&", "||"].includes(seg.sepAfter) &&
+        prog.cdMode === "moves";
       const prev = cwds;
       if (precise) {
         chainBase = uniq([...(chainBase ?? []), ...cwds]);
@@ -1538,7 +1652,7 @@ function analyze(src, env, cwdsIn, oldIn, varsIn, depth) {
       } else {
         cwds = uniq([...cwds, ...targets]);
       }
-      old = prev;
+      old = prog.cdMode === "maybe" ? uniq([...old, ...prev]) : prev;
     }
 
     if (BLOCK_OPEN.has(first)) block++;

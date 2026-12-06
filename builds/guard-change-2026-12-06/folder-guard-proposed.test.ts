@@ -638,3 +638,134 @@ test("D stays refused: refusals outside Michael's four points", () => {
   // Thursday's tally row 8: a line appended to the memory index under the home folder.
   refuse(bash("printf '%s\\n' '- x' >> /Users/mtbanta/.claude/projects/-Users-mtbanta-Projects-sib-tech/memory/MEMORY.md"), "b");
 });
+
+// ---------- Group 2 round 1 findings on piece D (2026-12-06) ----------
+
+test("D stays refused, round 2 item 1: an unquoted wildcard, brace or variable keeps a word from being text", () => {
+  // Group 2's ten commands: the shell turns the word into real file names.
+  refuse(bash("grep {x,/Users/mtbanta/.zshrc} builds/a.md"), "b");
+  refuse(bash("grep -e {x,/Users/mtbanta/.zshrc} builds/a.md"), "b");
+  refuse(bash("grep -e /Users/mtbanta/.zsh* builds/a.md"), "b");
+  refuse(bash("grep /Users/mtbanta/* builds"), "b");
+  refuse(bash("grep ~/.zsh* builds/a.md"), "b");
+  refuse(bash("grep -e ~/.ssh/* builds/a.md"), "b");
+  refuse(bash("rg {x,/Users/mtbanta/.zshrc}"), "b");
+  refuse(bash(`perl ${TL} 30 ${SC} ${SC}/o.txt grep {x,/Users/mtbanta/.zshrc} builds/a.md`), "b");
+  refuse(bash(`perl ${TL} 30 ${SC} ${SC}/o.txt rg -e /Users/mtbanta/.zsh* builds`), "b");
+  refuse(bash("grep -r {x,/Users/mtbanta/.ssh}"), "b");
+  refuse(bash("git commit -m {x,/Users/mtbanta/y}"), "b");
+  refuse(bash("sed -n s/a/b/p{,/Users/mtbanta/y} builds/a.md"), "b");
+  // A word before the pattern that the shell may split (bash): the second -e value becomes a file of grep -f.
+  refuse(bash("X='x -f'; grep -e $X -e /Users/mtbanta/.zshrc builds/a.md"), "b");
+  refuse(bash("grep -e $(date) -e /Users/mtbanta/.zshrc builds/a.md"), "b");
+  refuse(bash("grep -e x* -e /Users/mtbanta/.zshrc builds/a.md"), "b");
+  // An option that takes the next word as its value: git commit -F -m x reads a file named -m.
+  refuse(bash("git commit -F -m /Users/mtbanta/y"), "b");
+  refuse(bash("X=-F; git commit $X -m /Users/mtbanta/y"), "b");
+});
+
+test("D new allow, round 2 item 1: the same patterns quoted stay text", () => {
+  allow(bash("grep '{x,/Users/mtbanta/.zshrc}' builds/a.md"));
+  allow(bash("grep -e '{x,/Users/mtbanta/.zshrc}' builds/a.md"));
+  allow(bash('grep -e "/Users/mtbanta/.zsh*" builds/a.md'));
+  allow(bash("grep '/Users/mtbanta/*' builds"));
+  allow(bash("grep -e '/Users/mtbanta/.ssh/*' builds/a.md"));
+  allow(bash("rg '{x,/Users/mtbanta/.zshrc}'"));
+  allow(bash(`perl ${TL} 30 ${SC} ${SC}/o.txt grep '{x,/Users/mtbanta/.zshrc}' builds/a.md`));
+  allow(bash("grep -r '{x,/Users/mtbanta/.ssh}'"));
+  allow(bash("git commit -m '{x,/Users/mtbanta/y}'"));
+  allow(bash("sed -n 's|/Users/mtbanta/|~/|p' builds/a.md"));
+  // A wildcard in a file word after the pattern does not move the pattern.
+  allow(bash("grep -n '/Users/mtbanta/.fly' builds/*.md"));
+  // A brace group's { is a keyword, not a brace to expand.
+  allow(bash("{ grep -n '/Users/mtbanta/.fly' builds/a.md; }"));
+  // A known variable with no space or wildcard stays one word.
+  allow(bash(`S=${SC}; perl ${TL} 30 $S $S/o.txt grep -n '/Users/mtbanta/.fly' builds/build-c2-log.md`));
+});
+
+test("D tightened, round 2 item 2: a cd run by a program outside the shell leaves the shell's folder unchanged", () => {
+  // Live follows each cd into stacks/cyrus; the shell stays in the project, where ../../.zshrc is the home folder's.
+  refuse(bash("env cd stacks/cyrus && cat ../../.zshrc"), "b");
+  refuse(bash("timeout 5 cd stacks/cyrus && cat ../../.zshrc"), "b");
+  refuse(bash("nice cd stacks/cyrus && cat ../../.zshrc"), "b");
+  refuse(bash("nohup cd stacks/cyrus && cat ../../.zshrc"), "b");
+  refuse(bash("caffeinate cd stacks/cyrus && cat ../../.zshrc"), "b");
+  refuse(bash("sudo cd stacks/cyrus && cat ../../.zshrc"), "b");
+  refuse(bash("exec cd stacks/cyrus && cat ../../.zshrc"), "b");
+  refuse(bash("perl -e 'alarm 30; exec @ARGV' cd stacks/cyrus && cat ../../.zshrc"), "b");
+});
+
+test("D tightened, round 2 item 2: through command or time the guard keeps both folders", () => {
+  // Measured 2026-12-06: bash's command cd moves the shell, zsh's runs /usr/bin/cd and does not.
+  refuse(bash("command cd stacks/cyrus && cat ../../.zshrc"), "b");
+  refuse(bash("command cd stacks/cyrus && cat ../../CLAUDE.md"), "b");
+  refuse(bash("time cd stacks/cyrus && cat ../../.zshrc"), "b");
+});
+
+test("D stays refused, round 2 item 2: a cd through the time-limit script, and command cd that moves", () => {
+  refuse(bash(`perl ${TL} 30 ${SC} ${SC}/o.txt cd ~/Projects/sib-tech/stacks/cyrus && cat ../../.zshrc`), "b");
+  refuse(bash(`perl ${TL} 30 ${SC} ${SC}/o.txt cd ~/Projects/sib-tech/stacks/cyrus && rm -rf ../../x`), "b");
+  refuse(bash(`perl ${TL} 30 ${SC} ${SC}/o.txt cd ${PROJECT}/stacks/cyrus && cat ../../.zshrc`), "b");
+  refuse(bash("command cd / && cat Users/mtbanta/.zshrc"), "b");
+  refuse(bash("builtin cd / && cat Users/mtbanta/.zshrc"), "b");
+  refuse(bash("env pushd stacks/cyrus && cat ../../.zshrc"), "b");
+  refuse(bash("env cd"), "b");
+});
+
+test("D both allow, round 2 item 2: builtin cd moves the shell, as a plain cd does", () => {
+  allow(bash("builtin cd stacks/cyrus && cat ../../CLAUDE.md"));
+  allow(bash(`cd ${PROJECT}/stacks/cyrus && cat ../../CLAUDE.md`));
+  allow(bash("env FOO=1 node --test test/x.test.ts", { cwd: `${PROJECT}/stacks/cyrus` }));
+});
+
+test("D stays refused, round 2 item 3: a heredoc with a delimiter the guard may misread, or inside (( ))", () => {
+  // The shell ends the body at E"F; the guard's reader did not, and let the next line through as data.
+  refuse(bash(`cat > ${SC}/x <<"E${BS}"F"\nz\nE"F\ncat /Users/mtbanta/.zshrc`), "b");
+  refuse(bash(`git commit -F - <<"E${BS}"F"\nz\nE"F\ncat /Users/mtbanta/.zshrc`), "b");
+  // Inside (( )) << is a shift: there is no heredoc, and the next lines are commands.
+  refuse(bash(`(( cat > ${SC}/x <<'EOF' ))\ncat /Users/mtbanta/.zshrc\nEOF`), "b");
+  refuse(bash(`(( git commit -F - <<'EOF' ))\ncat /Users/mtbanta/.zshrc\nEOF`), "b");
+  refuse(bash(`echo $(( cat > ${SC}/x <<'EOF' ))\ncat /Users/mtbanta/.zshrc\nEOF`), "b");
+  // Delimiters other than a plain word in single quotes: the body is checked as before.
+  refuse(bash(`cat > ${SC}/x <<"EOF"\n/Users/mtbanta/y\nEOF`), "b");
+  refuse(bash(`cat > ${SC}/x <<${BS}EOF\n/Users/mtbanta/y\nEOF`), "b");
+  refuse(bash(`cat > ${SC}/x <<'E-F'\n/Users/mtbanta/y\nE-F`), "b");
+  refuse(bash(`cat > ${SC}/x <<'EOF'x\n/Users/mtbanta/y\nEOFx`), "b");
+  refuse(bash(`git commit -F - <<"EOF"\n/Users/mtbanta/y\nEOF`), "b");
+});
+
+test("D new allow, round 2 item 3: a plain word delimiter in single quotes keeps the body as data", () => {
+  allow(bash(`cat > ${SC}/x <<'EOF_2'\n/Users/mtbanta/y\nEOF_2`));
+  allow(bash(`cat > ${SC}/x <<-'EOF'\n\t/Users/mtbanta/y\n\tEOF`));
+  allow(bash(`( cat > ${SC}/x <<'EOF' )\n/Users/mtbanta/y\nEOF`));
+  allow(bash("git commit -F - <<'MSG'\nGuard: allow /Users/mtbanta/.fly/bin/fly\nMSG"));
+});
+
+test("D stays refused, round 2 item 4: the time-limit script's folder word is checked under rule e", () => {
+  refuse(bash(`perl ${TL} 60 ~/Projects/sib-tech/.claude/hooks ${SC}/o.txt cat CLAUDE.md`), "e");
+  refuse(bash(`perl ${TL} 60 ${PROJECT}/.claude/hooks ${SC}/o.txt grep -n x builds/a.md`), "e");
+});
+
+test("D tightened, round 2 item 4: a folder word holding the guard's folder (.claude or the project folder itself)", () => {
+  // The program may write its temporary files there, next to the guard; the scratch folder is the folder to use.
+  refuse(bash(`perl ${TL} 60 .claude ${SC}/o.txt cat CLAUDE.md`), "e");
+  refuse(bash(`perl ${TL} 60 ${PROJECT} ${SC}/o.txt cat CLAUDE.md`), "e");
+});
+
+test("D tightened, round 2 item 5: git -c and --config-env are not a settings read", () => {
+  refuse(bash("git -c core.pager=x config -f ~/.gitconfig --list"), "b");
+  refuse(bash("git --config-env=core.pager=X config -f ~/.gitconfig --list"), "b");
+  refuse(bash("git -c x.y=z config --file ~/.gitconfig --get user.name"), "b");
+});
+
+test("D stays refused, round 2 item 5: the same with git's other settings files", () => {
+  refuse(bash("git -c core.pager=x config -f ~/.config/git/config --list"), "b");
+  refuse(bash("git --config-env core.pager=X config --file ~/.config/git/ignore --list"), "b");
+});
+
+test("D stays refused, round 2 item 6: a pattern holding a variable the guard cannot know is checked as a path", () => {
+  refuse(bash('grep "/Users/$Y" builds/a.md'), "b");
+  refuse(bash('grep -e x -e "/Users/${Y}/z" builds/a.md'), "b");
+  refuse(bash('rg "/Users/$(whoami)/x" builds'), "b");
+  refuse(bash('grep "$PWD/../../x" builds/a.md'), "b");
+});
