@@ -79,9 +79,9 @@ function soldExactlyOnce(s: S, landedAt: number) {
   assert.ok(row[0]!.at >= landedAt);
   const alerts = s.r.said("alerts").filter((t) => t.includes("left its exits held"));
   assert.equal(alerts.length, 1, s.r.said("alerts").join(" | "));
-  // The wording of 2026-12-06 (group 1's round 3 note 2): the sale is promised unless Alpaca starts the exits first, and the later post only
-  // for a sale.
-  assert.ok(alerts[0]!.startsWith("**AAA: Alpaca cancelled its entry after it bought 4 of 9 shares, and left its exits held (they never start for a cancelled entry), so I count those 4 shares as unprotected and am selling exactly 4, unless Alpaca starts the exits first (then they protect them and I sell nothing).** If I sell, I will post again when they are sold."), alerts[0]!);
+  // The wording of 2026-12-06 (group 1's round 3 note 2): the sale is promised unless the sale's own look finds the exits working, and the
+  // later post only for a sale.
+  assert.ok(alerts[0]!.startsWith("**AAA: Alpaca cancelled its entry after it bought 4 of 9 shares, and left its exits held (held exits never protect the shares of a cancelled entry), so I count those 4 shares as unprotected and am selling exactly 4, unless my own look just before the sale finds the exits working (then they protect them and I sell nothing).** If I sell, I will post again when they are sold."), alerts[0]!);
   assert.ok(alerts[0]!.trimEnd().endsWith("Paper trading only."), "the alerts footer");
   // Then the existing sale's own line, as the alert promised ("If I sell, I will post again when they are sold").
   const all = s.r.said("alerts");
@@ -268,10 +268,10 @@ test("held exits that stay held and a sale Alpaca refuses: the order sync looks 
   assert.equal(s.r.said("alerts").filter((t) => t.includes("left its exits held")).length, 1, "one alert");
   assert.equal(s.logged.filter((x) => x.event === "capped_entry" && x.data.outcome === "bought_after_cancel").length, 1, "one bought row");
   assert.ok(landed > 0);
-  // The wording of 2026-12-06 (group 2's round 3 note 2): the stuck alert says the exits are held, not gone.
+  // The wording of 2026-12-06 (group 2's round 3 note 2): the stuck alert says the exits were left held, not that they are gone.
   const stuck = s.r.said("alerts").filter((t) => t.startsWith("**Michael: I can't confirm a protective stop for AAA's"));
   assert.equal(stuck.length, 1, s.r.said("alerts").join(" | "));
-  assert.ok(stuck[0]!.includes("(Alpaca cancelled its entry after a partial fill, and its exits are held, which never start for a cancelled entry; "), stuck[0]!);
+  assert.ok(stuck[0]!.includes("(Alpaca cancelled its entry after a partial fill, leaving its exits held, which never protect its shares; "), stuck[0]!);
   assert.ok(!stuck[0]!.includes("its exits are gone"), stuck[0]!);
 });
 
