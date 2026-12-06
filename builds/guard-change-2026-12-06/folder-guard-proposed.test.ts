@@ -587,6 +587,10 @@ test("D stays refused, change 4: real paths in every other position", () => {
   refuse(bash("grep --exclude-from /Users/mtbanta/x p builds"), "b");
   refuse(bash("grep p builds -e /Users/mtbanta/x"), "b");
   refuse(bash("grep -X /Users/mtbanta/x builds"), "b");
+  refuse(bash("grep -e a -M -e /Users/mtbanta/x builds/a.md"), "b");
+  refuse(bash("grep -e a -O -e /Users/mtbanta/x builds/a.md"), "b");
+  refuse(bash('grep "$X" builds/a.md'), "b");
+  refuse(bash('git commit -m "$M"'), "b");
   refuse(bash("grep -e >/Users/mtbanta/x pat builds/a.md"), "b");
   refuse(bash("rg --files /Users/mtbanta/x"), "b");
   refuse(bash("grep -rn x ~"), "c");

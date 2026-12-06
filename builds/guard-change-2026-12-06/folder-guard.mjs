@@ -49,8 +49,11 @@
 //    a. the pattern of grep, egrep, fgrep or rg (the first argument that is not an option, or each -e or
 //       --regexp value), only when every option before it is one the guard knows and no option comes after it
 //       (the option lists come from the tools' documentation; in Claude Code's shell on this Mac grep runs ugrep
-//       7.8.4 and rg the bundled ripgrep; measured on 2026-12-06: ugrep's -C, -m and -d and rg's -g and -r take
-//       a value; an option wrongly listed as taking no value can only cause a refusal);
+//       7.8.4 and rg the bundled ripgrep, and through the time-limit script grep is /usr/bin/grep; measured on
+//       2026-12-06 in ugrep: -C, -m, -d, -J, -M and -O take a value and -a, -b, -G, -I, -P, -s take none; in rg:
+//       -g and -r take a value and -N, -S, -I take none; the no-value lists keep only letters that take no value in
+//       every grep, since a wrong one could swallow a following -e; an option missing from the lists only causes
+//       the check as before);
 //    b. a sed script made only of s commands with plain flags and p or d commands with simple addresses (no w,
 //       r, e or other command, no variable), only when every option is known; a sed -i whose suffix is a
 //       separate word also has its script checked as one whole path (as another sed would read it);
@@ -61,7 +64,8 @@
 //       quotes a path or a regular expression).
 //    None of these apply when the command's output goes into a pipe (grep's pattern apart: grep prints only
 //    lines of its input), when the command sits inside $( ), backticks, <( ) or >( ), or holds a <( ) or >( ),
-//    or when xargs runs it: then the text could become another program's argument. Not covered, so checked as before: awk (its
+//    or when xargs runs it: then the text could become another program's argument. A text word that starts with
+//    an unknown variable or command output is still refused, as before. Not covered, so checked as before: awk (its
 //    program text can open files and run programs), perl -e, and the words of echo and printf (echo $HOME stays
 //    refused, as tested since 2026-12-03).
 // 5. Not changed: this session's harness scratch folder (/private/tmp/claude-501/s/<number>/scratchpad) stays
@@ -1065,8 +1069,10 @@ function checkFeed(seg, prog, args) {
 const ANY_MARK = new RegExp("[" + ch(0xe000) + "-" + ch(0xe015) + "]");
 
 // grep and rg options the guard knows. Short options: no value, or one value (the next word or the rest of the
-// word). Long options without "=": only these, which take no value.
-const GREP_SHORT_NOVAL = new Set("0123456789abcEFGhHiIJlLMnOopPqrRsSTUuvVwxyzZ");
+// word). Long options without "=": only these, which take no value. A letter listed as taking no value must take
+// none in ugrep, GNU grep and BSD grep alike: if one did take a value it could swallow a following -e and turn a
+// file name into the text this exempts. ugrep's -J, -M and -O take a value (measured 2026-12-06), so they are out.
+const GREP_SHORT_NOVAL = new Set("abcEFGhHiIlLnoPqrRsvwx");
 const GREP_SHORT_VAL = new Set("ABCDdefm");
 const GREP_LONG_NOVAL = new Set([
   "--recursive", "--dereference-recursive", "--ignore-case", "--no-ignore-case", "--line-number", "--count",
@@ -1075,7 +1081,7 @@ const GREP_LONG_NOVAL = new Set([
   "--only-matching", "--quiet", "--silent", "--null", "--null-data", "--no-messages", "--text", "--byte-offset",
   "--line-buffered", "--initial-tab", "--color", "--colour",
 ]);
-const RG_SHORT_NOVAL = new Set("0123456789.abcFHhiIlLnNopPqsSuUvVwxz");
+const RG_SHORT_NOVAL = new Set("cFHhiIlLnNoqsSvwx");
 const RG_SHORT_VAL = new Set("ABCdEefgjMmrTt");
 const RG_LONG_NOVAL = new Set([
   "--hidden", "--no-ignore", "--fixed-strings", "--ignore-case", "--smart-case", "--case-sensitive", "--line-number",
@@ -1411,7 +1417,7 @@ function analyze(src, env, cwdsIn, oldIn, varsIn, depth) {
     // and OUT words count too.
     for (let j = 0; j < words.length; j++) {
       tick();
-      if (!words[j].unknownStart || text.skip.has(j)) continue;
+      if (!words[j].unknownStart) continue;
       if (words[j].target || j === prog.idx || prog.dirs.includes(j) || prog.outs.includes(j) || (prog.idx >= 0 && j > prog.idx && !NO_FILE.has(prog.name))) {
         refuse(MSG.bvar, words[j].text);
       }
