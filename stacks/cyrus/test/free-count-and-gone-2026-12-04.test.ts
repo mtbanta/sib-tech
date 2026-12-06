@@ -67,7 +67,7 @@ for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINIT
       w.gate.invalidate();
       const r = await w.gate.sell(req);
       assert.equal(r.status, "refused", `${req.reason}: refused`);
-      const shown = bad !== bad ? "NaN, meaning not a number" : String(bad);
+      const shown = bad !== bad ? "it is NaN, meaning not a number; only a finite number is valid" : bad > 0 ? "it is Infinity, meaning endlessly large; only a finite number is valid" : "it is minus Infinity, meaning endlessly far below zero; only a finite number is valid";
       assert.ok((r as any).reason.includes(`Alpaca's free count for AAA is not a valid number (${shown}), so no sell of it can be checked`), (r as any).reason);
     }
     assert.equal(w.sim.sellLog.length, 0, "nothing reached Alpaca");
@@ -113,7 +113,7 @@ for (const bad of [Number.NaN, Number.NEGATIVE_INFINITY]) {
     assert.ok(blocked.length >= 1 && blocked.every((e) => e.data.invalidFreeCount === String(bad)), "sale_blocked keeps the value as text");
     const alerts = w.says.filter((s) => s.includes("Alpaca's free count for AAA is not a valid number"));
     assert.equal(alerts.length, 1, "one alert for the sale");
-    assert.ok(alerts[0]!.includes(`(${bad !== bad ? "NaN, meaning not a number" : String(bad)}), so I did not sell AAA (close-out).** No sell of AAA goes out until Alpaca reports a valid free count. Check the position at Alpaca.`), String(alerts[0]));
+    assert.ok(alerts[0]!.includes(`(${bad !== bad ? "it is NaN, meaning not a number; only a finite number is valid" : "it is minus Infinity, meaning endlessly far below zero; only a finite number is valid"}), so I did not sell AAA (close-out).** No sell of AAA goes out until Alpaca reports a valid free count. Check the position at Alpaca.`), String(alerts[0]));
     assert.ok(!w.events.some((e) => e.event === "sell_refused"), "the gate was never asked");
   });
 }

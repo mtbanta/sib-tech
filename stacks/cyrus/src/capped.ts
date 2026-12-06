@@ -15,7 +15,8 @@
 //     (commands.ts), so capped entries come back only by `capped on`; the check at entry time stays as a second guard;
 //   - the room under the bracket's take-profit (Michael's decision 3 of 2026-12-03, about 5:20 PM, and his choice 4 of about 5:45 PM): a
 //     cushion at or above the take-profit distance minus CAPPED_TAKE_MARGIN_PCT is refused by `capped on`, and a `bracket` too small for the
-//     stored cushion switches capped entries off; both name the largest cushion on the 0.05 grid that passes;
+//     stored cushion switches capped entries off; both name the largest cushion that passes (at most two decimals) and suggest the
+//     largest on the 0.05 grid;
 //   - the price arithmetic: the cushion is the larger of 1 cent and the signal price times N percent, rounded UP to the cent; the limit price
 //     is the signal price plus the cushion, rounded down to the cent (Alpaca takes whole cents; rounding down never puts it above the signal
 //     price plus the cushion). The hard ceiling: the limit is never more than 1 percent above the signal price, whatever is stored. Where the
@@ -51,7 +52,7 @@ export const CAPPED_AT_ONCE_MS = 1_000;
 // confirm: rounding to the cent can still refuse single entries, mostly cheap stocks (the cushion is rounded up, the limit down and the
 // take-profit up, so a gap of the margin is enough at every price from about 40 dollars up: 0.05 percent of 40 dollars is 2 cents); the
 // gate's per-entry check (cappedExitsFit) stays the final guard. Group 2's count at take-profit 1% over 6,634 prices from 1 to 200 dollars:
-// 176 entries refused at 0.9% (the largest this margin allows), 386 at 0.95%, 2,042 at 0.99%, 3,301 at 1%.
+// 176 entries refused at 0.9% (the largest on the 0.05 grid this margin allows; 0.91% to 0.94% are allowed too), 386 at 0.95%, 2,042 at 0.99%, 3,301 at 1%.
 export const CAPPED_TAKE_MARGIN_PCT = 0.05;
 
 const USAGE = `write it as \`capped on\` (cushion ${CAPPED_DEFAULT_PCT}%), \`capped on 0.3%\` (from ${CAPPED_MIN_PCT}% to ${CAPPED_MAX_PCT}%, at most two decimals), or \`capped off\``;
@@ -99,14 +100,22 @@ export function cappedTakeRoom(pct: number, takePct: number): { largest: number 
   return { largest: g >= Math.round(CAPPED_MIN_PCT * 100) ? g / 100 : null };
 }
 
+// The largest cushion the day's take-profit accepts, in percent: a cushion has at most two decimals and must be below the take-profit less
+// CAPPED_TAKE_MARGIN_PCT, so it is one hundredth under that; worked in hundredths of a percent as cappedTakeRoom does. Words only: the check
+// itself is cappedTakeRoom's, and the cushion the words suggest is still its `largest`.
+const takeRoomTop = (takePct: number): number => (Math.round(takePct * 100) - Math.round(CAPPED_TAKE_MARGIN_PCT * 100) - 1) / 100;
+
 // The words for a cushion too large for the take-profit (`ref`: "today", "that day" or the day's name), as one or more sentences, ending
-// with a period.
+// with a period. Group 2's round 3 note 6 of 2026-12-03 (wording only): `largest` is the largest cushion on the 0.05 grid, but any cushion
+// with at most two decimals below the take-profit less 0.05 points works (with a 1% take-profit, 0.94% as well as 0.9%), so the words name
+// the largest that works (Michael's decision 3: "the largest cushion that would work") and suggest `largest`, the largest on the grid.
 export function cappedTakeRoomWords(pct: number, takePct: number, ref: string, largest: number | null): string {
   const room = Math.round(pct * 100) >= Math.round(takePct * 100) ? "no room" : "too little room";
   const head = `a ${pctWords(pct)} cushion leaves ${room} under the ${pctWords(takePct)} take-profit set for ${ref} (Alpaca needs the take-profit above the limit price).`;
-  return largest === null
-    ? `${head} No cushion from ${CAPPED_MIN_PCT}% works with it: set a larger take-profit with \`bracket stop X% take Y%\` first.`
-    : `${head} The largest cushion in steps of ${CAPPED_MIN_PCT}% that works is ${pctWords(largest)}: send \`capped on ${pctWords(largest)}\`. Cheap stocks may still be refused because of rounding to the cent.`;
+  if (largest === null) return `${head} No cushion from ${CAPPED_MIN_PCT}% works with it: set a larger take-profit with \`bracket stop X% take Y%\` first.`;
+  const top = takeRoomTop(takePct);
+  const grid = Math.round(top * 100) === Math.round(largest * 100) ? "" : `, or ${pctWords(largest)} in steps of ${CAPPED_MIN_PCT}%`;
+  return `${head} The largest cushion that works is ${pctWords(top)} (below the take-profit less ${CAPPED_TAKE_MARGIN_PCT} points, at most two decimals)${grid}: send \`capped on ${pctWords(largest)}\`. Cheap stocks may still be refused because of rounding to the cent.`;
 }
 
 // The cushion in force for a normal entry signalled at time t, or null (entries go out as market buys, as before).
@@ -173,13 +182,14 @@ export function cappedRefusal(s: { price: number; stopPrice: number; takeProfitP
 // with a fraction of a cent the limit can sit less than 1 cent above it (never at or below it: no capped price then, the entry is refused).
 const WHAT = (pct: number) => `each new entry is a limit buy priced ${pctWords(pct)} above its signal price (the cushion rounded up to the cent, at least 1 cent; the limit price rounded down to the cent, never more than ${CAPPED_HARD_CEILING_PCT}% above the signal price), cancelled if nothing has filled ${CAPPED_WAIT_MS / 1000} seconds after Alpaca accepts it (one partly filled by then keeps working); the stop and take-profit stay priced from the signal price`;
 
-// Round 3 (group 2 note 4): the cushions offered are only those the day's take-profit accepts (below the take-profit less 0.05 points, in
-// steps of 0.05%). `takePct`: the day's bracket take-profit (null: not known, the full range is named). `ref`: "today" or "that day".
+// Round 3 (group 2 note 4): the cushions offered are only those the day's take-profit accepts (below the take-profit less 0.05 points, at
+// most two decimals; group 2's round 3 note 6, wording only: not only the 0.05 grid). `takePct`: the day's bracket take-profit (null: not
+// known, the full range is named). `ref`: "today" or "that day".
 function another(takePct: number | null, ref: string): string {
   const room = takePct === null ? null : cappedTakeRoom(CAPPED_MAX_PCT, takePct);
   if (!room) return `\`capped on 0.3%\` sets another cushion, from ${CAPPED_MIN_PCT}% to ${CAPPED_MAX_PCT}%.`;
   if (room.largest === null) return `No other cushion works with the ${pctWords(takePct!)} take-profit set for ${ref}.`;
-  return `\`capped on N%\` sets another cushion, from ${CAPPED_MIN_PCT}% to ${pctWords(room.largest)} with the ${pctWords(takePct!)} take-profit set for ${ref} (below the take-profit less ${CAPPED_TAKE_MARGIN_PCT} points, in steps of ${CAPPED_MIN_PCT}%).`;
+  return `\`capped on N%\` sets another cushion, from ${CAPPED_MIN_PCT}% to ${pctWords(takeRoomTop(takePct!))} with the ${pctWords(takePct!)} take-profit set for ${ref} (below the take-profit less ${CAPPED_TAKE_MARGIN_PCT} points, at most two decimals).`;
 }
 
 // For the one-line posts (Armed, the morning line): only when it will be used that day (on, a normal day, a bracket set).
@@ -191,7 +201,11 @@ export function cappedSuffix(day: DayRecord): string {
 // The `status` line for a trading day.
 export function cappedStatusLine(day: DayRecord): string {
   const pct = storedCapped(day);
-  if (pct === null) return "Capped entries today: off";
+  // (Group 2's round 3 note 8 of 2026-12-03, wording only: after a mid-day `capped off`, or a switch forced off, a capped entry sent before
+  // it can still be working, so "off" is said of new entries, with what happens to those already sent (entry-expiry.ts: the cancel at the
+  // limit, skipped when anything has filled or the read before it fails; a whole-account sale cancels every order; `stop` cancels only buys
+  // with nothing filled). Shown only when the day's stored switch is "off"; never set, the plain line as before.)
+  if (pct === null) return day.phases?.[CAPPED_PHASE] === "off" ? `Capped entries today: off for new entries (a capped entry already sent with nothing filled at its ${CAPPED_WAIT_MS / 1000} second limit is cancelled then, unless the read just before that cancel fails; one partly filled by then, or whose read failed, keeps working until it fills completely or a close-out, \`flatten\` or the daily loss stop's sale cancels it; \`stop\` also cancels one with nothing filled)` : "Capped entries today: off";
   if (isLoadDay(day)) return `Capped entries today: on (cushion ${pctWords(pct)}) but NOT used: it is a load day, and they are for normal days only`;
   if (!storedBracket(day)) return `Capped entries today: on (cushion ${pctWords(pct)}) but NOT used: no bracket is set for today`;
   return `Capped entries today: on, cushion ${pctWords(pct)} (rounded up to the cent, at least 1 cent; the limit price rounded down to the cent), ${CAPPED_WAIT_MS / 1000} second limit, never used in a load window`;

@@ -70,7 +70,7 @@ test("note 9: `load on` and a too-small `bracket` after `capped on`, in the morn
   await b.send("capped on 1%");
   const bracketReply = await b.send("bracket stop 1% take 1%");
   assert.ok(bracketReply.includes("Capped entries are off for Monday 2026-11-02: a 1% cushion leaves no room under the 1% take-profit set for that day"), bracketReply);
-  assert.ok(bracketReply.includes("The largest cushion in steps of 0.05% that works is 0.9%"), bracketReply);
+  assert.ok(bracketReply.includes("The largest cushion that works is 0.94% (below the take-profit less 0.05 points, at most two decimals), or 0.9% in steps of 0.05%: send `capped on 0.9%`."), bracketReply);
   assert.equal(await cappedOf(b.store, D), "off");
   assert.deepEqual(switchRows(b).at(-1), { date: D, on: false, was: 1, by: "bracket" });
 });
@@ -101,7 +101,7 @@ test("note 4: the `capped on` reply offers only cushions the day's take-profit a
   const one = await cmdWorld(SESSION);
   await setPhase(one.store, D, "bracket", "stop 1.00 take 1.00");
   const r1 = await one.send("capped on");
-  assert.ok(r1.endsWith(" `capped on N%` sets another cushion, from 0.05% to 0.9% with the 1% take-profit set for today (below the take-profit less 0.05 points, in steps of 0.05%)."), r1);
+  assert.ok(r1.endsWith(" `capped on N%` sets another cushion, from 0.05% to 0.94% with the 1% take-profit set for today (below the take-profit less 0.05 points, at most two decimals)."), r1);
   const two = await cmdWorld(SESSION);
   await setPhase(two.store, D, "bracket", "stop 1.00 take 2.00");
   const r2 = await two.send("capped on");
@@ -110,7 +110,7 @@ test("note 4: the `capped on` reply offers only cushions the day's take-profit a
   const next = await cmdWorld("2026-11-02T22:00:00Z");
   await setPhase(next.store, T, "bracket", "stop 1.00 take 1.05");
   const r3 = await next.send("capped on");
-  assert.ok(r3.endsWith(" `capped on N%` sets another cushion, from 0.05% to 0.95% with the 1.05% take-profit set for that day (below the take-profit less 0.05 points, in steps of 0.05%)."), r3);
+  assert.ok(r3.endsWith(" `capped on N%` sets another cushion, from 0.05% to 0.99% with the 1.05% take-profit set for that day (below the take-profit less 0.05 points, at most two decimals)."), r3);
 });
 
 test("note 6: \"at least 1 cent\" is the cushion's; on a signal price with a fraction of a cent the limit price, rounded down to the cent, sits less than 1 cent above it, and the words say so", async () => {

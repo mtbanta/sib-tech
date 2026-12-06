@@ -466,10 +466,19 @@ test("shown in status, the morning line and the Armed line, the way trail is; no
   await w.store.updateDay(D, { status: "approved", decided: { position: true, loss: true, trades: true, cap: true } });
   await setPhase(w.store, D, "bracket", BRACKET);
   const off = await w.send("status");
-  assert.ok(off.includes("\nCapped entries today: off"), off);
+  // The wording of 2026-12-06 (group 2's round 3 note 8, and round 1 note 1 of 2026-12-06): never set, the plain line as before; after
+  // `capped off` (the stored switch "off"), "off" is said of new entries, with what happens to a capped entry already sent.
+  assert.ok(off.includes("\nCapped entries today: off\n") || off.endsWith("\nCapped entries today: off"), off);
+  assert.ok(!off.includes("off for new entries"), off);
+  const offLine = "\nCapped entries today: off for new entries (a capped entry already sent with nothing filled at its 5 second limit is cancelled then, unless the read just before that cancel fails; one partly filled by then, or whose read failed, keeps working until it fills completely or a close-out, `flatten` or the daily loss stop's sale cancels it; `stop` also cancels one with nothing filled)";
   await w.send("capped on");
   const on = await w.send("status");
   assert.ok(on.includes("\nCapped entries today: on, cushion 0.2% (rounded up to the cent, at least 1 cent; the limit price rounded down to the cent), 5 second limit, never used in a load window"), on);
+  assert.ok(!on.includes("off for new entries"), on);
+  await w.send("capped off");
+  const offAgain = await w.send("status");
+  assert.ok(offAgain.includes(offLine), offAgain);
+  await w.send("capped on");
   const day = (await w.store.getDay(D))!;
   assert.match(formatMorningLine(day), /; bracket: stop 1%, take-profit 2%; capped entries: cushion 0\.2%\. Armed at/);
   assert.match(armedLine(day, 1, 20000), /; bracket: stop 1%, take-profit 2%; capped entries: cushion 0\.2%\./);
@@ -478,6 +487,10 @@ test("shown in status, the morning line and the Armed line, the way trail is; no
   assert.equal(cappedSuffix(plain), "");
   assert.ok(!formatMorningLine(plain).includes("capped"));
   assert.ok(!armedLine(plain, 1, 20000).includes("capped"));
+  assert.equal(cappedStatusLine(plain), offLine.slice(1), "stored off: the line for new entries");
+  const noCapped: Record<string, string> = { ...day.phases };
+  delete noCapped[CAPPED_PHASE];
+  assert.equal(cappedStatusLine({ ...day, phases: noCapped } as DayRecord), "Capped entries today: off", "never set: the plain line");
   const load = { ...day, phases: { ...day.phases, [LOAD_PHASE]: "on" } } as DayRecord;
   assert.equal(cappedSuffix(load), "");
   assert.match(cappedStatusLine(load), /but NOT used: it is a load day/);

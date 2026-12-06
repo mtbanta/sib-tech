@@ -79,9 +79,11 @@ function soldExactlyOnce(s: S, landedAt: number) {
   assert.ok(row[0]!.at >= landedAt);
   const alerts = s.r.said("alerts").filter((t) => t.includes("left its exits held"));
   assert.equal(alerts.length, 1, s.r.said("alerts").join(" | "));
-  assert.ok(alerts[0]!.includes("bought 4 of 9 shares") && alerts[0]!.includes("selling exactly 4"), alerts[0]!);
+  // The wording of 2026-12-06 (group 1's round 3 note 2): the sale is promised unless the sale's own look finds the exits working, and the
+  // later post only for a sale.
+  assert.ok(alerts[0]!.startsWith("**AAA: Alpaca cancelled its entry after it bought 4 of 9 shares, and left its exits held (held exits never protect the shares of a cancelled entry), so I count those 4 shares as unprotected and am selling exactly 4, unless my own look just before the sale finds the exits working (then they protect them and I sell nothing).** If I sell, I will post again when they are sold."), alerts[0]!);
   assert.ok(alerts[0]!.trimEnd().endsWith("Paper trading only."), "the alerts footer");
-  // Then the existing sale's own line, as the alert promised ("I will post again when they are sold").
+  // Then the existing sale's own line, as the alert promised ("If I sell, I will post again when they are sold").
   const all = s.r.said("alerts");
   const soldLine = all.findIndex((t) => t.startsWith("**AAA: I could not confirm a live protective stop, so I sold it.**"));
   assert.ok(soldLine > all.indexOf(alerts[0]!), all.join(" | "));
@@ -266,6 +268,43 @@ test("held exits that stay held and a sale Alpaca refuses: the order sync looks 
   assert.equal(s.r.said("alerts").filter((t) => t.includes("left its exits held")).length, 1, "one alert");
   assert.equal(s.logged.filter((x) => x.event === "capped_entry" && x.data.outcome === "bought_after_cancel").length, 1, "one bought row");
   assert.ok(landed > 0);
+  // The wording of 2026-12-06 (group 2's round 3 note 2): the stuck alert says the exits were left held, not that they are gone.
+  const stuck = s.r.said("alerts").filter((t) => t.startsWith("**Michael: I can't confirm a protective stop for AAA's"));
+  assert.equal(stuck.length, 1, s.r.said("alerts").join(" | "));
+  assert.ok(stuck[0]!.includes("(Alpaca cancelled its entry after a partial fill, leaving its exits held, which never protect its shares; "), stuck[0]!);
+  assert.ok(!stuck[0]!.includes("its exits are gone"), stuck[0]!);
+});
+
+// Group 1's round 3 note 3 of 2026-12-03 (the reviewer's probe P2, now a repo test): the held-exits alert is not waited for. Its Discord post
+// never answers until the test ends, and the sale still goes at the same time as in K2, exactly the 4 shares.
+test("the held-exits alert is not waited for: its post never answers, and the order sync still sells exactly the 4 on time", { timeout: 60_000 }, async () => {
+  const s = await setup();
+  const realPost = s.r.bot.post.bind(s.r.bot);
+  let release: () => void = () => undefined;
+  const never = new Promise<boolean>((r) => (release = () => r(true)));
+  let held = 0;
+  s.r.bot.post = async (channel, text, opts) => {
+    if (text.includes("left its exits held")) {
+      held++;
+      await realPost(channel, text, opts);
+      return never; // the post is recorded, but its answer does not come until the test ends
+    }
+    return realPost(channel, text, opts);
+  };
+  s.r.setNow(s.at(5_100));
+  for (let i = 0; i < 10; i++) await settle();
+  s.sim.advance(1_000);
+  const landed = s.sim.simMs;
+  try {
+    const soldAt = await runOn(s, 6_100, 60);
+    assert.equal(held, 1, "the alert's post was asked for");
+    assert.ok(soldAt !== null && soldAt - landed <= 11_000, `sold by the next order sync: ${soldAt === null ? "never" : soldAt - landed} ms after the cancel landed`);
+    assert.deepEqual(s.sim.sellLog.map((x) => [x.symbol, x.qty]), [["AAA", 4]], "exactly the 4 bought shares, one sale");
+    assert.equal(s.sim.heldQty("AAA"), 0, "flat");
+    assert.equal(s.sim.oversellAttempts, 0, "never more than held");
+  } finally {
+    release();
+  }
 });
 
 test("the first look's position list misses the symbol: the row is written then, the alert at the next look that shows it held, each once", async () => {
