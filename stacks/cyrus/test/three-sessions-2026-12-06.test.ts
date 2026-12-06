@@ -27,7 +27,7 @@ import {
   holdTarget, midday2Key, middayTimes, readHold, readPause, readPause2, secondPauseAt, secondPauseSkipWhy, updatePause, type DeployFacts,
 } from "../src/midday.ts";
 import { listChange, rescreenValue, rescreenWords, RESCREEN_RETRY_WAITS_MS } from "../src/rescreen.ts";
-import { helpText } from "../src/commands.ts";
+import { LOAD_AFTERNOON_HELP, helpText } from "../src/commands.ts";
 
 const until = async (cond: () => boolean | Promise<boolean>, n = 400) => {
   for (let i = 0; i < n && !(await cond()); i++) await settle();
@@ -116,11 +116,11 @@ function screens(...lists: string[][]): { screen: Screen; calls: () => number } 
 
 test("settings: MIDDAY_PAUSE_1 and MIDDAY_PAUSE_2, each read on its own and then checked as a pair; a bad pair gives both defaults", () => {
   assert.deepEqual(parseMiddayPauses(undefined, undefined), { first: 630, second: 750, warnings: [] });
-  assert.deepEqual(parseMiddayPauses("11:00", "13:00"), { first: 660, second: 780, warnings: [] });
+  assert.deepEqual(parseMiddayPauses("10:00", "13:00"), { first: 600, second: 780, warnings: [] });
   assert.deepEqual(parseMiddayPauses("10:30", "off"), { first: 630, second: null, warnings: [] });
   assert.deepEqual(parseMiddayPauses(" 10:30 ", "OFF"), { first: 630, second: null, warnings: [] });
   assert.deepEqual(parseMiddayPauses("9:00", "9:30"), { first: 540, second: 570, warnings: [] }, "the earliest first, and the second exactly 30 minutes later");
-  assert.deepEqual(parseMiddayPauses("13:30", "off"), { first: 810, second: null, warnings: [] }, "the latest first");
+  assert.deepEqual(parseMiddayPauses("10:30", "11:00"), { first: 630, second: 660, warnings: [] }, "the latest first (10:30 since round 2, G1-6), and the second 30 minutes later");
   assert.deepEqual(parseMiddayPauses("10:30", "13:30"), { first: 630, second: 810, warnings: [] }, "the latest second");
   // unreadable: that value's own default, with a warning
   const bad1 = parseMiddayPauses("ten thirty", "12:00");
@@ -162,8 +162,8 @@ test("settings reach loadSettings, fly.toml sets all three to their defaults, an
   assert.equal(def.middayPause1Minutes, 630);
   assert.equal(def.middayPause2Minutes, 750);
   assert.equal(def.liveListSize, 25);
-  const set = loadSettings({ ...FAKE_ENV, MIDDAY_PAUSE_1: "11:00", MIDDAY_PAUSE_2: "off", LIVE_LIST_SIZE: "20" });
-  assert.deepEqual([set.middayPause1Minutes, set.middayPause2Minutes, set.liveListSize], [660, null, 20]);
+  const set = loadSettings({ ...FAKE_ENV, MIDDAY_PAUSE_1: "10:00", MIDDAY_PAUSE_2: "off", LIVE_LIST_SIZE: "20" });
+  assert.deepEqual([set.middayPause1Minutes, set.middayPause2Minutes, set.liveListSize], [600, null, 20]);
   const bad = loadSettings({ ...FAKE_ENV, MIDDAY_PAUSE_1: "7:00", LIVE_LIST_SIZE: "40" });
   assert.deepEqual([bad.middayPause1Minutes, bad.middayPause2Minutes, bad.liveListSize], [630, 750, 25]);
   assert.equal(bad.warnings.filter((w) => w.includes("MIDDAY_PAUSE") || w.includes("LIVE_LIST_SIZE")).length, 2);
@@ -318,29 +318,29 @@ test("a full day with two pauses: the second close-out sells to flat, records it
   assert.equal(r.said("trading").filter((t) => t.startsWith("Second mid-day close-out done")).length, 1, "once");
 });
 
-test("non-default times (11:00 and 13:00): both pauses run at their set times, and `status` and `help` name them", async () => {
-  const w = await armedDay({ pause1: 660, pause2: 780 });
+test("non-default times (10:00 and 13:00): both pauses run at their set times, and `status` and `help` name them", async () => {
+  const w = await armedDay({ pause1: 600, pause2: 780 });
   const { r } = w;
-  await r.at("16:59:55");
-  assert.equal(await readPause(r.store, D), null, "no pause at 10:30");
-  await r.at("17:00:00");
+  await r.at("15:59:55");
+  assert.equal(await readPause(r.store, D), null, "no pause before 10:00");
+  await r.at("16:00:00");
   await until(async () => Boolean(await phase(w, MIDDAY_PHASE)));
-  assert.equal((await readPause(r.store, D))!.since, z("17:00:00").toISOString());
-  assert.ok(r.said("commands").some((t) => t.startsWith("Morning (open to 11:00 AM CT): ")), "the morning line names the set time");
-  r.ownerSays("go", "17:05:00");
-  await r.at("17:05:05");
+  assert.equal((await readPause(r.store, D))!.since, z("16:00:00").toISOString());
+  assert.ok(r.said("commands").some((t) => t.startsWith("Morning (open to 10:00 AM CT): ")), "the morning line names the set time");
+  r.ownerSays("go", "16:05:00");
+  await r.at("16:05:05");
   await r.at("18:30:00");
   assert.equal(await readPause2(r.store, D), null, "no pause at 12:30");
   await r.at("19:00:00");
   await until(async () => Boolean(await phase(w, MIDDAY2_PHASE)));
   assert.equal((await readPause2(r.store, D))!.since, z("19:00:00").toISOString());
-  assert.ok(r.said("commands").some((t) => t.startsWith("Session 2 (11:05 AM CT to 1:00 PM CT): ")), r.said("commands").filter((t) => t.startsWith("Session")).join(" | "));
+  assert.ok(r.said("commands").some((t) => t.startsWith("Session 2 (10:05 AM CT to 1:00 PM CT): ")), r.said("commands").filter((t) => t.startsWith("Session")).join(" | "));
   assert.ok(r.said("trading").includes("Second mid-day close-out done: the account is flat. Paused for the second mid-day pause."));
   r.ownerSays("status\nhelp", "19:01:00");
   await r.at("19:01:05");
-  assert.ok(r.said("commands").some((t) => t.includes("Settings: mid-day pauses 11:00 AM CT and 1:00 PM CT")));
+  assert.ok(r.said("commands").some((t) => t.includes("Settings: mid-day pauses 10:00 AM CT and 1:00 PM CT")));
   const help = r.said("commands").find((t) => t.includes("**Commands**"))!;
-  assert.ok(help.includes("`go` end a mid-day pause (at 11:00 AM CT and 1:00 PM CT) once its close-out is flat."), help);
+  assert.ok(help.includes("`go` end a mid-day pause (at 10:00 AM CT and 1:00 PM CT) once its close-out is flat."), help);
   // back to the defaults for the module's later tests
   configureMiddayPauses({ first: 630, second: 750 });
 });
@@ -350,11 +350,11 @@ test("help: both pause times, under Discord's 2,000 characters with or without t
     configureMiddayPauses({ first: 630, second: 750 });
     const h = helpText();
     assert.ok(h.includes("`go` end a mid-day pause (at 10:30 AM CT and 12:30 PM CT) once its close-out is flat."));
-    for (const extra of ["`load afternoon` while flat, during a mid-day pause or after `stop` or `flatten`, which it clears, before 1:30 PM CT (or the last entry, if earlier): a load window of at most 30 minutes (1 share churn, 75 dollars a position, up to 150 orders a minute even above today's approved limit), then entries pause and a close-out sells to flat. `load afternoon stop 5 take 3`: that window only (stop 2 to 10 cents, take 1 to 10; default 2, 1). On a normal morning the cheap-symbol screen runs first (a few minutes; `stop`, `flatten` or `go` meanwhile cancels it: after `stop` or `flatten` send `load afternoon` again, after a `go` first `stop` or `flatten`)."]) {
+    for (const extra of [LOAD_AFTERNOON_HELP]) {
       assert.ok([h, extra].join("\n").length < 2000, `${[h, extra].join("\n").length}`);
     }
-    configureMiddayPauses({ first: 840 - 60, second: null });
-    assert.ok(helpText().includes("`go` end a mid-day pause (at 1:00 PM CT) once its close-out is flat."));
+    configureMiddayPauses({ first: 600, second: null });
+    assert.ok(helpText().includes("`go` end a mid-day pause (at 10:00 AM CT) once its close-out is flat."));
   } finally {
     configureMiddayPauses({ first: 630, second: 750 });
   }

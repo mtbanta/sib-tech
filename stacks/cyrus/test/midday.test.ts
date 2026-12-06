@@ -728,7 +728,7 @@ test("the loss stop on: the morning line and the 1:30 note say trading stays pau
 });
 
 test("`hold` lives in its own key: sent before 10:30 it survives the pause's own writes, and its reply does not offer `go` to trade", async () => {
-  const w = await armedDay();
+  const w = await armedDay({ secondOff: true }); // one pause: the one-pause wording (CC's yes, round 2 of 2026-12-06)
   const { r } = w;
   w.r.ownerSays("hold", "16:00:00");
   await r.at("16:00:05");
@@ -765,7 +765,7 @@ test("a process that started before the pause (an earlier deploy) does not count
 });
 
 test("`hold` with the stop flag on says what will really happen", async () => {
-  const w = await armedDay();
+  const w = await armedDay({ secondOff: true }); // one pause: the one-pause wording (CC's yes, round 2 of 2026-12-06)
   const { r } = w;
   w.r.ownerSays("stop", "16:00:00");
   await r.at("16:00:05");

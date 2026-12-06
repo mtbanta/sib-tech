@@ -194,6 +194,19 @@ export function secondPauseSkipWhy(o: { p1: MiddayPause | null; afternoonStarted
   return null;
 }
 
+// Round 2 of 2026-12-06 (G1-1): the second close-out is due or still running at `now`, read from the day record and the pause records alone,
+// so `load afternoon` is refused meanwhile, as it is while the first close-out has not finished flat. The worker's midday2Due conditions:
+// from the second pause's time until its close-out has finished flat (`midday2` written), unless it was recorded as not running
+// (`midday2Skipped`), an afternoon load window was started (`afternoonStarted`), or it will not run (secondPauseSkipWhy). Builder's reading,
+// for Michael to confirm: the worker's in-memory skip mark (kept if writing `midday2Skipped` failed) cannot be read here, so in that rare case
+// this stays true and `load afternoon` is refused (fails closed).
+export function secondCloseoutPending(day: Pick<DayRecord, "isTradingDay" | "openAt" | "closeAt" | "phases">, now: Date, p1: MiddayPause | null, p2: MiddayPause | null, afternoonStarted: boolean): boolean {
+  const at = secondPauseAt(day);
+  if (!at || now < at || day.phases[MIDDAY2_PHASE] || day.phases[MIDDAY2_SKIPPED_PHASE] || afternoonStarted) return false;
+  if (p2?.since) return true;
+  return secondPauseSkipWhy({ p1, afternoonStarted }) === null;
+}
+
 // What a start-up does about the pause. `deploy` is true when the start note saw a new release; `startedAfterPause` is true when
 // this process started after the pause began (a start before it, such as an evening deploy, is not a mid-day deploy).
 export type StartupAction = "none" | "resume" | "stay-plain-restart" | "stay-hold" | "stay-late" | "stay-stop" | "not-flat-yet";
@@ -319,7 +332,11 @@ function pause2RouteRefusals(f: DeployFacts): string[] {
   if (!f.day || !times) out.push("today has no mid-day cycle");
   else {
     if (!midday2Flat(f.day)) out.push("the second mid-day close-out has not finished flat (day phase `midday2` with `midday2Flat: yes`)");
-    if (!f.pause2?.since || f.now < new Date(f.pause2.since)) out.push("it is before the second mid-day close-out");
+    // Round 2 of 2026-12-06 (G1-4): a stored start that is not a readable time fails closed (a comparison with an unreadable time is false,
+    // which would have let the check pass).
+    const since2 = f.pause2?.since ? Date.parse(f.pause2.since) : Number.NaN;
+    if (f.pause2?.since && Number.isNaN(since2)) out.push("the second mid-day pause's stored start is not a readable time");
+    else if (Number.isNaN(since2) || f.now.getTime() < since2) out.push("it is before the second mid-day close-out");
     if (f.now >= times.resumeUntil && !f.afterOneThirtyAllowed) out.push(`it is ${centralClock(times.resumeUntil)} or later (pass --after-130 only if Michael asked)`);
     if (f.day.closeAt && f.now >= f.day.closeAt) out.push("the market is closed: use a normal deploy");
   }
@@ -365,6 +382,12 @@ export function deployRefusals(f: DeployFacts): string[] {
   // (the first's words unchanged).
   const pauseLines = f.pause2?.since ? viaPause2.map((r) => `mid-day pause route (second pause): ${r}`) : viaPause.map((r) => `mid-day pause route: ${r}`);
   return [...common, ...pauseLines, ...viaStop.map((r) => `own stop route: ${r}`)];
+}
+
+// Round 2 of 2026-12-06 (G2-3b): what comes next when a mid-day line is written at or after the end of the automatic resume and nothing
+// else blocks trading (`until`: that end; `last`: the last entry, later than now, or blockedNext would have said no entries are left).
+export function lateResumeLine(until: string, last: string): string {
+  return `It is ${until} or later, so a deploy no longer resumes trading on its own: send \`go\` to trade until ${last} (the last entry).`;
 }
 
 // Which route a deploy that passed went by (for the tool's output).

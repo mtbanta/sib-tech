@@ -82,17 +82,19 @@ export function parseFirstEntryMinutes(raw: string | undefined): { minutes: numb
   };
 }
 
-// MICHAEL'S REQUEST A OF 2026-12-06 (about 12:30 PM CT), word for word: "Three sessions a day: a second mid-day pause, default 12:30 PM CT,
-// run exactly like the 10:30 one (close-out to flat, review, deploy window by the mid-day route with my written yes, resume on my go). Both
-// pause times become settings. In the same piece: the live list size becomes a setting, default 25 on normal days (load days stay 30), and
-// the screen re-runs at each pause while flat, using the 8:15 ranking, so each session gets its own list."
-// The pause times are Central clock times, written "HH:MM" on a 24-hour clock (12:30 is half past noon). Bounds (CC's design, builder's
-// reading for Michael to confirm): the first no earlier than 9:00 AM and no later than 1:30 PM; the second "off", or at least 30 minutes
-// after the first and no later than 1:30 PM (so a resume is still possible). A value that does not read as a time falls back to its own
-// default with a warning; a pair outside the bounds falls back to both defaults with a warning (it does not stop the worker).
+// MICHAEL'S REQUEST A OF 2026-12-06 (about 12:30 PM CT), word for word: "A. Three sessions a day: a second mid-day pause, default 12:30 PM
+// CT, run exactly like the 10:30 one (close-out to flat, review, deploy window by the mid-day route with my written yes, resume on my go).
+// Both pause times become settings. In the same piece: the live list size becomes a setting, default 25 on normal days (load days stay 30),
+// and the screen re-runs at each pause while flat, using the 8:15 ranking, so each session gets its own list."
+// The pause times are Central clock times, written "HH:MM" on a 24-hour clock (12:30 is half past noon). Bounds (CC's design, for Michael
+// to confirm): the first from 9:00 AM to 10:30 AM only (CC's decision of 2026-12-06 in round 2, so a load day's window of up to 150 orders a
+// minute never runs past Michael's "until the 10:30 pause"); the second "off", or at least 30 minutes after the first and no later than
+// 1:30 PM (so a resume is still possible). A value that does not read as a time falls back to its own default with a warning; a pair
+// outside the bounds (a first pause after 10:30 included) falls back to both defaults with a warning (it does not stop the worker).
 export const DEFAULT_MIDDAY_PAUSE_1_MINUTES = 10 * 60 + 30;
 export const DEFAULT_MIDDAY_PAUSE_2_MINUTES = 12 * 60 + 30;
 export const MIN_MIDDAY_PAUSE_1_MINUTES = 9 * 60;
+export const MAX_MIDDAY_PAUSE_1_MINUTES = 10 * 60 + 30;
 export const MAX_MIDDAY_PAUSE_MINUTES = 13 * 60 + 30;
 export const MIN_MIDDAY_PAUSE_GAP_MINUTES = 30;
 
@@ -132,10 +134,10 @@ export function parseMiddayPauses(raw1: string | undefined, raw2: string | undef
       else second = t;
     }
   }
-  const firstOk = first >= MIN_MIDDAY_PAUSE_1_MINUTES && first <= MAX_MIDDAY_PAUSE_MINUTES;
+  const firstOk = first >= MIN_MIDDAY_PAUSE_1_MINUTES && first <= MAX_MIDDAY_PAUSE_1_MINUTES;
   const secondOk = second === null || (second >= first + MIN_MIDDAY_PAUSE_GAP_MINUTES && second <= MAX_MIDDAY_PAUSE_MINUTES);
   if (!firstOk || !secondOk) {
-    warnings.push(`Settings MIDDAY_PAUSE_1 and MIDDAY_PAUSE_2 give ${clockWords(first)} and ${second === null ? "off" : clockWords(second)}: the first must be from ${clockWords(MIN_MIDDAY_PAUSE_1_MINUTES)} to ${clockWords(MAX_MIDDAY_PAUSE_MINUTES)}, and the second "off" or at least ${MIN_MIDDAY_PAUSE_GAP_MINUTES} minutes after the first and no later than ${clockWords(MAX_MIDDAY_PAUSE_MINUTES)}: using both defaults, ${clockWords(DEFAULT_MIDDAY_PAUSE_1_MINUTES)} and ${clockWords(DEFAULT_MIDDAY_PAUSE_2_MINUTES)}`);
+    warnings.push(`Settings MIDDAY_PAUSE_1 and MIDDAY_PAUSE_2 give ${clockWords(first)} and ${second === null ? "off" : clockWords(second)}: the first must be from ${clockWords(MIN_MIDDAY_PAUSE_1_MINUTES)} to ${clockWords(MAX_MIDDAY_PAUSE_1_MINUTES)}, and the second "off" or at least ${MIN_MIDDAY_PAUSE_GAP_MINUTES} minutes after the first and no later than ${clockWords(MAX_MIDDAY_PAUSE_MINUTES)}: using both defaults, ${clockWords(DEFAULT_MIDDAY_PAUSE_1_MINUTES)} and ${clockWords(DEFAULT_MIDDAY_PAUSE_2_MINUTES)}`);
     return { first: DEFAULT_MIDDAY_PAUSE_1_MINUTES, second: DEFAULT_MIDDAY_PAUSE_2_MINUTES, warnings };
   }
   return { first, second, warnings };

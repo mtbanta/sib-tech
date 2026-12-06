@@ -11,7 +11,11 @@
 // choice (c) of 2026-12-06, builder's reading for Michael to confirm), so `load afternoon` and its load-day short-circuits are unchanged.
 //
 // Each pause's outcome is kept in a day phase (`rescreen1`, `rescreen2`), so it runs at most once per pause and a restart or a deploy never
-// repeats it: "done|<time>|<names>", "failed|<time>|<why>" or "skipped|<time>|<why>".
+// repeats it: "done|<time>|<names>", "failed|<time>|<why>", "notswitched|<time>|<why>" (round 2, G2-2: the screen ran but the list was
+// not switched: Alpaca showed a position or an open order, or the pause ended while it ran or right after the new list was written) or
+// "skipped|<time>|<why>" (it did not run: a load day, a window asked for, the pause over before the first try, no entries left; and, kept
+// under "skipped" so the stored word stays the same, a failed try followed by the end of the pause before the next try, whose reason
+// starts "failed " and is worded apart, rescreenFailedThenResumed).
 import type { PauseNo } from "./midday.ts";
 import { centralClock } from "./time.ts";
 
@@ -19,8 +23,14 @@ export const rescreenPhase = (n: PauseNo): string => `rescreen${n}`;
 // The waits before the second and third tries (Michael's standing rule of 2026-11-13: a limit and a backoff): at most 3 tries in all.
 export const RESCREEN_RETRY_WAITS_MS = [30_000, 60_000] as const;
 export const RESCREEN_MOST_TRIES = 1 + RESCREEN_RETRY_WAITS_MS.length;
+// Why the re-screen stands aside for the afternoon load window (a true skip).
+export const RESCREEN_WINDOW_ASKED = "the afternoon load window was asked for, so its own screen decides the list";
+// Round 2 (G2-2): a try failed, then the pause ended before the next try.
+export function rescreenFailedThenResumed(tries: number, lastError: string): string {
+  return `failed ${tries === 1 ? "once" : `${tries} times`}, then trading resumed before the next try${lastError ? ` (last error: ${lastError})` : ""}`;
+}
 
-export type RescreenOutcome = "done" | "failed" | "skipped";
+export type RescreenOutcome = "done" | "failed" | "skipped" | "notswitched";
 export function rescreenValue(outcome: RescreenOutcome, at: Date, detail: string): string {
   return `${outcome}|${at.toISOString()}|${detail.replace(/\|/g, "/")}`;
 }
@@ -32,6 +42,8 @@ export function rescreenWords(v: string): string {
   const at = iso && !Number.isNaN(Date.parse(iso)) ? centralClock(new Date(iso)) : "?";
   if (outcome === "done") return `switched the live list to ${detail} names at ${at}`;
   if (outcome === "failed") return `failed at ${at} after its tries (${detail}), so the earlier list stayed`;
+  if (outcome === "notswitched") return `ran but did not switch the list (${detail}), so the earlier list stayed`;
+  if (outcome === "skipped" && detail.startsWith("failed ")) return `${detail}, so the earlier list stayed`;
   if (outcome === "skipped") return `did not run (${detail})`;
   return v;
 }
