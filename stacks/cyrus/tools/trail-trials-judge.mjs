@@ -701,6 +701,10 @@ export function kcShape(entry, tp, stop, qty) {
   if (tp.status === "held" && stop.status === "held" && Number(tp.qty) === qty && Number(stop.qty) === qty) return "3";
   return null;
 }
+// The shape of one recorded read after the cancel (its entry and nested exits).
+const shapeOf = (a, qty) => kcShape(a.entry, a.legs.find(isLimitLeg) ?? null, a.legs.find(isStopLeg) ?? null, qty);
+// Both exits resized to the shares bought and live (the take-profit new or accepted, the stop held or accepted), nothing sold; the exits alone.
+const liveFor = (tp, stop, bought) => Boolean(tp && stop && KC_TP_LIVE.has(tp.status) && KC_STOP_WAITING.has(stop.status) && Number(tp.qty) === bought && Number(stop.qty) === bought && Number(tp.filled_qty) === 0 && Number(stop.filled_qty) === 0);
 const KC_WORDS = {
   1: "outcome 1, the exits resized to the shares bought and active",
   2: "outcome 2, the exits cancelled with the rest (the shares left with no exits)",
@@ -750,6 +754,8 @@ export function judgeKC(row) {
   const posWords = typeof pos !== "number" ? "the position could not be read" : null;
   const shape = kcShape(e, tp, s, qty);
   if (shape === "2") {
+    // Exits that first read resized and live and were then cancelled are neither outcome 1 nor plainly outcome 2.
+    if ((k.after ?? []).some((a) => a.entry && a.legs && shapeOf(a, qty) === "1")) return out("not settled", "the exits read resized and live, then cancelled");
     if (posWords) return out("not settled", posWords);
     if (!(pos > 0)) return out("not settled", "the position was not seen above zero");
     const ec = when(e.canceled_at);
@@ -762,6 +768,14 @@ export function judgeKC(row) {
   if (shape === "1") {
     const seen = reads.some((a) => a.legs && a.msAfterCancel <= KC_AFTER_MS && kcShape(a.entry, a.legs.find(isLimitLeg) ?? null, a.legs.find(isStopLeg) ?? null, qty) === "1") || (f.tpMsAfterCancel <= KC_AFTER_MS && f.stopMsAfterCancel <= KC_AFTER_MS);
     if (!seen) return out("not settled", "the exits read resized and live only later than 10 s after the cancel");
+    // Steady (the builder's reading, for Michael to confirm; group 1, round 1): from the first read that showed the exits resized and live, every later
+    // read after the cancel, the exits' own reads and the exits as they stood just before the clean-up's first cancel (when recorded) still show them so.
+    // Exits resized and live, then cancelled a moment later, are not outcome 1.
+    const all = k.after ?? [];
+    const first = all.findIndex((a) => a.entry && a.legs && shapeOf(a, qty) === "1");
+    if (first >= 0 && !all.slice(first).every((a) => a.entry && a.legs && shapeOf(a, qty) === "1")) return out("not settled", "the exits read resized and live, then a later read showed them otherwise or could not show them");
+    const bc = k.beforeCleanup;
+    if (bc && !liveFor(bc.tp, bc.stop, bought)) return out("not settled", "the exits read resized and live, then otherwise just before the clean-up");
     if (posWords) return out("not settled", posWords);
     if (pos !== bought) return out("not settled", `the position read ${pos}, not the ${bought} bought`);
     return out("1", `${bought} of ${qty} bought; the take-profit ${tp.status} and the stop ${s.status}, each for ${bought}`);

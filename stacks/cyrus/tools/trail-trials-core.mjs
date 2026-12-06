@@ -1283,11 +1283,22 @@ export class TrailRunner {
   // ---- KC, the option C trial: one try (the plan's section 1) ----
   // Buys 10 shares as a market bracket priced as the worker would, watches the entry by its id 4 times a second for up to 3 s after Alpaca accepts it, and
   // at the first read that shows it partly filled sends ONE cancel to the entry. Then it reads the entry (its two exits come with it, nested) every 0.5 s
-  // for up to 10 s, then each exit by its own id (following a replacement) and the position. The clean-up (cleanUp, as for every trial) follows.
+  // for the full 10 s (ending early only once both exits read cancelled or the entry filled whole), then each exit by its own id (following a
+  // replacement) and the position. The clean-up (cleanUp, as for every trial) follows; just before it cancels anything, each exit is recorded as it stands
+  // (beforeCleanup).
   // Bounds: the watch is at most 12 reads at fixed 0.25 s gaps; the reads after the cancel at most 20 at fixed 0.5 s gaps; the position at most 3 reads,
   // 0.5 s then 1 s apart; the exits at most 5 reads each (chase). Nothing is ever sent again: the buy and the cancel go once (req refuses a second
   // POST of one client id, and counts DELETEs), and only reads repeat, on those fixed schedules (Michael's rule of 2026-11-13: a limit and a backoff).
   async kc(ctx) {
+    // Room for the whole try first, while flat, so no pacing wait can fall anywhere between the price read and the clean-up. A try whose wait for room
+    // runs past its time limit (or past the run's end) sent nothing: it is not run, so the two-in-a-row and 40-try rules count it.
+    try {
+      await this.room(ctx, KC.burst);
+    } catch (err) {
+      if (err instanceof TrialEnd && !(err instanceof NotRun)) throw new NotRun(`not run: ${err.message}`);
+      throw err;
+    }
+    // The price read just before the buy (market data, not counted against the trading cap), for the bracket and the largest-position check.
     const p = await this.price(ctx.symbol);
     if (!p) throw new NotRun("not run: no fresh price");
     ctx.row.priceAtEntry = p;
@@ -1295,11 +1306,9 @@ export class TrailRunner {
     ctx.row.bracket = b;
     const body = entryBody({ symbol: ctx.symbol, qty: KC.qty, stopPrice: b.stopPrice, takeProfitPrice: b.takeProfitPrice, clientOrderId: kcId(this.d.date, "e", ctx.symbol, this.stamp()) });
     if (!(buyCost(p, KC.qty) <= this.maxPos)) throw new NotRun(NO_FIT);
-    // Room for the whole burst first, while flat, so no pacing wait can fall between a partial fill and its cancel.
-    await this.room(ctx, KC.burst);
-    const k = (ctx.row.kc = { watch: [], watchEnd: null, partialSeen: false, partialQty: null, partialAt: null, otherEnd: null, cancel: null, after: [], final: null, exitUnread: false, complete: false });
+    const k = (ctx.row.kc = { watch: [], watchEnd: null, partialSeen: false, partialQty: null, partialAt: null, otherEnd: null, cancel: null, after: [], final: null, beforeCleanup: null, exitUnread: false, complete: false });
     const r = await this.sendEntry(ctx, body, p);
-    const ids = { tp: null, stop: null };
+    const ids = (ctx.kcIds = { tp: null, stop: null }); // also read by beforeCleanup
     const noteLegs = (o) => {
       ids.tp ??= (o?.legs ?? []).find(isLimit)?.id ?? null;
       ids.stop ??= (o?.legs ?? []).find(isStop)?.id ?? null;
@@ -1322,9 +1331,11 @@ export class TrailRunner {
       noteLegs(o);
       const filled = Number(o.filled_qty);
       if (filled > 0 && filled < KC.qty) {
-        if (o.status === "partially_filled") partial = o;
-        else {
-          // A part bought and the entry already being ended, or ended, before this tool sent anything (the worker's sweep, perhaps): no cancel of ours.
+        if (o.status === "partially_filled") {
+          partial = o;
+          k.watchEnd = "partial";
+        } else {
+          // A part bought and the entry already being ended, or ended, by something other than this tool, before it sent anything: no cancel of ours.
           k.otherEnd = o.status;
           k.final = { entry: pick(o) };
           break;
@@ -1349,8 +1360,8 @@ export class TrailRunner {
       ctx.cancelsSent++;
       const c = await this.req("DELETE", `/v2/orders/${ctx.entryId}`, null, { ctx });
       k.cancel = { sentAt: iso(c.sentAt), answeredAt: iso(c.sentAt + c.ms), ms: c.ms, http: c.status, ok: c.ok, refused: c.refused, unclear: c.unclear, error: c.error };
-      // The reads after it: at fixed times from its answer (0.5, 1.0, ... 10.0 s), ending early once the answer is plain (the exits resized and live,
-      // both cancelled, or the entry filled whole). Outcome 3 (both still held) needs the full 10 s.
+      // The reads after it: at fixed times from its answer (0.5, 1.0, ... 10.0 s), ending early only once the answer cannot change (both exits
+      // cancelled, or the entry filled whole). Outcomes 1 and 3 need the full 10 s: exits resized and live at first may still be cancelled after.
       const t0 = c.sentAt + c.ms;
       for (let i = 1; i <= KC.afterReads; i++) {
         const wait = t0 + i * KC.afterGapMs - this.now();
@@ -1364,7 +1375,7 @@ export class TrailRunner {
         noteLegs(o);
         const legs = Array.isArray(o.legs) ? o.legs.map(pick) : null;
         k.after.push({ at: iso(at), msAfterCancel: at - t0, entry: pick(o), legs });
-        if (["1", "2", "crossed"].includes(kcShape(pick(o), legs?.find(isLimit) ?? null, legs?.find(isStop) ?? null, KC.qty) ?? "")) break;
+        if (["2", "crossed"].includes(kcShape(pick(o), legs?.find(isLimit) ?? null, legs?.find(isStop) ?? null, KC.qty) ?? "")) break;
       }
       // Each exit by its own id (a replacement followed), then the position.
       const t1 = this.now();
@@ -1430,6 +1441,16 @@ export class TrailRunner {
   // already ended. When every stop reads ended, the take-profits are read once more after them, so a sale that ended the stop would show. Nothing is
   // recorded after an unclear answer.
   async beforeCleanup(ctx) {
+    // KC: each exit as the clean-up's own fresh reads show it, just before its first cancel (reads already made; nothing is sent here).
+    if (ctx.kind === "KC" && ctx.row.kc && ctx.kcIds) {
+      const latest = (id) => {
+        let o = id ? (ctx.known.get(id) ?? null) : null;
+        for (let i = 0; i < 5 && o?.status === "replaced" && o.replaced_by && ctx.known.has(o.replaced_by); i++) o = ctx.known.get(o.replaced_by);
+        return o;
+      };
+      ctx.row.kc.beforeCleanup = { at: iso(this.now()), tp: pick(latest(ctx.kcIds.tp)), stop: pick(latest(ctx.kcIds.stop)) };
+      return;
+    }
     if (!ctx.stopIds.length || !ctx.tpIds.length || ctx.unclear.size > 0 || ctx.row.raises.some((r) => r.unclear) || ctx.row.moves.some((m) => m.unclear)) return;
     const of = (ids) => ids.map((x) => ctx.known.get(x) ?? null);
     const stops = of(ctx.stopIds);
@@ -1546,7 +1567,9 @@ export class TrailRunner {
     // called a resting stop.
     const entry = ctx.entryId ? ctx.known.get(ctx.entryId) : null;
     const inert = ctx.kind === "KC" && stop?.status === "held" && ["canceled", "expired"].includes(entry?.status) && Number(entry?.filled_qty) < Number(entry?.qty);
-    const stopWords = inert ? `a stop reads held (at ${stop.stop_price}) under the cancelled entry; held exits never start, so these shares have NO working stop` : stop ? `its stop still rests (${stop.status}, at ${stop.stop_price})` : own.unread ? "whether a stop still rests could not be read" : "NO stop rests";
+    // KC: a stop whose cancel is on its way is not called resting (the plan's words are unchanged).
+    const cancelling = ctx.kind === "KC" && stop?.status === "pending_cancel";
+    const stopWords = inert ? `a stop reads held (at ${stop.stop_price}) under the cancelled entry; held exits never start, so these shares have NO working stop` : cancelling ? `its stop's cancel is still pending (at ${stop.stop_price}), so it may or may not still protect these shares` : stop ? `its stop still rests (${stop.status}, at ${stop.stop_price})` : own.unread ? "whether a stop still rests could not be read" : "NO stop rests";
     return `${ctx.symbol}: ${h === null ? "an unknown number of" : h.qty} share(s) left; ${stopWords}; ${other.length ? `also open: ${other.map((o) => `${o.side} ${o.type} (${o.status})`).join(", ")}` : "no other order of the trial's is open"}`;
   }
   surprise(ctx, why) {
@@ -1617,7 +1640,9 @@ export class TrailRunner {
     this.rows.push(row);
     this.rec(row);
     const said = row.trial === "KC" ? `KC try ${row.run} on ${row.symbol ?? "no stock"}: ${row.judged.words}` : `${row.trial} run ${row.run} on ${row.symbol ?? "no stock"}: ${row.judged.verdict}`;
-    this.d.say(`${said}${row.ended === "complete" ? "" : `, ended: ${row.ended}`}; ${row.cleanup.flat ? "flat" : "NOT FLAT"} after it; ${row.requests ?? 0} requests in ${Math.round(((row.bodyMs ?? 0) + (row.cleanupMs ?? 0)) / 1000)} s${row.surprise ? `; surprise: ${row.surprise}` : ""}`);
+    // A KC try not run says why once (in its words), not again as how it ended.
+    const endedToo = row.ended !== "complete" && !(row.trial === "KC" && row.notRun && row.ended === row.notRun);
+    this.d.say(`${said}${endedToo ? `, ended: ${row.ended}` : ""}; ${row.cleanup.flat ? "flat" : "NOT FLAT"} after it; ${row.requests ?? 0} requests in ${Math.round(((row.bodyMs ?? 0) + (row.cleanupMs ?? 0)) / 1000)} s${row.surprise ? `; surprise: ${row.surprise}` : ""}`);
     return row;
   }
   // KC's tries (the plan's section 2): at most 40, inside the 15 minutes and before 11:15 AM Central; the run ends early after 3 informative tries, after a
@@ -1625,16 +1650,19 @@ export class TrailRunner {
   // be run. Bounded: at most KC.tries turns, each with a bounded wait for request room.
   async runKC() {
     let notRun = 0;
+    // The run's own minutes (--max-minutes) in the words, when they are not the full 15.
+    const minutes = Math.round(this.d.maxMs / 60_000);
+    const noRoom = minutes === MAX_RUN_MS / 60_000 ? "the 15 minutes or 11:15 AM Central left no room for another try" : `the ${minutes} minute${minutes === 1 ? "" : "s"} set by --max-minutes (within the 15 minutes or 11:15 AM Central) left no room for another try`;
     for (let i = 0; i < KC.tries && !this.stopReason; i++) {
       if (this.startLeftMs() < LIMIT_MS.KC) {
-        this.kcEnd = "the 15 minutes or 11:15 AM Central left no room for another try";
+        this.kcEnd = noRoom;
         break;
       }
       // Wait for room while flat, before the guards and the buy.
       await this.pace(this.bodyCap, NEED.KC);
       if (this.stopReason) break;
       if (this.startLeftMs() < LIMIT_MS.KC) {
-        this.kcEnd = "the 15 minutes or 11:15 AM Central left no room for another try";
+        this.kcEnd = noRoom;
         break;
       }
       const row = await this.trial("KC", i + 1);
@@ -1709,7 +1737,7 @@ export class TrailRunner {
     const notFlat = finalFlat !== true || this.notFlatSeen !== null || this.guardUnread || this.rows.some((r) => r.cleanup?.flat !== true);
     if (notFlat) {
       this.d.say("NOT FLAT (or not shown to be flat). Tell Michael at once; his stop is on, and this tool sends nothing more. What is left:");
-      for (const r of this.rows) if (r.cleanup?.flat !== true) this.d.say(`  after ${r.trial} run ${r.run}: ${r.cleanup?.left ?? "not known"}`);
+      for (const r of this.rows) if (r.cleanup?.flat !== true) this.d.say(`  after ${r.trial} ${r.trial === "KC" ? "try" : "run"} ${r.run}: ${r.cleanup?.left ?? "not known"}`);
       if (this.notFlatSeen) this.d.say(`  seen by a guard after a buy: ${this.notFlatSeen}`);
       if (this.guardUnread) this.d.say("  a check between trials could not read the positions or open orders");
       if (finalFlat !== true) this.d.say(`  at the end of the run: ${left ?? "not known"}`);
