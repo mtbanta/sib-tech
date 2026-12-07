@@ -1374,3 +1374,10 @@ Michael asked to wrap up at 96 percent of his weekly usage (it resets at 6 PM CT
 - **Monday if nothing else ships:** v55 runs as on Friday (one mid-day pause at 10:30). No KC trial. Usual evening limits approval and `go`.
 - Guard tally this session: 8. Free space: 74 GB. Review copies kept for round 2: `rev-a1-g1`, `rev-a1-g2`, `rev-b1-g1`, `rev-b1-g2`, `rev-d1`; worktrees `wt-a`, `wt-b`, `wt-d` (all pushed). No test or wait process left running.
 - **D's branch on GitHub:** the rebased D (`c0bab91`) is pushed as `guard-2026-12-06-r2`. Replacing the pre-rebase `guard-2026-12-06` on GitHub needed a force push, which the permission check refused, so the old GitHub copy (`fab537e`) stays as it was; the local branch `guard-2026-12-06` is at `c0bab91`. Use `guard-2026-12-06-r2`.
+
+## Monday 2026-12-07: the review waits set (about 7:05 AM CT)
+
+Michael asked to set today's waits: the mid-day pause review and the end-of-day review. Fly runs v55 (one mid-day pause at 10:30). The script is archive 4's reviewed `phase-wait.mjs`, copied into the scratch folder (`waits-mon/phase-wait.mjs`); tested first against Friday's stored summary (fired on the first look). Each is a node process that ends by itself, reads the day record in a read-only transaction, writes its result to a file in that folder, and never matches its own command line:
+- **Mid-day review:** process 29299 (task `blqnl4zog`), phase `midday` with `middayFlat: yes` for 2026-12-07; first look 10:30:30 AM CT, 30 s growing by half to 300 s; gives up 1:30 PM CT; hard exit 1:32 PM CT. When it fires: `builds/midday-review-brief.md`, normal-day sections.
+- **End-of-day review:** process 29302 (task `bsxxol63d`), phase `summary` for 2026-12-07; first look 3:05:30 PM CT, 30 s growing by half to 300 s; gives up 9:00 PM CT; hard exit 9:02 PM CT. When it fires: `builds/daily-review-brief.md`.
+Both need this session open and the Mac awake. After any compaction, and at least every 30 minutes while a wait runs, its log or result file (`mon-midday.result`, `mon-eod.result`) is checked (Michael's rule of 2026-12-03).
