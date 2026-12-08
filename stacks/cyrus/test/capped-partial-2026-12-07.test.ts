@@ -78,6 +78,17 @@ async function setup(o: { pair?: boolean; trail?: boolean; alpacaCancelsExits?: 
 }
 type S = Awaited<ReturnType<typeof setup>>;
 
+// Every sell order asked of the simulator, accepted or refused, in order: [quantity, stop price or null, take-profit or null].
+function recordSells(s: S): Array<[number, number | null, number | null]> {
+  const calls: Array<[number, number | null, number | null]> = [];
+  const real = s.sim.submitSell.bind(s.sim);
+  s.sim.submitSell = async (x: any) => {
+    calls.push([x.qty, x.stopPrice ?? null, x.takeProfitPrice ?? null]);
+    return real(x);
+  };
+  return calls;
+}
+
 // What every kept case must show: the fresh stop (or pair) for exactly `n` shares at the entry's own prices, the position kept, nothing sold,
 // no fast sale, the rows, and the plain line with the alerts footer.
 function keptWithProtection(s: S, n: number, pair: boolean) {
@@ -110,7 +121,7 @@ function keptWithProtection(s: S, n: number, pair: boolean) {
   const lines = s.r.said("alerts").filter((t) => t.startsWith("**AAA: a capped entry bought"));
   assert.equal(lines.length, 1, s.r.said("alerts").join(" | "));
   const how = pair ? `an exit pair at the entry's own prices (stop ${STOP.toFixed(2)}, take-profit ${TAKE.toFixed(2)})` : `a fresh stop at ${STOP.toFixed(2)}, the entry's own stop price`;
-  assert.ok(lines[0]!.startsWith(`**AAA: a capped entry bought ${n} of 9 shares by its 5 second limit; the rest is cancelled and I keep the ${n} share${n === 1 ? "" : "s"} with ${how}.**`), lines[0]!);
+  assert.ok(lines[0]!.startsWith(`**AAA: a capped entry bought ${n} of its 9 shares before Alpaca cancelled the rest at its 5 second limit; I keep the ${n} share${n === 1 ? "" : "s"} with ${how}.**`), lines[0]!);
   assert.ok(lines[0]!.trimEnd().endsWith("Paper trading only."), "the alerts footer");
   assert.ok(!s.r.said("alerts").some((t) => t.includes("so I sold") || t.includes("I sent a sell")), "no sale line");
   assert.equal(s.r.bot.posts.filter((p) => p.mention).length, 0, "no mention");
@@ -127,6 +138,7 @@ for (const pair of [false, true]) {
     const cancel = s.ev("capped_partial_cancel");
     assert.equal(cancel.length, 1, s.logged.map((x) => x.event).join(","));
     assert.deepEqual([cancel[0]!.data.filledQty, cancel[0]!.data.qty, cancel[0]!.data.outcome], [2, 9, "answered"]);
+    assert.equal(Date.parse(cancel[0]!.data.sentAt), cancel[0]!.at - cancel[0]!.data.msToAnswer, "the time the cancel was sent");
     assert.equal(s.e.status, "pending_cancel", "the cancel is travelling");
     await s.fill(2); // 2 more fill before it lands
     await s.runOn(5_100, 120);
@@ -180,6 +192,11 @@ test("the exits left held after the entry is cancelled: no second protection; af
   assert.equal(fin.length, 1);
   assert.deepEqual([fin[0]!.data.route, fin[0]!.data.exits.join("/")], ["today's handling", "held/held"]);
   assert.ok(fin[0]!.at - settleRow.at >= 2_000 && fin[0]!.at - settleRow.at <= 3_000, `decided after the settle wait: ${fin[0]!.at - settleRow.at} ms`);
+  // Round 2 (group 2's blocking 2): the settle row carries the longest wait, the decision row the time really waited.
+  assert.equal(settleRow.data.maxWaitMs, 2_000);
+  assert.equal(settleRow.data.waitMs, undefined);
+  assert.ok(fin[0]!.data.settleWaitedMs >= 2_000 && fin[0]!.data.settleWaitedMs <= fin[0]!.at - settleRow.at, `waited ${fin[0]!.data.settleWaitedMs} ms`);
+  assert.equal(typeof fin[0]!.data.decidedAt, "string");
   assert.ok(!s.logged.some((x) => x.event === "lost_exit_fast_start"), "no fast sale");
 });
 
@@ -199,7 +216,7 @@ test("the price already under the stop: Alpaca refuses the fresh stop, and the e
   assert.equal(s.ev("fresh_stop_refused").length, 1);
   const prot = s.ev("capped_partial_protect");
   assert.deepEqual(prot.map((x) => x.data.outcome), ["refused, sold at market"]);
-  assert.ok(s.r.said("alerts").some((t) => t.startsWith("**AAA: Alpaca refused the fresh stop for the 4 shares a capped entry bought by its 5 second limit, so I sold them.**")), s.r.said("alerts").join(" | "));
+  assert.ok(s.r.said("alerts").some((t) => t.startsWith("**AAA: Alpaca refused the fresh stop for the 4 shares a capped entry bought before Alpaca cancelled the rest at its 5 second limit, so I sold them.**")), s.r.said("alerts").join(" | "));
   assert.ok(!s.logged.some((x) => x.event === "lost_exit_fast_start"));
 });
 
@@ -471,7 +488,7 @@ test("\"at once\": case (i) in 100 ms passes: the fresh stop's time after Alpaca
   console.log(`# at once: fresh stop ${ms} ms after Alpaca's cancel landed (the simulator's cancel: ${s.sim.cancelMs} ms after it was sent)`);
 });
 
-test("a restart after the fresh stop is placed: the first syncs of the new worker with the cyrus-p- stop resting (measured, reported)", async () => {
+test("a restart after the fresh stop is placed: the new worker confirms the cyrus-p- stop at start-up and keeps it (held 4 under its one stop, nothing sold)", async () => {
   const s = await setup();
   s.sim.advance(1_000);
   await s.fill(4);
@@ -479,16 +496,50 @@ test("a restart after the fresh stop is placed: the first syncs of the new worke
   for (let i = 0; i < 10; i++) await settle();
   await s.runOn(5_100, 20);
   assert.equal(s.sim.stopLog.length, 1, "the fresh stop rests");
+  const oldRows = s.logged.length;
   const logged2: Array<{ event: string; data: any; at: number }> = [];
   const r2 = rig<SimBroker>({ broker: s.sim, store: s.r.store, sleep: s.sim.sleep, simClock: s.sim, orderStream: true, log: (_l, event, data) => void logged2.push({ event, data, at: s.sim.simMs }) });
   for (let k = 1; k <= 60; k++) await r2.at(s.at(26_000 + k * 1_000));
   const what = { sold: s.sim.sellLog.map((x) => x.qty), stops: s.sim.stopLog.map((x) => x.qty), pairs: s.sim.pairLog.length, held: s.sim.heldQty("AAA"), events: [...new Set(logged2.map((x) => x.event))].filter((e) => /unprotected|fresh_stop|missing|held_exits|capped|startup|stuck|sale/.test(e)) };
   console.log(`# restart: ${JSON.stringify(what)}`);
+  // Round 2 (group 1's finding C): the outcome pinned, not either one.
   assert.equal(s.sim.oversellAttempts, 0, "never more than held");
-  assert.ok(s.sim.heldQty("AAA") === 4 ? s.sim.stopLog.length === 1 && s.sim.sellLog.length === 0 : s.sim.sellLog.reduce((n, x) => n + x.qty, 0) === 4, `kept under its one stop, or sold exactly the 4: ${JSON.stringify(what)}`);
+  assert.equal(s.sim.heldQty("AAA"), 4, "kept");
+  assert.deepEqual(s.sim.stopLog.map((x) => [x.symbol, x.qty, x.stopPrice]), [["AAA", 4, STOP]], "its one fresh stop, at the entry's stop price");
+  assert.deepEqual(s.sim.sellLog, [], "nothing sold");
+  assert.equal(s.sim.pairLog.length, 0);
+  assert.ok(logged2.some((x) => x.event === "startup_fresh_stop_confirmed"), JSON.stringify(what));
+  assert.equal(s.logged.length, oldRows, "the old worker did nothing after the restart");
 });
 
-test("the fresh stop refused and every sale of that try refused: item d's route is spent after that one try (one capped_partial_protect row); the existing route then sells exactly the 4", async () => {
+test("a restart before protection (after the cancel of the rest, before any stop): the new worker no longer knows the entry was capped; today's handling sells exactly the 4, no stop", async () => {
+  const s = await setup();
+  s.sim.advance(1_000);
+  await s.fill(2);
+  s.r.setNow(s.at(5_100));
+  for (let i = 0; i < 10; i++) await settle();
+  assert.equal(s.ev("capped_partial_cancel").length, 1, "the cancel of the rest was sent");
+  assert.equal(s.e.status, "pending_cancel", "the cancel is travelling");
+  await s.fill(2); // 2 more fill before it lands
+  assert.equal(s.sim.stopLog.length + s.sim.pairLog.length + s.sim.sellLog.length, 0, "no stop, pair or sale at the restart");
+  const oldRows = s.logged.length;
+  const logged2: Array<{ event: string; data: any; at: number }> = [];
+  const r2 = rig<SimBroker>({ broker: s.sim, store: s.r.store, sleep: s.sim.sleep, simClock: s.sim, orderStream: true, log: (_l, event, data) => void logged2.push({ event, data, at: s.sim.simMs }) });
+  for (let k = 1; k <= 60; k++) await r2.at(s.at(5_100 + k * 1_000));
+  assert.equal(s.e.status, "canceled");
+  assert.deepEqual(s.sim.sellLog.map((x) => [x.symbol, x.qty]), [["AAA", 4]], "exactly the 4, once");
+  assert.equal(s.sim.stopLog.length + s.sim.pairLog.length, 0, "no fresh stop or pair");
+  assert.equal(s.sim.heldQty("AAA"), 0);
+  assert.equal(s.sim.oversellAttempts, 0, "never more than held");
+  assert.ok(!logged2.some((x) => x.event.startsWith("capped_partial_")), logged2.map((x) => x.event).join(","));
+  assert.ok(logged2.some((x) => x.event === "unprotected_position"), "the new worker's missing-exit sale");
+  assert.equal(s.logged.length, oldRows, "the old worker did nothing after the restart");
+});
+
+const REASON = "a capped entry bought part of its shares before Alpaca cancelled the rest at its 5 second limit, both its exits cancelled";
+const SOLD_REFUSED = "**AAA: Alpaca refused the fresh stop for the 4 shares a capped entry bought before Alpaca cancelled the rest at its 5 second limit";
+
+test("the fresh stop refused and every sale of that try refused: item d's route is spent after that one try (one capped_partial_protect row); the later remainder try's stop (at the entry's stop, for the 4) is refused too and it sells exactly the 4, with the capped rows and words", async () => {
   const s = await setup();
   s.sim.advance(1_000);
   await s.fill(4);
@@ -496,13 +547,55 @@ test("the fresh stop refused and every sale of that try refused: item d's route 
   for (let i = 0; i < 10; i++) await settle();
   s.sim.refuseStops = true;
   s.sim.refuseSellIf = () => s.ev("capped_partial_protect").length === 0; // every sale of the first try refused, then accepted
+  const calls = recordSells(s);
   await s.runOn(5_100, 90);
+  // The orders asked of Alpaca, exactly as before round 2 (fbd8447): three rounds of stop then sale, then the later try's stop then sale.
+  assert.deepEqual(calls, [[4, STOP, null], [4, null, null], [4, STOP, null], [4, null, null], [4, STOP, null], [4, null, null], [4, STOP, null], [4, null, null]], JSON.stringify(calls));
   const prot = s.ev("capped_partial_protect");
   assert.deepEqual(prot.map((x) => x.data.outcome), ["refused, not sold yet"], JSON.stringify(prot.map((x) => x.data)));
-  assert.ok(s.ev("fresh_stop_refused").length >= 1, "refused; any later try is the existing remainder route (stuck retries), not item d's");
+  // Round 2 (group 1's finding C, group 2's blocking 3): every refused stop, the later try's included, pinned, and labelled as the capped entry's.
+  const refused = s.ev("fresh_stop_refused");
+  assert.deepEqual(refused.map((x) => [x.data.qty, x.data.stopPrice, x.data.cappedPartial]), [[4, STOP, true], [4, STOP, true], [4, STOP, true], [4, STOP, true]], JSON.stringify(refused.map((x) => x.data)));
+  const failed = s.ev("sell_failed");
+  assert.equal(failed.length, 3, "the first try's three refused sales");
+  assert.ok(failed.every((x) => x.data.reason === REASON), JSON.stringify(failed.map((x) => x.data.reason)));
   assert.deepEqual(s.sim.sellLog.map((x) => [x.symbol, x.qty]), [["AAA", 4]], "then exactly the 4 sold");
   assert.equal(s.sim.heldQty("AAA"), 0);
   assert.equal(s.sim.oversellAttempts, 0);
+  const alerts = s.r.said("alerts");
+  // (The first try's stuck alert was posted, so the later sale is told by its resolution line, not a sold line.)
+  assert.ok(alerts.some((x) => x.includes("(a capped entry bought them before Alpaca cancelled the rest at its 5 second limit, and Alpaca cancelled both its exits;")), alerts.join(" | "));
+  assert.ok(alerts.some((x) => x.startsWith("AAA: sold (")), alerts.join(" | "));
+  assert.ok(!alerts.some((x) => x.includes("take-profit")), alerts.join(" | "));
+  assert.ok(!s.logged.some((x) => typeof x.data?.reason === "string" && x.data.reason.includes("partial take-profit")), "no row says take-profit");
+});
+
+test("the first try's stop and sales refused, then the later try's stop accepted (the ordinary remainder route): kept, with the capped rows and line", async () => {
+  const s = await setup();
+  s.sim.advance(1_000);
+  await s.fill(4);
+  s.r.setNow(s.at(5_100));
+  for (let i = 0; i < 10; i++) await settle();
+  s.sim.refuseSellIf = () => s.ev("capped_partial_protect").length === 0; // every order of the first try refused, then accepted
+  const calls = recordSells(s);
+  await s.runOn(5_100, 90);
+  // The orders asked of Alpaca, exactly as before round 2 (fbd8447).
+  assert.deepEqual(calls, [[4, STOP, null], [4, null, null], [4, STOP, null], [4, null, null], [4, STOP, null], [4, null, null], [4, STOP, null]], JSON.stringify(calls));
+  assert.deepEqual(s.sim.stopLog.map((x) => [x.symbol, x.qty, x.stopPrice]), [["AAA", 4, STOP]], "the later try's stop, at the entry's stop price, for the 4");
+  assert.deepEqual(s.sim.sellLog, [], "nothing sold");
+  assert.equal(s.sim.heldQty("AAA"), 4, "kept");
+  assert.equal(s.sim.oversellAttempts, 0);
+  assert.deepEqual(s.ev("capped_partial_protect").map((x) => x.data.outcome), ["refused, not sold yet"], "item d's one try; the later try writes no such row");
+  assert.ok(s.ev("fresh_stop_refused").every((x) => x.data.cappedPartial === true), "the first try's refusals");
+  const fresh = s.ev("fresh_stop");
+  assert.equal(fresh.length, 1);
+  assert.deepEqual([fresh[0]!.data.qty, fresh[0]!.data.stopPrice, fresh[0]!.data.cappedPartial], [4, STOP, true], JSON.stringify(fresh[0]!.data));
+  assert.equal(typeof fresh[0]!.data.times.stopGoneAt, "string", "Alpaca's cancel of the stop leg");
+  assert.equal(typeof fresh[0]!.data.times.acceptedAt, "string", "the fresh stop accepted");
+  const kept = s.r.said("alerts").filter((x) => x.startsWith("**AAA: a capped entry bought"));
+  assert.equal(kept.length, 1, s.r.said("alerts").join(" | "));
+  assert.ok(kept[0]!.startsWith("**AAA: a capped entry bought 4 of its 9 shares before Alpaca cancelled the rest at its 5 second limit; I keep the 4 shares with a fresh stop at 98.90, the entry's own stop price.**"), kept[0]!);
+  assert.ok(!s.r.said("alerts").some((x) => x.includes("take-profit")), s.r.said("alerts").join(" | "));
 });
 
 test("a crossing first fill of the whole entry (stop flag off): today's fast sale, and item d writes no decision row for it", async () => {

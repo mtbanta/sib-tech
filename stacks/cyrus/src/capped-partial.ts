@@ -22,8 +22,12 @@
 //     definite refusal of the stop to the market sale of exactly the free shares; an unclear answer stops the chain and hands the stop to the
 //     15 second limit (ruling B of 2026-11-12); shares not free yet go on the stuck backoff.
 //   - Once a fresh stop (or pair) was placed, found unclear or found resting for the entry, or the stop was refused, this route is spent for
-//     that entry for the day (`cappedPartialDone` in the order sync's memory): a fresh stop that later ends is handled as any fresh stop that
-//     ends (the missing-exit sale).
+//     that entry for the day (`cappedPartialDone` in the order sync's memory). A later try then takes whichever existing route the entry's
+//     state gives: after a refused stop whose sale did not go through, usually the ordinary remainder route (risk.ts, the stuck entry's
+//     `protecting` record with no fresh stop recorded), which tries one more fresh stop at the entry's stop leg's price and, refused, the
+//     market sale of exactly the free shares; a fresh stop that was placed and later ends is handled as any fresh stop that ends (the
+//     missing-exit sale). Round 2 (group 2's blocking 3, rows and texts only): that later remainder try carries the same capped rows and
+//     words (`cappedLabel` in risk.ts cleanupSale); it changes no order, price or skip.
 //   - Exits Alpaca kept `held` under the cancelled entry, or in any other state: no second protection; today's handling (the held exits of a
 //     cancelled entry are no protection, and the missing-exit sale cancels them and sells exactly the bought shares, Michael's approved change
 //     of 2026-12-03, about 6:55 PM CT). A copy that shows the entry cancelled with its exits still `held` or `pending_cancel` is first looked
@@ -45,8 +49,9 @@ export const CAPPED_SETTLE_STEP_MS = 250;
 // Memory bounds (entries per day).
 export const CAPPED_PARTIAL_KEPT = 2_000;
 
-// The sale reason the sell gate shows (and its refusal alert): what the stack knows.
-export const CAPPED_PARTIAL_REASON = "capped entry partly filled at its 5 second limit, its rest and both exits cancelled";
+// The sale reason the sell gate shows (and its refusal alert, and the `sell_failed` row): what the stack knows. Round 2 (group 2's blocking
+// 1): true both when some shares were bought by the limit and when the fill crossed the cancel sent at the limit (nothing bought by then).
+export const CAPPED_PARTIAL_REASON = "a capped entry bought part of its shares before Alpaca cancelled the rest at its 5 second limit, both its exits cancelled";
 
 // A capped entry at its time limit is partly filled: some shares bought, not all, and not complete.
 export function partlyFilled(f: { filledQty: number; final: boolean } | null, qty: number): boolean {
@@ -73,20 +78,31 @@ export function cappedPartialFinal(o: Order): CappedFinal {
 const money = (x: number): string => x.toFixed(2);
 const shares = (n: number): string => `${n} share${n === 1 ? "" : "s"}`;
 
+// Round 2 (group 2's blocking 1, messaging only): every line says the shares were bought "before Alpaca cancelled the rest at its 5 second
+// limit", true in both cases: some bought by the limit (case i), or a fill crossing the cancel sent at the limit with nothing bought by then
+// (case ii, the one seen 3 of 3 live on 2026-12-07).
+const BOUGHT_BEFORE = "before Alpaca cancelled the rest at its 5 second limit";
+
 // The plain line once the fresh stop (or pair) is placed (Alpaca accepted it). Messaging only.
 export function cappedKeptLine(symbol: string, filledQty: number, qty: number, kept: number, stopPrice: number, pairTakeProfit: number | null): string {
   const how = pairTakeProfit !== null ? `an exit pair at the entry's own prices (stop ${money(stopPrice)}, take-profit ${money(pairTakeProfit)})` : `a fresh stop at ${money(stopPrice)}, the entry's own stop price`;
-  return `**${symbol}: a capped entry bought ${filledQty} of ${qty} shares by its 5 second limit; the rest is cancelled and I keep the ${kept === filledQty ? shares(kept) : `${kept} of them`} with ${how}.**`;
+  return `**${symbol}: a capped entry bought ${filledQty} of its ${qty} shares ${BOUGHT_BEFORE}; I keep the ${kept === filledQty ? shares(kept) : `${kept} of them`} with ${how}.**`;
 }
 
-// The shares were sold (or sent for sale) instead of kept: Alpaca refused the fresh stop (`refused`), or, with another position of the stack
-// holding the same stock, the existing remainder route sells instead of placing a stop for these shares alone. Messaging only.
-const whyNoStop = (n: number, refused: boolean): string => (refused ? `Alpaca refused the fresh stop for the ${shares(n)} a capped entry bought by its 5 second limit` : `a fresh stop could not be placed for the ${shares(n)} a capped entry bought by its 5 second limit alone (another position holds the same stock)`);
-export function cappedSoldLine(symbol: string, n: number, refused: boolean): string {
-  return `**${symbol}: ${whyNoStop(n, refused)}, so I sold ${n === 1 ? "it" : "them"}.**`;
+// The shares were sold (or sent for sale) instead of kept. `refused`: Alpaca refused the fresh stop. `otherHolder`: the sale's own first read
+// showed more shares of the stock held than these (another position of the stack holds the same stock), so the existing remainder route
+// sells instead of placing a stop for these shares alone. Neither known: the plain words, with no cause (group 2's round 1 note). Messaging only.
+const whyNoStop = (n: number, refused: boolean, otherHolder: boolean): string =>
+  refused
+    ? `Alpaca refused the fresh stop for the ${shares(n)} a capped entry bought ${BOUGHT_BEFORE}`
+    : otherHolder
+      ? `a fresh stop could not be placed for the ${shares(n)} a capped entry bought ${BOUGHT_BEFORE} alone (another position holds the same stock)`
+      : `no fresh stop was placed for the ${shares(n)} a capped entry bought ${BOUGHT_BEFORE}`;
+export function cappedSoldLine(symbol: string, n: number, refused: boolean, otherHolder = false): string {
+  return `**${symbol}: ${whyNoStop(n, refused, otherHolder)}, so I sold ${n === 1 ? "it" : "them"}.**`;
 }
-export function cappedNotFilledLine(symbol: string, n: number, refused: boolean): string {
-  return `**${symbol}: ${whyNoStop(n, refused)}.** I sent a sell for ${n === 1 ? "it" : "them"}`;
+export function cappedNotFilledLine(symbol: string, n: number, refused: boolean, otherHolder = false): string {
+  return `**${symbol}: ${whyNoStop(n, refused, otherHolder)}.** I sent a sell for ${n === 1 ? "it" : "them"}`;
 }
 // For the stuck alert's "how" (messaging only).
-export const CAPPED_STUCK_HOW = "a capped entry bought them by its 5 second limit, and Alpaca cancelled its rest with both its exits";
+export const CAPPED_STUCK_HOW = `a capped entry bought them ${BOUGHT_BEFORE}, and Alpaca cancelled both its exits`;

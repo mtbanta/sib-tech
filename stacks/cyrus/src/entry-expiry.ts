@@ -222,11 +222,14 @@ export class EntryExpiry {
     const sentAtMs = this.now();
     this.partialCancel.set(c.e.clientOrderId, sentAtMs);
     if (this.partialCancel.size > CANCEL_SENT_KEEP) this.partialCancel.delete(this.partialCancel.keys().next().value!);
+    // Round 2 (group 2's round 1 note, logging only): the row is written after the answer, so it carries the time the cancel was sent
+    // (`sentAt`, this worker's clock) as well as `msToAnswer`.
+    const sentAt = new Date(sentAtMs).toISOString();
     try {
       await this.d.cancelOrder(alpacaOrderId);
-      this.d.log?.("capped_partial_cancel", { ...base, outcome: "answered", msToAnswer: this.now() - sentAtMs });
+      this.d.log?.("capped_partial_cancel", { ...base, outcome: "answered", sentAt, msToAnswer: this.now() - sentAtMs });
     } catch (err) {
-      this.d.log?.("capped_partial_cancel", { ...base, outcome: "failed", msToAnswer: this.now() - sentAtMs, error: (err as Error).message.slice(0, 120) });
+      this.d.log?.("capped_partial_cancel", { ...base, outcome: "failed", sentAt, msToAnswer: this.now() - sentAtMs, error: (err as Error).message.slice(0, 120) });
     }
     try {
       pp.onCancelSent({ clientOrderId: c.e.clientOrderId, symbol: c.e.symbol, filledQty, qty: c.e.qty });
