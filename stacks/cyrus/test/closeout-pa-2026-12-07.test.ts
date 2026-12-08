@@ -347,6 +347,34 @@ test("B1: a refusal by the sell gate in the middle of a wave sends no request, s
   assert.equal(w.sim.oversellAttempts, 0);
 });
 
+test("A2: a sale that goes first (the daily loss stop's priority sale) asked in the middle of a wave starts no new replace; the 4 in flight finish; stoppedBy names it; no oversell", async () => {
+  const w = world();
+  w.sim.holdReplaces = true;
+  for (let i = 0; i < 8; i++) await hold(w, sym(i));
+  const first = w.liquidator.flatten({ reason: "close-out", tradeDate: D, yieldToPriority: true });
+  for (let i = 0; i < 2_000 && w.sim.pending.length < 4; i++) await tick();
+  assert.equal(w.sim.pending.length, 4, "the first wave is out and unanswered");
+  const loss = w.liquidator.flatten({ reason: "daily loss stop", tradeDate: D, priority: true });
+  let startsWhenFirstDone = -1;
+  void first.then(
+    () => void (startsWhenFirstDone = w.sim.replaceStarts.length),
+    () => undefined,
+  );
+  await drive(Promise.all([first, loss]), w.sim);
+  w.sim.advance(3_000);
+  const why = "a sale that goes first was asked for";
+  // The close-out's own records (the priority sale that follows has its own move phase, with reason "daily loss stop").
+  const mine = (e: string) => w.logs.find((l) => l.e === e && l.d.reason === "close-out")?.d;
+  assert.equal(startsWhenFirstDone, 4, "the close-out started no replace after the priority sale was asked for");
+  const rows = w.rows().filter((x) => x.reason === "close-out");
+  assert.equal(rows.length, 4);
+  assert.equal(rows.filter((x) => x.accepted).length, 4, "the replaces already in flight finished");
+  assert.equal(mine("move_phase_sends")!.stoppedBy, why);
+  assert.deepEqual(((mine("move_phase_skips")!.skipped ?? []) as Array<{ why: string }>).map((s) => s.why), [why, why, why, why], "the four never tried");
+  assert.equal(w.sim.oversellAttempts, 0);
+  assert.equal(w.sim.positionsCount(), 0, "everything sold in the end");
+});
+
 test("B1: the worker passes the number asked through to the request budget (room(n) is urgentRoom(n), not urgentRoom(1))", () => {
   const src = readFileSync(new URL("../src/worker.ts", import.meta.url), "utf8");
   assert.ok(src.includes("room: (n: number) => this.budget.urgentRoom(n)"), "the worker's moves.room");
