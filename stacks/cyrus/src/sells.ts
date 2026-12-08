@@ -214,7 +214,7 @@ export class SellGate {
   // Close-out speed, option A (Michael's item a of 2026-12-07, night): the moved take-profits' lane (replaceInLane), outside the one-at-a-time
   // queue above. `laneBusy`: replaces in the lane (waiting for a raise's answer, checking, or sent); at most MOVE_PARALLEL. `laneInFlight`:
   // those whose request is out and not yet answered. `laneReplaces`: each request sent, with its order ids and when it was answered, so a
-  // sell's check whose read began before that answer counts its shares as open even if the read shows neither order (laneOpenFor).
+  // sell's check whose read began before that answer (or in the same millisecond) counts its shares as open even if the read shows neither order (laneOpenFor).
   private laneBusy = 0;
   private laneInFlight = 0;
   private readonly laneReplaces: Array<{ symbol: string; qty: number; ids: Set<string>; groupId: string | null; endAt: number | null }> = [];
@@ -477,7 +477,8 @@ export class SellGate {
   }
 
   // CC's reading A1 (for Michael to confirm): the shares a sell's check adds as open for a symbol because of the lane. A replace counts when
-  // its request was in flight as the read began (sent and not answered before `v.at`, the moment just before the open orders were read) and
+  // its request was in flight as the read began (sent and not answered before `v.at`, the moment just before the open orders were read; an
+  // answer in the same millisecond as `v.at` counts as after it, since the clock cannot order the two) and
   // the read shows none of its orders open: neither the old order (pending replace), nor the new one, nor any order of its bracket (an
   // order listed counts by itself, as always). Then its whole quantity is added. It never lowers the count, so it can only make a sell
   // smaller or refused, never larger; a read begun after the answer shows Alpaca's own state and nothing is added.
@@ -485,7 +486,7 @@ export class SellGate {
     let add = 0;
     for (const e of this.laneReplaces) {
       if (e.symbol !== symbol) continue;
-      if (e.endAt !== null && !(v.at < e.endAt)) continue;
+      if (e.endAt !== null && !(v.at <= e.endAt)) continue; // a read begun in the same millisecond as the answer may not show it: counted
       const listed = v.open.some((o) => [o, ...flattenLegs(o)].some((x) => x.symbol === symbol && x.side === "sell" && OPEN_STATUSES.has(x.status) && !(notCounted?.(x.id) ?? false) && (e.ids.has(x.id) || (x.replaces !== null && x.replaces !== undefined && e.ids.has(x.replaces)) || (e.groupId !== null && x.groupId === e.groupId))));
       if (!listed) add += e.qty;
     }

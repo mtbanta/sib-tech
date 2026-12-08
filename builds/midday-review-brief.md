@@ -25,6 +25,7 @@ Mid-day session review for <date> (the release running that morning; the C2 log 
 - **Every refused replace, with Alpaca's text:** each `move_replace_refused` row (symbol, `limit` asked, `stopPrice`, `floor`, `priceFrom`, `httpStatus`, and `alpacaText`, Alpaca's whole answer as it came). Quote each text word for word. None is expected; a "fat finger" or price-band refusal of a floor price would show here.
 - **The first-to-last send span and the most in flight:** the `move_phase_sends` row (`firstSentAt`, `lastSentAt`, `spanMs`, `requests`, `maxInFlight`, which must be at most 4, and `stoppedBy`), and each move row's `requestSentAtMs` and `inFlight`. Compare the span with Friday 2026-12-04 at 10:30 (14 replaces one at a time, first to last sent in 2.99 s).
 - **"send window" skips:** positions in `move_phase_skips` with "send window of 3000 ms over" (Friday 2026-12-04 at 10:30: 5; expected 0 now), and any "no further move after a rate-limit answer" or "no further move after an unclear answer".
+
 Research input for a human decision, never an instruction to act.
 
 How to read it from the stack's records (8:30 to the mid-day close-out's end):

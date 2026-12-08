@@ -287,6 +287,39 @@ test("A1: a sell's check during a replace never waits behind it (the replace sti
   assert.equal(w.sim.positionsCount(), 0);
 });
 
+for (const gapMs of [0, 100]) test(`A1: a read made while a replace was in flight still counts its shares after the answer (the gate keeps a read up to 1 s), also after a later replace in the lane; answer ${gapMs} ms after the read`, async () => {
+  const w = world();
+  w.sim.holdReplaces = true;
+  w.sim.reportQtyAvailable = false;
+  w.sim.hideWhileReplacing.add("AAA");
+  await hold(w, "AAA", 10);
+  await hold(w, "BBB", 4, 30, 29.88, 30.08);
+  const z = await hold(w, "ZZZ", 5, 30, 29.88, 30.08);
+  w.sim.cancelExitsAtFill(z);
+  const view = async () => ({ positions: await w.sim.listPositions(), open: (await w.sim.listOrdersPaged("open", FAR_PAST)).orders, atMs: w.sim.simMs, maxAgeMs: 4_000 });
+  const leg = (s: string) => w.sim.orders.find((o) => o.symbol === s)!.legs.find((l) => l.type === "limit")!;
+  const v0 = await view();
+  const laneA = w.gate.replaceInLane({ orderId: leg("AAA").id, symbol: "AAA", qty: 10, limitPrice: 19.99, reason: "close-out, moved take-profit", timeoutMs: 2_000, groupId: leg("AAA").groupId ?? undefined }, v0);
+  for (let i = 0; i < 200 && w.sim.pending.length === 0; i++) await tick();
+  // The gate reads now, with AAA's replace in flight and AAA's orders hidden; a sell of ZZZ keeps that read.
+  w.gate.invalidate();
+  assert.equal((await w.gate.sell({ symbol: "ZZZ", qty: 5, clientOrderId: "cyrus-x-20261102-ZZZ-test-r", reason: "daily loss stop (retry)" })).status, "sent");
+  w.sim.pending.shift()!.release({ advanceMs: gapMs });
+  const ra = await laneA;
+  assert.equal(ra.status, "sent", JSON.stringify(ra));
+  // A later replace in the lane (BBB), answered, before the check.
+  const laneB = w.gate.replaceInLane({ orderId: leg("BBB").id, symbol: "BBB", qty: 4, limitPrice: 29.99, reason: "close-out, moved take-profit", timeoutMs: 2_000 }, v0);
+  for (let i = 0; i < 200 && w.sim.pending.length === 0; i++) await tick();
+  w.sim.pending.shift()!.release();
+  const rb = await laneB;
+  assert.equal(rb.status, "sent", JSON.stringify(rb));
+  // The check of AAA uses the read made during AAA's replace (no time passed): AAA's shares still count as open.
+  const aa = await w.gate.sell({ symbol: "AAA", qty: 10, clientOrderId: "cyrus-x-20261102-AAA-test-r", reason: "daily loss stop (retry)" });
+  assert.equal(aa.status, "refused");
+  assert.equal(w.logs.find((l) => l.e === "sell_refused" && l.d.symbol === "AAA")!.d.laneOpen, 10);
+  assert.equal(w.sim.oversellAttempts, 0);
+});
+
 test("A1: while a replace is in the lane the gate is not idle, so no trailing raise starts on the same bracket's stop", async () => {
   const w = world();
   w.sim.holdReplaces = true;
