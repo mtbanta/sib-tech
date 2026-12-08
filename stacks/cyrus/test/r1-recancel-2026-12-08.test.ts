@@ -133,7 +133,9 @@ test("fix 1: an unclear re-cancel (the request timed out, no answer) is recorded
   assert.equal(on.w.sim.oversellAttempts, 0);
 });
 
-test("fix 1: a re-cancel whose answer never comes holds nothing up (not awaited): the leftovers are sold at 2,750 as with an accepted one, the order's cancel having been made at Alpaca; its row is written when the answer comes", async () => {
+// Its own time limit (group 1's review of fix 1): were the sale ever to await the re-cancel's answer, this test fails at the limit instead of
+// holding up the suite (the builder showed it with a temporary awaited version, restored byte for byte).
+test("fix 1: a re-cancel whose answer never comes holds nothing up (not awaited): the leftovers are sold at 2,750 as with an accepted one, the order's cancel having been made at Alpaca; its row is written when the answer comes", { timeout: 20_000 }, async () => {
   const answer: { release: (() => void) | null } = { release: null };
   const on = await held(true, 1_800, {
     cancelHook: async (id, isR1, orig) => {
@@ -217,6 +219,102 @@ test("fix 1: an R1 replace that never settles (Alpaca never finishes the change 
   assert.equal(recancels(w).length, 0);
   assert.equal(singles, 0);
   for (const x of w.sim.pending.splice(0)) x.release(undefined);
+});
+
+// Group 1's review of fix 1, T2: R1's new order listed but not yet working (pending new) at the first look the sale acts on (2,500), in force
+// only at 2,800. The one cancel is not spent on the pending order; it goes out at the first look that shows it working.
+test("fix 1: R1's new order listed as pending new at the first acted-on look (2,500) and working only from 2,800: the one cancel is not spent early; it is sent once, at 2,800, by id, and the leftovers are sold after it", async () => {
+  const statusAt: Array<[number, string]> = [];
+  const r1Leg = (w: R1World) => w.sim.orders.flatMap((x) => x.legs).find((l) => l.limitPrice === 19.94);
+  const on = await held(true, 1_800, {
+    setup: (w, t0) => {
+      w.sim.plan.push({ at: t0 + 2_301, run: () => void (r1Leg(w)!.status = "pending_new") });
+      w.sim.plan.push({ at: t0 + 2_800, run: () => void (r1Leg(w)!.status = "new") });
+      const list = w.sim.listOrders.bind(w.sim);
+      w.sim.listOrders = async (...a: Parameters<typeof list>) => {
+        const l = r1Leg(w);
+        if (l) statusAt.push([w.sim.simMs - t0, l.status]);
+        return list(...a);
+      };
+    },
+  });
+  assert.ok(statusAt.some(([at, s]) => at === 2_500 && s === "pending_new"), "the look at 2,500 saw R1's order pending new");
+  assert.equal(on.w.sim.cancelsRefusedPendingReplace, 1);
+  const r1Order = r1Leg(on.w)!;
+  assert.deepEqual(on.cancels.map((c) => [c.id, c.at, c.isR1, c.retryAllowed]), [[r1Order.id, 2_800, true, false]], "one cancel, by the fix, once the order was working");
+  assert.deepEqual(recancels(on.w).map((r) => [r.orderId, r.orderStatus, r.result, r.msAfterCancelAll]), [[r1Order.id, "new", "accepted", 800]]);
+  const [aaa, ccc] = [on.soldAt("AAA"), on.soldAt("CCC")];
+  assert.equal(aaa.length, 1);
+  assert.ok(aaa[0]![1]! > 2_800 && aaa[0]![1]! < 4_000 && ccc[0]![1]! > 2_800 && ccc[0]![1]! < 4_000, `sold after the cancel, well before the 6 s bound: ${JSON.stringify([aaa, ccc])}`);
+  assert.equal(on.res.flat, true);
+  assert.equal(on.w.sim.oversellAttempts, 0);
+});
+
+// T3: the "R1 still unanswered" leg of the arming alone. Alpaca's open list lags (from 1,500 to 2,100 ms it shows the order R1 changed as
+// "new", not pending replace), while R1's request (sent at 500, held at Alpaca with no answer and no client timeout until 2,300, when the
+// change takes effect and the answer comes) has no answer when the cancel of every order goes out at 2,000.
+test("fix 1 armed by an unanswered R1 alone: the list shows the order R1 changed as new (not pending replace) at the round's read before the cancel of every order, R1's request still unanswered; the re-cancel is armed and sent once at 2,500", async () => {
+  const seen: string[] = [];
+  const on = await held(true, null, {
+    setup: (w, t0) => {
+      w.sim.how = ({ change }) => (change.limitPrice === 19.94 ? { hold: true, pendingAtAlpaca: true } : undefined);
+      w.sim.plan.push({ at: t0 + 2_300, run: () => w.sim.pending.splice(0).forEach((p) => p.release(undefined)) });
+      const list = w.sim.listOrders.bind(w.sim);
+      w.sim.listOrders = async (...a: Parameters<typeof list>) => {
+        const rows = await list(...a);
+        const at = w.sim.simMs - t0;
+        if (at < 1_500 || at > 2_100) return rows;
+        for (const x of rows.flatMap((y) => [y, ...y.legs])) {
+          if (x.status === "pending_replace") {
+            x.status = "new";
+            seen.push(`${at}`);
+          }
+        }
+        return rows;
+      };
+    },
+  });
+  assert.ok(seen.length > 0, "the lagging list hid the pending replace at least once");
+  assert.deepEqual(r1Rows(on.w).map((r) => [r.result, r.requestSentAtMs - on.t0, r.answeredAtMs - on.t0]), [["accepted", 500, 2_500]], "R1's request unanswered at the cancel of every order (2,000)");
+  assert.equal(on.w.sim.cancelsRefusedPendingReplace, 1, "the cancel of every order met R1's change still in progress");
+  const r1Order = on.w.sim.orders.flatMap((x) => x.legs).find((l) => l.limitPrice === 19.94)!;
+  assert.deepEqual(on.cancels.map((c) => [c.id, c.at, c.retryAllowed]), [[r1Order.id, 2_500, false]], "armed and sent once");
+  const rows = recancels(on.w);
+  assert.deepEqual(rows.map((r) => [r.orderId, r.result, r.msAfterCancelAll]), [[r1Order.id, "accepted", 500]]);
+  assert.deepEqual([on.soldAt("AAA"), on.soldAt("CCC")], [[[4, 2_750]], [[10, 2_750]]]);
+  assert.equal(on.res.flat, true);
+});
+
+// T4: the wait's 6 s bound with the fix active. R1's replace is held at Alpaca 3,900 ms (sent at 500, the client's answer unclear at 2,000,
+// the change in force at 4,400, well into the wait, so that a reset of the wait's clock would show); the re-cancel goes out at the look made
+// then (the change taking effect wakes the wait, as a live update does in the worker) but never answers and cancels nothing (R1's order stays
+// working). The wait must still end on its own clock, counted from the cancel of every order at 2,000, at its 6 s bound; the re-cancel never
+// resets or extends it. Its own time limit, like the "answer never comes" test above.
+test("fix 1 never extends the wait: a re-cancel sent mid-wait (4,400) that never answers and leaves R1's order working; the wait still ends on its 6 s bound counted from the cancel of every order at 2,000 (last look 8,400; CCC sold at 8,400, AAA at 9,900 after today's own cancel in the next round)", { timeout: 20_000 }, async () => {
+  const looks: number[] = [];
+  const on = await held(true, 3_900, {
+    setup: (w, t0) => {
+      const list = w.sim.listOrders.bind(w.sim);
+      w.sim.listOrders = async (...a: Parameters<typeof list>) => (looks.push(w.sim.simMs - t0), list(...a));
+    },
+    cancelHook: async (id, isR1, orig) => {
+      if (!isR1 || retryAllowedInScope()) return orig(id); // today's later cancel as usual
+      await new Promise<void>(() => {}); // the fix's own cancel: no answer, nothing cancelled
+    },
+  });
+  assert.deepEqual(r1Rows(on.w).map((r) => r.result), ["unclear"]);
+  assert.equal(on.w.sim.cancelsRefusedPendingReplace, 1);
+  assert.deepEqual(on.cancels.map((c) => [c.at, c.isR1, c.retryAllowed]), [[4_400, true, false], [9_400, true, true]], "the fix's one cancel, then today's own in the next round");
+  assert.equal(recancels(on.w).length, 0, "never answered, no row");
+  // The first round's wait: the look before the plain half second (2,000), 2,500, polls of 250, 400 and 600 ms (3,750), the look woken at
+  // 4,400 (650 ms counted; the re-cancel goes out: 2,400 counted so far), then polls of 800 ms; at 8,400 it has counted 6,400 ms, past its
+  // 6,000 bound, and ends. Reset at the re-cancel, it would run to about 10,800.
+  const firstRound = [...new Set(looks.filter((t) => t >= 2_000 && t < 9_000))];
+  assert.deepEqual(firstRound, [2_000, 2_500, 2_750, 3_150, 3_750, 4_400, 5_200, 6_000, 6_800, 7_600, 8_400], "the wait's looks, never reset or extended by the re-cancel");
+  assert.deepEqual(on.soldAt("CCC"), [[10, 8_400]]);
+  assert.deepEqual(on.soldAt("AAA"), [[4, 9_900]]);
+  assert.equal(on.res.flat, true);
+  assert.equal(on.w.sim.oversellAttempts, 0);
 });
 
 // ------------------------------------------------------------------ item e: R1's raise clock ------------------------------------------------------------------

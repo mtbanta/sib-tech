@@ -111,7 +111,8 @@ export const R1_VIEW_MAX_AGE_MS = MOVE_SEND_WINDOW_MS + MOVE_REPLACE_TIMEOUT_MS 
 // 1,300 ms: CC's choice (option a of group 1's round 1 finding, for Michael to confirm): proposal E records replaces at 2:45 held 0.4 to
 // 1.2 s at Alpaca; answers are usually 50 to 250 ms on paper. Its request's time limit is what is left of the fill wait, at most
 // MOVE_REPLACE_TIMEOUT_MS; the client never waits less than R1_CLIENT_TIMEOUT_FLOOR_MS, which this minimum is above. A replace Alpaca still
-// holds past the wait's end can still slow the close-out's leftovers, up to that 6 s bound (the residual risk, for Michael).
+// holds past the wait's end can still slow the close-out's leftovers, up to that 6 s bound (the residual risk, for Michael) (before fix 1,
+// or when its re-cancel is refused or unclear).
 export const R1_MIN_LEFT_MS = 1_300;
 // The Alpaca client's own floor on a replace's time limit (AlpacaTrading.replaceOrder: `Math.max(500, Math.min(timeoutMs, 10_000))`; a
 // structure test pins it): the limit it really uses is at least this, whatever is asked. R1's row records that effective limit.
