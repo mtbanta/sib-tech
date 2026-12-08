@@ -4,6 +4,9 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 
 **HOW TO READ THIS FILE.** It accretes. An entry is true as of its own date and may be superseded further down without either entry saying so. Use it for history and reasoning. **Measure the present value rather than quoting a number from here.** Cite it by its text and heading, never by line number.
 
+
+**Paused 2026-12-07, 9:58 PM CT (Michael's usage limit).** Resume note: builds/build-c2-log.md, heading "Paused for Michael's usage limit: resume note". Passed: piece A (`f1f3dd8`) and piece e (`0fce2f0`). In review: a (`1e7ec7f`), c (`3694adb`), d (`fbd8447`), D guard (`8b23322`, round 3 in progress); R1 (b) mid-build. Nothing deployed; Fly runs v55.
+
 ## Current Stage
 
 **Update, 2026-12-07 (8:05 PM CT, Monday night): new session, build night.** Michael's instructions are in the C2 log ("New session: Michael's instructions (Monday 2026-12-07, about 7:55 PM CT), saved verbatim"). Done: the restart archiving (C2 log split 7, `builds/build-c2-log-archive-7.md`; this file split 4, `PROJECT_STATE-archive-4.md`; both proven byte for byte). Building in parallel, each on its own branch: a (close-out P plus A), b (R1, on a's branch, behind a day switch, off by default), c (the single-position sale re-reads the held count), d (capped partials at 5 s: cancel the rest, fresh stop or exit pair), e (NNN's closing line, two logging fixes), f (piece A round 2), g (piece D, the guard). Piece B dropped (branch kept). Deploy before 8:00 AM Tuesday through the checker for what passes both groups. v55 stays live meanwhile. Free space: 79 GB.
