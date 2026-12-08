@@ -191,6 +191,19 @@ export const STORED_INFO_EVENTS = new Set([
   "load_afternoon_refused",
   "load_afternoon_cancelled",
   "load_afternoon_not_switched",
+  // Michael's item of 2026-12-08 (logging only): the mid-day re-screens and the second pause's close-out never reached this log (their info
+  // rows were not in this list; on 2026-12-08 there were none all day). Every `rescreen_` name the worker logs, and the second pause's own
+  // close-out row (the first pause's story is in `closeout_result` and `liquidation_result`; the afternoon window's in `afternoon_closeout`).
+  // A structure test checks every `rescreen_` and `midday2_closeout` name in worker.ts is here. The error-level ones are stored anyway
+  // (every warning and error is); they are listed so the list names the whole set.
+  "rescreen_done",
+  "rescreen_failed",
+  "rescreen_skipped",
+  "rescreen_list_restored",
+  "rescreen_restore_failed",
+  "rescreen_phase_write_failed",
+  "rescreen_step_failed",
+  "midday2_closeout",
   // Michael's ruling B of 2026-11-12: every fresh stop's time to confirm, and the 15 second limit.
   "fresh_stop_confirmed",
   "fresh_stop_timeout",
