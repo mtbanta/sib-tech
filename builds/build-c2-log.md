@@ -1507,7 +1507,13 @@ tue-midday2 | 98707      | midday2  | 12:30:30 PM CT | 2:30 PM   | 2:32 PM   (fi
 tue-eod     | 98710      | summary  | 3:05:30 PM CT  | 9:00 PM   | 9:02 PM
 ```
 
-  Each writes `<name>.result` next to the copy; its log is the harness's output for that background command in this session's temporary folder. Checked after any compaction and at least every 30 minutes.
+  Each writes `<name>.result` next to the copy (its marker). Its printed log is the harness's output for background commands `b8tkeoqlo` (tue-midday), `bixa4u38b` (tue-midday2) and `bswpo7g6v` (tue-eod); the folder guard refuses reading those (rule d, below), so the `.result` files are the record. Checked after any compaction and at least every 30 minutes.
+- **The scratch copy tested (7:34 AM CT):** run bounded against 2026-12-07 `midday`: "FIRED after 1 looks: midday 2026-12-07T16:30:16.241Z middayFlat yes", exit 0.
 - **Free space:** 82 GB (startup disk, `df`).
-- **Slips, builder (CC):** the session's first four commands were compound (`cd ... &&` chains), against the command style rule of 2026-12-03 and the no-inline-code rule; one large read was saved by the harness under the home folder (not read). Every command since is one plain call with literal paths.
-- **Guard tally: 0.**
+- **Slips, builder (CC):** about seven of the session's first commands were compound (`cd ... &&` chains) and one was piped (`tail | od | tail`), against the command style rule of 2026-12-03 and the no-inline-code rule; one large read was saved by the harness under the home folder (not read). Every command since is one plain call with literal paths. The scratch folder's "refused by rule d" reason above is carried from earlier sessions, not tried this session.
+- **Guard tally: 2** (added after this entry was first written):
+
+```text
+1 | 2026-12-08 about 7:35 AM CT | coordinator | cat of the scratch test files and the three waits' harness output files (this session's background commands) | refused by rule d, word for word: "folder-guard: refused by rule d (claude temporary folders: only this project's; task outputs only this session's own, never from a subagent): /private/tmp/claude-501/-Users-mtbanta-Projects-sib-tech/bf48551c-064b-482d-bfc0-c51b84cdd475/tasks/b8tkeoqlo.output" | not worked around; the scratch files read alone; the waits' `.result` markers are the record
+2 | 2026-12-08 about 7:47 AM CT | coordinator | the Fly command line `releases` list, to read the live release number, called by its path under ~/.fly | refused by rule b, word for word: "folder-guard: refused by rule b (no path in the home folder outside ~/Projects/sib-tech): /Users/mtbanta/.fly/bin/fly" | not worked around; the release number stays inferred (v57 live, v58 next)
+```
