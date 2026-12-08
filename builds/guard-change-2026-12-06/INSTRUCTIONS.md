@@ -1,4 +1,4 @@
-# Piece D: the folder guard's false refusals (prepared 2026-12-06)
+# Piece D: the folder guard's false refusals (prepared 2026-12-06, round 2 confirmed 2026-12-07)
 
 Michael's request (2026-12-06, about 12:30 PM CT), word for word: "D. The guard's false refusals: allow ~/.fly/bin/fly (my allowed exception), git's settings, reads of the guard itself, and text that only looks like a path (inside quotes or regular expressions). Since I change the guard by hand, prepare the exact change and plain step-by-step instructions, reviewed by group 2, and give them to me."
 
@@ -7,8 +7,8 @@ The folder guard is the small program Claude Code runs before every tool call. I
 Files in this folder:
 
 - `folder-guard.mjs`: the full proposed guard (the live guard plus this change).
-- `folder-guard.diff`: the exact lines that change, from the live guard to the proposed one.
-- `folder-guard-proposed.test.ts`: the test. It holds every case of the project's own guard test (33 groups), plus 31 new groups of cases (18 from the first version, 13 from group 2's first review).
+- `folder-guard.diff`: the exact lines that change, from the live guard to the proposed one. You do not need it to apply the change; it is there to read.
+- `folder-guard-proposed.test.ts`: the test. It holds every case of the project's own guard test (33 groups, copied unchanged), plus 33 new groups of cases (18 from the first version, 13 from group 2's first review, 2 from the round 2 check of 2026-12-07).
 - `INSTRUCTIONS.md`: this file.
 
 ## 1. What the change does
@@ -62,17 +62,19 @@ The guard now decides by where a word sits in the command, not by its quotes. A 
   - The guard's list of options comes from the tools' documentation. In Claude Code's shell on this Mac, grep runs ugrep 7.8.4 and rg runs the ripgrep that ships with Claude Code.
   - Measured on 2026-12-06: ugrep's `-C`, `-m`, `-d`, `-J`, `-M` and `-O` and rg's `-g` and `-r` each take the next word as their value. ugrep's `-a`, `-b`, `-G`, `-I`, `-P` and `-s` and rg's `-N`, `-S` and `-I` take none.
   - The guard's list of options that take no value keeps only letters that take none in every grep. A wrong letter there could swallow a following `-e` and let a file name pass as text. Any option missing from the lists only means the word is checked as today.
-  - A pattern or message that starts with a shell variable (for example `grep "$X" file`) is still refused, as today.
 - **Simple sed scripts.** Only `s/old/new/` substitutions with plain flags, and `p` or `d` with simple line addresses. A script with any other command is checked as today: `w` (write a file), `r` (read a file), `e` (run a program) or a variable.
 - **git messages.** The message of git commit, tag, merge and notes, including a message fed in from a quoted heredoc with `-F -`.
 - **Quoted heredocs written with cat.** The body of a quoted heredoc written with `cat >` or `cat >>` to a file that is certainly inside the project or a scratch folder. This is how to write a log entry or a script that mentions a path or a regular expression.
 
-Limits on all four (from group 2's first review):
+Limits on all four (from group 2's first review and the round 2 check):
 
-- **Quote the pattern.** A word counts as text only when the shell keeps it as exactly one word with exactly that text. An unquoted wildcard or brace (`* ? [ { }`) can turn into real file names, so `grep {x,/Users/mtbanta/.zshrc} file` really reads `.zshrc` and stays refused. The same pattern in quotes, `grep '{x,/Users/mtbanta/.zshrc}' file`, is text. This also holds for every word before the pattern: an unquoted wildcard there, or an unquoted variable that could hold a space, could shift a real file name into the pattern's place.
-- **A variable inside a pattern.** A pattern holding a variable or command output the guard cannot know (for example `grep "/Users/$Y" file`) is checked as a path, as today.
-- **Heredoc delimiters.** A heredoc body counts as data only when its end word is a plain word of letters, digits and `_` in single quotes, such as `<<'EOF'` or `<<-'EOF'`. Any other form (`<<"EOF"`, `<<\EOF`, `<<'E-F'`) is checked as today, because the guard's reader and the shell could disagree about where the body ends. A heredoc inside `(( ))` is checked as today too: there `<<` is arithmetic, not a heredoc.
+- **Quote the pattern, and write it out in full.** A word counts as text only when the shell is sure to keep it as exactly one word with exactly that text. The same must hold for every word before it in the command.
+  - An unquoted wildcard or brace (`* ? [ { }`) can turn into real file names. So `grep {x,/Users/mtbanta/.zshrc} file` really reads `.zshrc` and stays refused. The same pattern in quotes, `grep '{x,/Users/mtbanta/.zshrc}' file`, is text.
+  - Any variable or `$( )` in the pattern, or in a word before it, means the pattern is checked as a path, as today. This holds even when the variable was set earlier in the same command, and even inside quotes. Measured on 2026-12-07 with stand-in files in bash and zsh: an empty variable vanishes, so in `X=; grep -e $X -e /Users/mtbanta/.zshrc file` grep really reads `.zshrc`. zsh can also split a variable into several words (`X=(x -f)`, `$=X`, even `"$=X"` in quotes), and so can `"$@"` or a changed `IFS`.
+  - A `$` that cannot be a variable stays text: at the end of a word or before the closing quote, as in the pattern `"/Users/mtbanta/.fly$"`.
+- **Heredoc delimiters.** A heredoc body counts as data only when its end word is a plain word of letters, digits and `_` in single quotes, such as `<<'EOF'` or `<<-'EOF'`. Any other form (`<<"EOF"`, `<<\EOF`, `<<'E-F'`) is checked as today, because the guard's reader and the shell could disagree about where the body ends. A heredoc inside `(( ))` is checked as today too: there `<<` is arithmetic, not a heredoc. Measured on 2026-12-07 in bash and zsh: an end line with a trailing space or tab, or (for `<<-`) with leading spaces, does not end the body, and the guard reads it the same way.
 - **A script written and run in the same command.** `cat > x <<'EOF' ... EOF && bash x` passes even when the body names a home folder path. The guard does not read the written file when it is run, in the same command or later. This is listed in the guard's known limits.
+- **A function or alias named cat or git.** Defined in the same command, it can turn a quoted heredoc into a script: `cat () { bash; }; cat > x <<'EOF'` runs the body (measured on 2026-12-07 in bash and zsh; the alias form works in zsh). The live guard refuses that command only because it checks the body for paths. This has the same reach as the script written and run above, and is listed with it.
 
 None of these apply when the command's output goes on into a pipe, with one exception: grep's pattern stays text in a pipe. That is a limit, not a safeguard. grep's output is not checked, and with `-o` grep prints the matched text itself. So `grep -o` with a home folder path as the pattern, run on a project file that mentions that path, then piped to `xargs cat`, could read that home folder file. A file of names, or another program's output of names, read by `xargs` is not checked either. These positions also do not apply inside `$( )`, backticks, `<( )` or `>( )`, or when `xargs` runs the command, because there the text could become another program's argument.
 
@@ -81,7 +83,7 @@ Not covered, and checked as today:
 - awk programs and `perl -e` (both can open files and run programs);
 - the words of `echo` and `printf` (`echo $HOME` stays refused, as tested since 2026-12-03). To write a log line that quotes a path, use the cat heredoc form above.
 
-**Point 5. Not changed.** This session's harness scratch folder (`/private/tmp/claude-501/s/387913225707/scratchpad`) stays refused. See step 7 for the optional change.
+**Point 5. Not changed.** A Claude Code session's own harness scratch folder (of the form `/private/tmp/claude-501/s/<number>/scratchpad`) stays refused. See step 9 for the optional change.
 
 **Refusals in the log that this change does not touch (for you to decide later):**
 
@@ -90,9 +92,12 @@ Not covered, and checked as today:
 - A perl edit whose pattern looked like a path: Thursday evening. perl text is code.
 - The memory index under the home folder: a correct refusal under the folder rule.
 
-**A gap found in group 2's first review (not changed, for you to know):** `env -C FOLDER` runs a program in another folder (measured: this Mac's `env` has `-C`), and so does `sudo -D FOLDER`. The guard reads the folder as the program's name and checks the program's relative paths from the shell's own folder, so `env -C stacks/cyrus cat ../../../../.zshrc` passes today and still passes after this change. It is listed in the guard's known limits, for stage 2 or a later fix.
+**Gaps found during the reviews (not changed, for you to know).** Each one passes the live guard today and still passes after this change. Each is listed in the guard's known limits, for stage 2 or a later fix.
 
-**A gap found while testing (not changed, for you to know):** the body of an unquoted heredoc (`<<EOF` without quotes) is checked only for the paths written in it. A `$( )` inside it is not read as a command, so `cat > x <<EOF` with a line `$(cat ~/.zshrc)` passes the guard today, and still passes after this change. It is listed in the guard's known limits, for stage 2 or a later fix.
+- `env -C FOLDER` runs a program in another folder (measured: this Mac's `env` has `-C`), and so does `sudo -D FOLDER`. The guard reads the folder as the program's name and checks the program's relative paths from the shell's own folder, so `env -C stacks/cyrus cat ../../../../.zshrc` passes. (Group 2's first review.)
+- The body of an unquoted heredoc (`<<EOF` without quotes) is checked only for the paths written in it. A `$( )` inside it is not read as a command, so `cat > x <<EOF` with a line `$(cat ~/.zshrc)` passes. (Found while testing.)
+- zsh's words `noglob`, `nocorrect` and `-` run the next command inside the shell, so `noglob cd /` really moves the shell, but the guard does not follow that `cd`. So `noglob cd / && cat Users/mtbanta/.zshrc` passes and reads the home folder's `.zshrc` (measured on 2026-12-07 in zsh with a stand-in file). (Round 2 check.)
+- zsh's `$=HOME`, `$~HOME` and `$^HOME` are the home folder, but the guard reads them as plain text, so `cat $=HOME/.zshrc` passes (measured on 2026-12-07 in zsh with a stand-in folder). This one was already listed in the live guard's known limits. (Round 2 check.)
 
 ## 2. Check that the live guard is the version this change was made from
 
@@ -126,9 +131,25 @@ Then check the proposed copy is the reviewed one:
 shasum -a 256 builds/guard-change-2026-12-06/folder-guard.mjs
 ```
 
-Expected: `5bbe0786805a70dfb123dd2aa219909251557f8e8acf97b790dd12d48971490d`. If it differs, stop and tell CC.
+Expected: `36753d905b1d5fca97bfb3f97fb701a362f4f67bcce55dbbde5e5893dff81de1`. If it differs, stop and tell CC.
 
-## 3. Copy the new guard in
+## 3. Make a backup of the live guard
+
+This copies the guard you have now to a file in your home folder, outside the project, where no tool call can change it:
+
+```
+cp .claude/hooks/folder-guard.mjs ~/folder-guard-backup-2026-12-07.mjs
+```
+
+Check the backup:
+
+```
+shasum -a 256 ~/folder-guard-backup-2026-12-07.mjs
+```
+
+Expected: `865517ad513b139dc82de31b91e2230ef897a9e6793fd271637d35561fc17a80` (the same as the live guard in step 2). If it differs, stop and tell CC.
+
+## 4. Copy the new guard in
 
 ```
 cp builds/guard-change-2026-12-06/folder-guard.mjs .claude/hooks/folder-guard.mjs
@@ -140,9 +161,11 @@ Check it:
 shasum -a 256 .claude/hooks/folder-guard.mjs
 ```
 
-Expected: `5bbe0786805a70dfb123dd2aa219909251557f8e8acf97b790dd12d48971490d`. It takes effect at the next tool call. No restart is needed, because Claude Code runs the guard file afresh for every call and the settings file does not change.
+Expected: `36753d905b1d5fca97bfb3f97fb701a362f4f67bcce55dbbde5e5893dff81de1`. It takes effect at the next tool call. No restart is needed, because Claude Code runs the guard file afresh for every call and the settings file does not change.
 
-## 4. Run the tests
+## 5. Run the tests
+
+Each test prints a list of names, then a few summary lines near the end. Look at the lines that start with `ℹ tests`, `ℹ pass` and `ℹ fail`.
 
 The proposed test against the proposed copy:
 
@@ -150,13 +173,15 @@ The proposed test against the proposed copy:
 node --test builds/guard-change-2026-12-06/folder-guard-proposed.test.ts
 ```
 
+It should end with `tests 66`, `pass 66`, `fail 0`.
+
 The same test against the guard that is now live:
 
 ```
 FOLDER_GUARD=live node --test builds/guard-change-2026-12-06/folder-guard-proposed.test.ts
 ```
 
-Each should end with `tests 64`, `pass 64`, `fail 0`.
+It should also end with `tests 66`, `pass 66`, `fail 0`. (Before step 4, this run gives 51 passes and 15 failures: the 15 failing groups are exactly the new allowances and the stricter refusals.)
 
 The project's own guard test, now testing the new live guard:
 
@@ -166,16 +191,16 @@ node --test stacks/cyrus/test/folder-guard.test.ts
 
 It should end with `tests 33`, `pass 33`, `fail 0`. No old case changes its result: every one of them is also inside the proposed test and passes there.
 
-If any test fails, undo with step 6 and tell CC.
+If any test fails, undo with step 7 and tell CC.
 
-## 5. Commit and push it yourself
+## 6. Commit and push it yourself
 
 ```
 git add .claude/hooks/folder-guard.mjs
 ```
 
 ```
-git commit -m "Guard: piece D, the false refusals (copied in by Michael, 2026-12-06)"
+git commit -m "Guard: piece D, the false refusals (copied in by Michael)"
 ```
 
 The secret scan runs on the commit. If it refuses, stop and tell CC.
@@ -186,18 +211,32 @@ git push origin main
 
 The push output must include the line `SECRET SCAN (push): clean`. If that line is missing, or the push is refused, stop and tell CC.
 
-## 6. How to undo it
-
-Before you commit, put the old guard back with:
+You may keep the backup from step 3 until CC has moved the new cases into the project's own test (see the last section). After that you can delete it with:
 
 ```
-git checkout -- .claude/hooks/folder-guard.mjs
+rm ~/folder-guard-backup-2026-12-07.mjs
 ```
 
-After you have committed and pushed, put the old guard back with this line, then commit and push as in step 5 (with a message such as "Guard: undo piece D"):
+## 7. How to undo it
+
+**Before you commit** (step 6 not done), put the old guard back from the backup:
 
 ```
-git checkout 7182b5b -- .claude/hooks/folder-guard.mjs
+cp ~/folder-guard-backup-2026-12-07.mjs .claude/hooks/folder-guard.mjs
+```
+
+**After you have committed and pushed**, put the old guard back the same way (or, if the backup is gone, with `git checkout 7182b5b -- .claude/hooks/folder-guard.mjs`, which takes the old guard from a commit already on main), then commit and push as in step 6, with this message:
+
+```
+git add .claude/hooks/folder-guard.mjs
+```
+
+```
+git commit -m "Guard: undo piece D"
+```
+
+```
+git push origin main
 ```
 
 Either way, check it:
@@ -206,9 +245,13 @@ Either way, check it:
 shasum -a 256 .claude/hooks/folder-guard.mjs
 ```
 
-It should show the old value, `865517ad513b139dc82de31b91e2230ef897a9e6793fd271637d35561fc17a80`.
+It should show the old value, `865517ad513b139dc82de31b91e2230ef897a9e6793fd271637d35561fc17a80`. Then `git status` should say `nothing to commit, working tree clean`.
 
-## 7. Optional, separate step: the harness's own scratch folder
+## 8. What changes for Claude after you apply it
+
+Nothing to do on your side. Builders and reviewers can then read the release number through the time-limit script, list the hooks folder, and write log entries that quote a path with the cat heredoc form. Commands that hold a variable next to a path are still refused, as today.
+
+## 9. Optional, separate step: the harness's own scratch folder
 
 Not included in the copy above, and not built.
 

@@ -679,8 +679,6 @@ test("D new allow, round 2 item 1: the same patterns quoted stay text", () => {
   allow(bash("grep -n '/Users/mtbanta/.fly' builds/*.md"));
   // A brace group's { is a keyword, not a brace to expand.
   allow(bash("{ grep -n '/Users/mtbanta/.fly' builds/a.md; }"));
-  // A known variable with no space or wildcard stays one word.
-  allow(bash(`S=${SC}; perl ${TL} 30 $S $S/o.txt grep -n '/Users/mtbanta/.fly' builds/build-c2-log.md`));
 });
 
 test("D tightened, round 2 item 2: a cd run by a program outside the shell leaves the shell's folder unchanged", () => {
@@ -768,4 +766,34 @@ test("D stays refused, round 2 item 6: a pattern holding a variable the guard ca
   refuse(bash('grep -e x -e "/Users/${Y}/z" builds/a.md'), "b");
   refuse(bash('rg "/Users/$(whoami)/x" builds'), "b");
   refuse(bash('grep "$PWD/../../x" builds/a.md'), "b");
+});
+
+// ---------- Round 2 item 7 (2026-12-07): a variable's tracked value is never trusted in or before a text word ----------
+
+test("D stays refused, round 2 item 7: any variable in or before a text word, even one the guard tracks", () => {
+  // Measured 2026-12-07 in /bin/bash and /bin/zsh with stand-in files: an empty unquoted value is dropped, so the
+  // second -e value becomes a file grep reads.
+  refuse(bash("X=; grep -e $X -e /Users/mtbanta/.zshrc builds/a.md"), "b");
+  refuse(bash("X=''; grep -e $X -e /Users/mtbanta/.zshrc builds/a.md"), "b");
+  refuse(bash("X=; git commit -F $X -m /Users/mtbanta/y"), "b");
+  // zsh arrays (X=(x -f) gives two words), an IFS change (bash), and zsh's $=X, "$=X" and $~X (measured in zsh).
+  refuse(bash("X=(x -f); grep -e $X -e /Users/mtbanta/.zshrc builds/a.md"), "b");
+  refuse(bash("X=x; X+=(-f); grep -e $X -e /Users/mtbanta/.zshrc builds/a.md"), "b");
+  refuse(bash("IFS=:; X=x:-f; grep -e $X -e /Users/mtbanta/.zshrc builds/a.md"), "b");
+  refuse(bash("X='x -f'; grep -e $=X -e /Users/mtbanta/.zshrc builds/a.md"), "b");
+  refuse(bash('grep -e "$=X" -e /Users/mtbanta/.zshrc builds/a.md'), "b");
+  refuse(bash("X='*'; grep -e $~X -e /Users/mtbanta/.zshrc builds/a.md"), "b");
+  // Quoted, yet several words; and a value changed where the guard does not follow.
+  refuse(bash('set -- 1 -f; grep -e x -A"$@" -e /Users/mtbanta/.zshrc builds/a.md'), "b");
+  refuse(bash(`X=-n; eval 'X=-f'; grep "$X" -e /Users/mtbanta/.zshrc builds/a.md`), "b");
+  // A known value with no space or wildcard is not trusted either (it was text in c0bab91).
+  refuse(bash("X=x; grep -e $X -e /Users/mtbanta/.zshrc builds/a.md"), "b");
+  refuse(bash(`S=${SC}; perl ${TL} 30 $S $S/o.txt grep -n '/Users/mtbanta/.fly' builds/build-c2-log.md`), "b");
+});
+
+test("D new allow, round 2 item 7: a $ that cannot expand (a regular expression's end anchor) stays text", () => {
+  allow(bash(`grep -n "/Users/mtbanta/.fly$" builds/a.md`));
+  allow(bash(`grep -n '/Users/mtbanta/.fly$' builds/a.md`));
+  allow(bash(`grep -n -e '^/Users/mtbanta/x$' -e "/Users/mtbanta/y$" builds/a.md`));
+  allow(bash(`perl ${TL} 30 ${SC} ${SC}/o.txt grep -c "/Users/mtbanta/.fly$" builds/build-c2-log.md`));
 });

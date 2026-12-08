@@ -68,11 +68,12 @@
 //       quotes a path or a regular expression).
 //    A heredoc body (c and d) is text only when its delimiter is a plain word of letters, digits and _ in single
 //    quotes (<<'EOF' or <<-'EOF'), which every shell reads the way the guard does, and the command is not inside
-//    (( )), where << is a shift. A word (a to c) is text only when it holds no variable or command output the guard
-//    cannot know, and only when every word from the start of the command up to it (every word of the command, for
-//    a heredoc body) stays one word: no unquoted wildcard or brace (* ? [ { }) and no unquoted variable or command
-//    output that could hold a space or a wildcard, because the shell could turn those into other words and move a
-//    real file name into a text position. Quoting the pattern keeps it text.
+//    (( )), where << is a shift. A word (a to c) is text only when it, and every word from the start of the command
+//    up to it (every word of the command, for a heredoc body; redirect targets apart), is sure to stay exactly one
+//    word: no unquoted wildcard or brace (* ? [ { }) and no variable, command output or other $ form at all, quoted
+//    or not, even one whose value the guard tracks (an empty value is dropped, and a zsh array, an IFS change, "$@",
+//    zsh's $=X or "$=X", or eval can give several words), because the shell could then move a real file name into
+//    a text position. Quoting the pattern, and writing it with no variable, keeps it text.
 //    None of these apply when the command's output goes into a pipe (grep's pattern apart: the pipe carries
 //    grep's output, which the next program may still use, for example xargs reading file names, and that output
 //    is not checked; see the known limits), when the command sits inside $( ), backticks, <( ) or >( ), or holds a
@@ -124,6 +125,12 @@
 //   guard; not changed).
 // - A body of an unquoted heredoc is checked only for the paths written in it; a $( ) inside it is not read as a
 //   command (unchanged by the change of 2026-12-06).
+// - A function or alias named cat or git, defined in the same command, can turn a quoted heredoc that point 4 lets
+//   through into a script (cat () { bash; }; cat > x <<'EOF' ... runs the body; measured on 2026-12-07 in /bin/bash
+//   and /bin/zsh, the alias form in zsh). Same reach as a script written and run, above.
+// - zsh's precommand words noglob, nocorrect and - run cd inside the shell, so the shell moves, but the guard reads
+//   them as the program and does not follow that cd (noglob cd / && cat Users/mtbanta/.zshrc passes; measured on
+//   2026-12-07 in /bin/zsh; as in the live guard; not changed).
 
 const HOME = "/Users/mtbanta";
 const DEFAULT_PROJECT = "/Users/mtbanta/Projects/sib-tech";
@@ -416,8 +423,10 @@ function lex(src) {
     return e;
   };
 
-  // A word also records an unquoted wildcard or brace (glob) and an unquoted variable, $( ) or backtick (unq):
-  // the shell may turn either into other or more words (round 2, item 1).
+  // A word also records an unquoted wildcard or brace (glob) and any variable, $( ), backtick or other $ form,
+  // quoted or not (unq): the shell may turn either into other, more or no words (round 2, items 1 and 7: an
+  // empty value is dropped, a zsh array, an IFS change, "$@" and zsh's $=X and "$=X" give several words, and eval
+  // can change a value where the guard does not follow, so a variable's tracked value is never trusted here).
   const ensure = () => {
     if (word === null) word = { text: "", marks: [], target: nextTarget, glob: false, unq: false };
   };
@@ -469,7 +478,7 @@ function lex(src) {
     nextTarget = c.nextTarget;
     if (c.kind !== "psub") {
       append(SUB_M, true); // the output of $( ) or backticks is unknown text
-      if (c.mode === "N") markUnq();
+      markUnq();
     }
   };
   const dollar = () => {
@@ -479,7 +488,10 @@ function lex(src) {
       return;
     }
     if (mode === "N" && src[i + 1] === "'") refuse(MSG.gansi);
-    if (mode === "N" && /^\$[A-Za-z_{0-9@*#?$!-]/.test(src.slice(i, i + 2))) markUnq();
+    // Any $ that may expand, in any mode (round 2, item 7): only a $ at the end of the text, before a blank, before the
+    // closing " inside double quotes, or before a character that ends an unquoted word stays plain text.
+    const after = src[i + 1];
+    if (!(after === undefined || /\s/.test(after) || (mode === "D" && after === '"') || (mode === "N" && /[;|&<>)]/.test(after)))) markUnq();
     const rest = src.slice(i, i + 1024);
     let m = /^\$\{([^}]*)\}/.exec(rest);
     if (m) {
@@ -1380,12 +1392,11 @@ const GIT_VALUE_OPTS = new Set([
 ]);
 
 // A word the shell keeps as exactly one word with exactly this text: no unquoted wildcard or brace (brace and
-// file name expansion), and no unquoted variable or command output whose value could hold a space or a wildcard
-// (bash splits and expands those). Round 2, item 1.
+// file name expansion), and no variable, command output or other $ form at all, quoted or not (round 2, items 1
+// and 7: a tracked value is not trusted, since an empty value, an array, IFS, "$@", zsh's $=X or eval can turn
+// it into no words or several).
 function oneWord(w) {
-  if (w.glob) return false;
-  if (!w.unq) return true;
-  return !ANY_MARK.test(w.raw) && !/[\s*?[\]{}]/.test(w.raw);
+  return !w.glob && !w.unq;
 }
 
 // The words and heredoc bodies of one segment that are text, not paths.
