@@ -49,6 +49,9 @@ export class SimBroker implements FullBroker {
   sellFillDelayMs = 1500;
   // Release A: how long a cancel takes (2026-11-04 measured about 11 seconds for a resting take-profit at the close-out).
   cancelMs = CANCEL_MS;
+  // Michael's item d of 2026-12-07: see startCancel (opt-in).
+  cancelHeldExitsWithEntry = false;
+  heldExitsCancelDelayMs = 2;
   // Release A: client ids the "list orders" answer leaves out (2026-11-04: 2 of 2,022 entries were missing from every page).
   hiddenFromListing = new Set<string>();
   findCalls = 0;
@@ -765,6 +768,12 @@ export class SimBroker implements FullBroker {
     }
     o.status = "pending_cancel";
     this.cancels.push({ id, doneAt: this.simMs + this.cancelMs });
+    // Michael's item d of 2026-12-07 (opt-in, default off: the exits stay held as before): Alpaca cancels a partly filled bracket entry's
+    // held exits with it when it cancels the entry (3 of 3 live on 2026-12-07, 1 to 2 ms apart); `heldExitsCancelDelayMs` after the entry.
+    if (this.cancelHeldExitsWithEntry && o.side === "buy") for (const l of o.legs) if (l.status === "held") {
+      l.status = "pending_cancel";
+      this.cancels.push({ id: l.id, doneAt: this.simMs + this.cancelMs + this.heldExitsCancelDelayMs });
+    }
     // The exit pair: cancelling its parent cancels its stop leg with it (assumed; checked by Monday's trials' clean-ups).
     if (o.side === "sell" && o.orderClass === "oco" && o.type === "limit") for (const l of o.legs) if (OPEN.has(l.status) && l.status !== "pending_cancel") {
       l.status = "pending_cancel";

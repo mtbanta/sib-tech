@@ -372,7 +372,9 @@ const cappedOf = async (store: MemoryStore, date: string) => (await store.getDay
 test("answer 6, in session: `capped on` is stored for today only, the strategy's copy is updated at once, one `capped_switch` row; `capped on 0.5%` changes it; `capped off` clears it", async () => {
   const w = await cmdWorld(`${D}T15:00:00Z`, [full(D), full("2026-11-03")], [D, "2026-11-03"]); // 9:00 AM CT
   await setPhase(w.store, D, "bracket", BRACKET);
-  assert.equal(await w.send("capped on"), "Capped entries on for today, Monday 2026-11-02, cushion 0.2%: from now on each new entry is a limit buy priced 0.2% above its signal price (the cushion rounded up to the cent, at least 1 cent; the limit price rounded down to the cent, never more than 1% above the signal price), cancelled if nothing has filled 5 seconds after Alpaca accepts it (one partly filled by then keeps working); the stop and take-profit stay priced from the signal price. For today only: off again at the start of the next trading day, or with `capped off`. `capped on 0.3%` sets another cushion, from 0.05% to 1%.");
+  const replyToday = await w.send("capped on");
+  assert.ok(replyToday.length < 2000, `the reply fits one Discord message: ${replyToday.length}`);
+  assert.equal(replyToday, "Capped entries on for today, Monday 2026-11-02, cushion 0.2%: from now on each new entry is a limit buy priced 0.2% above its signal price (the cushion rounded up to the cent, at least 1 cent; the limit price rounded down to the cent, never more than 1% above the signal price), cancelled if nothing has filled 5 seconds after Alpaca accepts it. One partly filled by then, or filling in part as that cancel lands, has its rest cancelled and its bought shares kept with a fresh stop at the entry's stop price (an exit pair with `pair on`) once Alpaca shows both exits cancelled, else sold. With the stop flag on or not read, one partly filled keeps working and a part fill across the cancel is sold; a whole fill across it is always sold. The stop and take-profit stay priced from the signal price. For today only: off again at the start of the next trading day, or with `capped off`. `capped on 0.3%` sets another cushion, from 0.05% to 1%.");
   assert.equal(await cappedOf(w.store, D), "on 0.20");
   assert.equal(await cappedOf(w.store, "2026-11-03"), undefined, "the next day is not touched");
   assert.equal(w.written.at(-1)!.phases[CAPPED_PHASE], "on 0.20", "the worker's copy of the day is updated at once");
@@ -413,7 +415,9 @@ test("answer 5 and the load rules: `capped on` is refused on a day with no brack
 test("answer 6, after the close: stored for the next trading day exactly as `pair on` (reply names the day; `nextTradingDay` and `sentOn`); none of it touches the closed day", async () => {
   const w = await cmdWorld("2026-11-02T22:00:00Z", [full(D), full("2026-11-03")], [D, "2026-11-03"]); // 4:00 PM CT Monday
   await setPhase(w.store, "2026-11-03", "bracket", BRACKET);
-  assert.equal(await w.send("capped on"), "Capped entries on (cushion 0.2%) stored for Tuesday 2026-11-03, the next trading day (its session opens at 8:30 AM CT), because Monday 2026-11-02's session has closed. That day, each new entry is a limit buy priced 0.2% above its signal price (the cushion rounded up to the cent, at least 1 cent; the limit price rounded down to the cent, never more than 1% above the signal price), cancelled if nothing has filled 5 seconds after Alpaca accepts it (one partly filled by then keeps working); the stop and take-profit stay priced from the signal price. For that day only: off again at the start of the trading day after it, or with `capped off`. `capped on 0.3%` sets another cushion, from 0.05% to 1%.");
+  const replyNext = await w.send("capped on");
+  assert.ok(replyNext.length < 2000, `the reply fits one Discord message: ${replyNext.length}`);
+  assert.equal(replyNext, "Capped entries on (cushion 0.2%) stored for Tuesday 2026-11-03, the next trading day (its session opens at 8:30 AM CT), because Monday 2026-11-02's session has closed. That day, each new entry is a limit buy priced 0.2% above its signal price (the cushion rounded up to the cent, at least 1 cent; the limit price rounded down to the cent, never more than 1% above the signal price), cancelled if nothing has filled 5 seconds after Alpaca accepts it. One partly filled by then, or filling in part as that cancel lands, has its rest cancelled and its bought shares kept with a fresh stop at the entry's stop price (an exit pair with `pair on`) once Alpaca shows both exits cancelled, else sold. With the stop flag on or not read, one partly filled keeps working and a part fill across the cancel is sold; a whole fill across it is always sold. The stop and take-profit stay priced from the signal price. For that day only: off again at the start of the trading day after it, or with `capped off`. `capped on 0.3%` sets another cushion, from 0.05% to 1%.");
   assert.equal(await cappedOf(w.store, "2026-11-03"), "on 0.20");
   assert.equal(await cappedOf(w.store, D), undefined);
   assert.deepEqual(w.events.at(-1), { event: "capped_switch", data: { date: "2026-11-03", on: true, pct: 0.2, was: null, sentOn: D, nextTradingDay: true } });
@@ -457,7 +461,11 @@ test("a weekend `capped on` goes to Monday; a several-line evening message with 
   const tue = (await e.store.getDay("2026-11-03"))!;
   assert.equal(tue.status, "approved");
   assert.equal(storedCapped(tue), 0.3);
-  assert.ok(reply.includes("**capped on 0.3%**: Capped entries on (cushion 0.3%) stored for Tuesday 2026-11-03"), reply);
+  // (Round 2 of item d of 2026-12-07: the longer `capped on` reply puts this several-line reply over the 1,800 characters the command
+  // processor keeps in one post, so it comes in two posts; the line is looked for in every post of the reply.)
+  assert.ok(e.bot.posts.filter((p) => p.channel === "commands").every((p) => p.text.length < 2000), "each post fits one Discord message");
+  const all = e.bot.posts.filter((p) => p.channel === "commands").map((p) => p.text).join("\n");
+  assert.ok(all.includes("**capped on 0.3%**: Capped entries on (cushion 0.3%) stored for Tuesday 2026-11-03"), reply);
 });
 
 // ---------------------------------------------------------------- where the switch is shown ----------------------------------------------------------------
@@ -471,7 +479,7 @@ test("shown in status, the morning line and the Armed line, the way trail is; no
   // `capped off` (the stored switch "off"), "off" is said of new entries, with what happens to a capped entry already sent.
   assert.ok(off.includes("\nCapped entries today: off\n") || off.endsWith("\nCapped entries today: off"), off);
   assert.ok(!off.includes("off for new entries"), off);
-  const offLine = "\nCapped entries today: off for new entries (a capped entry already sent with nothing filled at its 5 second limit is cancelled then, unless the read just before that cancel fails; one partly filled by then, or whose read failed, keeps working until it fills completely or a close-out, `flatten` or the daily loss stop's sale cancels it; `stop` also cancels one with nothing filled)";
+  const offLine = "\nCapped entries today: off for new entries (one sent: unfilled at 5 s, cancelled unless its read fails; partly filled at 5 s or across the cancel, rest cancelled, shares kept with a fresh stop or exit pair once its exits are cancelled, else sold; stop flag on or unread: partials keep working, a part fill across is sold; whole fills across are sold; `stop` cancels unfilled ones)";
   await w.send("capped on");
   const on = await w.send("status");
   assert.ok(on.includes("\nCapped entries today: on, cushion 0.2% (rounded up to the cent, at least 1 cent; the limit price rounded down to the cent), 5 second limit, never used in a load window"), on);
@@ -479,6 +487,7 @@ test("shown in status, the morning line and the Armed line, the way trail is; no
   await w.send("capped off");
   const offAgain = await w.send("status");
   assert.ok(offAgain.includes(offLine), offAgain);
+  assert.ok(offAgain.length < 2000, `the status reply fits one Discord message: ${offAgain.length}`);
   await w.send("capped on");
   const day = (await w.store.getDay(D))!;
   assert.match(formatMorningLine(day), /; bracket: stop 1%, take-profit 2%; capped entries: cushion 0\.2%\. Armed at/);

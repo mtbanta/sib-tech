@@ -62,6 +62,17 @@ export const STORED_INFO_EVENTS = new Set([
   "capped_not_stored",
   "capped_entry",
   "capped_partial_at_limit",
+  // Michael's item d of 2026-12-07 (capped-partial.ts; logging only): the cancel of a partly filled capped entry's rest (filled and asked
+  // counts, answered or failed), one kept working instead (the stop flag on or not read), a crossing fill in part (no fast sale), the look's
+  // wait for its exits to settle, its decision (the entry's final state, its exits, the route), each try of the fresh stop or pair (order
+  // id, price, outcome), and a try that found the copy changed.
+  "capped_partial_cancel",
+  "capped_partial_kept",
+  "capped_partial_crossed",
+  "capped_partial_settle",
+  "capped_partial_final",
+  "capped_partial_protect",
+  "capped_partial_skipped",
   // Michael's approved change of 2026-12-03 (about 6:55 PM CT): an entry Alpaca cancelled after it bought some shares, its exits left held
   // (no protection), found by the missing-exit check, whose sale then sells exactly those shares (one row an entry).
   "held_exits_of_cancelled_entry",

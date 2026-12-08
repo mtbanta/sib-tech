@@ -13,6 +13,7 @@ import { OPEN_STATUSES, flattenLegs, openOrderIds, openSellQty, type LiquidateRe
 import { exitPairOn, isExitPair, pairBroken, pairStopLeg, pairTakeProfitFor } from "./exit-pair.ts";
 import { NO_SUCH_ORDER, NOT_ANSWERED, stopInForce, takeWhole, UNANSWERED_STARTS_MS, type Trail } from "./trail.ts";
 import { cancelAfterSettle, waitForRaise } from "./sells.ts";
+import { CAPPED_PARTIAL_KEPT, CAPPED_PARTIAL_REASON, CAPPED_SETTLE_MS, CAPPED_SETTLE_STEP_MS, CAPPED_STUCK_HOW, cappedKeptLine, cappedNotFilledLine, cappedPartialFinal, cappedSoldLine, type CappedFinal } from "./capped-partial.ts";
 
 export interface RiskDeps {
   broker: Broker;
@@ -58,6 +59,11 @@ export interface RiskDeps {
   // Logging only (capped entries, 2026-12-03): told once per entry when the missing-exit check finds the held exits of a cancelled entry
   // (heldExitsOfCancelledEntry), so the worker can store that entry's `capped_entry` row with the shares it bought. Must not throw.
   onHeldExitsOfCancelled?: (x: { clientOrderId: string; symbol: string; filledQty: number; qty: number; status: string }) => void;
+  // Michael's item d of 2026-12-07 (capped-partial.ts): true for a capped entry whose 5 second cancel (of nothing filled, or of the unfilled
+  // rest of a partly filled one) this worker sent. Such an entry, found cancelled with some of its shares bought and both exits cancelled,
+  // gets the remainder route's fresh stop (or exit pair) instead of the missing-exit market sale. Not given (a test's own deps, or a restart
+  // that forgot it): today's handling. Must not throw.
+  cappedCancelSent?: (clientOrderId: string) => boolean;
   // The redesign of 2026-11-14, part 1: the shared request budget every retry, recheck and status check draws from (request-budget.ts).
   // The worker passes its own; without one, a budget of their own is kept in the sync's or the loss stop's memory.
   budget?: RequestBudget;
@@ -377,6 +383,15 @@ export class SyncMemory {
   readonly heldExitsTold = new Set<string>();
   // And those whose alert was posted (once per entry, only while the symbol showed held; at most 2,000 kept).
   readonly heldExitsAlerted = new Set<string>();
+  // Michael's item d of 2026-12-07 (capped-partial.ts): capped entries whose fresh-stop route is spent for the day (a fresh stop or pair was
+  // placed, found unclear or found resting, or the stop was refused): a later try takes the existing route the entry's state gives (after a
+  // refused stop usually the ordinary remainder route, labelled as the capped entry's: `cappedLabel`; after a placed stop that ended, the
+  // missing-exit sale). Entries
+  // whose decision row was written (once each), and when this worker first saw each such entry cancelled with its exits not settled yet (the
+  // settle looks). Each at most CAPPED_PARTIAL_KEPT, oldest dropped first.
+  readonly cappedPartialDone = new Set<string>();
+  readonly cappedPartialTold = new Set<string>();
+  readonly cappedSettleSeen = new Map<string, { first: number; looks: number }>();
   // A4 of the proposal of 2026-11-12: entries (client ids) whose remainder is protected by a fresh stop the stack placed.
   readonly freshStops = new Map<string, FreshStop>();
   // The exit pair, answer 3 (2026-11-21): client ids of pairs seen broken (take-profit part filled, or stop leg ended), kept after the entry's
@@ -1339,6 +1354,31 @@ function noteHeldExitsOfCancelled(d: RiskDeps, mem: SyncMemory, s: OrderRecord, 
   }
 }
 
+// Michael's item d of 2026-12-07 (logging only): the walk's decision for a capped entry whose 5 second cancel this worker sent, found with no
+// protecting exit: the entry's final state as Alpaca's copy shows it (its status, asked and bought counts, each exit's status) and the route
+// taken (the fresh stop or pair, or today's handling and why). Once per entry. Never throws.
+function noteCappedPartialDecision(d: RiskDeps, mem: SyncMemory, s: OrderRecord, o: Order, cp: CappedFinal, route: string, note: string | null, foundBy: "lookup" | "listing", nowMs: number): void {
+  if (mem.cappedPartialTold.has(s.clientOrderId)) return;
+  mem.cappedPartialTold.add(s.clientOrderId);
+  if (mem.cappedPartialTold.size > CAPPED_PARTIAL_KEPT) mem.cappedPartialTold.delete(mem.cappedPartialTold.values().next().value!);
+  try {
+    const t = Date.parse(o.canceledAt ?? o.updatedAt ?? "");
+    // Round 2 (group 2's blocking 2, logging only): `settleWaitedMs`, the time this worker really waited for the exits to settle (from its
+    // first sight of them held or pending cancel to this look's start; null when there was no settle wait); `decidedAt`, this worker's clock
+    // at the decision (once per entry). Before the first try's turn in the one-at-a-time sale queue came (the fresh stop row's
+    // `times.saleStartedAt`) there are also the protection loop starting the try, its request reservation, any wait for a trailing-stop
+    // raise of the same stock, and the try's own fresh look of the entry.
+    const seen = mem.cappedSettleSeen.get(s.clientOrderId);
+    d.log?.("capped_partial_final", { symbol: s.symbol, clientOrderId: s.clientOrderId, status: o.status, qty: o.qty, filledQty: o.filledQty, exits: cp.exits, route, ...(cp.ok ? {} : { why: cp.why }), ...(note ? { note } : {}), stopPrice: s.stopPrice, msFromEntryCancel: Number.isFinite(t) ? Math.max(0, nowMs - t) : null, settleWaitedMs: seen ? Math.max(0, nowMs - seen.first) : null, decidedAt: d.now().toISOString(), foundBy, streamLive: mem.streamLive });
+  } catch {
+    /* records must never break the sync */
+  }
+}
+function noteCappedPartialDone(mem: SyncMemory, entryClientOrderId: string): void {
+  mem.cappedPartialDone.add(entryClientOrderId);
+  if (mem.cappedPartialDone.size > CAPPED_PARTIAL_KEPT) mem.cappedPartialDone.delete(mem.cappedPartialDone.values().next().value!);
+}
+
 // The walk's decision for one entry that has shares and is not closed: whether it needs a sale, a fresh stop, a check, a recheck, or nothing.
 async function protectEntry(ctx: WalkCtx, s: OrderRecord, o: Order): Promise<void> {
   const { d, day, mem, opts, nowMs, listed, held, heldQty, latestPerSymbol, sellingSymbols, lookedUp, listAgeMs, fromMs, createdMs, lateNotice, timedCleanup } = ctx;
@@ -1424,6 +1464,29 @@ async function protectEntry(ctx: WalkCtx, s: OrderRecord, o: Order): Promise<voi
   const pairPart = mem.pairPartEntries.has(id) && hasLiveExit(o) && held.has(s.symbol);
   if (brokenMine && hasLiveExit(o) && !pairPart) pairWait("the order list still shows a live exit of the bracket"); // decision 4, logging only
   if (!protectingExit(o) || pairPart) {
+    // Michael's item d of 2026-12-07 (capped-partial.ts): a capped entry whose 5 second cancel this worker sent. Alpaca's copy shows it
+    // cancelled with some shares bought while an exit still shows held or pending cancel: looked at again after 0.25, 0.5 and 1 s (doubling)
+    // and at CAPPED_SETTLE_MS from this worker's first sight of it (Alpaca's list may be behind its cancel of the exits), then decided as it
+    // shows. At most 4 settle looks per entry.
+    const cp: CappedFinal | null = !pairPart && d.cappedCancelSent?.(id) === true ? cappedPartialFinal(o) : null;
+    if (cp && !cp.ok && cp.settling && !mem.cappedPartialDone.has(id)) {
+      let seen = mem.cappedSettleSeen.get(id);
+      if (seen === undefined) {
+        seen = { first: nowMs, looks: 0 };
+        mem.cappedSettleSeen.set(id, seen);
+        if (mem.cappedSettleSeen.size > CAPPED_PARTIAL_KEPT) mem.cappedSettleSeen.delete(mem.cappedSettleSeen.keys().next().value!);
+        // (Round 2, group 2's blocking 2, logging only: written at the first sight, so it carries the longest wait, `maxWaitMs`; the time
+        // really waited is `capped_partial_final.settleWaitedMs`.)
+        d.log?.("capped_partial_settle", { symbol: s.symbol, clientOrderId: id, exits: cp.exits, filledQty: o.filledQty, qty: o.qty, maxWaitMs: CAPPED_SETTLE_MS, foundBy: lookedUp.has(id) ? "lookup" : "listing" });
+      }
+      if (nowMs - seen.first < CAPPED_SETTLE_MS) {
+        mem.protectFirst?.mark(id, s.symbol, "a capped entry partly filled, its exits not settled");
+        mem.mustLook.add(id);
+        wake(Math.min(seen.first + CAPPED_SETTLE_MS, d.now().getTime() + CAPPED_SETTLE_STEP_MS * 2 ** Math.min(seen.looks, 3)));
+        seen.looks++;
+        return;
+      }
+    }
     // Michael's approved change of 2026-12-03 (about 6:55 PM CT): the held exits of a cancelled entry are no protection; told once per entry.
     if (heldExitsOfCancelledEntry(o)) noteHeldExitsOfCancelled(d, mem, s, o, nowMs, lookedUp.has(s.clientOrderId) ? "lookup" : "listing", held.has(s.symbol));
     // Item 2 of 2026-11-13: an entry whose timed-out stop is known open with its cancel accepted or pending waits for that stop to end
@@ -1450,10 +1513,14 @@ async function protectEntry(ctx: WalkCtx, s: OrderRecord, o: Order): Promise<voi
     // It still gets its fresh stop (the remainder's sale, with the stop price), not a market sale. Only before any fresh stop was recorded for
     // it (group 1, rulings round 1): a fresh stop that existed and then ended is sold at market as before; never for a timed-out stop (ruling B).
     const stRem = mem.stuck.get(id);
-    const remainderStop = pairPart ? null : stRem?.protecting === true && stRem.freshStopRecorded !== true && !hasTimedOut(mem, id) ? (stopLeg(o, mem.trail?.used() === true)?.stopPrice ?? s.stopPrice) : null; // (the trailing stop: cleanupSale puts the raised price in)
+    // Michael's item d of 2026-12-07: the capped entry's bought shares (its final count, from this copy: the entry cancelled, both exits
+    // cancelled, nothing sold) get the remainder route's fresh stop at the entry's own stop price, once per entry (`cappedPartialDone`).
+    const cappedOk = cp?.ok === true && s.stopPrice > 0;
+    const cappedStop = cappedOk && !mem.cappedPartialDone.has(id) && stRem?.freshStopRecorded !== true && !hasTimedOut(mem, id) ? s.stopPrice : null;
+    const remainderStop = pairPart ? null : cappedStop ?? (stRem?.protecting === true && stRem.freshStopRecorded !== true && !hasTimedOut(mem, id) ? (stopLeg(o, mem.trail?.used() === true)?.stopPrice ?? s.stopPrice) : null); // (the trailing stop: cleanupSale puts the raised price in)
     const waiting = mem.trail?.waiting(id) === true && takeWhole(o); // (for the record; nothing branches on it but the protect-first mark)
     mem.protectFirst?.mark(s.clientOrderId, s.symbol, "no live exit");
-    d.log?.("unprotected_position", { symbol: s.symbol, clientOrderId: s.clientOrderId, listAgeMs: listAgeMs(), ...(remainderStop !== null ? { asRemainder: true } : {}), ...((mem.trail?.needsCheck(o) ?? unknownStop(o, mem)) !== null ? { stopToCheck: true } : {}), ...(waiting ? { waiting: true } : {}) });
+    d.log?.("unprotected_position", { symbol: s.symbol, clientOrderId: s.clientOrderId, listAgeMs: listAgeMs(), ...(remainderStop !== null ? { asRemainder: true } : {}), ...(cappedOk ? { cappedPartial: true } : {}),...((mem.trail?.needsCheck(o) ?? unknownStop(o, mem)) !== null ? { stopToCheck: true } : {}), ...(waiting ? { waiting: true } : {}) });
     const endedAt = flattenLegs(o).filter((l) => l.side === "sell" && !OPEN_STATUSES.has(l.status)).map((l) => l.canceledAt ?? l.updatedAt ?? "").filter((x) => Number.isFinite(Date.parse(x))).sort().at(-1) ?? null;
     lateNotice(s, "missing", endedAt, freshEnded ? freshEndedLabel(freshEnded) : {});
     // Ruling B: a timed-out fresh stop of this entry still shown working is cancelled by this sale (which waits for Alpaca's cancel).
@@ -1472,6 +1539,12 @@ async function protectEntry(ctx: WalkCtx, s: OrderRecord, o: Order): Promise<voi
     // pair was broken (`msFromBroken`), and how much of that was this look's own reads (`msFromLookStart`, from the start of the look or sync
     // that reached the entry); the rest is the time before the look reached it.
     const own = brokenPairOf(mem, id);
+    // Michael's item d of 2026-12-07 (logging only): what this look decided for a capped entry whose 5 second cancel was sent, once per entry.
+    // Round 2 (group 2's blocking 3, rows and texts only): when item d's route is spent and this copy still shows the capped entry cancelled
+    // with both exits cancelled and nothing sold (`cappedOk`), a remainder try (the ordinary route, after a refused stop) is labelled as the
+    // capped entry's (`cappedLabel`): its rows and words only; what it cancels, sends, prices or skips is exactly the ordinary route's.
+    const asBare = remainderStop !== null && timedOutIds.length === 0 && pairIds.length === 0;
+    if (cp) noteCappedPartialDecision(d, mem, s, o, cp, cappedStop !== null && asBare ? (exitPairOn(day) ? "fresh stop or exit pair" : "fresh stop") : "today's handling", cappedStop !== null && !asBare ? "another order of the symbol must be cancelled first" : cappedOk && cappedStop === null ? "its fresh-stop route is spent" : null, lookedUp.has(id) ? "lookup" : "listing", nowMs);
     // Group 2, round 3 (logging only): the cancel's outcome is logged by the sale after it was tried (cleanupSale), not here before it.
     await ctx.loop.act(id, "missing-exit sale", async () => {
       if (pairIds.length > 0) {
@@ -1483,8 +1556,8 @@ async function protectEntry(ctx: WalkCtx, s: OrderRecord, o: Order): Promise<voi
         }
       }
       if (!stillProtect()) return;
-      const c = remainderStop !== null && timedOutIds.length === 0 && pairIds.length === 0
-        ? await inTry(d, mem, s, due.go, "remainder", () => timedCleanup(d, day, mem, s, o, "bare", undefined, { stopPrice: remainderStop, stopCancelledAt: stopLeg(o, mem.trail?.used() === true)?.canceledAt ?? null, learned: learnedGone(mem, s.clientOrderId, mem.bareSeen.get(s.clientOrderId) ?? nowMs) }))
+      const c = asBare
+        ? await inTry(d, mem, s, due.go, "remainder", () => timedCleanup(d, day, mem, s, o, "bare", undefined, { stopPrice: remainderStop, stopCancelledAt: stopLeg(o, mem.trail?.used() === true)?.canceledAt ?? null, learned: learnedGone(mem, s.clientOrderId, mem.bareSeen.get(s.clientOrderId) ?? nowMs), ...(cp?.ok === true && cappedStop !== null ? { cappedPartial: { filledQty: cp.filledQty, qty: cp.qty } } : cp?.ok === true && cappedOk ? { cappedLabel: { filledQty: cp.filledQty, qty: cp.qty } } : {}) }))
         : await inTry(d, mem, s, due.go, "missing-exit sale", () => timedCleanup(d, day, mem, s, o, "missing", undefined, { ...(timedOutIds.length > 0 || pairIds.length > 0 ? { alsoCancel: [...timedOutIds, ...pairIds], alsoCancelStops: timedOutShown.map((x) => x.clientOrderId) } : {}), ...(pairPart ? { pairPart: { sold: pairSoldOf(s, listed.orders, [...ctx.latestPerSymbol.values()]) } } : {}) }));
       if (c.attempted) (ctx.unprotected.push(s.symbol), mem.protectFirst?.mark(s.clientOrderId, s.symbol, "the order sync found it unprotected"));
       return c.recheckAt !== undefined ? { recheckAt: c.recheckAt, ...(c.room ? { room: c.room } : {}) } : undefined;
@@ -2183,7 +2256,7 @@ function unansweredWait(d: RiskDeps, mem: SyncMemory, s: OrderRecord, kind: "mis
   return { attempted: false, stuck: false, ...(u.delayMs === 500 ? { recheckAt: u.nextMs } : {}) };
 }
 
-async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: OrderRecord, listedCopy: Order, kind: "missing" | "bare", onSellSent?: (x: { symbol: string; qty: number; clientOrderId: string; atMs: number }) => void, extra: { stopPrice?: number | null; stopCancelledAt?: string | null; fast?: { fillAtMs: number }; alsoCancel?: string[]; alsoCancelStops?: string[]; alsoCancelBy?: string; learned?: LearnedGone; pairPart?: { sold: number } } = {}): Promise<{ attempted: boolean; stuck: boolean; recheckAt?: number }> {
+async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: OrderRecord, listedCopy: Order, kind: "missing" | "bare", onSellSent?: (x: { symbol: string; qty: number; clientOrderId: string; atMs: number }) => void, extra: { stopPrice?: number | null; stopCancelledAt?: string | null; fast?: { fillAtMs: number }; alsoCancel?: string[]; alsoCancelStops?: string[]; alsoCancelBy?: string; learned?: LearnedGone; pairPart?: { sold: number }; cappedPartial?: { filledQty: number; qty: number }; cappedLabel?: { filledQty: number; qty: number } } = {}): Promise<{ attempted: boolean; stuck: boolean; recheckAt?: number }> {
   let o = listedCopy;
   // Group 1, round 5: a live update during this try that the entry's timed-out stop ended overrides any backoff this try would set.
   const tryStartMs = d.now().getTime();
@@ -2286,6 +2359,21 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
   // knows whether Alpaca kept it, cancelled it, or is selling with it; the words then say only that.
   const hiddenStop = (mem.trail?.needsCheck(o) ?? unknownStop(o, mem));
   if (hiddenStop !== null && !extra.fast) d.log?.("hidden_stop_sale", { symbol: s.symbol, clientOrderId: s.clientOrderId, kind, stopId: hiddenStop, takeProfit: flattenLegs(o).find((l) => l.side === "sell" && l.type === "limit")?.status ?? null, atMs: d.now().getTime() });
+  // Michael's item d of 2026-12-07: the copy this try decides on (its own lookup, when it made one) must still show the capped entry cancelled
+  // with some shares bought and both exits cancelled with nothing sold; otherwise nothing is cancelled or sent, the route is spent, and the
+  // entry is looked at again at once (today's handling then).
+  if (extra.cappedPartial) {
+    const again = cappedPartialFinal(o);
+    if (!again.ok) {
+      noteCappedPartialDone(mem, s.clientOrderId);
+      d.log?.("capped_partial_skipped", { symbol: s.symbol, clientOrderId: s.clientOrderId, why: again.why, exits: again.exits });
+      return { attempted: false, stuck: false, recheckAt: d.now().getTime() };
+    }
+  }
+  // Round 2 (group 2's blocking 3, rows and texts only): the capped entry's rows and words go on item d's own try (`cappedPartial`) and on a
+  // later remainder try (`cappedLabel`) whose copy here still shows the capped entry cancelled with both exits cancelled and nothing sold.
+  // Nothing that cancels, sends, prices or skips reads `cappedTag`; those read `extra.cappedPartial` only.
+  const cappedTag = extra.cappedPartial ?? (extra.cappedLabel && cappedPartialFinal(o).ok ? extra.cappedLabel : null);
   // (After a partly filled pair seen through a lagging list, what the pair itself sold is not this entry's to sell any more.)
   // Michael's item c of 2026-12-07: one count, used here and by the sale's re-check right before it sells (`ownRecheck` below).
   const ownCountOf = (x: Order): number => x.filledQty - exitFilledQty(x) - (extra.pairPart?.sold ?? 0);
@@ -2305,7 +2393,7 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
   const cancelIds = extra.fast ? [] : [...flattenLegs(o).filter((l) => l.side === "sell" && OPEN_STATUSES.has(l.status)).map((l) => l.id), ...(extra.alsoCancel ?? [])];
   // Michael's decision 2 of 2026-11-13 (group 2, round 1 of the weekend build): this reason reaches Discord in the sell gate's refusal
   // alert, so it says only what the stack knows. Nothing branches on it.
-  const reason = kind === "missing" ? "protective stop not confirmed" : "stop cancelled after a partial take-profit";
+  const reason = kind === "missing" ? "protective stop not confirmed" : cappedTag ? CAPPED_PARTIAL_REASON : "stop cancelled after a partial take-profit";
   // Fix C of 2026-11-10: the client ids of this entry's sales, for the closing line when a sale is not seen filled yet.
   const saleIds: string[] = [];
   let firstSaleAt: number | null = null;
@@ -2322,7 +2410,9 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
   const copyStop = tracked ? (mem.trail!.stopPriceFor(s.clientOrderId) ?? stopLeg(o)?.stopPrice ?? extra.stopPrice) : stopResolved ? Math.max(asked, stopLeg(o, mem.trail?.used() === true)?.stopPrice ?? 0) : extra.stopPrice;
   // Michael's answer 4 of 2026-12-01: never below the raised stop stored before a restart (an entry not tracked; a tracked one's is in stopPriceFor).
   const bareStop = tracked ? copyStop : Math.max(copyStop ?? 0, mem.trail?.storedStopFor(s) ?? 0) || copyStop;
-  const protectAt = kind === "bare" && extra.stopPrice != null && extra.stopPrice > 0 && bareStop != null ? bareStop : null;
+  // Michael's item d of 2026-12-07: a capped entry's fresh stop is at the entry's own stop price exactly (its stop leg was never raised: the
+  // trail never tracks a partly bought entry).
+  const protectAt = kind === "bare" && extra.stopPrice != null && extra.stopPrice > 0 && bareStop != null ? (extra.cappedPartial ? extra.stopPrice : bareStop) : null;
   // Logging only (group 2, round 8): where the price of the fresh stop (or pair) this try may place came from.
   const priceRecord = protectAt !== null ? (mem.trail?.priceRecord(s) ?? null) : null;
   if (priceRecord) d.log?.("fresh_stop_price", { symbol: s.symbol, clientOrderId: s.clientOrderId, price: protectAt, copyPrice: copyStop ?? null, ...priceRecord });
@@ -2351,7 +2441,7 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
     onSellSent: sent,
     ...(protectAt !== null ? { protectWithStop: { [s.symbol]: protectAt } } : {}),
     ...(protectAt !== null && pairTp !== null ? { protectWithPair: { [s.symbol]: { takeProfitPrice: pairTp } }, onPairAsk: () => notePairTried(mem, s.clientOrderId) } : {}),
-    ...(pairTriedEarlier && !pairRefusedEarlier ? { freshStopNote: { pairTriedEarlier: true } } : {}),
+    ...((pairTriedEarlier && !pairRefusedEarlier) || cappedTag ? { freshStopNote: { ...(pairTriedEarlier && !pairRefusedEarlier ? { pairTriedEarlier: true } : {}), ...(cappedTag ? { cappedPartial: true } : {}) } } : {}),
     // Michael's decision 2 of 2026-11-23 (logging only): the fresh stop's times start from these.
     ...(protectAt !== null ? { protectTimes: { [s.symbol]: { stopGoneAt: extra.stopCancelledAt ?? null, learnedAt: extra.learned && Number.isFinite(extra.learned.atMs) ? new Date(extra.learned.atMs).toISOString() : null, learnedBy: extra.learned?.by ?? null } } } : {}),
     ...(mem.brokenPairIds.size > 0 ? { notProtection: [...mem.brokenPairIds.entries()].filter(([, b]) => b.symbol === s.symbol).map(([cid]) => cid) } : {}),
@@ -2380,6 +2470,20 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
   if (kind === "missing" && !extra.fast) logMissingExitChecks(d, s, r, extra.alsoCancel ?? [], extra.pairPart !== undefined);
   const soldQty = r.sold.filter((x) => x.symbol === s.symbol).reduce((n, x) => n + x.qty, 0);
   const now = d.now().getTime();
+  // Round 2 (group 2's round 1 note, messaging only): the capped lines name another position of the same stock as the cause only when the
+  // sale's own first read showed more shares held than this entry's own (the sell step's `soleHolder` then false).
+  const cappedOtherHolder = cappedTag !== null && (r.heldBefore?.[s.symbol] ?? 0) > ownShares + EPS_QTY;
+  // Michael's item d of 2026-12-07: the route is spent for this entry once a fresh stop or pair was placed, found unclear or found resting,
+  // the stop was refused, or shares were sold; a try that placed nothing (the shares not free yet, a sale that gave way) leaves it open for the
+  // next try (the stuck backoff). One row for each try, with what it did (logging only).
+  if (extra.cappedPartial) {
+    const placed = r.freshStop?.symbol === s.symbol ? r.freshStop : null;
+    const unclear = r.freshStopUnclear?.symbol === s.symbol ? r.freshStopUnclear : null;
+    const resting = soldQty === 0 ? r.heldByFreshStop?.find((x) => x.symbol === s.symbol) : undefined;
+    if (placed || unclear || resting || r.freshStopRefused !== undefined || soldQty > 0) noteCappedPartialDone(mem, s.clientOrderId);
+    const outcome = placed ? (placed.pair ? "exit pair placed" : "fresh stop placed") : unclear ? "not confirmed (the 15 second limit decides)" : resting ? "a fresh stop of ours already rests" : r.freshStopRefused !== undefined ? (soldQty > 0 ? "refused, sold at market" : "refused, not sold yet") : soldQty > 0 ? "sold at market" : r.yielded ? "gave way to another sale" : "nothing placed yet";
+    d.log?.("capped_partial_protect", { symbol: s.symbol, clientOrderId: s.clientOrderId, outcome, filledQty: o.filledQty, qty: o.qty, ownShares, stopPrice: protectAt, pairAsked: pairTp !== null, ...(placed ? { stopClientOrderId: placed.clientOrderId, orderId: placed.orderId, placedQty: placed.qty, msToAnswer: placed.answerMs, sentAtMs: placed.sentAtMs, ...(placed.pair ? { takeProfitPrice: placed.pair.takeProfitPrice } : {}) } : {}), ...(unclear ? { stopClientOrderId: unclear.clientOrderId, sentAtMs: unclear.sentAtMs } : {}), ...(r.freshStopRefused !== undefined ? { refused: r.freshStopRefused } : {}), ...(soldQty > 0 ? { soldQty } : {}), entryCanceledAt: o.canceledAt ?? null });
+  }
   if (r.pairRefused) notePairRefused(mem, s.clientOrderId); // one pair try per position (Michael, 2026-11-21)
   // The exit pair (group 1, round 1): a remembered broken pair whose cancel Alpaca answered is not cancelled again; a broken pair the sale's
   // own read found (and so did not take as protection) is remembered, so the next try cancels its rest and sells (answer 3).
@@ -2443,11 +2547,20 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
     const cancelled = extra.stopCancelledAt ? Date.parse(extra.stopCancelledAt) : NaN;
     // Ruling B: its time to confirm is Alpaca's answer to the order itself (`msToConfirm`). The exit pair: `pair` and its take-profit price;
     // a plain stop placed after a refused pair says so, with the time the extra step took (`afterPairRefusedMs`).
-    d.log?.("fresh_stop", { symbol: s.symbol, clientOrderId: s.clientOrderId, stopClientOrderId: f.clientOrderId, qty: f.qty, stopPrice: f.stopPrice, msFromStopCancel: Number.isFinite(cancelled) ? now - cancelled : null, msToConfirm: f.answerMs, confirmedBy: "answer", ...(f.pair ? { pair: true, takeProfitPrice: f.pair.takeProfitPrice } : {}), ...(r.pairRefused ? { afterPairRefused: true, afterPairRefusedReason: r.pairRefused, afterPairRefusedMs: f.afterPairRefusedMs ?? null } : {}), ...(pairRefusedEarlier ? { pairRefusedEarlier: true } : pairTriedEarlier ? { pairTriedEarlier: true } : {}), times: f.times ?? null });
+    d.log?.("fresh_stop", { symbol: s.symbol, clientOrderId: s.clientOrderId, stopClientOrderId: f.clientOrderId, qty: f.qty, stopPrice: f.stopPrice, msFromStopCancel: Number.isFinite(cancelled) ? now - cancelled : null, msToConfirm: f.answerMs, confirmedBy: "answer", ...(f.pair ? { pair: true, takeProfitPrice: f.pair.takeProfitPrice } : {}), ...(r.pairRefused ? { afterPairRefused: true, afterPairRefusedReason: r.pairRefused, afterPairRefusedMs: f.afterPairRefusedMs ?? null } : {}), ...(pairRefusedEarlier ? { pairRefusedEarlier: true } : pairTriedEarlier ? { pairTriedEarlier: true } : {}), ...(cappedTag ? { cappedPartial: true } : {}), times: f.times ?? null });
     try {
       d.onFreshStop?.({ symbol: s.symbol, shares: f.qty });
     } catch {
       /* a count must never break the sync */
+    }
+    // Michael's item d of 2026-12-07 (messaging only): the plain line that the partial position is kept with its fresh stop (or pair), in
+    // place of the fast sale's lines. Not waited for: a slow Discord never delays the order sync.
+    if (cappedTag) {
+      try {
+        void Promise.resolve(d.say("alerts", cappedKeptLine(s.symbol, o.filledQty, o.qty, f.qty, f.stopPrice, f.pair?.takeProfitPrice ?? null))).catch(() => undefined);
+      } catch {
+        /* (a say that throws at once) */
+      }
     }
     await resolveStuck(d, mem, s.clientOrderId, "it has a fresh protective stop");
     return { attempted: true, stuck: false };
@@ -2590,6 +2703,7 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
           d.onPairRestSold?.(s.symbol, soldQty);
           d.log?.("exit_pair_rest_sold", { symbol: s.symbol, clientOrderId: s.clientOrderId, qty: soldQty, by: "sale" });
         }
+        else if (cappedTag) await d.say("alerts", cappedSoldLine(s.symbol, soldQty, r.freshStopRefused !== undefined, cappedOtherHolder)); // item d of 2026-12-07, messaging only
         else if (kind === "missing") await d.say("alerts", `**${s.symbol}: I could not confirm a live protective stop, so I sold it.**`);
         // Messaging only (speed release, decision 6): the worker gathers these into one alert a minute; without it, posted at once.
         else if (d.onRemainderSold) d.onRemainderSold(s.symbol, soldQty, hiddenStop !== null);
@@ -2601,10 +2715,10 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
     const stuckNow = mem.stuck.get(s.clientOrderId);
     if (stuckNow?.alerted) stuckNow.saleSentAt = now; // messaging only: its resolution line says "sold" if the shares then go
     if (!stuckNow?.alerted) {
-      const what = kind === "missing" ? `**${s.symbol}: I could not confirm a live protective stop.** I sent a sell for its ${plural(soldQty, "share")}` : `**${s.symbol}: ${hiddenStop !== null ? "its take-profit partly filled and I could not confirm its raised stop." : "Alpaca cancelled its stop when the take-profit partly filled."}** I sent a sell for the remaining ${plural(soldQty, "share")}`;
+      const what = cappedTag ? cappedNotFilledLine(s.symbol, soldQty, r.freshStopRefused !== undefined, cappedOtherHolder) : kind === "missing" ? `**${s.symbol}: I could not confirm a live protective stop.** I sent a sell for its ${plural(soldQty, "share")}` : `**${s.symbol}: ${hiddenStop !== null ? "its take-profit partly filled and I could not confirm its raised stop." : "Alpaca cancelled its stop when the take-profit partly filled."}** I sent a sell for the remaining ${plural(soldQty, "share")}`;
       if (!pairRest) await d.say("alerts", `${what}; Alpaca has not filled it yet. I will say when it has.`);
       // Fix C: its closing line comes from the order sync when the sale is seen filled.
-      mem.awaitingFill.set(awaitingKey(mem, s.clientOrderId, saleIds), { entryClientOrderId: s.clientOrderId, symbol: s.symbol, qty: soldQty, kind, saleIds: [...saleIds], since: now, ...(pairRest ? { pairRest: true as const } : {}), ...(hiddenStop !== null ? { hidden: true as const } : {}) });
+      mem.awaitingFill.set(awaitingKey(mem, s.clientOrderId, saleIds), { entryClientOrderId: s.clientOrderId, symbol: s.symbol, qty: soldQty, kind: cappedTag ? "missing" : kind, saleIds: [...saleIds], since: now, ...(pairRest ? { pairRest: true as const } : {}), ...(hiddenStop !== null ? { hidden: true as const } : {}) });
     }
     return { attempted: true, stuck: false };
   }
@@ -2658,7 +2772,7 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
   // selling.)
   // (Group 2's round 3 note 2 of 2026-12-03, messaging only: the held exits of a cancelled entry were not gone, they were left held, which
   // never protects the shares; the words follow the entry's copy this sale decided on, and stay true when the sale has since cancelled them.)
-  const how = hiddenStop !== null ? (kind === "missing" ? "its take-profit is no longer open and its raised stop is not shown, so I cannot tell whether that stop is working or selling" : "its take-profit filled part and its raised stop is not shown") : kind === "missing" ? (heldExitsOfCancelledEntry(o) ? `Alpaca ${o.status === "expired" ? "ended" : "cancelled"} its entry after a partial fill, leaving its exits held, which never protect its shares` : "its exits are gone") : "Alpaca cancelled the stop when the take-profit partly filled";
+  const how = cappedTag ? CAPPED_STUCK_HOW : hiddenStop !== null ? (kind === "missing" ? "its take-profit is no longer open and its raised stop is not shown, so I cannot tell whether that stop is working or selling" : "its take-profit filled part and its raised stop is not shown") : kind === "missing" ? (heldExitsOfCancelledEntry(o) ? `Alpaca ${o.status === "expired" ? "ended" : "cancelled"} its entry after a partial fill, leaving its exits held, which never protect its shares` : "its exits are gone") : "Alpaca cancelled the stop when the take-profit partly filled";
   // The shares still held, as this sale last saw them, when fewer (a raised stop the copy does not show may have sold some).
   const held = r.heldAfter?.[s.symbol];
   const told = held !== undefined && held < left - EPS_QTY ? Math.max(0, held) : left;

@@ -502,7 +502,7 @@ export class Worker {
       lookupRoom: () => this.budget.urgentRoom(1),
     });
     // The load window's 5 second cancels are part of entering (tagged as entries for the shared request budget's statistics).
-    this.entryExpiry = new EntryExpiry({ cancelOrder: (id) => inRequestScope({ tag: "entry" }, () => deps.broker.cancelOrder(id)), wasFilled: (id) => this.orderHandler?.wasFilled(id) ?? false, fillState: (id) => this.orderHandler?.entryFill(id) ?? null, readOrder: (id) => inRequestScope({ tag: "entry", reservation: READ_ONCE }, () => deps.broker.getOrderById(id)), log: (e, data) => deps.log?.("info", e, data), nowMs: () => deps.now().getTime(), ...(deps.setTimer ? { setTimer: deps.setTimer } : {}) });
+    this.entryExpiry = new EntryExpiry({ cancelOrder: (id) => inRequestScope({ tag: "entry" }, () => deps.broker.cancelOrder(id)), wasFilled: (id) => this.orderHandler?.wasFilled(id) ?? false, fillState: (id) => this.orderHandler?.entryFill(id) ?? null, readOrder: (id) => inRequestScope({ tag: "entry", reservation: READ_ONCE }, () => deps.broker.getOrderById(id)), partialPath: { stopFlagOn: async () => (await deps.store.getControl<StopFlag>(CONTROL_STOP))?.on === true, onCancelSent: (x) => this.cappedPartialLook(x.clientOrderId, x.symbol, "a capped entry partly filled at its 5 second limit, its rest cancelled") }, log: (e, data) => deps.log?.("info", e, data), nowMs: () => deps.now().getTime(), ...(deps.setTimer ? { setTimer: deps.setTimer } : {}) });
     this.commands = new CommandProcessor({
       sessions: this.sessions,
       settings: deps.settings,
@@ -750,6 +750,14 @@ export class Worker {
           this.entryExpiry.noteBoughtAfterCancel(x.clientOrderId, x.filledQty, x.status);
         } catch {
           /* logging only */
+        }
+      },
+      // Michael's item d of 2026-12-07 (capped-partial.ts): a capped entry whose 5 second cancel this worker sent. Never throws.
+      cappedCancelSent: (id: string) => {
+        try {
+          return this.entryExpiry.cappedCancelSent(id);
+        } catch {
+          return false;
         }
       },
       budget: this.budget,
@@ -2534,6 +2542,21 @@ export class Worker {
         }
         const sentAt = this.entryExpiry.cancelSentAt(info.clientOrderId);
         if (sentAt === undefined) return;
+        // Michael's item d of 2026-12-07 (capped-partial.ts): a capped entry whose first fill after its 5 second cancel buys only part of it
+        // does not start the fast sale; the protection loop looks at it (now, then the follow-ups) and gives its bought shares a fresh stop
+        // once Alpaca shows the entry and both exits cancelled. Only when the stop flag was read off as that cancel was sent; otherwise, and
+        // for a crossing first fill of the whole entry, the fast sale below as today (and item d leaves the entry alone from then on).
+        const cappedQty = this.entryExpiry.cappedQty(info.clientOrderId);
+        if (cappedQty !== null) {
+          const part = info.filledQty < cappedQty - 1e-9;
+          if (part && this.entryExpiry.cappedCancelSent(info.clientOrderId)) {
+            this.d.log?.("info", "capped_partial_crossed", { symbol: info.symbol, clientOrderId: info.clientOrderId, filledQty: info.filledQty, qty: cappedQty, msFromCancel: Math.max(0, info.atMs - sentAt), route: "fresh stop look" });
+            this.cappedPartialLook(info.clientOrderId, info.symbol, "a capped entry filled in part after its cancel was sent");
+            return;
+          }
+          this.entryExpiry.dropCappedPartial(info.clientOrderId);
+          if (part) this.d.log?.("info", "capped_partial_crossed", { symbol: info.symbol, clientOrderId: info.clientOrderId, filledQty: info.filledQty, qty: cappedQty, msFromCancel: Math.max(0, info.atMs - sentAt), route: "today's fast sale", stopFlagAtCancel: this.entryExpiry.stopFlagAtCancel(info.clientOrderId) });
+        }
         this.protectFirst.mark(info.clientOrderId, info.symbol, "a load entry filled after its cancel was sent");
         void this.fastLostExit(info.clientOrderId, info.symbol, info.atMs);
       },
@@ -2571,6 +2594,23 @@ export class Worker {
     );
     this.orderStream.start();
     this.d.log?.("info", "order_stream_started", {});
+  }
+
+  // Michael's item d of 2026-12-07 (capped-partial.ts): a capped entry partly filled whose 5 second cancel was sent. The protection loop looks
+  // at it now and, as for lost exits, 0.5, 1 and 2 s after each look while it is not dealt with (at most 3 within 10 s: lostExitsFollowUp),
+  // the regular 10 second sync being the backstop; the look decides from Alpaca's own copy (risk.ts protectEntry). Only looks: nothing here
+  // sends anything. Not while a close-out or another sale of the whole account runs (it sells the position itself). Never throws.
+  private cappedPartialLook(clientOrderId: string, symbol: string, why: string): void {
+    try {
+      this.syncMemory.mustLook.add(clientOrderId);
+      this.protectFirst.mark(clientOrderId, symbol, why);
+      if (this.closingOut || this.liquidator.isLiquidatingOthers()) return;
+      const now = this.d.now().getTime();
+      if (!this.lostExitsPending.has(clientOrderId)) this.lostExitsPending.set(clientOrderId, { symbol, at: now, tries: 0 });
+      this.loop.wake(clientOrderId, now, "protect");
+    } catch (err) {
+      this.d.log?.("warn", "capped_partial_look_failed", { symbol, error: (err as Error).message.slice(0, 120) });
+    }
   }
 
   // A5 of 2026-11-12: the fast sale of an entry that filled as its cancel reached Alpaca. Not while a close-out, the mid-day close-out or
