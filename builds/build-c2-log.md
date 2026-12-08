@@ -1736,3 +1736,39 @@ Run by analyst ag-eod (fresh read-only agent) from about 3:06 to 3:15 PM CT per 
 **11. Not as designed:** (1) Alpaca held SOFI's market sale 3.06 s (worst raw time 8.44 s; the stack's part about 1.05 s); (2) summary "180 sells filled" against 181 sell orders (not traced); (3) R1 fix 1 and piece d not exercised (no case); (4) the restart note names only the latest restart; (5) missing `rescreen_*` and `midday2_closeout` rows (known); (6) one `sync_slow` from a slow Alpaca read, no sale running; (7) zeros elsewhere. **12. Fixes proposed:** none new; possibly a wording check of the "sells filled" count (group 2). Today -31.36 on 176 filled entries, about 0.18 a filled entry.
 
 Analyst: 3 read-only Supabase transactions, 15 Alpaca paper GETs (lowest remaining 189), 4 Discord and 2 Healthchecks GETs (reads only); nothing changed, posted, sent or cancelled. Guard 0. Slips none known. Account number removed before saving Alpaca's answer. Its scratch folder deleted by CC.
+
+## Handoff before Michael's restart (Tuesday 2026-12-08, about 3:30 PM CT)
+
+Written by CC at Michael's request ("Handoff before I clear this session"). Paper trading only. Everything below is also in PROJECT_STATE.md's Current Stage entry of 2026-12-08 (about 3:30 PM CT).
+
+**Live now.** Fly runs `078b1d7`, **v59** (measured from Fly's GraphQL API; v56, v57 and v58 confirmed the same way), merged to `main`. The day ended flat: 0 positions, 0 open orders, equity 15,714.29. Day -31.36 (6.3% of the 500 loss stop). Rollback: `rollback-v58` (`3e17ce8`), then `rollback-v57` (`b780bf7`), through the reviewed off-hours checker from a clean clone. `rollback-v59` (`078b1d7`) also pushed.
+
+**Today's deploys (both by the mid-day route, with Michael's written yes and his `hold` stored first):** 10:54 AM CT `3e17ce8` (v58, piece d, capped partials); 12:45 PM CT `078b1d7` (v59, piece a 3 s, R1 fix 1 `r1_recancel`, item e raise-wait records). Entries: "Release 3e17ce8 deployed at 10:54 AM CT" and "Release 078b1d7 deployed at 12:45 PM CT".
+
+**Today's three close-outs and the end-of-day review** (sections "Tuesday mid-day review", "Tuesday 2026-12-08 review of session 2 and the 12:30 close-out", "Tuesday 2026-12-08 end-of-day review"):
+- All flat: 10:30 in 8.6 s, 12:30 in 9.37 s, 2:45 in 11.6 s. Pass rule held all day: rate-limit answers 0, governor refusals 0, lowest remaining 152 (12:30), no safety sale, no alert.
+- Moves: 10:30 22 of 24 whole (0 refused), 12:30 24 of 25 whole (0 refused), 2:45 13 of 14 whole (0 refused). Worst time without a stop 6.37 s (EQH), 6.23 s (TECK), 8.44 s (SOFI; Alpaca held its market sale 3.06 s before submitting it, the stack's part about 1.05 s).
+- **Floor-priced moves: 28 of 28 accepted, none refused** (12 at 10:30, 11 at 12:30, 5 at 2:45). This is the evidence Michael named before P-all ("P-all comes later, once a close-out shows floor-priced moves are accepted without refusals"); P-all itself waits for his decision.
+- **R1's figures:** across the two close-outs where it ran (10:30 and 2:45; not at 12:30 by design), 12 positions due: 1 sent (EQH, 10:30; its order was still resting at the cancel and the `r1_replace` row missed its 1-share fill), 5 already at the floor, 6 skipped for "under 1300 ms of the fill wait left". `r1_recancel` (v59) never had a case.
+- **Late fills after the fill wait:** EQH's R1 fill came 83 ms after the fill wait at 10:30; at 2:45 PBR's and SOFI's moves kept filling up to 2.1 s after the fill wait and 1.7 s after the cancel-all was answered.
+- **Summary count:** the 3:05 summary says "180 sells filled"; Alpaca shows 181 distinct filled sell orders. Money, equity, fees and per-symbol lines match to the cent. Not traced; inferred to be how a position sold by two orders is counted (a wording or counting question, not money).
+- **Piece d not yet run live:** no `capped_partial_*` row since v58 started at 10:54 (the day's 4 were the morning's, under v57).
+- Piece a's 3 s limit made no difference at 2:45 (no quote 3 to 5 s old; the stale ones were 18 to 45 s old).
+- Logging gap confirmed: 0 `rescreen_*` and 0 `midday2_closeout` rows all day, though the re-screens ran (Michael: Discord showed session 2's new list).
+
+**Tonight, planned (after the close; Michael's 9:45 AM and 12:44 PM answers):**
+1. R1 fix 1 also armed when R1's answer was "unclear" (the one-line change); group 1 and group 2.
+2. The missing `rescreen_*` and `midday2_closeout` rows in `events`; logging only; group 2.
+3. Deploy both before 8:00 AM Wednesday through `offhours-deploy.mjs` if both pass (never from 8:00 AM to the open).
+4. Also listed: brief wording naming R1's known limit; optional tests-only case of a 2:45 close-out over a kept partial (piece d note 6).
+
+**Waiting for Michael:**
+- R1: should it record a fill that arrives after its fill wait? Is the 1,300 ms margin enough? (Evidence above.)
+- Whether a check of the summary's "sells filled" count (180 against 181) joins tonight's group 2 work.
+- P-all, now that 28 of 28 floor-priced moves were accepted.
+- **The guard change (piece g):** still to be applied by Michael by hand; the steps are in "Handoff for the new session (Tuesday 2026-12-08, written 2:24 AM CT by `date`)" (in `builds/build-c2-log-archive-8.md`) and the files in `builds/guard-change-2026-12-06/` on `main`. Show them when he asks.
+
+**Session close-out.**
+- Processes: no wait or test process of CC's still running (`tue-eod` pid 98710 ended on its own at 3:05 PM after it fired; the 10:30 and 12:30 waits ended earlier; checked with `pgrep` for wait, test, time-limit and deploy commands: none).
+- Disk hygiene: deleted the deploy clones `deploy-d` and `deploy-r3`, worktree `wt-r1`, the analysts' folders (`ag-midday2`, `ag-eod`), the build cache and the deploy builder's certificate files in the scratch folder. Every branch from today is on GitHub (`release-d-2026-12-08`, `quote3s-2026-12-08`, `r1-recancel-2026-12-08`, `release3-2026-12-08`, `rollback-v58`, `rollback-v59`). Only the main checkout remains. Free space **82 GB**.
+- Guard tally today 3 (rule d, rule b, rule e; none worked around). Slips: the morning's compound commands and the 12:47 inline `sed`, each logged.
