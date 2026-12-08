@@ -802,3 +802,44 @@ test("round 3 notes: `rescreen_done` says why when there is no price ceiling; th
   assert.ok(readFileSync(new URL("../../../builds/midday-review-brief.md", import.meta.url), "utf8").includes("the list in force for session 2 (the list re-screened at the first pause, or the morning list if `rescreen1` did not switch)"));
   assert.match(readFileSync(new URL("../fly.toml", import.meta.url), "utf8"), /a bad first pause with the second set "off" turns the second pause ON at 12:30/);
 });
+
+// ---------------- round 4 (group 1 round 3, breaks E2 and E3): each skip in rescreenStep ends the step ----------------
+
+test("E3: the pause ends before the re-screen's first try (no failed try): the screen is not called again and the stored value stays the skip's words", async () => {
+  let calls = 0;
+  const w: W = await armedDay({ screen: async () => ({ symbols: ++calls === 1 ? ["AAA", "BBB"] : ["ZZZ"], names: {} }) });
+  await w.r.at("16:30:00");
+  await until(async () => Boolean(await phase(w, MIDDAY_PHASE)));
+  const base = calls;
+  assert.equal(await phase(w, "rescreen1"), undefined, "the re-screen has not started yet");
+  await updatePause(w.r.store as Store, D, { on: false, resumedAt: z("16:30:02").toISOString(), resumedBy: "go" });
+  for (const t of ["16:30:05", "16:30:10", "16:30:40", "16:31:20"]) await w.r.at(t);
+  await until(async () => Boolean(await phase(w, "rescreen1")));
+  assert.equal(calls, base, "the screen was not called again");
+  const v = (await phase(w, "rescreen1"))!;
+  assert.ok(v.startsWith("skipped|") && v.endsWith("|trading resumed before it could run"), v);
+  assert.ok(!rowsOf(w).some((e) => e.event === "rescreen_done" || e.event === "rescreen_failed"));
+  assert.equal(rowsOf(w).filter((e) => e.event === "rescreen_skipped").length, 1, "one skip row");
+});
+
+test("E2: an afternoon screen asked for before the re-screen's first try: the screen is not called again and the stored value stays the skip's words", async () => {
+  let calls = 0;
+  const w: W = await armedDay({ screen: async () => ({ symbols: ++calls === 1 ? ["AAA", "BBB"] : ["ZZZ"], names: {} }) });
+  await w.r.at("16:30:00");
+  await until(async () => Boolean(await phase(w, MIDDAY_PHASE)));
+  const base = calls;
+  assert.equal(await phase(w, "rescreen1"), undefined, "the re-screen has not started yet");
+  w.r.worker["afternoonScreenState"] = { date: D, route: "pause", state: "running", readyAt: 0 };
+  try {
+    for (const t of ["16:30:05", "16:30:10", "16:30:40", "16:31:20"]) await w.r.at(t);
+    await until(async () => Boolean(await phase(w, "rescreen1")));
+  } finally {
+    w.r.worker["afternoonScreenState"] = null;
+  }
+  assert.equal(calls, base, "the screen was not called again");
+  const v = (await phase(w, "rescreen1"))!;
+  assert.ok(v.startsWith("skipped|") && v.endsWith(`|${RESCREEN_WINDOW_ASKED}`), v);
+  assert.ok(!rowsOf(w).some((e) => e.event === "rescreen_done" || e.event === "rescreen_failed"));
+  assert.equal(rowsOf(w).filter((e) => e.event === "rescreen_skipped").length, 1, "one skip row");
+  assert.deepEqual((await w.r.store.getDay(D))!.liveList, ["AAA", "BBB"]);
+});
