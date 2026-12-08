@@ -1710,3 +1710,9 @@ Yes, deploy 078b1d7 as v59 now by the mid-day route. Before running the checker,
 - **Bookkeeping:** `release3-2026-12-08` merged into `main`; CLAUDE.md's state line replaced ("State on 2026-12-08 (12:50 PM, Tuesday)"), the 10:55 AM line moved word for word to the archive, the release history range "v10 to v58". Rollback: `rollback-v58` (`3e17ce8`), then `rollback-v57`.
 - **Tonight's build list (after the close):** (1) R1 fix 1 also armed when R1's answer was "unclear" (Michael's 9:45 AM item 1; group 1 and group 2); (2) the missing `rescreen_*` and `midday2_closeout` rows in `events` (Michael's 12:44 PM item; logging only; group 2); also from today's reviews, for Michael to decide: whether R1 records a fill that arrives after the fill wait (`filledByR1` null for EQH), and whether its 1,300 ms margin is enough. Deploy before 8:00 AM Wednesday through the off-hours checker if they pass.
 - **Guard tally: 3** (added): "PreToolUse:Bash hook error: [command hook]: folder-guard: refused by rule e (the settings files and the guard are changed by Michael by hand): /Users/mtbanta/Projects/sib-tech/)/l.startsWith(" (CC's `sed -i` on its own scratch script, whose text the guard read as a path; not worked around; the same change made with the editor). Slip (CC): that `sed -i` was inline code against the 2026-12-03 rule.
+
+## End-of-day wait fired; end-of-day review started (Tuesday 2026-12-08, 3:06 PM CT)
+
+- Wait `tue-eod` (pid 98710) result file: "fired 2026-12-08T21:05:30.016Z summary 2026-12-08T21:05:13.796Z". The wait ended on its own (exit 0).
+- End-of-day review per `builds/daily-review-brief.md` started at about 3:06 PM CT by a fresh read-only analyst (ag-eod), scratch folder `ag-eod`; its report comes back by message and will be logged here.
+- No waits running now.
