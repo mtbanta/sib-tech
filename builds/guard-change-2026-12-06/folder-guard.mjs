@@ -43,7 +43,8 @@
 //    command cd moves and zsh's does not (measured on 2026-12-06 in /bin/bash and /bin/zsh); builtin cd moves.
 // 2. git's settings. ~/.gitconfig, ~/.config/git/config and ~/.config/git/ignore may be named only when git is
 //    the program and it only reads them (git config with a read option such as --get or --list, and no write
-//    option). Same limits on which words count as in point 1.
+//    option; no -c or --config-env, no NAME=value word before git, and no GIT_ setting named in the command, since
+//    each can set a program for git to run). Same limits on which words count as in point 1.
 // 3. Reads of the guard and the settings files. ls without -R joins the read-only commands (cat, head, tail, wc,
 //    grep, diff, shasum, git diff, log, show, status, ls-files). A command that writes, moves, deletes or
 //    redirects stays refused by rule e exactly as before, and so does a compound command in which any part is
@@ -57,7 +58,10 @@
 //       2026-12-06 in ugrep: -C, -m, -d, -J, -M and -O take a value and -a, -b, -G, -I, -P, -s take none; in rg:
 //       -g and -r take a value and -N, -S, -I take none; the no-value lists keep only letters that take no value in
 //       every grep, since a wrong one could swallow a following -e; an option missing from the lists only causes
-//       the check as before);
+//       the check as before; a --name=value word counts only for an exact list of names that take a value and give
+//       no pattern, since macOS grep accepts shortened names (--reg=x is --regexp=x) and ugrep has --and= and
+//       --not=; no text position when a NAME=value word comes before grep or rg, or the command names
+//       GREP_OPTIONS or RIPGREP_CONFIG_PATH);
 //    b. a sed script made only of s commands with plain flags and p or d commands with simple addresses (no w,
 //       r, e or other command, no variable), only when every option is known; a sed -i whose suffix is a
 //       separate word also has its script checked as one whole path (as another sed would read it);
@@ -77,6 +81,10 @@
 //    given by position (not by -e) also needs every later word unable to become an option: no $ form, and a word
 //    with an unquoted wildcard or brace must start with a plain character other than - ({-e,x} after the pattern
 //    would make it a file name; builds/*.md is fine).
+//    None of these apply when the command may run another program than the one named: when its words (never a
+//    heredoc body) hold hash, alias, unalias, enable, disable, functions, function, a name followed by ( ), or a
+//    PATH or path assignment, or when the program is named by a path outside /bin, /usr/bin, /usr/local/bin and
+//    /opt/homebrew/bin (a scratch script named grep or cat).
 //    None of these apply when the command's output goes into a pipe (grep's pattern apart: the pipe carries
 //    grep's output, which the next program may still use, for example xargs reading file names, and that output
 //    is not checked; see the known limits), when the command sits inside $( ), backticks, <( ) or >( ), or holds a
@@ -128,9 +136,17 @@
 //   guard; not changed).
 // - A body of an unquoted heredoc is checked only for the paths written in it; a $( ) inside it is not read as a
 //   command (unchanged by the change of 2026-12-06).
-// - A function or alias named cat or git, defined in the same command, can turn a quoted heredoc that point 4 lets
-//   through into a script (cat () { bash; }; cat > x <<'EOF' ... runs the body; measured on 2026-12-07 in /bin/bash
-//   and /bin/zsh, the alias form in zsh). Same reach as a script written and run, above.
+// - A redefined program name or a prepared file: point 4 gives no text position when the command's own words
+//   define a function or alias, use hash, enable or disable, change PATH, name GREP_OPTIONS or RIPGREP_CONFIG_PATH,
+//   or name the program by a path outside the system folders (round 3). Not seen: such a name or setting built at
+//   run time (for example GREP_OPTIONS spelled from pieces, or exported by eval of escaped text), a setting in the
+//   shell's inherited environment, or a file written earlier and read later by a program's own settings.
+// - eval 'cd /' && cat Users/mtbanta/.zshrc passes: the shell follows a cd inside eval text, the guard does not
+//   (as in the live guard; not changed).
+// - Neither guard refuses writes into .git/hooks/ or .githooks/ by a quoted heredoc, git config core.hooksPath,
+//   git -c core.hooksPath=... or git commit --no-verify: Michael's hooks rule is kept by instruction, not by the guard.
+// - A known false refusal: git commit -am "<home path>" (the -m inside -am is not read, so the message is checked as
+//   a path); write git commit -a -m "..." instead.
 // - zsh's precommand words noglob, nocorrect and - run cd inside the shell, so the shell moves, but the guard reads
 //   them as the program and does not follow that cd (noglob cd / && cat Users/mtbanta/.zshrc passes; measured on
 //   2026-12-07 in /bin/zsh; as in the live guard; not changed).
@@ -1168,6 +1184,17 @@ const RG_LONG_NOVAL = new Set([
   "--invert-match", "--multiline", "--pcre2", "--only-matching", "--with-filename", "--no-filename", "--follow",
   "--text", "--null", "--no-messages", "--line-regexp", "--vimgrep", "--json",
 ]);
+// Long options written as --name=value: only these exact names, which take a value and give no pattern, no pattern
+// file and no program to run (round 3). Shortened names, ugrep's --and= family, --config= and the rest give no text
+// position.
+const GREP_LONG_VAL = new Set([
+  "--color", "--colour", "--context", "--after-context", "--before-context", "--max-count", "--include", "--exclude",
+  "--exclude-dir", "--binary-files", "--directories", "--devices", "--label",
+]);
+const RG_LONG_VAL = new Set([
+  "--color", "--colors", "--context", "--after-context", "--before-context", "--max-count", "--glob", "--iglob",
+  "--type", "--type-not", "--max-depth", "--sort", "--sortr", "--threads",
+]);
 
 // The pattern of grep, egrep, fgrep or rg: the first argument that is not an option, or each -e or --regexp value.
 function grepText(prog, words, idx) {
@@ -1175,6 +1202,7 @@ function grepText(prog, words, idx) {
   const noval = rg ? RG_SHORT_NOVAL : GREP_SHORT_NOVAL;
   const val = rg ? RG_SHORT_VAL : GREP_SHORT_VAL;
   const longNoval = rg ? RG_LONG_NOVAL : GREP_LONG_NOVAL;
+  const longVal = rg ? RG_LONG_VAL : GREP_LONG_VAL;
   const skip = new Set();
   let fromOpt = false;
   let firstPos = -1;
@@ -1206,7 +1234,10 @@ function grepText(prog, words, idx) {
         } else if (name === "--regexp") skip.add(j);
         continue;
       }
-      if (eq >= 0 || longNoval.has(name)) continue;
+      // --name=value only for exact names that take a value and give no pattern or pattern file (round 3: macOS
+      // grep accepts shortened names, so --reg=x is --regexp=x, and ugrep has --and=, --not=, --andnot= and
+      // --neg-regexp=); any other --name=value gives no text position.
+      if (eq >= 0 ? longVal.has(name) : longNoval.has(name)) continue;
       return null;
     }
     for (let c = 1; c < a.length; c++) {
@@ -1374,6 +1405,16 @@ function sedText(words, idx) {
     }
   }
   if (fromFile) return null;
+  // A script given by position: no later word may become an option (GNU sed reads options after the script, so
+  // {-e,p} there would make the script a file name; macOS sed stops at the script, so this is a precaution; round 3).
+  if (scripts.length === 0 && firstPos >= 0) {
+    for (const j of idx) {
+      if (j <= firstPos) continue;
+      const w = words[j];
+      if (w.unq) return null;
+      if (w.glob && (w.text === "" || "-*?[]{}".includes(w.text[0]))) return null;
+    }
+  }
   const useWords = scripts.length ? scripts : firstPos >= 0 ? [firstPos] : [];
   if (useWords.length === 0) return null;
   if (useWords.some((j) => ANY_MARK.test(words[j].raw))) return null;
@@ -1434,8 +1475,19 @@ function textPositions(seg, prog, words, loc, env) {
   const piped = seg.sepAfter === "|";
   const idx = [];
   for (let j = prog.idx + 1; j < words.length; j++) if (!words[j].target) idx.push(j);
+  // A command that may change which program a name runs (hash, alias, enable, disable, a function definition, or
+  // PATH) gives no text position: the program run may not be the one named (round 3).
+  if (env.state.redefine) return none;
+  // A program named by a path counts only in the system's own folders (a scratch script named grep or cat is not
+  // that program; round 3).
+  if (prog.word.includes("/") && !/^\/(usr\/)?(local\/)?bin\/[^/]+$|^\/opt\/homebrew\/bin\/[^/]+$/.test(prog.word)) return none;
   const name = prog.name;
   if (name === "grep" || name === "egrep" || name === "fgrep" || name === "rg") {
+    // A setting for this run (NAME=value before grep or rg, directly or through env) or a command that names
+    // GREP_OPTIONS or RIPGREP_CONFIG_PATH: macOS grep reads GREP_OPTIONS (GREP_OPTIONS=-ex adds a pattern, so the
+    // first plain word becomes a file) and rg reads its config file (round 3).
+    if (env.state.grepEnv) return none;
+    for (let j = 0; j < prog.idx; j++) if (!words[j].target && /^[A-Za-z_][A-Za-z0-9_]*\+?=/.test(words[j].text)) return none;
     const skip = grepText(prog, words, idx);
     if (skip === null) return none;
     // A pattern holding a variable or command output the guard cannot know is checked as before (round 2, item 6).
@@ -1514,7 +1566,25 @@ function analyze(src, env, cwdsIn, oldIn, varsIn, depth) {
     for (const { name, prev } of list) if (vars.get(name) !== prev) vars.set(name, null);
   };
 
-  for (const seg of lex(src)) {
+  const allSegs = lex(src);
+  // Before any word is judged as text (round 3), read the whole command's words (never heredoc bodies) for: a
+  // change to which program a name runs (hash, alias, unalias, enable, disable, functions, function, a name
+  // followed by ( ), or PATH); GREP_OPTIONS or RIPGREP_CONFIG_PATH; any GIT_ setting. Each flag lasts for the call.
+  for (const s of allSegs) {
+    tick();
+    const p = findProgram(s.words);
+    if (["hash", "alias", "unalias", "enable", "disable", "functions", "function"].includes(p.name)) env.state.redefine = true;
+    const lastWord = s.words[s.words.length - 1];
+    if (s.sepAfter === "(" && lastWord && !/=$/.test(lastWord.text) && !RESERVED.has(lastWord.text)) env.state.redefine = true;
+    for (const w of s.words) {
+      if (w.target) continue;
+      if (/^(PATH|path)\+?=/.test(w.text)) env.state.redefine = true;
+      if (/GREP_OPTIONS|RIPGREP_CONFIG_PATH/.test(w.text)) env.state.grepEnv = true;
+      if (/GIT_[A-Z0-9_]/.test(w.text)) env.state.gitEnv = true;
+    }
+  }
+
+  for (const seg of allSegs) {
     tick();
     // A cd's or an assignment's && chain has ended: either outcome is possible from here.
     if (seg.sepBefore !== "&&") {
@@ -1534,7 +1604,13 @@ function analyze(src, env, cwdsIn, oldIn, varsIn, depth) {
     }
     const prog = findProgram(words);
     const args = prog.idx < 0 ? [] : words.slice(prog.idx + 1).map((w) => w.text);
-    prog.gitConfigRead = prog.name === "git" && isGitConfigRead(args);
+    // Not a settings read when a GIT_ setting is named anywhere in the command (GIT_CONFIG_COUNT and its keys set
+    // values as -c does) or any NAME=value word comes before git (round 3).
+    prog.gitConfigRead =
+      prog.name === "git" &&
+      isGitConfigRead(args) &&
+      !env.state.gitEnv &&
+      !words.slice(0, prog.idx).some((w) => !w.target && /^[A-Za-z_][A-Za-z0-9_]*\+?=/.test(w.text));
     const destructive = prog.idx >= 0 && isDestructiveSeg(prog, args);
     if (!isReadOnlySeg(prog, args)) env.state.readOnlyAll = false;
     if (seg.writes) env.state.writes = true;
@@ -1817,7 +1893,7 @@ async function main() {
       sid: typeof input.session_id === "string" ? input.session_id : "",
       rootSegs: roots.map(lowerSegs),
       targets: protectedTargets(roots),
-      state: { protectedPath: null, readOnlyAll: true, writes: false },
+      state: { protectedPath: null, readOnlyAll: true, writes: false, redefine: false, grepEnv: false, gitEnv: false },
     };
     if (tool === "Bash") checkBash(input, env);
     else if (tool === "Monitor") checkMonitor(input, env);

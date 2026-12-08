@@ -1,4 +1,4 @@
-# Piece D: the folder guard's false refusals (prepared 2026-12-06, round 2 confirmed 2026-12-07)
+# Piece D: the folder guard's false refusals (prepared 2026-12-06, rounds 2 and 3 on 2026-12-07)
 
 Michael's request (2026-12-06, about 12:30 PM CT), word for word: "D. The guard's false refusals: allow ~/.fly/bin/fly (my allowed exception), git's settings, reads of the guard itself, and text that only looks like a path (inside quotes or regular expressions). Since I change the guard by hand, prepare the exact change and plain step-by-step instructions, reviewed by group 2, and give them to me."
 
@@ -8,7 +8,7 @@ Files in this folder:
 
 - `folder-guard.mjs`: the full proposed guard (the live guard plus this change).
 - `folder-guard.diff`: the exact lines that change, from the live guard to the proposed one. You do not need it to apply the change; it is there to read.
-- `folder-guard-proposed.test.ts`: the test. It holds every case of the project's own guard test (33 groups, copied unchanged), plus 33 new groups of cases (18 from the first version, 13 from group 2's first review, 2 from the round 2 check of 2026-12-07).
+- `folder-guard-proposed.test.ts`: the test. It holds every case of the project's own guard test (33 groups, copied unchanged), plus 39 new groups of cases (18 from the first version, 13 from group 2's first review, 2 from the round 2 check of 2026-12-07, 6 from group 2's second review).
 - `INSTRUCTIONS.md`: this file.
 
 ## 1. What the change does
@@ -43,7 +43,7 @@ Each point is the builder's reading of your words, for you to confirm.
   - git writing a settings file by name (`git config -f ~/.gitconfig user.name x`);
   - git printing it some other way (`git diff --no-index ~/.gitconfig ...`);
   - a shell redirect into it;
-  - git given a setting for that one run, with `-c` or `--config-env` (`git -c core.pager=x config -f ~/.gitconfig --list`). Such a setting can name a program for git to run, so it is not only a read.
+  - git given a setting for that one run, with `-c` or `--config-env` (`git -c core.pager=x config -f ~/.gitconfig --list`), or through the environment (any `NAME=value` word before git, or any `GIT_` setting named in the command, such as `GIT_CONFIG_COUNT`). Such a setting can name a program for git to run, so it is not only a read.
 - No git settings refusal is recorded in the C2 log or its archives. This point covers git reading its normal files, as asked.
 
 **Point 3. Reads of the guard and the settings files.**
@@ -62,7 +62,9 @@ The guard now decides by where a word sits in the command, not by its quotes. A 
   - The guard's list of options comes from the tools' documentation. In Claude Code's shell on this Mac, grep runs ugrep 7.8.4 and rg runs the ripgrep that ships with Claude Code.
   - Measured on 2026-12-06: ugrep's `-C`, `-m`, `-d`, `-J`, `-M` and `-O` and rg's `-g` and `-r` each take the next word as their value. ugrep's `-a`, `-b`, `-G`, `-I`, `-P` and `-s` and rg's `-N`, `-S` and `-I` take none.
   - The guard's list of options that take no value keeps only letters that take none in every grep. A wrong letter there could swallow a following `-e` and let a file name pass as text. Any option missing from the lists only means the word is checked as today.
-- **Simple sed scripts.** Only `s/old/new/` substitutions with plain flags, and `p` or `d` with simple line addresses. A script with any other command is checked as today: `w` (write a file), `r` (read a file), `e` (run a program) or a variable.
+  - A long option written as `--name=value` counts only for an exact list of names that take a value and give no pattern (such as `--color=never`, `--include=...`, `--context=...`, and rg's `--glob=...` and `--type=...`). From group 2's second review: macOS grep (the one the time-limit script runs) accepts shortened names, so `--reg=x` means `--regexp=x`, and Claude Code's grep has `--and=`, `--not=`, `--andnot=` and `--neg-regexp=`. With any of those the next word is a file, so it is checked as today.
+  - No pattern is text when a setting is written before grep or rg (`LC_ALL=C grep ...`, `env GREP_OPTIONS=... grep ...`), or when the command names `GREP_OPTIONS` (which macOS grep reads, and which can add a pattern) or `RIPGREP_CONFIG_PATH` (rg's settings file).
+- **Simple sed scripts.** Only `s/old/new/` substitutions with plain flags, and `p` or `d` with simple line addresses. A script with any other command is checked as today: `w` (write a file), `r` (read a file), `e` (run a program) or a variable. As a precaution, the same rule as grep's on later words applies (no later word that could turn into an option), though this Mac's sed stops reading options at the script.
 - **git messages.** The message of git commit, tag, merge and notes, including a message fed in from a quoted heredoc with `-F -`.
 - **Quoted heredocs written with cat.** The body of a quoted heredoc written with `cat >` or `cat >>` to a file that is certainly inside the project or a scratch folder. This is how to write a log entry or a script that mentions a path or a regular expression.
 
@@ -75,7 +77,7 @@ Limits on all four (from group 2's first review and the round 2 check):
   - A `$` that cannot be a variable stays text: at the end of a word or before the closing quote, as in the pattern `"/Users/mtbanta/.fly$"`.
 - **Heredoc delimiters.** A heredoc body counts as data only when its end word is a plain word of letters, digits and `_` in single quotes, such as `<<'EOF'` or `<<-'EOF'`. Any other form (`<<"EOF"`, `<<\EOF`, `<<'E-F'`) is checked as today, because the guard's reader and the shell could disagree about where the body ends. A heredoc inside `(( ))` is checked as today too: there `<<` is arithmetic, not a heredoc. Measured on 2026-12-07 in bash and zsh: an end line with a trailing space or tab, or (for `<<-`) with leading spaces, does not end the body, and the guard reads it the same way.
 - **A script written and run in the same command.** `cat > x <<'EOF' ... EOF && bash x` passes even when the body names a home folder path. The guard does not read the written file when it is run, in the same command or later. This is listed in the guard's known limits.
-- **A function or alias named cat or git.** Defined in the same command, it can turn a quoted heredoc into a script: `cat () { bash; }; cat > x <<'EOF'` runs the body (measured on 2026-12-07 in bash and zsh; the alias form works in zsh). The live guard refuses that command only because it checks the body for paths. This has the same reach as the script written and run above, and is listed with it.
+- **A program name that may not mean the usual program.** A function or alias defined in the same command can turn a quoted heredoc into a script: `cat () { bash; }; cat > x <<'EOF'` runs the body (measured on 2026-12-07 in bash and zsh; the alias form works in zsh). So no word is text when the command's own words (never a heredoc body) hold `hash`, `alias`, `unalias`, `enable`, `disable`, `functions`, `function`, a name followed by `()`, or a change to `PATH`. A program named by a path counts only in the system's folders (`/bin`, `/usr/bin`, `/usr/local/bin`, `/opt/homebrew/bin`), so a scratch script named `grep` or `cat` gets no text position. Not seen: such a name or setting built at run time, or a setting already in the shell's environment. A function written inside a heredoc body (for example in a JavaScript file) is data and changes nothing.
 
 None of these apply when the command's output goes on into a pipe, with one exception: grep's pattern stays text in a pipe. That is a limit, not a safeguard. grep's output is not checked, and with `-o` grep prints the matched text itself. So `grep -o` with a home folder path as the pattern, run on a project file that mentions that path, then piped to `xargs cat`, could read that home folder file. A file of names, or another program's output of names, read by `xargs` is not checked either. These positions also do not apply inside `$( )`, backticks, `<( )` or `>( )`, or when `xargs` runs the command, because there the text could become another program's argument.
 
@@ -93,12 +95,16 @@ Not covered, and checked as today:
 - A perl edit whose pattern looked like a path: Thursday evening. perl text is code.
 - The memory index under the home folder: a correct refusal under the folder rule.
 
+**A known false refusal left in place:** `git commit -am "<a home folder path>"` stays refused, because the guard does not read the `-m` inside `-am`. Write `git commit -a -m "..."` instead, which is allowed.
+
 **Gaps found during the reviews (not changed, for you to know).** Each one passes the live guard today and still passes after this change. Each is listed in the guard's known limits, for stage 2 or a later fix.
 
 - `env -C FOLDER` runs a program in another folder (measured: this Mac's `env` has `-C`), and so does `sudo -D FOLDER`. The guard reads the folder as the program's name and checks the program's relative paths from the shell's own folder, so `env -C stacks/cyrus cat ../../../../.zshrc` passes. (Group 2's first review.)
 - The body of an unquoted heredoc (`<<EOF` without quotes) is checked only for the paths written in it. A `$( )` inside it is not read as a command, so `cat > x <<EOF` with a line `$(cat ~/.zshrc)` passes. (Found while testing.)
 - zsh's words `noglob`, `nocorrect` and `-` run the next command inside the shell, so `noglob cd /` really moves the shell, but the guard does not follow that `cd`. So `noglob cd / && cat Users/mtbanta/.zshrc` passes and reads the home folder's `.zshrc` (measured on 2026-12-07 in zsh with a stand-in file). (Round 2 check.)
 - zsh's `$=HOME`, `$~HOME` and `$^HOME` are the home folder, but the guard reads them as plain text, so `cat $=HOME/.zshrc` passes (measured on 2026-12-07 in zsh with a stand-in folder). This one was already listed in the live guard's known limits. (Round 2 check.)
+- `eval 'cd /' && cat Users/mtbanta/.zshrc` passes: the shell follows a `cd` inside `eval` text, the guard does not. (Group 2's second review.)
+- **For your hooks rule:** neither guard refuses a quoted heredoc written into `.git/hooks/` or `.githooks/`, `git config core.hooksPath /dev/null`, `git -c core.hooksPath=...` or `git commit --no-verify` (probed on 2026-12-07 against both). Your rule that hooks are never switched off is kept by every builder's instructions, not by the guard. (Group 2's second review.)
 
 ## 2. Check that the live guard is the version this change was made from
 
@@ -112,7 +118,7 @@ cd ~/Projects/sib-tech
 git status
 ```
 
-It should say `On branch main` and `nothing to commit, working tree clean`. CC merges this reviewed folder into main before giving you these steps. Check that the folder is there:
+It should say `On branch main` and `nothing to commit, working tree clean`. If it lists any changed file, stop and tell CC. CC merges this reviewed folder into main before giving you these steps. Check that the folder is there:
 
 ```
 ls builds/guard-change-2026-12-06
@@ -132,7 +138,7 @@ Then check the proposed copy is the reviewed one:
 shasum -a 256 builds/guard-change-2026-12-06/folder-guard.mjs
 ```
 
-Expected: `e319d7a29be5db0416ba5049614119e757e13ee3fc40a1e86005609ae158cb46`. If it differs, stop and tell CC.
+Expected: `00e632c1e21cfe19ba4bf7f2778757e84f6b36d47de777b0b1fdc32a7d5191ef`. If it differs, stop and tell CC.
 
 ## 3. Make a backup of the live guard
 
@@ -162,7 +168,7 @@ Check it:
 shasum -a 256 .claude/hooks/folder-guard.mjs
 ```
 
-Expected: `e319d7a29be5db0416ba5049614119e757e13ee3fc40a1e86005609ae158cb46`. It takes effect at the next tool call. No restart is needed, because Claude Code runs the guard file afresh for every call and the settings file does not change.
+Expected: `00e632c1e21cfe19ba4bf7f2778757e84f6b36d47de777b0b1fdc32a7d5191ef`. It takes effect at the next tool call. No restart is needed, because Claude Code runs the guard file afresh for every call and the settings file does not change.
 
 ## 5. Run the tests
 
@@ -174,7 +180,7 @@ The proposed test against the proposed copy:
 node --test builds/guard-change-2026-12-06/folder-guard-proposed.test.ts
 ```
 
-It should end with `tests 66`, `pass 66`, `fail 0`.
+It should end with `tests 72`, `pass 72`, `fail 0`.
 
 The same test against the guard that is now live:
 
@@ -182,7 +188,7 @@ The same test against the guard that is now live:
 FOLDER_GUARD=live node --test builds/guard-change-2026-12-06/folder-guard-proposed.test.ts
 ```
 
-It should also end with `tests 66`, `pass 66`, `fail 0`. (Before step 4, this run gives 51 passes and 15 failures: the 15 failing groups are exactly the new allowances and the stricter refusals.)
+It should also end with `tests 72`, `pass 72`, `fail 0`. (Before step 4, this run gives 55 passes and 17 failures: the 17 failing groups are exactly the new allowances and the stricter refusals.)
 
 The project's own guard test, now testing the new live guard:
 
@@ -220,13 +226,29 @@ rm ~/folder-guard-backup-2026-12-07.mjs
 
 ## 7. How to undo it
 
-**Before you commit** (step 6 not done), put the old guard back from the backup:
+First put the old guard back from the backup:
 
 ```
 cp ~/folder-guard-backup-2026-12-07.mjs .claude/hooks/folder-guard.mjs
 ```
 
-**After you have committed and pushed**, put the old guard back the same way (or, if the backup is gone, with `git checkout 7182b5b -- .claude/hooks/folder-guard.mjs`, which takes the old guard from a commit already on main), then commit and push as in step 6, with this message:
+(If the backup is gone, use this line instead. It takes the old guard from a commit already on main.)
+
+```
+git checkout 7182b5b -- .claude/hooks/folder-guard.mjs
+```
+
+Then check it:
+
+```
+shasum -a 256 .claude/hooks/folder-guard.mjs
+```
+
+It should show the old value, `865517ad513b139dc82de31b91e2230ef897a9e6793fd271637d35561fc17a80`. If it shows anything else, stop and tell CC.
+
+**If you had not committed yet** (step 6 not done), that is all: `git status` should now say `nothing to commit, working tree clean`.
+
+**If you had already committed and pushed**, commit and push the old guard as in step 6, with this message:
 
 ```
 git add .claude/hooks/folder-guard.mjs
@@ -240,13 +262,7 @@ git commit -m "Guard: undo piece D"
 git push origin main
 ```
 
-Either way, check it:
-
-```
-shasum -a 256 .claude/hooks/folder-guard.mjs
-```
-
-It should show the old value, `865517ad513b139dc82de31b91e2230ef897a9e6793fd271637d35561fc17a80`. Then `git status` should say `nothing to commit, working tree clean`.
+The push output must include the line `SECRET SCAN (push): clean`. Then `git status` should say `nothing to commit, working tree clean`.
 
 ## 8. What changes for Claude after you apply it
 

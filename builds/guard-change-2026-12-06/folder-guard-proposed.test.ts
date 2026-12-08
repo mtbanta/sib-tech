@@ -799,6 +799,65 @@ test("D stays refused, round 2 item 7: any variable in or before a text word, ev
   refuse(bash(`X=a; eval 'X=-ex'; grep /Users/mtbanta/.zshrc $X builds/a.md`), "b");
 });
 
+// ---------- Round 3 (group 2 round 2's finding and notes, 2026-12-07) ----------
+
+test("D stays refused, round 3 item 1: a --name=value grep does not know, and grep's own settings", () => {
+  // Group 2 round 2's ten commands. macOS grep (the time-limit script's grep) accepts shortened long names, ugrep
+  // (Claude Code's grep) has --and=, --not=, --andnot= and --neg-regexp=, and macOS grep reads GREP_OPTIONS.
+  refuse(bash("grep --and=x '/Users/mtbanta/.zshrc'"), "b");
+  refuse(bash("/usr/bin/grep --reg=x '/Users/mtbanta/.zshrc'"), "b");
+  refuse(bash("command grep --regex=x '/Users/mtbanta/.zshrc'"), "b");
+  refuse(bash(`perl ${TL} 30 ${SC} ${SC}/o.txt grep --reg=x '/Users/mtbanta/.zshrc'`), "b");
+  refuse(bash(`perl ${TL} 30 ${SC} ${SC}/o.txt grep -rn --regex=token ~/.fly`), "b");
+  refuse(bash("grep --fil=builds/a.md '/Users/mtbanta/.zshrc'"), "b");
+  refuse(bash("GREP_OPTIONS=-ex grep '/Users/mtbanta/.zshrc'"), "b");
+  refuse(bash("export GREP_OPTIONS=-ex; grep '/Users/mtbanta/.zshrc'"), "b");
+  refuse(bash(`perl ${TL} 30 ${SC} ${SC}/o.txt env GREP_OPTIONS=-ex grep '/Users/mtbanta/.zshrc'`), "b");
+  refuse(bash("grep --not=zzz '/Users/mtbanta/.zshrc'"), "b");
+  refuse(bash("grep --andnot=x '/Users/mtbanta/.zshrc'"), "b");
+  refuse(bash("grep --neg-regexp=x '/Users/mtbanta/.zshrc'"), "b");
+  refuse(bash(`RIPGREP_CONFIG_PATH=${SC}/rc rg '/Users/mtbanta/.zshrc' builds`), "b");
+  refuse(bash("LC_ALL=C grep '/Users/mtbanta/.zshrc' builds/a.md"), "b");
+});
+
+test("D stays refused, round 3 item 2: a redefined program name, a changed PATH or a script named like the program", () => {
+  refuse(bash("hash git=/bin/cat; git commit -m '/Users/mtbanta/.zshrc'"), "b");
+  refuse(bash("hash -p /bin/cat grep; grep '/Users/mtbanta/.zshrc' builds/a.md"), "b");
+  refuse(bash("alias grep=cat\ngrep '/Users/mtbanta/.zshrc' builds/a.md"), "b");
+  refuse(bash(`cat () { bash; }; cat > ${SC}/x <<'EOF'\ncat /Users/mtbanta/.zshrc\nEOF`), "b");
+  refuse(bash(`function cat { bash; }; cat > ${SC}/x <<'EOF'\ncat /Users/mtbanta/.zshrc\nEOF`), "b");
+  refuse(bash(`PATH=${SC}:/usr/bin; grep '/Users/mtbanta/.zshrc' builds/a.md`), "b");
+  refuse(bash(`export PATH=${SC}:/usr/bin; cat > ${SC}/x <<'EOF'\n/Users/mtbanta/y\nEOF`), "b");
+  refuse(bash(`${SC}/grep '/Users/mtbanta/.zshrc' builds/a.md`), "b");
+  refuse(bash(`${SC}/cat > ${SC}/x <<'EOF'\n/Users/mtbanta/y\nEOF`), "b");
+});
+
+test("D tightened, round 3 item 3: GIT_ settings in the command are not a settings read (the environment form of git -c)", () => {
+  refuse(bash("GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0=x git config -f ~/.gitconfig --list"), "b");
+  refuse(bash("export GIT_CONFIG_COUNT=1; git config -f ~/.gitconfig --list"), "b");
+  refuse(bash("GIT_PAGER=x git config -f ~/.gitconfig --list"), "b");
+});
+
+test("D stays refused, round 3 item 3: the same with git's other settings files; a later sed word that may become an option", () => {
+  refuse(bash("GIT_PAGER=x git config -f ~/.config/git/config --list"), "b");
+  refuse(bash("sed -n 's|a|/Users/mtbanta/x|p' {-e,p} builds/a.md"), "b");
+});
+
+test("D new allow, round 3: exact --name=value options, grep by its system path, and scripts that define functions", () => {
+  allow(bash("grep --color=never -n '/Users/mtbanta/.fly' builds/a.md"));
+  allow(bash("grep --include='*.md' -rn '/Users/mtbanta/.fly' builds"));
+  allow(bash("rg --glob='*.md' '/Users/mtbanta/.fly' builds"));
+  allow(bash("/usr/bin/grep -n '/Users/mtbanta/.fly' builds/a.md"));
+  // Function definitions and calls inside a quoted heredoc body are data, not a redefinition.
+  allow(bash(`cat > ${SC}/b/x.mjs <<'EOF2'\nfunction main() { ${RE_LINE} }\nalias(); hash(); main();\nEOF2`));
+});
+
+test("D both allow, round 3: settings reads and greps with no home path keep working", () => {
+  allow(bash("git config -f ~/.gitconfig --get user.name"));
+  allow(bash("LC_ALL=C grep -n claude-501 builds/a.md"));
+  allow(bash("hash -r; grep -n claude-501 builds/a.md"));
+});
+
 test("D new allow, round 2 item 7: a $ that cannot expand (a regular expression's end anchor) stays text", () => {
   allow(bash(`grep -n "/Users/mtbanta/.fly$" builds/a.md`));
   allow(bash(`grep -n '/Users/mtbanta/.fly$' builds/a.md`));
