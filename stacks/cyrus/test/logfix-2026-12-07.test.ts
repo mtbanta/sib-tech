@@ -4,8 +4,9 @@
 //       replaced the first under the entry's id. Each reported sale now keeps its own record: each gets its closing line, or its own drop.
 //   E2. `stop_raise_ended.withoutStopMs`: one stop that sold every share in several pieces stores 0 (its measured time), not null.
 //   E3. `capped_entry`: `limitMinusSignal`, the limit price less the signal price, beside `cushion` (the same value, kept for earlier rows).
-// E1's tests were run against the code before this change and failed there: NNN's case gave two alerts and one closing line (Monday's
-// pattern), and its 2 minute variant one drop for two sales.
+// E1's tests (first built on Monday's exact order of events, rebuilt in round 2 on a shape piece c leaves in place, see nnn() below) were run
+// against the code before this change and failed there: two alerts and one closing line (Monday's pattern), and in the 2 minute variant one
+// drop for two sales.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Liquidator, SellGate } from "../src/sells.ts";
@@ -46,9 +47,12 @@ async function cappedDay(w: World) {
   return (await w.store.getDay(D))!;
 }
 
-// Monday's NNN-1: a capped entry of 6 shares fills 2, the stack's 5 second cancel is sent, the fast sale reads the entry (2 filled), 2 more
-// fill, and Alpaca cancels the entry and both exits. The fast sale sells the 2 it read; the order sync finds the other 2 and sells them. Both
-// sales are slow to fill (Alpaca held them), so each gets "Alpaca has not filled it yet. I will say when it has."
+// The observed origin is Monday's NNN-1 (2026-12-07): a capped entry of 6 shares filled 2, the stack's 5 second cancel was sent, the fast
+// sale read the entry (2 filled), 2 more filled, Alpaca cancelled the entry and both exits; the fast sale sold 2 and the order sync sold the
+// other 2, both reported "not filled yet". Piece c (the quick sale re-reads the entry right before it sells) makes the fast sale sell all 4 in
+// that exact order of events, so these tests use a shape piece c does not remove: the 2 more shares fill just AFTER the fast sale's sell was
+// sent (no re-read can see them), then Alpaca cancels the entry. The fast sale sells 2; the order sync finds the other 2 and sells them.
+// Both sales are slow to fill (Alpaca held them), so each gets "Alpaca has not filled it yet. I will say when it has."
 async function nnn(w: World, fillDelayMs: number) {
   const dd = await cappedDay(w);
   w.sim.sellFillDelayMs = fillDelayMs;
@@ -64,22 +68,21 @@ async function nnn(w: World, fillDelayMs: number) {
   await w.sim.cancelOrder(entryOf(w, id).id); // the stack's 5 second cancel, sent
   w.sim.partialFillEntry(id, 2, limitPrice); // the first piece crosses it
   const fillAt = w.sim.simMs;
-  // The fast sale's read sees 2 filled; just after it, the second piece fills and Alpaca cancels the entry and both exits.
-  const realFind = w.sim.findOrderByClientId.bind(w.sim);
+  for (const l of entryOf(w, id).legs) l.status = "canceled"; // Alpaca cancels both exits; the entry is still working
+  // Just after the fast sale's sell of 2 is sent, the second piece fills and Alpaca cancels the rest of the entry.
+  const realSell = w.sim.submitSell.bind(w.sim);
   let first = true;
-  w.sim.findOrderByClientId = async (cid: string) => {
-    const got = await realFind(cid);
-    if (first && cid === id) {
+  w.sim.submitSell = async (s: Parameters<SimBroker["submitSell"]>[0]) => {
+    const got = await realSell(s);
+    if (first && s.symbol === "NNN") {
       first = false;
       w.sim.partialFillEntry(id, 2, limitPrice);
-      const o = entryOf(w, id);
-      o.status = "canceled";
-      for (const l of o.legs) l.status = "canceled";
+      entryOf(w, id).status = "canceled";
     }
     return got;
   };
   await fastLostExitSale(w.risk, dd, w.memory, await rowOf(w, id), fillAt);
-  w.sim.findOrderByClientId = realFind;
+  w.sim.submitSell = realSell;
   return { dd, id };
 }
 // Inferred, not measured: on Monday the order sync's list (25 ms old at 16.378) did not yet show the fast sale's order (Alpaca created it at
@@ -110,7 +113,7 @@ const closingLines = (w: World) => w.said.filter((m) => m.ch === "alerts" && m.t
 test("E1, Monday's NNN case: two 'I will say when it has' alerts for one entry (the fast sale's 2 shares, then the order sync's 2), each gets its own closing line, once", async () => {
   const w = world();
   const { dd } = await nnn(w, 9_000);
-  assert.deepEqual(w.sim.sellLog.map((x) => [x.symbol, x.qty]), [["NNN", 2]], "the fast sale sold the 2 it read");
+  assert.deepEqual(w.sim.sellLog.map((x) => [x.symbol, x.qty]), [["NNN", 2]], "the fast sale sold the 2 filled when it sold");
   await syncAfterFastSale(w, dd);
   assert.deepEqual(w.sim.sellLog.map((x) => [x.symbol, x.qty]), [["NNN", 2], ["NNN", 2]], "the order sync sold the other 2");
   assert.equal(w.sim.oversellAttempts, 0);
