@@ -320,6 +320,33 @@ test("B1: an answered replace leaves the count (no leak): 10 moves with 24 remai
   assert.ok(w.sim.laneMax <= MOVE_PARALLEL);
 });
 
+test("B1: a refusal by the sell gate in the middle of a wave sends no request, so it does not lower the count of unanswered replaces: 23 remaining, the second symbol refused, 3 sent asking 1, 2, 3, then the next asks 4 and is held", async () => {
+  const w = world();
+  w.sim.holdReplaces = true;
+  const budget = new RequestBudget({ now: () => w.sim.simMs, remaining: () => 23 });
+  const asked: number[] = [];
+  w.moves.room = ((n: number) => (asked.push(n), budget.urgentRoom(n))) as typeof w.moves.room;
+  for (let i = 0; i < 8; i++) await hold(w, sym(i));
+  const real = w.gate.replaceInLane.bind(w.gate);
+  (w.gate as unknown as { replaceInLane: typeof real }).replaceInLane = async (req, given, opts) => {
+    if (req.symbol === sym(1)) return { status: "refused", reason: "refused by the gate (test)" };
+    return real(req, given, opts);
+  };
+  let firstWave = -1;
+  let askedBeforeAnswers: number[] = [];
+  const r = await drive(w.liquidator.flatten({ reason: "close-out", tradeDate: D }), w.sim, (_x, k) => {
+    if (k === 0) [firstWave, askedBeforeAnswers] = [w.sim.replaceStarts.length, [...asked]];
+    return undefined;
+  });
+  w.sim.advance(3_000);
+  assert.equal(firstWave, 3, `the wave sent ${firstWave} before any answer`);
+  assert.deepEqual(askedBeforeAnswers, [1, 2, 3, 4], "the refused move asked nothing and left the count as it was");
+  assert.equal(w.sim.replaceStarts.length, 3, "nothing sent after the wave stopped");
+  assert.equal(w.logs.find((l) => l.e === "move_phase_sends")!.d.stoppedBy, "no room in the request budget");
+  assert.equal(r.flat, true);
+  assert.equal(w.sim.oversellAttempts, 0);
+});
+
 test("B1: the worker passes the number asked through to the request budget (room(n) is urgentRoom(n), not urgentRoom(1))", () => {
   const src = readFileSync(new URL("../src/worker.ts", import.meta.url), "utf8");
   assert.ok(src.includes("room: (n: number) => this.budget.urgentRoom(n)"), "the worker's moves.room");
