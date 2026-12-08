@@ -31,11 +31,14 @@ test("P2 (i): where today's move priced from the latest trade (a fresh bid below
   assert.deepEqual(one(pricedMoves(cand(44.68, 44.97), q(43.13, 1_000, { price: 45.5, ageMs: 1_000 }), now)), { limit: 44.7, from: "floor", why: "trade", floor: 44.7 });
 });
 
-test("P2 (ii): a quote over 5 s old, with or without a trade, the floor, marked \"stale_quote\"; exactly 5,000 ms old is fresh (the boundary)", () => {
-  assert.equal(MOVE_FRESH_QUOTE_MS, 5_000);
+test("P2 (ii), since Michael's item c of 2026-12-08 (\"a few seconds\" becomes 3 seconds): a quote over 3 s old, with or without a trade, the floor, marked \"stale_quote\"; exactly 3,000 ms old is fresh (the boundary); 2,900 ms from the bid, 3,100 ms and 4,000 ms (fresh under the old 5 s) at the floor", () => {
+  assert.equal(MOVE_FRESH_QUOTE_MS, 3_000);
   const c = cand(19.92, 20.05);
-  assert.deepEqual(one(pricedMoves(c, q(20, 5_000), now)), { limit: 19.99, from: "bid", why: null, floor: 19.94 }, "5,000 ms: fresh, the bid less 1 cent");
-  assert.deepEqual(one(pricedMoves(c, q(20, 5_001), now)), { limit: 19.94, from: "floor", why: "stale_quote", floor: 19.94 }, "5,001 ms: the floor");
+  assert.deepEqual(one(pricedMoves(c, q(20, 2_900), now)), { limit: 19.99, from: "bid", why: null, floor: 19.94 }, "2,900 ms: fresh, the bid less 1 cent");
+  assert.deepEqual(one(pricedMoves(c, q(20, 3_000), now)), { limit: 19.99, from: "bid", why: null, floor: 19.94 }, "3,000 ms: fresh (inclusive), the bid less 1 cent");
+  assert.deepEqual(one(pricedMoves(c, q(20, 3_001), now)), { limit: 19.94, from: "floor", why: "stale_quote", floor: 19.94 }, "3,001 ms: the floor");
+  assert.deepEqual(one(pricedMoves(c, q(20, 3_100), now)), { limit: 19.94, from: "floor", why: "stale_quote", floor: 19.94 }, "3,100 ms: the floor");
+  assert.deepEqual(one(pricedMoves(c, q(20, 4_000), now)), { limit: 19.94, from: "floor", why: "stale_quote", floor: 19.94 }, "4,000 ms: the floor (fresh under the old 5 s)");
   assert.deepEqual(one(pricedMoves(c, q(20, 40_000), now)), { limit: 19.94, from: "floor", why: "stale_quote", floor: 19.94 }, "no trade (was skipped, \"quote 40 s old\")");
   assert.deepEqual(one(pricedMoves(c, q(20, 40_000, { price: 20.01, ageMs: 2_000 }), now)), { limit: 19.94, from: "floor", why: "stale_quote", floor: 19.94 }, "a fresh trade (was priced from the trade)");
   assert.deepEqual(one(pricedMoves(c, q(20, 40_000, { price: 20.01, ageMs: 50_000 }), now)), { limit: 19.94, from: "floor", why: "stale_quote", floor: 19.94 }, "an old trade (was skipped)");
