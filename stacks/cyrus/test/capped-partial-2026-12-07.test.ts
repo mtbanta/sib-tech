@@ -20,7 +20,7 @@ import { setPhase } from "../src/store.ts";
 import { EXIT_PAIR_PHASE } from "../src/exit-pair.ts";
 import { STORED_INFO_EVENTS } from "../src/run-log.ts";
 import { AlpacaError } from "../src/alpaca-trading.ts";
-import { cappedPartialFinal, partlyFilled } from "../src/capped-partial.ts";
+import { cappedNotFilledLine, cappedPartialFinal, cappedSoldLine, partlyFilled } from "../src/capped-partial.ts";
 import { SimBroker } from "./sim-broker.ts";
 import { rig, settle, D } from "./rig.ts";
 import { order } from "./helpers.ts";
@@ -538,6 +538,16 @@ test("a restart before protection (after the cancel of the rest, before any stop
 
 const REASON = "a capped entry bought part of its shares before Alpaca cancelled the rest at its 5 second limit, both its exits cancelled";
 const SOLD_REFUSED = "**AAA: Alpaca refused the fresh stop for the 4 shares a capped entry bought before Alpaca cancelled the rest at its 5 second limit";
+
+test("the sold and not-filled lines: the cause named only when known (refused; another position of the stock; neither)", () => {
+  assert.equal(cappedSoldLine("AAA", 4, true), `${SOLD_REFUSED}, so I sold them.**`);
+  assert.equal(cappedSoldLine("AAA", 4, false, true), "**AAA: a fresh stop could not be placed for the 4 shares a capped entry bought before Alpaca cancelled the rest at its 5 second limit alone (another position holds the same stock), so I sold them.**");
+  assert.equal(cappedSoldLine("AAA", 1, false), "**AAA: no fresh stop was placed for the 1 share a capped entry bought before Alpaca cancelled the rest at its 5 second limit, so I sold it.**");
+  assert.equal(cappedNotFilledLine("AAA", 4, true), `${SOLD_REFUSED}.** I sent a sell for them`);
+  assert.equal(cappedNotFilledLine("AAA", 4, false, true), "**AAA: a fresh stop could not be placed for the 4 shares a capped entry bought before Alpaca cancelled the rest at its 5 second limit alone (another position holds the same stock).** I sent a sell for them");
+  assert.equal(cappedNotFilledLine("AAA", 4, false), "**AAA: no fresh stop was placed for the 4 shares a capped entry bought before Alpaca cancelled the rest at its 5 second limit.** I sent a sell for them");
+  for (const t of [cappedSoldLine("AAA", 4, false), cappedNotFilledLine("AAA", 4, false), cappedSoldLine("AAA", 4, true)]) assert.ok(!t.includes("another position"), t);
+});
 
 test("the fresh stop refused and every sale of that try refused: item d's route is spent after that one try (one capped_partial_protect row); the later remainder try's stop (at the entry's stop, for the 4) is refused too and it sells exactly the 4, with the capped rows and words", async () => {
   const s = await setup();

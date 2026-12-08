@@ -1362,8 +1362,9 @@ function noteCappedPartialDecision(d: RiskDeps, mem: SyncMemory, s: OrderRecord,
     const t = Date.parse(o.canceledAt ?? o.updatedAt ?? "");
     // Round 2 (group 2's blocking 2, logging only): `settleWaitedMs`, the time this worker really waited for the exits to settle (from its
     // first sight of them held or pending cancel to this look's start; null when there was no settle wait); `decidedAt`, this worker's clock
-    // at the decision, just before the try asks for its turn in the one-at-a-time sale queue (its turn came at the fresh stop row's
-    // `times.saleStartedAt`).
+    // at the decision (once per entry). Before the first try's turn in the one-at-a-time sale queue came (the fresh stop row's
+    // `times.saleStartedAt`) there are also the protection loop starting the try, its request reservation, any wait for a trailing-stop
+    // raise of the same stock, and the try's own fresh look of the entry.
     const seen = mem.cappedSettleSeen.get(s.clientOrderId);
     d.log?.("capped_partial_final", { symbol: s.symbol, clientOrderId: s.clientOrderId, status: o.status, qty: o.qty, filledQty: o.filledQty, exits: cp.exits, route, ...(cp.ok ? {} : { why: cp.why }), ...(note ? { note } : {}), stopPrice: s.stopPrice, msFromEntryCancel: Number.isFinite(t) ? Math.max(0, nowMs - t) : null, settleWaitedMs: seen ? Math.max(0, nowMs - seen.first) : null, decidedAt: d.now().toISOString(), foundBy, streamLive: mem.streamLive });
   } catch {
