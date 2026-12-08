@@ -111,6 +111,9 @@ export function freshEndedLabel(f: { status: string; stopClientOrderId: string; 
 // pair's sale, whose first line was not posted, gets one line then (Michael's answer 5 of 2026-11-30).
 export const AWAITING_FILL_MAX_MS = 2 * 60_000;
 export interface AwaitingFill {
+  // Group 2 of 2026-12-07 (NNN's missing closing line): the entry the sale was for. The map is keyed by the entry's client id for its
+  // first sale and by the entry's id plus the sale's ids for a further sale of the same entry, so one record never replaces another.
+  entryClientOrderId: string;
   symbol: string;
   qty: number;
   kind: "missing" | "bare";
@@ -1708,14 +1711,24 @@ async function escalateIfDue(d: RiskDeps, mem: SyncMemory, clientOrderId: string
 // filled in Alpaca's list, or the entry is no longer open (its shares are gone). A sale Alpaca ended unfilled, or one not seen filled
 // within AWAITING_FILL_MAX_MS, is dropped without a line (the order sync deals with the shares if they are still held), except a partly filled
 // exit pair's sale (one line). No request.
+// Group 2 of 2026-12-07 (messaging only): where a "not filled yet" record is kept. On 2026-12-07 NNN's two sales (the fast sale's 2
+// shares, then the order sync's sale of the 2 filled after the fast sale's read) were both reported "not filled yet", and the second record
+// replaced the first under the entry's id, so only one closing line came and no drop was stored. The entry's id is the key while it holds no
+// other sale's record (or holds this same sale's); otherwise the entry's id with this sale's ids, so each reported sale keeps its own record.
+function awaitingKey(mem: SyncMemory, entryId: string, saleIds: readonly string[]): string {
+  const prev = mem.awaitingFill.get(entryId);
+  if (!prev || (prev.saleIds.length === saleIds.length && prev.saleIds.every((x, i) => x === saleIds[i]))) return entryId;
+  return `${entryId}#${saleIds.join(",")}`;
+}
 async function settleAwaiting(d: RiskDeps, mem: SyncMemory, orders: Order[] | null, activeIds: ReadonlySet<string>): Promise<void> {
   const now = d.now().getTime();
-  for (const [id, a] of [...mem.awaitingFill]) {
+  for (const [key, a] of [...mem.awaitingFill]) {
+    const id = a.entryClientOrderId;
     const sales = orders ? a.saleIds.map((sid) => orders.find((o) => o.clientOrderId === sid) ?? null) : [];
     const ended = sales.some((o) => o !== null && (o.status === "canceled" || o.status === "expired" || o.status === "rejected") && !(o.filledQty > 0));
     const filled = sales.length > 0 && sales.every((o) => o !== null && o.status === "filled");
     if (filled || (!activeIds.has(id) && !ended)) {
-      mem.awaitingFill.delete(id);
+      mem.awaitingFill.delete(key);
       if (a.pairRest) {
         d.onPairRestSold?.(a.symbol, a.qty);
         d.log?.("exit_pair_rest_sold", { symbol: a.symbol, clientOrderId: id, qty: a.qty, by: "order sync" });
@@ -1726,10 +1739,10 @@ async function settleAwaiting(d: RiskDeps, mem: SyncMemory, orders: Order[] | nu
       continue;
     }
     if (ended || now - a.since > AWAITING_FILL_MAX_MS) {
-      mem.awaitingFill.delete(id);
+      mem.awaitingFill.delete(key);
       // Its first line was kept out of `alerts`, so a sale that ended unfilled, or is not seen filled in time, is said here (once).
       if (a.pairRest) void Promise.resolve(d.say("alerts", `**${a.symbol}: the market sale of the ${plural(a.qty, "share")} left by a partly filled exit pair ${ended ? "ended without filling" : "is not seen filled after 2 minutes"}.** I keep checking the position, and post again only if its shares cannot be protected or sold.`)).catch(() => undefined);
-      d.log?.("awaiting_fill_dropped", { symbol: a.symbol, clientOrderId: id, ended, ageMs: now - a.since });
+      d.log?.("awaiting_fill_dropped", { symbol: a.symbol, clientOrderId: id, saleClientOrderIds: a.saleIds.slice(0, 5), qty: a.qty, ended, ageMs: now - a.since });
     }
   }
 }
@@ -2274,7 +2287,9 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
   const hiddenStop = (mem.trail?.needsCheck(o) ?? unknownStop(o, mem));
   if (hiddenStop !== null && !extra.fast) d.log?.("hidden_stop_sale", { symbol: s.symbol, clientOrderId: s.clientOrderId, kind, stopId: hiddenStop, takeProfit: flattenLegs(o).find((l) => l.side === "sell" && l.type === "limit")?.status ?? null, atMs: d.now().getTime() });
   // (After a partly filled pair seen through a lagging list, what the pair itself sold is not this entry's to sell any more.)
-  const ownShares = o.filledQty - exitFilledQty(o) - (extra.pairPart?.sold ?? 0);
+  // Michael's item c of 2026-12-07: one count, used here and by the sale's re-check right before it sells (`ownRecheck` below).
+  const ownCountOf = (x: Order): number => x.filledQty - exitFilledQty(x) - (extra.pairPart?.sold ?? 0);
+  const ownShares = ownCountOf(o);
   // A5: at the moment the entry's fill arrives, Alpaca has not cancelled its exits yet, so they still look live: the sale goes ahead and
   // waits for that cancel in sells.ts (if Alpaca keeps the exits, nothing is sold).
   // Michael's approved change of 2026-12-03 (about 6:55 PM CT): the held exits of a cancelled entry are no protection here either (the entry's
@@ -2347,6 +2362,14 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
       const x = raw && mem.trail ? mem.trail.view(raw) : raw;
       return x ? Math.max(0, x.filledQty - exitFilledQty(x)) : null;
     } } : {}),
+    // Michael's item c of 2026-12-07 ("The quick sale re-checks the held count right before it sells, for every single-position sale that
+    // waited its turn"): the entry looked up again by its own id at the sale's selling step, counted as `ownShares` above, once; always for the
+    // fast sale, and for every other sale here when it waited its turn in the one-at-a-time queue (sells.ts decides, `ownRecheck`).
+    ownRecheck: { always: !!extra.fast, entry: s.clientOrderId, read: async () => {
+      const raw = await d.broker.findOrderByClientId(s.clientOrderId);
+      const x = raw && mem.trail ? mem.trail.view(raw) : raw;
+      return x ? ownCountOf(x) : null;
+    } },
     ...((extra.alsoCancel?.length ?? 0) > 0 ? { endOnCancelFail: true } : {}),
     // Item 2 of 2026-11-13: such a try waits half a second for Alpaca's cancel (a cancel usually lands in about 0.2 s), so a whole try (at
     // most about 13 requests) fits; after that the stop's status checks take over (timedOutWait).
@@ -2534,10 +2557,13 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
     await resolveStuck(d, mem, s.clientOrderId, "its own exit orders sold the shares");
     return { attempted: true, stuck: false };
   }
+  // Michael's item c of 2026-12-07: the count the sale was sized from after its re-check (the same as `ownShares` unless the re-read changed it).
+  const counted = r.recheck?.symbol === s.symbol ? r.recheck.used : ownShares;
   // Fix A: what was still the entry's to sell when its sale was sent (its exits may have taken some while their cancel landed).
-  let target = r.ownTarget?.[s.symbol] ?? ownShares;
+  let target = r.ownTarget?.[s.symbol] ?? counted;
   let soldWhole = (x: number) => (before === undefined ? r.flat || !r.remaining.includes(s.symbol) : gone || after <= before - x + EPS_QTY);
-  let soldMeasure = ownShares;
+  // (Messaging only: with a re-read count, the holding must fall by that count, or by all of the first look's holding when shares came after it.)
+  let soldMeasure = Math.abs(counted - ownShares) > EPS_QTY ? Math.min(counted, before ?? counted) : ownShares;
   if (soldQty > 0 && soldQty < target - EPS_QTY) {
     // Fix A, the narrow case: the take-profit filled more before the sale's first look at the holding, so the recount could not see it.
     // One more look at the entry (one request, only here) says what was still its own.
@@ -2578,7 +2604,7 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
       const what = kind === "missing" ? `**${s.symbol}: I could not confirm a live protective stop.** I sent a sell for its ${plural(soldQty, "share")}` : `**${s.symbol}: ${hiddenStop !== null ? "its take-profit partly filled and I could not confirm its raised stop." : "Alpaca cancelled its stop when the take-profit partly filled."}** I sent a sell for the remaining ${plural(soldQty, "share")}`;
       if (!pairRest) await d.say("alerts", `${what}; Alpaca has not filled it yet. I will say when it has.`);
       // Fix C: its closing line comes from the order sync when the sale is seen filled.
-      mem.awaitingFill.set(s.clientOrderId, { symbol: s.symbol, qty: soldQty, kind, saleIds: [...saleIds], since: now, ...(pairRest ? { pairRest: true as const } : {}), ...(hiddenStop !== null ? { hidden: true as const } : {}) });
+      mem.awaitingFill.set(awaitingKey(mem, s.clientOrderId, saleIds), { entryClientOrderId: s.clientOrderId, symbol: s.symbol, qty: soldQty, kind, saleIds: [...saleIds], since: now, ...(pairRest ? { pairRest: true as const } : {}), ...(hiddenStop !== null ? { hidden: true as const } : {}) });
     }
     return { attempted: true, stuck: false };
   }
@@ -2620,7 +2646,7 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
   // sync's list showed open at the start of this try.
   const refusedStop = [...cancelOutcome].find(([, v]) => v === "refused")?.[0];
   if (refusedStop && !endedNow) st.restingStop = { stopClientOrderId: refusedStop, cancel: "refused" };
-  const left = Math.max(0, target - soldQty) || ownShares - soldQty;
+  const left = Math.max(0, target - soldQty) || counted - soldQty;
   const lastError = [...r.errors].reverse()[0];
   // (Group 2, round 10, S3, messaging only: with a raised stop the copy does not show, that stop may be the order holding them.)
   const why = hidden ? (hiddenStop !== null ? "Alpaca reports the shares as not free to sell, and no order in Alpaca's list explains it; its raised stop may be holding them" : "Alpaca reports the shares as not free to sell, and no open order explains it") : lastError ? lastError.slice(0, 120) : "still held";

@@ -39,6 +39,7 @@ import { CLOSEOUT_QUIET_MS, TRAIL_CAPPED, isUncappedEntry, stopInForce, Trail, t
 import type { SelfMonitor } from "./self-monitor.ts";
 import { SCREEN_MINUTES_BEFORE_OPEN, AFTERNOON_FLAT_PHASE, AFTERNOON_PAUSE_REASON, LOAD_ENTRY_WAIT_MS, LOAD_NOTE_PHASE, afternoonCloseoutPending, afternoonLoadStart, afternoonLoadWindow, inLoadWindow, isLoadDay, loadExitsAt, loadLine, loadWindow, type LoadExits } from "./load-mode.ts";
 import { BusyPlaceholder } from "./strategy.ts";
+import { RESCREEN_MOST_TRIES, RESCREEN_RETRY_WAITS_MS, RESCREEN_THEN_LOAD_DAY, RESCREEN_THEN_NO_ENTRIES, RESCREEN_THEN_RESUMED, RESCREEN_THEN_WINDOW, RESCREEN_WINDOW_ASKED, listChange, rescreenFailedThen, rescreenPhase, rescreenValue, rescreenWords } from "./rescreen.ts";
 import { OrderUpdateHandler, type TradeUpdate } from "./order-stream.ts";
 import { EntryExpiry } from "./entry-expiry.ts";
 import { StopGapMeter, stopGapKey } from "./stop-gap.ts";
@@ -51,6 +52,7 @@ import { listDaySliced, summaryWindows } from "./summary-listing.ts";
 import { addMinutes, centralClock, dayWord, etDate, etInstant, sessionPhase } from "./time.ts";
 import { PAPER_ONLY } from "./discord.ts";
 import { CLOSEOUT_RETRY_MOST, MIDDAY_NOT_FLAT_ALERT_AFTER_MS, MIDDAY_NOTE_PHASE, MIDDAY_PHASE, MIDDAY_RETRY_MS, blockedNext, lossPast, middayFlat, middayTimes, readHold, readPause, resumedByText, retrySymbols, startupAction, updatePause } from "./midday.ts";
+import { MIDDAY2_PHASE, MIDDAY2_SKIPPED_PHASE, closeoutName, configureMiddayPauses, currentPause, lateResumeLine, midday2Flat, pauseFlat, pauseName, readPause2, secondPauseAt, secondPauseSkipWhy, twoPauses, type PauseNo } from "./midday.ts";
 import { Reservation, RequestBudget, withReservation } from "./request-budget.ts";
 import { ProtectFirst } from "./protect-first.ts";
 import { inRequestScope, outsideScope, type ScopeReservation } from "./request-scope.ts";
@@ -73,6 +75,8 @@ export interface LiveListResult {
   // Michael's request of 2026-12-02: the names the screen passed over because their last close was above the price ceiling (when the list
   // filled, only those ranked ahead of the last name listed; when it came out short, every one). Absent: none.
   skippedForPrice?: Array<{ symbol: string; lastClose: number }>;
+  // Logging only (Michael's request A of 2026-12-06): the date of the newest daily bar the screen saw.
+  newestBarDate?: string | null;
 }
 
 export interface WorkerDeps {
@@ -183,7 +187,7 @@ export const PASS_WATCHDOG_MS = 60_000;
 // passes), and a timer that fires early is set again for the rest at most this many times.
 export const CLOSEOUT_TIMER_AHEAD_MS = 15_000;
 export const CLOSEOUT_TIMER_REARMS = 3;
-type CloseoutTimerKind = "midday" | "afternoon" | "regular";
+type CloseoutTimerKind = "midday" | "midday2" | "afternoon" | "regular";
 
 // The afternoon screen switches the live list only while nothing trades, by the route its command came in: the mid-day pause on with
 // no stop (as before), or (Michael's ruling E of 2026-11-12) Michael's own stop still on (`stop` or `flatten`, never the daily loss
@@ -395,6 +399,21 @@ export class Worker {
   private middayNotFlatSince: number | null = null;
   private middayLastRemaining: string[] = [];
   private middayFiveMinAlertDate: string | null = null;
+  // The second mid-day pause (Michael's request A of 2026-12-06): its close-out's own tries, counted apart from the first's so its first try
+  // is a first try (never refused) with its own alert, exactly like the first's. Retries: the first's rules (MIDDAY_RETRY_MS, longer while
+  // nothing sells, at most a minute; P1 of the shared budget within 60 a minute; MIDDAY_RETRY_SYMBOLS a retry), until flat or the regular
+  // close-out's time.
+  private lastMidday2Attempt = 0;
+  private midday2AttemptDate: string | null = null;
+  private midday2Attempts = 0;
+  private midday2LastCost: number | null = null;
+  private midday2NotFlatSince: number | null = null;
+  private midday2LastRemaining: string[] = [];
+  private midday2AlertDate: string | null = null;
+  private midday2FiveMinAlertDate: string | null = null;
+  private readonly midday2Progress = new ProgressGap();
+  // The date the second pause was found not to run (design point 4), held in memory too so a failed write of its day phase cannot start it.
+  private midday2SkippedDate: string | null = null;
   // True from 10:30 until the mid-day close-out has finished flat (set on every pass): the mid-day close-out alone sells then.
   private middayOwnsSelling = false;
   // The close-out timers (Michael's decision of 2026-11-20): at most one per kind, with its due time and how often it was set again.
@@ -410,6 +429,8 @@ export class Worker {
 
   constructor(deps: WorkerDeps) {
     this.d = deps;
+    // Michael's request A of 2026-12-06: the two pause times from the settings, set once for this process (midday.ts).
+    if (typeof deps.settings.middayPause1Minutes === "number") configureMiddayPauses({ first: deps.settings.middayPause1Minutes, second: deps.settings.middayPause2Minutes ?? null });
     this.budget = deps.budget ?? new RequestBudget({ now: () => deps.now().getTime(), remaining: () => deps.governor.budget(), log: (e, data) => deps.log?.("info", e, data) });
     this.syncMemory.budget = this.budget;
     this.lossMemory.budget = this.budget;
@@ -566,6 +587,12 @@ export class Worker {
     const quiet = (due: Date | null | undefined, finished: boolean): boolean => !!due && !finished && now.getTime() >= due.getTime() - CLOSEOUT_QUIET_MS;
     const mt = this.d.middayCycle === false ? null : middayTimes(day);
     if (quiet(this.closeoutAt(day.closeAt), false) || quiet(mt?.pauseAt, Boolean(day.phases[MIDDAY_PHASE])) || quiet(afternoonLoadWindow(day)?.end, Boolean(day.phases[AFTERNOON_FLAT_PHASE]))) return "a close-out is near or running";
+    // Round 2 of 2026-12-06 (G1-2): the second mid-day close-out the same way, from CLOSEOUT_QUIET_MS before the second pause until it has
+    // finished flat, with midday2Due's conditions for "finished" (it was recorded or held in memory as not running, or an afternoon load
+    // window was started, so it never runs).
+    const at2 = this.d.middayCycle === false ? null : secondPauseAt(day);
+    const done2 = Boolean(day.phases[MIDDAY2_PHASE] || day.phases[MIDDAY2_SKIPPED_PHASE]) || this.midday2SkippedDate === day.tradeDate || afternoonLoadStart(day) !== null;
+    if (quiet(at2, done2)) return "a close-out is near or running";
     if (this.closingOut || this.middayOwnsSelling || this.inflight.has("closeout") || this.inflight.has("carried") || this.inflight.has("midday")) return "a close-out is near or running";
     if (this.notFlat) return "positions carried over";
     if (this.liquidator.isLiquidating()) return "a sale is running or waiting";
@@ -1461,12 +1488,30 @@ export class Worker {
       this.middayFiveMinAlertDate = date;
       void this.say("alerts", `**Michael: the mid-day close-out is still NOT FLAT after 5 minutes: ${this.middayLastRemaining.length > 0 ? this.middayLastRemaining.join(", ") : "the positions could not be listed"}.** Entries stay paused and I keep trying within 60 Alpaca requests a minute. You can also close them by hand in Alpaca. No deploy until the account is flat.`, { mentionOwner: true }).catch(() => undefined);
     }
+    // The same second alert for the second mid-day close-out (once a day).
+    if (inSession && this.midday2AttemptDate === date && this.midday2NotFlatSince !== null && !current.phases[MIDDAY2_PHASE] && this.midday2FiveMinAlertDate !== date && now.getTime() - this.midday2NotFlatSince >= MIDDAY_NOT_FLAT_ALERT_AFTER_MS) {
+      this.midday2FiveMinAlertDate = date;
+      void this.say("alerts", `**Michael: the second mid-day close-out is still NOT FLAT after 5 minutes: ${this.midday2LastRemaining.length > 0 ? this.midday2LastRemaining.join(", ") : "the positions could not be listed"}.** Entries stay paused and I keep trying within 60 Alpaca requests a minute. You can also close them by hand in Alpaca. No deploy until the account is flat.`, { mentionOwner: true }).catch(() => undefined);
+    }
     if (inSession && mt && current.phases.armed) {
       try {
         await this.middayFollowUps(date, current, mt, now);
       } catch (err) {
         this.lastTickError = `mid-day cycle: ${(err as Error).message.slice(0, 120)}`;
         this.d.log?.("error", "midday_followup_failed", { error: (err as Error).message.slice(0, 200) });
+      }
+      // The second pause after an afternoon load window (design point 4 of 2026-12-06): recorded once, nothing else changes.
+      try {
+        await this.recordSecondPauseAfterAfternoon(current, now, date);
+      } catch (err) {
+        this.d.log?.("error", "midday2_skip_record_failed", { error: (err as Error).message.slice(0, 200) });
+      }
+      // The re-screen at each pause (Michael's request A of 2026-12-06).
+      try {
+        await this.rescreenStep(current, now, date);
+      } catch (err) {
+        this.lastTickError = `re-screen: ${(err as Error).message.slice(0, 120)}`;
+        this.d.log?.("error", "rescreen_step_failed", { error: (err as Error).message.slice(0, 200) });
       }
     }
 
@@ -1487,7 +1532,18 @@ export class Worker {
     const inSession = t >= current.openAt && t < current.closeAt && current.status === "approved";
     const mt = this.d.middayCycle === false ? null : middayTimes(current);
     const afternoonCloseoutDue = Boolean(inSession && current.phases.armed && afternoonCloseoutPending(current, t) && t < this.closeoutAt(current.closeAt));
-    return Boolean(inSession && mt && current.phases.armed && t >= mt.pauseAt && !current.phases[MIDDAY_PHASE] && t < this.closeoutAt(current.closeAt)) || afternoonCloseoutDue;
+    return Boolean(inSession && mt && current.phases.armed && t >= mt.pauseAt && !current.phases[MIDDAY_PHASE] && t < this.closeoutAt(current.closeAt)) || afternoonCloseoutDue || this.midday2Due(current, t);
+  }
+
+  // The second mid-day close-out (2026-12-06) is due or running at time t: from the second pause's time until it has finished flat, unless it
+  // was found not to run today (its day phase `midday2Skipped`, or the same held in memory) or an afternoon load window was started (then it
+  // never runs, design point 4), and never from the regular close-out's time on. Its first try decides whether it runs at all (middayPhase2),
+  // so on a day it does not run this is true only for that one try's moment.
+  private midday2Due(current: DayRecord, t: Date): boolean {
+    if (!current.isTradingDay || !current.openAt || !current.closeAt || this.d.middayCycle === false) return false;
+    const inSession = t >= current.openAt && t < current.closeAt && current.status === "approved";
+    const at = secondPauseAt(current);
+    return Boolean(inSession && at && current.phases.armed && t >= at && !current.phases[MIDDAY2_PHASE] && !current.phases[MIDDAY2_SKIPPED_PHASE] && this.midday2SkippedDate !== current.tradeDate && !afternoonLoadStart(current) && t < this.closeoutAt(current.closeAt));
   }
 
   // MICHAEL'S DECISION OF 2026-11-20, word for word: "start every close-out on a timer at its due time, instead of on the next 5-second
@@ -1506,6 +1562,8 @@ export class Worker {
     if (current.isTradingDay && current.openAt && current.closeAt) {
       const mt = this.d.middayCycle === false ? null : middayTimes(current);
       if (mt) due.set("midday", mt.pauseAt.getTime());
+      const at2 = this.d.middayCycle === false ? null : secondPauseAt(current);
+      if (at2) due.set("midday2", at2.getTime());
       const w = afternoonLoadWindow(current);
       if (w) due.set("afternoon", w.end.getTime());
       due.set("regular", this.closeoutAt(current.closeAt).getTime());
@@ -1596,6 +1654,33 @@ export class Worker {
         // Decision B of 2026-11-19 (logging only): when it was due and when it was decided to start it (by the pass, or since 2026-11-20 its timer).
         const timing = { dueAt: retry ? null : mt.pauseAt.toISOString(), triggeredAt: this.d.now().toISOString(), triggeredBy: by };
         if (!this.background("midday", () => withReservation(res, () => this.middayPhase(date, current, mt.pauseAt, retry, only, res, timing), retry ? undefined : "first"))) res.end();
+      }
+    }
+    // The second mid-day pause (Michael's request A of 2026-12-06): exactly the first's tries, guards and budget, with its own counters. The
+    // same background name ("midday"), so every guard that stands aside for the first close-out stands aside for this, and the two can never
+    // run at once. Its first try first decides whether it runs today (middayPhase2, design point 4). Bounds: a retry at most every
+    // MIDDAY_RETRY_MS (longer while nothing sells, at most a minute), each within the shared budget's P1 class, until flat or the regular
+    // close-out's time.
+    const at2 = this.d.middayCycle === false ? null : secondPauseAt(current);
+    if (at2 && this.midday2Due(current, now) && !this.closingOut && !this.inflight.has("carried") && !this.inflight.has("midday") && now.getTime() - this.lastMidday2Attempt >= (this.midday2AttemptDate === date ? this.midday2Progress.gapMs(MIDDAY_RETRY_MS, 60_000, this.midday2LastRemaining.length) : 0)) {
+      if (this.midday2AttemptDate !== date) {
+        this.midday2AttemptDate = date;
+        this.midday2Attempts = 0;
+        this.midday2LastCost = null;
+        this.midday2NotFlatSince = null;
+        this.midday2LastRemaining = [];
+        this.midday2Progress.reset();
+      }
+      const retry = this.midday2Attempts > 0;
+      const estimate = Math.min(CLOSEOUT_RETRY_MOST, this.midday2LastCost ?? CLOSEOUT_RETRY_MOST);
+      const res = !this.backgroundReady("midday") ? null : retry ? this.budget.tryReserve("P1", estimate, { fiveSec: false, closeOut: true, label: "second mid-day close-out retry" }) : this.budget.first("second mid-day close-out");
+      if (res instanceof Reservation) {
+        this.lastMidday2Attempt = now.getTime();
+        const only = retry ? retrySymbols(this.midday2LastRemaining, this.midday2Attempts - 1) : null;
+        this.midday2Progress.started(retry ? this.midday2LastRemaining.length : Infinity);
+        this.midday2Attempts++;
+        const timing = { dueAt: retry ? null : at2.toISOString(), triggeredAt: this.d.now().toISOString(), triggeredBy: by }; // decision B (logging only)
+        if (!this.background("midday", () => withReservation(res, () => this.middayPhase2(date, current, at2, retry, only, res, timing), retry ? undefined : "first"))) res.end();
       }
     }
     // The close-out after the afternoon load window (Michael, 2026-11-12): when the window's 30 minutes are up (or the last entry comes
@@ -2059,7 +2144,7 @@ export class Worker {
         this.d.log?.("info", "load_afternoon_failed", { error: why });
         const stopNow = await this.d.store.getControl<StopFlag>(CONTROL_STOP).catch(() => null);
         // `undefined` when the pause cannot be read: the tail is then neutral (never "Still paused" after "no longer paused").
-        const pauseNow = await readPause(this.d.store, date).catch(() => undefined);
+        const pauseNow = await this.pauseNowFor(date).catch(() => undefined);
         const dayNow = await this.d.store.getDay(date).catch(() => null);
         const timesNow = dayNow ? middayTimes(dayNow) : null;
         const tail = afternoonFailureTail(stopNow, pauseNow, why, timesNow !== null && this.d.now() >= timesNow.lastEntryAt);
@@ -2085,6 +2170,12 @@ export class Worker {
   // Returns null (and changes nothing) if the window was cancelled while the screen ran; throws if, when it finishes, its route no longer
   // holds (the pause route: the pause on with no stop; the stop route, ruling E of 2026-11-12: Michael's own stop still on): the list
   // and the feed switch only while nothing trades.
+  // The current pause's record (2026-12-06, design point 7: `load afternoon` is accepted with either pause on, so its screen switches the list
+  // while either is on): the pause that is on, else the second once started, else the first (currentPause).
+  private async pauseNowFor(date: string) {
+    return currentPause(await readPause(this.d.store, date), await readPause2(this.d.store, date)).pause;
+  }
+
   private async afternoonLoadList(date: string, cancelled: () => boolean = () => false, onSwitched: () => void = () => undefined, route: "pause" | "stop" = "pause"): Promise<{ switched: boolean; list: string[] } | null> {
     const day = await this.d.store.getDay(date);
     if (!day) throw new Error("no day record for today");
@@ -2096,7 +2187,7 @@ export class Worker {
     this.logPriceCeiling(date, "afternoon", true, ceiling, skippedForPrice);
     if (cancelled()) return null;
     if (list.length === 0) throw new Error("the cheap-symbol screen found no names");
-    const pauseNow = await readPause(this.d.store, date);
+    const pauseNow = await this.pauseNowFor(date);
     const stopNow = await this.d.store.getControl<StopFlag>(CONTROL_STOP);
     if (cancelled()) return null;
     if (!switchAllowed(pauseNow, stopNow, route)) {
@@ -2130,7 +2221,7 @@ export class Worker {
     try {
       updated = await this.d.store.updateDay(date, { liveList: list });
       await this.d.store.setControl(`live_names:${date}`, names).catch(() => undefined);
-      const pauseAfter = await readPause(this.d.store, date);
+      const pauseAfter = await this.pauseNowFor(date);
       const stopAfter = await this.d.store.getControl<StopFlag>(CONTROL_STOP);
       if (cancelled() || !switchAllowed(pauseAfter, stopAfter, route)) {
         const why = cancelled() ? "cancelled by a command" : notSwitchedWhy(pauseAfter, stopAfter, route);
@@ -2164,6 +2255,175 @@ export class Worker {
     // decision cancels it and leaves these names live.
     await this.say("trading", `Live list switched to ${list.length} cheap, heavily traded names for the afternoon load window. The window starts only after I check again that the account is flat and paused; a \`stop\`, \`flatten\` or \`go\` before then cancels it, and these names stay live under today's normal limits:\n${formatLiveList(list, names)}\n${PAPER_ONLY}`);
     return { switched: true, list };
+  }
+
+  // THE RE-SCREEN AT EACH MID-DAY PAUSE (Michael's request A of 2026-12-06; rescreen.ts). Run from the pass, in session on an armed day: once a
+  // pause's close-out has finished flat (the second's once it is flat, else the first's), and while that pause is still on, at most once per
+  // pause (its day phase keeps the outcome). Bounds (Michael's standing rule of 2026-11-13): at most RESCREEN_MOST_TRIES tries in all, the
+  // second 30 s and the third 60 s after the one before (RESCREEN_RETRY_WAITS_MS), each only while the pause is still on and the account flat.
+  private rescreenTry: { date: string; n: PauseNo; tries: number; nextAt: number; alerted: boolean; lastError?: string } | null = null;
+  private async rescreenStep(day: DayRecord, now: Date, date: string): Promise<void> {
+    if (this.d.middayCycle === false || !this.backgroundReady("rescreen")) return;
+    const n: PauseNo | null = midday2Flat(day) && !day.phases[rescreenPhase(2)] ? 2 : middayFlat(day) && !day.phases[rescreenPhase(1)] && !day.phases[MIDDAY2_PHASE] ? 1 : null;
+    if (n === null || this.rescreenEnded.has(`${date}:${n}`)) return;
+    const prior = this.rescreenTry?.date === date && this.rescreenTry.n === n ? this.rescreenTry : null;
+    const skip = async (why: string, extra: Record<string, unknown> = {}): Promise<void> => {
+      this.rescreenTry = null;
+      this.d.log?.("info", "rescreen_skipped", { date, pause: n, why, ...extra });
+      await this.markRescreen(date, n, rescreenValue("skipped", this.d.now(), why));
+    };
+    // Rounds 2 and 3 (G2-2): once a try has failed (its alert already posted), every reason the next try does not come is worded as such
+    // ("failed once, then ... before the next try"), never "did not run". Wording and records only: each check below stops the re-screen
+    // exactly as before.
+    const endWith = (why: string, then: string): Promise<void> => (prior && prior.tries > 0 ? skip(rescreenFailedThen(prior.tries, prior.lastError ?? "", then), { afterFailedTries: prior.tries }) : skip(why));
+    // CC's choice (c) of 2026-12-06 (builder's reading, for Michael to confirm): a load day keeps its 30-name list all day.
+    if (isLoadDay(day)) return endWith("a load day keeps its 30-name list all day", RESCREEN_THEN_LOAD_DAY);
+    if (afternoonLoadStart(day) || this.afternoonScreenState?.date === date || this.inflight.has("afternoon-screen")) return endWith(RESCREEN_WINDOW_ASKED, RESCREEN_THEN_WINDOW);
+    const pause = await readPause(this.d.store, date, n);
+    if (!pause?.on) return endWith("trading resumed before it could run", RESCREEN_THEN_RESUMED);
+    const mt = middayTimes(day);
+    if (!mt || now >= mt.lastEntryAt) return endWith("no entries are left today", RESCREEN_THEN_NO_ENTRIES);
+    const state = prior ?? { date, n, tries: 0, nextAt: 0, alerted: false };
+    if (now.getTime() < state.nextAt) return;
+    this.rescreenTry = state;
+    state.tries++;
+    this.background("rescreen", () => this.rescreenPhase(date, n, state));
+  }
+
+  // Design point 4 of 2026-12-06: on a day an afternoon load window was started before the second pause's time, the second pause does not
+  // run (midday2Due is false, so its close-out never starts); this writes that once, at the second pause's time (a `midday2_skipped` row and
+  // the day phase `midday2Skipped`, which the summary reports). Records only: it sells, pauses and sends nothing. A window started during
+  // the second pause (its record already started) is not a skip.
+  private async recordSecondPauseAfterAfternoon(day: DayRecord, now: Date, date: string): Promise<void> {
+    const at2 = this.d.middayCycle === false ? null : secondPauseAt(day);
+    if (!at2 || now < at2 || !afternoonLoadStart(day) || day.phases[MIDDAY2_PHASE] || day.phases[MIDDAY2_SKIPPED_PHASE] || this.midday2SkippedDate === date) return;
+    if ((await readPause2(this.d.store, date))?.since) return;
+    const why = secondPauseSkipWhy({ p1: null, afternoonStarted: true })!;
+    this.midday2SkippedDate = date;
+    this.d.log?.("info", "midday2_skipped", { date, why, pauseAt: at2.toISOString() });
+    const written = await setPhase(this.d.store, date, MIDDAY2_SKIPPED_PHASE, why);
+    if (this.lastDay?.tradeDate === date) this.lastDay = written;
+  }
+
+  // The outcome is held in memory first, so a failed write of its day phase can never start the same pause's re-screen again in this process.
+  private readonly rescreenEnded = new Set<string>();
+  private async markRescreen(date: string, n: PauseNo, value: string): Promise<void> {
+    this.rescreenEnded.add(`${date}:${n}`);
+    // A failed write is logged and changes nothing else: it is never counted as a failed screen (no alert, no further try), and this
+    // process's memory above still stops a second run; after a restart the run log has the outcome's row.
+    try {
+      const written = await setPhase(this.d.store, date, rescreenPhase(n), value);
+      if (this.lastDay?.tradeDate === date) this.lastDay = written;
+    } catch (err) {
+      this.d.log?.("error", "rescreen_phase_write_failed", { date, pause: n, outcome: value.split("|")[0], error: (err as Error).message.slice(0, 160) });
+    }
+  }
+
+  // Why the re-screen must not switch the list now, or null: the pause no longer on, an afternoon load window asked for (its screen then
+  // decides the list, and the two never switch over each other), or (with `alpaca`) Alpaca showing a position or an open order.
+  // Round 2 of 2026-12-06 (G1-5): the pause is read last, after every other wait, and the afternoon window's in-memory marks are looked at
+  // again after it with no wait between, so nothing that ends the pause or asks for a window during the other reads is missed; the caller
+  // switches with no wait after this returns.
+  private async rescreenBlocked(date: string, n: PauseNo, alpaca: boolean): Promise<string | null> {
+    const day = await this.d.store.getDay(date);
+    if (afternoonLoadStart(day) || this.afternoonScreenState?.date === date || this.inflight.has("afternoon-screen")) return RESCREEN_WINDOW_ASKED;
+    if (alpaca) {
+      const positions = (await this.d.broker.listPositions()).length;
+      const open = (await this.d.broker.listOrders("open")).length;
+      if (positions !== 0 || open !== 0) return `Alpaca shows ${positions} position(s) and ${open} open order(s), so the account is not flat`;
+    }
+    const pause = await readPause(this.d.store, date, n);
+    if (!pause?.on) return "the pause ended meanwhile";
+    if (this.afternoonScreenState?.date === date || this.inflight.has("afternoon-screen")) return RESCREEN_WINDOW_ASKED;
+    return null;
+  }
+
+  // One try: the 8:15 screen again (screenOptions as on a normal day: the day's price ceiling, the normal-day list size in buildLiveList), then
+  // the switch by the afternoon switch's steps (check, write the list first, check again, switch with no wait, the old list written back on
+  // any failure). A failure keeps the current list, alerts once, and leaves the next try to rescreenStep (at most twice more).
+  private async rescreenPhase(date: string, n: PauseNo, state: { tries: number; nextAt: number; alerted: boolean; lastError?: string }): Promise<void> {
+    const screenAt = this.d.now();
+    // Rounds 2 and 3 (G2-2): the screen ran but the list was not switched, whatever the reason (the afternoon load window asked for while it
+    // ran included): stored as "notswitched" (worded "ran but did not switch the list"); the run-log row stays `rescreen_skipped`, with
+    // `ran: true`.
+    const notSwitched = async (why: string): Promise<void> => {
+      this.rescreenTry = null;
+      this.d.log?.("info", "rescreen_skipped", { date, pause: n, why, ran: true });
+      await this.markRescreen(date, n, rescreenValue("notswitched", this.d.now(), why));
+    };
+    try {
+      const { opts, ceiling } = await this.screenOptions(date, false);
+      const r = await this.d.buildLiveList(opts);
+      const list = r.symbols;
+      if (list.length === 0) throw new Error("the screen found no names");
+      const blocked = await this.rescreenBlocked(date, n, true);
+      if (blocked) {
+        await notSwitched(blocked);
+        return;
+      }
+      const day = await this.d.store.getDay(date);
+      if (!day) throw new Error("no day record for today");
+      const oldList = day.liveList ?? [];
+      const oldNames = await this.d.store.getControl<Record<string, string>>(`live_names:${date}`).catch(() => null);
+      let restored = false;
+      const putBack = async (why: string): Promise<void> => {
+        restored = true;
+        try {
+          const back = await this.d.store.updateDay(date, { liveList: oldList });
+          if (oldNames !== null) await this.d.store.setControl(`live_names:${date}`, oldNames).catch(() => undefined);
+          this.lastDay = back;
+          this.d.log?.("info", "rescreen_list_restored", { date, pause: n, why });
+        } catch (err) {
+          this.d.log?.("error", "rescreen_restore_failed", { date, pause: n, why, error: (err as Error).message.slice(0, 160) });
+          await this.say("alerts", `Re-screen at ${pauseName(n)}: I could not put the live list back after it did not switch (${why}). The names trading now are unchanged, but the stored live list may be the new names, and a restart would trade them. Send \`status\`; tell the builder before any restart or deploy.\n${PAPER_ONLY}`).catch(() => undefined);
+        }
+      };
+      let updated: DayRecord;
+      try {
+        updated = await this.d.store.updateDay(date, { liveList: list });
+        await this.d.store.setControl(`live_names:${date}`, r.names).catch(() => undefined);
+        const why = await this.rescreenBlocked(date, n, false);
+        if (why) {
+          await putBack(why);
+          await notSwitched(why);
+          return;
+        }
+      } catch (err) {
+        if (!restored) await putBack(`an error: ${(err as Error).message.slice(0, 80)}`);
+        throw err;
+      }
+      // No await from here to the end of the switch.
+      this.lastDay = updated;
+      if (this.stream && this.streamDate === date) {
+        this.strategy = this.makeStrategy(updated, list);
+        if (this.stream.setSymbols) this.stream.setSymbols(list);
+        else {
+          this.endStream();
+          this.startStream(updated, list);
+        }
+      }
+      this.rescreenTry = null;
+      const change = listChange(oldList, list);
+      this.d.log?.("info", "rescreen_done", { date, pause: n, size: list.length, in: change.in, out: change.out, screenAt: screenAt.toISOString(), durationMs: this.d.now().getTime() - screenAt.getTime(), newestBarDate: r.newestBarDate ?? null, ceilingUsd: ceiling.ceilingUsd, ...(ceiling.ceilingUsd === null ? { why: ceiling.why } : {}), skipped: r.skippedForPrice ?? [], tries: state.tries });
+      await this.markRescreen(date, n, rescreenValue("done", this.d.now(), String(list.length)));
+      const skipLine = priceSkipLine(r.skippedForPrice?.length ?? 0, ceiling.ceilingUsd);
+      // Group 2, round 1 note: the post says whether the names changed.
+      const changeLine = change.in.length === 0 && change.out.length === 0 ? "The same names as before." : `${change.in.length} in, ${change.out.length} out.`;
+      await this.say("trading", `Live list for session ${n + 1} (${list.length}), re-screened at ${pauseName(n)} by the 8:15 screen's rules on the latest daily bars:\n${formatLiveList(list, r.names)}\n${changeLine}\n${skipLine ? `${skipLine}\n` : ""}${PAPER_ONLY}`);
+    } catch (err) {
+      const why = (err as Error).message.slice(0, 150).replace(/\.$/, "");
+      const final = state.tries >= RESCREEN_MOST_TRIES;
+      state.lastError = why;
+      this.d.log?.("info", "rescreen_failed", { date, pause: n, try: state.tries, final, error: why, screenAt: screenAt.toISOString() });
+      if (!state.alerted) {
+        state.alerted = true;
+        await this.say("alerts", `Re-screen at ${pauseName(n)} failed (${why}). The current live list stays. I try again at most twice (30 seconds, then 60 seconds later), only while flat and paused.\n${PAPER_ONLY}`).catch(() => undefined);
+      }
+      if (final) {
+        this.rescreenTry = null;
+        await this.markRescreen(date, n, rescreenValue("failed", this.d.now(), why));
+      } else state.nextAt = this.d.now().getTime() + RESCREEN_RETRY_WAITS_MS[state.tries - 1]!;
+    }
   }
 
   private endStream(): void {
@@ -2474,10 +2734,13 @@ export class Worker {
       // What this try sent (counted as it was sent, in its reservation): the next retry's estimate.
       if (res) this.middayLastCost = res.used;
     }
+    // Builder's reading (2026-12-06): the first pause's messages keep their words exactly (the morning line names its time, 10:30 by default);
+    // every message about the second pause says "second".
     if (result.flat) {
       await setPhase(this.d.store, date, MIDDAY_PHASE, this.d.now().toISOString(), { middayFlat: "yes" });
       await this.say("trading", "Mid-day close-out done: the account is flat. Paused for the mid-day cycle.");
       await this.say("commands", await this.middayMorningLine(date, day, pauseAt));
+      await this.lateLineNoted(date, day);
       return;
     }
     this.middayLastRemaining = result.remaining;
@@ -2485,6 +2748,54 @@ export class Worker {
     if (this.middayAlertDate !== date) {
       this.middayAlertDate = date;
       await this.say("alerts", `**Michael: the mid-day close-out is NOT FLAT yet: ${result.remaining.length > 0 ? result.remaining.join(", ") : "the positions could not be listed"}.** New entries stay paused. I keep trying (20 seconds apart, longer while nothing sells, at most a minute) within 60 Alpaca requests a minute. No deploy until the account is flat.`, { mentionOwner: true });
+    }
+  }
+
+  // The second mid-day close-out (Michael's request A of 2026-12-06): exactly the first's (middayPhase), on the second pause's own record and
+  // day phase. Before the pause goes on, its first try decides whether the second pause runs at all today (design point 4: only if trading
+  // resumed after the first pause by `go` or a deploy and no afternoon load window was started); if not, it writes that once (the day phase
+  // `midday2Skipped` with the reason, and a run-log row) and changes nothing else. The decision is made once: the day phase (and this
+  // process's memory) keep it, so a later `go` can never start a late second close-out.
+  private async middayPhase2(date: string, day: DayRecord, pauseAt: Date, retry = false, only: string[] | null = null, res: Reservation | null = null, timing?: CloseoutOptions["timing"]): Promise<void> {
+    const pause2 = await readPause2(this.d.store, date);
+    if (pause2?.resumedAt) return; // already resumed after the second pause
+    if (!pause2?.on) {
+      const p1 = await readPause(this.d.store, date);
+      const dayNow = (await this.d.store.getDay(date)) ?? day;
+      if (dayNow.phases[MIDDAY2_SKIPPED_PHASE]) {
+        this.midday2SkippedDate = date;
+        return;
+      }
+      const why = secondPauseSkipWhy({ p1, afternoonStarted: afternoonLoadStart(dayNow) !== null });
+      if (why) {
+        this.midday2SkippedDate = date;
+        this.d.log?.("info", "midday2_skipped", { date, why, pauseAt: pauseAt.toISOString() });
+        const written = await setPhase(this.d.store, date, MIDDAY2_SKIPPED_PHASE, why);
+        if (this.lastDay?.tradeDate === date) this.lastDay = written;
+        return;
+      }
+      await updatePause(this.d.store, date, { on: true, since: this.d.now().toISOString(), reason: "second mid-day cycle" }, 2);
+    }
+    let result;
+    try {
+      result = await closeOut(this.closeoutDeps(), date, { ...(retry ? { alert: false, path: "midday", maxRounds: 1, waitForOwnSells: false, ...(only ? { onlySymbols: only } : {}) } : { alert: false, path: "midday" }), ...(timing ? { timing } : {}) });
+    } finally {
+      if (res) this.midday2LastCost = res.used;
+    }
+    // Its own row (the close-out's own `closeout_result` row says path "midday" for both pauses).
+    this.d.log?.("info", "midday2_closeout", { date, step: retry ? "retry" : "first", flat: result.flat, remaining: result.remaining.length });
+    if (result.flat) {
+      await setPhase(this.d.store, date, MIDDAY2_PHASE, this.d.now().toISOString(), { midday2Flat: "yes" });
+      await this.say("trading", "Second mid-day close-out done: the account is flat. Paused for the second mid-day pause.");
+      await this.say("commands", await this.session2Line(date, day, pauseAt));
+      await this.lateLineNoted(date, day);
+      return;
+    }
+    this.midday2LastRemaining = result.remaining;
+    if (this.midday2NotFlatSince === null) this.midday2NotFlatSince = this.d.now().getTime();
+    if (this.midday2AlertDate !== date) {
+      this.midday2AlertDate = date;
+      await this.say("alerts", `**Michael: the second mid-day close-out is NOT FLAT yet: ${result.remaining.length > 0 ? result.remaining.join(", ") : "the positions could not be listed"}.** New entries stay paused. I keep trying (20 seconds apart, longer while nothing sells, at most a minute) within 60 Alpaca requests a minute. No deploy until the account is flat.`, { mentionOwner: true });
     }
   }
 
@@ -2591,8 +2902,73 @@ export class Worker {
       blocked ??
       (hold
         ? `\`hold\` is set: after a deploy I stay paused. Send \`go\` to trade until ${last} (the last entry).`
-        : `Next: after a deploy before ${until} I resume on my own under today's limits, unless you send \`hold\`. Without a deploy, send \`go\` to resume${sameEnd ? ` (last entry ${last})` : `; from ${until} I stay paused unless you send \`go\` (last entry ${last})`}.`);
+        : now >= mt.resumeUntil
+          ? lateResumeLine(until, last)
+          : `Next: after a deploy before ${until} I resume on my own under today's limits, unless you send \`hold\`. Without a deploy, send \`go\` to resume${sameEnd ? ` (last entry ${last})` : `; from ${until} I stay paused unless you send \`go\` (last entry ${last})`}.`);
     return `Morning (open to ${centralClock(pauseAt)}): ${sent} ${sent === 1 ? "entry" : "entries"} sent (${filled} filled${unconfirmed > 0 ? `, ${unconfirmed} not yet confirmed` : ""})${refused > 0 ? `, ${refused} refused by Alpaca` : ""}; ${plText}; rate-limit answers from Alpaca: ${this.d.governor.stats().rateLimitAnswers}. ${next}`;
+  }
+
+  // The second session in one line for `commands` (2026-12-06), written when the second close-out is flat, in the same form as the morning's
+  // line: the entries sent since trading resumed after the first pause (the same bounded lookups of entries still stored as working: at most
+  // MORNING_LINE_LOOKUPS, once each, no retry, within MORNING_LINE_LOOKUP_MS in all), the day's P and L so far (the day's start equity is the
+  // only stored base), Alpaca's rate-limit answers as the governor counts them (from the worker's start when that was after the open, said
+  // so; otherwise since the last daily summary, as the morning line), and what happens next at the second pause. Messaging only.
+  private async session2Line(date: string, day: DayRecord, pauseAt: Date): Promise<string> {
+    const mt = middayTimes(day)!;
+    const now = this.d.now();
+    const p1 = await readPause(this.d.store, date).catch(() => null);
+    const fromMs = p1?.resumedAt ? Date.parse(p1.resumedAt) : (mt.pauseAt.getTime());
+    const stored = (await this.d.store.listOrders(date).catch(() => [])).filter((o) => o.createdAt && Date.parse(o.createdAt) >= fromMs);
+    const sent = stored.filter(isSentEntry).length;
+    const notFinal = stored.filter((o) => isSentEntry(o) && (o.status === "intent" || o.status === "submitted"));
+    let lateFilled = 0;
+    let looked = 0;
+    let unconfirmed = 0;
+    const lookDeadline = Date.now() + MORNING_LINE_LOOKUP_MS;
+    for (const o of notFinal.slice(0, MORNING_LINE_LOOKUPS)) {
+      const left = lookDeadline - Date.now();
+      if (left <= 0) break;
+      looked++;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const cutOff = new Promise<undefined>((r) => (timer = setTimeout(() => r(undefined), left)));
+      const a = await Promise.race([this.d.broker.findOrderByClientId(o.clientOrderId).catch(() => undefined), cutOff]);
+      clearTimeout(timer);
+      if (a === undefined) unconfirmed++;
+      else if (a && a.status === "filled") lateFilled++;
+    }
+    unconfirmed += notFinal.length - looked;
+    const filled = stored.filter((o) => o.status === "filled").length + lateFilled;
+    const refused = stored.filter((o) => o.status === "failed").length;
+    const account = await this.d.broker.getAccount().catch(() => null);
+    const start = day.dayStartEquity;
+    const plText = account && start ? `the day's P and L so far ${account.equity - start >= 0 ? "+" : ""}${(account.equity - start).toFixed(2)} dollars (equity ${start.toFixed(2)} at day start, ${account.equity.toFixed(2)} now)` : "the day's P and L not known (the account could not be read)";
+    const hold = await readHold(this.d.store, date, 2).catch(() => false);
+    const { blocked } = await this.middayBlocked(day, now, mt.lastEntryAt);
+    const until = centralClock(mt.resumeUntil);
+    const last = centralClock(mt.lastEntryAt);
+    const sameEnd = mt.resumeUntil.getTime() === mt.lastEntryAt.getTime();
+    const next =
+      blocked ??
+      (hold
+        ? `\`hold\` is set for the second mid-day pause: after a deploy I stay paused. Send \`go\` to trade until ${last} (the last entry).`
+        : now >= mt.resumeUntil
+          ? lateResumeLine(until, last)
+          : `Next: after a deploy before ${until} I resume on my own under today's limits, unless you send \`hold\`. Without a deploy, send \`go\` to resume${sameEnd ? ` (last entry ${last})` : `; from ${until} I stay paused unless you send \`go\` (last entry ${last})`}.`);
+    // Rounds 2 and 3 (G2-3a): the governor's count starts when this process starts and again after each daily summary (resetDayStats). A
+    // process that started after today's open counts only from its start, so the line says so; otherwise the count covers the whole session,
+    // and the line has no qualifier, as the morning line.
+    const startedAfterOpen = this.startedAtMs !== null && day.openAt !== null && this.startedAtMs > day.openAt.getTime();
+    const since = startedAfterOpen ? ` since the worker started at ${centralClock(new Date(this.startedAtMs!))}` : "";
+    return `Session 2 (${centralClock(new Date(fromMs))} to ${centralClock(pauseAt)}): ${sent} ${sent === 1 ? "entry" : "entries"} sent (${filled} filled${unconfirmed > 0 ? `, ${unconfirmed} not yet confirmed` : ""})${refused > 0 ? `, ${refused} refused by Alpaca` : ""}; ${plText}; rate-limit answers from Alpaca${since}: ${this.d.governor.stats().rateLimitAnswers}. ${next}`;
+  }
+
+  // Round 2 of 2026-12-06 (G2-3b): a mid-day line written at or after the end of the automatic resume (1:30 PM, or the last entry if
+  // earlier) already says what the 1:30 note would (a deploy no longer resumes on its own; `go` does), so the note's day phase is written
+  // and the note is not repeated. Messaging only; a failed write only lets the note follow too.
+  private async lateLineNoted(date: string, day: DayRecord): Promise<void> {
+    const mt = middayTimes(day);
+    if (!mt || this.d.now() < mt.resumeUntil) return;
+    await setPhase(this.d.store, date, MIDDAY_NOTE_PHASE, this.d.now().toISOString()).catch(() => undefined);
   }
 
   // After the mid-day close-out is flat: the start-up decision (once per start, after this start's first read of commands, so a
@@ -2602,8 +2978,12 @@ export class Worker {
     // come before a loss stop that the restart has not seen yet.
     if (!this.middayStartupDone && this.lastCommandReadOk !== null && this.lossRederivedDate === date) {
       this.middayStartupDone = true;
-      const pause = await readPause(this.d.store, date);
-      const hold = await readHold(this.d.store, date);
+      // Michael's request A of 2026-12-06 (design point 5): the decision is about whichever pause is current (currentPause): the second once
+      // it has started, else the first; its own record, hold and flat mark. On a day with one pause this is the first, as before.
+      const cur = currentPause(await readPause(this.d.store, date), await readPause2(this.d.store, date));
+      const n: PauseNo = cur.n;
+      const pause = cur.pause;
+      const hold = await readHold(this.d.store, date, n);
       const { blocked, stop, lossStop, goLine } = await this.middayBlocked(day, now, mt.lastEntryAt);
       const deploy = this.startInfo?.deploy === true;
       const release = this.startInfo?.release ?? "unknown";
@@ -2611,28 +2991,35 @@ export class Worker {
       const startedAfterPause = Boolean(pause?.since) && this.startedAtMs !== null && this.startedAtMs > Date.parse(pause!.since!);
       // Michael, 2026-11-12 (afternoon): once the afternoon load window has started, a start never resumes on its own (the pause after
       // that window has no automatic return to normal trading).
-      const action = afternoonLoadStart(day) ? "none" : startupAction({ pause, hold, flat: middayFlat(day), deploy, now, resumeUntil: mt.resumeUntil, stop, startedAfterPause });
-      if (action !== "none") this.d.log?.("info", "midday_startup", { action, deploy, release });
+      const action = afternoonLoadStart(day) ? "none" : startupAction({ pause, hold, flat: pauseFlat(day, n), deploy, now, resumeUntil: mt.resumeUntil, stop, startedAfterPause });
+      if (action !== "none") this.d.log?.("info", "midday_startup", { action, deploy, release, ...(n === 2 ? { pause: 2 } : {}) });
       const late = now >= mt.lastEntryAt;
+      // The second pause is named in these messages; the first pause's keep their words.
+      const during = n === 2 ? " during the second mid-day pause" : "";
       if (action === "resume") {
-        await updatePause(this.d.store, date, { on: false, resumedAt: now.toISOString(), resumedBy: "deploy", deployedAt: now.toISOString() });
-        await this.say("commands", `Resumed after release ${release} (deployed while flat): same limits as this morning; the loss stop counts from the open.`);
+        await updatePause(this.d.store, date, { on: false, resumedAt: now.toISOString(), resumedBy: "deploy", deployedAt: now.toISOString() }, n);
+        await this.say("commands", `Resumed after release ${release} (deployed while flat${during}): same limits as this morning; the loss stop counts from the open.`);
       } else if (action === "stay-plain-restart") {
-        await this.say("alerts", `**Michael: I restarted during the mid-day pause without a new release, so I stay paused.** ${blocked ?? goLine}`, { mentionOwner: !late && !lossStop });
+        await this.say("alerts", `**Michael: I restarted during ${n === 2 ? "the second mid-day pause" : "the mid-day pause"} without a new release, so I stay paused.** ${blocked ?? goLine}`, { mentionOwner: !late && !lossStop });
       } else if (action === "stay-hold") {
-        await updatePause(this.d.store, date, { deployedAt: now.toISOString() });
-        await this.say("commands", `Release ${release} started while flat and paused. \`hold\` is set, so I stay paused. ${blocked ?? goLine}`);
+        await updatePause(this.d.store, date, { deployedAt: now.toISOString() }, n);
+        await this.say("commands", `Release ${release} started while flat and paused${during}. \`hold\` is set, so I stay paused. ${blocked ?? goLine}`);
       } else if (action === "stay-stop") {
-        await updatePause(this.d.store, date, { deployedAt: now.toISOString() });
-        await this.say("commands", `Release ${release} started while flat and paused, so I stay paused. ${blocked ?? goLine}`);
+        await updatePause(this.d.store, date, { deployedAt: now.toISOString() }, n);
+        await this.say("commands", `Release ${release} started while flat and paused${during}, so I stay paused. ${blocked ?? goLine}`);
       } else if (action === "stay-late") {
-        await updatePause(this.d.store, date, { deployedAt: now.toISOString() });
-        await this.say("commands", `Release ${release} started while flat and paused, but it is ${centralClock(mt.resumeUntil)} or later, so I stay paused. ${blocked ?? goLine}`);
+        await updatePause(this.d.store, date, { deployedAt: now.toISOString() }, n);
+        await this.say("commands", `Release ${release} started while flat and paused${during}, but it is ${centralClock(mt.resumeUntil)} or later, so I stay paused. ${blocked ?? goLine}`);
       }
     }
-    // The 1:30 note: only after this start's decision (so it can never contradict it), and only while there is still time to trade.
+    // The 1:30 note: only after this start's decision (so it can never contradict it), and only while there is still time to trade. One note
+    // a day (`midday1330`), about whichever pause is current at 1:30 PM (2026-12-06): the second once it has started, else the first.
     if (this.middayStartupDone && now >= mt.resumeUntil && middayFlat(day) && !day.phases[MIDDAY_NOTE_PHASE]) {
-      const pause = await readPause(this.d.store, date);
+      const cur = currentPause(await readPause(this.d.store, date), await readPause2(this.d.store, date));
+      // Round 2 (G2-3b): while the second close-out has started and is not flat yet, the note waits (nothing is written); once flat, the
+      // session 2 line says what comes next (lateLineNoted), or this note does.
+      if (cur.n === 2 && cur.pause?.on && !midday2Flat(day)) return;
+      const pause = cur.pause;
       if (pause?.on && !pause.deployedAt && now < mt.lastEntryAt && !afternoonLoadStart(day)) {
         const { blocked } = await this.middayBlocked(day, now, mt.lastEntryAt);
         await this.say("commands", `${centralClock(mt.resumeUntil)}: nothing was deployed, so I stay paused. ${blocked ?? `Send \`go\` to trade until ${centralClock(mt.lastEntryAt)} (the last entry), or nothing.`}`);
@@ -2651,6 +3038,20 @@ export class Worker {
       const flatIso = middayFlat(day) ? day.phases[MIDDAY_PHASE] : undefined;
       const resumed = pause.resumedAt ? `resumed at ${centralClock(new Date(pause.resumedAt))} (${resumedByText(pause.resumedBy)})` : "stayed paused for the rest of the day";
       lines.push(`Mid-day cycle: paused at ${centralClock(new Date(pause.since))}, ${flatIso ? `flat at ${centralClock(new Date(flatIso))}` : "**never flat at mid-day**"}, ${resumed}.`);
+    }
+    // The second pause (2026-12-06): what it did, or why it did not run (once, design point 4); then each pause's re-screen.
+    if (mt && secondPauseAt(day)) {
+      const p2 = await readPause2(this.d.store, date).catch(() => null);
+      const skipped = day.phases[MIDDAY2_SKIPPED_PHASE];
+      if (p2?.since) {
+        const flat2 = midday2Flat(day) ? day.phases[MIDDAY2_PHASE] : undefined;
+        const resumed2 = p2.resumedAt ? `resumed at ${centralClock(new Date(p2.resumedAt))} (${resumedByText(p2.resumedBy)})` : "stayed paused for the rest of the day";
+        lines.push(`Second mid-day pause: paused at ${centralClock(new Date(p2.since))}, ${flat2 ? `flat at ${centralClock(new Date(flat2))}` : "**never flat at the second pause**"}, ${resumed2}.`);
+      } else if (typeof skipped === "string" && skipped) lines.push(`Second mid-day pause: did not run (${skipped}).`);
+    }
+    for (const n of [1, 2] as const) {
+      const r = day.phases[rescreenPhase(n)];
+      if (typeof r === "string" && r) lines.push(`Re-screen at ${pauseName(n)}: ${rescreenWords(r)}.`);
     }
     if (this.startedAtMs !== null && day.openAt && this.startedAtMs > day.openAt.getTime()) {
       const t = centralClock(new Date(this.startedAtMs));

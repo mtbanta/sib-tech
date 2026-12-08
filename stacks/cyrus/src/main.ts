@@ -2,14 +2,14 @@
 // Run from stacks/cyrus:  node src/main.ts     (on Fly.io the same command, with secrets as environment settings)
 import { AlpacaData } from "./alpaca-data.ts";
 import { AlpacaTrading } from "./alpaca-trading.ts";
-import { loadSettings, secretValues } from "./config.ts";
+import { clockWords, loadSettings, secretValues } from "./config.ts";
 import { DiscordBot } from "./discord-bot.ts";
 import { ping } from "./heartbeat.ts";
 import { loadLocalEnv } from "./local-env.ts";
 import { describeError, makeLogger } from "./log.ts";
 import { makePool, PgStore } from "./pg-store.ts";
 import { makeRedactor } from "./redact.ts";
-import { DEFAULT_SCREEN, liveListSize, screenLiveList } from "./screen.ts";
+import { DEFAULT_SCREEN, liveListSize, screenLiveList, newestBarDay } from "./screen.ts";
 import { SelfMonitor } from "./self-monitor.ts";
 import { LOAD_SCREEN } from "./load-mode.ts";
 import { TradeStream } from "./stream.ts";
@@ -46,16 +46,20 @@ const logAndStore: LogAndStore = makeLogAndStore(log, store, redact);
 
 // `priceCeilingUsd` (Michael's request of 2026-12-02): the day's decided largest position, passed by the worker; names whose last
 // close is above it are skipped and the list is filled from the remaining names in rank order (screen.ts). Unset: no ceiling.
-async function buildLiveList(opts: { load?: boolean; priceCeilingUsd?: number } = {}): Promise<{ symbols: string[]; names: Record<string, string>; skippedForPrice: Array<{ symbol: string; lastClose: number }> }> {
+// The re-screen at each mid-day pause (Michael's request A of 2026-12-06) calls this same function with the same options as the 8:15 screen
+// on a normal day. `newestBarDate` (logging only): the newest daily bar it saw.
+async function buildLiveList(opts: { load?: boolean; priceCeilingUsd?: number } = {}): Promise<{ symbols: string[]; names: Record<string, string>; skippedForPrice: Array<{ symbol: string; lastClose: number }>; newestBarDate: string | null }> {
   const { symbols: universe, names } = await fetchUniverseWithNames();
   const end = new Date(Date.now() - 16 * 60_000).toISOString(); // free history must be 15 minutes old
   const start = new Date(Date.now() - 12 * 86_400_000).toISOString();
   const bars = await data.dailyBars(universe, start, end, "sip"); // history older than 15 minutes is consolidated and free
   const base = opts.load ? LOAD_SCREEN : DEFAULT_SCREEN; // a load day: 30 cheap, heavily traded names (load-mode.ts)
-  const size = liveListSize(base.listSize, data.feed);
+  // Michael's request A of 2026-12-06: a normal day's list size is the setting LIVE_LIST_SIZE (default 25); a load day stays 30.
+  const size = liveListSize(opts.load ? base.listSize : settings.liveListSize, data.feed);
   // Ranked names plus spares, then Alpaca's tradable check in rank order (Michael, 2026-11-12, afternoon), in screen.ts.
+  const newestBarDate = newestBarDay(bars); // logging only (the re-screen's row)
   const { symbols, skippedForPrice } = await screenLiveList({ bars, base, size, load: Boolean(opts.load), ...(opts.priceCeilingUsd !== undefined ? { priceCeilingUsd: opts.priceCeilingUsd } : {}), tradable: (s) => broker.assetTradable(s), log: logAndStore });
-  return { symbols, skippedForPrice, names: Object.fromEntries(symbols.filter((s) => names.has(s)).map((s) => [s, names.get(s)!])) };
+  return { symbols, skippedForPrice, newestBarDate, names: Object.fromEntries(symbols.filter((s) => names.has(s)).map((s) => [s, names.get(s)!])) };
 }
 
 try {
@@ -115,7 +119,7 @@ await ping(settings.healthchecksPingUrl, "start");
 const started = await recordStart(store, new Date(), releaseLabel(process.env));
 await bot.post("commands", started.text);
 if (started.repeated) await bot.post("alerts", `The worker has started ${started.recentStarts} times in the last hour. If you did not deploy or stop it, it may be crashing: check the Fly logs.`);
-logWorkerStarted(logAndStore, { feed: settings.alpaca.dataFeed, closeoutMinutesBeforeClose: settings.closeoutMinutesBeforeClose, firstEntryMinutesAfterOpen: settings.firstEntryMinutesAfterOpen, recentStarts: started.recentStarts, deploy: started.deploy });
+logWorkerStarted(logAndStore, { feed: settings.alpaca.dataFeed, closeoutMinutesBeforeClose: settings.closeoutMinutesBeforeClose, firstEntryMinutesAfterOpen: settings.firstEntryMinutesAfterOpen, recentStarts: started.recentStarts, deploy: started.deploy, middayPause1: clockWords(settings.middayPause1Minutes), middayPause2: settings.middayPause2Minutes === null ? "off" : clockWords(settings.middayPause2Minutes), liveListSize: settings.liveListSize });
 // The mid-day cycle: a new release started while flat and paused resumes on its own (unless `hold`); the same release stays paused.
 worker.setStartInfo({ deploy: started.deploy, release: started.release });
 worker.start();

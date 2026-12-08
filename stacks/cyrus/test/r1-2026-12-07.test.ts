@@ -128,9 +128,13 @@ test("R1-1: the close-out passes R1 to its sale only when given it (the worker g
   // The worker's callers, read from its source: r1For only at the three close-out phases, with their own keys.
   const src = readFileSync(new URL("../src/worker.ts", import.meta.url), "utf8");
   const calls = [...src.matchAll(/closeOut\(this\.closeoutDeps\(\), date, \{([^\n]*)\}\)/g)].map((m) => m[1]!);
-  assert.equal(calls.length, 5);
+  // Six on main since piece A (three sessions): the emergency, regular, first mid-day, second mid-day (12:30), afternoon and carried
+  // close-outs; three carry R1. The second mid-day close-out does not (Michael's item names no such close-out; giving it R1 is for him).
+  assert.equal(calls.length, 6);
   assert.equal(calls.filter((c) => c.includes("...(r1 ? { r1 } : {})")).length, 3);
   for (const c of calls.filter((x) => /path: "(emergency|carried)"/.test(x))) assert.ok(!c.includes("r1"), c);
+  const phase2 = src.slice(src.indexOf("private async middayPhase2("), src.indexOf("private async afternoonCloseoutPhase("));
+  assert.ok(phase2.includes("closeOut(this.closeoutDeps()") && !phase2.includes("r1"), "the second mid-day close-out has no R1");
   assert.deepEqual([...src.matchAll(/this\.r1For\(date, `([^`]*)`\)/g)].map((m) => m[1]), ["${date}|close-out", "${date}|midday", '${date}|afternoon|${windowStart ?? ""}']);
 });
 
