@@ -4,7 +4,8 @@
 //       replaced the first under the entry's id. Each reported sale now keeps its own record: each gets its closing line, or its own drop.
 //   E2. `stop_raise_ended.withoutStopMs`: one stop that sold every share in several pieces stores 0 (its measured time), not null.
 //   E3. `capped_entry`: `limitMinusSignal`, the limit price less the signal price, beside `cushion` (the same value, kept for earlier rows).
-// E1's NNN test was run against the code before this change and failed there (one closing line, no drop).
+// E1's tests were run against the code before this change and failed there: NNN's case gave two alerts and one closing line (Monday's
+// pattern), and its 2 minute variant one drop for two sales.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Liquidator, SellGate } from "../src/sells.ts";
@@ -81,9 +82,9 @@ async function nnn(w: World, fillDelayMs: number) {
   w.sim.findOrderByClientId = realFind;
   return { dd, id };
 }
-// On Monday the order sync's list (25 ms old at 16.378) did not yet show the fast sale's order (Alpaca created it at 16.300), so the sync
-// found the entry's shares with no exit and no open sale of ours, and sold the 2 the fast sale had not covered. Here the sync's own order
-// list leaves the fast sale's order out, as Alpaca's did; the sale's later reads of open orders show it.
+// Inferred, not measured: on Monday the order sync's list (25 ms old at 16.378) did not yet show the fast sale's order (Alpaca created it at
+// 16.300, on Alpaca's clock), since the walk leaves a symbol alone while its list shows an open sell of ours, yet the sync sold the 2 the
+// fast sale had not covered. Here the sync's own order list leaves the fast sale's order out; the sale's later reads of open orders show it.
 async function syncAfterFastSale(w: World, dd: Awaited<ReturnType<typeof cappedDay>>) {
   const firstSale = w.sim.orders.find((o) => o.side === "sell" && o.symbol === "NNN" && o.clientOrderId.startsWith("cyrus-x-"));
   assert.ok(firstSale, "the fast sale's order");
@@ -114,11 +115,12 @@ test("E1, Monday's NNN case: two 'I will say when it has' alerts for one entry (
   assert.deepEqual(w.sim.sellLog.map((x) => [x.symbol, x.qty]), [["NNN", 2], ["NNN", 2]], "the order sync sold the other 2");
   assert.equal(w.sim.oversellAttempts, 0);
   assert.equal(awaitingAlerts(w).length, 2, w.said.map((m) => m.text).join(" | "));
-  assert.equal(w.memory.awaitingFill.size, 2, "one record each, the second does not replace the first");
+  const recordsAfterBoth = w.memory.awaitingFill.size;
   w.sim.advance(10_000);
   await syncOrders(w.risk, dd, { protect: true });
   assert.equal(w.sim.heldQty("NNN"), 0);
   assert.equal(closingLines(w).length, 2, `two closing lines: ${w.said.map((m) => m.text).join(" | ")}`);
+  assert.equal(recordsAfterBoth, 2, "one record each, the second does not replace the first");
   assert.equal(w.memory.awaitingFill.size, 0);
   for (let i = 0; i < 3; i++) {
     w.sim.advance(10_000);
