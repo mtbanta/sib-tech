@@ -6,7 +6,16 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 
 ## Current Stage
 
-**Update, 2026-12-06 (about 3:15 PM CT, Sunday): PAUSED for Michael's usage limit (resets 6 PM CT).** Nothing deployed; Fly still runs v55 (`aca04d3`). Details and every open finding: the C2 log, "Paused for Michael's usage limit (Sunday 2026-12-06, about 3:15 PM CT)".
+**Update, 2026-12-07 (evening, Monday): handoff before Michael's restart.** v55 (`aca04d3`) live; nothing deployed since 2026-12-04. Details: the C2 log, "Handoff before Michael's restart (Monday 2026-12-07, evening)", and the day's two reviews above it.
+- **Today:** pass rule INCONCLUSIVE on one morning sale (NNN at 8:40, the stack's part about 5 s: the fast sale sold 2 of 4 shares after a capped entry's second piece); otherwise holds: rate-limit answers 0, lowest remaining 125, both close-outs flat, P and L -78.06, loss stop not fired. Worst time without a stop: 10:30 TTD 10.55 s, 2:45 PATH 16.18 s (mostly Alpaca's part). Capped entries' first day: 77.2% filled whole, none above the limit.
+- **A** (three sessions a day): `pauses-2026-12-06` at `5ccb328`, round 2 work in progress (not reviewed); fix list `builds/round2-fix-lists-2026-12-06/a-round2-fixes.md`; then both groups round 2.
+- **B** (KC trial step): `kc-trial-2026-12-06` at `a329f3c`, round 2 work in progress; fix list `b-round2-fixes.md` there; then both groups; Michael confirms readings 1 and 2 before any run.
+- **C** (wording): merged into `main`, not deployed.
+- **D** (guard): `guard-2026-12-06-r2` at `c0bab91`, round 2 fixes, tests unconfirmed; then group 2 round 2.
+- **Open for Michael:** E's close-out options (`builds/c2-proposal-2026-12-06-closeout-speed.md`); from today: the fast sale re-reading its quantity, single-position sales and the queue, NNN's missing closing line, two logging fixes; Tuesday's limits (suggested 250 / 500 / 100 / 1).
+- Free space 77 GB. No process running. First jobs next session: the restart archiving.
+
+**Earlier entry, superseded by the handoff above. Update, 2026-12-06 (about 3:15 PM CT, Sunday): PAUSED for Michael's usage limit (resets 6 PM CT).** Nothing deployed; Fly still runs v55 (`aca04d3`). Details and every open finding: the C2 log, "Paused for Michael's usage limit (Sunday 2026-12-06, about 3:15 PM CT)".
 - **A** (three sessions a day): built; round 1 CHANGES REQUIRED from both groups; round 2 work in progress at `5ccb328` (`pauses-2026-12-06`, not reviewed, suite not run). Next: finish the fix list, full suite, both groups round 2. Unfixed until then: the stop route of `load afternoon` at the second pause (false NOT FLAT alert shown), no trailing-stop quiet window before the second pause, untested guards, the briefs, three message texts.
 - **B** (KC trial step): built; round 1 CHANGES REQUIRED from both groups; round 2 work in progress at `a329f3c` (`kc-trial-2026-12-06`, not reviewed). Unfixed: a short-lived outcome 1 can be judged outcome 1 (dangerous direction), the price read before the room wait, the run sheet's labels, recovery and three statements. No KC run Monday unless B passes both groups and Michael confirms readings 1 and 2.
 - **C** (wording backlog): group 2 PASS, merged into `main`; not deployed.
