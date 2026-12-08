@@ -284,7 +284,8 @@ test("answer 2: a capped entry of several shares with no fill after 5 s is cance
   assert.deepEqual(w.cancels, ["a1"]);
   assert.ok(w.ex.cancelSentAt("c1") !== undefined);
   const row = w.events.find((e) => e.event === "capped_entry")!;
-  assert.deepEqual(row.data, { symbol: "AAA", clientOrderId: "c1", outcome: "expired", qty: 9, signalPrice: 99.9, limitPrice: 100.1, cushion: 0.2, cushionPct: 0.2, msToFill: null });
+  // Group 2 of 2026-12-07 (logging only): `limitMinusSignal` added beside `cushion` (the same value).
+  assert.deepEqual(row.data, { symbol: "AAA", clientOrderId: "c1", outcome: "expired", qty: 9, signalPrice: 99.9, limitPrice: 100.1, cushion: 0.2, limitMinusSignal: 0.2, cushionPct: 0.2, msToFill: null });
   // A failed cancel is not retried: one try, the row says so, and the entry is left to the order sync and the close-out.
   const f = expiryWorld({ fail: true });
   f.ex.schedule({ clientOrderId: "c2", alpacaOrderId: "a2", symbol: "AAA", qty: 9, capped: f.capped }, CAPPED_WAIT_MS);

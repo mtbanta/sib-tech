@@ -10,6 +10,9 @@ export class AlpacaError extends Error {
   readonly status: number;
   // The per-item answers of a bulk call, when there were any.
   items?: Array<Record<string, unknown>>;
+  // Alpaca's whole answer text as it came (the response body), when Alpaca answered with an error (close-out speed, option P's record of a
+  // refused replace, Michael's item a of 2026-12-07, night). Not set for errors raised before any request.
+  body?: string;
   constructor(message: string, status: number) {
     super(message);
     this.name = "AlpacaError";
@@ -258,6 +261,7 @@ export class AlpacaTrading {
       const message = parsed && typeof parsed === "object" && "message" in parsed ? String((parsed as Json).message) : text.slice(0, 200);
       const err = new AlpacaError(`Alpaca ${method} ${path} answered ${res.status}: ${message}`, res.status);
       err.items = Array.isArray(parsed) ? (parsed as Json[]) : undefined;
+      err.body = text;
       throw err;
     }
     return parsed;

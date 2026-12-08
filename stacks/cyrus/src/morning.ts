@@ -318,6 +318,9 @@ export type Command =
   | { kind: "capped"; on: false }
   | { kind: "capped"; on: true; pct: number }
   | { kind: "cappedInvalid"; why: string }
+  // R1 (Michael's item b of 2026-12-07, night, r1.ts): `r1 on` / `r1 off`, one trading day (after the close, the next one); `r1` alone: its state.
+  | { kind: "r1"; on: boolean }
+  | { kind: "r1Status" }
   | { kind: "deployApproval"; commit: string }
   | { kind: "unknown"; text: string };
 
@@ -356,6 +359,9 @@ export function parseCommand(content: string): Command {
       return { kind: "limits" };
     case "pair":
       return arg2 === undefined && (arg1 === "on" || arg1 === "off") ? { kind: "pair", on: arg1 === "on" } : { kind: "unknown", text: content.slice(0, 40) };
+    case "r1":
+      if (arg1 === undefined) return { kind: "r1Status" };
+      return arg2 === undefined && (arg1 === "on" || arg1 === "off") ? { kind: "r1", on: arg1 === "on" } : { kind: "unknown", text: content.slice(0, 40) };
     case "bracket": {
       if (arg1 === "default" && arg2 === undefined) return { kind: "bracketDefault" };
       const p = parseBracket(text.split(/\s+/).slice(1));

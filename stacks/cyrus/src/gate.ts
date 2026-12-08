@@ -21,7 +21,7 @@ import { MAX_TRADES_PER_MINUTE_LOAD_DAY, checkEntry, tradesCeiling, type EntryCo
 import { firstEntryMinutes } from "./first-entry.ts";
 import { LOAD_ENTRY_ABOVE_CENTS, LOAD_MAX_POSITION_USD, LOAD_WINDOW_SHARES, afternoonCloseoutPending, beforeLoadWindow, hasLoadEntries, inAfternoonLoad, loadCeilingOn, loadRulesApply, loadWindow } from "./load-mode.ts";
 import { CONTROL_NOT_FLAT, CONTROL_STOP, type NotFlatState, type OrderRecord, type StopFlag, type Store } from "./store.ts";
-import { readPause, type MiddayPause } from "./midday.ts";
+import { readPause, readPause2, type MiddayPause } from "./midday.ts";
 import { dayOrderIndex, isActiveOrder } from "./order-index.ts";
 import type { Signal } from "./strategy.ts";
 import { inRequestScope } from "./request-scope.ts";
@@ -30,6 +30,8 @@ import { cappedAt, cappedRefusal } from "./capped.ts";
 
 // The refusal while the mid-day cycle has entries paused.
 export const MIDDAY_PAUSED = "paused for the mid-day cycle";
+// The refusal while the second mid-day pause (2026-12-06) has entries paused.
+export const MIDDAY_PAUSED_2 = "paused for the second mid-day pause";
 export const AFTERNOON_WINDOW_ENDED = "the afternoon load window has ended (its close-out sells to flat)";
 
 export type GateResult =
@@ -203,11 +205,13 @@ export class OrderGate {
     let stop: StopFlag | null;
     let notFlat: NotFlatState | null;
     let pause: MiddayPause | null;
+    let pause2: MiddayPause | null;
     let day;
     try {
       stop = await this.d.store.getControl<StopFlag>(CONTROL_STOP);
       notFlat = await this.d.store.getControl<NotFlatState>(CONTROL_NOT_FLAT);
       pause = await readPause(this.d.store, date);
+      pause2 = await readPause2(this.d.store, date);
       day = await this.d.store.getDay(date);
     } catch {
       return this.refuse(date, symbol, "database unavailable, so no entry", undefined, false);
@@ -225,6 +229,9 @@ export class OrderGate {
     if (!limits) return this.refuse(date, symbol, "no limits approved for today");
     // The mid-day cycle (Michael, 2026-11-09): from 10:30 AM Central until a deploy or `go` ends it, no new entry. Before any request.
     if (pause?.on) return this.refuse(date, symbol, MIDDAY_PAUSED);
+    // The second mid-day pause (Michael's request A of 2026-12-06), the same way: from the moment the worker writes it on (as the first, by
+    // its flag alone) until a deploy or `go` ends it. `pause` above stays the first pause's record (it also feeds loadRulesApply below).
+    if (pause2?.on) return this.refuse(date, symbol, MIDDAY_PAUSED_2);
     // Michael, 2026-11-12 (afternoon): once the afternoon load window's 30 minutes are up, no entry until its close-out has finished
     // flat, by the clock alone, so entries stop even before the worker's pass writes the pause back on (group 1, round 1).
     if (afternoonCloseoutPending(day, now)) return this.refuse(date, symbol, AFTERNOON_WINDOW_ENDED);
@@ -380,6 +387,10 @@ export class OrderGate {
       if ((await readPause(this.d.store, date))?.on) {
         await this.d.store.updateOrder(clientOrderId, { status: "canceled", note: "mid-day pause set before sending" });
         return this.refuse(date, symbol, MIDDAY_PAUSED);
+      }
+      if ((await readPause2(this.d.store, date))?.on) {
+        await this.d.store.updateOrder(clientOrderId, { status: "canceled", note: "second mid-day pause set before sending" });
+        return this.refuse(date, symbol, MIDDAY_PAUSED_2);
       }
       if (afternoonCloseoutPending(day, this.d.now())) {
         await this.d.store.updateOrder(clientOrderId, { status: "canceled", note: "afternoon load window ended before sending" });

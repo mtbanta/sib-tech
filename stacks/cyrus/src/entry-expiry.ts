@@ -182,7 +182,11 @@ export class EntryExpiry {
 
   private logCapped(c: CappedEntry, outcome: string, extra: Record<string, unknown> = {}): void {
     const k = c.e.capped;
-    this.d.log?.("capped_entry", { symbol: c.e.symbol, clientOrderId: c.e.clientOrderId, outcome, qty: c.e.qty, signalPrice: k.signalPrice, limitPrice: k.limitPrice, cushion: Math.round((k.limitPrice - k.signalPrice) * 10_000) / 10_000, cushionPct: k.pct, msToFill: c.firstFillAt !== undefined ? Math.max(0, c.firstFillAt - c.acceptedAt) : null, ...(c.fillBeforeAnswer ? { fillBeforeAnswer: true } : {}), ...extra });
+    // Group 2 of 2026-12-07 (logging only): `cushion` holds the limit price less the signal price in dollars, not the cushion setting (on a
+    // signal price with a fraction of a cent the limit is rounded down, so the two differ). Kept as it was, so earlier rows read the same;
+    // `limitMinusSignal` holds the same value under a plain name. The setting itself is `cushionPct`.
+    const limitMinusSignal = Math.round((k.limitPrice - k.signalPrice) * 10_000) / 10_000;
+    this.d.log?.("capped_entry", { symbol: c.e.symbol, clientOrderId: c.e.clientOrderId, outcome, qty: c.e.qty, signalPrice: k.signalPrice, limitPrice: k.limitPrice, cushion: limitMinusSignal, limitMinusSignal, cushionPct: k.pct, msToFill: c.firstFillAt !== undefined ? Math.max(0, c.firstFillAt - c.acceptedAt) : null, ...(c.fillBeforeAnswer ? { fillBeforeAnswer: true } : {}), ...extra });
   }
 
   // A capped entry at its time limit with shares filled (the rows): partly filled or filled. `f`: the filled and final state, from the live

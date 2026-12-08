@@ -61,55 +61,47 @@ async function hold(w: ReturnType<typeof world>, symbol: string, qty: number, pr
 const now = 1_000_000;
 const cand = (stop: number, oldLimit: number) => [{ symbol: "BIP", qty: 1, legId: "tp", groupId: "g", oldLimit, stopPrice: stop }];
 const quote = (bid: number, trade: number | null, tradeAgeMs: number, quoteAgeMs = 0) => new Map([["BIP", { bid, ask: bid + 0.01, atMs: now - quoteAgeMs, ...(trade !== null ? { tradePrice: trade, tradeAtMs: now - tradeAgeMs } : {}) }]]);
+const priced = (r: ReturnType<typeof pricedMoves>) => (r.moves[0] ? [r.moves[0].limit, r.moves[0].priceFrom, r.moves[0].floorWhy] : ["skipped", r.skipped[0]?.why]);
 
-test("item 2 of 2026-11-24: BIP at the 10:30 close-out of 2026-11-24 (bid 43.13 below the stop 44.68, trade 44.72 3 s old) moves at the trade less 1 cent, priced from the trade", () => {
+// Since option P of 2026-12-07 (Michael's item a, night: "where today's move would price from the latest trade, use a quote over a few seconds
+// old, or skip for price, price it at the stop plus 2 cents; a fresh bid keeps the bid less 1 cent"), item 2's trade route is no longer a
+// price: every case below that was priced from the trade, or skipped, is now priced at the floor (the stop plus 2 cents). `floorWhy` keeps
+// item 2's own test for the record ("trade" where item 2 would have priced from the trade).
+test("item 2 of 2026-11-24, since option P: BIP at the 10:30 close-out of 2026-11-24 (bid 43.13 below the stop 44.68, trade 44.72 3 s old) moves at the floor 44.70, marked as item 2's trade case (was the trade less 1 cent, 44.71)", () => {
   assert.equal(MOVE_TRADE_MAX_AGE_MS, 10_000);
   const r = pricedMoves(cand(44.68, 44.97), quote(43.13, 44.72, 3_000, 3_000), now);
   assert.equal(r.skipped.length, 0);
   const m = r.moves[0]!;
-  assert.deepEqual([m.limit, m.priceFrom, m.bid, m.tradePrice, m.tradeAgeMs], [44.71, "trade", 43.13, 44.72, 3_000]);
+  assert.deepEqual([m.limit, m.priceFrom, m.floorWhy, m.floor, m.bid, m.tradePrice, m.tradeAgeMs], [44.7, "floor", "trade", 44.7, 43.13, 44.72, 3_000]);
 });
 
-test("item 2: the trade's age limit is 10 s (Michael's answer): 10 s moves, just over is skipped as before; SJM's 260 s old trade is skipped", () => {
-  assert.equal(pricedMoves(cand(44.68, 44.97), quote(43.13, 44.72, 10_000), now).moves[0]?.priceFrom, "trade");
-  const over = pricedMoves(cand(44.68, 44.97), quote(43.13, 44.72, 10_001), now);
-  assert.equal(over.moves.length, 0);
-  assert.equal(over.skipped[0]!.why, "price within 2 cents of the stop", "the old skip, unchanged");
+test("item 2, since option P: the trade's 10 s limit only labels the reason: a trade 10 s old is item 2's case, just over is \"under the floor\"; SJM's 260 s old trade too; all at the floor (the last two were skipped)", () => {
+  assert.deepEqual(priced(pricedMoves(cand(44.68, 44.97), quote(43.13, 44.72, 10_000), now)), [44.7, "floor", "trade"]);
+  assert.deepEqual(priced(pricedMoves(cand(44.68, 44.97), quote(43.13, 44.72, 10_001), now)), [44.7, "floor", "under_floor"]);
   const sjm = pricedMoves([{ symbol: "BIP", qty: 1, legId: "tp", groupId: "g", oldLimit: 133.55, stopPrice: 132.69 }], quote(126.07, 133.06, 260_000), now);
-  assert.equal(sjm.moves.length, 0);
+  assert.deepEqual(priced(sjm), [132.71, "floor", "under_floor"]);
 });
 
-test("item 2: only when the bid is BELOW the stop: a bid at or just above the stop (within the 2 cent margin) keeps today's skip even with a trade above (AAL on 2026-11-19: bid 12.80, stop 12.78, trade 12.81)", () => {
-  const aal = pricedMoves([{ symbol: "BIP", qty: 1, legId: "tp", groupId: "g", oldLimit: 12.86, stopPrice: 12.78 }], quote(12.8, 12.81, 1_000), now);
-  assert.equal(aal.moves.length, 0);
-  assert.equal(aal.skipped[0]!.why, "price within 2 cents of the stop");
-  const atStop = pricedMoves(cand(44.68, 44.97), quote(44.68, 44.75, 1_000), now);
-  assert.equal(atStop.moves.length, 0, "a bid exactly at the stop is not below it");
+test("item 2, since option P: a bid at or just above the stop (within the 2 cent margin) is priced at the floor whatever the trade (AAL on 2026-11-19: bid 12.80, stop 12.78, trade 12.81; was skipped)", () => {
+  assert.deepEqual(priced(pricedMoves([{ symbol: "BIP", qty: 1, legId: "tp", groupId: "g", oldLimit: 12.86, stopPrice: 12.78 }], quote(12.8, 12.81, 1_000), now)), [12.8, "floor", "under_floor"]);
+  assert.deepEqual(priced(pricedMoves(cand(44.68, 44.97), quote(44.68, 44.75, 1_000), now)), [44.7, "floor", "under_floor"], "a bid exactly at the stop is not below it");
 });
 
-test("item 2: the trade-priced limit must pass the same rules: the 2 cent margin above the stop (worded as from the trade), below the old take-profit; a stale quote with a fresh trade is priced from the trade since Michael's decision 4 of 2026-11-25", () => {
-  const thin = pricedMoves(cand(44.68, 44.97), quote(43.13, 44.7, 1_000), now); // 44.69 is 1 cent above the stop
-  assert.equal(thin.moves.length, 0);
-  assert.equal(thin.skipped[0]!.why, "price within 2 cents of the stop (from the latest trade; the bid is below the stop)");
-  const high = pricedMoves(cand(44.68, 44.97), quote(43.13, 45.1, 1_000), now); // 45.09 is above the old take-profit
-  assert.equal(high.skipped[0]!.why, "take-profit already at or below the price");
-  // Until Michael's decision 4 of 2026-11-25 the quote's own age came first ("quote 31 s old"); now a trade at most 10 s old prices it.
-  const stale = pricedMoves(cand(44.68, 44.97), quote(43.13, 44.72, 1_000, 31_000), now);
-  assert.deepEqual([stale.moves[0]?.limit, stale.moves[0]?.priceFrom], [44.71, "trade_stale_quote"]);
-  const staleOldTrade = pricedMoves(cand(44.68, 44.97), quote(43.13, 44.72, 10_001, 31_000), now);
-  assert.equal(staleOldTrade.skipped[0]!.why, "quote 31 s old");
-  const below = pricedMoves(cand(44.68, 44.97), quote(43.13, 44.6, 1_000), now); // the trade is below the stop too
-  assert.equal(below.skipped[0]!.why, "price within 2 cents of the stop");
-  const none = pricedMoves(cand(44.68, 44.97), quote(43.13, null, 0), now);
-  assert.equal(none.skipped[0]!.why, "price within 2 cents of the stop");
+test("item 2, since option P: every case that was priced from the trade or skipped is priced at the floor, whatever the trade's price (1 cent above the stop, above the old take-profit, below the stop, none) or the quote's age (31 s)", () => {
+  assert.deepEqual(priced(pricedMoves(cand(44.68, 44.97), quote(43.13, 44.7, 1_000), now)), [44.7, "floor", "trade"], "44.69 from the trade was 1 cent above the stop (was skipped)");
+  assert.deepEqual(priced(pricedMoves(cand(44.68, 44.97), quote(43.13, 45.1, 1_000), now)), [44.7, "floor", "trade"], "45.09 from the trade was above the old take-profit (was skipped)");
+  assert.deepEqual(priced(pricedMoves(cand(44.68, 44.97), quote(43.13, 44.72, 1_000, 31_000), now)), [44.7, "floor", "stale_quote"], "was the trade less 1 cent (decision 4 of 2026-11-25)");
+  assert.deepEqual(priced(pricedMoves(cand(44.68, 44.97), quote(43.13, 44.72, 10_001, 31_000), now)), [44.7, "floor", "stale_quote"], "was skipped (\"quote 31 s old\")");
+  assert.deepEqual(priced(pricedMoves(cand(44.68, 44.97), quote(43.13, 44.6, 1_000), now)), [44.7, "floor", "under_floor"], "the trade below the stop too (was skipped)");
+  assert.deepEqual(priced(pricedMoves(cand(44.68, 44.97), quote(43.13, null, 0), now)), [44.7, "floor", "under_floor"], "no trade (was skipped)");
 });
 
 test("item 2: a normal bid prices from the bid as before (priceFrom bid)", () => {
   const m = pricedMoves(cand(44.68, 44.97), quote(44.9, 44.95, 1_000), now).moves[0]!;
-  assert.deepEqual([m.limit, m.priceFrom], [44.89, "bid"]);
+  assert.deepEqual([m.limit, m.priceFrom, m.floorWhy], [44.89, "bid", null]);
 });
 
-test("item 2, in a close-out: the move is sent at the trade less 1 cent and its row says so; filled, nothing else is sold; not filled, today's fallback sells", async () => {
+test("item 2, in a close-out, since option P: the move is sent at the floor and its row says so; filled, nothing else is sold; not filled, today's fallback sells", async () => {
   const a = world();
   await hold(a, "BIP", 3, 44.75, 44.68, 44.97);
   a.bids.set("BIP", 43.13);
@@ -117,18 +109,18 @@ test("item 2, in a close-out: the move is sent at the trade less 1 cent and its 
   await a.liquidator.flatten({ reason: "close-out", tradeDate: D });
   a.sim.advance(3_000);
   const r = a.rows()[0]!;
-  assert.deepEqual([r.limit, r.priceFrom, r.accepted], [44.71, "trade", true]);
+  assert.deepEqual([r.limit, r.priceFrom, r.floorWhy, r.floor, r.accepted], [44.7, "floor", "trade", 44.7, true]);
   assert.equal(a.sim.heldQty("BIP"), 0);
   assert.equal(a.sim.sellLog.length, 0, "the move sold it");
   const b = world();
   await hold(b, "BIP", 3, 44.75, 44.68, 44.97);
-  b.sim.setPrice("BIP", 44.69); // the market is below the trade-priced limit: the move rests
+  b.sim.setPrice("BIP", 44.69); // the market is below the floor: the move rests
   b.bids.set("BIP", 43.13);
   b.trades.set("BIP", { price: 44.72, ageMs: 3_000 });
   await b.liquidator.flatten({ reason: "close-out", tradeDate: D });
   b.sim.advance(3_000);
   const rb = b.rows()[0]!;
-  assert.equal(rb.priceFrom, "trade");
+  assert.equal(rb.priceFrom, "floor");
   assert.deepEqual([rb.fallback, rb.fallbackSoldQty], [true, 3], "today's fallback sold the shares");
   assert.equal(b.sim.heldQty("BIP"), 0);
 });

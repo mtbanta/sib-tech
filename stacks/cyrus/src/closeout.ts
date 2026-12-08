@@ -57,6 +57,10 @@ export interface CloseoutOptions {
   // 2026-11-20 (the close-out timer): `triggeredBy` says what started it: "timer" (the timer set for its due time) or "pass" (the worker's
   // pass every 5 s: every retry, and a first try whose timer did not start it).
   timing?: { dueAt: string | null; triggeredAt: string; triggeredBy?: "timer" | "pass" };
+  // R1 (Michael's item b of 2026-12-07, night, r1.ts): given only by the worker, for the regular close-out and its retries, the first mid-day
+  // close-out and the afternoon window's close-out (with their retries; never the second mid-day close-out), when that day's switch is on as the close-out starts; `key` names
+  // the close-out, so each position gets at most one R1 replace in it, retries included. Passed to the sale as it is.
+  r1?: { key: string };
 }
 
 // "midday": the mid-day cycle (Michael, 2026-11-09). It sells the same way, but leaves the borrowing cap alone (the account stays
@@ -138,7 +142,7 @@ export async function closeOut(d: CloseoutDeps, tradeDate: string, options: Clos
   const path: CloseoutPath = options.path ?? "close-out";
   const waitForOwn = options.waitForOwnSells ?? path !== "carried";
   // recordCloseoutLooks: Michael's decision 2 of 2026-12-03 (logging only): the sale keeps what each look of its wait saw (CloseoutChecks in sells.ts).
-  const res = await d.liquidator.flatten({ reason: path === "midday" ? "mid-day close-out" : "close-out", tradeDate, recordCloseoutLooks: true, ...(waitForOwn ? { returnWhenOnlyOwnSells: true } : {}), ...(options.maxRounds !== undefined ? { maxRounds: options.maxRounds } : {}), ...(options.onlySymbols ? { only: options.onlySymbols } : {}) });
+  const res = await d.liquidator.flatten({ reason: path === "midday" ? "mid-day close-out" : "close-out", tradeDate, recordCloseoutLooks: true, ...(waitForOwn ? { returnWhenOnlyOwnSells: true } : {}), ...(options.maxRounds !== undefined ? { maxRounds: options.maxRounds } : {}), ...(options.onlySymbols ? { only: options.onlySymbols } : {}), ...(options.r1 ? { r1: options.r1 } : {}) });
   let flat = res.flat;
   let remaining = res.remaining;
   if (options.onlySymbols) {
