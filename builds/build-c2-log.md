@@ -1617,3 +1617,9 @@ tue-eod     | 98710      | summary  | 3:05:30 PM CT  | 9:00 PM   | 9:02 PM
 - **Done (9:47 AM CT by `date`):** item 2 recorded in PROJECT_STATE.md's Open Issues beside piece c's known limit. The deploy copy of `078b1d7` (`deploy-r3`) passed its full suite: 2,425 of 2,425, tree clean.
 - **Tonight, after the close (item 1):** the R1 one-line change (fix 1 also armed when R1's answer was "unclear"), group 1 and group 2, deploy before 8:00 AM Wednesday through the off-hours checker if both pass. Not built during the day.
 - **Today:** piece d at the 10:30 pause (mid-day route) after the close-out is flat, the mid-day review is done and Michael writes his yes for that deploy; `078b1d7` at the 12:30 pause with his written yes for that deploy, or after the close.
+
+## The 10:30 pause: close-out flat; mid-day review started; deploy check-only (written about 10:35 AM CT)
+
+- **The 10:30 wait fired** (`tue-midday.result`): "fired 2026-12-08T16:30:30.633Z midday 2026-12-08T16:30:08.622Z middayFlat yes". The mid-day close-out finished flat at 10:30:08.6 AM CT.
+- **Mid-day review:** analyst ag-midday, from `builds/midday-review-brief.md`, asked to lead with the pass rule verdict, flat at Alpaca now, and anything that should stop a deploy at this pause.
+- **Deploy check-only (piece d, `3e17ce8`, clean clone `deploy-d`):** "tool: midday-deploy.mjs blob 603383f10033 (committed at HEAD: 603383f10033)"; "date 2026-12-08; checkout 3e17ce8; positions 0; open orders 0; pause on; stop flag off; Alpaca clock open; mid-day flat yes; second pause not started; second mid-day flat no"; refused only for the missing `--michael-yes` (both routes; the own-stop route also because the stop flag is off). Nothing deployed. The deploy waits for the review and Michael's written yes for this deploy.
