@@ -2274,7 +2274,9 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
   const hiddenStop = (mem.trail?.needsCheck(o) ?? unknownStop(o, mem));
   if (hiddenStop !== null && !extra.fast) d.log?.("hidden_stop_sale", { symbol: s.symbol, clientOrderId: s.clientOrderId, kind, stopId: hiddenStop, takeProfit: flattenLegs(o).find((l) => l.side === "sell" && l.type === "limit")?.status ?? null, atMs: d.now().getTime() });
   // (After a partly filled pair seen through a lagging list, what the pair itself sold is not this entry's to sell any more.)
-  const ownShares = o.filledQty - exitFilledQty(o) - (extra.pairPart?.sold ?? 0);
+  // Michael's item c of 2026-12-07: one count, used here and by the sale's re-check right before it sells (`ownRecheck` below).
+  const ownCountOf = (x: Order): number => x.filledQty - exitFilledQty(x) - (extra.pairPart?.sold ?? 0);
+  const ownShares = ownCountOf(o);
   // A5: at the moment the entry's fill arrives, Alpaca has not cancelled its exits yet, so they still look live: the sale goes ahead and
   // waits for that cancel in sells.ts (if Alpaca keeps the exits, nothing is sold).
   // Michael's approved change of 2026-12-03 (about 6:55 PM CT): the held exits of a cancelled entry are no protection here either (the entry's
@@ -2347,6 +2349,14 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
       const x = raw && mem.trail ? mem.trail.view(raw) : raw;
       return x ? Math.max(0, x.filledQty - exitFilledQty(x)) : null;
     } } : {}),
+    // Michael's item c of 2026-12-07 ("The quick sale re-checks the held count right before it sells, for every single-position sale that
+    // waited its turn"): the entry looked up again by its own id at the sale's selling step, counted as `ownShares` above, once; always for the
+    // fast sale, and for every other sale here when it waited its turn in the one-at-a-time queue (sells.ts decides, `ownRecheck`).
+    ownRecheck: { always: !!extra.fast, entry: s.clientOrderId, read: async () => {
+      const raw = await d.broker.findOrderByClientId(s.clientOrderId);
+      const x = raw && mem.trail ? mem.trail.view(raw) : raw;
+      return x ? ownCountOf(x) : null;
+    } },
     ...((extra.alsoCancel?.length ?? 0) > 0 ? { endOnCancelFail: true } : {}),
     // Item 2 of 2026-11-13: such a try waits half a second for Alpaca's cancel (a cancel usually lands in about 0.2 s), so a whole try (at
     // most about 13 requests) fits; after that the stop's status checks take over (timedOutWait).
@@ -2534,10 +2544,13 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
     await resolveStuck(d, mem, s.clientOrderId, "its own exit orders sold the shares");
     return { attempted: true, stuck: false };
   }
+  // Michael's item c of 2026-12-07: the count the sale was sized from after its re-check (the same as `ownShares` unless the re-read changed it).
+  const counted = r.recheck?.symbol === s.symbol ? r.recheck.used : ownShares;
   // Fix A: what was still the entry's to sell when its sale was sent (its exits may have taken some while their cancel landed).
-  let target = r.ownTarget?.[s.symbol] ?? ownShares;
+  let target = r.ownTarget?.[s.symbol] ?? counted;
   let soldWhole = (x: number) => (before === undefined ? r.flat || !r.remaining.includes(s.symbol) : gone || after <= before - x + EPS_QTY);
-  let soldMeasure = ownShares;
+  // (Messaging only: with a re-read count, the holding must fall by that count, or by all of the first look's holding when shares came after it.)
+  let soldMeasure = Math.abs(counted - ownShares) > EPS_QTY ? Math.min(counted, before ?? counted) : ownShares;
   if (soldQty > 0 && soldQty < target - EPS_QTY) {
     // Fix A, the narrow case: the take-profit filled more before the sale's first look at the holding, so the recount could not see it.
     // One more look at the entry (one request, only here) says what was still its own.
@@ -2620,7 +2633,7 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
   // sync's list showed open at the start of this try.
   const refusedStop = [...cancelOutcome].find(([, v]) => v === "refused")?.[0];
   if (refusedStop && !endedNow) st.restingStop = { stopClientOrderId: refusedStop, cancel: "refused" };
-  const left = Math.max(0, target - soldQty) || ownShares - soldQty;
+  const left = Math.max(0, target - soldQty) || counted - soldQty;
   const lastError = [...r.errors].reverse()[0];
   // (Group 2, round 10, S3, messaging only: with a raised stop the copy does not show, that stop may be the order holding them.)
   const why = hidden ? (hiddenStop !== null ? "Alpaca reports the shares as not free to sell, and no order in Alpaca's list explains it; its raised stop may be holding them" : "Alpaca reports the shares as not free to sell, and no open order explains it") : lastError ? lastError.slice(0, 120) : "still held";
