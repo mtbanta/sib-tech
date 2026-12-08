@@ -15,6 +15,7 @@ import type { Order, Position } from "./alpaca-trading.ts";
 import { AlpacaError } from "./alpaca-trading.ts";
 import type { SellBroker } from "./broker.ts";
 import { MAX_EARLY_WAKES } from "./early-wake.ts";
+import { requestScope, type Scope } from "./request-scope.ts";
 import type { PauseEnd } from "./cancel-seen.ts";
 import { MOVED_TAKE_PROFIT, MOVE_ALPACA_TEXT_MAX, MOVE_CLIENT_ID_PREFIX, MOVE_FILL_WAIT_MS, MOVE_MAX_PER_SALE, MOVE_PARALLEL, type MovePlan, MOVE_SEND_WINDOW_MS, MOVE_SETS_CLIENT_ID, type MoveRow, type MoveWatch, MOVE_REPLACE_TIMEOUT_MS, MOVE_STOPS_TIMEOUT_MS, MOVE_VIEW_MAX_AGE_MS, moveFloor, pricedMoves, type QuoteIn, R1_CLOSEOUTS_KEPT, R1_CLIENT_TIMEOUT_FLOOR_MS, R1_GRACE_MS, R1_MIN_LEFT_MS, type R1Row, type R1State, R1_VIEW_MAX_AGE_MS, type Skip, stopVerdict, structuralCandidates, withStops } from "./moved-take-profit.ts";
 import { isExitPair, pairBroken, pairStopLeg } from "./exit-pair.ts";
@@ -1578,6 +1579,91 @@ export class Liquidator {
       if (r1RowsWritten) writeR1Row(row);
       else r1Rows.push(row);
     };
+    // R1 fix 1 (Michael's item b of 2026-12-08, word for word: "R1: build fix 1 only: cancel R1's order again as soon as Alpaca finishes its
+    // change, like the trail's option B"). Each R1 replace sent in this sale is listed as its request goes out (never with R1 off: then the
+    // list stays empty, nothing below runs and nothing is awaited). A cancel of every order sent after R1's request went out may reach the
+    // order while Alpaca is still making R1's change; Alpaca then refuses that cancel for it (its answer for that order is not measured:
+    // `cancelAllNamed` records whether it named the order R1 changed), and R1's order comes into force afterwards and rests. CC's reading of
+    // "as soon as Alpaca finishes its change" (for Michael): once armed (r1Armed: the change may still have been in progress as the cancel of
+    // every order went out), a later look of the sale's wait (the open orders it already reads, not the look before the plain half second;
+    // no extra request) shows R1's new order WORKING, that is listed with a status other than pending_new, pending_replace or pending_cancel, found by its id
+    // (R1's answer or the live updates), its client id, or as the order that replaced the one R1 changed. With the live updates connected, an
+    // update wakes the wait early, so the look comes at once. Then exactly ONE cancel of that order by its id: one request (the client's own
+    // retry switched off for it through the request scope, its charge still the sale's), not awaited (the wait and its 6 s bound go on
+    // exactly as today, so a refused or unclear answer changes nothing), never sent again for that R1 order whatever the answer, logged with
+    // Alpaca's answer (`r1_recancel`). An accepted cancel is remembered like the sale's other cancels (as option B does). An R1 order the cancel
+    // of every order did reach shows pending cancel or is gone: nothing is sent.
+    type R1Recancel = { key: string; symbol: string; groupId: string; row: R1Row; cancelAllAtMs: number | null; cancelAllNamed: boolean; sent: boolean };
+    const r1Recancels: R1Recancel[] = [];
+    // Armed only when R1's change may still have been in progress as the cancel of every order went out: the round's own read of open orders,
+    // made just before it, showed the order R1 changed still pending replace, or R1's request had no answer yet. An R1 order already in force
+    // then (listed, its request answered) was reached by that cancel, so a list that is slow to show the cancel never starts a re-cancel.
+    const r1Armed = (atMs: number, failed: readonly string[], before: readonly Order[]): void => {
+      const pendingReplace = new Set(before.flatMap((y) => [y, ...flattenLegs(y)]).filter((x) => x.status === "pending_replace").map((x) => x.id));
+      for (const s of r1Recancels) {
+        if (s.cancelAllAtMs !== null || s.row.requestSentAtMs === null) continue;
+        if (!(pendingReplace.has(s.row.moveId) || s.row.answeredAtMs === null)) continue;
+        s.cancelAllAtMs = atMs;
+        s.cancelAllNamed = failed.some((f) => f.startsWith(`${s.row.moveId}:`));
+      }
+    };
+    const R1_NOT_WORKING = new Set(["pending_new", "pending_replace", "pending_cancel"]);
+    const r1Working = (s: R1Recancel, open: readonly Order[]): Order | null => {
+      const seenId = this.d.moves?.watch.r1Seen(s.groupId).r1Id ?? null;
+      for (const x of open.flatMap((y) => [y, ...flattenLegs(y)])) {
+        if (x.symbol !== s.symbol || x.side !== "sell" || x.id === s.row.moveId) continue;
+        const ours = x.id === s.row.newId || x.id === seenId || (s.row.clientId !== null && x.clientOrderId === s.row.clientId) || x.replaces === s.row.moveId;
+        if (ours && OPEN_STATUSES.has(x.status) && !R1_NOT_WORKING.has(x.status)) return x;
+      }
+      return null;
+    };
+    const r1Recancel = (open: readonly Order[], symbols: ReadonlySet<string>, lookAtMs: number): void => {
+      for (const s of r1Recancels) {
+        if (s.cancelAllAtMs === null || s.sent || !symbols.has(s.symbol)) continue;
+        let x: Order | null = null;
+        try {
+          x = r1Working(s, open);
+        } catch {
+          x = null;
+        }
+        if (!x) continue;
+        s.sent = true; // the one cancel, whatever its answer
+        const id = x.id;
+        const sentAtMs = this.d.now().getTime();
+        const rec: Record<string, unknown> = { reason: o.reason, key: s.key, symbol: s.symbol, groupId: s.groupId, moveId: s.row.moveId, orderId: id, orderStatus: x.status, r1Result: s.row.result, r1RequestSentAt: s.row.requestSentAtMs !== null ? new Date(s.row.requestSentAtMs).toISOString() : null, cancelAllAt: new Date(s.cancelAllAtMs).toISOString(), cancelAllNamed: s.cancelAllNamed, lookAt: new Date(lookAtMs).toISOString(), sentAt: new Date(sentAtMs).toISOString(), msAfterCancelAll: sentAtMs - s.cancelAllAtMs, answeredAt: null, accepted: false, result: "unclear", httpStatus: null, alpacaText: null, error: null };
+        const outer = requestScope.getStore();
+        const once: Scope = { tag: outer?.tag ?? "routine", reservation: { charge: (p: string) => outer?.reservation?.charge(p), retryRoomLeft: () => 0 } };
+        let sending: Promise<void>;
+        try {
+          sending = requestScope.run(once, () => this.d.broker.cancelOrder(id));
+        } catch (err) {
+          sending = Promise.reject(err);
+        }
+        void sending
+          .then(
+            () => {
+              rec.accepted = true;
+              rec.result = "accepted";
+              this.cancelSent.set(id, { at: this.d.now().getTime(), waitMs: CANCEL_RESULT_WAIT_MS, resends: 0, lookups: 0 });
+            },
+            (err: unknown) => {
+              const status = err instanceof AlpacaError ? err.status : undefined;
+              rec.httpStatus = status ?? null;
+              rec.result = status === undefined || status >= 500 ? "unclear" : status === 0 ? "not sent" : status === 429 ? "rate_limited" : "refused";
+              rec.error = String((err as Error)?.message ?? err).slice(0, 300);
+              const body = err instanceof AlpacaError && typeof err.body === "string" && err.body.length > 0 ? err.body : null;
+              rec.alpacaText = body !== null ? body.slice(0, MOVE_ALPACA_TEXT_MAX) : status !== undefined && status >= 400 && status < 500 ? String(rec.error) : null;
+            },
+          )
+          .then(() => {
+            rec.answeredAt = new Date(this.d.now().getTime()).toISOString();
+            this.d.log?.("r1_recancel", rec);
+          })
+          .catch(() => {
+            /* a record must never break a sale */
+          });
+      }
+    };
     let moveCheckPending = false;
     // Michael's request of 2026-11-19: the shares of each symbol that today's path's market sales (cyrus-x-) were sent to sell in this sale,
     // for each move row's `fallbackSoldQty` (whether the backup step actually sold). Only market sales count, never a fresh stop.
@@ -1723,13 +1809,20 @@ export class Liquidator {
     //     never uses less than R1_CLIENT_TIMEOUT_FLOOR_MS, 500, which the minimum is above), so the client's timeout, if it comes, is at the
     //     wait's end. The residual risk (for Michael): a replace Alpaca still holds past the wait's end makes Alpaca refuse the cancel of that
     //     order; R1's order then rests, and the sale's wait for shares to come free can slow the close-out's leftovers, every symbol's, up to
-    //     its own 6 s bound, until R1's order is cancelled and what is left is sold (simulator: 10,050 ms and 8,550 against 2,500);
+    //     its own 6 s bound, until R1's order is cancelled and what is left is sold (simulator before fix 1: 10,050 ms and 8,550 against
+    //     2,500). Since R1 fix 1 (Michael's item b of 2026-12-08) the sale cancels such an order once by its id as soon as a look of its wait
+    //     shows Alpaca has finished the change (r1Recancels above; simulator: both at 2,750; a refused or unclear re-cancel keeps 10,050 and
+    //     8,550);
     //   - the rows (R1-6): `r1_replace` per request sent (written with the move rows at the end of the sale, or when its answer comes, if
     //     later), `r1_skipped` per position due but not sent, `r1_summary` once when the wait ends. Never throws into the sale.
+    //   - the raise clock (Michael's item e of 2026-12-08, records only): R1's lane requests wait behind a trailing raise on R1's OWN clock
+    //     (one per sale, so several R1s behind one raise still count once), never the sale's (`raiseSale`): the sale did not wait for it.
+    //     Nothing reads either clock after the sale's own raise wait (waitForRaise, before the move phase), so no decision changes.
     const r1Runner = (key: string, accepted: Array<{ groupId: string; row: MoveRow }>, last: number, view: { positions: Position[]; open: Order[]; atMs: number }, live: boolean | null) => {
       const mv = this.d.moves!;
       const nowMs = () => this.d.now().getTime();
       const done = this.r1DoneFor(key);
+      const r1RaiseSale: RaiseSale = { waitedMs: 0 };
       // Requests sent and not answered yet.
       let inFlight = 0;
       const counts = { due: 0, sent: 0, accepted: 0, skipped: 0 };
@@ -1781,7 +1874,7 @@ export class Liquidator {
               get timeoutMs(): number {
                 return Math.max(1, Math.min(MOVE_REPLACE_TIMEOUT_MS, last - nowMs()));
               },
-              raiseSale,
+              raiseSale: r1RaiseSale,
               ...(m.pair ? {} : { groupId: a.groupId }),
             },
             { ...view, maxAgeMs: R1_VIEW_MAX_AGE_MS },
@@ -1796,6 +1889,7 @@ export class Liquidator {
                 inFlight++;
                 counts.sent++;
                 mv.watch.expectR1(a.groupId); // before the request: a fill may come before the answer
+                r1Recancels.push({ key, symbol: m.symbol, groupId: a.groupId, row, cancelAllAtMs: null, cancelAllNamed: false, sent: false });
               },
             },
           );
@@ -2247,6 +2341,9 @@ export class Liquidator {
           const r = await this.d.broker.cancelAllOrders();
           steps.cancelsAnsweredAt.push(stamp());
           if (r.failed.length > 0) result.errors.push(`round ${round}: cancel answers: ${r.failed.slice(0, 3).join("; ").slice(0, 200)}`);
+          // R1 fix 1: every R1 request sent before this cancel of every order (stamped just before it went out) may have been refused it (see
+          // r1Recancels). With R1 off the list is empty and nothing more is read.
+          if (r1Recancels.length > 0) r1Armed(Date.parse(steps.cancelsSentAt[steps.cancelsSentAt.length - 1]!), r.failed, open);
           // The trailing stop: a raise still not settled after its wait: its new stop is named too (Alpaca's answer to "cancel every order" may
           // have been about the old one). One request, once.
           for (const id of unsettledStops.splice(0)) {
@@ -2442,6 +2539,10 @@ export class Liquidator {
           }
           break;
         }
+        // R1 fix 1 (r1Recancels above): this look shows an R1 order the cancel of every order did not reach, now working: its one cancel by
+        // id, not awaited. Not the look made just before the plain half second (the wait does not act on it either: the cancels may not show
+        // yet). With R1 off (nothing listed) nothing runs here.
+        if (r1Recancels.length > 0 && !((cancelled || v24Cancelled) && polls === 0 && !blindWaitDone)) r1Recancel(openOrders, symbols, lookAt);
         // If cancels were just asked for and nothing visible shows what they were holding, give them half a second once: a cancel
         // takes about 0.2 s, and neither the open list nor qty_available is guaranteed to show the exits.
         if ((cancelled || v24Cancelled) && polls === 0 && !blindWaitDone) {

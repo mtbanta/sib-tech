@@ -75,14 +75,14 @@ test("rules: one bracket's take-profit covering the whole holding qualifies; two
   assert.equal(withStops(c, new Map([["tp-1", 19.92]])).candidates[0]!.stopPrice, 19.92);
 });
 
-test("rules: the selling limit is the bid less 1 cent, at least 2 cents above the stop (3 until Michael's decision A of 2026-11-19), below the take-profit, from a quote at most 30 s old (5 s until Michael's decision of 2026-11-19)", () => {
+test("rules: the selling limit is the bid less 1 cent, at least 2 cents above the stop (3 until Michael's decision A of 2026-11-19), below the take-profit, priced from the bid only with a quote at most MOVE_FRESH_QUOTE_MS old (3 s since Michael's item c of 2026-12-08, 5 s before; until option P of 2026-12-07 a quote at most 30 s old, 5 s until Michael's decision of 2026-11-19), else at the floor", () => {
   const c = [{ symbol: "AAA", qty: 1, legId: "tp", groupId: "g", oldLimit: 20.05, stopPrice: 19.95 }];
   const q = (bid: number, ageMs = 0) => new Map([["AAA", { bid, ask: bid + 0.01, atMs: 1_000_000 - ageMs }]]);
   assert.equal(pricedMoves(c, q(19.99), 1_000_000).moves[0]!.limit, 19.98, "19.98 is 3 cents above 19.95: allowed");
   assert.equal(pricedMoves(c, q(19.98), 1_000_000).moves[0]!.limit, 19.97, "19.97 is exactly 2 cents above the stop: allowed since decision A");
   // Since option P (Michael's item a of 2026-12-07, night): a bid less 1 cent under the floor is priced at the floor (the stop plus 2 cents),
-  // where before it was skipped ("price within 2 cents of the stop"); a quote over 5 s old is priced at the floor, where before a quote over
-  // 30 s old was skipped.
+  // where before it was skipped ("price within 2 cents of the stop"); a quote over MOVE_FRESH_QUOTE_MS old (3 s since Michael's item c of
+  // 2026-12-08, 5 s before) is priced at the floor, where before a quote over 30 s old was skipped.
   const under = pricedMoves(c, q(19.97), 1_000_000);
   assert.deepEqual([under.moves[0]?.limit, under.moves[0]?.priceFrom, under.moves[0]?.floorWhy, under.skipped.length], [19.97, "floor", "under_floor", 0], "19.96 is 1 cent above the stop: the floor since option P (was today's path)");
   assert.equal(pricedMoves(c, q(20.06), 1_000_000).moves.length, 0, "the take-profit is already at or below the price");

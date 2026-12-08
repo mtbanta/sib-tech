@@ -59,10 +59,11 @@ export const MOVE_QUOTE_MAX_AGE_MS = 30_000;
 export const MOVE_TRADE_MAX_AGE_MS = 10_000;
 // Close-out speed, option P-where-today-fails (Michael's item a of 2026-12-07, night, proposal E, builds/c2-proposal-2026-12-06-closeout-speed.md):
 // "where today's move would price from the latest trade, use a quote over a few seconds old, or skip for price, price it at the stop plus 2
-// cents; a fresh bid keeps the bid less 1 cent". A quote is fresh when it is at most this old (CC's reading P1, for Michael to confirm: "a
-// few seconds" is 5 s). Since then MOVE_QUOTE_MAX_AGE_MS and MOVE_TRADE_MAX_AGE_MS no longer decide a price: they only label why a move
+// cents; a fresh bid keeps the bid less 1 cent". A quote is fresh when it is at most this old (inclusive: exactly 3,000 ms is fresh,
+// 3,001 ms is not). It was 5 s (CC's reading P1) until Michael's item c of 2026-12-08 (about 7:28 AM CT): ""a few seconds" becomes 3
+// seconds". Since option P, MOVE_QUOTE_MAX_AGE_MS and MOVE_TRADE_MAX_AGE_MS no longer decide a price: they only label why a move
 // was priced at the floor (`floorWhy` "trade", today's trade route).
-export const MOVE_FRESH_QUOTE_MS = 5_000;
+export const MOVE_FRESH_QUOTE_MS = 3_000;
 // Bounds on the phase (the advisor's point: one hung replace is 10 s): at most this many replaces in one sale, and none sent once this
 // long has passed since the phase began. What is not moved takes today's path.
 export const MOVE_MAX_PER_SALE = 30;
@@ -110,7 +111,8 @@ export const R1_VIEW_MAX_AGE_MS = MOVE_SEND_WINDOW_MS + MOVE_REPLACE_TIMEOUT_MS 
 // 1,300 ms: CC's choice (option a of group 1's round 1 finding, for Michael to confirm): proposal E records replaces at 2:45 held 0.4 to
 // 1.2 s at Alpaca; answers are usually 50 to 250 ms on paper. Its request's time limit is what is left of the fill wait, at most
 // MOVE_REPLACE_TIMEOUT_MS; the client never waits less than R1_CLIENT_TIMEOUT_FLOOR_MS, which this minimum is above. A replace Alpaca still
-// holds past the wait's end can still slow the close-out's leftovers, up to that 6 s bound (the residual risk, for Michael).
+// holds past the wait's end can still slow the close-out's leftovers, up to that 6 s bound (the residual risk, for Michael) (before fix 1,
+// or when its re-cancel is refused or unclear).
 export const R1_MIN_LEFT_MS = 1_300;
 // The Alpaca client's own floor on a replace's time limit (AlpacaTrading.replaceOrder: `Math.max(500, Math.min(timeoutMs, 10_000))`; a
 // structure test pins it): the limit it really uses is at least this, whatever is asked. R1's row records that effective limit.
