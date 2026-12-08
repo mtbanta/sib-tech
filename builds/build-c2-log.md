@@ -1694,3 +1694,19 @@ Run by analyst ag-midday2 (fresh read-only agent) from 12:31 to about 12:40 PM C
 **Floor-priced moves today (Michael's P-all condition):** 12 at 10:30 and 11 at 12:30, all 23 accepted, none refused.
 
 Analyst: about 5 read-only Supabase transactions, 6 Alpaca paper GETs (lowest remaining seen 195); nothing changed, posted or sent. Guard 0. Slip: one query output (34 KB) saved by the harness under the home folder (not read). Its scratch folder deleted by CC.
+
+## Release 078b1d7 deployed at 12:45 PM CT by the mid-day route (piece a 3 s, R1 fix 1, item e; v59)
+
+- **Michael's written yes and instructions (CC's session, about 12:44 PM CT), saved verbatim:**
+
+````text
+Yes, deploy 078b1d7 as v59 now by the mid-day route. Before running the checker, confirm my hold is stored; if it isn't, stop and tell me. After the deploy, confirm a clean start and the release number. The re-screen ran at 10:30 (Discord shows session 2's new list), so the missing rescreen_* and midday2_closeout rows are a logging gap only: add the fix to tonight's build, group 2.
+````
+
+- **Hold confirmed before the checker:** `midday_hold2:2026-12-08` `{"at":"2026-12-08T18:37:53.966Z","on":true}` (12:37:53 CT); `midday_pause2` on since 12:30:00.075.
+- **Deploy:** clean clone `deploy-r3` at `078b1d7` (no key file; suite 2,425 of 2,425; tree clean). `midday-deploy.mjs` blob `603383f10033` (committed at HEAD): "date 2026-12-08; checkout 078b1d7; positions 0; open orders 0; pause off; stop flag off; Alpaca clock open; mid-day flat yes; second pause on; second mid-day flat yes"; "all checks passed (route: second mid-day pause; Michael's yes: Michael in CC's session, 2026-12-08 about 12:44 PM CT: Yes, deploy 078b1d7 as v59 now by the mid-day route.)"; Healthchecks pause 200; machine 847319a2d79518 good state; image `deployment-01M9BFJRS02G681GB1RGG3S2YE`; exit 0.
+- **Release number, measured:** Fly's GraphQL API (read-only script `fly-releases.mjs`, token never printed): "v59 complete 2026-12-08T18:45:47Z deployment-01M9BFJRS02G681GB1RGG3S2YE"; v58 complete 16:54:27Z (`deployment-01M9B961S3RJM2DP04FTVF02G3`, this morning's `3e17ce8`); v57 07:21:01Z; v56 05:48:34Z. So last night's and this morning's inferred numbers (v56, v57, v58) are confirmed.
+- **Clean start:** `worker_started` 18:45:59.544Z (12:45:59.5 PM CT), `deploy: true`, `recentStarts` 1; order stream live 18:46:01.717Z; price stream 25 symbols. `midday_pause2` still on (`deployedAt` 18:46:04.533Z, no resume); `midday_hold2` still on. Day record approved, settings unchanged.
+- **Bookkeeping:** `release3-2026-12-08` merged into `main`; CLAUDE.md's state line replaced ("State on 2026-12-08 (12:50 PM, Tuesday)"), the 10:55 AM line moved word for word to the archive, the release history range "v10 to v58". Rollback: `rollback-v58` (`3e17ce8`), then `rollback-v57`.
+- **Tonight's build list (after the close):** (1) R1 fix 1 also armed when R1's answer was "unclear" (Michael's 9:45 AM item 1; group 1 and group 2); (2) the missing `rescreen_*` and `midday2_closeout` rows in `events` (Michael's 12:44 PM item; logging only; group 2); also from today's reviews, for Michael to decide: whether R1 records a fill that arrives after the fill wait (`filledByR1` null for EQH), and whether its 1,300 ms margin is enough. Deploy before 8:00 AM Wednesday through the off-hours checker if they pass.
+- **Guard tally: 3** (added): "PreToolUse:Bash hook error: [command hook]: folder-guard: refused by rule e (the settings files and the guard are changed by Michael by hand): /Users/mtbanta/Projects/sib-tech/)/l.startsWith(" (CC's `sed -i` on its own scratch script, whose text the guard read as a path; not worked around; the same change made with the editor). Slip (CC): that `sed -i` was inline code against the 2026-12-03 rule.
