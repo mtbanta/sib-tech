@@ -789,6 +789,14 @@ test("D stays refused, round 2 item 7: any variable in or before a text word, ev
   // A known value with no space or wildcard is not trusted either (it was text in c0bab91).
   refuse(bash("X=x; grep -e $X -e /Users/mtbanta/.zshrc builds/a.md"), "b");
   refuse(bash(`S=${SC}; perl ${TL} 30 $S $S/o.txt grep -n '/Users/mtbanta/.fly' builds/build-c2-log.md`), "b");
+  // A word after a pattern given by position that could become an option (grep reads options after the pattern):
+  // {-e,x} gives -e x, so the pattern becomes a file name.
+  refuse(bash("grep /Users/mtbanta/.zshrc {-e,x} builds/a.md"), "b");
+  refuse(bash("rg /Users/mtbanta/.zshrc {-e,x} builds"), "b");
+  refuse(bash(`perl ${TL} 30 ${SC} ${SC}/o.txt grep /Users/mtbanta/.zshrc {-e,x} builds/a.md`), "b");
+  refuse(bash("grep /Users/mtbanta/.zshrc *e builds/a.md"), "b");
+  refuse(bash("X=(-e x); grep /Users/mtbanta/.zshrc $X builds/a.md"), "b");
+  refuse(bash(`X=a; eval 'X=-ex'; grep /Users/mtbanta/.zshrc $X builds/a.md`), "b");
 });
 
 test("D new allow, round 2 item 7: a $ that cannot expand (a regular expression's end anchor) stays text", () => {

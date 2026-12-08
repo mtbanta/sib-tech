@@ -71,6 +71,7 @@ Limits on all four (from group 2's first review and the round 2 check):
 - **Quote the pattern, and write it out in full.** A word counts as text only when the shell is sure to keep it as exactly one word with exactly that text. The same must hold for every word before it in the command.
   - An unquoted wildcard or brace (`* ? [ { }`) can turn into real file names. So `grep {x,/Users/mtbanta/.zshrc} file` really reads `.zshrc` and stays refused. The same pattern in quotes, `grep '{x,/Users/mtbanta/.zshrc}' file`, is text.
   - Any variable or `$( )` in the pattern, or in a word before it, means the pattern is checked as a path, as today. This holds even when the variable was set earlier in the same command, and even inside quotes. Measured on 2026-12-07 with stand-in files in bash and zsh: an empty variable vanishes, so in `X=; grep -e $X -e /Users/mtbanta/.zshrc file` grep really reads `.zshrc`. zsh can also split a variable into several words (`X=(x -f)`, `$=X`, even `"$=X"` in quotes), and so can `"$@"` or a changed `IFS`.
+  - grep also reads options written after the pattern. So when the pattern is given by position (not after `-e`), every later word must be unable to turn into an option: no variable, and no unquoted wildcard or brace at its start. Measured on 2026-12-07 in bash and zsh with stand-in files: in `grep /Users/mtbanta/.zshrc {-e,x} file` the braces become `-e x`, and grep reads `.zshrc` as a file. That stays refused. `grep -n '/Users/mtbanta/.fly' builds/*.md` is still text.
   - A `$` that cannot be a variable stays text: at the end of a word or before the closing quote, as in the pattern `"/Users/mtbanta/.fly$"`.
 - **Heredoc delimiters.** A heredoc body counts as data only when its end word is a plain word of letters, digits and `_` in single quotes, such as `<<'EOF'` or `<<-'EOF'`. Any other form (`<<"EOF"`, `<<\EOF`, `<<'E-F'`) is checked as today, because the guard's reader and the shell could disagree about where the body ends. A heredoc inside `(( ))` is checked as today too: there `<<` is arithmetic, not a heredoc. Measured on 2026-12-07 in bash and zsh: an end line with a trailing space or tab, or (for `<<-`) with leading spaces, does not end the body, and the guard reads it the same way.
 - **A script written and run in the same command.** `cat > x <<'EOF' ... EOF && bash x` passes even when the body names a home folder path. The guard does not read the written file when it is run, in the same command or later. This is listed in the guard's known limits.
@@ -131,7 +132,7 @@ Then check the proposed copy is the reviewed one:
 shasum -a 256 builds/guard-change-2026-12-06/folder-guard.mjs
 ```
 
-Expected: `36753d905b1d5fca97bfb3f97fb701a362f4f67bcce55dbbde5e5893dff81de1`. If it differs, stop and tell CC.
+Expected: `e319d7a29be5db0416ba5049614119e757e13ee3fc40a1e86005609ae158cb46`. If it differs, stop and tell CC.
 
 ## 3. Make a backup of the live guard
 
@@ -161,7 +162,7 @@ Check it:
 shasum -a 256 .claude/hooks/folder-guard.mjs
 ```
 
-Expected: `36753d905b1d5fca97bfb3f97fb701a362f4f67bcce55dbbde5e5893dff81de1`. It takes effect at the next tool call. No restart is needed, because Claude Code runs the guard file afresh for every call and the settings file does not change.
+Expected: `e319d7a29be5db0416ba5049614119e757e13ee3fc40a1e86005609ae158cb46`. It takes effect at the next tool call. No restart is needed, because Claude Code runs the guard file afresh for every call and the settings file does not change.
 
 ## 5. Run the tests
 

@@ -73,7 +73,10 @@
 //    word: no unquoted wildcard or brace (* ? [ { }) and no variable, command output or other $ form at all, quoted
 //    or not, even one whose value the guard tracks (an empty value is dropped, and a zsh array, an IFS change, "$@",
 //    zsh's $=X or "$=X", or eval can give several words), because the shell could then move a real file name into
-//    a text position. Quoting the pattern, and writing it with no variable, keeps it text.
+//    a text position. Quoting the pattern, and writing it with no variable, keeps it text. A grep or rg pattern
+//    given by position (not by -e) also needs every later word unable to become an option: no $ form, and a word
+//    with an unquoted wildcard or brace must start with a plain character other than - ({-e,x} after the pattern
+//    would make it a file name; builds/*.md is fine).
 //    None of these apply when the command's output goes into a pipe (grep's pattern apart: the pipe carries
 //    grep's output, which the next program may still use, for example xargs reading file names, and that output
 //    is not checked; see the known limits), when the command sits inside $( ), backticks, <( ) or >( ), or holds a
@@ -1222,7 +1225,19 @@ function grepText(prog, words, idx) {
       break;
     }
   }
-  if (!fromOpt && firstPos >= 0) skip.add(firstPos);
+  if (!fromOpt && firstPos >= 0) {
+    // A pattern given by position stays a pattern only if no later word can become an option: grep reads options
+    // after the pattern too, so {-e,x} or a variable holding -e there would turn the pattern into a file name. A
+    // later word holds no variable, command output or other $ form, and a later word with an unquoted wildcard or
+    // brace starts with a plain character other than - (round 2, item 7; builds/*.md stays fine).
+    for (const j of idx) {
+      if (j <= firstPos) continue;
+      const w = words[j];
+      if (w.unq) return null;
+      if (w.glob && (w.text === "" || "-*?[]{}".includes(w.text[0]))) return null;
+    }
+    skip.add(firstPos);
+  }
   return skip;
 }
 
