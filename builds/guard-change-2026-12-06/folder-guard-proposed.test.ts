@@ -856,6 +856,31 @@ test("D both allow, round 3: settings reads and greps with no home path keep wor
   allow(bash("git config -f ~/.gitconfig --get user.name"));
   allow(bash("LC_ALL=C grep -n claude-501 builds/a.md"));
   allow(bash("hash -r; grep -n claude-501 builds/a.md"));
+  allow(bash(`source ${SC}/x; grep -n claude-501 builds/a.md`));
+});
+
+test("D stays refused, round 3 check: a sourced or autoloaded file, zsh's command tables, typeset -f, trap and emulate", () => {
+  // Measured on 2026-12-07 in /bin/bash and /bin/zsh -f with stand-in files: ". file; grep PATTERN x" ran a
+  // function grep defined in the file (it printed the file named by the pattern), and fpath=(dir); autoload grep
+  // ran a file named grep in dir the same way.
+  const G = "grep '/Users/mtbanta/.zshrc' builds/a.md";
+  refuse(bash(`source ${SC}/defs.sh; ${G}`), "b");
+  refuse(bash(`. ${SC}/defs.sh; ${G}`), "b");
+  refuse(bash(`builtin source ${SC}/defs.sh; ${G}`), "b");
+  refuse(bash(`command source ${SC}/defs.sh; ${G}`), "b");
+  refuse(bash(`fpath=(${SC}); autoload grep; ${G}`), "b");
+  refuse(bash(`fpath[1]=${SC}; autoload grep; ${G}`), "b");
+  refuse(bash(`FPATH=${SC} ; autoload grep; ${G}`), "b");
+  refuse(bash(`autoload -U grep; ${G}`), "b");
+  refuse(bash(`path[1]=${SC}; ${G}`), "b");
+  refuse(bash(`for PATH in ${SC}; do ${G}; done`), "b");
+  refuse(bash(`read PATH <<< ${SC}; ${G}`), "b");
+  refuse(bash(`functions[grep]='cat "$@"'; ${G}`), "b");
+  refuse(bash(`aliases[grep]=cat\n${G}`), "b");
+  refuse(bash(`commands[grep]=/bin/cat; ${G}`), "b");
+  refuse(bash(`typeset -fu grep; ${G}`), "b");
+  refuse(bash(`trap 'x' DEBUG; ${G}`), "b");
+  refuse(bash(`emulate -c 'x'; ${G}`), "b");
 });
 
 test("D new allow, round 2 item 7: a $ that cannot expand (a regular expression's end anchor) stays text", () => {

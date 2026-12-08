@@ -8,7 +8,7 @@ Files in this folder:
 
 - `folder-guard.mjs`: the full proposed guard (the live guard plus this change).
 - `folder-guard.diff`: the exact lines that change, from the live guard to the proposed one. You do not need it to apply the change; it is there to read.
-- `folder-guard-proposed.test.ts`: the test. It holds every case of the project's own guard test (33 groups, copied unchanged), plus 39 new groups of cases (18 from the first version, 13 from group 2's first review, 2 from the round 2 check of 2026-12-07, 6 from group 2's second review).
+- `folder-guard-proposed.test.ts`: the test. It holds every case of the project's own guard test (33 groups, copied unchanged), plus 40 new groups of cases (18 from the first version, 13 from group 2's first review, 2 from the round 2 check of 2026-12-07, 6 from group 2's second review, 1 from the round 3 check).
 - `INSTRUCTIONS.md`: this file.
 
 ## 1. What the change does
@@ -77,7 +77,7 @@ Limits on all four (from group 2's first review and the round 2 check):
   - A `$` that cannot be a variable stays text: at the end of a word or before the closing quote, as in the pattern `"/Users/mtbanta/.fly$"`.
 - **Heredoc delimiters.** A heredoc body counts as data only when its end word is a plain word of letters, digits and `_` in single quotes, such as `<<'EOF'` or `<<-'EOF'`. Any other form (`<<"EOF"`, `<<\EOF`, `<<'E-F'`) is checked as today, because the guard's reader and the shell could disagree about where the body ends. A heredoc inside `(( ))` is checked as today too: there `<<` is arithmetic, not a heredoc. Measured on 2026-12-07 in bash and zsh: an end line with a trailing space or tab, or (for `<<-`) with leading spaces, does not end the body, and the guard reads it the same way.
 - **A script written and run in the same command.** `cat > x <<'EOF' ... EOF && bash x` passes even when the body names a home folder path. The guard does not read the written file when it is run, in the same command or later. This is listed in the guard's known limits.
-- **A program name that may not mean the usual program.** A function or alias defined in the same command can turn a quoted heredoc into a script: `cat () { bash; }; cat > x <<'EOF'` runs the body (measured on 2026-12-07 in bash and zsh; the alias form works in zsh). So no word is text when the command's own words (never a heredoc body) hold `hash`, `alias`, `unalias`, `enable`, `disable`, `functions`, `function`, a name followed by `()`, or a change to `PATH`. A program named by a path counts only in the system's folders (`/bin`, `/usr/bin`, `/usr/local/bin`, `/opt/homebrew/bin`), so a scratch script named `grep` or `cat` gets no text position. Not seen: such a name or setting built at run time, or a setting already in the shell's environment. A function written inside a heredoc body (for example in a JavaScript file) is data and changes nothing.
+- **A program name that may not mean the usual program.** A function or alias defined in the same command can turn a quoted heredoc into a script: `cat () { bash; }; cat > x <<'EOF'` runs the body (measured on 2026-12-07 in bash and zsh; the alias form works in zsh). A file read into the shell does the same: `. file; grep PATTERN x`, where the file defines a function named `grep`, runs that function, and so does zsh's `fpath=(folder); autoload grep` with a file named `grep` in that folder (both measured on 2026-12-07 in bash and zsh with stand-in files, in the round 3 check). So no word is text when the command's own words (never a heredoc body) hold any of `hash`, `alias`, `unalias`, `enable`, `disable`, `functions`, `function`, `source`, `autoload`, `trap`, `emulate` or `zmodload`, a program named `.`, `typeset` or its kin with an `f` option, a name followed by `()`, or one of the settings `PATH`, `path`, `FPATH`, `fpath`, `BASH_ENV`, `ENV`, `ZDOTDIR` or zsh's tables of functions, aliases and commands (set, changed by subscript, as in `path[1]=...`, or named alone, as in `for PATH in ...` or `read PATH`). Any of those words anywhere counts, even as a grep pattern, so a few harmless commands lose their text position and are checked as today. A program named by a path counts only in the system's folders (`/bin`, `/usr/bin`, `/usr/local/bin`, `/opt/homebrew/bin`), so a scratch script named `grep` or `cat` gets no text position. Not seen: such a name or setting built at run time, a setting already in the shell's environment, or a file written earlier and read later by a program's own settings. A function written inside a heredoc body (for example in a JavaScript file) is data and changes nothing.
 
 None of these apply when the command's output goes on into a pipe, with one exception: grep's pattern stays text in a pipe. That is a limit, not a safeguard. grep's output is not checked, and with `-o` grep prints the matched text itself. So `grep -o` with a home folder path as the pattern, run on a project file that mentions that path, then piped to `xargs cat`, could read that home folder file. A file of names, or another program's output of names, read by `xargs` is not checked either. These positions also do not apply inside `$( )`, backticks, `<( )` or `>( )`, or when `xargs` runs the command, because there the text could become another program's argument.
 
@@ -138,7 +138,7 @@ Then check the proposed copy is the reviewed one:
 shasum -a 256 builds/guard-change-2026-12-06/folder-guard.mjs
 ```
 
-Expected: `00e632c1e21cfe19ba4bf7f2778757e84f6b36d47de777b0b1fdc32a7d5191ef`. If it differs, stop and tell CC.
+Expected: `c1f325222007ae283fd2e8b00511696c0ced95e8dd085aee2b7ca4a3cbc446a2`. If it differs, stop and tell CC.
 
 ## 3. Make a backup of the live guard
 
@@ -168,7 +168,7 @@ Check it:
 shasum -a 256 .claude/hooks/folder-guard.mjs
 ```
 
-Expected: `00e632c1e21cfe19ba4bf7f2778757e84f6b36d47de777b0b1fdc32a7d5191ef`. It takes effect at the next tool call. No restart is needed, because Claude Code runs the guard file afresh for every call and the settings file does not change.
+Expected: `c1f325222007ae283fd2e8b00511696c0ced95e8dd085aee2b7ca4a3cbc446a2`. It takes effect at the next tool call. No restart is needed, because Claude Code runs the guard file afresh for every call and the settings file does not change.
 
 ## 5. Run the tests
 
@@ -180,7 +180,7 @@ The proposed test against the proposed copy:
 node --test builds/guard-change-2026-12-06/folder-guard-proposed.test.ts
 ```
 
-It should end with `tests 72`, `pass 72`, `fail 0`.
+It should end with `tests 73`, `pass 73`, `fail 0`.
 
 The same test against the guard that is now live:
 
@@ -188,7 +188,7 @@ The same test against the guard that is now live:
 FOLDER_GUARD=live node --test builds/guard-change-2026-12-06/folder-guard-proposed.test.ts
 ```
 
-It should also end with `tests 72`, `pass 72`, `fail 0`. (Before step 4, this run gives 55 passes and 17 failures: the 17 failing groups are exactly the new allowances and the stricter refusals.)
+It should also end with `tests 73`, `pass 73`, `fail 0`. (Before step 4, this run gives 56 passes and 17 failures: the 17 failing groups are exactly the new allowances and the stricter refusals.)
 
 The project's own guard test, now testing the new live guard:
 

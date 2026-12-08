@@ -13,7 +13,7 @@
  //   rule c: no search or listing started at /, /Users, the home folder, the data volume or /Volumes.
  //   rule d: in shell commands, claude temporary folders: only this project's; task output folders never for a
  //           subagent and only the session's own for the main session.
-@@ -27,6 +27,74 @@
+@@ -27,6 +27,76 @@
  //
  // It never reads, lists or writes any file; it reads only stdin.
  //
@@ -72,9 +72,11 @@
 +//    with an unquoted wildcard or brace must start with a plain character other than - ({-e,x} after the pattern
 +//    would make it a file name; builds/*.md is fine).
 +//    None of these apply when the command may run another program than the one named: when its words (never a
-+//    heredoc body) hold hash, alias, unalias, enable, disable, functions, function, a name followed by ( ), or a
-+//    PATH or path assignment, or when the program is named by a path outside /bin, /usr/bin, /usr/local/bin and
-+//    /opt/homebrew/bin (a scratch script named grep or cat).
++//    heredoc body) hold hash, alias, unalias, enable, disable, functions, function, source, autoload, trap,
++//    emulate or zmodload anywhere, a program named ".", typeset or its kin with an f option, a name followed by
++//    ( ), or PATH, path, FPATH, fpath, BASH_ENV, ENV, ZDOTDIR or zsh's functions, aliases, commands and kin
++//    (assigned, subscripted or named alone), or when the program is named by a path outside /bin, /usr/bin,
++//    /usr/local/bin and /opt/homebrew/bin (a scratch script named grep or cat).
 +//    None of these apply when the command's output goes into a pipe (grep's pattern apart: the pipe carries
 +//    grep's output, which the next program may still use, for example xargs reading file names, and that output
 +//    is not checked; see the known limits), when the command sits inside $( ), backticks, <( ) or >( ), or holds a
@@ -88,7 +90,7 @@
  // How it reads a shell command (Bash, and every string field of a Monitor call): quote aware, split into simple
  // commands at ; & | && || newlines ( ) $( ) and backticks. $HOME, ${HOME}, ~ and ~/ mean the home folder; $USER
  // and ${USER} mean mtbanta; $PWD and $OLDPWD are the folder it tracks; plain NAME=value assignments made earlier
-@@ -57,8 +125,31 @@
+@@ -57,8 +127,32 @@
  // - Paths are compared without regard to letter case, because the Mac's disk ignores case.
  // - git commands that change files without naming them (a branch checkout, a merge, a reset, a stash) are not seen
  //   by rule e.
@@ -106,8 +108,9 @@
 +// - A body of an unquoted heredoc is checked only for the paths written in it; a $( ) inside it is not read as a
 +//   command (unchanged by the change of 2026-12-06).
 +// - A redefined program name or a prepared file: point 4 gives no text position when the command's own words
-+//   define a function or alias, use hash, enable or disable, change PATH, name GREP_OPTIONS or RIPGREP_CONFIG_PATH,
-+//   or name the program by a path outside the system folders (round 3). Not seen: such a name or setting built at
++//   define a function or alias, use hash, enable, disable, source, ".", autoload, trap, emulate or zmodload, change
++//   PATH, fpath or zsh's command tables, name GREP_OPTIONS or RIPGREP_CONFIG_PATH, or name the program by a path
++//   outside the system folders (round 3 and its check). Not seen: such a name or setting built at
 +//   run time (for example GREP_OPTIONS spelled from pieces, or exported by eval of escaped text), a setting in the
 +//   shell's inherited environment, or a file written earlier and read later by a program's own settings.
 +// - eval 'cd /' && cat Users/mtbanta/.zshrc passes: the shell follows a cd inside eval text, the guard does not
@@ -122,7 +125,7 @@
  
  const HOME = "/Users/mtbanta";
  const DEFAULT_PROJECT = "/Users/mtbanta/Projects/sib-tech";
-@@ -177,7 +268,11 @@
+@@ -177,7 +271,11 @@
  const TMP_S = lowerSegs(TMPROOT);
  const CLAUDE_TMP_S = lowerSegs(CLAUDE_TMP);
  const FLY_S = lowerSegs(HOME + "/.fly");
@@ -135,7 +138,7 @@
  const MEMORY_S = lowerSegs(MEMORY);
  const DATA_S = lowerSegs("/System/Volumes/Data");
  const VOLUMES_S = lowerSegs("/Volumes");
-@@ -321,7 +416,7 @@
+@@ -321,7 +419,7 @@
    const ctx = [];
    const pending = [];
    let lastSep = "start";
@@ -144,7 +147,7 @@
    let cur = newSeg();
    let word = null;
    let mode = "N";
-@@ -329,13 +424,40 @@
+@@ -329,14 +427,41 @@
    let i = 0;
    const n = src.length;
  
@@ -179,14 +182,15 @@
      if (!quoted && (s === "~" || s === ":")) word.marks.push(word.text.length);
 +    if (!quoted && "*?[{}".includes(s)) word.glob = true;
      word.text += s;
-+  };
+   };
 +  const markUnq = () => {
 +    ensure();
 +    word.unq = true;
-   };
++  };
    const finishWord = () => {
      if (word !== null) {
-@@ -349,13 +471,17 @@
+       if (word.target) nextTarget = false;
+@@ -349,13 +474,17 @@
      nextTarget = false;
      cur.sepAfter = sep;
      cur.depth = ctx.length;
@@ -205,7 +209,7 @@
      lastSep = kind === "bq" ? "`" : "$(";
      cur = newSeg();
      word = null;
-@@ -364,12 +490,15 @@
+@@ -364,12 +493,15 @@
    };
    const closeSub = () => {
      endSeg(")");
@@ -223,7 +227,7 @@
    };
    const dollar = () => {
      if (src.startsWith("$(", i)) {
-@@ -378,6 +507,10 @@
+@@ -378,6 +510,10 @@
        return;
      }
      if (mode === "N" && src[i + 1] === "'") refuse(MSG.gansi);
@@ -234,7 +238,7 @@
      const rest = src.slice(i, i + 1024);
      let m = /^\$\{([^}]*)\}/.exec(rest);
      if (m) {
-@@ -423,14 +556,17 @@
+@@ -423,14 +559,17 @@
          if (cmp === h.delim) break;
          body += line + "\n";
        }
@@ -253,7 +257,7 @@
      while (i < n && !/[\s;|&<>()]/.test(src[i])) {
        const c = src[i];
        if (c === "'" || c === '"') {
-@@ -448,7 +584,7 @@
+@@ -448,7 +587,7 @@
          i++;
        }
      }
@@ -262,7 +266,7 @@
    };
  
    while (i < n) {
-@@ -512,7 +648,7 @@
+@@ -512,7 +651,7 @@
        // "(" inside a word is a zsh glob group or qualifier (or a function definition): not read. NAME=( is an array.
        if (word !== null && !/^[A-Za-z_][A-Za-z0-9_]*\+?=$/.test(word.text)) refuse(MSG.gzsh);
        endSeg("(");
@@ -271,7 +275,7 @@
        i++;
      } else if (c === ")") {
        const top = ctx[ctx.length - 1];
-@@ -521,7 +657,7 @@
+@@ -521,7 +660,7 @@
          // ")" with text right after it (")/x") is a zsh glob group.
          if (top && top.kind === "paren" && i + 1 < n && !/[\s;&|)<>]/.test(src[i + 1])) refuse(MSG.gzsh);
          endSeg(")");
@@ -280,7 +284,7 @@
        }
        i++;
      } else if (c === ";") {
-@@ -565,8 +701,8 @@
+@@ -565,8 +704,8 @@
            strip = true;
            i++;
          }
@@ -291,7 +295,7 @@
        } else if (c === "<" && nx === ">") {
          cur.writes = true;
          i += 2;
-@@ -596,7 +732,7 @@
+@@ -596,7 +735,7 @@
      const top = ctx[ctx.length - 1];
      if (top.kind === "paren") {
        endSeg(")");
@@ -300,7 +304,7 @@
        continue;
      }
      closeSub();
-@@ -633,7 +769,7 @@
+@@ -633,7 +772,7 @@
      return v;
    });
    const unknownStart = raw.startsWith(UNKV_M) || raw.startsWith(SUB_M);
@@ -309,7 +313,7 @@
  }
  
  // Brace expansion: {a,b} gives each choice, {1..9} a wildcard; past 64 results every group becomes a wildcard.
-@@ -707,22 +843,53 @@
+@@ -707,22 +846,53 @@
    return typeof s === "string" && /alarm\s*\(?\s*\d+/.test(s) && /exec\s*\(?\s*@ARGV/.test(s);
  }
  
@@ -365,7 +369,7 @@
        k++;
        while (k < words.length && words[k].text.startsWith("-")) {
          k += VALUE_OPTS.has(words[k].text) ? 2 : 1;
-@@ -730,9 +897,9 @@
+@@ -730,9 +900,9 @@
        if (b === "timeout" && k < words.length) k++;
        continue;
      }
@@ -377,7 +381,7 @@
  }
  
  const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh", "fish"]);
-@@ -768,6 +935,8 @@
+@@ -768,6 +938,8 @@
  function isReadOnlySeg(prog, args) {
    if (prog.idx < 0) return true;
    if (READ_ONLY.has(prog.name)) return true;
@@ -386,7 +390,7 @@
    if (prog.name === "git") {
      // --output writes a file, and -c overrides (a pager, an external diff) can run programs: not read-only.
      const writes = args.some((a) => a.startsWith("--output") || a === "-c" || a.startsWith("--config-env"));
-@@ -868,7 +1037,42 @@
+@@ -868,7 +1040,42 @@
  
  // ---------- the shell check ----------
  
@@ -430,7 +434,7 @@
    const segs = lowerSegs(p);
    for (const t of env.targets) {
      if (destructive && (couldBeInside(segs, t) || couldBeAncestorOrEqual(segs, t))) refuse(MSG.e, p);
-@@ -877,9 +1081,8 @@
+@@ -877,9 +1084,8 @@
    if (couldBeInside(segs, CLAUDE_TMP_S) && !tmpAllowed(segs, env.isSub, env.sid)) refuse(MSG.d, p);
    if (env.rootSegs.some((r) => certainlyInside(segs, r))) return;
    if (couldBeInside(segs, HOME_S)) {
@@ -442,10 +446,11 @@
      refuse(MSG.b, p);
    }
  }
-@@ -954,6 +1157,399 @@
+@@ -953,7 +1159,416 @@
+     if (seg.psub || seg.sepBefore === "|" || args.some((a) => /^\/dev\/(stdin|fd(\/|$))|^\/proc\/self\/fd/.test(a))) refuse(MSG.gfeed, prog.name);
    }
  }
- 
++
 +// ---------- text that only looks like a path (change of 2026-12-06, point 4) ----------
 +// Each reader returns the word indexes that are text, not paths, or nothing when anything is unclear (then every
 +// word is checked as before). Redirect targets are never text.
@@ -484,7 +489,23 @@
 +  "--color", "--colors", "--context", "--after-context", "--before-context", "--max-count", "--glob", "--iglob",
 +  "--type", "--type-not", "--max-depth", "--sort", "--sortr", "--threads",
 +]);
-+
++// Words that can change which program a name runs, or run text the guard does not read, for the rest of the call:
++// any word equal to one of these gives no text position anywhere in the command (round 3; source, autoload, trap,
++// emulate and zmodload from the round 3 check, measured on 2026-12-07 in /bin/bash and /bin/zsh -f with stand-in
++// files: ". file; grep PATTERN x" ran a function grep defined in the file, and fpath=(dir); autoload grep ran a
++// file named grep in dir).
++const REDEFINE_WORDS = new Set([
++  "hash", "alias", "unalias", "enable", "disable", "functions", "function", "source", "autoload", "trap", "emulate",
++  "zmodload",
++]);
++// typeset and its kin define or autoload a function with an option holding f (typeset -fu grep).
++const TYPESET_LIKE = new Set(["typeset", "declare", "local", "readonly", "export", "integer", "float"]);
++// Shell variables that choose the program a name runs or a file the shell reads first: assigned (NAME=, NAME+=),
++// subscripted (path[1]=, functions[grep]=, aliases[grep]=, commands[grep]=) or named alone (for PATH in ..., read
++// PATH, export PATH).
++const REDEFINE_VARS =
++  /^(PATH|path|FPATH|fpath|functions|aliases|galiases|saliases|commands|builtins|reswords|dis_[a-z_]+|BASH_ENV|ENV|ZDOTDIR)(\[[^\]]*\])?(\+?=|$)/;
+ 
 +// The pattern of grep, egrep, fgrep or rg: the first argument that is not an option, or each -e or --regexp value.
 +function grepText(prog, words, idx) {
 +  const rg = prog.name === "rg";
@@ -842,24 +863,27 @@
  function analyze(src, env, cwdsIn, oldIn, varsIn, depth) {
    if (depth > 4) refuse("folder-guard: refused (fail closed): commands nested too deep to check");
    if (hasControl(src)) refuse(MSG.gctl);
-@@ -970,8 +1566,26 @@
+@@ -970,8 +1585,29 @@
      for (const { name, prev } of list) if (vars.get(name) !== prev) vars.set(name, null);
    };
  
 -  for (const seg of lex(src)) {
 +  const allSegs = lex(src);
 +  // Before any word is judged as text (round 3), read the whole command's words (never heredoc bodies) for: a
-+  // change to which program a name runs (hash, alias, unalias, enable, disable, functions, function, a name
-+  // followed by ( ), or PATH); GREP_OPTIONS or RIPGREP_CONFIG_PATH; any GIT_ setting. Each flag lasts for the call.
++  // change to which program a name runs (REDEFINE_WORDS anywhere in the words, a program named "." directly or
++  // after noglob, nocorrect or -, typeset and its kin with an option holding f, a name followed by ( ), or a
++  // REDEFINE_VARS name assigned, subscripted or named alone); GREP_OPTIONS or RIPGREP_CONFIG_PATH; any GIT_ setting.
++  // Each flag lasts for the call.
 +  for (const s of allSegs) {
      tick();
 +    const p = findProgram(s.words);
-+    if (["hash", "alias", "unalias", "enable", "disable", "functions", "function"].includes(p.name)) env.state.redefine = true;
++    if (p.name === "." || (["noglob", "nocorrect", "-"].includes(p.name) && s.words[p.idx + 1]?.text === ".")) env.state.redefine = true;
++    if (TYPESET_LIKE.has(p.name) && s.words.slice(p.idx + 1).some((w) => !w.target && /^[-+][A-Za-z]*f/.test(w.text))) env.state.redefine = true;
 +    const lastWord = s.words[s.words.length - 1];
 +    if (s.sepAfter === "(" && lastWord && !/=$/.test(lastWord.text) && !RESERVED.has(lastWord.text)) env.state.redefine = true;
 +    for (const w of s.words) {
 +      if (w.target) continue;
-+      if (/^(PATH|path)\+?=/.test(w.text)) env.state.redefine = true;
++      if (REDEFINE_WORDS.has(w.text) || REDEFINE_VARS.test(w.text)) env.state.redefine = true;
 +      if (/GREP_OPTIONS|RIPGREP_CONFIG_PATH/.test(w.text)) env.state.grepEnv = true;
 +      if (/GIT_[A-Z0-9_]/.test(w.text)) env.state.gitEnv = true;
 +    }
@@ -870,7 +894,7 @@
      // A cd's or an assignment's && chain has ended: either outcome is possible from here.
      if (seg.sepBefore !== "&&") {
        if (chainBase !== null) {
-@@ -990,22 +1604,36 @@
+@@ -990,22 +1626,36 @@
      }
      const prog = findProgram(words);
      const args = prog.idx < 0 ? [] : words.slice(prog.idx + 1).map((w) => w.text);
@@ -910,7 +934,7 @@
      const message = new Set();
      if (prog.name === "git" && GIT_MESSAGE.has(gitSub(args))) {
        for (let k = 0; k < args.length; k++) {
-@@ -1016,13 +1644,22 @@
+@@ -1016,13 +1666,22 @@
      }
      for (let j = 0; j < words.length; j++) {
        tick();
@@ -934,7 +958,7 @@
        const body = h.quoted
          ? h.body
          : h.body.replace(/\$(?:\{HOME[^}]*\}|HOME(?![A-Za-z0-9_]))/g, HOME).replace(/\$(?:\{USER\}|USER(?![A-Za-z0-9_]))/g, "mtbanta");
-@@ -1081,7 +1718,10 @@
+@@ -1081,7 +1740,10 @@
        }
      }
  
@@ -946,7 +970,7 @@
        const cdArgs = args.filter((a) => !/^-[LPe@]+$/.test(a) && a !== "--");
        if (prog.name === "cd" && cdArgs.length === 0) refuse(MSG.bcd);
        const unknownFrom = (c) => (isSafeEntry(c, env) ? SAFE : UNSAFE);
-@@ -1099,9 +1739,14 @@
+@@ -1099,9 +1761,14 @@
          });
        }
        // Sure to have happened for what follows in its && chain only when it is not in a subshell, a pipeline,
@@ -963,7 +987,7 @@
        const prev = cwds;
        if (precise) {
          chainBase = uniq([...(chainBase ?? []), ...cwds]);
-@@ -1109,7 +1754,7 @@
+@@ -1109,7 +1776,7 @@
        } else {
          cwds = uniq([...cwds, ...targets]);
        }
@@ -972,7 +996,7 @@
      }
  
      if (BLOCK_OPEN.has(first)) block++;
-@@ -1248,7 +1893,7 @@
+@@ -1248,7 +1915,7 @@
        sid: typeof input.session_id === "string" ? input.session_id : "",
        rootSegs: roots.map(lowerSegs),
        targets: protectedTargets(roots),

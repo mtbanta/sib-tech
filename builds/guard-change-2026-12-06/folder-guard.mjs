@@ -82,9 +82,11 @@
 //    with an unquoted wildcard or brace must start with a plain character other than - ({-e,x} after the pattern
 //    would make it a file name; builds/*.md is fine).
 //    None of these apply when the command may run another program than the one named: when its words (never a
-//    heredoc body) hold hash, alias, unalias, enable, disable, functions, function, a name followed by ( ), or a
-//    PATH or path assignment, or when the program is named by a path outside /bin, /usr/bin, /usr/local/bin and
-//    /opt/homebrew/bin (a scratch script named grep or cat).
+//    heredoc body) hold hash, alias, unalias, enable, disable, functions, function, source, autoload, trap,
+//    emulate or zmodload anywhere, a program named ".", typeset or its kin with an f option, a name followed by
+//    ( ), or PATH, path, FPATH, fpath, BASH_ENV, ENV, ZDOTDIR or zsh's functions, aliases, commands and kin
+//    (assigned, subscripted or named alone), or when the program is named by a path outside /bin, /usr/bin,
+//    /usr/local/bin and /opt/homebrew/bin (a scratch script named grep or cat).
 //    None of these apply when the command's output goes into a pipe (grep's pattern apart: the pipe carries
 //    grep's output, which the next program may still use, for example xargs reading file names, and that output
 //    is not checked; see the known limits), when the command sits inside $( ), backticks, <( ) or >( ), or holds a
@@ -137,8 +139,9 @@
 // - A body of an unquoted heredoc is checked only for the paths written in it; a $( ) inside it is not read as a
 //   command (unchanged by the change of 2026-12-06).
 // - A redefined program name or a prepared file: point 4 gives no text position when the command's own words
-//   define a function or alias, use hash, enable or disable, change PATH, name GREP_OPTIONS or RIPGREP_CONFIG_PATH,
-//   or name the program by a path outside the system folders (round 3). Not seen: such a name or setting built at
+//   define a function or alias, use hash, enable, disable, source, ".", autoload, trap, emulate or zmodload, change
+//   PATH, fpath or zsh's command tables, name GREP_OPTIONS or RIPGREP_CONFIG_PATH, or name the program by a path
+//   outside the system folders (round 3 and its check). Not seen: such a name or setting built at
 //   run time (for example GREP_OPTIONS spelled from pieces, or exported by eval of escaped text), a setting in the
 //   shell's inherited environment, or a file written earlier and read later by a program's own settings.
 // - eval 'cd /' && cat Users/mtbanta/.zshrc passes: the shell follows a cd inside eval text, the guard does not
@@ -1195,6 +1198,22 @@ const RG_LONG_VAL = new Set([
   "--color", "--colors", "--context", "--after-context", "--before-context", "--max-count", "--glob", "--iglob",
   "--type", "--type-not", "--max-depth", "--sort", "--sortr", "--threads",
 ]);
+// Words that can change which program a name runs, or run text the guard does not read, for the rest of the call:
+// any word equal to one of these gives no text position anywhere in the command (round 3; source, autoload, trap,
+// emulate and zmodload from the round 3 check, measured on 2026-12-07 in /bin/bash and /bin/zsh -f with stand-in
+// files: ". file; grep PATTERN x" ran a function grep defined in the file, and fpath=(dir); autoload grep ran a
+// file named grep in dir).
+const REDEFINE_WORDS = new Set([
+  "hash", "alias", "unalias", "enable", "disable", "functions", "function", "source", "autoload", "trap", "emulate",
+  "zmodload",
+]);
+// typeset and its kin define or autoload a function with an option holding f (typeset -fu grep).
+const TYPESET_LIKE = new Set(["typeset", "declare", "local", "readonly", "export", "integer", "float"]);
+// Shell variables that choose the program a name runs or a file the shell reads first: assigned (NAME=, NAME+=),
+// subscripted (path[1]=, functions[grep]=, aliases[grep]=, commands[grep]=) or named alone (for PATH in ..., read
+// PATH, export PATH).
+const REDEFINE_VARS =
+  /^(PATH|path|FPATH|fpath|functions|aliases|galiases|saliases|commands|builtins|reswords|dis_[a-z_]+|BASH_ENV|ENV|ZDOTDIR)(\[[^\]]*\])?(\+?=|$)/;
 
 // The pattern of grep, egrep, fgrep or rg: the first argument that is not an option, or each -e or --regexp value.
 function grepText(prog, words, idx) {
@@ -1568,17 +1587,20 @@ function analyze(src, env, cwdsIn, oldIn, varsIn, depth) {
 
   const allSegs = lex(src);
   // Before any word is judged as text (round 3), read the whole command's words (never heredoc bodies) for: a
-  // change to which program a name runs (hash, alias, unalias, enable, disable, functions, function, a name
-  // followed by ( ), or PATH); GREP_OPTIONS or RIPGREP_CONFIG_PATH; any GIT_ setting. Each flag lasts for the call.
+  // change to which program a name runs (REDEFINE_WORDS anywhere in the words, a program named "." directly or
+  // after noglob, nocorrect or -, typeset and its kin with an option holding f, a name followed by ( ), or a
+  // REDEFINE_VARS name assigned, subscripted or named alone); GREP_OPTIONS or RIPGREP_CONFIG_PATH; any GIT_ setting.
+  // Each flag lasts for the call.
   for (const s of allSegs) {
     tick();
     const p = findProgram(s.words);
-    if (["hash", "alias", "unalias", "enable", "disable", "functions", "function"].includes(p.name)) env.state.redefine = true;
+    if (p.name === "." || (["noglob", "nocorrect", "-"].includes(p.name) && s.words[p.idx + 1]?.text === ".")) env.state.redefine = true;
+    if (TYPESET_LIKE.has(p.name) && s.words.slice(p.idx + 1).some((w) => !w.target && /^[-+][A-Za-z]*f/.test(w.text))) env.state.redefine = true;
     const lastWord = s.words[s.words.length - 1];
     if (s.sepAfter === "(" && lastWord && !/=$/.test(lastWord.text) && !RESERVED.has(lastWord.text)) env.state.redefine = true;
     for (const w of s.words) {
       if (w.target) continue;
-      if (/^(PATH|path)\+?=/.test(w.text)) env.state.redefine = true;
+      if (REDEFINE_WORDS.has(w.text) || REDEFINE_VARS.test(w.text)) env.state.redefine = true;
       if (/GREP_OPTIONS|RIPGREP_CONFIG_PATH/.test(w.text)) env.state.grepEnv = true;
       if (/GIT_[A-Z0-9_]/.test(w.text)) env.state.gitEnv = true;
     }
