@@ -1,0 +1,253 @@
+// Michael's items of 2026-12-08 (about 7:28 AM CT), word for word:
+//   "b. R1: build fix 1 only: cancel R1's order again as soon as Alpaca finishes its change, like the trail's option B. Group 1 and group 2.
+//   Deploy at the next pause it is ready for, with my written yes."
+//   "e. The logging quirk (a raise-wait record showing a wait the sale didn't have): fix it. Group 2; ship with the next release."
+// Fix 1: an R1 replace Alpaca still holds when the close-out's cancel of every order goes out is refused that cancel; once a look of the sale's
+// wait shows R1's order working, the sale sends ONE cancel of it by id (`r1_recancel`). Item e: R1's lane wait behind a trailing raise is on
+// R1's own clock, never the sale's. Research input for a human decision, never an instruction to act. Paper trading only.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { AlpacaError } from "../src/alpaca-trading.ts";
+import { requestScope, retryAllowedInScope } from "../src/request-scope.ts";
+import { STORED_INFO_EVENTS } from "../src/run-log.ts";
+import type { RaiseSale } from "../src/sells.ts";
+import { D, driveSale, holdPosition, partialScenario, r1World, type R1World } from "./r1-sim.ts";
+
+const KEY = `${D}|close-out`;
+const recancels = (w: R1World) => w.logs.filter((l) => l.e === "r1_recancel").map((l) => l.d as Record<string, any>);
+const r1Rows = (w: R1World) => w.logs.filter((l) => l.e === "r1_replace").map((l) => l.d as Record<string, any>);
+
+// The held-replace world of R1's round 1 (G1-1), as in test/r1-2026-12-07.test.ts (`twoPositions`): AAA's move filled 6 of 10 at
+// `pieceAtMs`, its price (19.93) under R1's floor (19.94), so R1's order would rest; CCC a second position whose move rests and that R1 never
+// touches. R1's replace is held at Alpaca `pendingMs` (a cancel of the order meanwhile is refused). `cancelHook` sees every single cancel
+// (by id) and may answer instead of the simulator; `scope` runs the sale inside a request scope.
+type Hook = (id: string, isR1: boolean, orig: (id: string) => Promise<void>) => Promise<void>;
+async function held(r1: boolean, pendingMs: number | null, o: { pieceAtMs?: number; cancelHook?: Hook; scope?: Parameters<typeof requestScope.run>[0]; alpacaClientIds?: boolean } = {}) {
+  const w = r1World({ waitEvent: true });
+  if (o.alpacaClientIds) w.sim.keepsReplaceClientId = false; // Alpaca gives each replacement its own client id
+  if (pendingMs !== null) w.sim.how = ({ change }) => (change.limitPrice === 19.94 ? { pendingMs } : undefined);
+  const { t0 } = await partialScenario(w, [{ atMs: o.pieceAtMs ?? 200, qty: 6 }], { price: 19.93 });
+  await holdPosition(w, "CCC");
+  w.bids.set("CCC", 20);
+  w.sim.setPrice("CCC", 19.93);
+  const cancels: Array<{ id: string; at: number; isR1: boolean; retryAllowed: boolean }> = [];
+  const orig = w.sim.cancelOrder.bind(w.sim);
+  w.sim.cancelOrder = async (id: string) => {
+    // R1's order: the one whose limit is R1's floor (19.94), whatever its id.
+    const isR1 = w.sim.orders.flatMap((x) => [x, ...x.legs]).some((x) => x.id === id && x.limitPrice === 19.94);
+    cancels.push({ id, at: w.sim.simMs - t0, isR1, retryAllowed: retryAllowedInScope() });
+    return o.cancelHook ? o.cancelHook(id, isR1, orig) : orig(id);
+  };
+  const r0 = w.sim.requests;
+  const run = () => w.liquidator.flatten({ reason: "close-out", tradeDate: D, ...(r1 ? { r1: { key: KEY } } : {}) });
+  const res = o.scope ? await requestScope.run(o.scope, run) : await run();
+  w.sim.advance(5_000);
+  await new Promise<void>((r) => setImmediate(r)); // a re-cancel's answer and row (not awaited by the sale)
+  const soldAt = (s: string) => w.sim.sellLog.filter((x) => x.symbol === s).map((x) => [x.qty, x.at - t0]);
+  return { w, t0, res, soldAt, cancels, requests: w.sim.requests - r0, cancelAll: w.sim.cancelAllAt.map((x) => x - t0) };
+}
+
+test("fix 1: the new row is stored", () => {
+  assert.ok(STORED_INFO_EVENTS.has("r1_recancel"));
+});
+
+test("fix 1: a replace Alpaca holds past the fill wait's end (sent at 500, held 1,800 ms, in force at 2,300) is refused the cancel of every order at 2,000; the first look after it came into force (2,500) sends ONE cancel of R1's order by id, accepted; AAA's leftover and CCC (untouched by R1) are sold at 2,750, against 10,050 and 8,550 before the fix and 2,500 with R1 off; flat, nothing open, nothing oversold", async () => {
+  const on = await held(true, 1_800);
+  const off = await held(false, null);
+  assert.deepEqual(r1Rows(on.w).map((x) => x.result), ["unclear"]);
+  assert.equal(on.w.sim.cancelsRefusedPendingReplace, 1, "the cancel of every order met R1's change still in progress");
+  assert.deepEqual(on.cancelAll[0], 2_000);
+  const r1Order = on.w.sim.orders.flatMap((x) => x.legs).find((l) => l.limitPrice === 19.94)!;
+  assert.deepEqual(on.cancels.map((c) => [c.id, c.at, c.isR1]), [[r1Order.id, 2_500, true]], "exactly one single cancel in the sale: R1's order, by id");
+  const rows = recancels(on.w);
+  assert.equal(rows.length, 1);
+  const row = rows[0]!;
+  assert.deepEqual(
+    [row.reason, row.key, row.symbol, row.orderId, row.moveId, row.orderStatus, row.r1Result, row.cancelAllNamed, row.msAfterCancelAll, row.accepted, row.result, row.httpStatus, row.alpacaText, row.error],
+    ["close-out", KEY, "AAA", r1Order.id, r1Order.replaces, "new", "unclear", false, 500, true, "accepted", null, null, null],
+  );
+  assert.equal(Date.parse(row.sentAt) - on.t0, 2_500);
+  assert.equal(Date.parse(row.cancelAllAt) - on.t0, 2_000);
+  assert.equal(Date.parse(row.r1RequestSentAt) - on.t0, 500);
+  assert.ok(row.answeredAt !== null);
+  assert.deepEqual(on.soldAt("AAA"), [[4, 2_750]]);
+  assert.deepEqual(on.soldAt("CCC"), [[10, 2_750]]);
+  assert.deepEqual(off.soldAt("AAA"), [[4, 2_500]]);
+  assert.deepEqual(off.soldAt("CCC"), [[10, 2_500]]);
+  assert.equal(on.res.flat, true);
+  assert.equal((await on.w.sim.listOrders("open")).length, 0);
+  assert.equal(on.w.sim.positionsCount(), 0);
+  assert.equal(on.w.sim.oversellAttempts, 0);
+  assert.equal(off.cancels.length, 0, "R1 off: no single cancel at all");
+  assert.equal(recancels(off.w).length, 0);
+});
+
+test("fix 1: R1's order found as the order that replaced the one R1 changed, when Alpaca did not keep R1's client id and no answer named it: the same one cancel at 2,500 and both leftovers at 2,750", async () => {
+  const on = await held(true, 1_800, { alpacaClientIds: true });
+  const r1Order = on.w.sim.orders.flatMap((x) => x.legs).find((l) => l.limitPrice === 19.94)!;
+  assert.ok(!r1Order.clientOrderId.endsWith("r"), "Alpaca's own client id, not R1's");
+  assert.deepEqual(on.cancels.map((c) => [c.id, c.at]), [[r1Order.id, 2_500]]);
+  assert.deepEqual(recancels(on.w).map((r) => [r.orderId, r.result]), [[r1Order.id, "accepted"]]);
+  assert.deepEqual([on.soldAt("AAA"), on.soldAt("CCC")], [[[4, 2_750]], [[10, 2_750]]]);
+});
+
+test("fix 1, at most one: Alpaca refuses the re-cancel (403, its text kept word for word); later looks still show R1's order working, but the fix sends no second cancel; the sale then goes exactly today's way (AAA 10,050 ms, CCC 8,550: the wait's 6 s bound, then today's own cancel of the order in the next round)", async () => {
+  const text = '{"code":40310000,"message":"cancel refused (test)"}';
+  const on = await held(true, 1_800, {
+    cancelHook: async (id, isR1, orig) => {
+      if (!isR1 || retryAllowedInScope()) return orig(id); // only the fix's own cancel (no client retry) is answered so; today's later cancel as usual
+      const e = new AlpacaError(`Alpaca DELETE /v2/orders/${id} answered 403: cancel refused (test)`, 403);
+      e.body = text;
+      throw e;
+    },
+  });
+  // The fix's one cancel (at 2,500, no client retry), then, much later, today's own single cancel of the order in the next round (at 9,550,
+  // with CCC's market sale open: the path that sold AAA at 10,050 before the fix).
+  assert.deepEqual(on.cancels.map((c) => [c.at, c.isR1, c.retryAllowed]), [[2_500, true, false], [9_550, true, true]], "one cancel of R1's order by the fix, never sent again by it");
+  const row = recancels(on.w)[0]!;
+  assert.equal(recancels(on.w).length, 1);
+  assert.deepEqual([row.accepted, row.result, row.httpStatus, row.alpacaText], [false, "refused", 403, text]);
+  assert.match(row.error, /answered 403/);
+  assert.deepEqual(on.soldAt("AAA"), [[4, 10_050]]);
+  assert.deepEqual(on.soldAt("CCC"), [[10, 8_550]]);
+  assert.equal(on.res.flat, true);
+  assert.equal((await on.w.sim.listOrders("open")).length, 0);
+  assert.equal(on.w.sim.oversellAttempts, 0);
+});
+
+test("fix 1: an unclear re-cancel (the request timed out, no answer) is recorded as unclear and sent once only; the sale goes exactly today's way (AAA 10,050 ms, CCC 8,550)", async () => {
+  const on = await held(true, 1_800, {
+    cancelHook: async (id, isR1, orig) => {
+      if (!isR1 || retryAllowedInScope()) return orig(id); // only the fix's own cancel (no client retry) is answered so; today's later cancel as usual
+      throw new Error("The operation was aborted due to timeout");
+    },
+  });
+  assert.deepEqual(on.cancels.map((c) => [c.at, c.isR1, c.retryAllowed]), [[2_500, true, false], [9_550, true, true]], "the fix's one cancel, then today's own in the next round");
+  const row = recancels(on.w)[0]!;
+  assert.equal(recancels(on.w).length, 1);
+  assert.deepEqual([row.accepted, row.result, row.httpStatus, row.alpacaText], [false, "unclear", null, null]);
+  assert.deepEqual(on.soldAt("AAA"), [[4, 10_050]]);
+  assert.deepEqual(on.soldAt("CCC"), [[10, 8_550]]);
+  assert.equal(on.res.flat, true);
+  assert.equal(on.w.sim.oversellAttempts, 0);
+});
+
+test("fix 1: a re-cancel whose answer never comes holds nothing up (not awaited): the leftovers are sold at 2,750 as with an accepted one, the order's cancel having been made at Alpaca; its row is written when the answer comes", async () => {
+  const answer: { release: (() => void) | null } = { release: null };
+  const on = await held(true, 1_800, {
+    cancelHook: async (id, isR1, orig) => {
+      await orig(id); // Alpaca makes the cancel; the answer is held
+      if (isR1 && !retryAllowedInScope()) await new Promise<void>((r) => (answer.release = r)); // only the fix's own cancel (no client retry)
+    },
+  });
+  assert.deepEqual(on.soldAt("AAA"), [[4, 2_750]]);
+  assert.deepEqual(on.soldAt("CCC"), [[10, 2_750]]);
+  assert.equal(recancels(on.w).length, 0, "no answer yet, no row yet");
+  assert.ok(answer.release);
+  answer.release();
+  await new Promise<void>((r) => setImmediate(r));
+  assert.deepEqual(recancels(on.w).map((r) => r.result), ["accepted"]);
+});
+
+test("fix 1: the re-cancel is one request (the client's own retry is switched off for it), charged to the sale's own request scope; the sale's other requests keep their retry", async () => {
+  let charges = 0;
+  let r1Charges = -1;
+  const scope = { tag: "P1" as const, reservation: { charge: () => void charges++, retryRoomLeft: () => Infinity } };
+  const on = await held(true, 1_800, {
+    scope,
+    cancelHook: async (id, isR1, orig) => {
+      const before = charges;
+      await orig(id);
+      if (isR1) r1Charges = charges - before;
+    },
+  });
+  const c = on.cancels.find((x) => x.isR1)!;
+  assert.equal(c.retryAllowed, false, "no client retry for the re-cancel");
+  assert.equal(r1Charges, 1, "its one request charged to the sale's reservation");
+  assert.equal(retryAllowedInScope(), true);
+  assert.deepEqual(on.soldAt("AAA"), [[4, 2_750]]);
+});
+
+test("fix 1 not met: an R1 answered before the fill wait ends (held 1,000 ms) is reached by the cancel of every order: no re-cancel, no single cancel, AAA and CCC at 2,500 exactly as R1 off", async () => {
+  const on = await held(true, 1_000);
+  const off = await held(false, null);
+  assert.equal(on.w.sim.cancelsRefusedPendingReplace, 0);
+  assert.equal(on.cancels.length, 0);
+  assert.equal(recancels(on.w).length, 0);
+  assert.deepEqual([on.soldAt("AAA"), on.soldAt("CCC")], [off.soldAt("AAA"), off.soldAt("CCC")]);
+  assert.equal(on.requests, off.requests + 1, "one request more: R1's replace only");
+});
+
+test("fix 1 with R1 off: the held-replace world gives no R1 request, no re-cancel and no single cancel; the sale's moments and request count are those of R1 off in every world tried (pieces at 200 and 800 ms)", async () => {
+  for (const pieceAtMs of [200, 800]) {
+    const a = await held(false, 1_800, { pieceAtMs });
+    const b = await held(false, null, { pieceAtMs });
+    assert.equal(a.w.sim.replaceCalls.filter((x) => x.change.limitPrice === 19.94).length, 0);
+    assert.equal(recancels(a.w).length, 0);
+    assert.equal(a.cancels.length, 0);
+    assert.deepEqual([a.soldAt("AAA"), a.soldAt("CCC"), a.cancelAll, a.requests], [b.soldAt("AAA"), b.soldAt("CCC"), b.cancelAll, b.requests]);
+  }
+});
+
+test("fix 1: an R1 replace that never settles (Alpaca never finishes the change in the sale) gets no re-cancel: nothing working is ever shown", async () => {
+  const w = r1World({ waitEvent: true });
+  w.sim.how = ({ n }) => (n === 1 ? { hold: true, pendingAtAlpaca: true } : undefined);
+  await partialScenario(w, [{ atMs: 200, qty: 6 }]);
+  let singles = 0;
+  const orig = w.sim.cancelOrder.bind(w.sim);
+  w.sim.cancelOrder = async (id: string) => (singles++, orig(id));
+  const p = w.liquidator.flatten({ reason: "close-out", tradeDate: D, r1: { key: KEY }, maxRounds: 1 });
+  await driveSale(p, w.sim, () => "wait");
+  assert.equal(recancels(w).length, 0);
+  assert.equal(singles, 0);
+  for (const x of w.sim.pending.splice(0)) x.release(undefined);
+});
+
+// ------------------------------------------------------------------ item e: R1's raise clock ------------------------------------------------------------------
+// The world of test/gaps-2026-12-08.test.ts, C7: AAA's move filled 6 of 10 at 200 ms (R1 due at 500 ms); BBB's stop gets a trailing raise
+// from 400 ms, held at Alpaca until `releaseAt`. R1's lane send waits for the raise's answer. The sale is given its own raise clock
+// (`raiseSale`) so the test can read it, and the gate's raise-wait records are caught (in the worker each becomes a `stop_raise_wait` row).
+async function raiseWorld(r1: boolean, releaseAt: number) {
+  const w = r1World({ waitEvent: true });
+  const { t0 } = await partialScenario(w, [{ atMs: 200, qty: 6 }]);
+  const bEntry = await holdPosition(w, "BBB", 10, 30, 29.88, 30.08);
+  w.bids.set("BBB", 30);
+  w.sim.setPrice("BBB", 29.95);
+  const bStop = w.sim.orders.find((o) => o.clientOrderId === bEntry)!.legs.find((l) => l.type === "stop")!;
+  w.sim.how = ({ change }) => (change.stopPrice === 29.9 ? { hold: true } : undefined);
+  w.sim.plan.push({ at: t0 + 400, run: () => void w.gate.raise({ orderId: bStop.id, symbol: "BBB", qty: 10, clientOrderId: "cyrus-t-20261102-BBB-x", reason: "trailing stop", timeoutMs: 1_000, decide: () => ({ stopPrice: 29.9 }) }) });
+  w.sim.plan.push({
+    at: t0 + releaseAt,
+    run: () => {
+      const i = w.sim.pending.findIndex((p) => p.id === bStop.id);
+      if (i >= 0) w.sim.pending.splice(i, 1)[0]!.release(undefined);
+    },
+  });
+  const waits: Array<{ reason: string; saleSymbol: string; waitedMs: number; totalMs: number }> = [];
+  (w.gate as unknown as { d: { onRaiseWait: unknown } }).d.onRaiseWait = (x: { reason: string; saleSymbol: string }) => (y: { waitedMs: number; totalMs: number }) => void waits.push({ reason: x.reason, saleSymbol: x.saleSymbol, ...y });
+  const sale: RaiseSale = { waitedMs: 0 };
+  const res = await w.liquidator.flatten({ reason: "close-out", tradeDate: D, raiseSale: sale, ...(r1 ? { r1: { key: KEY } } : {}) });
+  w.sim.advance(5_000);
+  for (const p of w.sim.pending.splice(0)) p.release(undefined);
+  return { w, res, sale, waits, sells: w.sim.sellLog.map((x) => [x.symbol, x.qty, x.at - t0]), cancels: w.sim.cancelAllAt.map((x) => x - t0), r1Sends: w.sim.replaceCalls.filter((x) => x.change.limitPrice === 19.94).map((x) => x.at - t0) };
+}
+
+test("item e: R1 waiting 400 ms behind a raise (answered at 900 ms; R1 then skipped for time) no longer adds to the sale's raise-wait total (0, was 400 before the fix); the wait is recorded on R1's own clock with R1's reason; the sale's decisions and moments are unchanged (exactly R1 off's)", async () => {
+  const on = await raiseWorld(true, 900);
+  const off = await raiseWorld(false, 900);
+  assert.equal(on.sale.waitedMs, 0, "the sale waited for nothing");
+  assert.deepEqual(on.waits, [{ reason: "close-out, R1 leftover at the floor", saleSymbol: "AAA", waitedMs: 400, totalMs: 400 }]);
+  assert.deepEqual(on.r1Sends, []);
+  assert.equal(off.sale.waitedMs, 0);
+  assert.deepEqual(off.waits, []);
+  assert.deepEqual([on.sells, on.cancels], [off.sells, off.cancels]);
+  assert.equal(on.res.flat, true);
+});
+
+test("item e: R1 sent after waiting 150 ms behind a raise (answered at 650 ms): the sale's total stays 0, R1's own record says 150; R1 still goes out at 650 ms (its decision unchanged)", async () => {
+  const on = await raiseWorld(true, 650);
+  assert.equal(on.sale.waitedMs, 0);
+  assert.deepEqual(on.waits, [{ reason: "close-out, R1 leftover at the floor", saleSymbol: "AAA", waitedMs: 150, totalMs: 150 }]);
+  assert.deepEqual(on.r1Sends, [650]);
+  assert.equal(on.w.sim.positionsCount(), 0);
+});

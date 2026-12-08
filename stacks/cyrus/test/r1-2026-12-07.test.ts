@@ -423,7 +423,10 @@ test("R1-5 (G1-1): a piece too late for the minimum (at 800 ms: R1 due at 1,100 
   assert.deepEqual([on.soldAt("AAA"), on.soldAt("CCC"), on.cancels, on.requests], [off.soldAt("AAA"), off.soldAt("CCC"), off.cancels, off.requests]);
 });
 
-test("R1-5 (G1-1, the residual risk for Michael): a replace Alpaca still holds past the fill wait's end (sent at 500, held 1,800 ms) is refused its cancel; the client gives up at 2,000 (unclear), R1's order comes into force at 2,300 and rests; the sale's wait then slows every leftover, within the wait's 6 s bound (simulator: AAA 10,050 ms, CCC 8,550, against 2,500), until R1's order is cancelled and the leftover sold; nothing oversold or left open", async () => {
+// Changed by R1 fix 1 (Michael's item b of 2026-12-08): before it this test pinned AAA at 10,050 ms and CCC at 8,550, twice R1 off's
+// requests. With fix 1 the sale's first look after R1's order came into force (2,500) sends one cancel of it by id, and both leftovers are
+// sold at 2,750. The refused and unclear re-cancel cases, which keep the old figures, are in test/r1-recancel-2026-12-08.test.ts.
+test("R1-5 (G1-1, the residual risk for Michael, since fix 1): a replace Alpaca still holds past the fill wait's end (sent at 500, held 1,800 ms) is refused its cancel; the client gives up at 2,000 (unclear), R1's order comes into force at 2,300; the next look (2,500) sends one cancel of it by id and the leftovers are sold at 2,750 (AAA and CCC; 10,050 and 8,550 before fix 1, 2,500 with R1 off); nothing oversold or left open", async () => {
   const on = await twoPositions(true, 200, 1_800);
   const off = await twoPositions(false, 200, null);
   assert.deepEqual(rows(on.w).map((x) => [x.result, x.timeoutMs]), [["unclear", 1_500]]);
@@ -433,10 +436,12 @@ test("R1-5 (G1-1, the residual risk for Michael): a replace Alpaca still holds p
   const ccc = on.soldAt("CCC");
   assert.equal(aaa.length, 1);
   assert.equal(ccc.length, 1);
-  // The simulator's figures, as group 1 measured them: AAA at 10,050 ms and CCC at 8,550 against 2,500 with R1 off; twice the requests.
-  assert.deepEqual([aaa, ccc], [[[4, 10_050]], [[10, 8_550]]]);
+  assert.deepEqual([aaa, ccc], [[[4, 2_750]], [[10, 2_750]]]);
+  assert.deepEqual(on.w.logs.filter((l) => l.e === "r1_recancel").map((l) => [l.d.symbol, l.d.result, l.d.msAfterCancelAll]), [["AAA", "accepted", 500]]);
   assert.deepEqual(off.soldAt("AAA"), [[4, 2_500]]);
-  assert.equal(on.requests, 2 * off.requests);
+  // Four requests more than R1 off (34 against 30; before fix 1, twice R1 off's): R1's replace, the one re-cancel, and one more look of
+  // the wait (its open orders and positions).
+  assert.deepEqual([on.requests, off.requests], [34, 30]);
   assert.equal((await on.w.sim.listOrders("open")).length, 0);
   assert.equal(on.w.sim.positionsCount(), 0);
   assert.equal(on.w.sim.oversellAttempts, 0);
