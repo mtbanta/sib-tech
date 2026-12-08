@@ -66,15 +66,17 @@ const loadDay = (w: ReturnType<typeof world>, s: string, p = 5) => hold(w, s, 1,
 // 2026-12-07 a load day's default bracket is moved at the floor).
 const twoCent = (w: ReturnType<typeof world>, s: string, p = 5) => hold(w, s, 1, p, p - 0.01, p + 0.01);
 
-test("since option P of 2026-12-07 the quote's limit for the bid is 5 s: a quote at most 5 s old moves from the bid; an older one (6 s, 29 s, 31 s, with or without a fresh trade) is priced at the floor, with its prices and the snapshot's last trade kept (was: up to 30 s from the bid, then the trade or a skip)", () => {
+test("since Michael's item c of 2026-12-08 the quote's limit for the bid is 3 s (5 s under option P of 2026-12-07 before): a quote at most 3 s old moves from the bid; an older one (3.001 s, 3.1 s, 5 s, 6 s, 29 s, 31 s, with or without a fresh trade) is priced at the floor, with its prices and the snapshot's last trade kept (was: up to 30 s from the bid, then the trade or a skip)", () => {
   assert.equal(MOVE_QUOTE_MAX_AGE_MS, 30_000, "kept, for the record only");
-  assert.equal(MOVE_FRESH_QUOTE_MS, 5_000);
+  assert.equal(MOVE_FRESH_QUOTE_MS, 3_000);
   const c = [{ symbol: "AAA", qty: 1, legId: "tp", groupId: "g", oldLimit: 20.05, stopPrice: 19.95 }];
   const now = 1_000_000;
   const q = (ageMs: number) => new Map([["AAA", { bid: 19.99, ask: 20, atMs: now - ageMs, tradePrice: 19.995, tradeAtMs: now - 4_000 }]]);
-  const fresh = pricedMoves(c, q(5_000), now).moves[0]!;
-  assert.deepEqual([fresh.limit, fresh.priceFrom, fresh.floorWhy, fresh.quoteAgeMs], [19.98, "bid", null, 5_000], "exactly 5 s: fresh");
-  for (const age of [5_001, 6_000, 29_000, 31_000]) {
+  for (const age of [2_900, 3_000]) {
+    const fresh = pricedMoves(c, q(age), now).moves[0]!;
+    assert.deepEqual([fresh.limit, fresh.priceFrom, fresh.floorWhy, fresh.quoteAgeMs], [19.98, "bid", null, age], `${age} ms old: fresh (exactly 3 s included)`);
+  }
+  for (const age of [3_001, 3_100, 5_000, 6_000, 29_000, 31_000]) {
     const m = pricedMoves(c, q(age), now).moves[0]!;
     assert.deepEqual([m.limit, m.priceFrom, m.floorWhy, m.floor, m.quoteAgeMs, m.tradePrice, m.tradeAgeMs], [19.97, "floor", "stale_quote", 19.97, age, 19.995, 4_000], `${age} ms old: the floor`);
   }
