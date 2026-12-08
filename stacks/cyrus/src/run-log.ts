@@ -123,6 +123,9 @@ export const STORED_INFO_EVENTS = new Set([
   "r1_replace",
   "r1_skipped",
   "r1_summary",
+  // R1's late fills (Michael's item of 2026-12-08; logging only): one row per fill of R1's order heard after the fill wait ended (the
+  // `r1_replace` row holds only what was heard by its writing), with its time, shares and price (moved-take-profit.ts, R1_LATE_WINDOW_MS).
+  "r1_late_fill",
   // R1 fix 1 (Michael's item b of 2026-12-08): the one cancel by id of an R1 order the cancel of every order did not reach, with Alpaca's answer.
   "r1_recancel",
   // Item 3 of 2026-11-16 (group 2, round 1): a missing-exit sale (the fast sale's too) that stood aside for a sale of the whole account or
