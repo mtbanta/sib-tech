@@ -1916,10 +1916,14 @@ export class Liquidator {
             row.clientId = r.order.clientOrderId;
             counts.accepted++;
             mv.watch.registerR1(a.groupId, r.order.id, m.pair ? flattenLegs(r.order).map((l) => l.id) : []);
-            const lw = r1Late.get(row);
-            if (lw) {
-              lw.r1Id = r.order.id;
-              lw.ids = m.pair ? flattenLegs(r.order).map((l) => l.id) : [];
+            try {
+              const lw = r1Late.get(row); // records only (r1_late_fill)
+              if (lw) {
+                lw.r1Id = r.order.id;
+                lw.ids = m.pair ? flattenLegs(r.order).map((l) => l.id) : [];
+              }
+            } catch {
+              /* a record must never break a sale */
             }
             return;
           }
@@ -1930,8 +1934,12 @@ export class Liquidator {
           if (r.unclear || r.httpStatus === 429) stop ??= r.httpStatus === 429 ? "no further R1 after a rate-limit answer" : "no further R1 after an unclear answer";
           if (!r.unclear) mv.watch.dropR1(a.groupId);
           if (!r.unclear) {
-            const lw = r1Late.get(row); // a definite refusal: no R1 order, nothing to watch
-            if (lw) lw.ended = true;
+            try {
+              const lw = r1Late.get(row); // records only: a definite refusal, no R1 order, nothing to watch
+              if (lw) lw.ended = true;
+            } catch {
+              /* a record must never break a sale */
+            }
           }
         };
         void run()

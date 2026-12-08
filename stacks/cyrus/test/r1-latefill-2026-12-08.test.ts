@@ -64,6 +64,31 @@ test("a fill of R1's order after the fill wait (here after the row is written an
   assert.equal(w.watch.lateWatched(), 0, "the cancel ended the watch");
 });
 
+test("the EQH shape: R1's piece heard 83 ms after the fill wait ended, while the sale is still running (before its r1_replace row is written): one late row, and the r1_replace row still shows no completion by R1", async () => {
+  const w = r1World({ waitEvent: true });
+  const { t0 } = await partialScenario(w, [{ atMs: 200, qty: 6 }], { price: 19.93 }); // under the floor: R1's order rests
+  const realEvent = w.sim.onOrderEvent;
+  w.sim.onOrderEvent = (event, ord, atMs) => {
+    const g = w.sim.replaceCalls[1];
+    if (g && ord.replaces === g.id) return; // R1's own updates: only the one handed over below is heard
+    realEvent?.(event, ord, atMs);
+  };
+  const end = t0 + MOVE_FILL_WAIT_MS;
+  w.sim.plan.push({
+    at: end + 83,
+    run: () => {
+      const r1 = w.sim.orders.flatMap((o) => o.legs).find((l) => l.replaces === w.sim.replaceCalls[1]?.id);
+      if (r1) w.watch.onUpdate({ event: "partial_fill", order: { ...r1, filledQty: 7, status: "partially_filled" }, positionQty: 3, atMs: end + 83, price: 19.94, fillQty: 1 });
+    },
+  });
+  await sale(w);
+  const l = late(w);
+  assert.equal(l.length, 1);
+  assert.deepEqual([l[0]!.event, l[0]!.fillQty, l[0]!.byR1, l[0]!.msAfterFillWaitEnd, l[0]!.r1ReplaceRowWritten], ["partial_fill", 1, true, 83, false]);
+  const row = rows(w)[0]!;
+  assert.deepEqual([row.result, row.filledByR1, row.filledAtMs, row.filledQtyAtEnd], ["accepted", null, null, 7], "a piece that does not complete the move leaves filledByR1 null; filledQtyAtEnd counts it");
+});
+
 test("a fill of R1's order before the fill wait ends is recorded as today (the r1_replace row) and gives no late row", async () => {
   const w = r1World({ waitEvent: true });
   await partialScenario(w, [{ atMs: 200, qty: 6 }]); // the market at 19.96: R1's order at 19.94 fills at once
