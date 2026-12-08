@@ -345,7 +345,8 @@ test("many partial fills: one line an order, the last fill decides how it exited
   await settle();
   await w.go(12_000);
   const e = w.rows("stop_raise_ended")[0];
-  assert.deepEqual([e.exitedBy, e.soldSeen, e.exitOrders, e.exits[0].pieces, e.withoutStopMs], ["raised stop", 40, 1, 20, null]);
+  // Group 2 of 2026-12-07 (logging only): one stop that sold every share in pieces is 0 (it was null before).
+  assert.deepEqual([e.exitedBy, e.soldSeen, e.exitOrders, e.exits[0].pieces, e.withoutStopMs], ["raised stop", 40, 1, 20, 0]);
 });
 
 test("the stop's end learned from a list or a lookup counts too (not only the live updates)", async () => {
