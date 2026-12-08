@@ -100,6 +100,10 @@ export const STORED_INFO_EVENTS = new Set([
   "move_phase_no_room",
   "move_phase_skips",
   "replace_refused",
+  // Close-out speed (Michael's item a of 2026-12-07, night): every replace Alpaca refused, with its whole answer text (option P), and the
+  // move phase's sends, their span and the most in flight at once (option A).
+  "move_replace_refused",
+  "move_phase_sends",
   // Item 3 of 2026-11-16 (group 2, round 1): a missing-exit sale (the fast sale's too) that stood aside for a sale of the whole account or
   // the close-out, with its symbol (the stored `liquidation_result` row has none).
   "unprotected_position_yielded",

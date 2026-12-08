@@ -396,7 +396,7 @@ test("the numbers the design fixes, and every new row is stored", () => {
     else {
       const from = text.indexOf("export class SellGate");
       const to = text.indexOf("\n}\n", from);
-      assert.equal(calls.length, 2);
+      assert.equal(calls.length, 3); // the queued replace, the raise, and (since option A of 2026-12-07) the move lane's replaceInLane
       assert.ok(calls.every((i) => i! > from && i! < to), "inside SellGate");
     }
     // Nothing in the trail reserves in the shared safety budget.

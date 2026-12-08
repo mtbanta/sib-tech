@@ -16,7 +16,7 @@ import { AlpacaError } from "./alpaca-trading.ts";
 import type { SellBroker } from "./broker.ts";
 import { MAX_EARLY_WAKES } from "./early-wake.ts";
 import type { PauseEnd } from "./cancel-seen.ts";
-import { MOVED_TAKE_PROFIT, MOVE_CLIENT_ID_PREFIX, MOVE_FILL_WAIT_MS, MOVE_MAX_PER_SALE, MOVE_SEND_WINDOW_MS, MOVE_SETS_CLIENT_ID, type MoveRow, type MoveWatch, MOVE_REPLACE_TIMEOUT_MS, MOVE_STOPS_TIMEOUT_MS, MOVE_VIEW_MAX_AGE_MS, pricedMoves, type QuoteIn, type Skip, stopVerdict, structuralCandidates, withStops } from "./moved-take-profit.ts";
+import { MOVED_TAKE_PROFIT, MOVE_ALPACA_TEXT_MAX, MOVE_CLIENT_ID_PREFIX, MOVE_FILL_WAIT_MS, MOVE_MAX_PER_SALE, MOVE_PARALLEL, type MovePlan, MOVE_SEND_WINDOW_MS, MOVE_SETS_CLIENT_ID, type MoveRow, type MoveWatch, MOVE_REPLACE_TIMEOUT_MS, MOVE_STOPS_TIMEOUT_MS, MOVE_VIEW_MAX_AGE_MS, pricedMoves, type QuoteIn, type Skip, stopVerdict, structuralCandidates, withStops } from "./moved-take-profit.ts";
 import { isExitPair, pairBroken, pairStopLeg } from "./exit-pair.ts";
 import type { EndedEvent, EndedLookup } from "./ended-reports.ts";
 
@@ -161,7 +161,10 @@ export function openOrderIds(orders: Order[], symbols: ReadonlySet<string>): str
 // `notSent` (logging only, group 2 round 2 of the night release): the error came before any request was sent.
 // The moved take-profit (2026-11-18): what a replace through the gate did. `unclear`: no clear answer came back (a network error, a timeout,
 // a 5xx), so the replace may have happened; `notSent`: stopped before any request.
-export type ReplaceResult = { status: "sent"; order: Order } | { status: "refused"; reason: string } | { status: "error"; reason: string; httpStatus?: number; unclear: boolean; notSent?: true };
+// `alpacaText` (close-out speed, option P's record, Michael's item a of 2026-12-07, night): Alpaca's whole answer text when it refused (a 4xx).
+export type ReplaceResult = { status: "sent"; order: Order } | { status: "refused"; reason: string } | { status: "error"; reason: string; httpStatus?: number; unclear: boolean; notSent?: true; alpacaText?: string };
+// The lane (option A): `held`, nothing was sent (the lane full, the caller's read too old, or the caller's last check said no).
+export type LaneReplaceResult = ReplaceResult | { status: "held"; why: string };
 // The trailing stop (2026-11-30): what a raise through the gate did. `dropped`: nothing was sent (never retried, never left waiting).
 export type RaiseResult = ReplaceResult | { status: "dropped"; why: string };
 export interface RaiseRequest {
@@ -207,7 +210,14 @@ export class SellGate {
   private sent: Array<{ symbol: string; qty: number; at: number }> = [];
   // Sells and replaces asked for and not finished; and the raise going through the gate, with what it is doing.
   private queued = 0;
-  private raising: { symbol: string; phase: "reads" | "sending"; gone: boolean; leave: () => void; answeredAtMs: number | null } | null = null;
+  private raising: { symbol: string; phase: "reads" | "sending"; gone: boolean; leave: () => void; answeredAtMs: number | null; settled: Promise<void> } | null = null;
+  // Close-out speed, option A (Michael's item a of 2026-12-07, night): the moved take-profits' lane (replaceInLane), outside the one-at-a-time
+  // queue above. `laneBusy`: replaces in the lane (waiting for a raise's answer, checking, or sent); at most MOVE_PARALLEL. `laneInFlight`:
+  // those whose request is out and not yet answered. `laneReplaces`: each request sent, with its order ids and when it was answered, so a
+  // sell's check whose read began before that answer counts its shares as open even if the read shows neither order (laneOpenFor).
+  private laneBusy = 0;
+  private laneInFlight = 0;
+  private readonly laneReplaces: Array<{ symbol: string; qty: number; ids: Set<string>; groupId: string | null; endAt: number | null }> = [];
 
   constructor(deps: SellGateDeps) {
     this.d = deps;
@@ -266,9 +276,10 @@ export class SellGate {
       }
     };
   }
-  // True when nothing is going through this queue (the trailing stop raises only then).
+  // True when nothing is going through this queue or the moves' lane (the trailing stop raises only then: never while a take-profit of the
+  // same bracket may be being replaced).
   idle(): boolean {
-    return this.queued === 0 && this.raising === null;
+    return this.queued === 0 && this.raising === null && this.laneBusy === 0;
   }
   private counted<T>(run: Promise<T>): Promise<T> {
     this.queued++;
@@ -291,12 +302,16 @@ export class SellGate {
     if (!this.idle()) return Promise.resolve({ status: "dropped", why: "the sell queue is not empty" });
     let leave: () => void = () => undefined;
     const left = new Promise<void>((r) => (leave = r));
-    const state = { symbol: req.symbol, phase: "reads" as "reads" | "sending", gone: false, leave, answeredAtMs: null as number | null };
+    const state = { symbol: req.symbol, phase: "reads" as "reads" | "sending", gone: false, leave, answeredAtMs: null as number | null, settled: Promise.resolve() };
     this.raising = state;
     const run = this.chain.then(() => this.runRaise(req, state)).finally(() => {
       state.answeredAtMs = this.nowMs();
       if (this.raising === state) this.raising = null;
     });
+    state.settled = run.then(
+      () => undefined,
+      () => undefined,
+    );
     this.chain = Promise.race([run.then(() => undefined, () => undefined), left]);
     return run;
   }
@@ -340,6 +355,7 @@ export class SellGate {
   // check only while it is younger than `maxAgeMs` (default VIEW_MAX_AGE_MS, the sells' rule; at most 10 s); else the gate reads as usual. A
   // replace adds no shares (Alpaca keeps the order's own quantity, already held against the position), so a read a few seconds old cannot let
   // it oversell. It saves the gate's reads during a sale's moves. `timeoutMs`: the replace's own time limit (unclear after it).
+  // Since option A of 2026-12-07 (night) the move phase sends its replaces through replaceInLane instead; this queued path is unchanged.
   replace(req: { orderId: string; symbol: string; qty: number; limitPrice?: number; stopPrice?: number; clientOrderId?: string; reason: string; timeoutMs?: number; raiseSale?: RaiseSale }, view?: { positions: Position[]; open: Order[]; atMs: number; maxAgeMs?: number }, time?: GateReadTimer): Promise<ReplaceResult> {
     const behind = this.behindRaise(req.reason, req.symbol, req.raiseSale);
     const run = this.chain.then(() => (behind?.(), this.runReplace(req, view, time)));
@@ -386,6 +402,96 @@ export class SellGate {
     }
   }
 
+  // Close-out speed, option A (Michael's item a of 2026-12-07, night: "up to 4 replaces at once in a bounded lane that never gets in the way
+  // of a sell's check"; CC's readings A1 to A3). The moved take-profit's replace, OUTSIDE the one-at-a-time queue: it never waits in, holds
+  // or occupies that queue, so no sell's check waits behind it, and up to MOVE_PARALLEL may be in the lane at once (one more is held, not
+  // sent). A replace sends no quantity (Alpaca keeps the order's own), so it adds no shares to what is sold. The check is today's replace
+  // check (a valid quantity, no more than held, the order a sell of that symbol for those shares) against the CALLER's read only: the lane
+  // never reads the broker itself and never touches the queue's kept read or its memory of sells sent (a sell's count depends on both), so a
+  // read older than `maxAgeMs` holds the replace (not sent; before option A the queue read afresh then). The one wait: a trailing raise whose
+  // replace is being sent (a raise replaces the same bracket's stop), until its answer, bounded by the raise's own time limit; a raise still
+  // reading is dropped, as for any sell. Then `beforeSend` (the caller's last checks: the send window, the request budget's room, a stop
+  // after a 429 or an unclear answer) is asked, and nothing is awaited between it and the request. `onSend` is told the moment the request
+  // goes out and how many of the lane's requests are then in flight, this one included. One request, never retried here or in the client.
+  async replaceInLane(
+    req: { orderId: string; symbol: string; qty: number; limitPrice: number; clientOrderId?: string; reason: string; timeoutMs: number; raiseSale?: RaiseSale; groupId?: string },
+    given: { positions: Position[]; open: Order[]; atMs: number; maxAgeMs?: number },
+    opts: { beforeSend?: () => string | null; onSend?: (x: { atMs: number; inFlight: number }) => void } = {},
+  ): Promise<LaneReplaceResult> {
+    if (this.laneBusy >= MOVE_PARALLEL) return { status: "held", why: `${MOVE_PARALLEL} replaces already in the lane` };
+    this.laneBusy++;
+    try {
+      const behind = this.behindRaise(req.reason, req.symbol, req.raiseSale);
+      const r = this.raising;
+      if (r && r.phase === "sending") await r.settled;
+      behind?.();
+      const held = given.positions.find((p) => p.symbol === req.symbol)?.qty ?? 0;
+      // Michael's item 3 of 2026-12-04 (about 9:40 AM CT), as in runReplace: a quantity that is not a valid number is refused, with the row
+      // and the alert.
+      if (!Number.isFinite(req.qty)) {
+        const raw = String(req.qty);
+        const reason = `refused a replace for ${req.symbol} (${reasonShown(req.reason)}): the quantity is not a valid number (${invalidShown(raw)}), so it cannot be checked`;
+        const alerted = this.alertInvalidFreeCount(req.symbol, `**Michael: ${reason}.** Nothing was sent. This points to a fault in the shares the order change named; check the order at Alpaca.`);
+        this.d.log?.("replace_refused", { symbol: req.symbol, orderId: req.orderId, qty: null, held, reason: req.reason, invalidQty: raw, alerted });
+        return { status: "refused", reason };
+      }
+      const maxAge = Math.min(given.maxAgeMs ?? VIEW_MAX_AGE_MS, 10_000);
+      if (!(this.nowMs() - given.atMs < maxAge)) return { status: "held", why: `the sale's read is over ${maxAge} ms old` };
+      const why = replaceWhyNot(given, req);
+      if (why) {
+        this.d.log?.("replace_refused", { symbol: req.symbol, orderId: req.orderId, qty: req.qty, held, reason: req.reason, why });
+        return { status: "refused", reason: `refused a replace for ${req.symbol} (${reasonShown(req.reason)}): ${why}` };
+      }
+      const stop = opts.beforeSend?.() ?? null;
+      if (stop) return { status: "held", why: stop };
+      // From here to the request nothing is awaited. `onSend` throwing stops this replace before anything is sent (the throw reaches the
+      // caller, as before option A when the move's own preparation threw).
+      const t = this.nowMs();
+      opts.onSend?.({ atMs: t, inFlight: this.laneInFlight + 1 });
+      this.pruneLane(t);
+      const entry = { symbol: req.symbol, qty: req.qty, ids: new Set([req.orderId]), groupId: req.groupId ?? null, endAt: null as number | null };
+      this.laneReplaces.push(entry);
+      this.laneInFlight++;
+      try {
+        const order = await this.d.broker.replaceOrder(req.orderId, { limitPrice: req.limitPrice, ...(req.clientOrderId !== undefined ? { clientOrderId: req.clientOrderId } : {}) }, req.timeoutMs);
+        entry.ids.add(order.id);
+        for (const l of flattenLegs(order)) entry.ids.add(l.id);
+        return { status: "sent", order };
+      } catch (err) {
+        return this.replaceFailed(err);
+      } finally {
+        entry.endAt = this.nowMs();
+        this.laneInFlight--;
+      }
+    } finally {
+      this.laneBusy--;
+    }
+  }
+
+  // The lane's memory is kept only while a read could still be judged against it: a read in use is never more than VIEW_MAX_AGE_MS old.
+  private pruneLane(t: number): void {
+    for (let i = this.laneReplaces.length - 1; i >= 0; i--) {
+      const e = this.laneReplaces[i]!;
+      if (e.endAt !== null && e.endAt < t - VIEW_MAX_AGE_MS - 1_000) this.laneReplaces.splice(i, 1);
+    }
+  }
+
+  // CC's reading A1 (for Michael to confirm): the shares a sell's check adds as open for a symbol because of the lane. A replace counts when
+  // its request was in flight as the read began (sent and not answered before `v.at`, the moment just before the open orders were read) and
+  // the read shows none of its orders open: neither the old order (pending replace), nor the new one, nor any order of its bracket (an
+  // order listed counts by itself, as always). Then its whole quantity is added. It never lowers the count, so it can only make a sell
+  // smaller or refused, never larger; a read begun after the answer shows Alpaca's own state and nothing is added.
+  private laneOpenFor(symbol: string, v: { open: Order[]; at: number }, notCounted?: (id: string) => boolean): number {
+    let add = 0;
+    for (const e of this.laneReplaces) {
+      if (e.symbol !== symbol) continue;
+      if (e.endAt !== null && !(v.at < e.endAt)) continue;
+      const listed = v.open.some((o) => [o, ...flattenLegs(o)].some((x) => x.symbol === symbol && x.side === "sell" && OPEN_STATUSES.has(x.status) && !(notCounted?.(x.id) ?? false) && (e.ids.has(x.id) || (x.replaces !== null && x.replaces !== undefined && e.ids.has(x.replaces)) || (e.groupId !== null && x.groupId === e.groupId))));
+      if (!listed) add += e.qty;
+    }
+    return add;
+  }
+
   // A raise's one replace, never retried here or in the client. The gate's kept view is untouched (a replace adds no shares).
   private async sendRaise(orderId: string, change: { stopPrice: number; clientOrderId: string }, timeoutMs: number): Promise<ReplaceResult> {
     try {
@@ -400,7 +506,14 @@ export class SellGate {
     const status = err instanceof AlpacaError ? err.status : undefined;
     const notSent = status === 0;
     const unclear = !notSent && (status === undefined || status >= 500);
-    return { status: "error", reason: (err as Error).message.slice(0, 200), ...(status !== undefined ? { httpStatus: status } : {}), unclear, ...(notSent ? { notSent: true as const } : {}) };
+    // Option P's record (CC's reading P4): a refusal by Alpaca (a 4xx) keeps Alpaca's whole answer text (the response body, else the whole
+    // message), not shortened; `reason` stays shortened as before.
+    let alpacaText: string | undefined;
+    if (status !== undefined && status >= 400 && status < 500) {
+      const body = err instanceof AlpacaError && typeof err.body === "string" && err.body.length > 0 ? err.body : (err as Error).message;
+      alpacaText = String(body).slice(0, MOVE_ALPACA_TEXT_MAX);
+    }
+    return { status: "error", reason: (err as Error).message.slice(0, 200), ...(status !== undefined ? { httpStatus: status } : {}), unclear, ...(notSent ? { notSent: true as const } : {}), ...(alpacaText !== undefined ? { alpacaText } : {}) };
   }
 
   // True when the next sell will first read the broker again (2 requests: open orders, then positions). The loss stop's retry
@@ -531,7 +644,12 @@ export class SellGate {
     }
     // The close-out fix (2026-12-03, night): a whole-account market sell leaves out orders reported ended before this read began.
     const notCounted = endedNotCounted(req.ended, pos, v.at);
-    const open = openSellQty(v.open, req.symbol, notCounted);
+    // Close-out speed, option A (Michael's item a of 2026-12-07, night; CC's reading A1): a moved take-profit's replace in flight in the lane
+    // when this read began, whose order (the old one, the new one, or its bracket) the read does not show open, still counts as open for its
+    // shares, so this check never counts fewer shares open than are really open for sale. Zero when no replace was in flight.
+    const laneOpen = this.laneOpenFor(req.symbol, v, notCounted);
+    const openListed = openSellQty(v.open, req.symbol, notCounted);
+    const open = openListed + laneOpen;
     const unseen = this.sent.filter((x) => x.symbol === req.symbol && x.at >= (this.view?.at ?? 0)).reduce((n, x) => n + x.qty, 0);
     const byCount = held - open - unseen;
     const free = pos?.qtyAvailable != null ? Math.min(byCount, pos.qtyAvailable - unseen) : byCount;
@@ -540,16 +658,16 @@ export class SellGate {
       // any order out because the live updates had reported it ended (`openCounted`, what the check used, is below it, or an order is
       // named), the row adds `openCounted` and the orders, and the alert says how many listed orders were left out.
       const left = notCounted ? notCountedSells(v.open, req.symbol, req.ended, notCounted, v.at) : [];
-      let listed = open;
+      let listed = openListed;
       try {
         if (notCounted) listed = openSellQty(v.open, req.symbol);
       } catch {
-        listed = open;
+        listed = openListed;
       }
-      const leftOutAny = left.length > 0 || listed > open + EPS;
+      const leftOutAny = left.length > 0 || listed > openListed + EPS;
       const leftNote = !leftOutAny ? "" : left.length > 0 ? ` (${left.length} more order${left.length === 1 ? "" : "s"} Alpaca still listed, reported cancelled or filled, not counted)` : " (orders Alpaca still listed, reported cancelled or filled, not counted)";
       const reason = `refused a sell of ${req.qty} ${req.symbol} (${reasonShown(req.reason)}): ${held} held, ${open + unseen} already being sold${leftNote}, so ${Math.max(0, free)} can be sold`;
-      this.d.log?.("sell_refused", { symbol: req.symbol, qty: req.qty, held, open: listed, unseen, reason: req.reason, ...(leftOutAny ? { openCounted: open, qtyAvailable: pos?.qtyAvailable ?? null, notCounted: left.slice(0, 5), notCountedMore: Math.max(0, left.length - 5) } : {}) });
+      this.d.log?.("sell_refused", { symbol: req.symbol, qty: req.qty, held, open: listed, unseen, reason: req.reason, ...(leftOutAny ? { openCounted: openListed, qtyAvailable: pos?.qtyAvailable ?? null, notCounted: left.slice(0, 5), notCountedMore: Math.max(0, left.length - 5) } : {}), ...(laneOpen > 0 ? { laneOpen } : {}) });
       this.view = null; // look again next time
       // Not awaited: Discord's own rate limit must never hold up the next sell, close-out sells included.
       void this.d.say("alerts", `**Michael: ${reason}.** A sell larger than the position would be a short sale, and this stack is long only. Nothing was sent.`, { mentionOwner: true }).catch(() => undefined);
@@ -1353,7 +1471,8 @@ export class Liquidator {
     // The moved take-profit (Michael's decision of 2026-11-18; his answers "moves first" and "one bracket only"): in a sale that is not one
     // entry's own (a sale of the whole account, or a close-out's retry of named symbols), once, in round 1, from the positions and open orders
     // that round has just read (no extra trading request when nothing qualifies): the take-profits that qualify (moved-take-profit.ts) are
-    // replaced with a selling limit, one at a time inside fixed bounds, and the sale waits up to MOVE_FILL_WAIT_MS for them (ending early once
+    // replaced with a selling limit, up to MOVE_PARALLEL at a time in the sell gate's lane since option A of 2026-12-07 (one at a time before),
+    // inside fixed bounds, and the sale waits up to MOVE_FILL_WAIT_MS for them (ending early once
     // the live updates report every one filled). If any replace was sent, round 1 then starts again from fresh reads, exactly as today: its
     // cancels also cancel a moved take-profit that did not fill (whatever its id), and those shares are sold at market (the fallback).
     let movePhaseDone = !(MOVED_TAKE_PROFIT.on && this.d.moves && !o.ownEntryOnly);
@@ -1389,7 +1508,7 @@ export class Liquidator {
     const MOVE_SKIPS_STORED = 40;
     // The moves this phase planned to send, how many it tried, and whether the ones not sent are already listed: if the phase throws
     // part way (group 1 and group 2, round 1 notes), the moves never tried are listed as "move phase failed".
-    let sendList: Array<{ symbol: string }> = [];
+    let sendList: MovePlan[] = [];
     let triedSoFar = 0;
     let unsentListed = false;
     const movePhase = async (held: Position[], open: Order[], readAtMs: number): Promise<boolean> => {
@@ -1421,6 +1540,58 @@ export class Liquidator {
         }
       }
       return sent > 0;
+    };
+    // Close-out speed (Michael's item a of 2026-12-07, night): ONE replace of one position's resting take-profit at a given limit, through the
+    // sell gate's lane (SellGate.replaceInLane), with its row. Kept as one function for the next piece (R1, a second replace of a partly
+    // filled move's leftover at the floor). The row is made the moment the request goes out (or when the gate refuses before any request);
+    // the live updates' watch expects the move before the request (a fill may come before the answer). Nothing is retried here. A refusal
+    // by Alpaca (a 4xx) is also stored at once as `move_replace_refused`, with Alpaca's whole answer text (CC's reading P4); the position
+    // then takes today's path, as before. Returns the row (null when nothing was sent and the gate did not refuse) and the lane's result.
+    const sendMove = async (m: MovePlan, limit: number, ctx: { live: boolean | null; view: { positions: Position[]; open: Order[]; atMs: number; maxAgeMs?: number }; beforeSend?: () => string | null; onSend?: (x: { atMs: number; inFlight: number }) => void }): Promise<{ row: MoveRow | null; result: LaneReplaceResult }> => {
+      const mv = this.d.moves!;
+      const sentAtMs = this.d.now().getTime();
+      const cid = MOVE_SETS_CLIENT_ID.on ? `${MOVE_CLIENT_ID_PREFIX}${o.tradeDate.replaceAll("-", "")}-${m.symbol}-${sentAtMs.toString(36)}` : undefined;
+      const made: { row: MoveRow | null } = { row: null };
+      const makeRow = (requestSentAtMs: number | null, inFlight: number | null): MoveRow => {
+        const r: MoveRow = { ...(m.pair ? { pair: true as const } : {}), reason: o.reason, symbol: m.symbol, qty: m.qty, oldId: m.legId, newId: null, groupId: m.groupId, limit, oldLimit: m.oldLimit, stopPrice: m.stopPrice, bid: m.bid, quoteAgeMs: m.quoteAgeMs, tradePrice: m.tradePrice, tradeAgeMs: m.tradeAgeMs, priceFrom: m.priceFrom, floor: m.floor, floorWhy: m.floorWhy, sentAtMs, answerMs: 0, requestSentAtMs, inFlight, accepted: false, answer: null, alpacaText: null, httpStatus: null, clientId: cid ?? null, filledAtMs: null, timeToFillMs: null, filledQtySeen: null, stopCancelledByAlpaca: null, fallback: null, fallbackSoldQty: 0, liveUpdates: ctx.live };
+        moveRows.push(r);
+        return r;
+      };
+      const r = await this.d.gate.replaceInLane(
+        { orderId: m.legId, symbol: m.symbol, qty: m.qty, limitPrice: limit, ...(cid ? { clientOrderId: cid } : {}), reason: `${o.reason}, moved take-profit`, timeoutMs: MOVE_REPLACE_TIMEOUT_MS, raiseSale, ...(m.pair ? {} : { groupId: m.groupId }) },
+        ctx.view,
+        {
+          ...(ctx.beforeSend ? { beforeSend: ctx.beforeSend } : {}),
+          onSend: (x) => {
+            made.row = makeRow(x.atMs, x.inFlight);
+            mv.watch.expect(m.groupId, m.legId, m.qty, m.pair?.legIds ?? []); // before the request: a fill may come before the answer
+            ctx.onSend?.(x);
+          },
+        },
+      );
+      if (r.status === "held") return { row: null, result: r };
+      const done: MoveRow = made.row ?? makeRow(null, null);
+      done.answerMs = this.d.now().getTime() - sentAtMs;
+      if (r.status === "sent") {
+        done.accepted = true;
+        done.newId = r.order.id;
+        done.clientId = r.order.clientOrderId;
+        mv.watch.register(m.groupId, r.order.id, m.pair ? flattenLegs(r.order).map((l) => l.id) : []);
+      } else {
+        done.answer = r.status === "refused" ? `sell gate: ${r.reason}` : r.unclear ? `unclear: ${r.reason}` : r.reason;
+        done.httpStatus = r.status === "error" ? (r.httpStatus ?? null) : null;
+        if (r.status === "error" && r.alpacaText !== undefined) {
+          done.alpacaText = r.alpacaText;
+          try {
+            this.d.log?.("move_replace_refused", { reason: o.reason, symbol: m.symbol, orderId: m.legId, limit, stopPrice: m.stopPrice, oldLimit: m.oldLimit, floor: m.floor, priceFrom: m.priceFrom, floorWhy: m.floorWhy, httpStatus: r.httpStatus ?? null, alpacaText: r.alpacaText });
+          } catch {
+            /* a record must never break a sale */
+          }
+        }
+        if (!(r.status === "error" && r.unclear)) mv.watch.drop(m.groupId);
+      }
+      (steps.replaces ??= []).push({ symbol: m.symbol, at: stamp(), accepted: done.accepted });
+      return { row: done, result: r };
     };
     const movePhaseInner = async (held: Position[], open: Order[], readAtMs: number): Promise<number> => {
       const mv = this.d.moves!;
@@ -1478,57 +1649,74 @@ export class Liquidator {
       } catch {
         live = null;
       }
-      // Why the moves after a stop were not sent (stored with the skips).
-      let notSentWhy: string | null = null;
-      let tried = 0;
       sendList = moves.slice(0, MOVE_MAX_PER_SALE);
       if (moves.length > MOVE_MAX_PER_SALE) phaseSkips.push(...moves.slice(MOVE_MAX_PER_SALE).map((m) => ({ symbol: m.symbol, why: `more than ${MOVE_MAX_PER_SALE} moves in one sale` })));
-      for (const m of moves.slice(0, MOVE_MAX_PER_SALE)) {
-        if (this.d.now().getTime() - t0 > MOVE_SEND_WINDOW_MS) {
-          notSentWhy = `send window of ${MOVE_SEND_WINDOW_MS} ms over`;
-          break;
+      // Close-out speed, option A (Michael's item a of 2026-12-07, night; CC's readings A1 to A3): up to MOVE_PARALLEL replaces in flight at
+      // once, in the sell gate's lane, never in its one-at-a-time sell queue. `halt`: why no NEW replace is started (the first reason wins):
+      // the 3 s send window (from the first send) or the 30-move cap (the list above), a sale that goes first, no room in the request budget,
+      // or a 429 or an unclear answer ("after an unclear or 429 answer, send no more"). Replaces already in flight are waited for (each within
+      // MOVE_REPLACE_TIMEOUT_MS, the client's own time limit); nothing is retried. Bounded: at most MOVE_MAX_PER_SALE requests, MOVE_PARALLEL
+      // at a time, none started after the window.
+      let halt: string | null = null;
+      let next = 0;
+      const sends: Array<{ atMs: number; inFlight: number }> = [];
+      // The checks asked right before each request (today's order: the window, a sale that goes first, the room; the room is
+      // `urgentRoom(1)` in the worker, asked with nothing awaited between it and the request, so each send sees the ones before it charged).
+      const whyNot = (): string | null => {
+        if (halt) return halt;
+        if (this.d.now().getTime() - t0 > MOVE_SEND_WINDOW_MS) halt = `send window of ${MOVE_SEND_WINDOW_MS} ms over`;
+        else if (yieldNow()) halt = "a sale that goes first was asked for";
+        else if (mv.room && !mv.room()) {
+          halt = "no room in the request budget";
+          this.d.log?.("move_phase_no_room", { reason: o.reason, sent: sends.length, left: sendList.length - sends.length });
         }
-        if (yieldNow()) {
-          notSentWhy = "a sale that goes first was asked for";
-          break;
-        }
-        if (mv.room && !mv.room()) {
-          this.d.log?.("move_phase_no_room", { reason: o.reason, sent, left: moves.length - sent });
-          notSentWhy = "no room in the request budget";
-          break;
-        }
-        tried++;
-        triedSoFar = tried;
-        const sentAtMs = this.d.now().getTime();
-        const cid = MOVE_SETS_CLIENT_ID.on ? `${MOVE_CLIENT_ID_PREFIX}${o.tradeDate.replaceAll("-", "")}-${m.symbol}-${sentAtMs.toString(36)}` : undefined;
-        const row: MoveRow = { ...(m.pair ? { pair: true as const } : {}), reason: o.reason, symbol: m.symbol, qty: m.qty, oldId: m.legId, newId: null, groupId: m.groupId, limit: m.limit, oldLimit: m.oldLimit, stopPrice: m.stopPrice, bid: m.bid, quoteAgeMs: m.quoteAgeMs, tradePrice: m.tradePrice, tradeAgeMs: m.tradeAgeMs, priceFrom: m.priceFrom, sentAtMs, answerMs: 0, accepted: false, answer: null, httpStatus: null, clientId: cid ?? null, filledAtMs: null, timeToFillMs: null, filledQtySeen: null, stopCancelledByAlpaca: null, fallback: null, fallbackSoldQty: 0, liveUpdates: live };
-        moveRows.push(row);
-        mv.watch.expect(m.groupId, m.legId, m.qty, m.pair?.legIds ?? []); // before the send: a fill may come before the answer
-        const r = await this.d.gate.replace({ orderId: m.legId, symbol: m.symbol, qty: m.qty, limitPrice: m.limit, ...(cid ? { clientOrderId: cid } : {}), reason: `${o.reason}, moved take-profit`, timeoutMs: MOVE_REPLACE_TIMEOUT_MS, raiseSale }, { positions: held, open, atMs: readAtMs, maxAgeMs: MOVE_VIEW_MAX_AGE_MS }, gateTimer);
-        row.answerMs = this.d.now().getTime() - sentAtMs;
-        if (r.status === "sent") {
-          sent++;
-          row.accepted = true;
-          row.newId = r.order.id;
-          row.clientId = r.order.clientOrderId;
-          mv.watch.register(m.groupId, r.order.id, m.pair ? flattenLegs(r.order).map((l) => l.id) : []);
-          accepted.push({ groupId: m.groupId, row });
-        } else {
-          if (r.status === "error" && !r.notSent) sent++; // a request went out (refused by Alpaca, or no clear answer)
-          row.answer = r.status === "refused" ? `sell gate: ${r.reason}` : r.unclear ? `unclear: ${r.reason}` : r.reason;
-          row.httpStatus = r.status === "error" ? (r.httpStatus ?? null) : null;
-          if (!(r.status === "error" && r.unclear)) mv.watch.drop(m.groupId);
-          // No further replace after a rate-limit answer or an unclear one: the rest take today's path.
-          if (r.status === "error" && (r.unclear || r.httpStatus === 429)) {
-            (steps.replaces ??= []).push({ symbol: m.symbol, at: stamp(), accepted: false });
-            notSentWhy = r.httpStatus === 429 ? "no further move after a rate-limit answer" : "no further move after an unclear answer";
+        return halt;
+      };
+      const worker = async (): Promise<void> => {
+        while (halt === null && next < sendList.length) {
+          const m = sendList[next]!;
+          next++;
+          triedSoFar = next;
+          let out: { row: MoveRow | null; result: LaneReplaceResult };
+          try {
+            out = await sendMove(m, m.limit, { live, view: { positions: held, open, atMs: readAtMs, maxAgeMs: MOVE_VIEW_MAX_AGE_MS }, beforeSend: whyNot, onSend: (x) => void sends.push(x) });
+          } catch (err) {
+            halt ??= "move phase failed";
+            // A send that threw before its request went out has no row: it is listed with the moves never tried.
+            if (!moveRows.some((x) => x.oldId === m.legId)) phaseSkips.push({ symbol: m.symbol, why: "move phase failed" });
+            throw err;
+          }
+          const r = out.result;
+          if (r.status === "held") {
+            halt ??= r.why;
+            phaseSkips.push({ symbol: m.symbol, why: r.why });
             break;
           }
+          if (r.status === "sent") {
+            sent++;
+            accepted.push({ groupId: m.groupId, row: out.row! });
+          } else if (r.status === "error") {
+            if (!r.notSent) sent++; // a request went out (refused by Alpaca, or no clear answer)
+            // No new replace after a rate-limit answer or an unclear one: the rest take today's path.
+            if (r.unclear || r.httpStatus === 429) halt ??= r.httpStatus === 429 ? "no further move after a rate-limit answer" : "no further move after an unclear answer";
+          }
         }
-        (steps.replaces ??= []).push({ symbol: m.symbol, at: stamp(), accepted: row.accepted });
-      }
-      if (notSentWhy) phaseSkips.push(...moves.slice(tried, MOVE_MAX_PER_SALE).map((m) => ({ symbol: m.symbol, why: notSentWhy! })));
+      };
+      const lanes = await Promise.allSettled(Array.from({ length: Math.min(MOVE_PARALLEL, sendList.length) }, () => worker()));
+      const failed = lanes.find((x): x is PromiseRejectedResult => x.status === "rejected");
+      if (failed) throw failed.reason;
+      if (halt) phaseSkips.push(...sendList.slice(next).map((m) => ({ symbol: m.symbol, why: halt! })));
       unsentListed = true;
+      // CC's reading A5 (logging only): the span from the first to the last request sent and the most in flight at once, for the reviews.
+      if (sends.length > 0) {
+        try {
+          const first = Math.min(...sends.map((x) => x.atMs));
+          const lastAt = Math.max(...sends.map((x) => x.atMs));
+          this.d.log?.("move_phase_sends", { reason: o.reason, parallel: MOVE_PARALLEL, requests: sends.length, firstSentAt: new Date(first).toISOString(), lastSentAt: new Date(lastAt).toISOString(), spanMs: lastAt - first, maxInFlight: Math.max(...sends.map((x) => x.inFlight)), stoppedBy: halt });
+        } catch {
+          /* a record must never break a sale */
+        }
+      }
       if (accepted.length > 0) {
         // Bounded by time: until every accepted move has filled, or MOVE_FILL_WAIT_MS after the last one was sent. Each wait ends early at a
         // live update for these symbols; the count is a backstop against a burst of updates (no request is made here).
