@@ -88,9 +88,11 @@
 //    heredoc body) hold hash, alias, unalias, enable, disable, functions, function, source, autoload, trap,
 //    emulate, zmodload, eval, unfunction or unhash anywhere, a program named ".", typeset, unset or their kin with
 //    an f option, a name followed by ( ), or PATH, path, FPATH, fpath, BASH_ENV, ENV, ZDOTDIR or zsh's functions,
-//    aliases, commands and kin (assigned, subscripted or named alone), when any word or unquoted heredoc body
-//    holds a ${ } that may assign (=, :=, ::=, for any name), uses zsh's P flag or nests another ${ } (round 4:
-//    zsh's : ${PATH::=dir} sets PATH from inside an expansion), or when the program is named by a path outside /bin, /usr/bin,
+//    aliases, commands and kin (assigned, subscripted or named alone), when any word (in any quoting, redirect
+//    targets too) or unquoted heredoc body holds ${ at all (rounds 4 and 5: zsh's : ${PATH::=dir} sets PATH from
+//    inside an expansion, and X='${PATH::=dir}'; : ${(e)X} or print -P does it from stored text), when the command
+//    names zsh's promptsubst option (any case, underscores ignored) or runs print with a P option, or when the
+//    program is named by a path outside /bin, /usr/bin,
 //    /usr/local/bin and /opt/homebrew/bin (a scratch script named grep or cat).
 //    None of these apply when the command's output goes into a pipe (grep's pattern apart: the pipe carries
 //    grep's output, which the next program may still use, for example xargs reading file names, and that output
@@ -145,7 +147,8 @@
 //   command (unchanged by the change of 2026-12-06).
 // - A redefined program name or a prepared file: point 4 gives no text position when the command's own words
 //   define a function or alias, use hash, enable, disable, source, ".", autoload, trap, emulate, zmodload, eval,
-//   unfunction or unhash, change PATH, fpath or zsh's command tables (also from inside a ${ } that assigns), name
+//   unfunction or unhash, change PATH, fpath or zsh's command tables (also from inside a ${ }, or from stored text
+//   holding ${ evaluated later), name promptsubst or run print -P, name
 //   GREP_OPTIONS or RIPGREP_CONFIG_PATH, or name the program by a path outside the system folders (rounds 3 and 4).
 //   Not seen: such a name or setting built at run time (for example GREP_OPTIONS spelled from pieces, or exported
 //   by eval of escaped text), a setting in the shell's inherited environment, a file written earlier and read later
@@ -409,12 +412,6 @@ function nameVar(n) {
   return varRef(n);
 }
 
-// The inside of a ${ }: true when it may assign (any =, which covers =, := and ::=), uses a flag group holding P
-// (zsh's ${(P)X}), or holds a nested ${ (round 4).
-function assignsIn(c) {
-  return c.includes("=") || /\([^)]*P/.test(c) || c.includes("${");
-}
-
 function braceVar(c) {
   if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(c)) return nameVar(c);
   // Any other ${HOME...} or ${USER...} form (an operator, an index, a nested default, a ~) may give the home
@@ -531,13 +528,12 @@ function lex(src) {
     const rest = src.slice(i, i + 1024);
     let m = /^\$\{([^}]*)\}/.exec(rest);
     if (m) {
-      // A ${ } that assigns (zsh and bash ${X=v}, ${X:=v}, zsh ${X::=v}, also on a subscript such as
-      // ${commands[sed]::=x}), uses zsh's P flag (${(P)X::=v} assigns to the variable named by X), or holds another
-      // ${ }: it may change which program a name runs, so the word marks the whole call (round 4).
-      if (assignsIn(m[1])) {
-        ensure();
-        word.assigns = true;
-      }
+      // Any ${ } marks the whole call (rounds 4 and 5): one that assigns (zsh and bash ${X=v}, ${X:=v}, zsh
+      // ${X::=v}, also on a subscript such as ${commands[sed]::=x}), one with a flag group (zsh's ${(P)X::=v}
+      // assigns to the variable named by X, and ${(e)X} evaluates a stored ${PATH::=dir}), or a plain one, whose
+      // value may be text that a later (e), print -P or PS4 evaluates.
+      ensure();
+      word.assigns = true;
       append(braceVar(m[1]), true);
       i += m[0].length;
       return;
@@ -1643,8 +1639,15 @@ function analyze(src, env, cwdsIn, oldIn, varsIn, depth) {
     // A ${ } that assigns or uses the P flag, in any word (a redirect target too) or in an unquoted heredoc body,
     // which the shell expands (round 4).
     for (const h of s.heredocs) if (!h.quoted && /\$\{/.test(h.body)) env.state.redefine = true;
+    // print with a P option expands its text as a prompt, which can run a stored ${PATH::=dir} (round 5).
+    if (p.name === "print" && s.words.slice(p.idx + 1).some((w) => !w.target && /^-[A-Za-z]*P/.test(w.text))) env.state.redefine = true;
     for (const w of s.words) {
-      if (w.assigns) env.state.redefine = true;
+      // Any ${ } read by the shell (w.assigns), or a literal ${ in a word's text in any quoting: a value stored
+      // for later evaluation by (e), print -P or PS4 (round 5). Quoted heredoc bodies are not words and stay data.
+      if (w.assigns || w.text.includes("${")) env.state.redefine = true;
+      // setopt PROMPT_SUBST, set -o promptsubst, unsetopt no_prompt_subst and the like: zsh ignores case and
+      // underscores in option names (round 5).
+      if (w.text.toLowerCase().replaceAll("_", "").includes("promptsubst")) env.state.redefine = true;
       if (w.target) continue;
       if (REDEFINE_WORDS.has(w.text) || REDEFINE_VARS.test(w.text)) env.state.redefine = true;
       if (/GREP_OPTIONS|RIPGREP_CONFIG_PATH/.test(w.text)) env.state.grepEnv = true;

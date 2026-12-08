@@ -930,6 +930,34 @@ test("D stays refused, round 4 item 3: unfunction, unhash -f and unset -f give n
   refuse(bash(`unset -f grep; grep '/Users/mtbanta/.zshrc' builds/a.md`), "b");
 });
 
+test("D stays refused, round 5: a stored ${ } evaluated later, promptsubst and print -P", () => {
+  // Group 2 round 4 measured in zsh 5.9 -f with stand-ins: X='${PATH::=dir}'; : ${(e)X} and
+  // setopt promptsubst; print -P '${PATH::=dir}' each ran a stand-in sed.
+  const S = "sed -n 's|a|/Users/mtbanta/x|p' builds/a.md";
+  const G = "grep '/Users/mtbanta/.zshrc' builds/a.md";
+  // The stored value is written as bin here (the stand-in folder in the measurement), so the word itself passes
+  // the path check and the test shows the ${ rule.
+  refuse(bash(`X='\${PATH::=bin}'; : \${(e)X}; ${S}`), "b");
+  refuse(bash(`X="\\\${PATH::=bin}"; ${G}`), "b");
+  refuse(bash(`X='\${PATH::=bin}'; cat > ${SC}/x <<'EOF'\n/Users/mtbanta/y\nEOF`), "b");
+  refuse(bash(`: \${(q)X}; ${G}`), "b");
+  refuse(bash(`setopt promptsubst; print -P '\${PATH::=bin}' >/dev/null; ${S}`), "b");
+  refuse(bash(`setopt PROMPT_SUBST; ${G}`), "b");
+  refuse(bash(`set -o prompt_subst; ${G}`), "b");
+  refuse(bash(`print -P x; ${G}`), "b");
+  refuse(bash(`print -rP x; ${G}`), "b");
+});
+
+test("D both allow, round 5: a quoted heredoc with a template ${ }, and a command with no ${", () => {
+  allow(bash(`cat > ${SC}/b/t.mjs <<'EOF'\nconsole.log(\`value \${re}\`);\nEOF`));
+  allow(bash("grep -n claude-501 builds/a.md"));
+});
+
+test("D new allow, round 5: a quoted heredoc with a template ${ } and a home path keeps its body as data", () => {
+  allow(bash(`cat > ${SC}/b/t.mjs <<'EOF'\nconst p = \`/Users/mtbanta/.fly/\${name}\`;\nEOF`));
+  allow(bash("grep -n '/Users/mtbanta/.fly' builds/a.md"));
+});
+
 test("D new allow, round 4: plain git messages and a plain pattern keep their text positions", () => {
   allow(bash(`git commit -m '/Users/mtbanta/.fly is the Fly folder'`));
   allow(bash(`git commit --no-edit -m '/Users/mtbanta/.fly'`));
