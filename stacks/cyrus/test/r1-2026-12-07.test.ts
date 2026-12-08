@@ -87,11 +87,13 @@ async function cmdWorld(nowIso: string, calendar: Array<{ date: string; open: st
 test("R1-1: in session `r1 on` is stored for today only, the worker's copy at once, one `r1_switch` row; `r1` says so; `r1 off` clears it; plain one-line replies with no footer and no dashes", async () => {
   const w = await cmdWorld(`${D}T15:00:00Z`, [full(D), full("2026-11-03")], [D, "2026-11-03"]);
   const on = await w.send("r1 on");
-  assert.match(on, /^R1 on for today, Monday 2026-11-02: in the regular close-out, the first mid-day close-out and the afternoon window's close-out \(each with its retries; not the second mid-day close-out, 12:30 PM CT by default\), .* has its limit replaced once at the stop plus 2 cents; any refusal or unclear answer leaves the usual sale\. It applies from the next close-out try that starts\. A try already selling keeps its setting; the close-out's next try reads the switch again\. For today only: off again at the start of the next trading day, or with `r1 off`\.$/);
+  assert.match(on, /^R1 on for today, Monday 2026-11-02: in the regular close-out, the first mid-day close-out and the afternoon window's close-out \(each with its retries; not the second mid-day close-out, 12:30 PM CT by default\), .* has its limit replaced once at the stop plus 2 cents; it is sent only when at least 1\.3 s of the 2 s fill wait is left, so it may not fire often; any refusal or unclear answer leaves the usual sale\. It applies from the next close-out try that starts\. A try already selling keeps its setting; the close-out's next try reads the switch again\. For today only: off again at the start of the next trading day, or with `r1 off`\.$/);
   assert.equal((await w.store.getDay(D))?.phases[R1_PHASE], "on");
   assert.equal((await w.store.getDay("2026-11-03"))?.phases[R1_PHASE], undefined);
   assert.equal(w.written.at(-1)!.phases[R1_PHASE], "on");
   assert.deepEqual(w.events.at(-1), { event: "r1_switch", data: { date: D, on: true, was: false } });
+  // The reply's 1.3 s and 2 s are written out in r1.ts; they must be R1_MIN_LEFT_MS and MOVE_FILL_WAIT_MS.
+  assert.ok(on.includes(`at least ${R1_MIN_LEFT_MS / 1000} s of the ${MOVE_FILL_WAIT_MS / 1000} s fill wait is left`));
   assert.match(await w.send("r1 on"), /\(it was already on\)/);
   assert.match(await w.send("r1"), /^R1 for Monday 2026-11-02: on\. /);
   assert.match(await w.send("r1 off"), /^R1 off for today, Monday 2026-11-02: close-outs sell partly filled moves the usual way\. A try already selling keeps its setting; the close-out's next try reads the switch again\.$/);

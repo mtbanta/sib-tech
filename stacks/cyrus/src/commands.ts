@@ -253,7 +253,8 @@ export function helpText(): string {
   `\`go\` end a mid-day pause (at ${pauses}) once its close-out is flat. \`hold\` no automatic resume after a deploy in the current or next pause (that resume ends at 1:30 PM CT, or the last entry if earlier).`,
   // R1 (Michael's item b of 2026-12-07, night): named on the day switches' line (18 characters more). With the
   // afternoon window on, help is then 1,959 characters alone and 1,969 inside a several-line message (measured by builder b on the merged
-  // release, default pauses; extra words after `help` add nothing), so the `stop` and `approve` lines are left as they are.
+  // release, default pauses), so the `stop` and `approve` lines are left as they are. Extra words after `help` add nothing in a one-line
+  // message; in a several-line message the line is echoed, so very long extra words can split the help in two (both parts are delivered).
   "`pair on`/`pair off` exit pairs, `trail on uncapped`/`trail off`, `capped on`/`capped off` entries, `r1 on`/`r1 off`: one day.",
   "`bracket stop 1% take 2%`/`bracket default` exits, before `Armed`.",
   "`load on` / `load off` make the next trading day a load day or a normal day; `load on` until the morning screen, 15 minutes before the open (8:15 AM CT); after `Armed` only `load off`.",

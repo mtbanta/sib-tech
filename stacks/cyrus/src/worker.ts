@@ -822,8 +822,8 @@ export class Worker {
 
   // R1 (Michael's item b of 2026-12-07, night, r1.ts): the close-out's R1 setting, from the worker's copy of today's record (kept current each
   // pass and at once by an `r1 on` / `r1 off`, `dayWritten`), so no read is added before the sale. Unknown (no copy, or another day's) is off.
-  // Given by the regular close-out and its retries, the mid-day close-out and the afternoon window's close-out (with their retries); never by
-  // the carried-position sale, the emergency close-out, `flatten` or the daily loss stop.
+  // Given by the regular close-out and its retries, the first mid-day close-out and the afternoon window's close-out (with their retries);
+  // never by the second mid-day close-out (middayPhase2), the carried-position sale, the emergency close-out, `flatten` or the daily loss stop.
   private r1For(date: string, key: string): { key: string } | undefined {
     const day = this.lastDay;
     return day && day.tradeDate === date && r1On(day) ? { key } : undefined;
