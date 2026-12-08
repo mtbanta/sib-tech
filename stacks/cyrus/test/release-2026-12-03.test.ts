@@ -11,8 +11,9 @@ import { rig, settle } from "./rig.ts";
 import { makeLogAndStore, shouldStoreEvent } from "../src/run-log.ts";
 import { MemoryStore } from "../src/store.ts";
 
-// Capped entries (Michael's answers of 2026-12-03) are named on the same line of day switches (capped-entries build).
-const PAIR_LINE = "`pair on`/`pair off` exit pairs, `trail on uncapped`/`trail off`, `capped on`/`capped off` entries: one day.";
+// Capped entries (Michael's answers of 2026-12-03) are named on the same line of day switches (capped-entries build); R1 (Michael's item b
+// of 2026-12-07, night) too.
+const PAIR_LINE = "`pair on`/`pair off` exit pairs, `trail on uncapped`/`trail off`, `capped on`/`capped off` entries, `r1 on`/`r1 off`: one day.";
 const BRACKET_LINE = "`bracket stop 1% take 2%`/`bracket default` exits, before `Armed`.";
 const LOAD_LINE_START = "`load on` / `load off` make the next trading day a load day or a normal day; `load on` until the morning screen";
 

@@ -54,6 +54,10 @@ async function hold(w: ReturnType<typeof world>, symbol: string, qty: number, pr
 }
 const normal = (w: ReturnType<typeof world>, s: string, qty = 10, p = 20) => hold(w, s, qty, p, 19.92, 20.05);
 const loadDay = (w: ReturnType<typeof world>, s: string, p = 5) => hold(w, s, 1, p, p - 0.02, p + 0.01);
+// A bracket whose take-profit is only 2 cents above its stop: it can never be moved (withStops), so it always takes today's path. Since
+// option P (Michael's item a of 2026-12-07, night) a load day's default bracket (3 cents apart) is moved at the floor, so the tests that
+// needed "a position that takes today's path" use this one instead.
+const twoCent = (w: ReturnType<typeof world>, s: string, p = 5) => hold(w, s, 1, p, p - 0.01, p + 0.01);
 
 // ---- the rules ----
 test("rules: one bracket's take-profit covering the whole holding qualifies; two sells, a partly filled or pending take-profit, or a short count do not", () => {
@@ -76,10 +80,14 @@ test("rules: the selling limit is the bid less 1 cent, at least 2 cents above th
   const q = (bid: number, ageMs = 0) => new Map([["AAA", { bid, ask: bid + 0.01, atMs: 1_000_000 - ageMs }]]);
   assert.equal(pricedMoves(c, q(19.99), 1_000_000).moves[0]!.limit, 19.98, "19.98 is 3 cents above 19.95: allowed");
   assert.equal(pricedMoves(c, q(19.98), 1_000_000).moves[0]!.limit, 19.97, "19.97 is exactly 2 cents above the stop: allowed since decision A");
-  assert.equal(pricedMoves(c, q(19.97), 1_000_000).moves.length, 0, "19.96 is 1 cent above the stop: today's path");
-  assert.equal(pricedMoves(c, q(19.97), 1_000_000).skipped[0]!.why, "price within 2 cents of the stop");
+  // Since option P (Michael's item a of 2026-12-07, night): a bid less 1 cent under the floor is priced at the floor (the stop plus 2 cents),
+  // where before it was skipped ("price within 2 cents of the stop"); a quote over 5 s old is priced at the floor, where before a quote over
+  // 30 s old was skipped.
+  const under = pricedMoves(c, q(19.97), 1_000_000);
+  assert.deepEqual([under.moves[0]?.limit, under.moves[0]?.priceFrom, under.moves[0]?.floorWhy, under.skipped.length], [19.97, "floor", "under_floor", 0], "19.96 is 1 cent above the stop: the floor since option P (was today's path)");
   assert.equal(pricedMoves(c, q(20.06), 1_000_000).moves.length, 0, "the take-profit is already at or below the price");
-  assert.equal(pricedMoves(c, q(19.99, 31_000), 1_000_000).moves.length, 0, "a stale quote");
+  const stale = pricedMoves(c, q(19.99, 31_000), 1_000_000).moves[0];
+  assert.deepEqual([stale?.limit, stale?.priceFrom, stale?.floorWhy], [19.97, "floor", "stale_quote"], "a stale quote: the floor since option P (was skipped)");
   assert.equal(pricedMoves(c, new Map(), 1_000_000).skipped[0]!.why, "no quote");
   assert.equal(pricedMoves([{ ...c[0]!, stopPrice: 19.5 }], q(20.0049), 1_000_000).moves[0]!.limit, 19.99, "rounded down to the cent");
 });
@@ -92,7 +100,10 @@ test("decision A of 2026-11-19, boundaries at real prices: exactly 2 cents above
     const c = [{ symbol: "AAA", qty: 1, legId: "tp", groupId: "g", oldLimit: Math.round((stop + 0.08) * 100) / 100, stopPrice: stop }];
     const at = (bid: number) => pricedMoves(c, new Map([["AAA", { bid, ask: bid + 0.01, atMs: 5_000 }]]), 5_000);
     assert.equal(at(Math.round((two + 0.01) * 100) / 100).moves[0]?.limit, two, `stop ${stop}: a limit of ${two} qualifies`);
-    assert.equal(at(Math.round((one + 0.01) * 100) / 100).moves.length, 0, `stop ${stop}: a limit of ${one} does not`);
+    assert.equal(at(Math.round((two + 0.01) * 100) / 100).moves[0]?.priceFrom, "bid", `stop ${stop}: the bid less 1 cent exactly at the floor is priced from the bid`);
+    // Since option P (Michael's item a of 2026-12-07, night): a bid whose price would be 1 cent above the stop is priced at the floor instead.
+    const low = at(Math.round((one + 0.01) * 100) / 100).moves[0];
+    assert.deepEqual([low?.limit, low?.priceFrom], [two, "floor"], `stop ${stop}: a limit of ${one} is raised to the floor ${two} (was today's path)`);
     const tp3 = Math.round((stop + 0.03) * 100) / 100;
     const tp2 = Math.round((stop + 0.02) * 100) / 100;
     const cand = (oldLimit: number) => [{ symbol: "AAA", qty: 1, legId: "tp", groupId: "g", oldLimit, stopPrice: NaN }];
@@ -127,21 +138,23 @@ test("sell gate: a replace adds no shares (never refused for the exits already o
 });
 
 // ---- the sale ----
-test("a load day's brackets (1 cent up, 2 down) at a bid below the take-profit: since decision A of 2026-11-19 one quote read (market data), but the trading requests and the sells are exactly today's, no replace", async () => {
+test("a load day's brackets (1 cent up, 2 down) at a bid below the take-profit: one quote read (decision A of 2026-11-19), and since option P of 2026-12-07 each is moved at the floor (its take-profit less 1 cent); without moves, today's market sales", async () => {
   const run = async (moves: boolean) => {
     const w = world({ moves });
     await loadDay(w, "AAA");
     await loadDay(w, "BBB", 7);
     const t0 = w.sim.simMs;
     const r = await w.liquidator.flatten({ reason: "mid-day close-out", tradeDate: D });
-    return { requests: w.sim.requests, sells: w.sim.sellLog.map((s) => `${s.symbol}@${s.at - t0}`), flat: r.flat, replaces: w.sim.replaceLog.length, rows: w.rows().length, quotes: w.quoteCalls.length };
+    w.sim.advance(3_000);
+    return { sells: w.sim.sellLog.map((s) => `${s.symbol}@${s.at - t0}`), flat: r.flat, replaces: w.sim.replaceLog.map((x) => x.change.limitPrice), rows: w.rows().map((x) => [x.symbol, x.priceFrom, x.floorWhy, x.limit]), quotes: w.quoteCalls.length };
   };
   const off = await run(false);
   const on = await run(true);
-  assert.deepEqual({ ...on, quotes: 0 }, { ...off, quotes: 0 }, "same trading requests, same sells at the same simulated times");
-  assert.equal(on.replaces, 0);
-  assert.equal(on.quotes, 1, "one quote read for both (decision A: a 3 cent bracket passes the first step); before it, none");
-  assert.equal(off.quotes, 0);
+  assert.deepEqual([off.replaces, off.sells.length, off.quotes, off.flat], [[], 2, 0, true], "without moves: two market sales, no quote read");
+  // Before option P these were skipped ("price within 2 cents of the stop") and sold at market exactly as without moves.
+  assert.deepEqual(on.replaces, [5, 7], "each moved to the stop plus 2 cents (its take-profit less 1 cent)");
+  assert.deepEqual(on.rows, [["AAA", "floor", "under_floor", 5], ["BBB", "floor", "under_floor", 7]]);
+  assert.deepEqual([on.sells.length, on.flat, on.quotes], [0, true, 1], "both sold by their moves at the simulator's price; one quote read for both");
 });
 
 test("decision A of 2026-11-19: a load bracket (1 cent up, 2 down) whose bid is at its take-profit moves to the take-profit less 1 cent (the stop plus 2 cents), and fills", async () => {
@@ -187,7 +200,7 @@ test("decision A of 2026-11-19: a replace Alpaca refuses at exactly 2 cents abov
 test("one qualifying position is sold by its moved take-profit (Alpaca cancels the stop); the others take today's path after the wait; one row stored", async () => {
   const w = world();
   await normal(w, "AAA", 10);
-  await loadDay(w, "BBB");
+  await twoCent(w, "BBB"); // a position that takes today's path (option P moves a load bracket)
   const t0 = w.sim.simMs;
   const r = await w.liquidator.flatten({ reason: "mid-day close-out", tradeDate: D });
   w.sim.advance(3_000);
@@ -269,7 +282,7 @@ test("a close-out's retry of named symbols moves too; its fallback's single canc
 test("the daily loss stop's one-round sale: the moves, then today's round for the rest in the same single round", async () => {
   const w = world();
   await normal(w, "AAA", 10);
-  await loadDay(w, "BBB");
+  await twoCent(w, "BBB"); // a position that takes today's path (option P moves a load bracket)
   await w.liquidator.flatten({ reason: "daily loss stop", tradeDate: D, maxRounds: 1, priority: true });
   w.sim.advance(3_000);
   assert.equal(w.sim.heldQty("AAA"), 0);
@@ -350,7 +363,7 @@ test("the request math: a sale with moves costs today's trading requests plus 2 
     const w = world({ moves });
     await normal(w, "AAA", 10);
     await hold(w, "BBB", 4, 30, 29.88, 30.08);
-    await loadDay(w, "CCC");
+    await twoCent(w, "CCC"); // a position that takes today's path (option P moves a load bracket)
     const b0 = w.sim.bucketTimes.length;
     await w.liquidator.flatten({ reason: "close-out", tradeDate: D, returnWhenOnlyOwnSells: true });
     w.sim.advance(3_000);
@@ -406,7 +419,7 @@ test("in the worker: the 2:55 close-out moves a qualifying take-profit (stop fro
 test("a fill that arrives before the replace's answer is caught (the move is expected before the send): no 2 s wait, no fallback", async () => {
   const w = world();
   await normal(w, "AAA", 10);
-  await loadDay(w, "BBB");
+  await twoCent(w, "BBB"); // a position that takes today's path (option P moves a load bracket)
   w.sim.replaceFillDelayMs = 100;
   w.sim.replaceAnswerMs = 240; // the fill (0.1 s) comes before the answer (0.24 s)
   const t0 = w.sim.simMs;
@@ -425,7 +438,9 @@ test("a replace with no answer within its 2 s limit is unclear: no further repla
   w.sim.setPrice("AAA", 19.995);
   await w.liquidator.flatten({ reason: "close-out", tradeDate: D });
   w.sim.advance(3_000);
-  assert.equal(w.sim.replaceLog.length, 1, "no second replace after an unclear answer");
+  // Since option A (Michael's item a of 2026-12-07, night) both replaces are started together, before the unclear answer comes (the
+  // simulator answers in turn, so its clock shows the second 2 s later); no NEW one after it is tested in closeout-pa-2026-12-07.test.ts.
+  assert.equal(w.sim.replaceLog.length, 2, "both were in flight before the unclear answer");
   assert.equal(w.sim.heldQty("AAA") + w.sim.heldQty("CCC"), 0, "both sold by today's path");
   assert.equal(w.sim.oversellAttempts, 0);
   const row = w.rows().find((x) => x.symbol === "AAA")!;
@@ -497,14 +512,17 @@ test("the stop-price lookup has one time limit: a hung lookup (a slow database) 
 });
 
 test("bounds: no further replace after a rate-limit answer; at most 30 replaces in one sale; an error inside the phase falls to today's path", async () => {
+  // Since option A (Michael's item a of 2026-12-07, night): the first MOVE_PARALLEL (4) replaces go out together; after the 429 no new one.
   const w = world();
-  await normal(w, "AAA", 10);
-  await hold(w, "BBB", 4, 30, 29.88, 30.08);
+  const six = ["AAA", "BBB", "CCC", "DDD", "EEE", "FFF"];
+  for (const [i, s] of six.entries()) await hold(w, s, 4, 30, 29.88, 30.08, i + 1);
   w.sim.refuseReplaceIf = () => 429;
   await w.liquidator.flatten({ reason: "close-out", tradeDate: D });
   w.sim.advance(3_000);
-  assert.equal(w.rows().length, 1, "one replace tried, then none after the 429");
-  assert.equal(w.sim.heldQty("AAA") + w.sim.heldQty("BBB"), 0);
+  assert.equal(w.rows().length, 4, "the four in flight together were tried, then none after the 429");
+  const skipped = w.logs.find((l) => l.e === "move_phase_skips")!.d.skipped as Array<{ symbol: string; why: string }>;
+  assert.deepEqual(skipped.map((s) => [s.symbol, s.why]), [["EEE", "no further move after a rate-limit answer"], ["FFF", "no further move after a rate-limit answer"]]);
+  assert.equal(six.reduce((n, s) => n + w.sim.heldQty(s), 0), 0);
   const many = world();
   for (let i = 0; i < 32; i++) await hold(many, `S${String.fromCharCode(65 + Math.floor(i / 26))}${String.fromCharCode(65 + (i % 26))}`, 1, 20, 19.92, 20.05, i + 1);
   await many.liquidator.flatten({ reason: "close-out", tradeDate: D });
@@ -589,7 +607,7 @@ test("an error after a replace went out still judges that move by the next read 
   assert.ok(r.sold.some((x) => x.symbol === "AAA"), "AAA sold, by its move or today's path");
   const g = world();
   await normal(g, "CCC", 10);
-  (g.liquidator as any).d.gate.replace = async () => ({ status: "refused", reason: "test" });
+  (g.liquidator as any).d.gate.replaceInLane = async () => ({ status: "refused", reason: "test" }); // the moves' lane since option A
   await g.liquidator.flatten({ reason: "close-out", tradeDate: D });
   assert.equal(g.rows()[0]!.fallback, true, "never sent: today's path sold it");
 });

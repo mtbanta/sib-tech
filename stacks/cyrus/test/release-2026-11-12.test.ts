@@ -737,7 +737,9 @@ test("A5 cost: requests used by an ordinary fast sale and by one where Alpaca ke
   assert.equal(a.sim.sellLog.length, 1);
   assert.equal(k.sim.sellLog.length, 0);
   // The clock read counts here but has its own bucket at Alpaca (not the 200 a minute).
-  assert.ok(sold <= 13 && kept <= 18, `ordinary ${sold}, kept ${kept}`);
+  // Michael's item c of 2026-12-07: an ordinary fast sale also re-reads its entry once right before it sells (one request, 13 to 14); one
+  // where Alpaca kept the exits never reaches its sell and makes no re-read (18 as before).
+  assert.ok(sold <= 14 && kept <= 18, `ordinary ${sold}, kept ${kept}`);
 });
 
 // Group 1 review, round 1 (M5, M9): the worker's guards on the fast sale. Each case would sell APLD's share without its guard.

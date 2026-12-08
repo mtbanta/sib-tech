@@ -100,6 +100,18 @@ export const STORED_INFO_EVENTS = new Set([
   "move_phase_no_room",
   "move_phase_skips",
   "replace_refused",
+  // Close-out speed (Michael's item a of 2026-12-07, night): every replace Alpaca refused, with its whole answer text (option P), and the
+  // move phase's sends, their span and the most in flight at once (option A).
+  "move_replace_refused",
+  "move_phase_sends",
+  // R1 (Michael's item b of 2026-12-07, night; logging only): the day switch (`r1 on` / `r1 off`) and one not stored with the reason; each
+  // R1 replace sent (one row, with its answer and, from the live updates, its fill); each position due for R1 but not sent (`why`); and one
+  // summary row per move phase run with R1 on.
+  "r1_switch",
+  "r1_not_stored",
+  "r1_replace",
+  "r1_skipped",
+  "r1_summary",
   // Item 3 of 2026-11-16 (group 2, round 1): a missing-exit sale (the fast sale's too) that stood aside for a sale of the whole account or
   // the close-out, with its symbol (the stored `liquidation_result` row has none).
   "unprotected_position_yielded",
@@ -113,6 +125,9 @@ export const STORED_INFO_EVENTS = new Set([
   "remainder_recount",
   // Michael's decision 2 of 2026-11-25 (logging only): the missing-exit sale's checks (its looks, pauses, polls and market sale).
   "missing_exit_sale_checks",
+  // Michael's item c of 2026-12-07 (logging): a one-position sale's re-check of its entry's shares right before it sells (the fast sale
+  // always, any other when it waited its turn in the sale queue): the counts before and after, the queue wait, the re-read's time, what it sold.
+  "sale_recheck",
   // Group 2 review, round 1: a "not filled yet" sale whose closing line was dropped (ended unfilled, or not seen filled in 2 minutes).
   "awaiting_fill_dropped",
   // Michael, 2026-11-12 (afternoon, logging only): the fast sale for lost exits (A5) and the fresh stop for remainders (A4), so their

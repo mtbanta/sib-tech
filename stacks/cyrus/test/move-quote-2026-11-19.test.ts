@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Liquidator, SellGate } from "../src/sells.ts";
-import { MOVE_QUOTE_MAX_AGE_MS, MoveWatch, type MoveRow, pricedMoves } from "../src/moved-take-profit.ts";
+import { MOVE_FRESH_QUOTE_MS, MOVE_QUOTE_MAX_AGE_MS, MoveWatch, type MoveRow, pricedMoves } from "../src/moved-take-profit.ts";
 import { AlpacaData } from "../src/alpaca-data.ts";
 import { STORED_INFO_EVENTS } from "../src/run-log.ts";
 import { SimBroker } from "./sim-broker.ts";
@@ -62,24 +62,28 @@ async function hold(w: ReturnType<typeof world>, symbol: string, qty: number, pr
 }
 const normal = (w: ReturnType<typeof world>, s: string, qty = 10, p = 20) => hold(w, s, qty, p, 19.92, 20.05);
 const loadDay = (w: ReturnType<typeof world>, s: string, p = 5) => hold(w, s, 1, p, p - 0.02, p + 0.01);
+// A bracket whose take-profit is only 2 cents above its stop: never movable (withStops), so always today's path (since option P of
+// 2026-12-07 a load day's default bracket is moved at the floor).
+const twoCent = (w: ReturnType<typeof world>, s: string, p = 5) => hold(w, s, 1, p, p - 0.01, p + 0.01);
 
-test("the stale limit is 30 s: a quote 29 s old moves from the bid; one 31 s old is skipped with its prices and the snapshot's last trade when that trade is over 10 s old, and priced from a trade at most 10 s old (Michael's decision 4 of 2026-11-25)", () => {
-  assert.equal(MOVE_QUOTE_MAX_AGE_MS, 30_000);
+test("since option P of 2026-12-07 the quote's limit for the bid is 5 s: a quote at most 5 s old moves from the bid; an older one (6 s, 29 s, 31 s, with or without a fresh trade) is priced at the floor, with its prices and the snapshot's last trade kept (was: up to 30 s from the bid, then the trade or a skip)", () => {
+  assert.equal(MOVE_QUOTE_MAX_AGE_MS, 30_000, "kept, for the record only");
+  assert.equal(MOVE_FRESH_QUOTE_MS, 5_000);
   const c = [{ symbol: "AAA", qty: 1, legId: "tp", groupId: "g", oldLimit: 20.05, stopPrice: 19.95 }];
   const now = 1_000_000;
   const q = (ageMs: number) => new Map([["AAA", { bid: 19.99, ask: 20, atMs: now - ageMs, tradePrice: 19.995, tradeAtMs: now - 4_000 }]]);
-  const m = pricedMoves(c, q(29_000), now).moves[0]!;
-  assert.deepEqual([m.limit, m.quoteAgeMs, m.tradePrice, m.tradeAgeMs], [19.98, 29_000, 19.995, 4_000]);
-  assert.equal(pricedMoves(c, q(6_000), now).moves.length, 1, "6 s: skipped under the old 5 s limit, moves now (TGT and WPM's 3.3 and 3.5 s, AU's 5.9 s on 2026-11-19)");
+  const fresh = pricedMoves(c, q(5_000), now).moves[0]!;
+  assert.deepEqual([fresh.limit, fresh.priceFrom, fresh.floorWhy, fresh.quoteAgeMs], [19.98, "bid", null, 5_000], "exactly 5 s: fresh");
+  for (const age of [5_001, 6_000, 29_000, 31_000]) {
+    const m = pricedMoves(c, q(age), now).moves[0]!;
+    assert.deepEqual([m.limit, m.priceFrom, m.floorWhy, m.floor, m.quoteAgeMs, m.tradePrice, m.tradeAgeMs], [19.97, "floor", "stale_quote", 19.97, age, 19.995, 4_000], `${age} ms old: the floor`);
+  }
   const qOld = (ageMs: number, tradeAgeMs: number) => new Map([["AAA", { bid: 19.99, ask: 20, atMs: now - ageMs, tradePrice: 19.995, tradeAtMs: now - tradeAgeMs }]]);
   const s = pricedMoves(c, qOld(31_000, 11_000), now);
-  assert.equal(s.moves.length, 0);
-  assert.deepEqual(s.skipped[0], { symbol: "AAA", why: "quote 31 s old", stopPrice: 19.95, oldLimit: 20.05, bid: 19.99, quoteAgeMs: 31_000, tradePrice: 19.995, tradeAgeMs: 11_000 });
-  // Decision 4 of 2026-11-25: the same stale quote with its trade 4 s old is priced from the trade (19.995 less 1 cent, floored: 19.98).
-  const fromTrade = pricedMoves(c, q(31_000), now).moves[0]!;
-  assert.deepEqual([fromTrade.limit, fromTrade.priceFrom, fromTrade.quoteAgeMs], [19.98, "trade_stale_quote", 31_000]);
-  const noTrade = pricedMoves(c, new Map([["AAA", { bid: 19.9, ask: 20, atMs: now }]]), now).skipped[0]!;
-  assert.deepEqual([noTrade.why, noTrade.tradePrice, noTrade.tradeAgeMs], ["price within 2 cents of the stop", null, null]);
+  assert.equal(s.skipped.length, 0, "a stale quote with a stale trade: the floor (was skipped, \"quote 31 s old\")");
+  assert.deepEqual([s.moves[0]!.limit, s.moves[0]!.floorWhy, s.moves[0]!.tradeAgeMs], [19.97, "stale_quote", 11_000]);
+  const noTrade = pricedMoves(c, new Map([["AAA", { bid: 19.9, ask: 20, atMs: now }]]), now).moves[0]!;
+  assert.deepEqual([noTrade.limit, noTrade.priceFrom, noTrade.floorWhy, noTrade.tradePrice, noTrade.tradeAgeMs], [19.97, "floor", "under_floor", null, null], "a fresh bid under the floor (was skipped, \"price within 2 cents of the stop\")");
 });
 
 test("the quote read is ONE multi-symbol snapshot request on the configured feed; a symbol without a usable quote is left out; the trade is kept", async () => {
@@ -111,30 +115,31 @@ test("the quote read is ONE multi-symbol snapshot request on the configured feed
   assert.equal(calls.length, 1, "no request for no symbols");
 });
 
-test("a sale with moves stores why every other position was skipped (one row, the stage that skipped each, with its prices); the old 5 s case now moves", async () => {
+test("a sale with moves stores why every other position was skipped (one row, the stage that skipped each, with its prices); since option P of 2026-12-07 the old quote-age and price skips are floor moves, and each move row says why it was priced at the floor", async () => {
   const w = world();
-  await normal(w, "AAA", 10); // quote 6 s old: moves under 30 s
-  await normal(w, "BBB", 10); // quote 40 s old: skipped
-  await normal(w, "CCC", 10); // bid 19.94: limit 19.93, 1 cent above the stop: skipped
-  await loadDay(w, "DDD"); // a load bracket at bid 5.00: limit 4.99, 1 cent above its stop (since decision A of 2026-11-19 it reaches the price step)
+  await normal(w, "AAA", 10); // quote 6 s old: the floor since option P (moved from the bid under the 30 s limit before)
+  await normal(w, "BBB", 10); // quote 40 s old, trade 50 s old: the floor (skipped before, "quote 40 s old")
+  await normal(w, "CCC", 10); // bid 19.94: limit 19.93, 1 cent above the stop: the floor (skipped before, "price within 2 cents of the stop")
+  await loadDay(w, "DDD"); // a load bracket at bid 5.00: limit 4.99, 1 cent above its stop: the floor 5.00 (skipped before)
+  await twoCent(w, "EEE"); // take-profit 2 cents above the stop: still skipped (no limit can be 2 cents above the stop and below it)
   w.ages.set("AAA", 6_000);
   w.ages.set("BBB", 40_000);
   w.trades.set("BBB", { price: 20.01, ageMs: 50_000 });
   w.bids.set("CCC", 19.94);
   await w.liquidator.flatten({ reason: "mid-day close-out", tradeDate: D });
   w.sim.advance(3_000);
-  assert.deepEqual(w.rows().map((r) => r.symbol), ["AAA"]);
-  assert.equal(w.rows()[0]!.quoteAgeMs, 6_000);
+  const rows = Object.fromEntries(w.rows().map((r) => [r.symbol, r]));
+  assert.deepEqual(Object.keys(rows).sort(), ["AAA", "BBB", "CCC", "DDD"]);
+  assert.deepEqual([rows.AAA!.limit, rows.AAA!.priceFrom, rows.AAA!.floorWhy, rows.AAA!.floor, rows.AAA!.quoteAgeMs], [19.94, "floor", "stale_quote", 19.94, 6_000]);
+  assert.deepEqual([rows.BBB!.limit, rows.BBB!.floorWhy, rows.BBB!.bid, rows.BBB!.quoteAgeMs, rows.BBB!.tradePrice, rows.BBB!.tradeAgeMs, rows.BBB!.stopPrice, rows.BBB!.oldLimit], [19.94, "stale_quote", 20, 40_000, 20.01, 50_000, 19.92, 20.05]);
+  assert.deepEqual([rows.CCC!.limit, rows.CCC!.floorWhy, rows.CCC!.bid], [19.94, "under_floor", 19.94]);
+  assert.deepEqual([rows.DDD!.limit, rows.DDD!.floorWhy, rows.DDD!.bid, rows.DDD!.stopPrice, rows.DDD!.oldLimit], [5, "under_floor", 5, 4.98, 5.01]);
   const sk = w.skips();
   assert.equal(sk.length, 1, "one row per move phase");
-  assert.deepEqual([sk[0]!.reason, sk[0]!.positions, sk[0]!.moved], ["mid-day close-out", 4, 1]);
-  const by = Object.fromEntries(sk[0]!.skipped.map((s) => [s.symbol, s]));
-  assert.equal(by.BBB!.why, "quote 40 s old");
-  assert.deepEqual([by.BBB!.bid, by.BBB!.quoteAgeMs, by.BBB!.tradePrice, by.BBB!.tradeAgeMs, by.BBB!.stopPrice, by.BBB!.oldLimit], [20, 40_000, 20.01, 50_000, 19.92, 20.05]);
-  assert.equal(by.CCC!.why, "price within 2 cents of the stop");
-  assert.deepEqual([by.DDD!.why, by.DDD!.bid, by.DDD!.stopPrice, by.DDD!.oldLimit], ["price within 2 cents of the stop", 5, 4.98, 5.01]);
-  assert.deepEqual(Object.keys(by).sort(), ["BBB", "CCC", "DDD"]);
-  assert.equal(w.sim.heldQty("BBB") + w.sim.heldQty("CCC") + w.sim.heldQty("DDD") + w.sim.heldQty("AAA"), 0, "all sold");
+  assert.deepEqual([sk[0]!.reason, sk[0]!.positions, sk[0]!.moved], ["mid-day close-out", 5, 4]);
+  assert.deepEqual(sk[0]!.skipped.map((s) => [s.symbol, s.why]), [["EEE", "take-profit within 3 cents of the stop"]]);
+  assert.equal(["AAA", "BBB", "CCC", "DDD", "EEE"].reduce((n, s) => n + w.sim.heldQty(s), 0), 0, "all sold");
+  assert.deepEqual(w.sim.sellLog.map((x) => x.symbol), ["EEE"], "only the unmovable one sold at market");
   assert.ok(STORED_INFO_EVENTS.has("move_phase_skips"), "stored in the run log, not only Fly's log");
 });
 
@@ -155,9 +160,11 @@ test("a sale with no move still stores its skips: before any quote read when not
   await ld.liquidator.flatten({ reason: "close-out", tradeDate: D });
   ld.sim.advance(3_000);
   assert.equal(ld.quoteCalls.length, 1, "a load day's brackets (1 cent up, 2 down): one quote read since decision A (none before)");
-  assert.equal(ld.sim.replaceLog.length, 0, "bids at the entry price: no move");
-  assert.deepEqual(ld.skips()[0]!.skipped.map((s) => [s.symbol, s.why]), [["AAA", "price within 2 cents of the stop"], ["BBB", "price within 2 cents of the stop"]]);
-  assert.equal(ld.sim.heldQty("AAA") + ld.sim.heldQty("BBB"), 0, "both sold by today's path");
+  // Since option P of 2026-12-07: bids at the entry price give a limit 1 cent above the stop, so each is moved at the floor (the stop plus
+  // 2 cents, its take-profit less 1 cent); before, both were skipped ("price within 2 cents of the stop") and sold by today's path.
+  assert.deepEqual(ld.sim.replaceLog.map((x) => x.change.limitPrice), [5, 7], "moved at the floor");
+  assert.equal(ld.skips().length, 0, "nothing skipped");
+  assert.equal(ld.sim.heldQty("AAA") + ld.sim.heldQty("BBB"), 0, "both sold by their moves");
   const empty = world();
   await empty.liquidator.flatten({ reason: "close-out", tradeDate: D });
   assert.equal(empty.skips().length, 0, "nothing held: nothing to say");
@@ -220,7 +227,8 @@ test("the move row carries the snapshot's last trade for the record; the selling
 
 test("group 2, round 1 note: the skip row lists at most 40 positions and counts the rest; with 35 qualifying, 30 move and the other 5 are listed once (more than 30), nothing moved is listed", async () => {
   const w = world();
-  for (let i = 0; i < 45; i++) await loadDay(w, `L${String.fromCharCode(65 + Math.floor(i / 26))}${String.fromCharCode(65 + (i % 26))}`, 5 + i * 0.1);
+  // 45 positions none of which can be moved (two-cent brackets: since option P of 2026-12-07 a load bracket would be moved at the floor).
+  for (let i = 0; i < 45; i++) await twoCent(w, `L${String.fromCharCode(65 + Math.floor(i / 26))}${String.fromCharCode(65 + (i % 26))}`, Math.round((5 + i * 0.1) * 100) / 100);
   await w.liquidator.flatten({ reason: "close-out", tradeDate: D });
   w.sim.advance(5_000);
   const sk = w.skips()[0]!;
@@ -240,7 +248,7 @@ test("group 2, round 1 note: the skip row lists at most 40 positions and counts 
 test("group 1, round 1 note: a skip log that throws cannot reach the sale (round 1's cancels and sales go ahead, nothing reports a cancel failure)", async () => {
   const w = world({ logThrowsOn: "move_phase_skips" });
   await normal(w, "AAA", 10);
-  await loadDay(w, "BBB");
+  await twoCent(w, "BBB"); // skipped (a load bracket is moved at the floor since option P of 2026-12-07)
   const r = await w.liquidator.flatten({ reason: "close-out", tradeDate: D });
   w.sim.advance(3_000);
   assert.equal(w.sim.heldQty("AAA") + w.sim.heldQty("BBB"), 0);
@@ -249,24 +257,25 @@ test("group 1, round 1 note: a skip log that throws cannot reach the sale (round
 });
 
 test("group 1 and group 2, round 1 notes: a move phase that throws part way lists the moves it never tried as \"move phase failed\"; lookups that fail keep the old take-profit", async () => {
+  // Since option A of 2026-12-07 the moves go through the lane, up to 4 at once: AAA to DDD are started together; BBB's send throws before
+  // any request (no row: nothing went out), the other three go out; EEE and FFF are never tried. Every one is listed or has a row.
   const w = world();
-  await normal(w, "AAA", 10);
-  await normal(w, "BBB", 10);
-  await normal(w, "CCC", 10);
-  const real = w.gate.replace.bind(w.gate);
+  const six = ["AAA", "BBB", "CCC", "DDD", "EEE", "FFF"];
+  for (const s of six) await normal(w, s, 10);
+  const real = w.gate.replaceInLane.bind(w.gate);
   let n = 0;
-  w.gate.replace = (async (...a: Parameters<typeof real>) => {
+  w.gate.replaceInLane = (async (...a: Parameters<typeof real>) => {
     if (++n === 2) throw new Error("replace threw");
     return real(...a);
-  }) as typeof w.gate.replace;
+  }) as typeof w.gate.replaceInLane;
   await w.liquidator.flatten({ reason: "close-out", tradeDate: D });
   w.sim.advance(3_000);
-  assert.equal(w.sim.heldQty("AAA") + w.sim.heldQty("BBB") + w.sim.heldQty("CCC"), 0, "sold anyway");
+  assert.equal(six.reduce((t, s) => t + w.sim.heldQty(s), 0), 0, "sold anyway");
   assert.ok(w.logs.some((l) => l.e === "move_phase_failed"));
   const rows = w.rows().map((r) => r.symbol);
   const listed = w.skips()[0]!.skipped;
-  assert.deepEqual(rows.sort(), ["AAA", "BBB"], "a row for the one that went out and for the one whose send threw");
-  assert.deepEqual(listed.map((s) => [s.symbol, s.why]), [["CCC", "move phase failed"]]);
+  assert.deepEqual(rows.sort(), ["AAA", "CCC", "DDD"], "a row for each that went out");
+  assert.deepEqual(listed.map((s) => [s.symbol, s.why]).sort(), [["BBB", "move phase failed"], ["EEE", "move phase failed"], ["FFF", "move phase failed"]]);
   const q = world({ quotesFail: true });
   await normal(q, "AAA", 10);
   await q.liquidator.flatten({ reason: "close-out", tradeDate: D });
