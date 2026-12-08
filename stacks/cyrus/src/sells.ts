@@ -720,6 +720,38 @@ export interface LiquidateOptions {
   // its exits itself. Nothing is cancelled here; the sale waits (up to `waitCancelMs`) for Alpaca's cancel to free the shares. If they
   // never come free (Alpaca kept the exits), nothing is sold, no blocked sale is logged, and `exitsKept` lists the symbol.
   waitForAlpacaCancel?: boolean;
+  // Michael's item c of 2026-12-07 ("The quick sale re-checks the held count right before it sells, for every single-position sale that
+  // waited its turn"), with `ownEntryOnly` and one symbol in `only`: the entry's own shares are read again by its own id (`read`, one request:
+  // the entry's filled quantity less what its exits sold, as the caller counted them for `maxQty`), once in the sale, at the selling step,
+  // right before its first sell or fresh stop is asked of the sell gate. Made when `always` (the fast sale for lost exits) or when this sale
+  // waited its turn in the one-at-a-time queue (another sale was running or waiting when it was asked). A number replaces `maxQty` for the
+  // symbol, up or down; 0 ends the sale with nothing sent (`ownNoneLeft`); null, a throw or a value that is not a number keeps `maxQty`.
+  // No loop and no retry. The sell gate still caps every sell (held less open sells and sells just sent, and Alpaca's free count). Stored
+  // as `sale_recheck` (LiquidateResult.recheck). `entry`: the entry's client id, for the row.
+  ownRecheck?: { always: boolean; entry: string; read: () => Promise<number | null> };
+}
+
+// Michael's item c of 2026-12-07 (stored as `sale_recheck`, one row a sale for which the re-check was due): why it was due, the queue wait
+// (from the ask to the sale's turn), the count the sale was given (`earlier`), the re-read (`reread`; null when it failed or was unclear, or
+// was not made), the count the sale was sized from (`used`), what came of it (`outcome`), when the re-read was asked and how long it took, and
+// what the sale then sent (`sold`, market shares; `freshStopQty`, a fresh stop's shares).
+export interface SaleRecheck {
+  symbol: string;
+  entry: string;
+  reason: string;
+  why: "quick sale" | "waited its turn" | "quick sale, waited its turn";
+  queued: boolean;
+  queueWaitMs: number;
+  earlier: number;
+  reread: number | null;
+  used: number;
+  outcome: "sized from the re-read" | "same as before" | "nothing left, no sale" | "re-read failed, earlier count kept" | "re-read unclear, earlier count kept" | "not re-read";
+  notReadWhy?: string;
+  readAt: string | null;
+  readMs: number | null;
+  error?: string;
+  sold: number;
+  freshStopQty: number;
 }
 
 // What a sale did and when (release A, fix 5: written to the close-out's run-log event).
@@ -959,6 +991,8 @@ export interface LiquidateResult {
   brokenPairsSeen?: Array<{ symbol: string; clientOrderId: string; orderId: string; status: string; filledQty: number }>;
   // The moved take-profit (2026-11-18): how many replaces were sent, accepted, and filled within the wait (the rest went to today's path).
   moved?: { sent: number; accepted: number; filledInWait: number };
+  // Michael's item c of 2026-12-07, with `ownRecheck` only, when the re-check was due (SaleRecheck).
+  recheck?: SaleRecheck;
 }
 
 // Michael's decision 1 of 2026-11-24 (the SUNB false alert): shares of one symbol under a working stop of another bracket, from the open
@@ -1125,13 +1159,15 @@ export class Liquidator {
   // account flat and has nothing to do), so two can never sell the same shares.
   // A priority sale still waits for the sale running ahead of it, but a remainder sale (`yieldToPriority`) gives way at its next step.
   flatten(o: LiquidateOptions): Promise<LiquidateResult> {
+    // Michael's item c of 2026-12-07: whether this sale waits its turn (another sale is running or waiting ahead of it), and when it asked.
+    const queue = { queued: this.running > 0, askedAtMs: this.d.now().getTime() };
     this.running++;
     const other = !o.ownEntryOnly;
     this.d.gate.abandonRaise(); // the trailing stop: a raise that has not sent its replace yet is dropped, so this sale waits for nothing
     if (other) this.runningOthers++;
     if (other) this.d.onWholeAccountAsk?.();
     if (o.priority) this.priorityPending++;
-    const run = this.chain.then(() => this.run(o));
+    const run = this.chain.then(() => this.run(o, queue));
     this.chain = run.catch(() => undefined);
     return run.finally(() => {
       this.running--;
@@ -1155,7 +1191,7 @@ export class Liquidator {
 
   // Option B: the raises the loss stop's sale still watches, for its retries every 5 seconds (retryLossStopSale).
   lossWatch: RaiseWatch[] = [];
-  private async run(o: LiquidateOptions): Promise<LiquidateResult> {
+  private async run(o: LiquidateOptions, queue: { queued: boolean; askedAtMs: number } = { queued: false, askedAtMs: this.d.now().getTime() }): Promise<LiquidateResult> {
     const rounds = o.maxRounds ?? 4;
     const raiseSale: RaiseSale = o.raiseSale ?? { waitedMs: 0 }; // the trailing stop: what this sale waits because of raises, on one clock
     const waitMs = o.waitCancelMs ?? 6_000;
@@ -1307,7 +1343,12 @@ export class Liquidator {
     let blocked = 0; // logging only: symbols skipped in step 3 because their shares were not free
     // Release 1 of 2026-11-09, part B: shares sold per symbol in this liquidation, and what is still to sell under `ownEntryOnly`.
     const soldBy = new Map<string, number>();
-    const own = o.ownEntryOnly && only ? o.ownEntryOnly.maxQty : null;
+    // (A copy: Michael's item c of 2026-12-07, the re-check below, may replace the count for its symbol; the caller's object is left as given.)
+    const own = o.ownEntryOnly && only ? { ...o.ownEntryOnly.maxQty } : null;
+    // Michael's item c of 2026-12-07 (`ownRecheck`): due for the fast sale always, and for any other one-entry sale of one symbol that waited
+    // its turn. Made at most once in this sale (`made`), so at most one request.
+    const rcSym = only && only.size === 1 ? [...only][0]! : null;
+    const rc = o.ownRecheck && own && rcSym !== null && (o.ownRecheck.always || queue.queued) ? { sym: rcSym, made: false, earlier: own[rcSym] ?? 0, reread: null as number | null, outcome: "not re-read" as SaleRecheck["outcome"], readAtMs: null as number | null, readMs: null as number | null, error: undefined as string | undefined, stepSeen: null as "held" | "gone" | null } : null;
     // Decision 1 of 2026-11-24: the entry's own count recounted by its id (`ownRecount`), never above the count it was given.
     const ownRecount = new Map<string, number>();
     let ownRecounted = false;
@@ -1320,9 +1361,11 @@ export class Liquidator {
     // Only when the entry's shares were the whole holding at the first look: with another position on the symbol, a drop in the holding
     // could be that position's exit filling, so the original count is kept there (release 1's behaviour; the cleanup sale's one extra
     // lookup still keeps a stale count from being reported stuck).
+    // Michael's item c of 2026-12-07: against the larger of the count the sale was given and its re-read (a re-read above it, NNN's case, makes
+    // the entry the whole holding; one below it, its exits having sold some, leaves this answer as it was, so a remainder still gets its fresh stop).
     const soleHolder = (sym: string): boolean => {
       const before = result.heldBefore?.[sym];
-      return own !== null && before !== undefined && before <= (own[sym] ?? 0) + EPS;
+      return own !== null && before !== undefined && before <= Math.max(own[sym] ?? 0, o.ownEntryOnly?.maxQty[sym] ?? 0) + EPS;
     };
     const ownLeft = (sym: string, heldQty: number, open: Order[]): number => {
       if (!own) return Infinity;
@@ -1575,6 +1618,36 @@ export class Liquidator {
       if (checks) result.checks = checks; // decision 2 of 2026-11-25 (logging only)
       if (coChecks) result.closeoutChecks = coChecks; // decision 2 of 2026-12-03 (logging only)
       if (steps.cancelsSentAt.length > 0 || steps.sells.length > 0 || (steps.replaces?.length ?? 0) > 0) result.steps = steps;
+      // Michael's item c of 2026-12-07 (logging only): the re-check's row, once, whatever ended the sale. Never throws.
+      if (rc) {
+        try {
+          const startedMs = Date.parse(result.startedAt ?? "");
+          const notReadWhy = rc.made ? undefined : result.yielded ? "the sale stood aside or gave way" : rc.stepSeen === null ? "no selling step read the positions" : rc.stepSeen === "gone" ? "not held at the selling step" : "no shares free to sell at the selling step";
+          result.recheck = {
+            symbol: rc.sym,
+            entry: o.ownRecheck!.entry,
+            reason: o.reason,
+            why: o.ownRecheck!.always ? (queue.queued ? "quick sale, waited its turn" : "quick sale") : "waited its turn",
+            queued: queue.queued,
+            queueWaitMs: Number.isFinite(startedMs) ? Math.max(0, startedMs - queue.askedAtMs) : 0,
+            earlier: rc.earlier,
+            reread: rc.reread,
+            used: own?.[rc.sym] ?? rc.earlier,
+            outcome: rc.outcome,
+            ...(notReadWhy ? { notReadWhy } : {}),
+            readAt: rc.readAtMs !== null ? iso(rc.readAtMs) : null,
+            readMs: rc.readMs,
+            ...(rc.error ? { error: rc.error } : {}),
+            sold: soldBy.get(rc.sym) ?? 0,
+            freshStopQty: result.freshStop?.symbol === rc.sym ? result.freshStop.qty : 0,
+          };
+          // (Not stored when nothing was free to sell: a stuck retry that waited behind another sale would add a row each try; its
+          // `sale_blocked` rows already say what held the shares.)
+          if (notReadWhy !== "no shares free to sell at the selling step") this.d.log?.("sale_recheck", { ...result.recheck });
+        } catch {
+          // logging only
+        }
+      }
       // Michael's decision of 2026-11-09 (logging only): an attempt that sold nothing and met no error but left shares held is logged
       // too (on 2026-11-09 such attempts left no trace), with how many times a symbol was skipped because its shares were not free.
       if (result.sold.length > 0 || result.errors.length > 0 || !result.flat) this.d.log?.("liquidation_result", { reason: o.reason, flat: result.flat, remaining: result.remaining, sold: result.sold.length, errors: result.errors.slice(0, 5), ...(result.working ? { working: result.working } : {}), ...(blocked > 0 ? { blocked } : {}) });
@@ -1640,6 +1713,8 @@ export class Liquidator {
       // Part B (one entry only): that entry's own shares are all sold and the holding has fallen by that much: done (a newer position on
       // the same symbol may still be held, with its own exits). Fix A of 2026-11-10: when the entry held the whole symbol, its holding at
       // 0 is enough, whoever sold the shares (our sale, or its own take-profit while its cancel landed).
+      // (Item c of 2026-12-07, left as it was: with a re-read count above the first look's holding this test is not met while shares are held;
+      // the round then finds nothing left to sell (`need` is 0 once the count is sold), and a symbol no longer held ends the sale below.)
       if (own && only && [...only].every((sym) => (need(sym) <= EPS || soleHolder(sym)) && (positions.find((p) => p.symbol === sym)?.qty ?? 0) <= (result.heldBefore?.[sym] ?? Infinity) - (own[sym] ?? 0) + EPS)) break;
       if (positions.length === 0) {
         // Nothing to sell. A whole-account request still clears any order left open (an entry that never filled).
@@ -2003,9 +2078,11 @@ export class Liquidator {
         } catch {
           // logging only
         }
+        if (rc && result.lastLookOk && !freshPositions.some((p) => p.symbol === rc.sym)) rc.stepSeen ??= "gone"; // logging only
         for (const p of freshPositions) {
           if (yieldNow()) return yielded();
-          const cap = ownLeft(p.symbol, p.qty, openOrders);
+          if (rc && p.symbol === rc.sym) rc.stepSeen = "held"; // logging only
+          let cap = ownLeft(p.symbol, p.qty, openOrders);
           capThisRound.set(p.symbol, cap);
           if (own && !(cap > EPS)) {
             // A5 (group 1 review, round 1): a sale of ours already covers the entry's shares (the order sync's own missing-exit sale got
@@ -2015,7 +2092,48 @@ export class Liquidator {
           }
           // The close-out fix (2026-12-03, night): a whole-account sale leaves out orders reported ended before this step's positions read began.
           const notCounted = endedNotCounted(ended, p, stepAt);
-          const free = Math.min(p.qty - openSellQty(openOrders, p.symbol, notCounted), p.qtyAvailable ?? Infinity, cap);
+          let free = Math.min(p.qty - openSellQty(openOrders, p.symbol, notCounted), p.qtyAvailable ?? Infinity, cap);
+          // Michael's item c of 2026-12-07: right before this sale first asks the sell gate for a sell or a fresh stop of its entry's shares
+          // (some are free now), the entry's own shares are read again by its id, once (`ownRecheck`). The count it was given came from a
+          // read made before its wait (for its turn in this queue, or for Alpaca's cancel of the exits); on 2026-12-07 NNN-1 filled 2 more
+          // shares in that time and the fast sale sold only the first 2. A number replaces the count, up or down, and this step is sized from
+          // it; 0 (its exits sold every share) ends the sale with nothing sent; a failed or unclear read keeps the count (still capped below
+          // and by the sell gate). One request, no loop, no retry.
+          if (rc && !rc.made && p.symbol === rc.sym && free > EPS && own) {
+            rc.made = true;
+            rc.readAtMs = this.d.now().getTime();
+            let n: number | null = null;
+            try {
+              const v = await timedRead("orderLookup", () => o.ownRecheck!.read());
+              n = v;
+              if (v === null || typeof v !== "number" || !Number.isFinite(v)) {
+                n = null;
+                rc.outcome = "re-read unclear, earlier count kept";
+                if (v !== null) rc.error = `not a number: ${String(v).slice(0, 40)}`;
+              }
+            } catch (err) {
+              n = null;
+              rc.outcome = "re-read failed, earlier count kept";
+              rc.error = ((err as Error)?.message ?? String(err)).slice(0, 120);
+            }
+            rc.readMs = Math.max(0, this.d.now().getTime() - rc.readAtMs);
+            if (n !== null) {
+              const count = Math.max(0, n);
+              rc.reread = count;
+              if (!(count > EPS)) {
+                // Nothing of the entry's own is left to sell (its exits sold the shares): nothing is sent (the caller's "own none left" ending).
+                rc.outcome = "nothing left, no sale";
+                result.ownNoneLeft = { symbol: p.symbol, recounted: count };
+                result.remaining = [p.symbol];
+                return done();
+              }
+              rc.outcome = Math.abs(count - (own[p.symbol] ?? 0)) <= EPS ? "same as before" : "sized from the re-read";
+              own[p.symbol] = count; // (an earlier recount of decision 1 of 2026-11-24 in this sale, if any, still caps `need` below it)
+              cap = ownLeft(p.symbol, p.qty, openOrders);
+              capThisRound.set(p.symbol, cap);
+              free = Math.min(p.qty - openSellQty(openOrders, p.symbol, notCounted), p.qtyAvailable ?? Infinity, cap);
+            }
+          }
           // Michael's item 3 of 2026-12-04 and his choice of about 7:35 AM CT (logging and the alert only): an invalid free count from Alpaca
           // stops this sale here, before the gate (`free` is not above 0), so the row and the alert are made here (SellGate.noteInvalidFreeCount).
           const invalidFree = p.qtyAvailable != null && !Number.isFinite(p.qtyAvailable) ? String(p.qtyAvailable) : null;
