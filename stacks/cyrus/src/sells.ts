@@ -218,6 +218,8 @@ export class SellGate {
   private laneBusy = 0;
   private laneInFlight = 0;
   private readonly laneReplaces: Array<{ symbol: string; qty: number; ids: Set<string>; groupId: string | null; endAt: number | null }> = [];
+  // The sales whose lane replaces already counted their wait for a raise (keyed by the raise's own state), so one wait is counted once.
+  private readonly laneRaiseCounted = new WeakMap<object, WeakSet<RaiseSale>>();
 
   constructor(deps: SellGateDeps) {
     this.d = deps;
@@ -421,8 +423,18 @@ export class SellGate {
     if (this.laneBusy >= MOVE_PARALLEL) return { status: "held", why: `${MOVE_PARALLEL} replaces already in the lane` };
     this.laneBusy++;
     try {
-      const behind = this.behindRaise(req.reason, req.symbol, req.raiseSale);
       const r = this.raising;
+      // Group 1, round 1 note (a record and allowance correction only): one raise's wait is counted once for a sale, however many of that
+      // sale's lane replaces wait for the same raise (up to MOVE_PARALLEL enter in one tick; a later one waits for part of the same span).
+      // The first is counted and reported as before (`behindRaise`: its `stop_raise_wait` row, and the sale's `waitedMs`, which sets what is
+      // left of the sale's one second of raise waits); the others report and count nothing. Every replace still waits for the raise's answer.
+      const again = r !== null && r.phase === "sending" && req.raiseSale !== undefined && (this.laneRaiseCounted.get(r)?.has(req.raiseSale) ?? false);
+      const behind = again ? null : this.behindRaise(req.reason, req.symbol, req.raiseSale);
+      if (behind && r && req.raiseSale) {
+        const seen = this.laneRaiseCounted.get(r) ?? new WeakSet<RaiseSale>();
+        seen.add(req.raiseSale);
+        this.laneRaiseCounted.set(r, seen);
+      }
       if (r && r.phase === "sending") await r.settled;
       behind?.();
       const held = given.positions.find((p) => p.symbol === req.symbol)?.qty ?? 0;
@@ -656,8 +668,10 @@ export class SellGate {
     const free = pos?.qtyAvailable != null ? Math.min(byCount, pos.qtyAvailable - unseen) : byCount;
     if (!(req.qty > 0) || req.qty > free + EPS) {
       // The close-out fix (logging only): `open` is always the figure on Alpaca's list as it came (as before the fix). When this check left
-      // any order out because the live updates had reported it ended (`openCounted`, what the check used, is below it, or an order is
-      // named), the row adds `openCounted` and the orders, and the alert says how many listed orders were left out.
+      // any order out because the live updates had reported it ended (`openCounted`, the listed orders the check counted, is below it, or
+      // an order is named), the row adds `openCounted` and the orders, and the alert says how many listed orders were left out. The check
+      // itself used `openCounted` (or `open`, when nothing was left out) plus `laneOpen` (option A: lane replaces in flight whose orders the
+      // read did not show; in the row only when above 0) plus `unseen`, as the alert's "N already being sold" does.
       const left = notCounted ? notCountedSells(v.open, req.symbol, req.ended, notCounted, v.at) : [];
       let listed = openListed;
       try {
@@ -1137,12 +1151,14 @@ export interface LiquidatorDeps {
   // needs to move take-profits. Unset: no moves (today's path for every position). `quotes`: one market-data read of the latest bid and ask
   // (short time limit). `stopsFor`: the stop price of each take-profit leg's bracket, by leg id, from what the worker already holds (no
   // request); a leg left out has an unknown stop. `watch`: the live updates about the moves.
-  // `room`: whether the shared request budget has room for one more request above the urgent floor (a replace is sent only then).
+  // `room(n)`: whether the shared request budget has room for `n` more requests above the urgent floor (the worker's `urgentRoom(n)`; a
+  // replace is sent only then). Since option A (group 1, round 1, B1) the move phase asks for 1 plus its own replaces sent and not yet
+  // answered, which the budget does not see until their answers come.
   moves?: {
     quotes: (symbols: string[]) => Promise<ReadonlyMap<string, QuoteIn>>;
     stopsFor: (legs: Array<{ legId: string; groupId: string; symbol: string }>, tradeDate: string) => Promise<ReadonlyMap<string, number>>;
     watch: MoveWatch;
-    room?: () => boolean;
+    room?: (n: number) => boolean;
     // Whether the live order updates are connected (stored on each row, so a reader knows whether "not seen" can mean "did not happen").
     live?: () => boolean;
     // The trailing stop: whether an order is a raised stop (never counted as a second open sell beside its own bracket's take-profit).
@@ -1654,20 +1670,26 @@ export class Liquidator {
       if (moves.length > MOVE_MAX_PER_SALE) phaseSkips.push(...moves.slice(MOVE_MAX_PER_SALE).map((m) => ({ symbol: m.symbol, why: `more than ${MOVE_MAX_PER_SALE} moves in one sale` })));
       // Close-out speed, option A (Michael's item a of 2026-12-07, night; CC's readings A1 to A3): up to MOVE_PARALLEL replaces in flight at
       // once, in the sell gate's lane, never in its one-at-a-time sell queue. `halt`: why no NEW replace is started (the first reason wins):
-      // the 3 s send window (from the first send) or the 30-move cap (the list above), a sale that goes first, no room in the request budget,
+      // the 3 s send window (from `t0`, just before the first send) or the 30-move cap (the list above), a sale that goes first, no room in the request budget,
       // or a 429 or an unclear answer ("after an unclear or 429 answer, send no more"). Replaces already in flight are waited for (each within
       // MOVE_REPLACE_TIMEOUT_MS, the client's own time limit); nothing is retried. Bounded: at most MOVE_MAX_PER_SALE requests, MOVE_PARALLEL
       // at a time, none started after the window.
       let halt: string | null = null;
       let next = 0;
       const sends: Array<{ atMs: number; inFlight: number }> = [];
-      // The checks asked right before each request (today's order: the window, a sale that goes first, the room; the room is
-      // `urgentRoom(1)` in the worker, asked with nothing awaited between it and the request, so each send sees the ones before it charged).
+      // Group 1, round 1, B1: this phase's replaces sent and not yet answered. The shared budget learns of a request only from its answer
+      // (Alpaca's remaining count comes with it), so up to MOVE_PARALLEL sends in one tick would all see the same room. Raised when a request
+      // goes out (`onSend`, after the check below), lowered in the worker once that send's lane call has returned, whatever its result (a
+      // little after the answer: a late lowering only asks for more room, never less).
+      let unanswered = 0;
+      // The checks asked right before each request (today's order: the window, a sale that goes first, the room). The room asked is for 1
+      // plus `unanswered` (`urgentRoom(1 + unanswered)` in the worker), with nothing awaited between it and the request, so each send sees
+      // the ones before it that are still unanswered as well as those the budget has already counted.
       const whyNot = (): string | null => {
         if (halt) return halt;
         if (this.d.now().getTime() - t0 > MOVE_SEND_WINDOW_MS) halt = `send window of ${MOVE_SEND_WINDOW_MS} ms over`;
         else if (yieldNow()) halt = "a sale that goes first was asked for";
-        else if (mv.room && !mv.room()) {
+        else if (mv.room && !mv.room(1 + unanswered)) {
           halt = "no room in the request budget";
           this.d.log?.("move_phase_no_room", { reason: o.reason, sent: sends.length, left: sendList.length - sends.length });
         }
@@ -1679,13 +1701,26 @@ export class Liquidator {
           next++;
           triedSoFar = next;
           let out: { row: MoveRow | null; result: LaneReplaceResult };
+          let counted = false; // this send's request went out and is counted in `unanswered`
           try {
-            out = await sendMove(m, m.limit, { live, view: { positions: held, open, atMs: readAtMs, maxAgeMs: MOVE_VIEW_MAX_AGE_MS }, beforeSend: whyNot, onSend: (x) => void sends.push(x) });
+            out = await sendMove(m, m.limit, {
+              live,
+              view: { positions: held, open, atMs: readAtMs, maxAgeMs: MOVE_VIEW_MAX_AGE_MS },
+              beforeSend: whyNot,
+              onSend: (x) => {
+                sends.push(x);
+                unanswered++;
+                counted = true;
+              },
+            });
           } catch (err) {
             halt ??= "move phase failed";
             // A send that threw before its request went out has no row: it is listed with the moves never tried.
             if (!moveRows.some((x) => x.oldId === m.legId)) phaseSkips.push({ symbol: m.symbol, why: "move phase failed" });
             throw err;
+          } finally {
+            // Its lane call has returned (sent, refused, unclear or thrown): no longer unanswered.
+            if (counted) unanswered--;
           }
           const r = out.result;
           if (r.status === "held") {

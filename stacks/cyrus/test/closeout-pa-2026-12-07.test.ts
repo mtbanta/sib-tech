@@ -10,6 +10,8 @@ import { AlpacaError, AlpacaTrading, type Order, type ReplaceOrder } from "../sr
 import { loadSettings } from "../src/config.ts";
 import { MOVE_FILL_WAIT_MS, MOVE_FRESH_QUOTE_MS, MOVE_MAX_PER_SALE, MOVE_MIN_ABOVE_STOP, MOVE_PARALLEL, MOVE_SEND_WINDOW_MS, MoveWatch, type MoveRow, moveFloor, pricedMoves } from "../src/moved-take-profit.ts";
 import { STORED_INFO_EVENTS } from "../src/run-log.ts";
+import { P1_FLOOR, RequestBudget } from "../src/request-budget.ts";
+import { readFileSync } from "node:fs";
 import { FAKE_ENV } from "./fakes.ts";
 import { SimBroker } from "./sim-broker.ts";
 
@@ -71,6 +73,7 @@ test("P: the floor is rounded UP to the cent: never below the stop plus 2 cents,
   assert.equal(moveFloor(19.92), 19.94);
   assert.equal(moveFloor(0.1 + 0.2), 0.32); // 0.30000000000000004
   assert.equal(moveFloor(5.235), 5.26, "a fraction of a cent rounds up");
+  assert.equal(moveFloor(5.231), 5.26, "5.251 rounds UP to 5.26, never to the nearest cent (5.25, under the stop plus 2 cents)");
   assert.equal(moveFloor(117.55), 117.57);
   for (let c = 100; c < 100_000; c += 37) {
     const stop = c / 100;
@@ -246,10 +249,118 @@ for (const kind of ["429", "unclear"] as const) {
     assert.equal(rows.length, 4);
     assert.equal(rows.filter((x) => x.accepted).length, 3, "the other three were accepted");
     assert.equal(w.logs.find((l) => l.e === "move_phase_sends")!.d.stoppedBy, why);
+    // The stopping move's own record (group 1 and group 2, round 1 notes).
+    const stopper = rows.find((x) => !x.accepted)!;
+    const refusedRows = w.logs.filter((l) => l.e === "move_replace_refused");
+    if (kind === "429") {
+      assert.equal(stopper.httpStatus, 429);
+      assert.equal(refusedRows.length, 1, "a 429 is a 4xx: its own move_replace_refused row");
+      assert.equal(refusedRows[0]!.d.httpStatus, 429);
+      assert.equal(refusedRows[0]!.d.symbol, stopper.symbol);
+      assert.equal(typeof refusedRows[0]!.d.alpacaText, "string");
+    } else {
+      assert.ok((stopper.answer ?? "").startsWith("unclear:"), String(stopper.answer));
+      assert.equal(stopper.httpStatus, null);
+      assert.equal(stopper.alpacaText, null);
+      assert.equal(refusedRows.length, 0, "an unclear answer writes no move_replace_refused row");
+    }
     assert.equal(w.sim.positionsCount(), 0);
     assert.equal(w.sim.oversellAttempts, 0);
   });
 }
+
+// Group 1, round 1, B1: the request budget check before each send asks for room for 1 plus this phase's replaces sent and not yet answered.
+// The budget is the real one, with Alpaca's remaining count held still (as the governor's estimate is until an answer brings a new one).
+for (const remaining of [21, 22, 23, 24]) {
+  test(`B1: room runs out partway through a wave of four: with ${remaining} remaining (the urgent floor ${P1_FLOOR}) and no answers yet, exactly ${remaining - P1_FLOOR} sent; ${remaining - P1_FLOOR < 4 ? "the next send is held for room and the rest take today's path" : "room for the whole wave, the rest go out as answers come"}`, async () => {
+    const w = world();
+    w.sim.holdReplaces = true;
+    const budget = new RequestBudget({ now: () => w.sim.simMs, remaining: () => remaining });
+    const asked: number[] = [];
+    w.moves.room = ((n: number) => (asked.push(n), budget.urgentRoom(n))) as typeof w.moves.room;
+    for (let i = 0; i < 8; i++) await hold(w, sym(i));
+    let firstWave = -1;
+    let askedBeforeAnswers: number[] = [];
+    const r = await drive(w.liquidator.flatten({ reason: "close-out", tradeDate: D }), w.sim, (_x, k) => {
+      if (k === 0) [firstWave, askedBeforeAnswers] = [w.sim.replaceStarts.length, [...asked]];
+      return undefined;
+    });
+    w.sim.advance(3_000);
+    const n = remaining - P1_FLOOR;
+    assert.equal(firstWave, n, `the wave sent ${firstWave} before any answer`);
+    assert.deepEqual(askedBeforeAnswers, Array.from({ length: Math.min(n + 1, 4) }, (_, i) => i + 1), "each send asks for 1 plus those still unanswered");
+    const noRoom = "no room in the request budget";
+    if (n === 4) assert.equal(w.sim.replaceStarts.length, 8, "room for the whole wave; the rest go out as answers come");
+    else {
+      assert.equal(w.sim.replaceStarts.length, n, "nothing sent after the wave stopped");
+      assert.deepEqual(asked, askedBeforeAnswers);
+      assert.deepEqual(w.skips().map((s) => s.why), Array.from({ length: 8 - n }, () => noRoom), "the held send and the rest");
+      assert.equal(w.skips()[0]!.symbol, sym(n), "the wave stopped at the right send");
+      const nr = w.logs.find((l) => l.e === "move_phase_no_room")!.d;
+      assert.deepEqual([nr.sent, nr.left], [n, 8 - n]);
+      assert.equal(w.logs.find((l) => l.e === "move_phase_sends")!.d.stoppedBy, noRoom);
+    }
+    assert.equal(r.flat, true);
+    assert.equal(w.sim.oversellAttempts, 0);
+  });
+}
+
+test("B1: an answered replace leaves the count (no leak): 10 moves with 24 remaining held still all go out, never more than 4 in flight, each send asking at most for 4", async () => {
+  const w = world();
+  w.sim.holdReplaces = true;
+  const budget = new RequestBudget({ now: () => w.sim.simMs, remaining: () => 24 });
+  const asked: number[] = [];
+  w.moves.room = ((n: number) => (asked.push(n), budget.urgentRoom(n))) as typeof w.moves.room;
+  for (let i = 0; i < 10; i++) await hold(w, sym(i));
+  await drive(w.liquidator.flatten({ reason: "close-out", tradeDate: D }), w.sim, (_x, k) => (k === 2 ? { status: 422, body: "{\"message\":\"refused (test)\"}" } : undefined));
+  w.sim.advance(3_000);
+  assert.equal(w.sim.replaceStarts.length, 10, "an accepted and a refused answer both leave the count");
+  assert.deepEqual(asked.slice(0, 4), [1, 2, 3, 4]);
+  assert.ok(asked.every((x) => x <= 4), JSON.stringify(asked));
+  assert.ok(w.sim.laneMax <= MOVE_PARALLEL);
+});
+
+test("B1: the worker passes the number asked through to the request budget (room(n) is urgentRoom(n), not urgentRoom(1))", () => {
+  const src = readFileSync(new URL("../src/worker.ts", import.meta.url), "utf8");
+  assert.ok(src.includes("room: (n: number) => this.budget.urgentRoom(n)"), "the worker's moves.room");
+  assert.ok(!src.includes("room: () => this.budget.urgentRoom(1)"));
+});
+
+test("A1 note: one raise's wait is counted once for a sale when four of its lane replaces wait for it together; every replace still waits for the raise's answer", async () => {
+  const sim = new LaneSim(Date.UTC(2026, 10, 2, 20, 50));
+  const waits: Array<{ waitedMs: number; totalMs: number }> = [];
+  const gate = new SellGate({ broker: sim, say: async () => true, nowMs: () => sim.simMs, onRaiseWait: () => (x) => void waits.push(x) });
+  const w = world(sim);
+  sim.holdReplaces = true;
+  for (let i = 0; i < 4; i++) await hold(w, sym(i));
+  const stopLeg = sim.orders[0]!.legs.find((l) => l.type === "stop")!;
+  const raise = gate.raise({ orderId: stopLeg.id, symbol: sym(0), qty: 10, clientOrderId: "cyrus-t-20261102-SAA-x", reason: "trailing stop", timeoutMs: 1_000, decide: () => ({ stopPrice: 19.95 }) });
+  for (let i = 0; i < 200 && sim.pending.length === 0; i++) await tick();
+  assert.equal(sim.pending.length, 1, "the raise's replace is out");
+  const view = { positions: await sim.listPositions(), open: (await sim.listOrdersPaged("open", FAR_PAST)).orders, atMs: sim.simMs, maxAgeMs: 4_000 };
+  const sale = { waitedMs: 0 };
+  const lanes = [0, 1, 2, 3].map((i) => {
+    const tp = sim.orders.find((o) => o.symbol === sym(i))!.legs.find((l) => l.type === "limit")!;
+    return gate.replaceInLane({ orderId: tp.id, symbol: sym(i), qty: 10, limitPrice: 19.99, reason: "close-out, moved take-profit", timeoutMs: 2_000, raiseSale: sale }, view);
+  });
+  for (let i = 0; i < 50; i++) await tick();
+  assert.equal(sim.replaceStarts.length, 1, "all four wait for the raise's answer");
+  sim.advance(300);
+  sim.pending.shift()!.release();
+  await raise;
+  let settled = 0;
+  for (const l of lanes) void l.then(() => void settled++, () => void settled++);
+  // Answers every replace as it goes out, at most 400 turns, so a lane left waiting fails below instead of hanging.
+  for (let i = 0; i < 400 && settled < 4; i++) {
+    while (sim.pending.length) sim.pending.shift()!.release();
+    await tick();
+  }
+  assert.equal(settled, 4, "every lane replace answered");
+  const done = await Promise.all(lanes);
+  assert.deepEqual(done.map((x) => x.status), ["sent", "sent", "sent", "sent"]);
+  assert.equal(sale.waitedMs, 300, "300 ms waited once, not four times");
+  assert.deepEqual(waits, [{ waitedMs: 300, totalMs: 300 }], "one wait reported");
+});
 
 test("A1: a sell's check during a replace never waits behind it (the replace still unanswered, another symbol's sell goes out), and never counts fewer shares open than are open for sale, even when Alpaca's list shows neither the old nor the new take-profit", async () => {
   const w = world();

@@ -465,8 +465,9 @@ export class Worker {
       waitCancelled: (ids, ms) => this.cancelSeen.wait(ids, ms),
       // The close-out fix: read only by a sale of the whole account.
       ended: this.endedReports,
-      // The moved take-profit (Michael's decision of 2026-11-18): each replace only with room for one more request above the urgent floor.
-      ...(latestQuotes ? { moves: { quotes: (symbols: string[]) => latestQuotes(symbols), stopsFor: (legs: Array<{ legId: string; groupId: string; symbol: string }>) => this.stopsForMoves(legs), watch: this.moveWatch, room: () => this.budget.urgentRoom(1), live: () => this.orderStreamLive(), isRaisedStop: (o: Order) => this.trail.isRaisedStop(o) } } : {}),
+      // The moved take-profit (Michael's decision of 2026-11-18): each replace only with room above the urgent floor for the `n` requests the
+      // move phase asks for (1 plus its own replaces sent and not yet answered, since option A, group 1 round 1 B1).
+      ...(latestQuotes ? { moves: { quotes: (symbols: string[]) => latestQuotes(symbols), stopsFor: (legs: Array<{ legId: string; groupId: string; symbol: string }>) => this.stopsForMoves(legs), watch: this.moveWatch, room: (n: number) => this.budget.urgentRoom(n), live: () => this.orderStreamLive(), isRaisedStop: (o: Order) => this.trail.isRaisedStop(o) } } : {}),
       // The trailing stop: a sale waits for a raise in flight (at most 1 s, stored).
       raise: { inFlight: (symbols) => this.trail.inFlight(symbols), unsettledIds: (symbols) => this.trail.unsettledIds(symbols), pendingRaises: (symbols) => this.trail.pendingRaises(symbols), noteWait: (row) => this.trail.noteWait(row) },
       ownSalesMayRun: () => {
