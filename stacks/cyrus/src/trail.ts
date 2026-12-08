@@ -1121,9 +1121,12 @@ export class Trail {
       this.finish(p);
       const exits = [...p.exits.values()].sort((a, b) => a.lastAtMs - b.lastAtMs);
       const one = exits.length === 1 && exits[0]!.pieces === 1 && Math.abs(exits[0]!.qty - p.qty) < EPS ? exits[0]! : null;
-      // 0 only when one stop or one moved take-profit sold all of it in one piece; a measured time when every share's sale was seen; else not known.
+      // 0 when one stop or one moved take-profit sold all of it in one piece; a measured time when every share's sale was seen; else not known.
+      // Group 2 of 2026-12-07 (logging only): one stop that sold all of it in several pieces gives its measured time, 0 when no gap was
+      // measured (before, null). A moved take-profit in pieces is left as it was: Alpaca may cancel the stop at its first piece.
       const all = Math.abs(this.soldQty(p) - p.qty) < EPS;
-      const withoutStopMs = one && (one.by === "raised stop" || one.by === "its first stop" || one.by === "moved take-profit") ? 0 : all && p.gapFromMs === null && p.gapMs > 0 ? p.gapMs : null;
+      const oneStop = exits.length === 1 && Math.abs(exits[0]!.qty - p.qty) < EPS && (exits[0]!.by === "raised stop" || exits[0]!.by === "its first stop");
+      const withoutStopMs = one && (one.by === "raised stop" || one.by === "its first stop" || one.by === "moved take-profit") ? 0 : oneStop && all && p.gapFromMs === null ? p.gapMs : all && p.gapFromMs === null && p.gapMs > 0 ? p.gapMs : null;
       this.d.log?.("stop_raise_ended", { symbol: p.symbol, entry: p.entryId, kind: "bracket", uncapped: p.uncapped, qty: p.qty, avgFill: p.avgFill, firstStop: p.firstStop, lastStop: p.stopPrice, takeProfit: p.takeProfit, movedTakeProfit: p.movedTake, raisesSent: p.sent, raisesInForce: p.inForce, refusals: p.refusals, unclear: p.unclear, reverted: p.reverted, rebuilt: p.rebuilt, updatesDropped: p.missed, endedWhy: p.endedWhy, exits: exits.slice(0, EXITS_STORED).map((e) => ({ by: e.by, qty: e.qty, price: e.price, pieces: e.pieces, at: iso(e.lastAtMs) })), exitOrders: exits.length, soldSeen: this.soldQty(p), exitedBy: exits.length > 0 ? exits.at(-1)!.by : "not seen by the live updates", withoutStopMs });
       this.stateDirty ||= p.sent > 0 || p.endedWhy !== null || this.saved.has(id);
       this.saved.delete(id);

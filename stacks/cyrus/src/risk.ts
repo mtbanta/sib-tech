@@ -111,6 +111,9 @@ export function freshEndedLabel(f: { status: string; stopClientOrderId: string; 
 // pair's sale, whose first line was not posted, gets one line then (Michael's answer 5 of 2026-11-30).
 export const AWAITING_FILL_MAX_MS = 2 * 60_000;
 export interface AwaitingFill {
+  // Group 2 of 2026-12-07 (NNN's missing closing line): the entry the sale was for. The map is keyed by the entry's client id for its
+  // first sale and by the entry's id plus the sale's ids for a further sale of the same entry, so one record never replaces another.
+  entryClientOrderId: string;
   symbol: string;
   qty: number;
   kind: "missing" | "bare";
@@ -1708,14 +1711,24 @@ async function escalateIfDue(d: RiskDeps, mem: SyncMemory, clientOrderId: string
 // filled in Alpaca's list, or the entry is no longer open (its shares are gone). A sale Alpaca ended unfilled, or one not seen filled
 // within AWAITING_FILL_MAX_MS, is dropped without a line (the order sync deals with the shares if they are still held), except a partly filled
 // exit pair's sale (one line). No request.
+// Group 2 of 2026-12-07 (messaging only): where a "not filled yet" record is kept. On 2026-12-07 NNN's two sales (the fast sale's 2
+// shares, then the order sync's sale of the 2 filled after the fast sale's read) were both reported "not filled yet", and the second record
+// replaced the first under the entry's id, so only one closing line came and no drop was stored. The entry's id is the key while it holds no
+// other sale's record (or holds this same sale's); otherwise the entry's id with this sale's ids, so each reported sale keeps its own record.
+function awaitingKey(mem: SyncMemory, entryId: string, saleIds: readonly string[]): string {
+  const prev = mem.awaitingFill.get(entryId);
+  if (!prev || (prev.saleIds.length === saleIds.length && prev.saleIds.every((x, i) => x === saleIds[i]))) return entryId;
+  return `${entryId}#${saleIds.join(",")}`;
+}
 async function settleAwaiting(d: RiskDeps, mem: SyncMemory, orders: Order[] | null, activeIds: ReadonlySet<string>): Promise<void> {
   const now = d.now().getTime();
-  for (const [id, a] of [...mem.awaitingFill]) {
+  for (const [key, a] of [...mem.awaitingFill]) {
+    const id = a.entryClientOrderId;
     const sales = orders ? a.saleIds.map((sid) => orders.find((o) => o.clientOrderId === sid) ?? null) : [];
     const ended = sales.some((o) => o !== null && (o.status === "canceled" || o.status === "expired" || o.status === "rejected") && !(o.filledQty > 0));
     const filled = sales.length > 0 && sales.every((o) => o !== null && o.status === "filled");
     if (filled || (!activeIds.has(id) && !ended)) {
-      mem.awaitingFill.delete(id);
+      mem.awaitingFill.delete(key);
       if (a.pairRest) {
         d.onPairRestSold?.(a.symbol, a.qty);
         d.log?.("exit_pair_rest_sold", { symbol: a.symbol, clientOrderId: id, qty: a.qty, by: "order sync" });
@@ -1726,10 +1739,10 @@ async function settleAwaiting(d: RiskDeps, mem: SyncMemory, orders: Order[] | nu
       continue;
     }
     if (ended || now - a.since > AWAITING_FILL_MAX_MS) {
-      mem.awaitingFill.delete(id);
+      mem.awaitingFill.delete(key);
       // Its first line was kept out of `alerts`, so a sale that ended unfilled, or is not seen filled in time, is said here (once).
       if (a.pairRest) void Promise.resolve(d.say("alerts", `**${a.symbol}: the market sale of the ${plural(a.qty, "share")} left by a partly filled exit pair ${ended ? "ended without filling" : "is not seen filled after 2 minutes"}.** I keep checking the position, and post again only if its shares cannot be protected or sold.`)).catch(() => undefined);
-      d.log?.("awaiting_fill_dropped", { symbol: a.symbol, clientOrderId: id, ended, ageMs: now - a.since });
+      d.log?.("awaiting_fill_dropped", { symbol: a.symbol, clientOrderId: id, saleClientOrderIds: a.saleIds.slice(0, 5), qty: a.qty, ended, ageMs: now - a.since });
     }
   }
 }
@@ -2578,7 +2591,7 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
       const what = kind === "missing" ? `**${s.symbol}: I could not confirm a live protective stop.** I sent a sell for its ${plural(soldQty, "share")}` : `**${s.symbol}: ${hiddenStop !== null ? "its take-profit partly filled and I could not confirm its raised stop." : "Alpaca cancelled its stop when the take-profit partly filled."}** I sent a sell for the remaining ${plural(soldQty, "share")}`;
       if (!pairRest) await d.say("alerts", `${what}; Alpaca has not filled it yet. I will say when it has.`);
       // Fix C: its closing line comes from the order sync when the sale is seen filled.
-      mem.awaitingFill.set(s.clientOrderId, { symbol: s.symbol, qty: soldQty, kind, saleIds: [...saleIds], since: now, ...(pairRest ? { pairRest: true as const } : {}), ...(hiddenStop !== null ? { hidden: true as const } : {}) });
+      mem.awaitingFill.set(awaitingKey(mem, s.clientOrderId, saleIds), { entryClientOrderId: s.clientOrderId, symbol: s.symbol, qty: soldQty, kind, saleIds: [...saleIds], since: now, ...(pairRest ? { pairRest: true as const } : {}), ...(hiddenStop !== null ? { hidden: true as const } : {}) });
     }
     return { attempted: true, stuck: false };
   }
