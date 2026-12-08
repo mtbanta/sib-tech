@@ -17,7 +17,7 @@ import type { SellBroker } from "./broker.ts";
 import { MAX_EARLY_WAKES } from "./early-wake.ts";
 import { requestScope, type Scope } from "./request-scope.ts";
 import type { PauseEnd } from "./cancel-seen.ts";
-import { MOVED_TAKE_PROFIT, MOVE_ALPACA_TEXT_MAX, MOVE_CLIENT_ID_PREFIX, MOVE_FILL_WAIT_MS, MOVE_MAX_PER_SALE, MOVE_PARALLEL, type MovePlan, MOVE_SEND_WINDOW_MS, MOVE_SETS_CLIENT_ID, type MoveRow, type MoveWatch, MOVE_REPLACE_TIMEOUT_MS, MOVE_STOPS_TIMEOUT_MS, MOVE_VIEW_MAX_AGE_MS, moveFloor, pricedMoves, type QuoteIn, R1_CLOSEOUTS_KEPT, R1_CLIENT_TIMEOUT_FLOOR_MS, R1_GRACE_MS, R1_MIN_LEFT_MS, type R1Row, type R1State, R1_VIEW_MAX_AGE_MS, type Skip, stopVerdict, structuralCandidates, withStops } from "./moved-take-profit.ts";
+import { MOVED_TAKE_PROFIT, MOVE_ALPACA_TEXT_MAX, MOVE_CLIENT_ID_PREFIX, MOVE_FILL_WAIT_MS, MOVE_MAX_PER_SALE, MOVE_PARALLEL, type MovePlan, MOVE_SEND_WINDOW_MS, MOVE_SETS_CLIENT_ID, type MoveRow, type MoveWatch, MOVE_REPLACE_TIMEOUT_MS, MOVE_STOPS_TIMEOUT_MS, MOVE_VIEW_MAX_AGE_MS, moveFloor, pricedMoves, type QuoteIn, R1_CLOSEOUTS_KEPT, R1_CLIENT_TIMEOUT_FLOOR_MS, R1_GRACE_MS, R1_MIN_LEFT_MS, type R1LateWatch, type R1Row, type R1State, R1_VIEW_MAX_AGE_MS, type Skip, stopVerdict, structuralCandidates, withStops } from "./moved-take-profit.ts";
 import { isExitPair, pairBroken, pairStopLeg } from "./exit-pair.ts";
 import type { EndedEvent, EndedLookup } from "./ended-reports.ts";
 
@@ -1559,8 +1559,13 @@ export class Liquidator {
     // A record must never break a sale.
     const r1Rows: R1Row[] = [];
     let r1RowsWritten = false;
+    // R1's late fills (Michael's item of 2026-12-08; records only): each R1 request sent in this sale has a watch (MoveWatch.watchR1Late) that
+    // writes an `r1_late_fill` row for every fill of R1's order heard after the fill wait ended (R1_LATE_WINDOW_MS and the other bounds there).
+    const r1Late = new Map<R1Row, R1LateWatch>();
     const writeR1Row = (row: R1Row): void => {
       try {
+        const lw = r1Late.get(row);
+        if (lw) lw.rowWritten = true;
         const mv = this.d.moves;
         if (mv) {
           const s = mv.watch.r1Seen(row.groupId);
@@ -1814,7 +1819,9 @@ export class Liquidator {
     //     shows Alpaca has finished the change (r1Recancels above; simulator: both at 2,750; a refused or unclear re-cancel keeps 10,050 and
     //     8,550);
     //   - the rows (R1-6): `r1_replace` per request sent (written with the move rows at the end of the sale, or when its answer comes, if
-    //     later), `r1_skipped` per position due but not sent, `r1_summary` once when the wait ends. Never throws into the sale.
+    //     later), `r1_skipped` per position due but not sent, `r1_summary` once when the wait ends, and since Michael's item of 2026-12-08
+    //     `r1_late_fill` per fill of R1's order heard after the fill wait ended (written by MoveWatch's late-fill watch, bounded there). Never
+    //     throws into the sale.
     //   - the raise clock (Michael's item e of 2026-12-08, records only): R1's lane requests wait behind a trailing raise on R1's OWN clock
     //     (one per sale, so several R1s behind one raise still count once), never the sale's (`raiseSale`): the sale did not wait for it.
     //     Nothing reads either clock after the sale's own raise wait (waitForRaise, before the move phase), so no decision changes.
@@ -1890,6 +1897,12 @@ export class Liquidator {
                 counts.sent++;
                 mv.watch.expectR1(a.groupId); // before the request: a fill may come before the answer
                 r1Recancels.push({ key, symbol: m.symbol, groupId: a.groupId, row, cancelAllAtMs: null, cancelAllNamed: false, sent: false });
+                try {
+                  // Records only (r1_late_fill): no request, nothing waits for it.
+                  r1Late.set(row, mv.watch.watchR1Late({ reason: o.reason, key, symbol: m.symbol, groupId: a.groupId, moveId: s.curId, clientId: cid ?? null, r1Id: null, qty: s.qty, fillWaitEndsAtMs: last, lastQty: s.filledQty, emit: (f) => this.d.log?.("r1_late_fill", f) }));
+                } catch {
+                  /* a record must never break a sale */
+                }
               },
             },
           );
@@ -1903,6 +1916,11 @@ export class Liquidator {
             row.clientId = r.order.clientOrderId;
             counts.accepted++;
             mv.watch.registerR1(a.groupId, r.order.id, m.pair ? flattenLegs(r.order).map((l) => l.id) : []);
+            const lw = r1Late.get(row);
+            if (lw) {
+              lw.r1Id = r.order.id;
+              lw.ids = m.pair ? flattenLegs(r.order).map((l) => l.id) : [];
+            }
             return;
           }
           row.answer = r.unclear ? `unclear: ${r.reason}` : r.reason;
@@ -1911,6 +1929,10 @@ export class Liquidator {
           row.result = r.unclear ? "unclear" : r.httpStatus === 429 ? "rate_limited" : r.httpStatus !== undefined && r.httpStatus >= 400 && r.httpStatus < 500 ? "refused" : "error";
           if (r.unclear || r.httpStatus === 429) stop ??= r.httpStatus === 429 ? "no further R1 after a rate-limit answer" : "no further R1 after an unclear answer";
           if (!r.unclear) mv.watch.dropR1(a.groupId);
+          if (!r.unclear) {
+            const lw = r1Late.get(row); // a definite refusal: no R1 order, nothing to watch
+            if (lw) lw.ended = true;
+          }
         };
         void run()
           .catch((err: unknown) => {

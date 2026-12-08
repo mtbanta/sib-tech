@@ -119,6 +119,16 @@ export const R1_MIN_LEFT_MS = 1_300;
 export const R1_CLIENT_TIMEOUT_FLOOR_MS = 500;
 // The close-outs remembered for "one per position per close-out" (the oldest is forgotten first): bounded memory.
 export const R1_CLOSEOUTS_KEPT = 16;
+// R1's late fills (Michael's item of 2026-12-08, word for word: "R1 records a fill that arrives after the fill wait ends (records only). The
+// 1.3-second margin stays as is."). The `r1_replace` row is completed from the live updates seen when it is written, and only a fill that
+// completes the move sets its fill fields; at the 10:30 close-out of 2026-12-08 EQH's R1 order sold 1 share 83 ms after the fill wait ended
+// and its row showed no fill. So each R1 request sent is also watched, apart from the move's own watch (never cleared by `reset`, read by
+// nothing that decides anything), and every fill of R1's order the worker hears after the fill wait ended is written as one `r1_late_fill`
+// row. Bounds: a watch lasts at most R1_LATE_WINDOW_MS after its fill wait ended, ends at its order's final update (filled, cancelled, expired,
+// rejected) and after R1_LATE_ROWS_MAX rows; at most R1_LATE_WATCHED watches are kept (the oldest dropped first). No request, no wait.
+export const R1_LATE_WINDOW_MS = 60_000;
+export const R1_LATE_ROWS_MAX = 10;
+export const R1_LATE_WATCHED = 64;
 
 const EPS = 1e-9;
 const floorCents = (x: number): number => Math.floor(x * 100 + 1e-9) / 100;
@@ -446,7 +456,31 @@ export interface R1State {
   filledAtMs: number | null;
   filledById: string | null;
 }
+// One R1 request's late-fill watch (records only; see R1_LATE_WINDOW_MS). The sale fills in `r1Id` and `ids` when R1's answer names its order,
+// marks `rowWritten` when its `r1_replace` row is written, and `ended` when no R1 order can exist (a definite refusal).
+export interface R1LateWatch {
+  reason: string;
+  key: string;
+  symbol: string;
+  groupId: string;
+  // The order R1 replaced, its client id (when the stack set one) and, once known, R1's own order id and its legs' ids (an exit pair).
+  moveId: string;
+  clientId: string | null;
+  r1Id: string | null;
+  ids: string[];
+  qty: number;
+  fillWaitEndsAtMs: number;
+  // The highest filled count heard for R1's order (it includes what the order R1 replaced had filled), from the move's count when R1 fired.
+  lastQty: number;
+  rows: number;
+  rowWritten: boolean;
+  ended: boolean;
+  emit: (fields: Record<string, unknown>) => void;
+}
 export class MoveWatch {
+  // R1's late-fill watches (bounded: R1_LATE_WATCHED, R1_LATE_WINDOW_MS, R1_LATE_ROWS_MAX). Kept apart from the moves below on purpose:
+  // `reset` (the next move phase) does not clear them, and nothing that decides an order reads them.
+  private readonly late: R1LateWatch[] = [];
   private readonly byGroup = new Map<string, MoveEntry>();
   private readonly oldOf = new Map<string, string>();
   // The exit pair (2026-11-21): a move found by its orders' ids (the pair's parent, its stop leg(s), the replacement and its legs), since
@@ -520,7 +554,65 @@ export class MoveWatch {
     const key = this.keyOfId.get(o.id) ?? (o.replaces ? this.keyOfId.get(o.replaces) : undefined);
     return key ? this.byGroup.get(key) : undefined;
   }
+  // R1's late fills (records only): start watching one R1 request, as it goes out. Never throws.
+  watchR1Late(w: Omit<R1LateWatch, "rows" | "rowWritten" | "ended" | "ids"> & { ids?: string[] }): R1LateWatch {
+    const watch: R1LateWatch = { ...w, ids: w.ids ?? [], rows: 0, rowWritten: false, ended: false };
+    try {
+      this.pruneLate();
+      this.late.push(watch);
+      while (this.late.length > R1_LATE_WATCHED) this.late.shift();
+    } catch {
+      /* a record must never break a sale */
+    }
+    return watch;
+  }
+  // How many late-fill watches are still live (for the tests: the bound). Ended or expired ones are dropped first.
+  lateWatched(): number {
+    this.pruneLate();
+    return this.late.length;
+  }
+  private pruneLate(): void {
+    const t = this.now();
+    for (let i = this.late.length - 1; i >= 0; i--) {
+      const w = this.late[i]!;
+      if (w.ended || t > w.fillWaitEndsAtMs + R1_LATE_WINDOW_MS) this.late.splice(i, 1);
+    }
+  }
+  // Each update: a fill of a watched R1 order heard after its fill wait ended is written as one `r1_late_fill` row. Reads only the watches;
+  // changes nothing the moves' own record or any decision reads.
+  private lateCheck(u: TradeUpdate): void {
+    if (this.late.length === 0) return;
+    this.pruneLate();
+    const o = u.order;
+    if (o.side !== "sell") return;
+    const t = this.now();
+    for (const w of this.late) {
+      const by = w.r1Id !== null && (o.id === w.r1Id || w.ids.includes(o.id)) ? "id" : w.r1Id === null && w.clientId !== null && o.clientOrderId === w.clientId ? "clientId" : w.r1Id === null && o.id !== w.moveId && o.replaces === w.moveId ? "replaces" : null;
+      if (by === null) continue;
+      if (w.r1Id === null) w.r1Id = o.id;
+      const isFill = u.event === "fill" || u.event === "partial_fill";
+      const final = u.event === "fill" || u.event === "canceled" || u.event === "expired" || u.event === "rejected";
+      const rose = o.filledQty > w.lastQty + EPS;
+      const piece = isFill && u.fillQty != null && u.fillQty > EPS ? u.fillQty : rose ? o.filledQty - w.lastQty : null;
+      if ((isFill || final) && piece !== null && t >= w.fillWaitEndsAtMs && w.rows < R1_LATE_ROWS_MAX) {
+        w.rows++;
+        try {
+          w.emit({ reason: w.reason, key: w.key, symbol: w.symbol, groupId: w.groupId, moveId: w.moveId, orderId: o.id, byR1: true, matchedBy: by, event: u.event, fillQty: piece, price: isFill ? (u.price ?? null) : null, orderFilledQty: o.filledQty, qty: w.qty, completesMove: o.filledQty >= w.qty - EPS, alpacaAt: u.atMs !== null ? new Date(u.atMs).toISOString() : null, seenAt: new Date(t).toISOString(), fillWaitEndsAt: new Date(w.fillWaitEndsAtMs).toISOString(), msAfterFillWaitEnd: t - w.fillWaitEndsAtMs, alpacaMsAfterFillWaitEnd: u.atMs !== null ? u.atMs - w.fillWaitEndsAtMs : null, r1ReplaceRowWritten: w.rowWritten, lateRow: w.rows });
+        } catch {
+          /* a record must never break the handler */
+        }
+      }
+      if (rose) w.lastQty = o.filledQty;
+      if (final || w.rows >= R1_LATE_ROWS_MAX) w.ended = true;
+      return; // an update belongs to one R1 order at most
+    }
+  }
   onUpdate(u: TradeUpdate): void {
+    try {
+      this.lateCheck(u);
+    } catch {
+      /* a record must never break the moves' own record */
+    }
     const o = u.order;
     const m = this.find(o);
     if (!m) return;
