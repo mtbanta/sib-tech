@@ -5,7 +5,7 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 **HOW TO READ THIS FILE.** It accretes. An entry is true as of its own date and may be superseded further down without either entry saying so. Use it for history and reasoning. **Measure the present value rather than quoting a number from here.** Cite it by its text and heading, never by line number.
 
 
-**Paused 2026-12-07, 9:58 PM CT (Michael's usage limit).** Resume note: builds/build-c2-log.md, heading "Paused for Michael's usage limit: resume note". Passed: piece A (`f1f3dd8`) and piece e (`0fce2f0`). In review: a (`1e7ec7f`), c (`3694adb`), d (`fbd8447`), D guard (`8b23322`, round 3 in progress); R1 (b) mid-build. Nothing deployed; Fly runs v55.
+**Build night in progress (2026-12-07, about 11:55 PM CT, resumed after the 9:58 PM usage pause).** Deployed at 11:48 PM CT: `6aa30b2` (inferred v56) = piece A (three sessions a day: second pause 12:30 PM CT, re-screen at each pause, 25-name list) + piece e (log fixes) + Sunday's piece C (wording); rollback `rollback-v55`. Passed, waiting for the next combined release: piece c (`3694adb`, group 1). In progress: a round 2 (builder), b (R1) build, d group 1 round 1, g (guard) round 3 check. Running record: builds/build-c2-log.md from "Resumed after the usage reset".
 
 ## Current Stage
 
