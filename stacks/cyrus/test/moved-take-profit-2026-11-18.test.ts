@@ -1,7 +1,7 @@
 // The moved take-profit (Michael's decision of 2026-11-18; his answers "moves first" and "one bracket only"), against the simulator in its
 // 2026-11-18 mode: the open list shows a filled bracket as its take-profit alone; a replace answers with a new order (new id, same group,
 // `replaces`); a take-profit at or below the stop is refused (422); a selling limit fills about 0.6 s later and Alpaca cancels the stop.
-import { afterEach, beforeEach, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Liquidator, SellGate } from "../src/sells.ts";
 import { MOVED_TAKE_PROFIT, MOVE_FILL_WAIT_MS, MoveWatch, type MoveRow, pricedMoves, structuralCandidates, withStops } from "../src/moved-take-profit.ts";
@@ -11,14 +11,17 @@ import { order } from "./helpers.ts";
 import { SimBroker } from "./sim-broker.ts";
 import { MOVE_PRICE_ALL_AT_FLOOR } from "../src/moved-take-profit.ts";
 
-// P-all (Michael's item 1 of 2026-12-08) is switched off for each test of this file and back on after it (CC's decision of 2026-12-08):
-// these tests pin option P's own pricing (a fresh bid priced from the bid less 1 cent), kept as the rollback path; P-all's own tests are in test/pall-2026-12-08.test.ts.
-beforeEach(() => {
+// P-all (Michael's item 1 of 2026-12-08) is on by default. A test wrapped in optionP pins option P's own pricing (a fresh bid priced from
+// the bid less 1 cent), kept as the rollback path: P-all is switched off for that test only and back on after it, whatever happens.
+// P-all's own tests are in test/pall-2026-12-08.test.ts.
+const optionP = (fn: () => unknown) => async () => {
   MOVE_PRICE_ALL_AT_FLOOR.on = false;
-});
-afterEach(() => {
-  MOVE_PRICE_ALL_AT_FLOOR.on = true;
-});
+  try {
+    await fn();
+  } finally {
+    MOVE_PRICE_ALL_AT_FLOOR.on = true;
+  }
+};
 
 const D = "2026-11-02";
 
@@ -85,7 +88,7 @@ test("rules: one bracket's take-profit covering the whole holding qualifies; two
   assert.equal(withStops(c, new Map([["tp-1", 19.92]])).candidates[0]!.stopPrice, 19.92);
 });
 
-test("rules: the selling limit is the bid less 1 cent, at least 2 cents above the stop (3 until Michael's decision A of 2026-11-19), below the take-profit, priced from the bid only with a quote at most MOVE_FRESH_QUOTE_MS old (3 s since Michael's item c of 2026-12-08, 5 s before; until option P of 2026-12-07 a quote at most 30 s old, 5 s until Michael's decision of 2026-11-19), else at the floor", () => {
+test("rules: the selling limit is the bid less 1 cent, at least 2 cents above the stop (3 until Michael's decision A of 2026-11-19), below the take-profit, priced from the bid only with a quote at most MOVE_FRESH_QUOTE_MS old (3 s since Michael's item c of 2026-12-08, 5 s before; until option P of 2026-12-07 a quote at most 30 s old, 5 s until Michael's decision of 2026-11-19), else at the floor", optionP(() => {
   const c = [{ symbol: "AAA", qty: 1, legId: "tp", groupId: "g", oldLimit: 20.05, stopPrice: 19.95 }];
   const q = (bid: number, ageMs = 0) => new Map([["AAA", { bid, ask: bid + 0.01, atMs: 1_000_000 - ageMs }]]);
   assert.equal(pricedMoves(c, q(19.99), 1_000_000).moves[0]!.limit, 19.98, "19.98 is 3 cents above 19.95: allowed");
@@ -100,9 +103,9 @@ test("rules: the selling limit is the bid less 1 cent, at least 2 cents above th
   assert.deepEqual([stale?.limit, stale?.priceFrom, stale?.floorWhy], [19.97, "floor", "stale_quote"], "a stale quote: the floor since option P (was skipped)");
   assert.equal(pricedMoves(c, new Map(), 1_000_000).skipped[0]!.why, "no quote");
   assert.equal(pricedMoves([{ ...c[0]!, stopPrice: 19.5 }], q(20.0049), 1_000_000).moves[0]!.limit, 19.99, "rounded down to the cent");
-});
+}));
 
-test("decision A of 2026-11-19, boundaries at real prices: exactly 2 cents above the stop qualifies and 1 cent does not; a take-profit exactly 3 cents above the stop passes the first step and 2 cents does not (no float noise either side)", () => {
+test("decision A of 2026-11-19, boundaries at real prices: exactly 2 cents above the stop qualifies and 1 cent does not; a take-profit exactly 3 cents above the stop passes the first step and 2 cents does not (no float noise either side)", optionP(() => {
   // Prices from the stack's own brackets of 2026-11-18 and 2026-11-19 (stop, then the selling limit 2 and 1 cents above it).
   for (const stop of [5.23, 6.62, 7.81, 11.25, 12.78, 13.34, 24.71, 34.39, 117.55, 159.19]) {
     const two = Math.round((stop + 0.02) * 100) / 100;
@@ -121,7 +124,7 @@ test("decision A of 2026-11-19, boundaries at real prices: exactly 2 cents above
     const sk = withStops(cand(tp2), new Map([["tp", stop]])).skipped;
     assert.deepEqual(sk.map((x) => x.why), ["take-profit within 3 cents of the stop"], `stop ${stop}: a take-profit at ${tp2} (2 cents) cannot qualify`);
   }
-});
+}));
 
 // ---- the sell gate ----
 test("sell gate: a replace adds no shares (never refused for the exits already open), but names no more than the shares held and only a sell of that symbol", async () => {
@@ -222,11 +225,12 @@ test("one qualifying position is sold by its moved take-profit (Alpaca cancels t
   assert.deepEqual(r.moved, { sent: 1, accepted: 1, filledInWait: 1 });
   const [row] = w.rows();
   assert.ok(row);
-  assert.deepEqual([row.symbol, row.accepted, row.fallback, row.stopCancelledByAlpaca, row.timeToFillMs, row.limit], ["AAA", true, false, true, 600, 19.99]);
+  // Since P-all (Michael's item 1 of 2026-12-08): the floor, the stop plus 2 cents (19.94; option P gave the bid less 1 cent, 19.99).
+  assert.deepEqual([row.symbol, row.accepted, row.fallback, row.stopCancelledByAlpaca, row.timeToFillMs, row.limit, row.priceFrom, row.floorWhy], ["AAA", true, false, true, 600, 19.94, "floor", "fresh_bid"]);
   assert.equal(w.said.length, 0, "no alert");
 });
 
-test("a moved take-profit that does not fill within 2 s falls back: today's cancel and a market sale, the row says so", async () => {
+test("a moved take-profit that does not fill within 2 s falls back: today's cancel and a market sale, the row says so", optionP(async () => {
   const w = world();
   await normal(w, "AAA", 10);
   w.sim.setPrice("AAA", 19.97); // the quote said 20.00, the price has moved below the limit 19.99
@@ -241,6 +245,25 @@ test("a moved take-profit that does not fill within 2 s falls back: today's canc
   assert.equal(w.sim.oversellAttempts, 0);
   const [row] = w.rows();
   assert.deepEqual([row!.accepted, row!.fallback, row!.stopCancelledByAlpaca, row!.timeToFillMs], [true, true, false, null]);
+}));
+
+// The same fallback under P-all (Michael's item 1 of 2026-12-08): the move asks the floor (19.94), so it rests only when the price has fallen
+// below the floor (19.93, still above the stop 19.92).
+test("P-all: a move at the floor that does not fill within 2 s (the price fell to 19.93, under the floor 19.94) falls back: today's cancel and a market sale, the row says so", async () => {
+  const w = world();
+  await normal(w, "AAA", 10);
+  w.sim.setPrice("AAA", 19.93);
+  w.bids.set("AAA", 20);
+  const t0 = w.sim.simMs;
+  await w.liquidator.flatten({ reason: "close-out", tradeDate: D });
+  w.sim.advance(3_000);
+  assert.deepEqual(w.sim.replaceLog.map((x) => x.change.limitPrice), [19.94]);
+  assert.equal(w.sim.sellLog.length, 1, "sold at market");
+  assert.ok(w.sim.sellLog[0]!.at - t0 >= MOVE_FILL_WAIT_MS, "only after the 2 s");
+  assert.equal(w.sim.heldQty("AAA"), 0);
+  assert.equal(w.sim.oversellAttempts, 0);
+  const [row] = w.rows();
+  assert.deepEqual([row!.accepted, row!.fallback, row!.stopCancelledByAlpaca, row!.timeToFillMs, row!.fallbackSoldQty, row!.priceFrom], [true, true, false, null, 10, "floor"]);
 });
 
 test("a refused replace (422) and an unclear one (503) go to today's path at once, with Alpaca's answer stored", async () => {
@@ -420,7 +443,8 @@ test("in the worker: the 2:55 close-out moves a qualifying take-profit (stop fro
   assert.equal(rowsLogged.length, 1, "exactly one row");
   const row = rowsLogged[0]!.d as unknown as MoveRow;
   assert.equal(row.liveUpdates, true);
-  assert.deepEqual([row.accepted, row.fallback, row.stopCancelledByAlpaca, row.limit, row.stopPrice], [true, false, true, 19.99, 19.92]);
+  // Since P-all (Michael's item 1 of 2026-12-08): the floor against the sync's stop (19.94; option P gave the bid less 1 cent, 19.99).
+  assert.deepEqual([row.accepted, row.fallback, row.stopCancelledByAlpaca, row.limit, row.stopPrice], [true, false, true, 19.94, 19.92]);
   assert.ok(row.clientId?.startsWith("cyrus-m-"), "the stack's own client id");
   assert.equal(routineSafetyCalls.slice(auditBefore).filter((c) => c.fn === "replaceOrder").length, 0, "no replace sent outside a request scope (the shared budget counts it)");
   void z;

@@ -3,7 +3,7 @@
 // setting: "load afternoon stop 5 take 3" (stop 2 to 10 cents, take-profit 1 to 10 cents; each defaults to today's value if left out; that
 // window only, then back to the defaults). The bot's reply shows both values in force."
 // The simulated day is 2026-11-02: open 14:30 UTC (8:30 CT), pause 16:30 UTC, 1:30 PM CT is 19:30 UTC, last entry 20:00 UTC.
-import { afterEach, beforeEach, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SimBroker } from "./sim-broker.ts";
 import { rig, settle, z, D } from "./rig.ts";
@@ -27,14 +27,17 @@ import { pricedMoves, withStops, type MoveCandidate } from "../src/moved-take-pr
 import type { DayRecord } from "../src/store.ts";
 import { MOVE_PRICE_ALL_AT_FLOOR } from "../src/moved-take-profit.ts";
 
-// P-all (Michael's item 1 of 2026-12-08) is switched off for each test of this file and back on after it (CC's decision of 2026-12-08):
-// these tests pin option P's own pricing (a fresh bid priced from the bid less 1 cent), kept as the rollback path; P-all's own tests are in test/pall-2026-12-08.test.ts.
-beforeEach(() => {
+// P-all (Michael's item 1 of 2026-12-08) is on by default. A test wrapped in optionP pins option P's own pricing (a fresh bid priced from
+// the bid less 1 cent), kept as the rollback path: P-all is switched off for that test only and back on after it, whatever happens.
+// P-all's own tests are in test/pall-2026-12-08.test.ts.
+const optionP = (fn: () => unknown) => async () => {
   MOVE_PRICE_ALL_AT_FLOOR.on = false;
-});
-afterEach(() => {
-  MOVE_PRICE_ALL_AT_FLOOR.on = true;
-});
+  try {
+    await fn();
+  } finally {
+    MOVE_PRICE_ALL_AT_FLOOR.on = true;
+  }
+};
 
 const until = async (cond: () => boolean | Promise<boolean>, n = 400) => {
   for (let i = 0; i < n && !(await cond()); i++) await settle();
@@ -145,7 +148,7 @@ test("the strategy prices a load entry's exits with the values in force at the t
 
 // ---------------- the moves: the same rule, no separate change (Michael's confirmation of 2026-11-18) ----------------
 
-test("the moves qualify load positions by the same rule (the 2 cent margin since Michael's decision A of 2026-11-19): since option P of 2026-12-07 a fresh bid under the floor moves at the floor, so each bracket moves at every bid up to its take-profit", () => {
+test("the moves qualify load positions by the same rule (the 2 cent margin since Michael's decision A of 2026-11-19): since option P of 2026-12-07 a fresh bid under the floor moves at the floor, so each bracket moves at every bid up to its take-profit", optionP(() => {
   const L = 5.0;
   const cand = (stopCents: number, takeCents: number): MoveCandidate => ({ symbol: "AAA", qty: 1, legId: "tp", groupId: "g", oldLimit: Math.round((L + takeCents / 100) * 100) / 100, stopPrice: 0 });
   const qualifies = (stopCents: number, takeCents: number, bid: number): boolean => {
@@ -163,6 +166,20 @@ test("the moves qualify load positions by the same rule (the 2 cent margin since
   assert.deepEqual(which(5, 3), [4.97, 4.98, 4.99, 5.0, 5.01, 5.02, 5.03], "stop 5 take 3: bids up to 5.03 (floor 4.97 below 4.98)");
   assert.deepEqual(which(5, 1), [4.97, 4.98, 4.99, 5.0, 5.01], "stop 5 take 1: bids up to 5.01");
   assert.deepEqual(which(2, 3), [4.97, 4.98, 4.99, 5.0, 5.01, 5.02, 5.03], "stop 2 take 3: bids up to 5.03 (floor 5.00 below 5.01)");
+}));
+
+test("P-all (Michael's item 1 of 2026-12-08): every load bracket that passes the first step moves at its floor at every bid, a bid above its take-profit included; the default load bracket moves at its take-profit less 1 cent", () => {
+  const L = 5.0;
+  const bids = [4.97, 4.98, 4.99, 5.0, 5.01, 5.02, 5.03, 5.04, 5.05];
+  for (const [stopCents, takeCents, floor] of [[2, 1, 5.0], [5, 3, 4.97], [5, 1, 4.97], [2, 3, 5.0]] as const) {
+    const stop = Math.round((L - stopCents / 100) * 100) / 100;
+    const s = withStops([{ symbol: "AAA", qty: 1, legId: "tp", groupId: "g", oldLimit: Math.round((L + takeCents / 100) * 100) / 100, stopPrice: 0 }], new Map([["tp", stop]]));
+    assert.equal(s.candidates.length, 1);
+    for (const bid of bids) {
+      const m = pricedMoves(s.candidates, new Map([["AAA", { bid, ask: bid + 0.01, atMs: 1000 }]]), 1000).moves[0];
+      assert.deepEqual([m?.limit, m?.priceFrom], [floor, "floor"], `stop ${stopCents} take ${takeCents}, bid ${bid}`);
+    }
+  }
 });
 
 // ---------------- through the worker ----------------
@@ -347,7 +364,8 @@ test("the purpose end to end: an afternoon window with stop 5 take 3 ends, and i
     assert.ok(String(row.clientId).startsWith(MOVE_CLIENT_ID_PREFIX), row.clientId);
     assert.deepEqual([row.accepted, row.fallback, row.stopCancelledByAlpaca], [true, false, true], JSON.stringify(row));
   }
-  assert.deepEqual(rows.map((x) => [x.symbol, x.limit, x.stopPrice]).sort(), [["AAA", 20, 19.96], ["BBB", 10, 9.96]]);
+  // Since P-all (Michael's item 1 of 2026-12-08): each at its floor, the stop plus 2 cents (option P gave the bid less 1 cent: 20 and 10).
+  assert.deepEqual(rows.map((x) => [x.symbol, x.limit, x.stopPrice, x.priceFrom]).sort(), [["AAA", 19.98, 19.96, "floor"], ["BBB", 9.98, 9.96, "floor"]]);
 });
 
 // ---------------- group 2, round 1: the replies that answer a line carrying values ----------------

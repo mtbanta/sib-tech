@@ -3,7 +3,7 @@
 // its stop price) instead of a fresh stop alone; a close-out moves the pair's limit like a bracket's take-profit. Off by default: with the
 // switch off nothing changes (every older test runs unchanged). Alpaca's pair behaviour is not measured until Monday 2026-11-23's trials, so
 // the simulator serves the three list shapes the code must survive.
-import { afterEach, beforeEach, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Liquidator, SellGate, openSellQty } from "../src/sells.ts";
 import { MoveWatch, structuralCandidates } from "../src/moved-take-profit.ts";
@@ -16,16 +16,6 @@ import { EXIT_PAIR_PHASE, exitPairOn, isExitPair, pairBroken, pairTakeProfitFor 
 import { SimBroker } from "./sim-broker.ts";
 import { D } from "./rig.ts";
 import { STORED_INFO_EVENTS } from "../src/run-log.ts";
-import { MOVE_PRICE_ALL_AT_FLOOR } from "../src/moved-take-profit.ts";
-
-// P-all (Michael's item 1 of 2026-12-08) is switched off for each test of this file and back on after it (CC's decision of 2026-12-08):
-// these tests pin option P's own pricing (a fresh bid priced from the bid less 1 cent), kept as the rollback path; P-all's own tests are in test/pall-2026-12-08.test.ts.
-beforeEach(() => {
-  MOVE_PRICE_ALL_AT_FLOOR.on = false;
-});
-afterEach(() => {
-  MOVE_PRICE_ALL_AT_FLOOR.on = true;
-});
 
 const MID = Date.UTC(2026, 10, 2, 15, 0); // 9:00 AM Central on the rig's day, in the session
 const CLOSE = new Date(Date.UTC(2026, 10, 2, 21, 0));
@@ -286,20 +276,20 @@ test("the pair's take-profit fills whole, or its stop fills: the shares are gone
 
 // ------------------------------------------------------------ the close-out ----------------------------------------------------------
 
-test("close-out: the pair's limit is moved to the bid less 1 cent (one replace of its parent), it sells, its stop goes with it, no market sale, flat, nothing left open", async () => {
+test("close-out: the pair's limit is moved to the floor, the stop plus 2 cents (since P-all; the bid less 1 cent before) (one replace of its parent), it sells, its stop goes with it, no market sale, flat, nothing left open", async () => {
   for (const shape of ["nested", "parentAlone"] as const) {
     const w = world(CLOSE.getTime() - 6 * 3600_000, { shape, alpacaShape: true });
     const dd = await day(w, "on");
     await remainder(w, "ADT", 9.9, 6, dd);
     const p = pairOrder(w, "ADT")!;
     w.sim.advanceTo(CLOSE.getTime() - 15 * 60_000);
-    w.sim.setPrice("ADT", 9.95); // bid 9.95: limit 9.94, at least 2 cents above the stop 9.77, below the pair's 9.98
+    w.sim.setPrice("ADT", 9.95); // bid 9.95, stop 9.77: since P-all (Michael's item 1 of 2026-12-08) the limit is the floor 9.79 (option P: 9.94), below the pair's 9.98
     const res = await closeOut({ broker: w.sim, liquidator: w.liquidator, store: w.store, now: w.now, say: w.say as any, sleep: w.sim.sleep }, D, { closeAt: CLOSE, path: "close-out" });
     w.sim.advance(5_000);
     assert.equal(res.flat, true, shape);
     assert.equal(w.sim.replaceLog.length, 1, `${shape}: one replace`);
     assert.equal(w.sim.replaceLog[0]!.id, p.id, `${shape}: of the pair's parent`);
-    assert.equal(w.sim.replaceLog[0]!.change.limitPrice, 9.94);
+    assert.equal(w.sim.replaceLog[0]!.change.limitPrice, 9.79);
     assert.ok(w.sim.replaceLog[0]!.change.clientOrderId?.startsWith("cyrus-m-"));
     assert.equal(w.sim.sellLog.filter((x) => x.symbol === "ADT").length, 0, `${shape}: no market sale`);
     assert.equal((await w.sim.listOrders("open")).length, 0, `${shape}: nothing left open`);

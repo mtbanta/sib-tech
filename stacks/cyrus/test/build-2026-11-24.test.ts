@@ -1,11 +1,24 @@
 // Michael's decisions of 2026-11-24 (builds/build-c2-log.md, "Michael's decisions from Monday's end-of-day review and Tuesday's mid-day
 // review"), item 2: "When the bid is below the stop but the latest trade (from the same snapshot) is above it, price the move from the latest
 // trade minus 1 cent; today's fallback still applies if it does not fill." With his answer: "10 s limit on the latest trade's age."
-import { afterEach, beforeEach, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Liquidator, SellGate } from "../src/sells.ts";
 import { MOVE_TRADE_MAX_AGE_MS, MoveWatch, type MoveRow, pricedMoves } from "../src/moved-take-profit.ts";
 import { SimBroker } from "./sim-broker.ts";
+import { MOVE_PRICE_ALL_AT_FLOOR } from "../src/moved-take-profit.ts";
+
+// P-all (Michael's item 1 of 2026-12-08) is on by default. A test wrapped in optionP pins option P's own pricing (a fresh bid priced from
+// the bid less 1 cent), kept as the rollback path: P-all is switched off for that test only and back on after it, whatever happens.
+// P-all's own tests are in test/pall-2026-12-08.test.ts.
+const optionP = (fn: () => unknown) => async () => {
+  MOVE_PRICE_ALL_AT_FLOOR.on = false;
+  try {
+    await fn();
+  } finally {
+    MOVE_PRICE_ALL_AT_FLOOR.on = true;
+  }
+};
 
 const D = "2026-11-02";
 
@@ -96,10 +109,10 @@ test("item 2, since option P: every case that was priced from the trade or skipp
   assert.deepEqual(priced(pricedMoves(cand(44.68, 44.97), quote(43.13, null, 0), now)), [44.7, "floor", "under_floor"], "no trade (was skipped)");
 });
 
-test("item 2: a normal bid prices from the bid as before (priceFrom bid)", () => {
+test("item 2: a normal bid prices from the bid as before (priceFrom bid)", optionP(() => {
   const m = pricedMoves(cand(44.68, 44.97), quote(44.9, 44.95, 1_000), now).moves[0]!;
   assert.deepEqual([m.limit, m.priceFrom, m.floorWhy], [44.89, "bid", null]);
-});
+}));
 
 test("item 2, in a close-out, since option P: the move is sent at the floor and its row says so; filled, nothing else is sold; not filled, today's fallback sells", async () => {
   const a = world();
@@ -190,16 +203,6 @@ import { MemoryStore } from "../src/store.ts";
 import { ensureDay } from "../src/morning.ts";
 import { clientOrderIdFor } from "../src/gate.ts";
 import { bracketStopCover } from "../src/sells.ts";
-import { MOVE_PRICE_ALL_AT_FLOOR } from "../src/moved-take-profit.ts";
-
-// P-all (Michael's item 1 of 2026-12-08) is switched off for each test of this file and back on after it (CC's decision of 2026-12-08):
-// these tests pin option P's own pricing (a fresh bid priced from the bid less 1 cent), kept as the rollback path; P-all's own tests are in test/pall-2026-12-08.test.ts.
-beforeEach(() => {
-  MOVE_PRICE_ALL_AT_FLOOR.on = false;
-});
-afterEach(() => {
-  MOVE_PRICE_ALL_AT_FLOOR.on = true;
-});
 
 const RD = "2026-11-02";
 async function sunbWorld() {

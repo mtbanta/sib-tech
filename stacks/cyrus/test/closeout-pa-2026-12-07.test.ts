@@ -3,7 +3,7 @@
 // it at the stop plus 2 cents; a fresh bid keeps the bid less 1 cent; record every refused replace with Alpaca's exact text). A: up to 4
 // replaces at once in a bounded lane that never gets in the way of a sell's check; the 3 s window and 30-move cap stay as backstops; after
 // an unclear or 429 answer, send no more."
-import { afterEach, beforeEach, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Liquidator, SellGate } from "../src/sells.ts";
 import { AlpacaError, AlpacaTrading, type Order, type ReplaceOrder } from "../src/alpaca-trading.ts";
@@ -16,14 +16,17 @@ import { FAKE_ENV } from "./fakes.ts";
 import { SimBroker } from "./sim-broker.ts";
 import { MOVE_PRICE_ALL_AT_FLOOR } from "../src/moved-take-profit.ts";
 
-// P-all (Michael's item 1 of 2026-12-08) is switched off for each test of this file and back on after it (CC's decision of 2026-12-08):
-// these tests pin option P's own pricing (a fresh bid priced from the bid less 1 cent), kept as the rollback path; P-all's own tests are in test/pall-2026-12-08.test.ts.
-beforeEach(() => {
+// P-all (Michael's item 1 of 2026-12-08) is on by default. A test wrapped in optionP pins option P's own pricing (a fresh bid priced from
+// the bid less 1 cent), kept as the rollback path: P-all is switched off for that test only and back on after it, whatever happens.
+// P-all's own tests are in test/pall-2026-12-08.test.ts.
+const optionP = (fn: () => unknown) => async () => {
   MOVE_PRICE_ALL_AT_FLOOR.on = false;
-});
-afterEach(() => {
-  MOVE_PRICE_ALL_AT_FLOOR.on = true;
-});
+  try {
+    await fn();
+  } finally {
+    MOVE_PRICE_ALL_AT_FLOOR.on = true;
+  }
+};
 
 const D = "2026-11-02";
 const FAR_PAST = "2000-01-01T00:00:00Z";
@@ -34,14 +37,14 @@ const cand = (stop: number, oldLimit: number) => [{ symbol: "AAA", qty: 1, legId
 const q = (bid: number, quoteAgeMs: number, trade?: { price: number; ageMs: number }) => new Map([["AAA", { bid, ask: bid + 0.01, atMs: now - quoteAgeMs, ...(trade ? { tradePrice: trade.price, tradeAtMs: now - trade.ageMs } : {}) }]]);
 const one = (r: ReturnType<typeof pricedMoves>) => (r.moves[0] ? { limit: r.moves[0].limit, from: r.moves[0].priceFrom, why: r.moves[0].floorWhy, floor: r.moves[0].floor } : { skipped: r.skipped[0]?.why });
 
-test("P2 (i): where today's move priced from the latest trade (a fresh bid below the stop, a trade at most 10 s old above it), the floor, marked \"trade\"", () => {
+test("P2 (i): where today's move priced from the latest trade (a fresh bid below the stop, a trade at most 10 s old above it), the floor, marked \"trade\"", optionP(() => {
   assert.deepEqual(one(pricedMoves(cand(44.68, 44.97), q(43.13, 1_000, { price: 44.72, ageMs: 3_000 }), now)), { limit: 44.7, from: "floor", why: "trade", floor: 44.7 });
   // Today's trade route also when the trade-priced limit would have been skipped (1 cent above the stop, or above the take-profit).
   assert.deepEqual(one(pricedMoves(cand(44.68, 44.97), q(43.13, 1_000, { price: 44.7, ageMs: 1_000 }), now)), { limit: 44.7, from: "floor", why: "trade", floor: 44.7 });
   assert.deepEqual(one(pricedMoves(cand(44.68, 44.97), q(43.13, 1_000, { price: 45.5, ageMs: 1_000 }), now)), { limit: 44.7, from: "floor", why: "trade", floor: 44.7 });
-});
+}));
 
-test("P2 (ii), since Michael's item c of 2026-12-08 (\"a few seconds\" becomes 3 seconds): a quote over 3 s old, with or without a trade, the floor, marked \"stale_quote\"; exactly 3,000 ms old is fresh (the boundary); 2,900 ms from the bid, 3,100 ms and 4,000 ms (fresh under the old 5 s) at the floor", () => {
+test("P2 (ii), since Michael's item c of 2026-12-08 (\"a few seconds\" becomes 3 seconds): a quote over 3 s old, with or without a trade, the floor, marked \"stale_quote\"; exactly 3,000 ms old is fresh (the boundary); 2,900 ms from the bid, 3,100 ms and 4,000 ms (fresh under the old 5 s) at the floor", optionP(() => {
   assert.equal(MOVE_FRESH_QUOTE_MS, 3_000);
   const c = cand(19.92, 20.05);
   assert.deepEqual(one(pricedMoves(c, q(20, 2_900), now)), { limit: 19.99, from: "bid", why: null, floor: 19.94 }, "2,900 ms: fresh, the bid less 1 cent");
@@ -54,18 +57,18 @@ test("P2 (ii), since Michael's item c of 2026-12-08 (\"a few seconds\" becomes 3
   assert.deepEqual(one(pricedMoves(c, q(20, 40_000, { price: 20.01, ageMs: 50_000 }), now)), { limit: 19.94, from: "floor", why: "stale_quote", floor: 19.94 }, "an old trade (was skipped)");
   // A quote stamped a little in the future (the two clocks): fresh.
   assert.deepEqual(one(pricedMoves(c, q(20, -300), now)), { limit: 19.99, from: "bid", why: null, floor: 19.94 });
-});
+}));
 
-test("P2 (iii): a fresh bid whose price is under the floor, the floor, marked \"under_floor\"; the bid less 1 cent exactly at the floor keeps the bid", () => {
+test("P2 (iii): a fresh bid whose price is under the floor, the floor, marked \"under_floor\"; the bid less 1 cent exactly at the floor keeps the bid", optionP(() => {
   const c = cand(19.92, 20.05);
   assert.deepEqual(one(pricedMoves(c, q(19.95, 0), now)), { limit: 19.94, from: "bid", why: null, floor: 19.94 }, "19.94 is exactly the floor: from the bid");
   assert.deepEqual(one(pricedMoves(c, q(19.94, 0), now)), { limit: 19.94, from: "floor", why: "under_floor", floor: 19.94 }, "19.93 is under it (was skipped)");
   assert.deepEqual(one(pricedMoves(c, q(19.5, 0), now)), { limit: 19.94, from: "floor", why: "under_floor", floor: 19.94 }, "a bid below the stop, no trade");
   assert.deepEqual(one(pricedMoves(c, q(19.5, 0, { price: 19.9, ageMs: 1_000 }), now)), { limit: 19.94, from: "floor", why: "under_floor", floor: 19.94 }, "a trade below the stop: not today's trade route");
   assert.deepEqual(one(pricedMoves(c, q(19.5, 0, { price: 20, ageMs: 10_001 }), now)), { limit: 19.94, from: "floor", why: "under_floor", floor: 19.94 }, "a trade over 10 s old: not today's trade route");
-});
+}));
 
-test("P: the floor against the take-profit: a take-profit exactly 3 cents above the stop moves at the floor (its take-profit less 1 cent); a fresh bid at or above the take-profit plus 1 cent is still skipped; no quote is still skipped", () => {
+test("P: the floor against the take-profit: a take-profit exactly 3 cents above the stop moves at the floor (its take-profit less 1 cent); a fresh bid at or above the take-profit plus 1 cent is still skipped; no quote is still skipped", optionP(() => {
   assert.deepEqual(one(pricedMoves(cand(4.98, 5.01), q(5, 0), now)), { limit: 5, from: "floor", why: "under_floor", floor: 5 }, "a load day's bracket (was skipped)");
   assert.deepEqual(one(pricedMoves(cand(4.98, 5.01), q(5.01, 0), now)), { limit: 5, from: "bid", why: null, floor: 5 }, "the bid at the take-profit: from the bid, as before");
   assert.deepEqual(one(pricedMoves(cand(4.98, 5.01), q(5.02, 0), now)), { skipped: "take-profit already at or below the price" }, "remains a skip");
@@ -80,7 +83,7 @@ test("P: the floor against the take-profit: a take-profit exactly 3 cents above 
       assert.ok(m.limit >= stop + MOVE_MIN_ABOVE_STOP - 1e-9 && m.limit < tp - 1e-9, `stop ${stop}, take-profit ${tp}, bid ${bid}: limit ${m.limit}`);
     }
   }
-});
+}));
 
 test("P: the floor is rounded UP to the cent: never below the stop plus 2 cents, with float noise or a fraction of a cent", () => {
   assert.equal(moveFloor(19.92), 19.94);
@@ -593,7 +596,7 @@ test("A1: the gate's own backstop: a fifth replace asked while 4 are in the lane
 });
 
 // ------------------------------------------------------------- P4: a refused replace's whole text -------------------------------------------------------------
-test("P4: a replace Alpaca refuses is stored at once with Alpaca's whole answer text (not shortened), the symbol, the limit asked, the stop and the status; the position takes today's path", async () => {
+test("P4: a replace Alpaca refuses is stored at once with Alpaca's whole answer text (not shortened), the symbol, the limit asked, the stop and the status; the position takes today's path", optionP(async () => {
   const w = world();
   w.sim.holdReplaces = true;
   await hold(w, "AAA", 10);
@@ -613,13 +616,12 @@ test("P4: a replace Alpaca refuses is stored at once with Alpaca's whole answer 
   assert.equal(w.rows().find((x) => x.symbol === "BBB")!.alpacaText, null, "an accepted move has none");
   assert.deepEqual(w.sim.sellLog.map((x) => [x.symbol, x.qty]), [["AAA", 10]], "today's path sold the refused one");
   assert.equal(w.sim.positionsCount(), 0);
-});
+}));
 
-// P-all (Michael's item 1 of 2026-12-08: "Keep recording any refused replace with Alpaca's exact text"): the same world with P-all on. The
-// replace asks the floor (the stop plus 2 cents), its records label "fresh_bid" (option P would have priced from the bid), and a refusal is
-// still stored at once with Alpaca's whole answer text.
-test("P-all, P4: with P-all on, a refused floor-priced replace is stored with Alpaca's whole answer text; the limit asked is the floor; the position takes today's path", async () => {
-  MOVE_PRICE_ALL_AT_FLOOR.on = true; // this test only (the file's hooks switch it off before each test and on after it)
+// P-all (Michael's item 1 of 2026-12-08: "Keep recording any refused replace with Alpaca's exact text"): the same world with P-all on (the
+// default). The replace asks the floor (the stop plus 2 cents), its records label is "fresh_bid" (option P would have priced from the bid),
+// and a refusal is still stored at once with Alpaca's whole answer text.
+test("P-all, P4: a refused floor-priced replace is stored with Alpaca's whole answer text; the limit asked is the floor; the position takes today's path", async () => {
   const w = world();
   w.sim.holdReplaces = true;
   await hold(w, "AAA", 10);
@@ -658,7 +660,7 @@ test("P4: the Alpaca client keeps the whole answer body on the error it throws; 
 // ------------------------------------------------------------- A4: the fallback unchanged -------------------------------------------------------------
 // The figures below are main's (baec341), measured by running this same scenario against main's code (the builder's scratch script, see the
 // report): the fallback's market sale goes out at the same simulated moment with the same shares.
-test("A4: the fallback after an unclear replace and after a move that does not fill is unchanged: the same market sale, same shares, same simulated time as before option A; nothing refused, no alert", async () => {
+test("A4: the fallback after an unclear replace and after a move that does not fill is unchanged: the same market sale, same shares, same simulated time as before option A; nothing refused, no alert", optionP(async () => {
   const unclear = world(new LaneSim(Date.UTC(2026, 10, 2, 20, 50)));
   await hold(unclear, "AAA", 10);
   unclear.sim.replaceAnswerMs = 2_500; // past the 2 s limit: unclear, though the replace happened
@@ -683,5 +685,5 @@ test("A4: the fallback after an unclear replace and after a move that does not f
     assert.equal(x.sim.positionsCount(), 0);
     assert.ok(x.sim.sellLog[0]!.at - (x === unclear ? t0 : t1) >= MOVE_FILL_WAIT_MS);
   }
-});
+}));
 const FALLBACK_MAIN: { unclear: Array<[string, number, number]>; rests: Array<[string, number, number]> } = { unclear: [["AAA", 10, 2_500]], rests: [["AAA", 10, 2_500]] };
