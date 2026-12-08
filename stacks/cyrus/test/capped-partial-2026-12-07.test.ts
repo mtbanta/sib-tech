@@ -714,3 +714,62 @@ test("`flatten` with a kept position: its fresh stop is cancelled and exactly th
   assert.equal(s.sim.heldQty("AAA"), 0, "flat");
   assert.equal(s.sim.oversellAttempts, 0);
 });
+
+// Round 3 (both groups' note, tests only): item d's own try while it waits its turn in the liquidator's one-at-a-time queue. A one-position
+// sale of ZZZ (1 share, no entry of the stack's) is running ahead of it, its market sell held at the simulator until released.
+test("item d's try that waits its turn behind another sale: one `sale_recheck` row (queued, its queue wait), the fresh stop for exactly the 4, kept, nothing oversold", async () => {
+  const s = await setup();
+  const liquidator = (s.r.worker as any).liquidator;
+  // Every flatten asked, by symbols.
+  const asked: string[][] = [];
+  const realFlatten = liquidator.flatten.bind(liquidator);
+  liquidator.flatten = (o: any) => (asked.push(o.only ?? []), realFlatten(o));
+  // The sale ahead: its market sell of ZZZ is held until `release()`.
+  (s.sim as any).positionsMap.set("ZZZ", { qty: 1, avg: 10 });
+  s.sim.prices.set("ZZZ", 10);
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((r) => (release = r));
+  let zzzAsked = false;
+  const realSell = s.sim.submitSell.bind(s.sim);
+  s.sim.submitSell = async (x: any) => {
+    if (x.symbol === "ZZZ" && x.stopPrice == null) {
+      zzzAsked = true;
+      await held;
+    }
+    return realSell(x);
+  };
+  s.sim.advance(1_000);
+  await s.fill(4); // 4 of 9 bought before the 5 second limit
+  const ahead = liquidator.flatten({ reason: "test: a sale ahead", tradeDate: D, only: ["ZZZ"], maxRounds: 1, ownEntryOnly: { maxQty: { ZZZ: 1 } } });
+  for (let i = 0; i < 200 && !zzzAsked; i++) await settle();
+  assert.ok(zzzAsked, "the sale ahead is running, its sell held");
+  s.r.setNow(s.at(5_100));
+  for (let i = 0; i < 10; i++) await settle();
+  assert.equal(s.ev("capped_partial_cancel").length, 1, "the rest cancelled");
+  // The protection loop's look decides and item d's try asks for its turn while the sale ahead still runs.
+  for (let k = 1; k <= 20 && !asked.some((o) => o.includes("AAA")); k++) await s.r.at(s.at(5_100 + k * 250));
+  assert.ok(asked.some((o) => o.includes("AAA")), `item d's try asked while the sale ahead ran: ${JSON.stringify(asked)}`);
+  assert.equal(s.ev("capped_partial_final").length, 1, "item d decided");
+  assert.equal(s.sim.stopLog.length, 0, "nothing placed while it waits");
+  s.sim.advance(1_500); // the wait for its turn
+  release();
+  await ahead;
+  await s.runOn(12_000, 30);
+  // Exactly one row for the try, from the queue.
+  const rows = s.ev("sale_recheck").filter((x) => x.data.symbol === "AAA");
+  assert.equal(rows.length, 1, JSON.stringify(rows.map((x) => x.data)));
+  const r = rows[0]!.data;
+  assert.deepEqual([r.entry, r.why, r.queued, r.earlier, r.reread, r.used, r.outcome, r.sold, r.freshStopQty], [s.e.clientOrderId, "waited its turn", true, 4, 4, 4, "same as before", 0, 4]);
+  assert.ok(r.queueWaitMs >= 1_500, `queue wait ${r.queueWaitMs} ms`);
+  assert.ok(typeof r.readAt === "string" && typeof r.readMs === "number", "the re-check's one read");
+  // The fresh stop for exactly the 4 at the entry's stop price; kept; only the sale ahead sold; nothing oversold.
+  assert.deepEqual(s.sim.stopLog.map((x) => [x.symbol, x.qty, x.stopPrice]), [["AAA", 4, STOP]]);
+  assert.deepEqual(s.sim.sellLog.map((x) => [x.symbol, x.qty]), [["ZZZ", 1]], "only the sale ahead sold");
+  assert.equal(s.sim.heldQty("AAA"), 4, "the 4 kept");
+  assert.equal(s.sim.oversellAttempts, 0);
+  const prot = s.ev("capped_partial_protect");
+  assert.equal(prot.length, 1);
+  assert.deepEqual([prot[0]!.data.outcome, prot[0]!.data.placedQty, prot[0]!.data.ownShares, prot[0]!.data.pairAsked], ["fresh stop placed", 4, 4, false]);
+  assert.equal(s.ev("fresh_stop").filter((x) => x.data.symbol === "AAA" && x.data.cappedPartial === true).length, 1);
+  assert.ok(!s.logged.some((x) => x.level === "error"), s.logged.filter((x) => x.level === "error").map((x) => x.event).join(","));
+});
