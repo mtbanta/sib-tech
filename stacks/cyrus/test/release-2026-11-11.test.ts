@@ -725,6 +725,9 @@ test("round 3: on a load day with `load afternoon`, the summary keeps its mornin
 
 test("option B: in this release `load afternoon` is switched off unless the worker is built with it on (main.ts does not): it changes nothing, and `help` says so", async () => {
   const { r, sim } = await flatAtMidday({ off: true });
+  // Request A of 2026-12-06 (CC's yes): the re-screen at the pause runs first (its own screen and list switch); the snapshot is taken after it.
+  await r.at("16:31:00");
+  await until(async () => Boolean((await r.store.getDay(D))!.phases.rescreen1));
   const screens = r.screenOpts.length;
   const before = r.counts();
   r.ownerSays("load afternoon", "16:40:00");
