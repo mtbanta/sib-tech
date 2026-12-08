@@ -1605,3 +1605,15 @@ tue-eod     | 98710      | summary  | 3:05:30 PM CT  | 9:00 PM   | 9:02 PM
 - Note 2: in T3 the answer time is the simulator's clock step (2,300 released, 2,500 asserted); harmless.
 - Guard 0, no slips. No process left. Review copy and every finished agent folder deleted.
 - **Both groups have passed `078b1d7`** (piece a's 3 s, R1 fix 1, item e, tests and wording). Clean clone `deploy-r3` at `078b1d7` (no key file, `node_modules` copied in); its full suite running. It deploys at the 12:30 pause only if Michael sends `go` after 10:30 and writes his yes for it (by the mid-day route, flat, after the 12:30 close-out); otherwise after the close through the off-hours checker.
+
+## Michael's answers on the R1 one-line change, the extra cancel and the plan (Tuesday 2026-12-08, about 9:45 AM CT), saved verbatim
+
+````text
+1. The one-line R1 change (fix 1 also switches on when R1's answer was "unclear"): yes, build it tonight after the close, both groups, deploy before 8:00 AM Wednesday if both pass. Not during the day.
+2. Yes: my piece c acceptance also covers R1's one extra cancel request. Record it as a known limit.
+3. Plan unchanged: piece d (3e17ce8) at the 10:30 pause, once the close-out is flat and the review is done. I'll send hold and give my written yes from mobile. I'll send go when I'm back, before 11:30. Then 078b1d7 at the 12:30 pause with my written yes; if it isn't ready, after the close.
+````
+
+- **Done (9:47 AM CT by `date`):** item 2 recorded in PROJECT_STATE.md's Open Issues beside piece c's known limit. The deploy copy of `078b1d7` (`deploy-r3`) passed its full suite: 2,425 of 2,425, tree clean.
+- **Tonight, after the close (item 1):** the R1 one-line change (fix 1 also armed when R1's answer was "unclear"), group 1 and group 2, deploy before 8:00 AM Wednesday through the off-hours checker if both pass. Not built during the day.
+- **Today:** piece d at the 10:30 pause (mid-day route) after the close-out is flat, the mid-day review is done and Michael writes his yes for that deploy; `078b1d7` at the 12:30 pause with his written yes for that deploy, or after the close.
