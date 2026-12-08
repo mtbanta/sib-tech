@@ -145,21 +145,22 @@ test("B8: a re-read that lifts the entry's own count above what is free (another
     }
     return w.sim.sleep(ms);
   };
-  // The re-read (the only lookup of NNN-1 after that pause) answers a wrong high 10: the entry's own count, and so `cap`, rises to the 7 held.
+  // The re-read (the first lookup of NNN-1 after that pause, made before any sell) answers a wrong high 10: the entry's own count, and so
+  // `cap`, rises to the 7 held. Later lookups (after the sell, outside the selling step) get the true answer.
   const real = w.sim.findOrderByClientId.bind(w.sim);
-  let rereads = 0;
+  const lookupsAt: number[] = []; // sells sent before each lookup of NNN-1 after the pause
   w.sim.findOrderByClientId = async (cid: string) => {
     const o = await real(cid);
     if (paused && cid === id1 && o) {
-      rereads++;
-      return { ...o, filledQty: 10 } as Order;
+      lookupsAt.push(w.sim.sellLog.length);
+      if (lookupsAt.length === 1) return { ...o, filledQty: 10 } as Order;
     }
     return o;
   };
   const before = (await w.sim.listPositions()).find((p) => p.symbol === "NNN")!;
   assert.equal(before.qty, 5, "before the sale: 5 held (NNN-1's 2 and NNN-2's 3)");
   await fastLostExitSale(w.risk, dd, w.memory, await rowOf(w, id1), fillAt);
-  assert.ok(rereads >= 1, "the re-read was made");
+  assert.equal(lookupsAt.filter((n) => n === 0).length, 1, "one lookup before the sell: the re-read");
   const rc = w.events.filter((e) => e.event === "sale_recheck").map((e) => e.data);
   assert.equal(rc.length, 1);
   assert.deepEqual([rc[0].earlier, rc[0].reread, rc[0].outcome], [2, 10, "sized from the re-read"]);
@@ -169,5 +170,9 @@ test("B8: a re-read that lifts the entry's own count above what is free (another
   assert.ok(w.sim.maxSellQtyEver <= 4);
   assert.equal(w.sim.oversellAttempts, 0);
   w.sim.advance(3_000);
-  assert.equal(w.sim.heldQty("NNN"), 3, "NNN-2's 3 shares stay, under their own exits");
+  assert.equal(w.sim.heldQty("NNN"), 3, "NNN-2's 3 shares stay");
+  const legs2 = entryOf(w, id2).legs.map((l) => l.status);
+  assert.equal(w.memory.stuck.size, 0, "not stuck");
+  assert.equal(w.said.filter((m) => m.mention).length, 0, "no mention of Michael");
+  assert.ok(legs2.length === 2 && legs2.every((s) => s !== "filled" && s !== "canceled"), `NNN-2's exits still open: ${legs2.join(", ")}`);
 });
