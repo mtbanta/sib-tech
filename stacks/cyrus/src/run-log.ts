@@ -104,6 +104,14 @@ export const STORED_INFO_EVENTS = new Set([
   // move phase's sends, their span and the most in flight at once (option A).
   "move_replace_refused",
   "move_phase_sends",
+  // R1 (Michael's item b of 2026-12-07, night; logging only): the day switch (`r1 on` / `r1 off`) and one not stored with the reason; each
+  // R1 replace sent (one row, with its answer and, from the live updates, its fill); each position due for R1 but not sent (`why`); and one
+  // summary row per move phase run with R1 on.
+  "r1_switch",
+  "r1_not_stored",
+  "r1_replace",
+  "r1_skipped",
+  "r1_summary",
   // Item 3 of 2026-11-16 (group 2, round 1): a missing-exit sale (the fast sale's too) that stood aside for a sale of the whole account or
   // the close-out, with its symbol (the stored `liquidation_result` row has none).
   "unprotected_position_yielded",

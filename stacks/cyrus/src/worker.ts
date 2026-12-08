@@ -34,6 +34,7 @@ import { BARE_GRACE_MS, enforceDailyLoss, fastLostExitSale, LossStopMemory, note
 import { isExitPair } from "./exit-pair.ts";
 import { bracketAt } from "./bracket.ts";
 import { CAPPED_WAIT_MS, cappedEntryAt } from "./capped.ts";
+import { r1On } from "./r1.ts";
 import { CLOSEOUT_QUIET_MS, TRAIL_CAPPED, isUncappedEntry, stopInForce, Trail, trailStateKey, trailUsed, uncappedTakeAt } from "./trail.ts";
 import type { SelfMonitor } from "./self-monitor.ts";
 import { SCREEN_MINUTES_BEFORE_OPEN, AFTERNOON_FLAT_PHASE, AFTERNOON_PAUSE_REASON, LOAD_ENTRY_WAIT_MS, LOAD_NOTE_PHASE, afternoonCloseoutPending, afternoonLoadStart, afternoonLoadWindow, inLoadWindow, isLoadDay, loadExitsAt, loadLine, loadWindow, type LoadExits } from "./load-mode.ts";
@@ -790,6 +791,15 @@ export class Worker {
     } catch {
       /* shadow logging must never break the view refresh */
     }
+  }
+
+  // R1 (Michael's item b of 2026-12-07, night, r1.ts): the close-out's R1 setting, from the worker's copy of today's record (kept current each
+  // pass and at once by an `r1 on` / `r1 off`, `dayWritten`), so no read is added before the sale. Unknown (no copy, or another day's) is off.
+  // Given by the regular close-out and its retries, the mid-day close-out and the afternoon window's close-out (with their retries); never by
+  // the carried-position sale, the emergency close-out, `flatten` or the daily loss stop.
+  private r1For(date: string, key: string): { key: string } | undefined {
+    const day = this.lastDay;
+    return day && day.tradeDate === date && r1On(day) ? { key } : undefined;
   }
 
   private closeoutDeps() {
@@ -2435,7 +2445,8 @@ export class Worker {
     this.endStream();
     this.closingOut = true;
     try {
-      const result = await closeOut(this.closeoutDeps(), date, { alert: this.notFlatAlertDate !== date, closeAt: closeAt ?? undefined, path, ...(timing ? { timing } : {}) });
+      const r1 = this.r1For(date, `${date}|close-out`);
+      const result = await closeOut(this.closeoutDeps(), date, { alert: this.notFlatAlertDate !== date, closeAt: closeAt ?? undefined, path, ...(timing ? { timing } : {}), ...(r1 ? { r1 } : {}) });
       await this.setNotFlat(!result.flat, result.remaining, date);
       // Recorded as done only when flat (or when this was the last try), so otherwise the next tick tries again.
       if (result.flat || lastTry) await setPhase(this.d.store, date, "closeout", this.d.now().toISOString(), { flat: result.flat ? "yes" : "no" });
@@ -2457,7 +2468,8 @@ export class Worker {
     if (!pause?.on) await updatePause(this.d.store, date, { on: true, since: this.d.now().toISOString(), reason: "mid-day cycle" });
     let result;
     try {
-      result = await closeOut(this.closeoutDeps(), date, { ...(retry ? { alert: false, path: "midday", maxRounds: 1, waitForOwnSells: false, ...(only ? { onlySymbols: only } : {}) } : { alert: false, path: "midday" }), ...(timing ? { timing } : {}) });
+      const r1 = this.r1For(date, `${date}|midday`);
+      result = await closeOut(this.closeoutDeps(), date, { ...(retry ? { alert: false, path: "midday", maxRounds: 1, waitForOwnSells: false, ...(only ? { onlySymbols: only } : {}) } : { alert: false, path: "midday" }), ...(timing ? { timing } : {}), ...(r1 ? { r1 } : {}) });
     } finally {
       // What this try sent (counted as it was sent, in its reservation): the next retry's estimate.
       if (res) this.middayLastCost = res.used;
@@ -2489,7 +2501,8 @@ export class Worker {
     }
     let result;
     try {
-      result = await closeOut(this.closeoutDeps(), date, { ...(retry ? { alert: false, path: "midday", maxRounds: 1, waitForOwnSells: false, ...(only ? { onlySymbols: only } : {}) } : { alert: false, path: "midday" }), ...(timing ? { timing } : {}) });
+      const r1 = this.r1For(date, `${date}|afternoon|${windowStart ?? ""}`);
+      result = await closeOut(this.closeoutDeps(), date, { ...(retry ? { alert: false, path: "midday", maxRounds: 1, waitForOwnSells: false, ...(only ? { onlySymbols: only } : {}) } : { alert: false, path: "midday" }), ...(timing ? { timing } : {}), ...(r1 ? { r1 } : {}) });
     } finally {
       if (res) this.afternoonLastCost = res.used;
     }

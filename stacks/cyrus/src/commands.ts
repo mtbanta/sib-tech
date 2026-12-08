@@ -13,6 +13,7 @@ import { EXIT_PAIR_PHASE, exitPairOn } from "./exit-pair.ts";
 import { TRAIL_CAPPED, TRAIL_PHASE, TRAIL_UNCAPPED_PHASE, UNCAPPED_TAKE_PCT, formatTrail, nextSpans, storedTrail, trailExplained, trailInWords, trailLine, trailUsed, uncappedLeft, type TrailSettings } from "./trail.ts";
 import { BRACKET_PHASE, DEFAULT_BRACKET_IN_WORDS, bracketInWords, bracketLine, decideBracket, decideBracketDefault, storedBracket } from "./bracket.ts";
 import { CAPPED_PHASE, cappedNextReply, cappedNotStoredReply, cappedOnRefusal, cappedReply, cappedStatusLine, cappedSwitchedOffWords, cappedTakeRoom, cappedWillApply, formatCapped, pctWords, storedCapped } from "./capped.ts";
+import { R1_PHASE, r1NextReply, r1NotStoredReply, r1On, r1Reply, r1StatusLine, r1StatusReply } from "./r1.ts";
 import { CONTROL_COMMAND_CURSOR, CONTROL_NOT_FLAT, CONTROL_STOP, setPhase, type DayRecord, type NotFlatState, type OrderRecord, type StopFlag, type Store } from "./store.ts";
 import { MAX_TRADES_PER_MINUTE, MAX_TRADES_PER_MINUTE_LOAD_DAY, MIN_MINUTES_BEFORE_CLOSE, describeLimits } from "./limits.ts";
 import { firstEntryClock, firstEntryMinutes } from "./first-entry.ts";
@@ -225,16 +226,17 @@ export const LOAD_AFTERNOON_OFF = "`load afternoon` is switched off in this rele
 const HELP = [
   "**Commands** (only you, only here)",
   "`status` what the stack is doing",
-  "`stop` no new entries; unfilled entries are cancelled; positions keep their stops until the close-out",
+  "`stop` no new entries; unfilled ones cancelled; positions keep their stops until the close-out",
   "`resume` clears the stop (approved limits are still needed)",
   "`flatten` stop, then sell everything now",
   "`limits` today's limits",
-  "`approve` or `approve cap` accept the next trading day's limits; `position 1500`, `loss 150`, `trades 20`, `cap 2` change one (`trades` is orders a minute, 1 to 100, or up to 150 on a load day: send `load on` first, or in the same message). Until the `Armed` message 5 minutes before the open you can change any limit; after it only tighten (lower) a limit, until the evening post.",
+  "`approve` or `approve cap` accept the next trading day's limits; `position 1500`, `loss 150`, `trades 20`, `cap 2` change one (`trades` is orders a minute, 1 to 100, or up to 150 on a load day: send `load on` first, or in the same message). Until the `Armed` message 5 minutes before the open you can change any limit; after it only lower one, until the evening post.",
   // Capped entries (Michael's answers of 2026-12-03): named on the day switches' line; the room was made by dropping ", with or without a
-  // deploy" from the `go` line. With the afternoon window on, help is 1,987 characters alone and 1,997 at most inside a several-line message
-  // (measured in round 3; Discord's limit is 2,000), so the `stop` line is left as it is.
+  // deploy" from the `go` line. R1 (Michael's item b of 2026-12-07, night): named on the same line; the room was made by shortening the
+  // `stop` line ("unfilled ones cancelled") and the `approve` line ("only lower one"), the same meaning. With the afternoon window on, help
+  // is 1,984 characters alone and 1,994 at most inside a several-line message (measured by builder b; Discord's limit is 2,000).
   "`go` end the mid-day pause now (the pause starts at 10:30 AM CT; `go` works once the mid-day close-out is flat). `hold` no automatic resume after a mid-day deploy today (the automatic resume ends at 1:30 PM CT, or at the last entry if earlier; `go` still resumes).",
-  "`pair on`/`pair off` exit pairs, `trail on uncapped`/`trail off`, `capped on`/`capped off` entries: one day.",
+  "`pair on`/`pair off` exit pairs, `trail on uncapped`/`trail off`, `capped on`/`capped off` entries, `r1 on`/`r1 off`: one day.",
   "`bracket stop 1% take 2%`/`bracket default` exits, before `Armed`.",
   "`load on` / `load off` make the next trading day a load day or a normal day; `load on` until the morning screen, 15 minutes before the open (8:15 AM CT); after `Armed` only `load off`.",
   "Several commands: one per line.",
@@ -598,6 +600,18 @@ export class CommandProcessor {
         await this.cappedCommand(cmd, now);
         return;
       }
+      case "r1": {
+        await this.r1Command(cmd.on, now);
+        return;
+      }
+      case "r1Status": {
+        const date = etDate(now);
+        const day = await this.d.store.getDay(date);
+        const next = await this.d.sessions.next(now).catch(() => null);
+        const nextDay = next && next.date !== date ? await this.d.store.getDay(next.date).catch(() => null) : null;
+        await this.say(r1StatusReply(day, next ? { date: next.date, day: nextDay } : null));
+        return;
+      }
       case "trail": {
         await this.trailCommand(cmd, now);
         return;
@@ -889,6 +903,50 @@ export class CommandProcessor {
     await setPhase(this.d.store, next.date, CAPPED_PHASE, cmd.on ? formatCapped(cmd.pct) : "off");
     this.d.log?.("capped_switch", { date: next.date, on, ...pct, was, sentOn: date, nextTradingDay: true });
     await this.say(cappedNextReply(cmd, next.date, target.openAt ?? next.openAt, nextWhy, was, storedBracket(target)?.takePct ?? null));
+  }
+
+  // R1 (Michael's item b of 2026-12-07, night, r1.ts; CC's reading R1-1): `r1 on` / `r1 off`, stored in one day's record exactly as `pair on`
+  // is. Before the open or in session on a trading day: today's record (pairGoesToToday); the worker takes the record at once (`dayWritten`),
+  // so the next close-out that starts reads it. After today's close, or on a day with no session: the next trading day's record, found as
+  // pairForNextDay finds it, with the same "nothing stored" cases. Always accepted otherwise (no refusal: it only changes how a close-out sells
+  // the leftover of a partly filled move). One `r1_switch` row, or one `r1_not_stored` row with the reason. Plain one-line replies, no footer.
+  private async r1Command(on: boolean, now: Date): Promise<void> {
+    const date = etDate(now);
+    const day = await this.d.store.getDay(date);
+    if (pairGoesToToday(day, now)) {
+      const was = r1On(day);
+      const written = await setPhase(this.d.store, date, R1_PHASE, on ? "on" : "off");
+      this.d.dayWritten?.(written);
+      this.d.log?.("r1_switch", { date, on, was });
+      await this.say(r1Reply(on, day, date, was, now));
+      return;
+    }
+    const why = pairNextWhy(date, day);
+    let next: Awaited<ReturnType<NextSessionFinder["next"]>> = null;
+    try {
+      next = await this.d.sessions.next(now);
+    } catch (err) {
+      this.d.log?.("r1_not_stored", { sentOn: date, on, reason: "calendar", error: (err as Error).message });
+      await this.say(r1NotStoredReply(on, null, why, "calendar"));
+      return;
+    }
+    if (!next) {
+      this.d.log?.("r1_not_stored", { sentOn: date, on, reason: "calendar" });
+      await this.say(r1NotStoredReply(on, null, why, "calendar"));
+      return;
+    }
+    const nextWhy = next.date === date ? "" : why;
+    const target = await this.d.store.getDay(next.date);
+    if (!target || !target.isTradingDay) {
+      const reason = target ? "not_trading_day" : "no_record";
+      this.d.log?.("r1_not_stored", { sentOn: date, on, reason, date: next.date });
+      await this.say(r1NotStoredReply(on, next.date, nextWhy, reason));
+      return;
+    }
+    const was = r1On(target);
+    await setPhase(this.d.store, next.date, R1_PHASE, on ? "on" : "off");
+    this.d.log?.("r1_switch", { date: next.date, on, was, sentOn: date, nextTradingDay: true });
+    await this.say(r1NextReply(on, next.date, target.openAt ?? next.openAt, nextWhy, was));
   }
 
   // The stop flag is the first thing a stop does; if it cannot be saved the broker side still gets its turn.
@@ -1209,6 +1267,8 @@ export class CommandProcessor {
       day && day.isTradingDay ? `Exit pairs today: ${exitPairOn(day) ? "on" : "off"}` : "",
       // Capped entries (Michael's answers of 2026-12-03): today's stored switch, the same record the strategy and the gate read.
       day && day.isTradingDay ? cappedStatusLine(day) : "",
+      // R1 (Michael's item b of 2026-12-07, night): only on a day it is on.
+      day && day.isTradingDay ? r1StatusLine(day) : "",
       day && afternoonLoadWindow(day) ? afternoonStatusLine(day, now, await readPause(this.d.store, day.tradeDate).catch(() => null), this.d.settings.closeoutMinutesBeforeClose) : "",
       day && day.status === "pending" ? limitLines(day) : "",
       `Live list: ${day?.liveList ? day.liveList.join(" ") || "(empty)" : "not built yet"}`,

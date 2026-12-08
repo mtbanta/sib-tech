@@ -91,6 +91,26 @@ export const MOVE_STOPS_TIMEOUT_MS = 300;
 // then waits for it to its deadline, and the 2 second fallback would never run). The new id is also tracked (MoveWatch), whatever it is.
 export const MOVE_CLIENT_ID_PREFIX = "cyrus-m-";
 export const MOVE_SETS_CLIENT_ID = { on: true };
+// R1 (Michael's item b of 2026-12-07, night: "when a move is partly filled and no further piece comes within a short grace (set from the gaps
+// between pieces in Alpaca's fill records, Friday and today), replace its limit once at the stop plus 2 cents; one per position per
+// close-out, no loop; any refusal or unclear answer leaves today's path"). The grace: CC's decision of 2026-12-07 (8:15 PM CT, C2 log, "R1's
+// grace measured from Alpaca's fill records"): the gaps between a move's pieces ran about 470 to 1,970 ms and leftovers ended 356 to 1,710 ms
+// after their last piece, so no value separates "more pieces are coming" from "it has stopped"; 300 ms, acting inside today's fill wait,
+// whose own timing is unchanged. It will also replace moves that were about to finish (estimated 3 to 7 extra replaces a close-out),
+// accepted for the live test. The time is counted on the worker's clock, from when the live updates told it of the move's latest piece.
+export const R1_GRACE_MS = 300;
+// The sale's own read serves R1's replace check for this long (the lane's own cap is 10 s): the send window, the last replace's time limit and
+// the fill wait, plus 1 s. Like the move's, R1's replace sends no quantity (Alpaca keeps the order's own), so an older read cannot let it
+// oversell; the check is today's lane check (the shares named no more than held at that read).
+export const R1_VIEW_MAX_AGE_MS = MOVE_SEND_WINDOW_MS + MOVE_REPLACE_TIMEOUT_MS + MOVE_FILL_WAIT_MS + 1_000;
+// R1 never extends the fill wait or delays the cancel of every order after it (CC's reading R1-5): an R1 replace is sent only while at least
+// this much of the fill wait is left, and its request's time limit is what is left of the fill wait (at most MOVE_REPLACE_TIMEOUT_MS), so its
+// answer, or the client's timeout, comes by the wait's end; nothing waits for it after. 300 ms: the analyst's "a replace answered in 300 ms"
+// (C2 log, "R1's grace measured from Alpaca's fill records"; answers measured 50 to 250 ms on paper). The builder's reading, for Michael to
+// confirm.
+export const R1_MIN_LEFT_MS = 300;
+// The close-outs remembered for "one per position per close-out" (the oldest is forgotten first): bounded memory.
+export const R1_CLOSEOUTS_KEPT = 16;
 
 const EPS = 1e-9;
 const floorCents = (x: number): number => Math.floor(x * 100 + 1e-9) / 100;
@@ -348,12 +368,77 @@ export interface MoveRow {
   liveUpdates: boolean | null;
 }
 
+// R1's row (CC's reading R1-6): one per R1 replace whose request went out, stored once as `r1_replace` at the end of the sale, completed from
+// the live updates seen by then. Times are the worker's clock in ms unless named Alpaca's.
+export interface R1Row {
+  pair?: true;
+  reason: string;
+  // The close-out (worker.ts r1For): R1 fires at most once per position per key.
+  key: string;
+  symbol: string;
+  groupId: string;
+  // The move's order R1 replaced (the first replacement), and R1's own (null until known: refused, or an unclear answer not seen since).
+  moveId: string;
+  newId: string | null;
+  qty: number;
+  // From the live updates when R1 fired: the shares filled and left (the quantity named to the sell gate; Alpaca keeps the order's own).
+  filledQty: number;
+  remaining: number;
+  moveLimit: number;
+  newLimit: number;
+  stopPrice: number;
+  graceMs: number;
+  // The latest piece: Alpaca's time (null when the update carried none) and how long before R1 fired the worker heard of it.
+  lastPieceAtMs: number | null;
+  sinceLastPieceMs: number;
+  firedAtMs: number;
+  requestSentAtMs: number | null;
+  // The request's time limit: what was left of the fill wait as it went out, at most MOVE_REPLACE_TIMEOUT_MS (R1_MIN_LEFT_MS).
+  timeoutMs: number | null;
+  answeredAtMs: number | null;
+  inFlight: number | null;
+  // "accepted", "refused" (a 4xx other than 429), "rate_limited" (429), "unclear" (no clear answer: it may have happened), "error" (a
+  // definite failure that is neither).
+  result: "accepted" | "refused" | "rate_limited" | "unclear" | "error";
+  answer: string | null;
+  httpStatus: number | null;
+  alpacaText: string | null;
+  clientId: string | null;
+  // When the fill wait ends (R1 never moves it), and from the live updates at the end of the sale: when the move completed and whether R1's
+  // order was the one that completed it, the time from R1's request to that fill (two clocks, as the move row's), and the shares filled.
+  fillWaitEndsAtMs: number;
+  filledAtMs: number | null;
+  filledByR1: boolean | null;
+  timeToFillMs: number | null;
+  filledQtyAtEnd: number | null;
+  liveUpdates: boolean | null;
+}
+
 // Told about the live updates for the moves of the running sale (the worker connects it to the order stream). It never sends anything.
 // A move is expected BEFORE its replace is sent (by the bracket's group and the old take-profit's id): on paper a fill can come about as fast
 // as an answer (fills 0.27 s and more after the send, answers up to 0.24 s), so an update about the replacement may arrive before the answer
 // names it. Until then the replacement is recognised as the bracket's take-profit (a limit sell in that group) that is not the old order.
+// R1 (Michael's item b of 2026-12-07, night): a second replace of the same move (R1) is expected before its request goes out (`expectR1`), as
+// the first is; until its answer names it, an update about an order that replaces the first replacement (its `replaces`, or the same shape
+// as above) is taken for R1's order. A replacement's filled count includes what the order it replaced had filled (measured on paper,
+// 2026-11-18), so the move's count runs on across R1. Each fill that raises the count is a piece, with its times (`r1State`).
+type MoveEntry = { key: string; oldId: string; newId: string | null; qty: number; filledAtMs: number | null; filledSeenAtMs: number | null; filledQty: number; fillHeard: boolean; canceledAtMs: number | null; canceledSeenAtMs: number | null; stopCanceledAtMs: number | null; stopCanceledSeenAtMs: number | null; pieceAtMs: number | null; pieceSeenAtMs: number | null; filledById: string | null; r1Pending: boolean; r1Id: string | null };
+// What R1 reads of one move (no request).
+export interface R1State {
+  curId: string | null;
+  qty: number;
+  filledQty: number;
+  pieceAtMs: number | null;
+  pieceSeenAtMs: number | null;
+  // Neither completed nor ended (cancelled, expired or rejected) as far as the live updates told.
+  open: boolean;
+  r1Id: string | null;
+  r1Pending: boolean;
+  filledAtMs: number | null;
+  filledById: string | null;
+}
 export class MoveWatch {
-  private readonly byGroup = new Map<string, { oldId: string; newId: string | null; qty: number; filledAtMs: number | null; filledSeenAtMs: number | null; filledQty: number; fillHeard: boolean; canceledAtMs: number | null; canceledSeenAtMs: number | null; stopCanceledAtMs: number | null; stopCanceledSeenAtMs: number | null }>();
+  private readonly byGroup = new Map<string, MoveEntry>();
   private readonly oldOf = new Map<string, string>();
   // The exit pair (2026-11-21): a move found by its orders' ids (the pair's parent, its stop leg(s), the replacement and its legs), since
   // Alpaca may give a pair no group id. A bracket is still found by its group id first.
@@ -365,7 +450,30 @@ export class MoveWatch {
   // Before a replace is sent: the bracket's group, the old take-profit's id, and its shares.
   expect(groupId: string, oldId: string, qty: number, otherIds: readonly string[] = []): void {
     for (const id of [oldId, ...otherIds]) this.keyOfId.set(id, groupId);
-    this.byGroup.set(groupId, { oldId, newId: null, qty, filledAtMs: null, filledSeenAtMs: null, filledQty: 0, fillHeard: false, canceledAtMs: null, canceledSeenAtMs: null, stopCanceledAtMs: null, stopCanceledSeenAtMs: null });
+    this.byGroup.set(groupId, { key: groupId, oldId, newId: null, qty, filledAtMs: null, filledSeenAtMs: null, filledQty: 0, fillHeard: false, canceledAtMs: null, canceledSeenAtMs: null, stopCanceledAtMs: null, stopCanceledSeenAtMs: null, pieceAtMs: null, pieceSeenAtMs: null, filledById: null, r1Pending: false, r1Id: null });
+  }
+  // R1: before its replace of the move's order is sent (a fill may come before the answer). Only for a move whose first replacement is known.
+  expectR1(groupId: string): void {
+    const m = this.byGroup.get(groupId);
+    if (m && m.newId !== null) m.r1Pending = true;
+  }
+  // R1's replace was accepted: its order's id (and, for an exit pair, its legs').
+  registerR1(groupId: string, id: string, otherIds: readonly string[] = []): void {
+    const m = this.byGroup.get(groupId);
+    if (!m || m.newId === null) return;
+    for (const x of [id, ...otherIds]) this.keyOfId.set(x, m.key);
+    m.r1Id = id;
+    this.oldOf.set(id, m.newId);
+  }
+  // R1's replace was refused (a definite answer): no further order is expected. After an unclear answer it is kept (it may still show up).
+  dropR1(groupId: string): void {
+    const m = this.byGroup.get(groupId);
+    if (m && m.r1Id === null) m.r1Pending = false;
+  }
+  r1State(groupId: string): R1State | null {
+    const m = this.byGroup.get(groupId);
+    if (!m) return null;
+    return { curId: m.r1Id ?? m.newId, qty: m.qty, filledQty: m.fillHeard ? m.filledQty : 0, pieceAtMs: m.pieceAtMs, pieceSeenAtMs: m.pieceSeenAtMs, open: m.filledAtMs === null && m.canceledAtMs === null, r1Id: m.r1Id, r1Pending: m.r1Pending, filledAtMs: m.filledAtMs, filledById: m.filledById };
   }
   // The replace was accepted: the new order's id.
   register(groupId: string, newId: string, otherIds: readonly string[] = []): void {
@@ -380,16 +488,21 @@ export class MoveWatch {
     const m = this.byGroup.get(groupId);
     if (m && m.newId === null && m.filledAtMs === null) this.byGroup.delete(groupId);
   }
-  private isReplacement(o: Order, m: { oldId: string; newId: string | null }): boolean {
-    if (m.newId !== null) return o.id === m.newId;
-    return o.id !== m.oldId && o.side === "sell" && (o.type === "limit" || o.limitPrice !== null) && o.stopPrice === null;
+  private isReplacement(o: Order, m: { oldId: string; newId: string | null; r1Pending: boolean; r1Id: string | null }): boolean {
+    const shape = o.side === "sell" && (o.type === "limit" || o.limitPrice !== null) && o.stopPrice === null;
+    if (m.newId === null) return o.id !== m.oldId && shape;
+    if (o.id === m.newId) return true;
+    // R1: its order, once known; before that (its replace sent, no answer yet), an order replacing the first replacement, or of the same shape.
+    if (m.r1Id !== null) return o.id === m.r1Id;
+    return m.r1Pending && o.id !== m.oldId && (o.replaces === m.newId || shape);
   }
   // The order this one replaced, when the stack replaced it (the live updates' fill tally drops it, so a replaced leg is never counted twice).
+  // R1's order replaced the first replacement (its immediate predecessor), not the original take-profit.
   replacedOf(o: Order): string | null {
     const known = this.oldOf.get(o.id);
     if (known) return known;
     const m = this.find(o);
-    return m && this.isReplacement(o, m) ? m.oldId : null;
+    return m && this.isReplacement(o, m) ? (m.newId !== null && o.id !== m.newId ? m.newId : m.oldId) : null;
   }
   // The move an update belongs to: by its group id (a bracket), else by its own id or the id it replaces (an exit pair).
   private find(o: Order) {
@@ -407,13 +520,24 @@ export class MoveWatch {
       if (m.newId === null) {
         m.newId = o.id;
         this.oldOf.set(o.id, m.oldId);
+      } else if (o.id !== m.newId && m.r1Id === null) {
+        // R1's order, seen before its answer named it.
+        m.r1Id = o.id;
+        this.oldOf.set(o.id, m.newId);
+        this.keyOfId.set(o.id, m.key);
       }
       if (u.event === "fill" || u.event === "partial_fill") {
         m.fillHeard = true;
+        // R1: a fill that raises the count is a piece (the worker's clock for the grace, Alpaca's for the record).
+        if (o.filledQty > m.filledQty + EPS) {
+          m.pieceAtMs = u.atMs ?? null;
+          m.pieceSeenAtMs = this.now();
+        }
         m.filledQty = Math.max(m.filledQty, o.filledQty);
         if (o.filledQty >= m.qty - EPS && m.filledAtMs === null) {
           m.filledAtMs = at;
           m.filledSeenAtMs = this.now(); // the worker's own clock, to compare with its own cancels
+          m.filledById = o.id;
         }
       } else if (u.event === "canceled" || u.event === "expired" || u.event === "rejected") {
         // The order's own count of shares filled is taken from its cancel too (group 2, round 3: a partial fill's own update may be missed).
@@ -441,6 +565,11 @@ export class MoveWatch {
   seen(groupId: string): MoveSeen {
     const m = this.byGroup.get(groupId);
     return { newId: m?.newId ?? null, filledAtMs: m?.filledAtMs ?? null, filledSeenAtMs: m?.filledSeenAtMs ?? null, filledQty: m && m.fillHeard ? m.filledQty : null, canceledAtMs: m?.canceledAtMs ?? null, canceledSeenAtMs: m?.canceledSeenAtMs ?? null, stopCanceledAtMs: m?.stopCanceledAtMs ?? null, stopCanceledSeenAtMs: m?.stopCanceledSeenAtMs ?? null };
+  }
+  // R1's own view of one move for its row: its order's id (also one first seen in the updates) and the move's completion.
+  r1Seen(groupId: string): { r1Id: string | null; filledAtMs: number | null; filledById: string | null; filledQty: number | null } {
+    const m = this.byGroup.get(groupId);
+    return { r1Id: m?.r1Id ?? null, filledAtMs: m?.filledAtMs ?? null, filledById: m?.filledById ?? null, filledQty: m && m.fillHeard ? m.filledQty : null };
   }
   // Forget the last sale's moves (called at the start of each move phase): bounded memory. The old-to-new map is kept longer (the fill
   // tally may meet a late update), at most 2,000 entries.
