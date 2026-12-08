@@ -1,12 +1,21 @@
 // R1's late fills (Michael's item of 2026-12-08, word for word: "R1 records a fill that arrives after the fill wait ends (records only). The
 // 1.3-second margin stays as is. Group 2."). At the 10:30 close-out of 2026-12-08 EQH's R1 order sold 1 share 83 ms after the fill wait ended
 // and its `r1_replace` row stored no fill. Each fill of R1's order heard after the fill wait ended is now one `r1_late_fill` row.
-import { test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { MOVE_FILL_WAIT_MS, MoveWatch, R1_LATE_ROWS_MAX, R1_LATE_WATCHED, R1_LATE_WINDOW_MS, R1_MIN_LEFT_MS, type R1Row } from "../src/moved-take-profit.ts";
+import { MOVE_FILL_WAIT_MS, MOVE_PRICE_ALL_AT_FLOOR, MoveWatch, R1_LATE_ROWS_MAX, R1_LATE_WATCHED, R1_LATE_WINDOW_MS, R1_MIN_LEFT_MS, type R1Row } from "../src/moved-take-profit.ts";
 import { STORED_INFO_EVENTS } from "../src/run-log.ts";
 import type { Order } from "../src/alpaca-trading.ts";
 import { D, partialScenario, r1World, type R1World } from "./r1-sim.ts";
+
+// P-all (Michael's item 1 of 2026-12-08) is switched off for each test of this file and back on after it (CC's decision of 2026-12-08, as
+// in the other R1 files): these tests drive R1, which acts only on a move priced above the floor; under P-all every move is at the floor.
+beforeEach(() => {
+  MOVE_PRICE_ALL_AT_FLOOR.on = false;
+});
+afterEach(() => {
+  MOVE_PRICE_ALL_AT_FLOOR.on = true;
+});
 
 const KEY = `${D}|close-out`;
 const rows = (w: R1World) => w.logs.filter((l) => l.e === "r1_replace").map((l) => l.d as unknown as R1Row);
