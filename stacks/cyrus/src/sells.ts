@@ -16,7 +16,7 @@ import { AlpacaError } from "./alpaca-trading.ts";
 import type { SellBroker } from "./broker.ts";
 import { MAX_EARLY_WAKES } from "./early-wake.ts";
 import type { PauseEnd } from "./cancel-seen.ts";
-import { MOVED_TAKE_PROFIT, MOVE_ALPACA_TEXT_MAX, MOVE_CLIENT_ID_PREFIX, MOVE_FILL_WAIT_MS, MOVE_MAX_PER_SALE, MOVE_PARALLEL, type MovePlan, MOVE_SEND_WINDOW_MS, MOVE_SETS_CLIENT_ID, type MoveRow, type MoveWatch, MOVE_REPLACE_TIMEOUT_MS, MOVE_STOPS_TIMEOUT_MS, MOVE_VIEW_MAX_AGE_MS, pricedMoves, type QuoteIn, type Skip, stopVerdict, structuralCandidates, withStops } from "./moved-take-profit.ts";
+import { MOVED_TAKE_PROFIT, MOVE_ALPACA_TEXT_MAX, MOVE_CLIENT_ID_PREFIX, MOVE_FILL_WAIT_MS, MOVE_MAX_PER_SALE, MOVE_PARALLEL, type MovePlan, MOVE_SEND_WINDOW_MS, MOVE_SETS_CLIENT_ID, type MoveRow, type MoveWatch, MOVE_REPLACE_TIMEOUT_MS, MOVE_STOPS_TIMEOUT_MS, MOVE_VIEW_MAX_AGE_MS, moveFloor, pricedMoves, type QuoteIn, R1_CLOSEOUTS_KEPT, R1_GRACE_MS, type R1Row, type R1State, R1_SETTLE_BACKSTOP_MS, R1_VIEW_MAX_AGE_MS, type Skip, stopVerdict, structuralCandidates, withStops } from "./moved-take-profit.ts";
 import { isExitPair, pairBroken, pairStopLeg } from "./exit-pair.ts";
 import type { EndedEvent, EndedLookup } from "./ended-reports.ts";
 
@@ -839,6 +839,10 @@ export interface LiquidateOptions {
   // its exits itself. Nothing is cancelled here; the sale waits (up to `waitCancelMs`) for Alpaca's cancel to free the shares. If they
   // never come free (Alpaca kept the exits), nothing is sold, no blocked sale is logged, and `exitsKept` lists the symbol.
   waitForAlpacaCancel?: boolean;
+  // R1 (Michael's item b of 2026-12-07, night, r1.ts): set only by a close-out whose day switch is on (closeout.ts, worker.ts r1For). In the
+  // move phase's fill wait, a move partly filled with no further piece for R1_GRACE_MS has its limit replaced once at the floor (the stop plus
+  // 2 cents); `key` names the close-out, so each position gets at most one R1 replace in it. Unset: the move phase exactly as before.
+  r1?: { key: string };
 }
 
 // What a sale did and when (release A, fix 5: written to the close-out's run-log event).
@@ -1215,6 +1219,18 @@ export class Liquidator {
   }
   // Priority sales (the daily loss stop) asked for and not finished yet.
   private priorityPending = 0;
+  // R1 (Michael's item b of 2026-12-07, night): the symbols that had their one R1 chance, by close-out (LiquidateOptions.r1.key), across the
+  // close-out's retries. At most R1_CLOSEOUTS_KEPT close-outs are remembered (the oldest forgotten first).
+  private readonly r1Done = new Map<string, Set<string>>();
+  private r1DoneFor(key: string): Set<string> {
+    let s = this.r1Done.get(key);
+    if (!s) {
+      s = new Set<string>();
+      this.r1Done.set(key, s);
+      while (this.r1Done.size > R1_CLOSEOUTS_KEPT) this.r1Done.delete(this.r1Done.keys().next().value!);
+    }
+    return s;
+  }
   constructor(deps: LiquidatorDeps) {
     this.d = deps;
     this.sleep = deps.sleep ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms)));
@@ -1478,6 +1494,8 @@ export class Liquidator {
     // cancels also cancel a moved take-profit that did not fill (whatever its id), and those shares are sold at market (the fallback).
     let movePhaseDone = !(MOVED_TAKE_PROFIT.on && this.d.moves && !o.ownEntryOnly);
     const moveRows: MoveRow[] = [];
+    // R1 (Michael's item b of 2026-12-07, night): one row per R1 replace sent in this sale, written with the move rows at its end.
+    const r1Rows: R1Row[] = [];
     let moveCheckPending = false;
     // Michael's request of 2026-11-19: the shares of each symbol that today's path's market sales (cyrus-x-) were sent to sell in this sale,
     // for each move row's `fallbackSoldQty` (whether the backup step actually sold). Only market sales count, never a fresh stop.
@@ -1593,6 +1611,163 @@ export class Liquidator {
       }
       (steps.replaces ??= []).push({ symbol: m.symbol, at: stamp(), accepted: done.accepted });
       return { row: done, result: r };
+    };
+    // R1 (Michael's item b of 2026-12-07, night: "when a move is partly filled and no further piece comes within a short grace ..., replace
+    // its limit once at the stop plus 2 cents; one per position per close-out, no loop; any refusal or unclear answer leaves today's path").
+    // Run only inside the move phase's fill wait of a sale given `o.r1` (a close-out with the day's switch on), whose timing it never moves:
+    //   - the trigger (CC's reading R1-2): a move accepted in this sale whose live updates show it filled in part (above 0, below its shares),
+    //     not completed or ended, and whose latest piece the worker heard at least R1_GRACE_MS ago. No request is made to find it: the pieces
+    //     come from the live updates (MoveWatch), which the fill wait already listens to; with the live updates not connected no piece is
+    //     seen and R1 never fires (today's path). `check` returns the next moment one could fall due, so the wait wakes then;
+    //   - the action (R1-3): ONE replace of that order's limit to the floor (moveFloor, the stop plus 2 cents rounded up to the cent), through
+    //     the sell gate's lane (SellGate.replaceInLane) with today's checks against the sale's own read (R1_VIEW_MAX_AGE_MS), naming the
+    //     shares still unfilled (the lane counts them as open for a sell's check while it is in flight). Alpaca keeps the order's own quantity
+    //     (the client sends none), so the replace adds no shares. A move already priced at or below the floor is not replaced (`r1_skipped`,
+    //     "already at floor"). Each position's one chance is taken the moment it falls due (`r1Done`, by close-out), whatever follows: a
+    //     replace held or refused before it is sent is not tried again. No loop, no retry;
+    //   - its last checks right before the request: no earlier 429 or unclear answer (to a move of this sale or to an R1), the fill wait not
+    //     over, no sale that goes first, room in the request budget (`room`, urgentRoom(1) in the worker), and the move still open;
+    //   - the failure (R1-4): a refusal (its text kept), a 429, a timeout or an unclear answer changes nothing else: today's path runs after
+    //     the fill wait exactly as before (its cancel of every order reaches the old or the new order, whichever is open). After a 429 or an
+    //     unclear answer no further R1 is sent in this sale;
+    //   - the timing (R1-5): the replace is not awaited inside the wait; any still in flight when the wait ends is waited for before today's
+    //     path goes on (`finish`), each within the client's own time limit (MOVE_REPLACE_TIMEOUT_MS, 2 s; typically 50 to 250 ms on paper),
+    //     with a real-time backstop (R1_SETTLE_BACKSTOP_MS). Why: Alpaca refuses to cancel an order it is still replacing (the trailing stop's
+    //     work), so a cancel of every order sent during the replace would leave its new order open, for a later round to cancel. Piece a's
+    //     replaces are all answered before its wait for the same reason;
+    //   - the rows (R1-6): `r1_replace` per request sent (written with the move rows at the end of the sale), `r1_skipped` per position due
+    //     but not sent, `r1_summary` once. Never throws into the sale.
+    const r1Runner = (key: string, accepted: Array<{ groupId: string; row: MoveRow }>, last: number, view: { positions: Position[]; open: Order[]; atMs: number }, live: boolean | null) => {
+      const mv = this.d.moves!;
+      const nowMs = () => this.d.now().getTime();
+      const done = this.r1DoneFor(key);
+      const flights: Array<Promise<void>> = [];
+      let inFlight = 0;
+      const counts = { due: 0, sent: 0, accepted: 0, skipped: 0 };
+      let stop: string | null = moveRows.some((r) => r.httpStatus === 429) ? "no R1 after a rate-limit answer to a move" : moveRows.some((r) => (r.answer ?? "").startsWith("unclear")) ? "no R1 after an unclear answer to a move" : null;
+      type Base = { symbol: string; moveId: string; qty: number; filledQty: number; moveLimit: number; floor: number; stopPrice: number; sinceLastPieceMs: number };
+      const skip = (b: Base, why: string): void => {
+        counts.skipped++;
+        try {
+          this.d.log?.("r1_skipped", { reason: o.reason, key, why, ...b });
+        } catch {
+          /* a record must never break a sale */
+        }
+      };
+      const whyNot = (groupId: string, moveId: string): string | null => {
+        if (stop) return stop;
+        if (!(nowMs() < last)) return "the fill wait was over";
+        if (yieldNow()) return "a sale that goes first was asked for";
+        if (mv.room && !mv.room()) return "no room in the request budget";
+        const s = mv.watch.r1State(groupId);
+        if (!s || !s.open || s.curId !== moveId) return "the move filled or ended before the send";
+        return null;
+      };
+      const fire = (a: { groupId: string; row: MoveRow }, s: R1State & { curId: string; pieceSeenAtMs: number }, t: number): void => {
+        counts.due++;
+        const m = a.row;
+        const floor = moveFloor(m.stopPrice);
+        const base: Base = { symbol: m.symbol, moveId: s.curId, qty: s.qty, filledQty: s.filledQty, moveLimit: m.limit, floor, stopPrice: m.stopPrice, sinceLastPieceMs: t - s.pieceSeenAtMs };
+        if (!(m.limit > floor + EPS)) return skip(base, "already at floor");
+        if (stop) return skip(base, stop);
+        const remaining = s.qty - s.filledQty;
+        const cid = MOVE_SETS_CLIENT_ID.on ? `${MOVE_CLIENT_ID_PREFIX}${o.tradeDate.replaceAll("-", "")}-${m.symbol}-${t.toString(36)}r` : undefined;
+        const row: R1Row = { ...(m.pair ? { pair: true as const } : {}), reason: o.reason, key, symbol: m.symbol, groupId: a.groupId, moveId: s.curId, newId: null, qty: s.qty, filledQty: s.filledQty, remaining, moveLimit: m.limit, newLimit: floor, stopPrice: m.stopPrice, graceMs: R1_GRACE_MS, lastPieceAtMs: s.pieceAtMs, sinceLastPieceMs: t - s.pieceSeenAtMs, firedAtMs: t, requestSentAtMs: null, answeredAtMs: null, inFlight: null, result: "error", answer: null, httpStatus: null, alpacaText: null, clientId: cid ?? null, fillWaitEndsAtMs: last, filledAtMs: null, filledByR1: null, timeToFillMs: null, filledQtyAtEnd: null, liveUpdates: live };
+        let pushed = false;
+        const run = async (): Promise<void> => {
+          const r = await this.d.gate.replaceInLane(
+            { orderId: s.curId, symbol: m.symbol, qty: remaining, limitPrice: floor, ...(cid ? { clientOrderId: cid } : {}), reason: `${o.reason}, R1 leftover at the floor`, timeoutMs: MOVE_REPLACE_TIMEOUT_MS, raiseSale, ...(m.pair ? {} : { groupId: a.groupId }) },
+            { ...view, maxAgeMs: R1_VIEW_MAX_AGE_MS },
+            {
+              beforeSend: () => whyNot(a.groupId, s.curId),
+              onSend: (x) => {
+                row.requestSentAtMs = x.atMs;
+                row.inFlight = x.inFlight;
+                mv.watch.expectR1(a.groupId); // before the request: a fill may come before the answer
+              },
+            },
+          );
+          if (r.status === "held") return skip(base, r.why);
+          if (r.status === "refused") return skip(base, `sell gate: ${r.reason}`);
+          if (r.status === "error" && r.notSent) return skip(base, `not sent: ${r.reason}`);
+          row.answeredAtMs = nowMs();
+          counts.sent++;
+          r1Rows.push(row);
+          pushed = true;
+          if (r.status === "sent") {
+            row.result = "accepted";
+            row.newId = r.order.id;
+            row.clientId = r.order.clientOrderId;
+            counts.accepted++;
+            mv.watch.registerR1(a.groupId, r.order.id, m.pair ? flattenLegs(r.order).map((l) => l.id) : []);
+            return;
+          }
+          row.answer = r.unclear ? `unclear: ${r.reason}` : r.reason;
+          row.httpStatus = r.httpStatus ?? null;
+          row.alpacaText = r.alpacaText ?? null;
+          row.result = r.unclear ? "unclear" : r.httpStatus === 429 ? "rate_limited" : r.httpStatus !== undefined && r.httpStatus >= 400 && r.httpStatus < 500 ? "refused" : "error";
+          if (r.unclear || r.httpStatus === 429) stop ??= r.httpStatus === 429 ? "no further R1 after a rate-limit answer" : "no further R1 after an unclear answer";
+          if (!r.unclear) mv.watch.dropR1(a.groupId);
+        };
+        inFlight++;
+        flights.push(
+          run()
+            .catch((err: unknown) => {
+              // Never into the sale. A request that may have gone out is kept as unclear (no further R1, its order still watched).
+              stop ??= "no further R1 after an error in R1";
+              const msg = `R1 failed: ${(err as Error)?.message?.slice(0, 160) ?? String(err)}`;
+              if (row.requestSentAtMs === null) return skip(base, msg);
+              if (!pushed) {
+                counts.sent++;
+                r1Rows.push(row);
+              }
+              row.result = "unclear";
+              row.answer = `unclear: ${msg}`;
+            })
+            .finally(() => void inFlight--),
+        );
+      };
+      return {
+        // Fires every R1 now due (not awaited); returns the next moment one could fall due, or null.
+        check: (): number | null => {
+          let next: number | null = null;
+          try {
+            const t = nowMs();
+            for (const a of accepted) {
+              if (done.has(a.row.symbol)) continue;
+              const s = mv.watch.r1State(a.groupId);
+              if (!s || !s.open || s.curId === null || s.pieceSeenAtMs === null || !(s.filledQty > EPS) || !(s.filledQty < s.qty - EPS)) continue;
+              const due = s.pieceSeenAtMs + R1_GRACE_MS;
+              if (t < due) {
+                next = next === null ? due : Math.min(next, due);
+                continue;
+              }
+              done.add(a.row.symbol); // the one chance, taken now
+              fire(a, { ...s, curId: s.curId, pieceSeenAtMs: s.pieceSeenAtMs }, t);
+            }
+          } catch (err) {
+            stop ??= "no further R1 after an error in R1";
+            this.d.log?.("move_phase_failed", { reason: o.reason, error: `R1 check: ${(err as Error).message.slice(0, 160)}`, sent: counts.sent });
+          }
+          return next;
+        },
+        // After the fill wait: waits for R1 replaces still in flight (bounded), then the summary row.
+        finish: async (): Promise<void> => {
+          const startedAt = nowMs();
+          const inFlightAtEnd = inFlight;
+          let late = false;
+          if (flights.length > 0) {
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const backstop = new Promise<"late">((res) => (timer = setTimeout(() => res("late"), R1_SETTLE_BACKSTOP_MS)));
+            late = (await Promise.race([Promise.allSettled(flights).then(() => "settled" as const), backstop]).finally(() => clearTimeout(timer))) === "late";
+          }
+          try {
+            this.d.log?.("r1_summary", { reason: o.reason, key, graceMs: R1_GRACE_MS, moves: accepted.length, due: counts.due, sent: counts.sent, accepted: counts.accepted, skipped: counts.skipped, inFlightAtEnd, waitedMs: nowMs() - startedAt, ...(late ? { stillInFlight: inFlight } : {}), stoppedBy: stop, liveUpdates: live });
+          } catch {
+            /* a record must never break a sale */
+          }
+        },
+      };
     };
     const movePhaseInner = async (held: Position[], open: Order[], readAtMs: number): Promise<number> => {
       const mv = this.d.moves!;
@@ -1723,13 +1898,20 @@ export class Liquidator {
         // live update for these symbols; the count is a backstop against a burst of updates (no request is made here).
         const last = Math.max(...accepted.map((a) => a.row.sentAtMs)) + MOVE_FILL_WAIT_MS;
         const syms = new Set(accepted.map((a) => a.row.symbol));
-        const maxWaits = 40 + 20 * accepted.length; // a move makes 3 or 4 updates (replaced, new, fill, the stop's cancel)
+        // R1 (only with `o.r1`): checked at each turn of this wait; its wake-ups at a due time are allowed for on top of today's count (one
+        // R1 chance per move), so the count never ends this wait sooner than before.
+        const r1 = o.r1 ? r1Runner(o.r1.key, accepted, last, { positions: held, open, atMs: readAtMs }, live) : null;
+        const maxWaits = 40 + 20 * accepted.length + (r1 ? 2 * accepted.length : 0); // a move makes 3 or 4 updates (replaced, new, fill, the stop's cancel)
         for (let i = 0; i < maxWaits && this.d.now().getTime() < last && !accepted.every((a) => mv.watch.filled(a.groupId)); i++) {
           if (yieldNow()) break;
-          const left = Math.max(1, Math.min(500, last - this.d.now().getTime()));
+          const due = r1 ? r1.check() : null;
+          let left = Math.max(1, Math.min(500, last - this.d.now().getTime()));
+          if (due !== null) left = Math.max(1, Math.min(left, due - this.d.now().getTime()));
           if (this.d.waitEvent) await this.d.waitEvent(syms, left);
           else await this.sleep(left);
         }
+        // R1 replaces still in flight are waited for before today's path goes on (each within the client's time limit; see r1Runner).
+        if (r1) await r1.finish();
       }
       // Whether each moved symbol is still held is judged by round 1's fresh read of positions, which comes next (moveCheckPending): the
       // live updates may not be connected, and an unclear replace may have happened.
@@ -1755,6 +1937,23 @@ export class Liquidator {
           }
         }
         this.d.log?.("take_profit_moved", { ...row });
+      }
+      // R1's rows, completed from the live updates seen by now (an unclear R1 that happened shows its order here). A record must never
+      // break a sale.
+      for (const row of r1Rows.splice(0)) {
+        try {
+          if (mv) {
+            const s = mv.watch.r1Seen(row.groupId);
+            if (!row.newId && s.r1Id && row.result === "unclear") row.newId = s.r1Id;
+            row.filledAtMs = s.filledAtMs;
+            row.filledByR1 = s.filledAtMs === null ? null : s.r1Id !== null && s.filledById === s.r1Id;
+            row.timeToFillMs = row.filledByR1 && s.filledAtMs !== null && row.requestSentAtMs !== null ? Math.max(0, s.filledAtMs - row.requestSentAtMs) : null;
+            row.filledQtyAtEnd = s.filledQty;
+          }
+          this.d.log?.("r1_replace", { ...row });
+        } catch {
+          /* a record must never break a sale */
+        }
       }
     };
     const done = (): LiquidateResult => {
