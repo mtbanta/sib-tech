@@ -1591,3 +1591,17 @@ Michael asked at about 9:55 PM CT to pause at the nearest clean boundary (his 5-
 - **Item 3 scoring:** merged to main (`b9df0c8`).
 - **Deploy:** nothing tonight unless integration and both groups pass on the combined commit, through `tools/offhours-deploy.mjs` before 8:00 AM CT.
 - **Processes:** all agents stopped by CC at 9:58 PM CT; no waits were running.
+
+## Resumed after the usage reset (written 11:30 PM CT by `date`)
+
+Michael's message (about 11:25 PM CT): continue tonight's build exactly from the resume note under his 7:55 PM instructions (extra review rounds approved; deploy before 8:00 AM CT through the checker every piece that passes both groups; handoff by 7:15 AM with "safe to restart"); if a usage limit cuts in again, commit at every sound step, set a time-limited wait to resume after the reset, and continue.
+
+- **Scratch folder:** the same, `mon-2026-12-07-night/scratchpad` (the harness offered `/private/tmp/claude-501/s/652725431230/scratchpad`; not used, rule d refused that form earlier tonight).
+- **Loose work made durable:** `wt-g`'s round 3 commit `34fdca1` (builder g had committed before the stop) pushed; R1's uncommitted work committed as `84285ac` on `r1-2026-12-07-wip`, and piece A's two round 4 tests as `3df199c` on `pauses-2026-12-06-r4-wip`, both labelled "work in progress, not reviewed" (R1's may hold a deliberate break); all three pushed from the main checkout ("SECRET SCAN (push): clean (3 commits, 17 file versions, 14 local secret values checked)").
+- **Agents:** none of the earlier agents is reachable after the restart; fresh ones are started with the same rules (`rules-tonight.txt`).
+- **Early combined release:** branch `release-2026-12-08` (worktree `wt-rel`) = `main` + piece A (`f1f3dd8`) + piece e (`0fce2f0`), both merges clean. Piece e touches `risk.ts`, `entry-expiry.ts` and `trail.ts` (logging only, per group 2), so group 1 also reviews the combined commit. Full suite running.
+- **Started:** group 1 round 1 reruns for piece c (`3694adb`) and piece a (`1e7ec7f`), each a fresh reviewer on its clean review copy (checked clean at its commit).
+- **Order of work (CC, for usage):** at most about four agents at once; the combined release's final rounds first; then d's group 1, g's round 3 check and group 2, and R1 last (after a's group 1 verdict).
+- **Guard tally this session: 1**, word for word: "PreToolUse:Read hook error: [command hook]: folder-guard: refused by rule a (Read, Grep and Glob stay inside ~/Projects/sib-tech and the scratch folder): /Users/mtbanta/.claude/projects/-Users-mtbanta-Projects-sib-tech/739c0b29-54e6-4800-be45-baec666a62fc/tool-results/btr9x6jy3.txt" (CC tried to read the harness's saved copy of a large log read; correct refusal, not worked around; read from the log itself in parts).
+- **Slips, CC:** the first command was a compound one (`cd ... && date && wc ... && head ...`), and the next two used `cd ... &&`; one large `sed` read whose output the harness saved under the home folder (not read). Every command since is one plain call with literal paths.
+- Free space: 76 GB.
