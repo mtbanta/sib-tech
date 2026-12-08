@@ -365,3 +365,77 @@ test("item e: R1 sent after waiting 150 ms behind a raise (answered at 650 ms): 
   assert.deepEqual(on.r1Sends, [650]);
   assert.equal(on.w.sim.positionsCount(), 0);
 });
+
+// ------------------------------------------------------------------ the one-line R1 change: fix 1 also arms on "unclear" ------------------------------------------------------------------
+// Michael's words (2026-12-08), word for word: "The one-line R1 change: fix 1 also switches on when R1's answer was "unclear". Group 1 and
+// group 2." The finding it closes (group 1, 2026-12-08): the client's time limit on R1's request ends with the fill wait, so by the arming R1
+// is normally answered "unclear"; if Alpaca's list then lags and shows the changed order as "new" instead of pending replace, fix 1 was not
+// armed. The lagging list: from 1,500 to 2,100 ms every pending replace it would show is shown as "new".
+const lagging = (w: R1World, t0: number, seen: number[]) => {
+  const list = w.sim.listOrders.bind(w.sim);
+  w.sim.listOrders = async (...a: Parameters<typeof list>) => {
+    const rows = await list(...a);
+    const at = w.sim.simMs - t0;
+    if (at < 1_500 || at > 2_100) return rows;
+    for (const x of rows.flatMap((y) => [y, ...y.legs])) {
+      if (x.status === "pending_replace") {
+        x.status = "new";
+        seen.push(at);
+      }
+    }
+    return rows;
+  };
+};
+
+test("fix 1 armed by an unclear R1 alone: R1's replace held at Alpaca (sent at 500, in force at 2,300) is answered unclear by the client's own time limit; the lagging list shows the order R1 changed as new (not pending replace) at the round's read before the cancel of every order (2,000); R1's new order shows working at the look at 2,500; exactly one r1_recancel by id, and both leftovers sold at 2,750", async () => {
+  const seen: number[] = [];
+  const on = await held(true, 1_800, { setup: (w, t0) => lagging(w, t0, seen) });
+  assert.ok(seen.length > 0, "the lagging list hid the pending replace at least once");
+  const r1 = r1Rows(on.w);
+  assert.deepEqual(r1.map((r) => r.result), ["unclear"]);
+  assert.ok(r1[0]!.answeredAtMs !== null && r1[0]!.answeredAtMs - on.t0 <= 2_000, "R1 answered (unclear) by the cancel of every order: the no-answer-yet leg does not arm it");
+  assert.equal(on.w.sim.cancelsRefusedPendingReplace, 1, "the cancel of every order met R1's change still in progress");
+  const r1Order = on.w.sim.orders.flatMap((x) => x.legs).find((l) => l.limitPrice === 19.94)!;
+  assert.deepEqual(on.cancels.map((c) => [c.id, c.at, c.isR1, c.retryAllowed]), [[r1Order.id, 2_500, true, false]], "exactly one cancel, by the fix, by id");
+  const rows = recancels(on.w);
+  assert.deepEqual(rows.map((r) => [r.orderId, r.orderStatus, r.r1Result, r.result, r.msAfterCancelAll]), [[r1Order.id, "new", "unclear", "accepted", 500]]);
+  assert.deepEqual([on.soldAt("AAA"), on.soldAt("CCC")], [[[4, 2_750]], [[10, 2_750]]]);
+  assert.equal(on.res.flat, true);
+  assert.equal((await on.w.sim.listOrders("open")).length, 0);
+  assert.equal(on.w.sim.oversellAttempts, 0);
+});
+
+test("fix 1 armed by an unclear R1 that never happened at Alpaca (the client timed out, no change made, no new order ever appears): r1Working finds nothing, so no re-cancel and no single cancel is sent", async () => {
+  const on = await held(true, null, {
+    setup: (w) => {
+      w.sim.how = ({ change }) => (change.limitPrice === 19.94 ? { unclear: true, happened: false } : undefined);
+    },
+  });
+  assert.deepEqual(r1Rows(on.w).map((r) => r.result), ["unclear"]);
+  assert.equal(on.w.sim.orders.flatMap((x) => x.legs).filter((l) => l.limitPrice === 19.94).length, 0, "no R1 order at Alpaca");
+  assert.equal(recancels(on.w).length, 0);
+  assert.equal(on.cancels.length, 0);
+  assert.equal(on.res.flat, true);
+  assert.equal(on.w.sim.oversellAttempts, 0);
+});
+
+// The known cost of the new leg (for Michael): an unclear R1 whose change in fact happened before the cancel of every order (so that cancel
+// reached R1's order), seen with Alpaca's open list slow to show that cancel (frozen from 1,999 to 3,000 ms), can now cost one cancel by id
+// more; the order is already being cancelled, the sale is otherwise unchanged. The accepted twin above ("not armed": answered accepted at
+// 1,500) still sends nothing.
+test("fix 1, the unclear twin of \"not armed\": R1's change made at once but answered unclear, the list frozen from 1,999 to 3,000 ms; exactly one extra cancel of R1's order by id (the known cost), the sale still flat with nothing oversold", async () => {
+  const on = await held(true, null, {
+    setup: (w, t0) => {
+      w.sim.how = ({ change }) => (change.limitPrice === 19.94 ? { unclear: true, happened: true } : undefined);
+      w.sim.plan.push({ at: t0 + 1_999, run: () => w.sim.freeze() });
+      w.sim.plan.push({ at: t0 + 3_000, run: () => w.sim.thaw() });
+    },
+  });
+  assert.deepEqual(r1Rows(on.w).map((r) => r.result), ["unclear"]);
+  assert.equal(on.w.sim.cancelsRefusedPendingReplace, 0);
+  const byFix = on.cancels.filter((c) => !c.retryAllowed);
+  assert.equal(byFix.length, 1, "exactly one cancel by the fix (the known cost)");
+  assert.equal(recancels(on.w).length, byFix.length);
+  assert.equal(on.res.flat, true);
+  assert.equal(on.w.sim.oversellAttempts, 0);
+});
