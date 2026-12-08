@@ -5,13 +5,23 @@
 // Fix 1: an R1 replace Alpaca still holds when the close-out's cancel of every order goes out is refused that cancel; once a look of the sale's
 // wait shows R1's order working, the sale sends ONE cancel of it by id (`r1_recancel`). Item e: R1's lane wait behind a trailing raise is on
 // R1's own clock, never the sale's. Research input for a human decision, never an instruction to act. Paper trading only.
-import { test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { AlpacaError } from "../src/alpaca-trading.ts";
 import { requestScope, retryAllowedInScope } from "../src/request-scope.ts";
 import { STORED_INFO_EVENTS } from "../src/run-log.ts";
 import type { RaiseSale } from "../src/sells.ts";
 import { D, driveSale, holdPosition, partialScenario, r1World, type R1World } from "./r1-sim.ts";
+import { MOVE_PRICE_ALL_AT_FLOOR } from "../src/moved-take-profit.ts";
+
+// P-all (Michael's item 1 of 2026-12-08) is switched off for each test of this file and back on after it (CC's decision of 2026-12-08):
+// these tests drive R1, which acts only on a move priced above the floor; under P-all every move is at the floor and R1 skips it.
+beforeEach(() => {
+  MOVE_PRICE_ALL_AT_FLOOR.on = false;
+});
+afterEach(() => {
+  MOVE_PRICE_ALL_AT_FLOOR.on = true;
+});
 
 const KEY = `${D}|close-out`;
 const recancels = (w: R1World) => w.logs.filter((l) => l.e === "r1_recancel").map((l) => l.d as Record<string, any>);

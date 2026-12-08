@@ -6,6 +6,19 @@ import assert from "node:assert/strict";
 import { Liquidator, SellGate } from "../src/sells.ts";
 import { MOVE_FRESH_QUOTE_MS, MOVE_QUOTE_MAX_AGE_MS, MOVE_TRADE_MAX_AGE_MS, MoveWatch, type MoveRow, pricedMoves } from "../src/moved-take-profit.ts";
 import { SimBroker } from "./sim-broker.ts";
+import { MOVE_PRICE_ALL_AT_FLOOR } from "../src/moved-take-profit.ts";
+
+// P-all (Michael's item 1 of 2026-12-08) is on by default. A test wrapped in optionP pins option P's own pricing (a fresh bid priced from
+// the bid less 1 cent), kept as the rollback path: P-all is switched off for that test only and back on after it, whatever happens.
+// P-all's own tests are in test/pall-2026-12-08.test.ts.
+const optionP = (fn: () => unknown) => async () => {
+  MOVE_PRICE_ALL_AT_FLOOR.on = false;
+  try {
+    await fn();
+  } finally {
+    MOVE_PRICE_ALL_AT_FLOOR.on = true;
+  }
+};
 
 const now = 1_000_000;
 // AMBA-99's pair at 10:30 on 2026-11-25 (the stored `move_phase_skips` row): stop 35.53, the pair's limit 35.76.
@@ -32,7 +45,7 @@ test("decision 4, since option P: the trade's 10 s limit no longer matters for a
   assert.equal(over.moves[0]!.tradeAgeMs, 10_001);
 });
 
-test("since Michael's item c of 2026-12-08 the quote's limit for the bid is 3 s inclusive (5 s under option P before): 2,900 ms and exactly 3,000 ms old are fresh (priced from the bid); 3,001 ms, 3,100 ms, 5,000 ms (fresh under 5 s) and 30,000 ms old (fresh before option P) take the floor", () => {
+test("since Michael's item c of 2026-12-08 the quote's limit for the bid is 3 s inclusive (5 s under option P before): 2,900 ms and exactly 3,000 ms old are fresh (priced from the bid); 3,001 ms, 3,100 ms, 5,000 ms (fresh under 5 s) and 30,000 ms old (fresh before option P) take the floor", optionP(() => {
   assert.equal(MOVE_FRESH_QUOTE_MS, 3_000);
   assert.deepEqual(priced(pricedMoves(amba, quote(35.7, 2_900, 35.61, 230), now)), [35.69, "bid", null]);
   assert.deepEqual(priced(pricedMoves(amba, quote(35.7, 3_000, 35.61, 230), now)), [35.69, "bid", null]);
@@ -42,7 +55,7 @@ test("since Michael's item c of 2026-12-08 the quote's limit for the bid is 3 s 
   assert.deepEqual(priced(pricedMoves(amba, quote(35.7, 30_000, 35.61, 230), now)), [35.55, "floor", "stale_quote"], "fresh under the old 30 s limit, stale under 3 s");
   // A fresh quote with the bid below the stop and a fresh trade above it: the floor, marked as decision 2 of 2026-11-24's trade case.
   assert.deepEqual(priced(pricedMoves(amba, quote(34.67, 2_000, 35.61, 230), now)), [35.55, "floor", "trade"]);
-});
+}));
 
 test("decision 4, since option P: a stale quote with no trade, or with a trade over 10 s old, is priced at the floor (SLF at 10:30 on 2026-11-25: quote 75 s, trade 71.7 s; both were skipped)", () => {
   assert.deepEqual(priced(pricedMoves(amba, quote(34.67, 32_000, null), now)), [35.55, "floor", "stale_quote"]);

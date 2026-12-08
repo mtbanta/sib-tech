@@ -4,8 +4,8 @@
 // fresh stop alone (cyrus-p-) on the shares left. With the day's switch on (`pair on`), it places an exit pair there instead: one OCO order
 // ("one cancels other") of two sells on the same shares, a limit at the bracket's ORIGINAL take-profit price (answer 1, which updates
 // Michael's ruling of 2026-11-12 for remainders) and a stop at the bracket's stop price; when one fills Alpaca cancels the other. A
-// close-out can then move the pair's limit to the bid less 1 cent, as it moves a bracket's take-profit, and the shares keep their stop until
-// they sell.
+// close-out can then move the pair's limit to a selling price (the bid less 1 cent; since P-all of 2026-12-08 the stop plus 2 cents, see
+// moved-take-profit.ts), as it moves a bracket's take-profit, and the shares keep their stop until they sell.
 //
 //   - Answer 2: the pair refused (a definite refusal) -> today's plain fresh stop at once (one more request, its own client id); that refused
 //     too -> the market sale, as today. An unclear answer at any step stops the chain (no second order on top of one that may exist): an

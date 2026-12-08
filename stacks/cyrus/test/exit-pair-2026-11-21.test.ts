@@ -276,20 +276,20 @@ test("the pair's take-profit fills whole, or its stop fills: the shares are gone
 
 // ------------------------------------------------------------ the close-out ----------------------------------------------------------
 
-test("close-out: the pair's limit is moved to the bid less 1 cent (one replace of its parent), it sells, its stop goes with it, no market sale, flat, nothing left open", async () => {
+test("close-out: the pair's limit is moved to the floor, the stop plus 2 cents (since P-all; the bid less 1 cent before) (one replace of its parent), it sells, its stop goes with it, no market sale, flat, nothing left open", async () => {
   for (const shape of ["nested", "parentAlone"] as const) {
     const w = world(CLOSE.getTime() - 6 * 3600_000, { shape, alpacaShape: true });
     const dd = await day(w, "on");
     await remainder(w, "ADT", 9.9, 6, dd);
     const p = pairOrder(w, "ADT")!;
     w.sim.advanceTo(CLOSE.getTime() - 15 * 60_000);
-    w.sim.setPrice("ADT", 9.95); // bid 9.95: limit 9.94, at least 2 cents above the stop 9.77, below the pair's 9.98
+    w.sim.setPrice("ADT", 9.95); // bid 9.95, stop 9.77: since P-all (Michael's item 1 of 2026-12-08) the limit is the floor 9.79 (option P: 9.94), below the pair's 9.98
     const res = await closeOut({ broker: w.sim, liquidator: w.liquidator, store: w.store, now: w.now, say: w.say as any, sleep: w.sim.sleep }, D, { closeAt: CLOSE, path: "close-out" });
     w.sim.advance(5_000);
     assert.equal(res.flat, true, shape);
     assert.equal(w.sim.replaceLog.length, 1, `${shape}: one replace`);
     assert.equal(w.sim.replaceLog[0]!.id, p.id, `${shape}: of the pair's parent`);
-    assert.equal(w.sim.replaceLog[0]!.change.limitPrice, 9.94);
+    assert.equal(w.sim.replaceLog[0]!.change.limitPrice, 9.79);
     assert.ok(w.sim.replaceLog[0]!.change.clientOrderId?.startsWith("cyrus-m-"));
     assert.equal(w.sim.sellLog.filter((x) => x.symbol === "ADT").length, 0, `${shape}: no market sale`);
     assert.equal((await w.sim.listOrders("open")).length, 0, `${shape}: nothing left open`);

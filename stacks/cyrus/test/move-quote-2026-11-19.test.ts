@@ -9,6 +9,19 @@ import { MOVE_FRESH_QUOTE_MS, MOVE_QUOTE_MAX_AGE_MS, MoveWatch, type MoveRow, pr
 import { AlpacaData } from "../src/alpaca-data.ts";
 import { STORED_INFO_EVENTS } from "../src/run-log.ts";
 import { SimBroker } from "./sim-broker.ts";
+import { MOVE_PRICE_ALL_AT_FLOOR } from "../src/moved-take-profit.ts";
+
+// P-all (Michael's item 1 of 2026-12-08) is on by default. A test wrapped in optionP pins option P's own pricing (a fresh bid priced from
+// the bid less 1 cent), kept as the rollback path: P-all is switched off for that test only and back on after it, whatever happens.
+// P-all's own tests are in test/pall-2026-12-08.test.ts.
+const optionP = (fn: () => unknown) => async () => {
+  MOVE_PRICE_ALL_AT_FLOOR.on = false;
+  try {
+    await fn();
+  } finally {
+    MOVE_PRICE_ALL_AT_FLOOR.on = true;
+  }
+};
 
 const D = "2026-11-02";
 
@@ -66,7 +79,7 @@ const loadDay = (w: ReturnType<typeof world>, s: string, p = 5) => hold(w, s, 1,
 // 2026-12-07 a load day's default bracket is moved at the floor).
 const twoCent = (w: ReturnType<typeof world>, s: string, p = 5) => hold(w, s, 1, p, p - 0.01, p + 0.01);
 
-test("since Michael's item c of 2026-12-08 the quote's limit for the bid is 3 s (5 s under option P of 2026-12-07 before): a quote at most 3 s old moves from the bid; an older one (3.001 s, 3.1 s, 5 s, 6 s, 29 s, 31 s, with or without a fresh trade) is priced at the floor, with its prices and the snapshot's last trade kept (was: up to 30 s from the bid, then the trade or a skip)", () => {
+test("since Michael's item c of 2026-12-08 the quote's limit for the bid is 3 s (5 s under option P of 2026-12-07 before): a quote at most 3 s old moves from the bid; an older one (3.001 s, 3.1 s, 5 s, 6 s, 29 s, 31 s, with or without a fresh trade) is priced at the floor, with its prices and the snapshot's last trade kept (was: up to 30 s from the bid, then the trade or a skip)", optionP(() => {
   assert.equal(MOVE_QUOTE_MAX_AGE_MS, 30_000, "kept, for the record only");
   assert.equal(MOVE_FRESH_QUOTE_MS, 3_000);
   const c = [{ symbol: "AAA", qty: 1, legId: "tp", groupId: "g", oldLimit: 20.05, stopPrice: 19.95 }];
@@ -86,7 +99,7 @@ test("since Michael's item c of 2026-12-08 the quote's limit for the bid is 3 s 
   assert.deepEqual([s.moves[0]!.limit, s.moves[0]!.floorWhy, s.moves[0]!.tradeAgeMs], [19.97, "stale_quote", 11_000]);
   const noTrade = pricedMoves(c, new Map([["AAA", { bid: 19.9, ask: 20, atMs: now }]]), now).moves[0]!;
   assert.deepEqual([noTrade.limit, noTrade.priceFrom, noTrade.floorWhy, noTrade.tradePrice, noTrade.tradeAgeMs], [19.97, "floor", "under_floor", null, null], "a fresh bid under the floor (was skipped, \"price within 2 cents of the stop\")");
-});
+}));
 
 test("the quote read is ONE multi-symbol snapshot request on the configured feed; a symbol without a usable quote is left out; the trade is kept", async () => {
   const calls: string[] = [];
@@ -198,10 +211,11 @@ test("whether the backup step sold: 0 when the move sold the shares (even when i
   b.sim.advance(3_000);
   assert.equal(b.sim.sellLog.length, 0);
   assert.deepEqual([b.rows()[0]!.fallback, b.rows()[0]!.fallbackSoldQty], [true, 0], "the backup step ran but sold nothing");
-  // The move does not fill (the price fell below the limit): the backup sells all 10.
+  // The move does not fill (the price fell below the limit): the backup sells all 10. Since P-all (Michael's item 1 of 2026-12-08) the limit
+  // is the floor, 19.94, so the price falls to 19.93 (it was 19.97, under option P's 19.99).
   const c = world();
   await normal(c, "AAA", 10);
-  c.sim.setPrice("AAA", 19.97);
+  c.sim.setPrice("AAA", 19.93);
   c.bids.set("AAA", 20);
   await c.liquidator.flatten({ reason: "close-out", tradeDate: D });
   c.sim.advance(3_000);
@@ -217,7 +231,7 @@ test("whether the backup step sold: 0 when the move sold the shares (even when i
   assert.deepEqual([d.rows()[0]!.accepted, d.rows()[0]!.fallbackSoldQty], [false, 10]);
 });
 
-test("the move row carries the snapshot's last trade for the record; the selling limit still comes from the bid alone", async () => {
+test("the move row carries the snapshot's last trade for the record; the selling limit still comes from the bid alone", optionP(async () => {
   const w = world();
   await normal(w, "AAA", 10);
   w.trades.set("AAA", { price: 20.03, ageMs: 1_500 });
@@ -225,7 +239,7 @@ test("the move row carries the snapshot's last trade for the record; the selling
   w.sim.advance(3_000);
   const r = w.rows()[0]!;
   assert.deepEqual([r.limit, r.bid, r.tradePrice, r.tradeAgeMs], [19.99, 20, 20.03, 1_500]);
-});
+}));
 
 test("group 2, round 1 note: the skip row lists at most 40 positions and counts the rest; with 35 qualifying, 30 move and the other 5 are listed once (more than 30), nothing moved is listed", async () => {
   const w = world();

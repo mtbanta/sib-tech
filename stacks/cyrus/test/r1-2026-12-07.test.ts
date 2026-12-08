@@ -2,7 +2,7 @@
 // and no further piece comes within a short grace (set from the gaps between pieces in Alpaca's fill records, Friday and today), replace its
 // limit once at the stop plus 2 cents; one per position per close-out, no loop; any refusal or unclear answer leaves today's path. Group 1
 // and group 2. I switch it on for a close-out as the live test." CC's readings R1-1 to R1-8 (for Michael to confirm).
-import { test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { R1_CLIENT_TIMEOUT_FLOOR_MS, R1_GRACE_MS, R1_MIN_LEFT_MS, R1_VIEW_MAX_AGE_MS, MOVE_FILL_WAIT_MS, MoveWatch, type R1Row } from "../src/moved-take-profit.ts";
@@ -19,6 +19,16 @@ import { D, driveSale, holdPosition, partialScenario, r1World, type R1World } fr
 import { SimBroker } from "./sim-broker.ts";
 import { rig, settle } from "./rig.ts";
 import { clientOrderIdFor } from "../src/gate.ts";
+import { MOVE_PRICE_ALL_AT_FLOOR } from "../src/moved-take-profit.ts";
+
+// P-all (Michael's item 1 of 2026-12-08) is switched off for each test of this file and back on after it (CC's decision of 2026-12-08):
+// these tests drive R1, which acts only on a move priced above the floor; under P-all every move is at the floor and R1 skips it.
+beforeEach(() => {
+  MOVE_PRICE_ALL_AT_FLOOR.on = false;
+});
+afterEach(() => {
+  MOVE_PRICE_ALL_AT_FLOOR.on = true;
+});
 
 const KEY = `${D}|close-out`;
 const rows = (w: R1World) => w.logs.filter((l) => l.e === "r1_replace").map((l) => l.d as unknown as R1Row);

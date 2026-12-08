@@ -22,6 +22,19 @@ import { D, R1Sim, holdPosition, partialScenario, r1World, type R1World } from "
 import { SimBroker } from "./sim-broker.ts";
 import { rig, settle, z } from "./rig.ts";
 import { FakeBot } from "./helpers.ts";
+import { MOVE_PRICE_ALL_AT_FLOOR } from "../src/moved-take-profit.ts";
+
+// P-all (Michael's item 1 of 2026-12-08) is on by default. A test wrapped in optionP drives R1, which acts only on a move priced above the
+// floor (under P-all every move is at the floor and R1 skips it), so P-all is switched off for that test only and back on after it,
+// whatever happens (CC's decision of 2026-12-08). P-all's own tests, R1 inert included, are in test/pall-2026-12-08.test.ts.
+const optionP = (fn: () => unknown) => async () => {
+  MOVE_PRICE_ALL_AT_FLOOR.on = false;
+  try {
+    await fn();
+  } finally {
+    MOVE_PRICE_ALL_AT_FLOOR.on = true;
+  }
+};
 
 const KEY = `${D}|close-out`;
 const r1Rows = (w: R1World) => w.logs.filter((l) => l.e === "r1_replace").map((l) => l.d as unknown as R1Row);
@@ -69,7 +82,7 @@ async function raiseWorld(r1: boolean, releaseAt: number | null) {
   };
 }
 
-test("C7: a trailing raise in flight holds R1's send to 900 ms (1,100 ms of the fill wait left, under the 1,300 ms minimum): R1 is not sent, `r1_skipped` says why, and the sale is exactly R1 off's", async () => {
+test("C7: a trailing raise in flight holds R1's send to 900 ms (1,100 ms of the fill wait left, under the 1,300 ms minimum): R1 is not sent, `r1_skipped` says why, and the sale is exactly R1 off's", optionP(async () => {
   const on = await raiseWorld(true, 900);
   assert.ok(on.raiseAt !== null && on.raiseAt < 500, `the raise's replace went out before R1 fell due (at ${on.raiseAt} ms)`);
   assert.deepEqual(on.r1Sends, [], "no R1 replace was sent");
@@ -85,9 +98,9 @@ test("C7: a trailing raise in flight holds R1's send to 900 ms (1,100 ms of the 
   assert.equal(on.res.flat, true);
   assert.equal(on.w.sim.positionsCount(), 0);
   assert.equal(on.w.sim.oversellAttempts, 0);
-});
+}));
 
-test("C7 boundary: the same raise answered at 650 ms (1,350 ms left, at least the minimum): R1 goes out at 650 ms, right after the raise's answer, and sells the leftover", async () => {
+test("C7 boundary: the same raise answered at 650 ms (1,350 ms left, at least the minimum): R1 goes out at 650 ms, right after the raise's answer, and sells the leftover", optionP(async () => {
   const on = await raiseWorld(true, 650);
   assert.ok(on.raiseAt !== null && on.raiseAt < 500);
   assert.deepEqual(on.r1Sends, [650], "R1 waited for the raise's answer, then went out with 1,350 ms left");
@@ -97,7 +110,7 @@ test("C7 boundary: the same raise answered at 650 ms (1,350 ms left, at least th
   assert.ok(!on.sells.some((x) => x[0] === "AAA"), "no market sale for AAA: R1's order sold the leftover");
   assert.equal(on.w.sim.positionsCount(), 0);
   assert.equal(on.w.sim.oversellAttempts, 0);
-});
+}));
 
 // ------------------------------------------------------------------ 2 and 3. The second mid-day close-out ------------------------------------------------------------------
 // An approved day in the R1 simulator with Alpaca's live updates and quotes (bid 20 over a market of 19.96, so a move at 19.99 rests), both
@@ -195,7 +208,7 @@ async function twoPauseDay(r1: boolean) {
   return { sim, r, events, p1: pause(p1From, p1To), p2: pause(p2From, p2To) };
 }
 
-test("item 3: the second mid-day close-out moves a partly filled take-profit as the first pause's does: the move at the bid less 1 cent, reason \"mid-day close-out\", 6 filled by the move and 4 sold at market, flat, nothing oversold; the same steps at the same moments", async () => {
+test("item 3: the second mid-day close-out moves a partly filled take-profit as the first pause's does: the move at the bid less 1 cent, reason \"mid-day close-out\", 6 filled by the move and 4 sold at market, flat, nothing oversold; the same steps at the same moments", optionP(async () => {
   const d = await twoPauseDay(false);
   for (const [name, p] of [["first", d.p1], ["second", d.p2]] as const) {
     assert.ok(Number.isFinite(p.t0), `the ${name} pause's close-out moved AAA's take-profit`);
@@ -211,9 +224,9 @@ test("item 3: the second mid-day close-out moves a partly filled take-profit as 
   assert.equal(d.sim.positionsCount(), 0, "flat");
   assert.equal(d.sim.oversellAttempts, 0);
   assert.equal((await d.r.store.getDay(D))!.phases.midday2Flat, "yes");
-});
+}));
 
-test("item 2: with R1 on for the day, the first mid-day close-out sends R1 for the partly filled move, the second (12:30) sends none: no R1 row of any kind, its sale given no R1, and it sells exactly as on a day with R1 off", async () => {
+test("item 2: with R1 on for the day, the first mid-day close-out sends R1 for the partly filled move, the second (12:30) sends none: no R1 row of any kind, its sale given no R1, and it sells exactly as on a day with R1 off", optionP(async () => {
   const on = await twoPauseDay(true);
   const off = await twoPauseDay(false);
   // The control: the first pause's sale is given R1 and R1 acts there (300 ms after the piece, at the floor, the stop plus 2 cents).
@@ -234,7 +247,7 @@ test("item 2: with R1 on for the day, the first mid-day close-out sends R1 for t
   assert.equal(on.sim.oversellAttempts, 0);
   // Last, so a break is caught by what the sale did before this: the 12:30 sale was handed no R1.
   for (const o of on.p2.flattens) assert.equal(o.r1, undefined, "the 12:30 sale is given no R1");
-});
+}));
 
 // ------------------------------------------------------------------ 4. Piece c's B11: the count the stuck alert names ------------------------------------------------------------------
 // NNN-1's shape (quick-sale-recheck-2026-12-07.test.ts): a capped entry of 6 filled 2, the fast sale starts; at its first pause 2 more
@@ -307,7 +320,7 @@ for (const [label, key2, fires] of [
   ["the same close-out (same key): no second R1 for AAA", KEY, false],
   ["another close-out (another key): R1 acts again", `${D}|midday`, true],
 ] as const) {
-  test(`B18: a second sale with a partly filled move on AAA, ${label}`, async () => {
+  test(`B18: a second sale with a partly filled move on AAA, ${label}`, optionP(async () => {
     const w = r1World({ waitEvent: true });
     const { t0 } = await partialScenario(w, [{ atMs: 200, qty: 6 }]);
     const first = await w.liquidator.flatten({ reason: "close-out", tradeDate: D, r1: { key: KEY } });
@@ -332,5 +345,5 @@ for (const [label, key2, fires] of [
     assert.equal(second.res.flat, true);
     assert.equal(w.sim.positionsCount(), 0);
     assert.equal(w.sim.oversellAttempts, 0);
-  });
+  }));
 }
