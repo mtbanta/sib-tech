@@ -4,7 +4,9 @@
 //   then cancel. 3. Partly filled at the time limit: keep working until Friday's option C test answers what Alpaca does. 4. Stop and
 //   take-profit priced from the signal price, as today. 5. Only on days with a bracket set. 6. The switch: today only, off each morning, any
 //   time that day, and stored for the next session if sent after the close, like pair on."
-// The proposal is builds/c2-proposal-2026-12-03-capped-entries.md.
+// The proposal is builds/c2-proposal-2026-12-03-capped-entries.md. Answer 3 is replaced by Michael's item d of 2026-12-07 (capped-partial.ts):
+// a capped entry partly filled at its time limit has its unfilled rest cancelled and its bought shares kept with a fresh stop at the entry's
+// stop price (an exit pair with `pair on`); after `stop` it keeps working (his item 4 of 2026-12-03, about 5:20 PM, not replaced).
 //
 // What this module holds (pure: no clock, no network):
 //   - the day's switch, stored in that day's own record (day phase CAPPED_PHASE, "on 0.20" or "off"), so every new trading day starts off
@@ -180,7 +182,7 @@ export function cappedRefusal(s: { price: number; stopPrice: number; takeProfitP
 
 // Round 3 (group 2 note 6): the "at least 1 cent" is the cushion's; the limit price is then rounded down to the cent, so on a signal price
 // with a fraction of a cent the limit can sit less than 1 cent above it (never at or below it: no capped price then, the entry is refused).
-const WHAT = (pct: number) => `each new entry is a limit buy priced ${pctWords(pct)} above its signal price (the cushion rounded up to the cent, at least 1 cent; the limit price rounded down to the cent, never more than ${CAPPED_HARD_CEILING_PCT}% above the signal price), cancelled if nothing has filled ${CAPPED_WAIT_MS / 1000} seconds after Alpaca accepts it (one partly filled by then keeps working); the stop and take-profit stay priced from the signal price`;
+const WHAT = (pct: number) => `each new entry is a limit buy priced ${pctWords(pct)} above its signal price (the cushion rounded up to the cent, at least 1 cent; the limit price rounded down to the cent, never more than ${CAPPED_HARD_CEILING_PCT}% above the signal price), cancelled if nothing has filled ${CAPPED_WAIT_MS / 1000} seconds after Alpaca accepts it (one partly filled by then has its unfilled rest cancelled, and the shares it bought are kept with a fresh stop at the entry's stop price, or an exit pair with \`pair on\`; while the stop flag is on it keeps working instead); the stop and take-profit stay priced from the signal price`;
 
 // Round 3 (group 2 note 4): the cushions offered are only those the day's take-profit accepts (below the take-profit less 0.05 points, at
 // most two decimals; group 2's round 3 note 6, wording only: not only the 0.05 grid). `takePct`: the day's bracket take-profit (null: not
@@ -205,7 +207,7 @@ export function cappedStatusLine(day: DayRecord): string {
   // it can still be working, so "off" is said of new entries, with what happens to those already sent (entry-expiry.ts: the cancel at the
   // limit, skipped when anything has filled or the read before it fails; a whole-account sale cancels every order; `stop` cancels only buys
   // with nothing filled). Shown only when the day's stored switch is "off"; never set, the plain line as before.)
-  if (pct === null) return day.phases?.[CAPPED_PHASE] === "off" ? `Capped entries today: off for new entries (a capped entry already sent with nothing filled at its ${CAPPED_WAIT_MS / 1000} second limit is cancelled then, unless the read just before that cancel fails; one partly filled by then, or whose read failed, keeps working until it fills completely or a close-out, \`flatten\` or the daily loss stop's sale cancels it; \`stop\` also cancels one with nothing filled)` : "Capped entries today: off";
+  if (pct === null) return day.phases?.[CAPPED_PHASE] === "off" ? `Capped entries today: off for new entries (a capped entry already sent with nothing filled at its ${CAPPED_WAIT_MS / 1000} second limit is cancelled then, unless the read just before that cancel fails; one partly filled by then has its unfilled rest cancelled and keeps its bought shares with a fresh stop at the entry's stop price, unless the stop flag is on; one whose read failed, or partly filled while the stop flag is on, keeps working until it fills completely or a close-out, \`flatten\` or the daily loss stop's sale cancels it; \`stop\` also cancels one with nothing filled)` : "Capped entries today: off";
   if (isLoadDay(day)) return `Capped entries today: on (cushion ${pctWords(pct)}) but NOT used: it is a load day, and they are for normal days only`;
   if (!storedBracket(day)) return `Capped entries today: on (cushion ${pctWords(pct)}) but NOT used: no bracket is set for today`;
   return `Capped entries today: on, cushion ${pctWords(pct)} (rounded up to the cent, at least 1 cent; the limit price rounded down to the cent), ${CAPPED_WAIT_MS / 1000} second limit, never used in a load window`;

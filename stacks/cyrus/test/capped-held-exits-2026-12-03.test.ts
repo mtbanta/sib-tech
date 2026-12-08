@@ -11,6 +11,9 @@
 // around it: the exits cancelled 0.5 or 1.06 s after the entry, with and without the live update; the live updates arriving after the order
 // sync's sale was sent, before and after it filled; the stream staying down. Plus the rule on its own: a load entry (1 share) and a working
 // entry never match. Every test ends on its own (simulated time, bounded loops).
+// Michael's item d of 2026-12-07 (src/capped-partial.ts) changes two things here: a fill in part crossing the cancel no longer starts the
+// fast sale, and when Alpaca cancels the exits the bought shares are kept with a fresh stop at the entry's stop price instead of sold. The
+// held exits keep today's sale, decided after the look's 2 second settle wait. The tests changed for it say so above each.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { heldExitsOfCancelledEntry } from "../src/risk.ts";
@@ -95,7 +98,9 @@ function soldExactlyOnce(s: S, landedAt: number) {
   assert.ok(!s.logged.some((x) => x.level === "error"), s.logged.filter((x) => x.level === "error").map((x) => x.event).join(","));
 }
 
-test("K1 held exits: the live update of the 4 shares comes after the cancel (the fast sale starts and finds the exits kept); the next order sync sells exactly the 4", async () => {
+// Michael's item d of 2026-12-07: a fill in part crossing the cancel no longer starts the fast sale (was: "the fast sale starts and finds
+// the exits kept"); with the exits held, today's held-exits sale still sells exactly the 4, after the 2 second settle wait.
+test("K1 held exits: the live update of the 4 shares comes after the cancel (no fast sale since item d of 2026-12-07); the next order sync sells exactly the 4", async () => {
   const s = await setup();
   s.r.setNow(s.at(5_100));
   for (let i = 0; i < 10; i++) await settle();
@@ -106,7 +111,8 @@ test("K1 held exits: the live update of the 4 shares comes after the cancel (the
   await s.r.orderUpdate(s.upd("partial_fill", 4, "partially_filled", 4));
   await s.r.orderUpdate(s.upd("canceled", 4, "canceled", null));
   const soldAt = await runOn(s, 6_100, 60);
-  assert.ok(s.logged.some((x) => x.event === "lost_exit_fast_start"), "the fast sale started");
+  assert.ok(!s.logged.some((x) => x.event === "lost_exit_fast_start"), "no fast sale (item d of 2026-12-07)");
+  assert.ok(s.logged.some((x) => x.event === "capped_partial_crossed"), "the crossing partial seen");
   assert.ok(soldAt !== null && soldAt - landed <= 11_000, `sold by the next order sync: ${soldAt === null ? "never" : soldAt - landed} ms after the cancel landed`);
   soldExactlyOnce(s, landed);
   assert.deepEqual(s.logged.filter((x) => x.event === "capped_entry").map((x) => x.data.outcome), ["expired", "crossed", "bought_after_cancel"]);
@@ -147,13 +153,18 @@ test("K4 held exits: K2's shape run on for 20 minutes: sold once at the first or
   for (let i = 0; i < 10; i++) await settle();
   s.sim.advance(1_000);
   const landed = s.sim.simMs;
-  const soldAt = await runOn(s, 6_100, 120, 10_000);
+  // Item d of 2026-12-07: 1 second passes for the first 30 s (the look's 2 second settle wait is a timer, and the rig fires timers only
+  // at a pass), then 10 second passes.
+  const soldAt = await runOn(s, 6_100, 30);
+  await runOn(s, 36_100, 117, 10_000);
   assert.ok(s.sim.simMs - landed >= 20 * 60_000 - 1_000, "20 minutes of passes");
   assert.ok(soldAt !== null && soldAt - landed <= 11_000, `sold by the first order sync: ${soldAt === null ? "never" : soldAt - landed} ms`);
   soldExactlyOnce(s, landed);
 });
 
-test("exits cancelled by Alpaca (the A5 shape): the live update of the 4 shares comes after the cancel, Alpaca cancels the entry and both exits: the fast sale sells the 4, the only sale; the held-exits rule never acts", async () => {
+// Michael's item d of 2026-12-07 replaces this case's fast sale: the bought 4 are kept with a fresh stop at the entry's stop price (was:
+// "the fast sale sells the 4, the only sale").
+test("exits cancelled by Alpaca (the A5 shape): the live update of the 4 shares comes after the cancel, Alpaca cancels the entry and both exits: no fast sale, a fresh stop for the 4 at the entry's stop price, nothing sold; the held-exits rule never acts", async () => {
   const s = await setup();
   s.r.setNow(s.at(5_100));
   for (let i = 0; i < 10; i++) await settle();
@@ -167,11 +178,12 @@ test("exits cancelled by Alpaca (the A5 shape): the live update of the 4 shares 
   for (let i = 0; i < 40 && s.sim.sellLog.length === 0; i++) await settle();
   await s.r.orderUpdate(s.upd("canceled", 4, "canceled", null));
   await runOn(s, 5_400, 60);
-  assert.deepEqual(s.sim.sellLog.map((x) => [x.symbol, x.qty]), [["AAA", 4]], "one sale of the 4");
-  assert.ok(s.logged.some((x) => x.event === "lost_exit_fast"), `the fast sale sold them: ${[...new Set(s.logged.filter((x) => x.at >= landed).map((x) => x.event))].join(",")}`);
+  assert.deepEqual(s.sim.sellLog.map((x) => [x.symbol, x.qty]), [], "nothing sold");
+  assert.deepEqual(s.sim.stopLog.map((x) => [x.symbol, x.qty, x.stopPrice]), [["AAA", 4, s.e.legs.find((l) => l.type === "stop")!.stopPrice]], "one fresh stop for the 4 at the entry's stop price");
+  assert.ok(!s.logged.some((x) => x.event === "lost_exit_fast" || x.event === "lost_exit_fast_start"), `no fast sale: ${[...new Set(s.logged.filter((x) => x.at >= landed).map((x) => x.event))].join(",")}`);
   assert.ok(!s.logged.some((x) => x.event === "held_exits_of_cancelled_entry"), "the held-exits rule did not act");
   assert.ok(!s.logged.some((x) => x.event === "capped_entry" && x.data.outcome === "bought_after_cancel"));
-  assert.equal(s.sim.heldQty("AAA"), 0);
+  assert.equal(s.sim.heldQty("AAA"), 4);
   assert.equal(s.sim.oversellAttempts, 0);
 });
 
@@ -192,7 +204,10 @@ const rowsOf = (s: S) => ({ held: s.logged.filter((x) => x.event === "held_exits
 
 for (const delayMs of [500, 1_060]) {
   for (const live of [false, true]) {
-    test(`exits cancelled ${delayMs} ms after the entry (Alpaca's 0.05 to 1.06 s), ${live ? "with" : "without"} the live update of the fill: one sale of exactly the 4 shares`, async () => {
+    // Michael's item d of 2026-12-07 replaces this case's sale (was: "one sale of exactly the 4 shares", by the fast sale with the live
+    // update, by the held-exits rule without it): the look waits up to 2 s from its first sight for the exits to settle, they are cancelled
+    // inside that wait, and the 4 are kept with one fresh stop at the entry's stop price.
+    test(`exits cancelled ${delayMs} ms after the entry (Alpaca's 0.05 to 1.06 s), ${live ? "with" : "without"} the live update of the fill: no sale, one fresh stop for exactly the 4 shares`, async () => {
       const s = await setup();
       s.r.setNow(s.at(5_100));
       for (let i = 0; i < 10; i++) await settle();
@@ -214,16 +229,16 @@ for (const delayMs of [500, 1_060]) {
       if (live) await s.r.orderUpdate(s.upd("canceled", 4, "canceled", null));
       await runOn(s, 11_100, 60);
       assert.ok(done, "the exits were cancelled");
-      assert.deepEqual(s.sim.sellLog.map((x) => [x.symbol, x.qty]), [["AAA", 4]], "one sale of the 4");
-      assert.equal(s.sim.heldQty("AAA"), 0);
+      assert.deepEqual(s.sim.sellLog.map((x) => [x.symbol, x.qty]), [], "nothing sold");
+      assert.deepEqual(s.sim.stopLog.map((x) => [x.symbol, x.qty, x.stopPrice]), [["AAA", 4, s.e.legs.find((l) => l.type === "stop")!.stopPrice]], "one fresh stop for the 4");
+      assert.equal(s.sim.heldQty("AAA"), 4);
       assert.equal(s.sim.oversellAttempts, 0);
       const r = rowsOf(s);
-      assert.ok(r.held <= 1 && r.bought <= 1 && r.alerts <= 1, JSON.stringify(r));
-      // Pinned, which path sold (in the tests' clock): with the live update the fast sale, waiting for the exits' cancel, sells them (at
-      // +650 ms or +1,250 ms) and the held-exits rule never acts; without it the order sync's pass at +100 ms still sees the exits held, so
-      // the held-exits rule acts once (its row, its alert) and its sale (sent at +600 ms) is the only one.
-      assert.equal(r.fast, live, JSON.stringify(r));
-      assert.deepEqual([r.held, r.bought, r.alerts], live ? [0, 0, 0] : [1, 1, 1], JSON.stringify(r));
+      assert.deepEqual([r.fast, r.held, r.bought, r.alerts], [false, 0, 0, 0], JSON.stringify(r));
+      const stopAt = s.sim.stopLog[0]!.at - landed;
+      // (Inside the 2 s settle wait: its looks come 0.25, 0.75, 1.75 and 2 s after the first sight, about 0.1 s after the cancel landed.)
+      assert.ok(stopAt >= delayMs && stopAt <= 2_200, `the fresh stop ${stopAt} ms after the entry's cancel landed`);
+      if (delayMs === 500) assert.ok(stopAt <= 900, `the fresh stop ${stopAt} ms after the entry's cancel landed`);
     });
   }
 }
@@ -354,9 +369,13 @@ test("the worst case: a regular order sync runs just before Alpaca's cancel land
   const landed = Date.parse(s.e.canceledAt!);
   assert.ok(!s.logged.some((x) => x.event === "held_exits_of_cancelled_entry"), "not seen yet");
   const soldAt = await runOn(s, 5_350, 30);
+  // Item d of 2026-12-07: the look's first sight (the settle row) is the next regular sync; the held-exits row comes after the 2 second
+  // settle wait (the next 1 second pass after it), and the sale half a second after that, as before.
+  const seen = s.logged.find((x) => x.event === "capped_partial_settle")!;
+  assert.ok(seen.at - syncAt >= 10_000 && seen.at - syncAt <= 10_100, `found by the next regular sync: ${seen.at - syncAt} ms after the one before`);
   const row = s.logged.find((x) => x.event === "held_exits_of_cancelled_entry")!;
-  assert.ok(row.at - syncAt >= 10_000 && row.at - syncAt <= 10_100, `found by the next regular sync: ${row.at - syncAt} ms after the one before`);
-  assert.ok(soldAt !== null && soldAt - landed <= 10_500 && soldAt - row.at === 500, `sold ${soldAt === null ? "never" : soldAt - landed} ms after the cancel landed, ${soldAt === null ? "" : soldAt - row.at} ms after it was found`);
+  assert.ok(row.at - seen.at >= 2_000 && row.at - seen.at <= 3_000, `decided after the settle wait: ${row.at - seen.at} ms`);
+  assert.ok(soldAt !== null && soldAt - landed <= 13_500 && soldAt - row.at === 500, `sold ${soldAt === null ? "never" : soldAt - landed} ms after the cancel landed, ${soldAt === null ? "" : soldAt - row.at} ms after it was found`);
   soldExactlyOnce(s, landed);
 });
 

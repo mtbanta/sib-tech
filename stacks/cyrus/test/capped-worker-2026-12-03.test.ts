@@ -7,6 +7,10 @@
 //   - partly filled at the time limit: not cancelled, and the order sync neither sells it nor places a stop of its own while it works;
 //   - the close-outs (the regular one and the mid-day one): a working capped entry, unfilled or partly filled, is cancelled and what it
 //     bought is sold, flat.
+// Michael's item d of 2026-12-07 replaces answer 3 through the worker (the tests changed for it say so above each): a capped entry partly
+// filled at its time limit has its rest cancelled and its bought shares kept with a fresh stop; a fill in part crossing the cancel no
+// longer starts the fast sale. The direct calls of the fast sale and of the order sync below (without the worker's 5 second limit) are
+// unchanged. The item's own tests are in capped-partial-2026-12-07.test.ts.
 // The arithmetic, the gate, the commands and the lines are in capped-2026-12-03.test.ts. Every test ends on its own (simulated time,
 // bounded loops).
 import { test } from "node:test";
@@ -286,7 +290,9 @@ test("through the worker, crossing: the 5 second cancel is sent, then all 9 shar
   assert.deepEqual(w.logged.filter((x) => x.event === "capped_entry").map((x) => x.data.outcome), ["expired", "crossed"]);
 });
 
-test("through the worker, crossing in two fills: the cancel is sent, 4 shares fill (the fast sale starts), 3 more fill, then the cancel lands: all 7 are sold, no oversell", async () => {
+// Michael's item d of 2026-12-07 replaces this case's sale (was: "4 shares fill (the fast sale starts) ... all 7 are sold"): no fast sale,
+// and the final 7 (not the first 4) are kept with one fresh stop at the entry's stop price.
+test("through the worker, crossing in two fills: the cancel is sent, 4 shares fill (no fast sale), 3 more fill, then the cancel lands: one fresh stop for all 7, nothing sold, no oversell", async () => {
   const w = await workerWithEntry();
   w.r.setNow(w.at(5_100));
   for (let i = 0; i < 10; i++) await settle();
@@ -302,34 +308,38 @@ test("through the worker, crossing in two fills: the cancel is sent, 4 shares fi
   w.e.status = "canceled";
   for (const l of w.e.legs) l.status = "canceled";
   await w.r.orderUpdate(w.upd("canceled", 7, "canceled", null));
-  for (let i = 0; i < 40 && w.sim.sellLog.reduce((s, x) => s + x.qty, 0) < 7; i++) await settle();
+  for (let i = 0; i < 40; i++) await settle();
   // Then the worker runs on for a minute (its order syncs and missing-exit checks).
-  for (let s = 10; s <= 60; s += 10) await w.r.at(w.at(5_100 + s * 1_000));
+  for (let s = 1; s <= 60; s += 1) await w.r.at(w.at(5_100 + s * 1_000));
   w.sim.advance(3_000);
-  assert.equal(w.sim.sellLog.reduce((s, x) => s + x.qty, 0), 7, JSON.stringify(w.sim.sellLog.map((x) => [x.symbol, x.qty])));
-  assert.equal(w.sim.heldQty("AAA"), 0);
+  assert.equal(w.sim.sellLog.length, 0, JSON.stringify(w.sim.sellLog.map((x) => [x.symbol, x.qty])));
+  assert.deepEqual(w.sim.stopLog.map((x) => [x.symbol, x.qty, x.stopPrice]), [["AAA", 7, 98.9]], "one fresh stop for the final 7");
+  assert.ok(!w.logged.some((x) => x.event === "lost_exit_fast_start"), "no fast sale");
+  assert.equal(w.sim.heldQty("AAA"), 7);
   assert.equal(w.sim.oversellAttempts, 0);
   // Round 3 (group 2): the `crossed` row stores the first fill only (4), not the 7 finally bought; the briefs say so.
   const crossed = w.logged.filter((x) => x.event === "capped_entry" && x.data.outcome === "crossed");
   assert.deepEqual(crossed.map((x) => x.data.filledQty), [4], JSON.stringify(crossed.map((x) => x.data)));
 });
 
-test("through the worker, answer 3: partly filled (4 of 9) at the time limit: no cancel, the row from the live updates' own counts, and minutes of the worker's syncs sell nothing and alert nothing", async () => {
+// Michael's item d of 2026-12-07 replaces answer 3 (was: "no cancel ... minutes of the worker's syncs sell nothing", the entry still
+// working): the rest is cancelled once, and with Alpaca cancelling both exits the 4 are kept with one fresh stop at the entry's stop price.
+test("through the worker, item d (was answer 3): partly filled (4 of 9) at the time limit: the rest cancelled once, the row from the live updates' own counts, the 4 kept with one fresh stop; minutes of syncs sell nothing and alert Michael about nothing", async () => {
   const w = await workerWithEntry();
+  w.sim.cancelHeldExitsWithEntry = true;
   w.sim.advance(1_000);
   w.sim.partialFillEntry(w.e.clientOrderId, 4, 100.05);
   await w.r.orderUpdate(w.upd("partial_fill", 4, "partially_filled", 4));
   w.r.setNow(w.at(5_100));
   for (let i = 0; i < 10; i++) await settle();
-  assert.equal((w.r.worker as any).entryExpiry.cancelSentAt(w.e.clientOrderId), undefined, "no cancel");
   const row = w.logged.find((x) => x.event === "capped_partial_at_limit");
   assert.ok(row, w.logged.map((x) => x.event).join(","));
   assert.deepEqual([row.data.filledQty, row.data.qty, row.data.limitPrice, row.data.signalPrice], [4, 9, 100.1, 99.9]);
-  for (let s = 10; s <= 240; s += 10) await w.r.at(w.at(5_100 + s * 1_000));
-  assert.ok(!w.cancelled.includes(w.e.id), "never cancelled");
-  assert.equal(w.e.status, "partially_filled", "still working");
+  for (let s = 1; s <= 240; s += 1) await w.r.at(w.at(5_100 + s * 1_000));
+  assert.equal(w.cancelled.filter((x) => x === w.e.id).length, 1, "the rest cancelled once");
+  assert.equal(w.e.status, "canceled");
   assert.equal(w.sim.sellLog.length, 0, "nothing sold");
-  assert.equal(w.sim.stopLog.length, 0, "no stop of its own");
+  assert.deepEqual(w.sim.stopLog.map((x) => [x.qty, x.stopPrice]), [[4, 98.9]], "one fresh stop for the 4");
   assert.equal(w.sim.heldQty("AAA"), 4);
   assert.equal(w.mentioned().length, 0, "no alert to Michael");
   assert.ok(!w.logged.some((x) => x.level === "error"), w.logged.filter((x) => x.level === "error").map((x) => x.event).join(","));
@@ -372,8 +382,11 @@ test("G2-1 through the worker: a fill delivered before the HTTP answer's continu
 });
 
 // Michael's choice 1 of 2026-12-03 (about 5:45 PM, "Yes, build it"): the read of that one order just before the 5 second cancel.
-test("choice 1, through the worker: a partial fill (4 of 9) the live updates never deliver: the read finds it, no cancel, `capped_partial_at_limit` seen by the read; minutes later nothing sold", async () => {
+// Item d of 2026-12-07 replaces the "no cancel" here (was: "no cancel ... minutes later nothing sold"): the read finds the 4, the rest is
+// cancelled once (by item d's own cancel, not the 5 second cancel's record that starts the fast sale), and the 4 are kept with a fresh stop.
+test("choice 1, through the worker: a partial fill (4 of 9) the live updates never deliver: the read finds it, `capped_partial_at_limit` seen by the read, the rest cancelled once (item d), the 4 kept with a fresh stop; minutes later nothing sold", async () => {
   const w = await workerWithEntry();
+  w.sim.cancelHeldExitsWithEntry = true;
   const reads: string[] = [];
   const real = w.sim.getOrderById.bind(w.sim);
   w.sim.getOrderById = async (id: string) => {
@@ -385,14 +398,17 @@ test("choice 1, through the worker: a partial fill (4 of 9) the live updates nev
   w.r.setNow(w.at(5_100));
   for (let i = 0; i < 10; i++) await settle();
   assert.deepEqual(reads, [w.e.id], "read once");
-  assert.ok(!w.cancelled.includes(w.e.id), "not cancelled");
-  assert.equal((w.r.worker as any).entryExpiry.cancelSentAt(w.e.clientOrderId), undefined);
+  assert.equal(w.cancelled.filter((x) => x === w.e.id).length, 1, "the rest cancelled");
+  assert.equal((w.r.worker as any).entryExpiry.cancelSentAt(w.e.clientOrderId), undefined, "not the 5 second cancel's record (no fast sale)");
   const row = w.logged.find((x) => x.event === "capped_partial_at_limit");
   assert.ok(row, w.logged.map((x) => x.event).join(","));
   assert.deepEqual([row.data.filledQty, row.data.qty, row.data.seenBy], [4, 9, "read"]);
-  for (let s = 10; s <= 120; s += 10) await w.r.at(w.at(5_100 + s * 1_000));
-  assert.ok(!w.cancelled.includes(w.e.id), "never cancelled");
+  const c = w.logged.find((x) => x.event === "capped_partial_cancel")!;
+  assert.deepEqual([c.data.filledQty, c.data.qty, c.data.seenBy, c.data.outcome], [4, 9, "read", "answered"]);
+  for (let s = 1; s <= 120; s += 1) await w.r.at(w.at(5_100 + s * 1_000));
+  assert.equal(w.cancelled.filter((x) => x === w.e.id).length, 1, "cancelled once");
   assert.equal(w.sim.sellLog.length, 0);
+  assert.deepEqual(w.sim.stopLog.map((x) => [x.qty, x.stopPrice]), [[4, 98.9]]);
   assert.equal(w.sim.heldQty("AAA"), 4);
   assert.equal(w.mentioned().length, 0);
 });
