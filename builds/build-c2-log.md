@@ -1666,3 +1666,11 @@ Analyst: about 6 read-only Supabase transactions, about 15 Alpaca paper GETs (lo
 - **After:** `worker_started` at 16:54:43.725Z (10:54:43.7 AM CT) with `deploy: true`, `recentStarts` 1, live list 25, pauses 10:30 and 12:30, close-out 15 minutes before the close; order stream live at 16:54:44.688Z; price stream on 25 symbols. `midday_pause` still on with `deployedAt` 16:54:48.714Z and no `resumedAt`; hold still on. Day record approved; settings unchanged (r1 on, capped on 0.20, pair on, trail on uncapped, bracket 1 / 2).
 - **Bookkeeping:** `rollback-v58` at `3e17ce8`; `release-d-2026-12-08` merged into `main`; CLAUDE.md's state line replaced ("State on 2026-12-08 (10:55 AM, Tuesday)"), the 1:25 AM line moved word for word to `builds/claude-md-archive-1.md`, the release history range now "v10 to v57".
 - **Next:** Michael sends `go` when back (before 11:30). `078b1d7` at the 12:30 pause with his written yes for that deploy (clean clone `deploy-r3`, suite 2,425 of 2,425), else after the close. The 12:30 wait (98707) is running.
+
+## The 12:30 pause: close-out flat; review started; deploy check-only for `078b1d7` (written about 12:35 PM CT)
+
+- **Session 2:** Michael's `go` resumed trading at 11:11:08.97 AM CT (`midday_pause` `resumedBy` "go").
+- **The 12:30 wait fired** (`tue-midday2.result`): "fired 2026-12-08T18:30:30.321Z midday2 2026-12-08T18:30:09.388Z midday2Flat yes". The second close-out finished flat at 12:30:09.4 PM CT.
+- **Review:** analyst ag-midday2 from `builds/midday-review-brief.md` (session 2 and the 12:30 close-out; piece d's rows counted), leading with the pass rule, flat now, and any deploy blocker.
+- **Deploy check-only (`078b1d7`, clean clone `deploy-r3`):** "tool: midday-deploy.mjs blob 603383f10033 (committed at HEAD: 603383f10033)"; "date 2026-12-08; checkout 078b1d7; positions 0; open orders 0; pause off; stop flag off; Alpaca clock open; mid-day flat yes; second pause on; second mid-day flat yes"; refused only for the missing `--michael-yes` (the second pause route).
+- **Flags:** `midday_pause2` on since 12:30:00.075; **no `midday_hold2` row**: unlike at 10:30, no `hold` is set for this pause, so a deploy now would let the worker resume trading on its own after the restart (session 3 without a `go`). Put to Michael before asking for his yes.
