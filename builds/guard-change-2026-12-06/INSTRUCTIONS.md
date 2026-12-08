@@ -8,7 +8,7 @@ Files in this folder:
 
 - `folder-guard.mjs`: the full proposed guard (the live guard plus this change).
 - `folder-guard.diff`: the exact lines that change, from the live guard to the proposed one. You do not need it to apply the change; it is there to read.
-- `folder-guard-proposed.test.ts`: the test. It holds every case of the project's own guard test (33 groups, copied unchanged), plus 40 new groups of cases (18 from the first version, 13 from group 2's first review, 2 from the round 2 check of 2026-12-07, 6 from group 2's second review, 1 from the round 3 check).
+- `folder-guard-proposed.test.ts`: the test. It holds every case of the project's own guard test (33 groups, copied unchanged), plus 44 new groups of cases (18 from the first version, 13 from group 2's first review, 2 from the round 2 check of 2026-12-07, 6 from group 2's second review, 1 from the round 3 check, 4 from group 2's third review).
 - `INSTRUCTIONS.md`: this file.
 
 ## 1. What the change does
@@ -65,7 +65,7 @@ The guard now decides by where a word sits in the command, not by its quotes. A 
   - A long option written as `--name=value` counts only for an exact list of names that take a value and give no pattern (such as `--color=never`, `--include=...`, `--context=...`, and rg's `--glob=...` and `--type=...`). From group 2's second review: macOS grep (the one the time-limit script runs) accepts shortened names, so `--reg=x` means `--regexp=x`, and Claude Code's grep has `--and=`, `--not=`, `--andnot=` and `--neg-regexp=`. With any of those the next word is a file, so it is checked as today.
   - No pattern is text when a setting is written before grep or rg (`LC_ALL=C grep ...`, `env GREP_OPTIONS=... grep ...`), or when the command names `GREP_OPTIONS` (which macOS grep reads, and which can add a pattern) or `RIPGREP_CONFIG_PATH` (rg's settings file).
 - **Simple sed scripts.** Only `s/old/new/` substitutions with plain flags, and `p` or `d` with simple line addresses. A script with any other command is checked as today: `w` (write a file), `r` (read a file), `e` (run a program) or a variable. As a precaution, the same rule as grep's on later words applies (no later word that could turn into an option), though this Mac's sed stops reading options at the script.
-- **git messages.** The message of git commit, tag, merge and notes, including a message fed in from a quoted heredoc with `-F -`.
+- **git messages.** The message of git commit, tag, merge and notes, including a message fed in from a quoted heredoc with `-F -`. Not when the same command gives git a setting, because a setting can name a program for git to run on the message (an editor or a hook): a `GIT_` setting named anywhere, a `NAME=value` word before git (directly or through `env`), any word between `git` and its subcommand (such as `-c`, `--config-env`, `--git-dir` or `-C`), or `-e` or `--edit` (git opens the editor on the message). From group 2's third review, which measured in a stand-in folder that `GIT_EDITOR='f() { head -n1 "$1" | xargs cat; exit 1; }; f' git commit --allow-empty -e -m "<file>"` printed that file. So write a commit as `git commit -m "..."` or `git -C <folder> commit -F <file>`; `git -C <folder> commit -m "..."` with a home path in the message is checked as today.
 - **Quoted heredocs written with cat.** The body of a quoted heredoc written with `cat >` or `cat >>` to a file that is certainly inside the project or a scratch folder. This is how to write a log entry or a script that mentions a path or a regular expression.
 
 Limits on all four (from group 2's first review and the round 2 check):
@@ -77,7 +77,7 @@ Limits on all four (from group 2's first review and the round 2 check):
   - A `$` that cannot be a variable stays text: at the end of a word or before the closing quote, as in the pattern `"/Users/mtbanta/.fly$"`.
 - **Heredoc delimiters.** A heredoc body counts as data only when its end word is a plain word of letters, digits and `_` in single quotes, such as `<<'EOF'` or `<<-'EOF'`. Any other form (`<<"EOF"`, `<<\EOF`, `<<'E-F'`) is checked as today, because the guard's reader and the shell could disagree about where the body ends. A heredoc inside `(( ))` is checked as today too: there `<<` is arithmetic, not a heredoc. Measured on 2026-12-07 in bash and zsh: an end line with a trailing space or tab, or (for `<<-`) with leading spaces, does not end the body, and the guard reads it the same way.
 - **A script written and run in the same command.** `cat > x <<'EOF' ... EOF && bash x` passes even when the body names a home folder path. The guard does not read the written file when it is run, in the same command or later. This is listed in the guard's known limits.
-- **A program name that may not mean the usual program.** A function or alias defined in the same command can turn a quoted heredoc into a script: `cat () { bash; }; cat > x <<'EOF'` runs the body (measured on 2026-12-07 in bash and zsh; the alias form works in zsh). A file read into the shell does the same: `. file; grep PATTERN x`, where the file defines a function named `grep`, runs that function, and so does zsh's `fpath=(folder); autoload grep` with a file named `grep` in that folder (both measured on 2026-12-07 in bash and zsh with stand-in files, in the round 3 check). So does `eval` after the grep in a loop: in bash, `for i in 1 2; do grep PATTERN x; eval 'hash -p /bin/cat grep'; done` ran `cat` on the pattern in the second pass (measured the same night). So no word is text when the command's own words (never a heredoc body) hold any of `hash`, `alias`, `unalias`, `enable`, `disable`, `functions`, `function`, `source`, `autoload`, `trap`, `emulate`, `zmodload` or `eval`, a program named `.`, `typeset` or its kin with an `f` option, a name followed by `()`, or one of the settings `PATH`, `path`, `FPATH`, `fpath`, `BASH_ENV`, `ENV`, `ZDOTDIR` or zsh's tables of functions, aliases and commands (set, changed by subscript, as in `path[1]=...`, or named alone, as in `for PATH in ...` or `read PATH`). Any of those words anywhere counts, even as a grep pattern, so a few harmless commands lose their text position and are checked as today. A program named by a path counts only in the system's folders (`/bin`, `/usr/bin`, `/usr/local/bin`, `/opt/homebrew/bin`), so a scratch script named `grep` or `cat` gets no text position. Not seen: such a name or setting built at run time, a setting already in the shell's environment, or a file written earlier and read later by a program's own settings. A function written inside a heredoc body (for example in a JavaScript file) is data and changes nothing.
+- **A program name that may not mean the usual program.** A function or alias defined in the same command can turn a quoted heredoc into a script: `cat () { bash; }; cat > x <<'EOF'` runs the body (measured on 2026-12-07 in bash and zsh; the alias form works in zsh). A file read into the shell does the same: `. file; grep PATTERN x`, where the file defines a function named `grep`, runs that function, and so does zsh's `fpath=(folder); autoload grep` with a file named `grep` in that folder (both measured on 2026-12-07 in bash and zsh with stand-in files, in the round 3 check). So does `eval` after the grep in a loop: in bash, `for i in 1 2; do grep PATTERN x; eval 'hash -p /bin/cat grep'; done` ran `cat` on the pattern in the second pass (measured the same night). zsh can also set a variable from inside an expansion: `: ${PATH::=folder}`, `${PATH:=folder}`, `${PATH=folder}`, `${commands[sed]::=program}`, and `X=PATH; : ${(P)X::=folder}`, where the `P` flag hides the name (group 2's third review measured each in zsh 5.9 with stand-ins: the stand-in program ran). So no word is text when the command's own words (never a quoted heredoc body) hold any of `hash`, `alias`, `unalias`, `enable`, `disable`, `functions`, `function`, `source`, `autoload`, `trap`, `emulate`, `zmodload`, `eval`, `unfunction` or `unhash`, a program named `.`, `typeset`, `unset` or their kin with an `f` option, a name followed by `()`, one of the settings `PATH`, `path`, `FPATH`, `fpath`, `BASH_ENV`, `ENV`, `ZDOTDIR` or zsh's tables of functions, aliases and commands (set, changed by subscript, as in `path[1]=...`, or named alone, as in `for PATH in ...` or `read PATH`), or a `${ }` that may assign (any `=` inside it, for any name), uses the `P` flag or holds another `${ }`, in any word, redirect target or unquoted heredoc body (any `${ }` at all in an unquoted heredoc body counts). Any of those words anywhere counts, even as a grep pattern, so a few harmless commands lose their text position and are checked as today. A program named by a path counts only in the system's folders (`/bin`, `/usr/bin`, `/usr/local/bin`, `/opt/homebrew/bin`), so a scratch script named `grep` or `cat` gets no text position. Not seen: such a name or setting built at run time, a setting already in the shell's environment, a file written earlier and read later by a program's own settings, a program file written earlier into `/opt/homebrew/bin` or `/usr/local/bin` (trusted as system folders, though on many Macs they can be written without `sudo`), and in bash a `PS4` setting with `set -x`, whose text is expanded before each command (a theory, not measured). These are listed in the guard's known limits. A function written inside a heredoc body (for example in a JavaScript file) is data and changes nothing.
 
 None of these apply when the command's output goes on into a pipe, with one exception: grep's pattern stays text in a pipe. That is a limit, not a safeguard. grep's output is not checked, and with `-o` grep prints the matched text itself. So `grep -o` with a home folder path as the pattern, run on a project file that mentions that path, then piped to `xargs cat`, could read that home folder file. A file of names, or another program's output of names, read by `xargs` is not checked either. These positions also do not apply inside `$( )`, backticks, `<( )` or `>( )`, or when `xargs` runs the command, because there the text could become another program's argument.
 
@@ -138,7 +138,7 @@ Then check the proposed copy is the reviewed one:
 shasum -a 256 builds/guard-change-2026-12-06/folder-guard.mjs
 ```
 
-Expected: `6525621e16789b7943803cf334b07721f98fc8fd1648f0613db5c7ea7789f9dc`. If it differs, stop and tell CC.
+Expected: `4f7a9143416146b1b09a58f42be9b9b20017fb464bc31f516a3f25075d1936db`. If it differs, stop and tell CC.
 
 ## 3. Make a backup of the live guard
 
@@ -168,7 +168,7 @@ Check it:
 shasum -a 256 .claude/hooks/folder-guard.mjs
 ```
 
-Expected: `6525621e16789b7943803cf334b07721f98fc8fd1648f0613db5c7ea7789f9dc`. It takes effect at the next tool call. No restart is needed, because Claude Code runs the guard file afresh for every call and the settings file does not change.
+Expected: `4f7a9143416146b1b09a58f42be9b9b20017fb464bc31f516a3f25075d1936db`. It takes effect at the next tool call. No restart is needed, because Claude Code runs the guard file afresh for every call and the settings file does not change.
 
 ## 5. Run the tests
 
@@ -180,7 +180,7 @@ The proposed test against the proposed copy:
 node --test builds/guard-change-2026-12-06/folder-guard-proposed.test.ts
 ```
 
-It should end with `tests 73`, `pass 73`, `fail 0`.
+It should end with `tests 77`, `pass 77`, `fail 0`.
 
 The same test against the guard that is now live:
 
@@ -188,7 +188,7 @@ The same test against the guard that is now live:
 FOLDER_GUARD=live node --test builds/guard-change-2026-12-06/folder-guard-proposed.test.ts
 ```
 
-It should also end with `tests 73`, `pass 73`, `fail 0`. (Before step 4, this run gives 56 passes and 17 failures: the 17 failing groups are exactly the new allowances and the stricter refusals.)
+It should also end with `tests 77`, `pass 77`, `fail 0`. (Before step 4, this run gives 59 passes and 18 failures: the 18 failing groups are exactly the new allowances and the stricter refusals.)
 
 The project's own guard test, now testing the new live guard:
 

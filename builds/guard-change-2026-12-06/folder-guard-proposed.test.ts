@@ -887,6 +887,56 @@ test("D stays refused, round 3 check: a sourced or autoloaded file, zsh's comman
   refuse(bash(`noglob . ${SC}/defs.sh; ${G}`), "b");
 });
 
+test("D stays refused, round 4 item 1: a ${ } that assigns or uses zsh's P flag", () => {
+  // Group 2 round 3 measured in zsh 5.9 -f with stand-ins: : ${PATH::=dir} then cat, sed, and ${commands[sed]::=x}
+  // and X=PATH; : ${(P)X::=dir} each ran the stand-in program.
+  const BODY = `<<'EOF'\n/Users/mtbanta/y\nEOF`;
+  refuse(bash(`: \${PATH::=${SC}}; cat > ${SC}/x ${BODY}`), "b");
+  refuse(bash(`: \${PATH::=${SC}}; sed -n 's|a|/Users/mtbanta/x|p' builds/a.md`), "b");
+  refuse(bash(`echo \${PATH::=${SC}} >/dev/null; sed -n 's|a|/Users/mtbanta/x|p' builds/a.md`), "b");
+  refuse(bash(`: \${PATH::=${SC}}; grep '/Users/mtbanta/.zshrc' builds/a.md`), "b");
+  refuse(bash(`: \${PATH::=${SC}}; git commit -m '/Users/mtbanta/.zshrc'`), "b");
+  refuse(bash(`: "\${PATH::=${SC}}"; grep '/Users/mtbanta/.zshrc' builds/a.md`), "b");
+  refuse(bash(`: \${PATH:=${SC}}; grep '/Users/mtbanta/.zshrc' builds/a.md`), "b");
+  refuse(bash(`: \${PATH=${SC}}; grep '/Users/mtbanta/.zshrc' builds/a.md`), "b");
+  refuse(bash(`: \${path::=${SC}}; grep '/Users/mtbanta/.zshrc' builds/a.md`), "b");
+  refuse(bash(`: \${commands[sed]::=${SC}/sed}; sed -n 's|a|/Users/mtbanta/x|p' builds/a.md`), "b");
+  refuse(bash(`: \${commands[grep]::=/bin/cat}; grep '/Users/mtbanta/.zshrc' builds/a.md`), "b");
+  refuse(bash(`X=PATH; : \${(P)X::=${SC}}; sed -n 's|a|/Users/mtbanta/x|p' builds/a.md`), "b");
+  refuse(bash(`: > \${PATH::=${SC}}; grep '/Users/mtbanta/.zshrc' builds/a.md`), "b");
+  refuse(bash(`cat > /dev/null <<EOF\n\${PATH::=bin}\nEOF\ngrep '/Users/mtbanta/.zshrc' builds/a.md`), "b");
+});
+
+test("D stays refused, round 4 item 2: a git message when the command gives git a setting or opens the editor", () => {
+  // Checked as data only; the hooks path forms are never run.
+  refuse(bash(`GIT_EDITOR='f() { head -n1 "$1" | xargs cat; exit 1; }; f' git commit --allow-empty -e -m '/Users/mtbanta/.zshrc'`), "b");
+  refuse(bash(`git -c core.editor=x commit -e -m '/Users/mtbanta/.zshrc'`), "b");
+  refuse(bash(`git -c core.editor=x tag -a v1 -e -m '/Users/mtbanta/.zshrc'`), "b");
+  refuse(bash(`git -c core.editor=x commit -F - <<'EOF'\n/Users/mtbanta/.zshrc\nEOF`), "b");
+  refuse(bash(`git -c core.hooksPath=${SC} commit -m '/Users/mtbanta/.zshrc'`), "b");
+  refuse(bash(`GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=${SC} git commit -m '/Users/mtbanta/.zshrc'`), "b");
+  refuse(bash(`GIT_DIR=${SC} git commit -m '/Users/mtbanta/.zshrc'`), "b");
+  refuse(bash(`env LC_ALL=C git commit -m '/Users/mtbanta/.zshrc'`), "b");
+  refuse(bash(`git --git-dir=${SC}/r commit -m '/Users/mtbanta/.zshrc'`), "b");
+  refuse(bash(`git commit -e -m '/Users/mtbanta/.zshrc'`), "b");
+  refuse(bash(`git commit --edit -m '/Users/mtbanta/.zshrc'`), "b");
+  refuse(bash(`git commit -ae -m '/Users/mtbanta/.zshrc'`), "b");
+  refuse(bash(`git merge -e -m '/Users/mtbanta/.zshrc' main`), "b");
+});
+
+test("D stays refused, round 4 item 3: unfunction, unhash -f and unset -f give no text position", () => {
+  refuse(bash(`unfunction grep; grep '/Users/mtbanta/.zshrc' builds/a.md`), "b");
+  refuse(bash(`unhash -f grep; grep '/Users/mtbanta/.zshrc' builds/a.md`), "b");
+  refuse(bash(`unset -f grep; grep '/Users/mtbanta/.zshrc' builds/a.md`), "b");
+});
+
+test("D new allow, round 4: plain git messages and a plain pattern keep their text positions", () => {
+  allow(bash(`git commit -m '/Users/mtbanta/.fly is the Fly folder'`));
+  allow(bash(`git commit --no-edit -m '/Users/mtbanta/.fly'`));
+  allow(bash(`git tag -a v1 -m '/Users/mtbanta/.fly'`));
+  allow(bash(`grep -n '/Users/mtbanta/.fly' builds/a.md`));
+});
+
 test("D new allow, round 2 item 7: a $ that cannot expand (a regular expression's end anchor) stays text", () => {
   allow(bash(`grep -n "/Users/mtbanta/.fly$" builds/a.md`));
   allow(bash(`grep -n '/Users/mtbanta/.fly$' builds/a.md`));

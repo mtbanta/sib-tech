@@ -66,7 +66,10 @@
 //       r, e or other command, no variable), only when every option is known; a sed -i whose suffix is a
 //       separate word also has its script checked as one whole path (as another sed would read it);
 //    c. the message of git commit, tag, merge and notes (-m, --message); the body of a quoted heredoc given to
-//       git commit, tag, merge or notes with -F - (or --file -);
+//       git commit, tag, merge or notes with -F - (or --file -); neither when the command names a GIT_ setting,
+//       has a NAME=value word before git, has any word between git and its subcommand (-c, --config-env,
+//       --git-dir, -C), or opens the editor (-e, --edit), since a setting can name a program for git to run on the
+//       message (round 4);
 //    d. the body of a quoted heredoc given to cat with no file argument, written by a redirect to files that
 //       are all certainly inside the project or a scratch folder (the way to write a log entry or a script that
 //       quotes a path or a regular expression).
@@ -83,9 +86,11 @@
 //    would make it a file name; builds/*.md is fine).
 //    None of these apply when the command may run another program than the one named: when its words (never a
 //    heredoc body) hold hash, alias, unalias, enable, disable, functions, function, source, autoload, trap,
-//    emulate, zmodload or eval anywhere, a program named ".", typeset or its kin with an f option, a name followed by
-//    ( ), or PATH, path, FPATH, fpath, BASH_ENV, ENV, ZDOTDIR or zsh's functions, aliases, commands and kin
-//    (assigned, subscripted or named alone), or when the program is named by a path outside /bin, /usr/bin,
+//    emulate, zmodload, eval, unfunction or unhash anywhere, a program named ".", typeset, unset or their kin with
+//    an f option, a name followed by ( ), or PATH, path, FPATH, fpath, BASH_ENV, ENV, ZDOTDIR or zsh's functions,
+//    aliases, commands and kin (assigned, subscripted or named alone), when any word or unquoted heredoc body
+//    holds a ${ } that may assign (=, :=, ::=, for any name), uses zsh's P flag or nests another ${ } (round 4:
+//    zsh's : ${PATH::=dir} sets PATH from inside an expansion), or when the program is named by a path outside /bin, /usr/bin,
 //    /usr/local/bin and /opt/homebrew/bin (a scratch script named grep or cat).
 //    None of these apply when the command's output goes into a pipe (grep's pattern apart: the pipe carries
 //    grep's output, which the next program may still use, for example xargs reading file names, and that output
@@ -139,11 +144,14 @@
 // - A body of an unquoted heredoc is checked only for the paths written in it; a $( ) inside it is not read as a
 //   command (unchanged by the change of 2026-12-06).
 // - A redefined program name or a prepared file: point 4 gives no text position when the command's own words
-//   define a function or alias, use hash, enable, disable, source, ".", autoload, trap, emulate, zmodload or eval, change
-//   PATH, fpath or zsh's command tables, name GREP_OPTIONS or RIPGREP_CONFIG_PATH, or name the program by a path
-//   outside the system folders (round 3 and its check). Not seen: such a name or setting built at
-//   run time (for example GREP_OPTIONS spelled from pieces, or exported by eval of escaped text), a setting in the
-//   shell's inherited environment, or a file written earlier and read later by a program's own settings.
+//   define a function or alias, use hash, enable, disable, source, ".", autoload, trap, emulate, zmodload, eval,
+//   unfunction or unhash, change PATH, fpath or zsh's command tables (also from inside a ${ } that assigns), name
+//   GREP_OPTIONS or RIPGREP_CONFIG_PATH, or name the program by a path outside the system folders (rounds 3 and 4).
+//   Not seen: such a name or setting built at run time (for example GREP_OPTIONS spelled from pieces, or exported
+//   by eval of escaped text), a setting in the shell's inherited environment, a file written earlier and read later
+//   by a program's own settings, a file written earlier into /opt/homebrew/bin or /usr/local/bin (trusted as system
+//   folders, though writable without sudo on many Macs), and in bash PS4 with set -x (its text is expanded before
+//   each command; theory only, not measured).
 // - eval 'cd /' && cat Users/mtbanta/.zshrc passes: the shell follows a cd inside eval text, the guard does not
 //   (as in the live guard; not changed).
 // - Neither guard refuses writes into .git/hooks/ or .githooks/ by a quoted heredoc, git config core.hooksPath,
@@ -401,6 +409,12 @@ function nameVar(n) {
   return varRef(n);
 }
 
+// The inside of a ${ }: true when it may assign (any =, which covers =, := and ::=), uses a flag group holding P
+// (zsh's ${(P)X}), or holds a nested ${ (round 4).
+function assignsIn(c) {
+  return c.includes("=") || /\([^)]*P/.test(c) || c.includes("${");
+}
+
 function braceVar(c) {
   if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(c)) return nameVar(c);
   // Any other ${HOME...} or ${USER...} form (an operator, an index, a nested default, a ~) may give the home
@@ -517,12 +531,21 @@ function lex(src) {
     const rest = src.slice(i, i + 1024);
     let m = /^\$\{([^}]*)\}/.exec(rest);
     if (m) {
+      // A ${ } that assigns (zsh and bash ${X=v}, ${X:=v}, zsh ${X::=v}, also on a subscript such as
+      // ${commands[sed]::=x}), uses zsh's P flag (${(P)X::=v} assigns to the variable named by X), or holds another
+      // ${ }: it may change which program a name runs, so the word marks the whole call (round 4).
+      if (assignsIn(m[1])) {
+        ensure();
+        word.assigns = true;
+      }
       append(braceVar(m[1]), true);
       i += m[0].length;
       return;
     }
     if (rest.startsWith("${")) {
       if (/HOME|USER|LOGNAME|~/.test(rest)) refuse(MSG.bhome);
+      ensure();
+      word.assigns = true; // a ${ } the reader cannot close: may assign (round 4)
       append(UNKV_M, true);
       i += 2;
       return;
@@ -1207,10 +1230,11 @@ const RG_LONG_VAL = new Set([
 // ran cat on the pattern in the second pass; measured on 2026-12-07 in /bin/bash with stand-in files).
 const REDEFINE_WORDS = new Set([
   "hash", "alias", "unalias", "enable", "disable", "functions", "function", "source", "autoload", "trap", "emulate",
-  "zmodload", "eval",
+  "zmodload", "eval", "unfunction", "unhash",
 ]);
-// typeset and its kin define or autoload a function with an option holding f (typeset -fu grep).
-const TYPESET_LIKE = new Set(["typeset", "declare", "local", "readonly", "export", "integer", "float"]);
+// typeset and its kin define or autoload a function with an option holding f (typeset -fu grep); unset -f removes
+// one (round 4, for consistency).
+const TYPESET_LIKE = new Set(["typeset", "declare", "local", "readonly", "export", "integer", "float", "unset"]);
 // Shell variables that choose the program a name runs or a file the shell reads first: assigned (NAME=, NAME+=),
 // subscripted (path[1]=, functions[grep]=, aliases[grep]=, commands[grep]=) or named alone (for PATH in ..., read
 // PATH, export PATH).
@@ -1525,6 +1549,15 @@ function textPositions(seg, prog, words, loc, env) {
   const quotedBodies = seg.heredocs.length > 0 && seg.heredocs.every((h) => h.quoted && h.plain) && !seg.hereString && !seg.inArith;
   const args = idx.map((j) => words[j].text);
   if (name === "git" && GIT_MESSAGE.has(gitSub(args))) {
+    // No message position when the same command gives git a setting, which can name a program for git to run on
+    // the message (core.editor, GIT_EDITOR, core.hooksPath, another repository's settings; round 4): a GIT_ setting
+    // named anywhere, a NAME=value word before git (directly or through env), or any word between git and its
+    // subcommand (-c, --config-env, --git-dir, -C and the rest).
+    if (env.state.gitEnv) return none;
+    for (let j = 0; j < prog.idx; j++) if (!words[j].target && /^[A-Za-z_][A-Za-z0-9_]*\+?=/.test(words[j].text)) return none;
+    if (!GIT_MESSAGE.has(args[0])) return none;
+  }
+  if (name === "git" && GIT_MESSAGE.has(gitSub(args))) {
     const skip = new Set();
     for (let q = 0; q < idx.length; q++) {
       const a = args[q];
@@ -1536,6 +1569,13 @@ function textPositions(seg, prog, words, loc, env) {
       }
       if ((a === "-m" || a === "--message") && q + 1 < idx.length) skip.add(idx[q + 1]);
       else if ((a.startsWith("-m") && a.length > 2) || a.startsWith("--message=")) skip.add(idx[q]);
+    }
+    // -e or --edit opens the editor on the message (round 4): no message position. Any short option word holding e
+    // counts (git bundles short options, as in -ae); a message word is never read as an option here.
+    for (let q = 0; q < idx.length; q++) {
+      if (skip.has(idx[q])) continue;
+      const a = args[q];
+      if (a === "--edit" || (/^-[^-]/.test(a) && a.slice(1).includes("e"))) return none;
     }
     const fromStdin = args.some((a, q) => ((a === "-F" || a === "--file") && args[q + 1] === "-") || a === "--file=-" || a === "-F-");
     return settled({ skip, whole: [], bodyFree: quotedBodies && fromStdin });
@@ -1600,7 +1640,11 @@ function analyze(src, env, cwdsIn, oldIn, varsIn, depth) {
     if (TYPESET_LIKE.has(p.name) && s.words.slice(p.idx + 1).some((w) => !w.target && /^[-+][A-Za-z]*f/.test(w.text))) env.state.redefine = true;
     const lastWord = s.words[s.words.length - 1];
     if (s.sepAfter === "(" && lastWord && !/=$/.test(lastWord.text) && !RESERVED.has(lastWord.text)) env.state.redefine = true;
+    // A ${ } that assigns or uses the P flag, in any word (a redirect target too) or in an unquoted heredoc body,
+    // which the shell expands (round 4).
+    for (const h of s.heredocs) if (!h.quoted && /\$\{/.test(h.body)) env.state.redefine = true;
     for (const w of s.words) {
+      if (w.assigns) env.state.redefine = true;
       if (w.target) continue;
       if (REDEFINE_WORDS.has(w.text) || REDEFINE_VARS.test(w.text)) env.state.redefine = true;
       if (/GREP_OPTIONS|RIPGREP_CONFIG_PATH/.test(w.text)) env.state.grepEnv = true;
