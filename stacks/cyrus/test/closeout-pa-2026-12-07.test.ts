@@ -3,7 +3,7 @@
 // it at the stop plus 2 cents; a fresh bid keeps the bid less 1 cent; record every refused replace with Alpaca's exact text). A: up to 4
 // replaces at once in a bounded lane that never gets in the way of a sell's check; the 3 s window and 30-move cap stay as backstops; after
 // an unclear or 429 answer, send no more."
-import { test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { Liquidator, SellGate } from "../src/sells.ts";
 import { AlpacaError, AlpacaTrading, type Order, type ReplaceOrder } from "../src/alpaca-trading.ts";
@@ -14,6 +14,16 @@ import { P1_FLOOR, RequestBudget } from "../src/request-budget.ts";
 import { readFileSync } from "node:fs";
 import { FAKE_ENV } from "./fakes.ts";
 import { SimBroker } from "./sim-broker.ts";
+import { MOVE_PRICE_ALL_AT_FLOOR } from "../src/moved-take-profit.ts";
+
+// P-all (Michael's item 1 of 2026-12-08) is switched off for each test of this file and back on after it (CC's decision of 2026-12-08):
+// these tests pin option P's own pricing (a fresh bid priced from the bid less 1 cent), kept as the rollback path; P-all's own tests are in test/pall-2026-12-08.test.ts.
+beforeEach(() => {
+  MOVE_PRICE_ALL_AT_FLOOR.on = false;
+});
+afterEach(() => {
+  MOVE_PRICE_ALL_AT_FLOOR.on = true;
+});
 
 const D = "2026-11-02";
 const FAR_PAST = "2000-01-01T00:00:00Z";
@@ -601,6 +611,30 @@ test("P4: a replace Alpaca refuses is stored at once with Alpaca's whole answer 
   assert.equal(row.httpStatus, 422);
   assert.ok((row.answer ?? "").length <= 200, "the short reason as before");
   assert.equal(w.rows().find((x) => x.symbol === "BBB")!.alpacaText, null, "an accepted move has none");
+  assert.deepEqual(w.sim.sellLog.map((x) => [x.symbol, x.qty]), [["AAA", 10]], "today's path sold the refused one");
+  assert.equal(w.sim.positionsCount(), 0);
+});
+
+// P-all (Michael's item 1 of 2026-12-08: "Keep recording any refused replace with Alpaca's exact text"): the same world with P-all on. The
+// replace asks the floor (the stop plus 2 cents), its records label "fresh_bid" (option P would have priced from the bid), and a refusal is
+// still stored at once with Alpaca's whole answer text.
+test("P-all, P4: with P-all on, a refused floor-priced replace is stored with Alpaca's whole answer text; the limit asked is the floor; the position takes today's path", async () => {
+  MOVE_PRICE_ALL_AT_FLOOR.on = true; // this test only (the file's hooks switch it off before each test and on after it)
+  const w = world();
+  w.sim.holdReplaces = true;
+  await hold(w, "AAA", 10);
+  await hold(w, "BBB", 4, 30, 29.88, 30.08);
+  const body = JSON.stringify({ code: 42210000, message: `potential wash trade detected. use complex orders ${"x".repeat(520)} end` });
+  await drive(w.liquidator.flatten({ reason: "close-out", tradeDate: D }), w.sim, (x) => (x.symbol === "AAA" ? { status: 422, body } : undefined));
+  w.sim.advance(3_000);
+  const refused = w.logs.filter((l) => l.e === "move_replace_refused").map((l) => l.d);
+  assert.equal(refused.length, 1);
+  assert.deepEqual([refused[0]!.symbol, refused[0]!.limit, refused[0]!.stopPrice, refused[0]!.httpStatus, refused[0]!.priceFrom, refused[0]!.floorWhy, refused[0]!.floor], ["AAA", 19.94, 19.92, 422, "floor", "fresh_bid", 19.94]);
+  assert.equal(refused[0]!.alpacaText, body, "the whole text, byte for byte");
+  const row = w.rows().find((x) => x.symbol === "AAA")!;
+  assert.deepEqual([row.alpacaText, row.httpStatus, row.limit, row.bid], [body, 422, 19.94, 20]);
+  const bbb = w.rows().find((x) => x.symbol === "BBB")!;
+  assert.deepEqual([bbb.alpacaText, bbb.priceFrom, bbb.limit, bbb.floor], [null, "floor", 29.9, 29.9], "an accepted move has none, and went out at its floor");
   assert.deepEqual(w.sim.sellLog.map((x) => [x.symbol, x.qty]), [["AAA", 10]], "today's path sold the refused one");
   assert.equal(w.sim.positionsCount(), 0);
 });

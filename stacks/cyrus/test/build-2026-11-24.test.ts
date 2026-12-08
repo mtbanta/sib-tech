@@ -1,7 +1,7 @@
 // Michael's decisions of 2026-11-24 (builds/build-c2-log.md, "Michael's decisions from Monday's end-of-day review and Tuesday's mid-day
 // review"), item 2: "When the bid is below the stop but the latest trade (from the same snapshot) is above it, price the move from the latest
 // trade minus 1 cent; today's fallback still applies if it does not fill." With his answer: "10 s limit on the latest trade's age."
-import { test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { Liquidator, SellGate } from "../src/sells.ts";
 import { MOVE_TRADE_MAX_AGE_MS, MoveWatch, type MoveRow, pricedMoves } from "../src/moved-take-profit.ts";
@@ -190,6 +190,16 @@ import { MemoryStore } from "../src/store.ts";
 import { ensureDay } from "../src/morning.ts";
 import { clientOrderIdFor } from "../src/gate.ts";
 import { bracketStopCover } from "../src/sells.ts";
+import { MOVE_PRICE_ALL_AT_FLOOR } from "../src/moved-take-profit.ts";
+
+// P-all (Michael's item 1 of 2026-12-08) is switched off for each test of this file and back on after it (CC's decision of 2026-12-08):
+// these tests pin option P's own pricing (a fresh bid priced from the bid less 1 cent), kept as the rollback path; P-all's own tests are in test/pall-2026-12-08.test.ts.
+beforeEach(() => {
+  MOVE_PRICE_ALL_AT_FLOOR.on = false;
+});
+afterEach(() => {
+  MOVE_PRICE_ALL_AT_FLOOR.on = true;
+});
 
 const RD = "2026-11-02";
 async function sunbWorld() {

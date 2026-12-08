@@ -480,7 +480,9 @@ test("close-outs: no raise from 10 s before the 10:30 mid-day close-out until it
   assert.equal(v.sim.replaceLog.length, 1);
 });
 
-test("a close-out after a raise: the take-profit is moved from 20% away to the bid less 1 cent against the RAISED stop; sold with its stop on", async () => {
+// Since P-all (Michael's item 1 of 2026-12-08) the move's price is the floor, the RAISED stop plus 2 cents (100.99; option P gave the bid less
+// 1 cent, 101.99).
+test("a close-out after a raise: the take-profit is moved from 20% away to the floor (since P-all; the bid less 1 cent before) against the RAISED stop; sold with its stop on", async () => {
   const { w, id } = await raised();
   await w.prints("AAA", 102); // the stop at 100.97
   w.r.setNow("2026-11-02T16:29:59.900Z");
@@ -488,7 +490,8 @@ test("a close-out after a raise: the take-profit is moved from 20% away to the b
   await settle();
   await w.go(8_000, 100);
   const [m] = w.rows("take_profit_moved");
-  assert.deepEqual([m.symbol, m.oldLimit, m.limit, m.stopPrice, m.accepted], ["AAA", 120, 101.99, 100.97, true]);
+  assert.deepEqual([m.symbol, m.oldLimit, m.limit, m.stopPrice, m.accepted], ["AAA", 120, 100.99, 100.97, true]);
+  assert.deepEqual([m.priceFrom, m.floor, m.floorWhy], ["floor", 100.99, "fresh_bid"]);
   assert.equal(w.sim.heldQty("AAA"), 0);
   assert.equal(w.sim.sellLog.length, 0, "no market sale");
   assert.equal(w.rows("stop_raise_wait").length, 0);

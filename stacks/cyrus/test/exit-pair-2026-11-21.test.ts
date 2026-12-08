@@ -3,7 +3,7 @@
 // its stop price) instead of a fresh stop alone; a close-out moves the pair's limit like a bracket's take-profit. Off by default: with the
 // switch off nothing changes (every older test runs unchanged). Alpaca's pair behaviour is not measured until Monday 2026-11-23's trials, so
 // the simulator serves the three list shapes the code must survive.
-import { test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { Liquidator, SellGate, openSellQty } from "../src/sells.ts";
 import { MoveWatch, structuralCandidates } from "../src/moved-take-profit.ts";
@@ -16,6 +16,16 @@ import { EXIT_PAIR_PHASE, exitPairOn, isExitPair, pairBroken, pairTakeProfitFor 
 import { SimBroker } from "./sim-broker.ts";
 import { D } from "./rig.ts";
 import { STORED_INFO_EVENTS } from "../src/run-log.ts";
+import { MOVE_PRICE_ALL_AT_FLOOR } from "../src/moved-take-profit.ts";
+
+// P-all (Michael's item 1 of 2026-12-08) is switched off for each test of this file and back on after it (CC's decision of 2026-12-08):
+// these tests pin option P's own pricing (a fresh bid priced from the bid less 1 cent), kept as the rollback path; P-all's own tests are in test/pall-2026-12-08.test.ts.
+beforeEach(() => {
+  MOVE_PRICE_ALL_AT_FLOOR.on = false;
+});
+afterEach(() => {
+  MOVE_PRICE_ALL_AT_FLOOR.on = true;
+});
 
 const MID = Date.UTC(2026, 10, 2, 15, 0); // 9:00 AM Central on the rig's day, in the session
 const CLOSE = new Date(Date.UTC(2026, 10, 2, 21, 0));

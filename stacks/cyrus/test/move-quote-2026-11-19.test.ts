@@ -2,13 +2,23 @@
 // quote up to 30 s old (was 5 s), relying on the fallback with the stop still live; the quote is read in one multi-symbol snapshot request;
 // every move phase stores why each position was skipped (`move_phase_skips`), and each move row stores whether the backup step actually sold
 // (`fallbackSoldQty`). Against the simulator in its 2026-11-18 mode, as in moved-take-profit-2026-11-18.test.ts.
-import { test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { Liquidator, SellGate } from "../src/sells.ts";
 import { MOVE_FRESH_QUOTE_MS, MOVE_QUOTE_MAX_AGE_MS, MoveWatch, type MoveRow, pricedMoves } from "../src/moved-take-profit.ts";
 import { AlpacaData } from "../src/alpaca-data.ts";
 import { STORED_INFO_EVENTS } from "../src/run-log.ts";
 import { SimBroker } from "./sim-broker.ts";
+import { MOVE_PRICE_ALL_AT_FLOOR } from "../src/moved-take-profit.ts";
+
+// P-all (Michael's item 1 of 2026-12-08) is switched off for each test of this file and back on after it (CC's decision of 2026-12-08):
+// these tests pin option P's own pricing (a fresh bid priced from the bid less 1 cent), kept as the rollback path; P-all's own tests are in test/pall-2026-12-08.test.ts.
+beforeEach(() => {
+  MOVE_PRICE_ALL_AT_FLOOR.on = false;
+});
+afterEach(() => {
+  MOVE_PRICE_ALL_AT_FLOOR.on = true;
+});
 
 const D = "2026-11-02";
 

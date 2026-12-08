@@ -8,7 +8,7 @@
 //   4. Piece c's B11: the stuck alert after a re-read that raised the count names the re-read count (`counted`), not the first count.
 //   5. R1 B18: one R1 per position per close-out key, across sales of the same close-out.
 // Research input for a human decision, never an instruction to act. Paper trading only.
-import { test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { R1_MIN_LEFT_MS, MOVE_FILL_WAIT_MS, type MoveRow, type R1Row } from "../src/moved-take-profit.ts";
 import { Liquidator, SellGate } from "../src/sells.ts";
@@ -22,6 +22,16 @@ import { D, R1Sim, holdPosition, partialScenario, r1World, type R1World } from "
 import { SimBroker } from "./sim-broker.ts";
 import { rig, settle, z } from "./rig.ts";
 import { FakeBot } from "./helpers.ts";
+import { MOVE_PRICE_ALL_AT_FLOOR } from "../src/moved-take-profit.ts";
+
+// P-all (Michael's item 1 of 2026-12-08) is switched off for each test of this file and back on after it (CC's decision of 2026-12-08):
+// these tests drive R1, which acts only on a move priced above the floor; under P-all every move is at the floor and R1 skips it.
+beforeEach(() => {
+  MOVE_PRICE_ALL_AT_FLOOR.on = false;
+});
+afterEach(() => {
+  MOVE_PRICE_ALL_AT_FLOOR.on = true;
+});
 
 const KEY = `${D}|close-out`;
 const r1Rows = (w: R1World) => w.logs.filter((l) => l.e === "r1_replace").map((l) => l.d as unknown as R1Row);

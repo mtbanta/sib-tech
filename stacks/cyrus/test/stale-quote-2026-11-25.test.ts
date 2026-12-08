@@ -1,11 +1,21 @@
 // Michael's decision 4 of 2026-11-25 (builds/build-c2-log.md, "Michael's decisions from Wednesday's mid-day review"): "Yes: if the quote is
 // older than 30 s but the latest trade is at most 10 s old, price the move from the latest trade minus 1 cent (same checks and fallback)."
 // At the 10:30 close-out of 2026-11-25 AMBA-99's exit pair was skipped for a quote 32 s old while its latest trade was 230 ms old.
-import { test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { Liquidator, SellGate } from "../src/sells.ts";
 import { MOVE_FRESH_QUOTE_MS, MOVE_QUOTE_MAX_AGE_MS, MOVE_TRADE_MAX_AGE_MS, MoveWatch, type MoveRow, pricedMoves } from "../src/moved-take-profit.ts";
 import { SimBroker } from "./sim-broker.ts";
+import { MOVE_PRICE_ALL_AT_FLOOR } from "../src/moved-take-profit.ts";
+
+// P-all (Michael's item 1 of 2026-12-08) is switched off for each test of this file and back on after it (CC's decision of 2026-12-08):
+// these tests pin option P's own pricing (a fresh bid priced from the bid less 1 cent), kept as the rollback path; P-all's own tests are in test/pall-2026-12-08.test.ts.
+beforeEach(() => {
+  MOVE_PRICE_ALL_AT_FLOOR.on = false;
+});
+afterEach(() => {
+  MOVE_PRICE_ALL_AT_FLOOR.on = true;
+});
 
 const now = 1_000_000;
 // AMBA-99's pair at 10:30 on 2026-11-25 (the stored `move_phase_skips` row): stop 35.53, the pair's limit 35.76.

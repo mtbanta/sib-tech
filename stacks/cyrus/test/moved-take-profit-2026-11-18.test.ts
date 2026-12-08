@@ -1,7 +1,7 @@
 // The moved take-profit (Michael's decision of 2026-11-18; his answers "moves first" and "one bracket only"), against the simulator in its
 // 2026-11-18 mode: the open list shows a filled bracket as its take-profit alone; a replace answers with a new order (new id, same group,
 // `replaces`); a take-profit at or below the stop is refused (422); a selling limit fills about 0.6 s later and Alpaca cancels the stop.
-import { test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { Liquidator, SellGate } from "../src/sells.ts";
 import { MOVED_TAKE_PROFIT, MOVE_FILL_WAIT_MS, MoveWatch, type MoveRow, pricedMoves, structuralCandidates, withStops } from "../src/moved-take-profit.ts";
@@ -9,6 +9,16 @@ import { OrderUpdateHandler, type TradeUpdate } from "../src/order-stream.ts";
 import { MemoryStore } from "../src/store.ts";
 import { order } from "./helpers.ts";
 import { SimBroker } from "./sim-broker.ts";
+import { MOVE_PRICE_ALL_AT_FLOOR } from "../src/moved-take-profit.ts";
+
+// P-all (Michael's item 1 of 2026-12-08) is switched off for each test of this file and back on after it (CC's decision of 2026-12-08):
+// these tests pin option P's own pricing (a fresh bid priced from the bid less 1 cent), kept as the rollback path; P-all's own tests are in test/pall-2026-12-08.test.ts.
+beforeEach(() => {
+  MOVE_PRICE_ALL_AT_FLOOR.on = false;
+});
+afterEach(() => {
+  MOVE_PRICE_ALL_AT_FLOOR.on = true;
+});
 
 const D = "2026-11-02";
 
