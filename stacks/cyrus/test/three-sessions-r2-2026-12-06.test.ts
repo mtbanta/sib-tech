@@ -18,12 +18,12 @@ import { MemoryStore, type DayRecord, type Store } from "../src/store.ts";
 import { CachingStore } from "../src/caching-store.ts";
 import type { Signal } from "../src/strategy.ts";
 import { loadSettings, parseMiddayPauses } from "../src/config.ts";
-import { LOAD_AFTERNOON_PHASE } from "../src/load-mode.ts";
+import { AFTERNOON_FLAT_PHASE, LOAD_AFTERNOON_PHASE } from "../src/load-mode.ts";
 import {
-  MIDDAY2_PHASE, MIDDAY2_SKIPPED_PHASE, MIDDAY_NOTE_PHASE, MIDDAY_PHASE, deployRefusals, deployRoute, emptyPause, lateResumeLine, midday2Key,
-  readPause, readPause2, secondCloseoutPending, updatePause, type DeployFacts,
+  MIDDAY2_PHASE, MIDDAY2_SKIPPED_PHASE, MIDDAY_NOTE_PHASE, MIDDAY_PHASE, configureMiddayPauses, deployRefusals, deployRoute, emptyPause, lateResumeLine, midday2Key,
+  middayKey, readPause, readPause2, secondCloseoutPending, updatePause, type DeployFacts,
 } from "../src/midday.ts";
-import { rescreenFailedThenResumed, rescreenValue, rescreenWords } from "../src/rescreen.ts";
+import { RESCREEN_WINDOW_ASKED, rescreenFailedThenResumed, rescreenValue, rescreenWords } from "../src/rescreen.ts";
 import { loadAfternoonRefusal } from "../src/commands.ts";
 
 const until = async (cond: () => boolean | Promise<boolean>, n = 400) => {
@@ -538,10 +538,133 @@ test("G2-1: both briefs name the second close-out's real records, the skip rule 
     for (const must of ["`midday2_closeout` row per try (`date`, `step`", "path \"midday\"", "`timing.dueAt`", "`governor_stats`", "paused for the second mid-day pause", "CC's design point 4, for Michael to confirm, not part of his request A", "before the second pause's time", "no `midday2_skipped` row", "\"Live list for session 2\"", "`rescreen2`", "the first pause from 9:00 to 10:30 only", "the setting \"off\""]) {
       assert.ok(p.includes(must), `${name}: ${must}`);
     }
-    assert.ok(!/[–—]/.test(p), `${name}: no dashes`);
+    assert.ok(!/[\u2013\u2014]/.test(p), `${name}: no dashes`);
   }
   const daily = readFileSync(new URL("../../../builds/daily-review-brief.md", import.meta.url), "utf8");
   assert.ok(daily.split("\n").find((l) => l.startsWith("**Names skipped for price at the screen"))!.includes("check its `rescreen_done` row's `ceilingUsd` and `skipped` the same way"));
   const midday = readFileSync(new URL("../../../builds/midday-review-brief.md", import.meta.url), "utf8");
   assert.ok(midday.includes("by about 12:35 with the default 12:30"));
+});
+
+// ---------------- round 2, second part: the guards whose deliberate breaks survived the first round 2 tests ----------------
+
+test("G1-1: the pure rule counts a second pause that has started, whatever the first pause's record alone would say", () => {
+  configureMiddayPauses({ first: 630, second: 750 }); // the defaults (a rig above may have switched the second off)
+  const day = baseDay({ [MIDDAY_PHASE]: z("16:31:00").toISOString(), middayFlat: "yes" });
+  const due = z("18:30:00.500");
+  const started = { ...emptyPause(), on: true, since: due.toISOString(), reason: "second mid-day cycle" };
+  assert.equal(secondCloseoutPending(day, due, null, started, false), true, "the first pause's record not given");
+  assert.equal(secondCloseoutPending(day, due, { ...resumedGo, resumedBy: "load afternoon" }, started, false), true, "a first record that alone gives a skip reason");
+  assert.equal(secondCloseoutPending(day, due, null, null, false), false, "neither record: it will not run");
+});
+
+test("G1-2: a day the second pause is skipped and writing `midday2Skipped` fails: the worker's own mark ends the quiet time", async () => {
+  const s = await armedDay();
+  const store = s.r.store as Store;
+  const orig = store.updateDay.bind(store);
+  let refused = 0;
+  store.updateDay = (async (date: string, patch: any) => {
+    if (patch?.phases?.[MIDDAY2_SKIPPED_PHASE]) {
+      refused++;
+      throw new Error("the database did not answer (test)");
+    }
+    return orig(date, patch);
+  }) as Store["updateDay"];
+  await s.r.at("16:30:00");
+  await until(async () => Boolean(await phase(s, MIDDAY_PHASE)));
+  s.sim.advanceTo(z("18:00:00").getTime());
+  const id = await hold(s.sim, s.r.store, "BBB", 1, 10);
+  await s.r.at("18:30:00");
+  await until(() => refused > 0 && !s.r.worker["inflight"].has("midday"));
+  await s.r.at("18:30:10");
+  assert.ok(refused > 0, "the skip write was tried and failed");
+  assert.equal(await phase(s, MIDDAY2_SKIPPED_PHASE), undefined);
+  assert.equal(s.r.worker["midday2SkippedDate"], D, "held in memory");
+  assert.notEqual((s.r.worker as any).trailBlocked("BBB", id), "a close-out is near or running");
+});
+
+test("G1-2: on a day an afternoon load window was started, the seconds before the second pause's time are not held back (it will not run)", async () => {
+  const w = await armedDay({ loadAfternoon: true });
+  const { r } = w;
+  await r.at("16:30:00");
+  await until(async () => Boolean(await phase(w, MIDDAY_PHASE)));
+  r.ownerSays("load afternoon", "16:40:00");
+  await r.at("16:40:05");
+  await r.at("16:40:10");
+  assert.ok(await phase(w, LOAD_AFTERNOON_PHASE));
+  for (const t of ["17:10:00", "17:10:05", "17:10:30"]) await r.at(t);
+  await until(async () => Boolean(await phase(w, AFTERNOON_FLAT_PHASE)));
+  assert.ok(await phase(w, AFTERNOON_FLAT_PHASE), "the window's close-out finished flat");
+  await r.at("18:29:40");
+  r.setNow("18:29:55");
+  assert.equal(await phase(w, MIDDAY2_SKIPPED_PHASE), undefined, "not recorded yet (that happens at the second pause's time)");
+  assert.notEqual((r.worker as any).trailBlocked("AAA", "any"), "a close-out is near or running");
+});
+
+test("G1-5: an afternoon screen asked for while the pause is read last is seen: the old list is written back and the window's skip recorded", async () => {
+  const lists = [["AAA", "BBB"], ["ZZZ"]];
+  let calls = 0;
+  const w: W = await armedDay({ screen: async () => ({ symbols: lists[Math.min(calls++, 1)]!, names: {} }) });
+  const store = w.r.store as Store;
+  const origSet = store.setControl.bind(store);
+  const origGetDay = store.getDay.bind(store);
+  const origGet = store.getControl.bind(store);
+  let armedTrap = false;
+  let dayReadAfterWrite = false;
+  store.setControl = (async (key: string, value: unknown) => {
+    const out = await origSet(key, value);
+    if (key === `live_names:${D}` && calls === 2) armedTrap = true;
+    return out;
+  }) as Store["setControl"];
+  store.getDay = (async (date: string) => {
+    const out = await origGetDay(date);
+    if (armedTrap) dayReadAfterWrite = true;
+    return out;
+  }) as Store["getDay"];
+  let fired = false;
+  store.getControl = (async (key: string) => {
+    const out = await origGet(key);
+    if (dayReadAfterWrite && !fired && key === middayKey(D)) {
+      fired = true;
+      w.r.worker["afternoonScreenState"] = { date: D, route: "pause", state: "running", readyAt: 0 };
+    }
+    return out;
+  }) as Store["getControl"];
+  const before = w.r.counts();
+  await w.r.at("16:30:00");
+  await until(async () => Boolean(await phase(w, MIDDAY_PHASE)));
+  await w.r.at("16:30:05");
+  await until(async () => Boolean(await phase(w, "rescreen1")));
+  w.r.worker["afternoonScreenState"] = null;
+  assert.equal(fired, true);
+  assert.deepEqual((await store.getDay(D))!.liveList, ["AAA", "BBB"], "the old list written back");
+  assert.ok(rowsOf(w).some((e) => e.event === "rescreen_list_restored" && e.data.why === RESCREEN_WINDOW_ASKED));
+  assert.ok(!rowsOf(w).some((e) => e.event === "rescreen_done"));
+  const v = (await phase(w, "rescreen1"))!;
+  assert.ok(v.startsWith("skipped|") && v.endsWith(`|${RESCREEN_WINDOW_ASKED}`), v);
+  assert.equal(w.r.counts().streamStops, before.streamStops, "the feed was not switched");
+});
+
+test("G2-3a: the session 2 line names the worker's start time when it started after the open", async () => {
+  const w = await armedDay();
+  const { sim, r } = w;
+  await firstPauseThenGo(w);
+  const r2 = rig<SimBroker>({ broker: sim, sleep: sim.sleep, simClock: sim, store: r.store, bot: w.bot, log: (_l, e, d) => void w.events.push({ e, d }) });
+  await r2.at("17:00:00");
+  await r2.at("17:00:05");
+  await r2.at("18:30:00");
+  await until(async () => Boolean(await phase(w, MIDDAY2_PHASE)));
+  await r2.at("18:30:05");
+  const line = r2.said("commands").find((t) => t.startsWith("Session 2 ("))!;
+  assert.ok(line, r2.said("commands").slice(-2).join(" | "));
+  assert.ok(line.includes("; rate-limit answers from Alpaca since the worker started at 11:00 AM CT: 0. "), line);
+});
+
+test("`hold` during the first pause on a two-pause day says it is for the first pause only", async () => {
+  const w = await armedDay();
+  await w.r.at("16:30:00");
+  await until(async () => Boolean(await phase(w, MIDDAY_PHASE)));
+  w.r.ownerSays("hold", "16:31:00");
+  await w.r.at("16:31:05");
+  assert.ok(w.r.said("commands").includes("Hold: after a mid-day deploy today I stay paused (the first pause; the second needs its own `hold`). Send `go` to trade until 2:00 PM CT (the last entry)."), w.r.said("commands").slice(-1).join(""));
 });
