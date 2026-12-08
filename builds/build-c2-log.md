@@ -1754,3 +1754,9 @@ Michael's message (about 11:25 PM CT): continue tonight's build exactly from the
 
 - **Group 2 round 4 (`694558f`): PASS.** All three round 3 findings fixed and each new sentence checked against the code ("no valid time" true to `latestQuotes`; the NUL wording true on each point, the database refusal marked inferred, the store write never blocks the sale, Fly's log prints the line; the load bracket table through the real code, stale quotes at the floor whatever the bid). Subsections identical (7,748 bytes); only the two briefs changed; suite 2,244 of 2,244. Guard 0.
 - **Piece a has now passed both groups** (group 1 round 3 on `95d769d`, the source; group 2 round 4 on `694558f`, briefs only on top). Round 5 (the K8 test, tests only) goes into the combined release; there both groups run a final round on the exact combined commit (release 2 = the live `6aa30b2` + c + a).
+
+## Release 2 assembled (`98daa4c` = `6aa30b2` + c + a); final rounds started (written 12:48 AM CT by `date`)
+
+- **Piece a round 5 (`6d5661b`, tests only):** the K8 test (8 positions; the daily loss stop's sale asked for after the first wave of 4: no new replace, the 4 in flight finish, `stoppedBy` "a sale that goes first was asked for", the 4 untried in `move_phase_skips`, flat, no oversell); fails with K8 (8 started where 4 are expected), passes without; piece file 30 of 30; full suite 2,245 of 2,245. Guard 0.
+- **Release 2:** `release2-2026-12-08` merges `closeout-pa-2026-12-07` (`6d5661b`) cleanly onto `a9484c1` (6aa30b2 + c): `98daa4c`, pushed. Full suite running (`cc/out-rel2-full2.txt`).
+- **Final rounds (round 1 of at most 3 on the combination):** group 1 on `rev-a1-g1` and group 2 on `rev-a2-g2`, both at `98daa4c`. R1 (piece b) is not in this release; it follows if it passes in time.
