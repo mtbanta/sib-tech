@@ -15,6 +15,9 @@
 //     Michael's decision A of 2026-11-19), and below the
 //     take-profit's own limit; the quote may be up to MOVE_QUOTE_MAX_AGE_MS old (30 s, Michael's decision of 2026-11-19); an older quote
 //     is used only through its snapshot's latest trade, when that is at most MOVE_TRADE_MAX_AGE_MS old (Michael's decision 4 of 2026-11-25).
+//     Since option P (Michael's item a of 2026-12-07, night): a quote at most MOVE_FRESH_QUOTE_MS old whose bid less 1 cent is at least 2
+//     cents above the stop keeps that price; every other position with a quote is priced at the floor, the stop plus 2 cents (pricedMoves).
+//     Since option A (same item): up to MOVE_PARALLEL replaces in flight at once, in the sell gate's lane (SellGate.replaceInLane).
 // Everything else keeps today's path. The order of a sale with moves (his answer "moves first"): the replaces are sent, the sale waits up to
 // MOVE_FILL_WAIT_MS for them (ending early when the live updates report every one filled), then today's path runs unchanged for whatever is
 // still held: its cancel of every order (or, in a close-out's retry of named symbols, the single cancels from a fresh open list) also
@@ -54,10 +57,23 @@ export const MOVE_QUOTE_MAX_AGE_MS = 30_000;
 // Michael's decision 4 of 2026-11-25: since then a quote over MOVE_QUOTE_MAX_AGE_MS old with a trade at most this old is priced from the
 // trade (`priceFrom` "trade_stale_quote", see pricedMoves), and with no such trade it is still skipped.
 export const MOVE_TRADE_MAX_AGE_MS = 10_000;
+// Close-out speed, option P-where-today-fails (Michael's item a of 2026-12-07, night, proposal E, builds/c2-proposal-2026-12-06-closeout-speed.md):
+// "where today's move would price from the latest trade, use a quote over a few seconds old, or skip for price, price it at the stop plus 2
+// cents; a fresh bid keeps the bid less 1 cent". A quote is fresh when it is at most this old (CC's reading P1, for Michael to confirm: "a
+// few seconds" is 5 s). Since then MOVE_QUOTE_MAX_AGE_MS and MOVE_TRADE_MAX_AGE_MS no longer decide a price: they only label why a move
+// was priced at the floor (`floorWhy` "trade", today's trade route).
+export const MOVE_FRESH_QUOTE_MS = 5_000;
 // Bounds on the phase (the advisor's point: one hung replace is 10 s): at most this many replaces in one sale, and none sent once this
 // long has passed since the phase began. What is not moved takes today's path.
 export const MOVE_MAX_PER_SALE = 30;
 export const MOVE_SEND_WINDOW_MS = 3_000;
+// Close-out speed, option A (Michael's item a of 2026-12-07, night): "up to 4 replaces at once in a bounded lane that never gets in the way of
+// a sell's check; the 3 s window and 30-move cap stay as backstops; after an unclear or 429 answer, send no more". At most this many replaces
+// are in flight at once (CC's reading A1). The window and the cap above still bound the whole phase; no retry is added.
+export const MOVE_PARALLEL = 4;
+// Option P's record of a refused replace (CC's reading P4: "Alpaca's whole message text, not shortened"): the answer's body is stored whole
+// up to this many characters, a guard against a runaway body only (Alpaca's refusals seen so far are under 200 characters).
+export const MOVE_ALPACA_TEXT_MAX = 10_000;
 // Time limits (measured on paper on 2026-11-18: a replace answered in 50 to 244 ms, median 58; a market-data quote in 46 to 405 ms, median
 // 68). A replace without an answer in this time is unclear (it may have happened); no further replace is sent in that sale.
 export const MOVE_REPLACE_TIMEOUT_MS = 2_000;
@@ -99,10 +115,18 @@ export interface MovePlan extends MoveCandidate {
   // "trade_stale_quote".
   tradePrice: number | null;
   tradeAgeMs: number | null;
-  // Michael's decision 2 of 2026-11-24: which price the limit came from, the bid (as before) or the latest trade ("trade": the bid was
-  // below the stop). Michael's decision 4 of 2026-11-25: "trade_stale_quote", the latest trade because the quote was over 30 s old.
-  priceFrom: "bid" | "trade" | "trade_stale_quote";
+  // Which price the limit came from. Since option P (Michael's item a of 2026-12-07, night): "bid" (a fresh bid, the bid less 1 cent, at or
+  // above the floor) or "floor" (the stop plus 2 cents). "trade" and "trade_stale_quote" (decisions 2 of 2026-11-24 and 4 of 2026-11-25)
+  // are no longer produced; they stay in the type for rows stored before.
+  priceFrom: "bid" | "floor" | "trade" | "trade_stale_quote";
+  // The floor (the stop plus MOVE_MIN_ABOVE_STOP, rounded UP to the cent), for every move.
+  floor: number;
+  // Why a move was priced at the floor (null when priced from the bid): "stale_quote" (the quote is over MOVE_FRESH_QUOTE_MS old, with or
+  // without a trade), "trade" (a fresh bid under the stop with a trade at most MOVE_TRADE_MAX_AGE_MS old above it: today's trade route),
+  // "under_floor" (a fresh bid whose price is under the floor, the old "price within 2 cents of the stop" skip).
+  floorWhy: FloorWhy | null;
 }
+export type FloorWhy = "stale_quote" | "trade" | "under_floor";
 // Why a position was not moved (Michael's request of 2026-11-19: stored for every position skipped, in every move phase). The prices are
 // given where the step that skipped it knew them.
 export type Skip = { symbol: string; why: string; stopPrice?: number; oldLimit?: number; bid?: number; quoteAgeMs?: number; tradePrice?: number | null; tradeAgeMs?: number | null };
@@ -199,7 +223,23 @@ export function withStops(candidates: MoveCandidate[], stops: ReadonlyMap<string
   return { candidates: out, skipped };
 }
 
+// The floor: the stop plus MOVE_MIN_ABOVE_STOP, rounded UP to the cent (never below the stop plus 2 cents, whatever float noise or a
+// fraction of a cent the stop carries).
+export function moveFloor(stopPrice: number): number {
+  return Math.ceil((stopPrice + MOVE_MIN_ABOVE_STOP) * 100 - 1e-6) / 100;
+}
+
 // Step 2, with the quote: the selling limit and the margin rule (MOVE_MIN_ABOVE_STOP, 2 cents since Michael's decision A of 2026-11-19).
+// Option P-where-today-fails (Michael's item a of 2026-12-07, night; CC's readings P1 and P2, for Michael to confirm):
+//   - no quote at all for the symbol: skipped, as before ("no quote");
+//   - a quote at most MOVE_FRESH_QUOTE_MS old: the bid less 1 cent when that is at or above the floor ("bid", as before); else the floor
+//     ("floor"; `floorWhy` "trade" where today's decision 2 of 2026-11-24 would have priced from the latest trade, else "under_floor",
+//     where today's rule skipped for "price within 2 cents of the stop");
+//   - a quote over MOVE_FRESH_QUOTE_MS old (with or without a trade): the floor ("floor", `floorWhy` "stale_quote"; today's "quote N s old"
+//     skip and decision 4 of 2026-11-25's trade route both become this);
+//   - then, as before, the limit must be below the take-profit's own limit ("take-profit already at or below the price" otherwise). The
+//     floor always is: withStops lets through only take-profits at least 3 cents above the stop.
+// The margin check stays as a backstop (the floor always passes it). The bid, the trade, both ages and the floor are kept for the record.
 export function pricedMoves(candidates: MoveCandidate[], quotes: ReadonlyMap<string, QuoteIn>, nowMs: number): { moves: MovePlan[]; skipped: Skip[] } {
   const moves: MovePlan[] = [];
   const skipped: Skip[] = [];
@@ -215,40 +255,36 @@ export function pricedMoves(candidates: MoveCandidate[], quotes: ReadonlyMap<str
     const tradeAgeMs = tradePrice !== null && typeof q.tradeAtMs === "number" ? Math.max(0, nowMs - q.tradeAtMs) : null;
     const seen = { ...known, bid: q.bid, quoteAgeMs: Math.max(0, age), tradePrice, tradeAgeMs };
     const tradeFresh = tradePrice !== null && tradeAgeMs !== null && tradeAgeMs <= MOVE_TRADE_MAX_AGE_MS;
+    const floor = moveFloor(c.stopPrice);
     let limit: number;
-    let priceFrom: MovePlan["priceFrom"] = "bid";
-    if (age > MOVE_QUOTE_MAX_AGE_MS) {
-      // Michael's decision 4 of 2026-11-25: "if the quote is older than 30 s but the latest trade is at most 10 s old, price the move from the
-      // latest trade minus 1 cent (same checks and fallback)." The bid is stale, so it is not compared with the stop here; the trade's price
-      // must pass the same rules below (the 2 cent margin above the stop, below the old take-profit). A stale quote with no trade, or with a
-      // trade over MOVE_TRADE_MAX_AGE_MS old, is skipped as before. AMBA-99's exit pair at the 10:30 close-out of 2026-11-25 (quote 32 s
-      // old, trade 35.61 230 ms old, stop 35.53) would have moved at 35.60.
-      if (!tradeFresh || tradePrice === null) {
-        skipped.push({ symbol: c.symbol, why: `quote ${Math.round(age / 1000)} s old`, ...seen });
-        continue;
-      }
-      limit = floorCents(tradePrice - MOVE_BELOW_BID);
-      priceFrom = "trade_stale_quote";
+    let priceFrom: MovePlan["priceFrom"];
+    let floorWhy: FloorWhy | null = null;
+    if (!(age <= MOVE_FRESH_QUOTE_MS)) {
+      limit = floor;
+      priceFrom = "floor";
+      floorWhy = "stale_quote";
     } else {
-      limit = floorCents(q.bid - MOVE_BELOW_BID);
-      // Decision 2 of 2026-11-24: only when the bid is below the stop, the same snapshot's latest trade is above it, and that trade is at most
-      // MOVE_TRADE_MAX_AGE_MS old; the trade less 1 cent then replaces the bid's price and must pass the same rules below.
-      if (!(limit >= c.stopPrice + MOVE_MIN_ABOVE_STOP - EPS) && q.bid < c.stopPrice - EPS && tradePrice !== null && tradePrice > c.stopPrice + EPS && tradeFresh) {
-        limit = floorCents(tradePrice - MOVE_BELOW_BID);
-        priceFrom = "trade";
+      const fromBid = floorCents(q.bid - MOVE_BELOW_BID);
+      if (fromBid >= c.stopPrice + MOVE_MIN_ABOVE_STOP - EPS) {
+        limit = fromBid;
+        priceFrom = "bid";
+      } else {
+        limit = floor;
+        priceFrom = "floor";
+        // For the record only: where today's decision 2 of 2026-11-24 would have priced from the latest trade (the bid below the stop, the
+        // same snapshot's trade above it and at most MOVE_TRADE_MAX_AGE_MS old).
+        floorWhy = q.bid < c.stopPrice - EPS && tradePrice !== null && tradePrice > c.stopPrice + EPS && tradeFresh ? "trade" : "under_floor";
       }
     }
-    // Decision 4 of 2026-11-25: a skip of a trade-priced move from a stale quote says so (the quote's age, rounded as above).
-    const staleNote = priceFrom === "trade_stale_quote" ? ` (from the latest trade; the quote is ${Math.round(age / 1000)} s old)` : "";
     if (!(limit >= c.stopPrice + MOVE_MIN_ABOVE_STOP - EPS)) {
-      skipped.push({ symbol: c.symbol, why: priceFrom === "trade" ? `price within ${MOVE_MIN_ABOVE_STOP_CENTS} cents of the stop (from the latest trade; the bid is below the stop)` : `price within ${MOVE_MIN_ABOVE_STOP_CENTS} cents of the stop${staleNote}`, ...seen });
+      skipped.push({ symbol: c.symbol, why: `price within ${MOVE_MIN_ABOVE_STOP_CENTS} cents of the stop`, ...seen });
       continue;
     }
     if (!(limit < c.oldLimit - EPS)) {
-      skipped.push({ symbol: c.symbol, why: `take-profit already at or below the price${staleNote}`, ...seen });
+      skipped.push({ symbol: c.symbol, why: priceFrom === "floor" ? "take-profit already at or below the price (the floor)" : "take-profit already at or below the price", ...seen });
       continue;
     }
-    moves.push({ ...c, limit, bid: q.bid, ask: q.ask, quoteAgeMs: Math.max(0, age), tradePrice, tradeAgeMs, priceFrom });
+    moves.push({ ...c, limit, bid: q.bid, ask: q.ask, quoteAgeMs: Math.max(0, age), tradePrice, tradeAgeMs, priceFrom, floor, floorWhy });
   }
   return { moves, skipped };
 }
@@ -273,13 +309,23 @@ export interface MoveRow {
   tradePrice: number | null;
   tradeAgeMs: number | null;
   // Michael's decision 2 of 2026-11-24: the price the limit came from ("bid", or "trade" when the bid was below the stop); Michael's
-  // decision 4 of 2026-11-25: "trade_stale_quote" when the quote was over 30 s old and the trade at most 10 s old.
-  priceFrom: "bid" | "trade" | "trade_stale_quote";
+  // decision 4 of 2026-11-25: "trade_stale_quote" when the quote was over 30 s old and the trade at most 10 s old. Since option P
+  // (Michael's item a of 2026-12-07, night): "bid" or "floor" only, with the floor and why (see MovePlan).
+  priceFrom: "bid" | "floor" | "trade" | "trade_stale_quote";
+  floor: number;
+  floorWhy: FloorWhy | null;
   sentAtMs: number;
   answerMs: number;
+  // Option A (Michael's item a of 2026-12-07, night; CC's reading A5): when the request itself went to Alpaca (after the gate's check; null
+  // when it never did), and how many of this sale's replaces were in flight at that moment, this one included (at most MOVE_PARALLEL).
+  requestSentAtMs: number | null;
+  inFlight: number | null;
   accepted: boolean;
   // Alpaca's answer when not accepted (its status code and message), or "unclear" (no answer: the replace may have happened).
   answer: string | null;
+  // Option P's record (CC's reading P4): when Alpaca refused the replace (a 4xx), its whole answer text as it came, not shortened (the
+  // response body; at most MOVE_ALPACA_TEXT_MAX characters, far above any answer seen); null otherwise.
+  alpacaText: string | null;
   httpStatus: number | null;
   clientId: string | null;
   // From the live updates: the replacement's fill (Alpaca's time, less the worker's time at the send: two clocks, so a guide to within
