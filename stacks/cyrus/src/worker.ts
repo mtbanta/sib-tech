@@ -47,7 +47,7 @@ import { ShadowLedger } from "./shadow-ledger.ts";
 import { earlyLookAllowed } from "./early-wake.ts";
 import type { Trade } from "./stream.ts";
 import { CONTROL_NOT_FLAT, CONTROL_STOP, setPhase, type DayRecord, type NotFlatState, type StopFlag, type Store } from "./store.ts";
-import { computeDay, formatSummary, isSentEntry, knownOrderIds, type StopGapDay } from "./summary.ts";
+import { computeDay, formatSummary, isSentEntry, knownOrderIds, sellFillIds, type StopGapDay } from "./summary.ts";
 import { listDaySliced, summaryWindows } from "./summary-listing.ts";
 import { addMinutes, centralClock, dayWord, etDate, etInstant, sessionPhase } from "./time.ts";
 import { PAPER_ONLY } from "./discord.ts";
@@ -3152,8 +3152,11 @@ export class Worker {
     // Decision 2 of 2026-11-06: sells are not stored, so a sell the listing left out (4 on 2026-11-06) is found from Alpaca's list of
     // the day's fills: every fill names its order, and an order not known yet is fetched by that id.
     let fillsCheck: { complete: boolean; found: number; stillMissing: number } | null = null;
+    // Michael's item of 2026-12-08: the orders the day's sell fills name, for the "sells filled" count (summary.ts, sellOrdersFilled).
+    let sellFillOrderIds: string[] | null = null;
     try {
       const fills = await this.d.broker.listFillsForDay(date, 400, () => this.summaryPace());
+      sellFillOrderIds = sellFillIds(fills.fills);
       // The moved take-profit (2026-11-18): an order a listed replacement replaced is known too (its fills are inside the replacement's).
       const known = knownOrderIds(listed.orders);
       const unknown = [...new Set(fills.fills.map((f) => f.orderId).filter((id) => id && !known.has(id)))];
@@ -3199,6 +3202,7 @@ export class Worker {
       carriedAtStart: Boolean(day.phases[CARRIED_PHASE]),
       fillsCheck,
       middayLines: await this.middaySummaryLines(date, day).catch(() => []),
+      sellFillOrderIds,
     });
     await this.say("trading", text);
     await setPhase(this.d.store, date, "summary", this.d.now().toISOString());

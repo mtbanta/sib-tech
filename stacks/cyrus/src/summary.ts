@@ -44,6 +44,10 @@ export interface SummaryInput {
   // The mid-day cycle (Michael, 2026-11-09): its one line, and the restart note when the worker started after the open (request and
   // live-update figures then cover the afternoon only). Shown just before the stop flag line.
   middayLines?: string[];
+  // Michael's item of 2026-12-08 (the sells count, 180 against Alpaca's 181): the ids of the orders named by the day's SELL fills in Alpaca's
+  // list of fills (as read by the fills check, complete or not; left out when that list could not be read). The "sells filled" count is
+  // the number of distinct sell orders with at least one fill, from these ids together with the sell orders counted from the listing.
+  sellFillOrderIds?: string[] | null;
 }
 
 // A load day: one line with the window's settings and one with what the live order updates did. Since decision 2 of 2026-11-06 the
@@ -118,6 +122,8 @@ export interface DayResult {
   breakEven: number;
   buys: number;
   sells: number;
+  // The ids of the sell orders counted in `sells` (a replaced order is folded into its replacement here; see sellOrdersFilled).
+  sellOrderIds: string[];
   unmatchedSellShares: number;
   stillHeld: string[];
 }
@@ -149,7 +155,7 @@ export function computeDay(alpacaOrders: Order[]): DayResult {
   const seen = new Set<string>();
   const events = filled
     .filter((o) => (seen.has(o.id) ? false : (seen.add(o.id), true)))
-    .map((o) => ({ symbol: o.symbol, side: o.side as "buy" | "sell", qty: o.filledQty, price: o.filledAvgPrice!, at: o.filledAt ?? o.createdAt ?? "" }))
+    .map((o) => ({ id: o.id, symbol: o.symbol, side: o.side as "buy" | "sell", qty: o.filledQty, price: o.filledAvgPrice!, at: o.filledAt ?? o.createdAt ?? "" }))
     .sort((a, b) => a.at.localeCompare(b.at));
   const lots = new Map<string, Lot[]>();
   const per = new Map<string, SymbolResult>();
@@ -196,9 +202,25 @@ export function computeDay(alpacaOrders: Order[]): DayResult {
     breakEven: evens,
     buys: events.filter((e) => e.side === "buy").length,
     sells: events.filter((e) => e.side === "sell").length,
+    sellOrderIds: events.filter((e) => e.side === "sell").map((e) => e.id),
     unmatchedSellShares: unmatched,
     stillHeld,
   };
+}
+
+// The summary's "sells filled" (Michael's item of 2026-12-08): the number of distinct Alpaca sell orders with at least one fill today, as
+// Alpaca counts them. computeDay folds a replaced order into its replacement (the replacement's filled count includes the replaced order's
+// fills, so the money is never counted twice), which counted one sell where Alpaca shows two when a moved take-profit filled in part and was
+// then replaced (EQH at 10:30 CT on 2026-12-08: its move sold 1 share, R1's replacement 1 more; 180 against 181). So the count is the union,
+// by order id, of the sell orders counted from the listing and the orders the day's sell fills name. Counts only: the money lines are
+// computed exactly as before.
+export function sellOrdersFilled(result: Pick<DayResult, "sellOrderIds">, sellFillOrderIds?: readonly string[] | null): number {
+  return new Set([...result.sellOrderIds, ...(sellFillOrderIds ?? [])].filter((id) => id !== "")).size;
+}
+
+// The order ids the day's sell fills name (Alpaca's list of fills; its `side` is "sell" for a sale).
+export function sellFillIds(fills: ReadonlyArray<{ orderId: string; side: string }>): string[] {
+  return [...new Set(fills.filter((f) => f.side === "sell" && f.orderId !== "").map((f) => f.orderId))];
 }
 
 // Typical (median), 95th percentile and slowest time Alpaca took to accept an order, in milliseconds.
@@ -304,7 +326,7 @@ export function formatSummary(i: SummaryInput): string {
   const lines = [
     head,
     `Limits: ${describeLimits(i.day.limits)}`,
-    `Trades: ${sent.length} entry orders sent (${result.buys} filled)${refusedByAlpaca > 0 ? `; Alpaca refused ${refusedByAlpaca} more` : ""}, ${result.sells} sells filled. Closed trades: ${result.wins} won, ${result.losses} lost, ${result.breakEven} broke even.`,
+    `Trades: ${sent.length} entry orders sent (${result.buys} filled)${refusedByAlpaca > 0 ? `; Alpaca refused ${refusedByAlpaca} more` : ""}, ${sellOrdersFilled(result, i.sellFillOrderIds)} sells filled. Closed trades: ${result.wins} won, ${result.losses} lost, ${result.breakEven} broke even.`,
     ...shown.map((s) => `- ${s.symbol}: bought ${s.bought}, sold ${s.sold}, ${money(s.net)}`),
     bySize.length > shown.length ? `- ...and ${bySize.length - shown.length} more symbols` : "",
     `Profit or loss: ${money(result.realized)} from closed trades${change === null ? "" : `; account equity ${i.day.dayStartEquity!.toFixed(2)} to ${i.account.equity.toFixed(2)} (${money(change)})`}`,
