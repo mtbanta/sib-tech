@@ -10,8 +10,9 @@
 //   - The 5 second limit (entry-expiry.ts): a capped entry partly filled then (from the live updates, or from the read just before the
 //     cancel) gets the same single cancel the unfilled ones get, so its unfilled rest is cancelled; while the stop flag is on (or cannot be
 //     read) it keeps working instead (item 4). A capped entry whose 5 second cancel was sent and whose first fill then arrives in pieces (the
-//     "crossed" case: NNN-1, IONQ-1, PATH-1 on 2026-12-07) no longer starts the fast sale (worker.ts onEntryFill); a crossing first fill that
-//     buys the whole entry keeps today's fast sale.
+//     "crossed" case: NNN-1, IONQ-1, PATH-1 on 2026-12-07) no longer starts the fast sale (worker.ts onEntryFill) when the stop flag was read
+//     off as that cancel went out; a crossing first fill that buys the whole entry, or one with the flag on, not read or not answered yet,
+//     keeps today's fast sale (and item d then leaves the entry alone: entry-expiry.ts dropCappedPartial).
 //   - Either way the worker asks the protection loop to look at the entry at once, then 0.5, 1 and 2 s later (the lost-exit follow-ups, at
 //     most 3 within 10 s), the regular 10 second sync being the backstop. The look reads Alpaca's own copy of the entry and its two exits.
 //   - Only when that copy shows the entry cancelled with some, not all, of its shares bought (its final count, never the first piece's) and

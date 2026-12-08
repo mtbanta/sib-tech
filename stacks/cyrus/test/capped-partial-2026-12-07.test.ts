@@ -5,7 +5,8 @@
 // Through the worker, from the prints to the gate to Alpaca (the simulator):
 //   - case (i), partly filled at the limit: the rest cancelled, a fresh stop (or an exit pair with `pair on`) at the entry's own prices for
 //     the final bought count (2 then 4 of 9: 4), the position kept; minutes later nothing sold, no fast sale, no missing-exit sale;
-//   - case (ii), the cancel sent with nothing filled and fills crossing it: no fast sale, the same protection for the final count;
+//   - case (ii), the cancel sent with nothing filled (the stop flag read off) and fills crossing it: no fast sale, the same protection for
+//     the final count; with the flag on, unread or late, today's fast sale or sale;
 //   - the exits left held (no second protection: today's held-exits sale of exactly the bought shares);
 //   - the fresh stop refused (the price already under the stop) or unclear: the existing handling sells exactly the bought shares;
 //   - the trail never raises the fresh stop;
@@ -542,4 +543,71 @@ test("the settle looks: with the exits held, at most 4 looks after the first sig
   const settleWakes = (s.r.worker as any).syncMemory.cappedSettleSeen.get(s.e.clientOrderId);
   assert.ok(settleWakes.looks <= 4, `settle looks: ${settleWakes.looks}`);
   console.log(`# settle looks: ${settleWakes.looks}; looks after first sight (ms): ${between.join(", ")}`);
+});
+
+// The stop flag read made alongside the 5 second cancel (entry-expiry.ts readFlagAtCancel) throws, or does not answer in time; every other
+// read of the flag is answered as usual.
+function flagReadAtCancel(s: S, how: "throw" | "hang") {
+  const realGet = s.r.store.getControl.bind(s.r.store);
+  let release: (v: unknown) => void = () => undefined;
+  (s.r.store as any).getControl = (k: string) => {
+    if (k === "stop_flag" && String(new Error().stack).includes("readFlagAtCancel")) {
+      if (how === "throw") return Promise.reject(new Error("store down (test)"));
+      return new Promise((res) => (release = res));
+    }
+    return realGet(k as any);
+  };
+  return { answerOff: () => release({ on: false, at: new Date(s.sim.simMs).toISOString(), reason: "test" }) };
+}
+
+test("the stop flag read at the 5 second cancel fails, then a fill in part crosses it: today's fast sale, item d leaves it alone", async () => {
+  const s = await setup();
+  flagReadAtCancel(s, "throw");
+  s.r.setNow(s.at(5_100));
+  for (let i = 0; i < 10; i++) await settle();
+  assert.equal((s.r.worker as any).entryExpiry.stopFlagAtCancel(s.e.clientOrderId), "unread");
+  await s.fill(4);
+  await s.runOn(5_100, 60);
+  assert.ok(s.logged.some((x) => x.event === "lost_exit_fast_start"), "the fast sale, as today");
+  assert.deepEqual(s.ev("capped_partial_crossed").map((x) => [x.data.route, x.data.stopFlagAtCancel]), [["today's fast sale", "unread"]]);
+  assert.equal(s.ev("capped_partial_final").length + s.ev("capped_partial_protect").length + s.ev("capped_partial_settle").length, 0);
+  assert.equal(s.sim.stopLog.length + s.sim.pairLog.length, 0);
+  assert.deepEqual(s.sim.sellLog.map((x) => [x.symbol, x.qty]), [["AAA", 4]]);
+  assert.equal(s.sim.oversellAttempts, 0);
+});
+
+test("the stop flag read at the 5 second cancel not answered when the order sync needs it (no live update): settled as late, today's handling sells exactly the 4; its later answer \"off\" changes nothing", async () => {
+  const s = await setup();
+  const read = flagReadAtCancel(s, "hang");
+  s.r.setNow(s.at(5_100));
+  for (let i = 0; i < 10; i++) await settle();
+  assert.equal((s.r.worker as any).entryExpiry.stopFlagAtCancel(s.e.clientOrderId), "pending");
+  await s.fill(4, false);
+  await s.runOn(5_100, 30);
+  assert.equal((s.r.worker as any).entryExpiry.stopFlagAtCancel(s.e.clientOrderId), "late");
+  read.answerOff();
+  await s.runOn(35_100, 30);
+  assert.equal((s.r.worker as any).entryExpiry.stopFlagAtCancel(s.e.clientOrderId), "late", "the late answer is ignored");
+  assert.equal(s.ev("capped_partial_final").length + s.ev("capped_partial_protect").length, 0, "item d did not act");
+  assert.equal(s.sim.stopLog.length + s.sim.pairLog.length, 0, "no fresh stop on top of the sale");
+  assert.deepEqual(s.sim.sellLog.map((x) => [x.symbol, x.qty]), [["AAA", 4]], "exactly the 4, once");
+  assert.equal(s.sim.heldQty("AAA"), 0);
+  assert.equal(s.sim.oversellAttempts, 0);
+});
+
+test("`flatten` with a kept position: its fresh stop is cancelled and exactly the 4 are sold, flat", async () => {
+  const s = await setup();
+  s.sim.advance(1_000);
+  await s.fill(4);
+  s.r.setNow(s.at(5_100));
+  for (let i = 0; i < 10; i++) await settle();
+  await s.runOn(5_100, 20);
+  assert.equal(s.sim.stopLog.length, 1, "kept under its fresh stop");
+  const stop = s.sim.orders.find((x) => x.clientOrderId === s.sim.stopLog[0]!.clientOrderId)!;
+  s.r.ownerSays("flatten", s.at(26_000));
+  await s.runOn(26_000, 30);
+  assert.equal(stop.status, "canceled", "the fresh stop cancelled");
+  assert.deepEqual(s.sim.sellLog.map((x) => [x.symbol, x.qty]), [["AAA", 4]], "exactly the 4");
+  assert.equal(s.sim.heldQty("AAA"), 0, "flat");
+  assert.equal(s.sim.oversellAttempts, 0);
 });

@@ -31,7 +31,8 @@
 // gone, 404 or 422, counts as cancelled). So an unfilled capped entry costs up to 3 requests (the entry, the read, the cancel), more when the
 // cancel is retried. A cancel that crosses a fill is the A5 case above: since Michael's item d of 2026-12-07, a crossing fill that buys only
 // part of a capped entry no longer starts the fast sale; the worker's protection loop gives the bought shares a fresh stop once Alpaca shows
-// the entry and both exits cancelled (a crossing first fill of the whole entry keeps the fast sale). When Alpaca instead leaves the exits held
+// the entry and both exits cancelled, when the stop flag was read off as the cancel went out (a crossing first fill of the whole entry, or
+// one with the flag on, not read or not answered yet, keeps the fast sale). When Alpaca instead leaves the exits held
 // under the cancelled entry, the order sync's missing-exit check counts them as no protection and sells exactly the bought shares (Michael's
 // approved change of 2026-12-03, about 6:55 PM CT; risk.ts heldExitsOfCancelledEntry).
 // Each capped entry's outcome is logged once (`capped_entry`: filled at once, filled within the limit, partial at the limit, expired, the
@@ -114,7 +115,7 @@ export class EntryExpiry {
   private readonly partialCancel = new Map<string, number>();
   // Item d (case ii): the stop flag read when each capped entry's 5 second cancel was sent, and the entries the fast sale took, each at most
   // CANCEL_SENT_KEEP.
-  private readonly flagAtCancel = new Map<string, "pending" | "off" | "on" | "unread">();
+  private readonly flagAtCancel = new Map<string, "pending" | "off" | "on" | "unread" | "late">();
   private readonly partialDropped = new Set<string>();
 
   constructor(deps: EntryExpiryDeps) {
@@ -249,13 +250,18 @@ export class EntryExpiry {
 
   // Michael's item d of 2026-12-07: true for a capped entry whose 5 second cancel this worker sent and whose bought shares item d protects:
   // the cancel of a partly filled entry's rest, or the cancel of an entry with nothing filled sent while the stop flag was off. False once
-  // the fast sale has taken the entry (dropCappedPartial).
+  // the fast sale has taken the entry (dropCappedPartial). A read not answered when first asked here is settled as "late" (today's handling)
+  // and its later answer ignored, so the path chosen for an entry never changes under a sale already started.
   cappedCancelSent(clientOrderId: string): boolean {
     if (!this.capped.has(clientOrderId) || this.partialDropped.has(clientOrderId)) return false;
-    return this.partialCancel.has(clientOrderId) || (this.cancelSent.has(clientOrderId) && this.flagAtCancel.get(clientOrderId) === "off");
+    if (this.partialCancel.has(clientOrderId)) return true;
+    if (!this.cancelSent.has(clientOrderId)) return false;
+    if (this.flagAtCancel.get(clientOrderId) === "pending") this.flagAtCancel.set(clientOrderId, "late");
+    return this.flagAtCancel.get(clientOrderId) === "off";
   }
 
-  // The stop flag as read when this capped entry's 5 second cancel was sent: "off", "on", "unread", "pending" (not answered yet), or null.
+  // The stop flag as read when this capped entry's 5 second cancel was sent: "off", "on", "unread", "late" (not answered when first needed),
+  // "pending" (not answered yet, not needed yet), or null.
   stopFlagAtCancel(clientOrderId: string): string | null {
     return this.flagAtCancel.get(clientOrderId) ?? null;
   }
