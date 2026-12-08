@@ -1585,7 +1585,7 @@ export class Liquidator {
     // order while Alpaca is still making R1's change; Alpaca then refuses that cancel for it (its answer for that order is not measured:
     // `cancelAllNamed` records whether it named the order R1 changed), and R1's order comes into force afterwards and rests. CC's reading of
     // "as soon as Alpaca finishes its change" (for Michael): once armed (r1Armed: the change may still have been in progress as the cancel of
-    // every order went out), a later look of the sale's wait (the open orders it already reads, not the look before the plain half second;
+    // every order went out, or R1's answer was "unclear"), a later look of the sale's wait (the open orders it already reads, not the look before the plain half second;
     // no extra request) shows R1's new order WORKING, that is listed with a status other than pending_new, pending_replace or pending_cancel, found by its id
     // (R1's answer or the live updates), its client id, or as the order that replaced the one R1 changed. With the live updates connected, an
     // update wakes the wait early, so the look comes at once. Then exactly ONE cancel of that order by its id: one request (the client's own
@@ -1596,13 +1596,18 @@ export class Liquidator {
     type R1Recancel = { key: string; symbol: string; groupId: string; row: R1Row; cancelAllAtMs: number | null; cancelAllNamed: boolean; sent: boolean };
     const r1Recancels: R1Recancel[] = [];
     // Armed only when R1's change may still have been in progress as the cancel of every order went out: the round's own read of open orders,
-    // made just before it, showed the order R1 changed still pending replace, or R1's request had no answer yet. An R1 order already in force
-    // then (listed, its request answered) was reached by that cancel, so a list that is slow to show the cancel never starts a re-cancel.
+    // made just before it, showed the order R1 changed still pending replace, or R1's request had no answer yet, or R1's answer was "unclear"
+    // (Michael's one-line R1 change of 2026-12-08: "fix 1 also switches on when R1's answer was "unclear""; the client's time limit on R1's
+    // request ends with the fill wait, so R1 is usually answered "unclear" by the arming, and a lagging list can show the changed order as
+    // "new"). An R1 order already in force then and answered accepted was reached by that cancel, so a list that is slow to show the cancel
+    // never starts a re-cancel for it. An unclear R1 whose change was in fact finished and reached by the cancel, seen with a lagging list,
+    // can cost one cancel by id more (accepted as harmless: the client counts 404 and 422, already ended, as done); an unclear R1 that never
+    // happened at Alpaca shows no new order, so nothing is sent (r1Working).
     const r1Armed = (atMs: number, failed: readonly string[], before: readonly Order[]): void => {
       const pendingReplace = new Set(before.flatMap((y) => [y, ...flattenLegs(y)]).filter((x) => x.status === "pending_replace").map((x) => x.id));
       for (const s of r1Recancels) {
         if (s.cancelAllAtMs !== null || s.row.requestSentAtMs === null) continue;
-        if (!(pendingReplace.has(s.row.moveId) || s.row.answeredAtMs === null)) continue;
+        if (!(pendingReplace.has(s.row.moveId) || s.row.answeredAtMs === null || s.row.result === "unclear")) continue;
         s.cancelAllAtMs = atMs;
         s.cancelAllNamed = failed.some((f) => f.startsWith(`${s.row.moveId}:`));
       }
