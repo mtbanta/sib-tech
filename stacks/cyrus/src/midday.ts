@@ -198,8 +198,10 @@ export function secondPauseSkipWhy(o: { p1: MiddayPause | null; afternoonStarted
 // so `load afternoon` is refused meanwhile, as it is while the first close-out has not finished flat. The worker's midday2Due conditions:
 // from the second pause's time until its close-out has finished flat (`midday2` written), unless it was recorded as not running
 // (`midday2Skipped`), an afternoon load window was started (`afternoonStarted`), or it will not run (secondPauseSkipWhy). Builder's reading,
-// for Michael to confirm: the worker's in-memory skip mark (kept if writing `midday2Skipped` failed) cannot be read here, so in that rare case
-// this stays true and `load afternoon` is refused (fails closed).
+// for Michael to confirm: the worker's in-memory skip mark (kept if writing `midday2Skipped` failed) cannot be read here. In that rare case
+// this reads the first pause's record again: it is still false while that record still gives the skip's reason, and becomes true (so
+// `load afternoon` is refused, failing closed) only if the record changed since the skip, for example a `go` after the second pause's time
+// ended a first pause that was still on at it.
 export function secondCloseoutPending(day: Pick<DayRecord, "isTradingDay" | "openAt" | "closeAt" | "phases">, now: Date, p1: MiddayPause | null, p2: MiddayPause | null, afternoonStarted: boolean): boolean {
   const at = secondPauseAt(day);
   if (!at || now < at || day.phases[MIDDAY2_PHASE] || day.phases[MIDDAY2_SKIPPED_PHASE] || afternoonStarted) return false;

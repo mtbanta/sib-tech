@@ -38,7 +38,7 @@ import { CLOSEOUT_QUIET_MS, TRAIL_CAPPED, isUncappedEntry, stopInForce, Trail, t
 import type { SelfMonitor } from "./self-monitor.ts";
 import { SCREEN_MINUTES_BEFORE_OPEN, AFTERNOON_FLAT_PHASE, AFTERNOON_PAUSE_REASON, LOAD_ENTRY_WAIT_MS, LOAD_NOTE_PHASE, afternoonCloseoutPending, afternoonLoadStart, afternoonLoadWindow, inLoadWindow, isLoadDay, loadExitsAt, loadLine, loadWindow, type LoadExits } from "./load-mode.ts";
 import { BusyPlaceholder } from "./strategy.ts";
-import { RESCREEN_MOST_TRIES, RESCREEN_RETRY_WAITS_MS, RESCREEN_WINDOW_ASKED, listChange, rescreenFailedThenResumed, rescreenPhase, rescreenValue, rescreenWords } from "./rescreen.ts";
+import { RESCREEN_MOST_TRIES, RESCREEN_RETRY_WAITS_MS, RESCREEN_THEN_LOAD_DAY, RESCREEN_THEN_NO_ENTRIES, RESCREEN_THEN_RESUMED, RESCREEN_THEN_WINDOW, RESCREEN_WINDOW_ASKED, listChange, rescreenFailedThen, rescreenPhase, rescreenValue, rescreenWords } from "./rescreen.ts";
 import { OrderUpdateHandler, type TradeUpdate } from "./order-stream.ts";
 import { EntryExpiry } from "./entry-expiry.ts";
 import { StopGapMeter, stopGapKey } from "./stop-gap.ts";
@@ -2261,14 +2261,17 @@ export class Worker {
       this.d.log?.("info", "rescreen_skipped", { date, pause: n, why, ...extra });
       await this.markRescreen(date, n, rescreenValue("skipped", this.d.now(), why));
     };
+    // Rounds 2 and 3 (G2-2): once a try has failed (its alert already posted), every reason the next try does not come is worded as such
+    // ("failed once, then ... before the next try"), never "did not run". Wording and records only: each check below stops the re-screen
+    // exactly as before.
+    const endWith = (why: string, then: string): Promise<void> => (prior && prior.tries > 0 ? skip(rescreenFailedThen(prior.tries, prior.lastError ?? "", then), { afterFailedTries: prior.tries }) : skip(why));
     // CC's choice (c) of 2026-12-06 (builder's reading, for Michael to confirm): a load day keeps its 30-name list all day.
-    if (isLoadDay(day)) return skip("a load day keeps its 30-name list all day");
-    if (afternoonLoadStart(day) || this.afternoonScreenState?.date === date || this.inflight.has("afternoon-screen")) return skip(RESCREEN_WINDOW_ASKED);
+    if (isLoadDay(day)) return endWith("a load day keeps its 30-name list all day", RESCREEN_THEN_LOAD_DAY);
+    if (afternoonLoadStart(day) || this.afternoonScreenState?.date === date || this.inflight.has("afternoon-screen")) return endWith(RESCREEN_WINDOW_ASKED, RESCREEN_THEN_WINDOW);
     const pause = await readPause(this.d.store, date, n);
-    // Round 2 (G2-2): after a failed try the words say so (it ran and failed), not "did not run".
-    if (!pause?.on) return prior && prior.tries > 0 ? skip(rescreenFailedThenResumed(prior.tries, prior.lastError ?? ""), { afterFailedTries: prior.tries }) : skip("trading resumed before it could run");
+    if (!pause?.on) return endWith("trading resumed before it could run", RESCREEN_THEN_RESUMED);
     const mt = middayTimes(day);
-    if (!mt || now >= mt.lastEntryAt) return skip("no entries are left today");
+    if (!mt || now >= mt.lastEntryAt) return endWith("no entries are left today", RESCREEN_THEN_NO_ENTRIES);
     const state = prior ?? { date, n, tries: 0, nextAt: 0, alerted: false };
     if (now.getTime() < state.nextAt) return;
     this.rescreenTry = state;
@@ -2329,13 +2332,13 @@ export class Worker {
   // any failure). A failure keeps the current list, alerts once, and leaves the next try to rescreenStep (at most twice more).
   private async rescreenPhase(date: string, n: PauseNo, state: { tries: number; nextAt: number; alerted: boolean; lastError?: string }): Promise<void> {
     const screenAt = this.d.now();
-    // Round 2 (G2-2): the screen ran but the list was not switched: stored as "notswitched" (worded "ran but did not switch the list"), except
-    // when the afternoon load window was asked for, which stays a skip. The run-log row stays `rescreen_skipped` (with `ran: true`).
+    // Rounds 2 and 3 (G2-2): the screen ran but the list was not switched, whatever the reason (the afternoon load window asked for while it
+    // ran included): stored as "notswitched" (worded "ran but did not switch the list"); the run-log row stays `rescreen_skipped`, with
+    // `ran: true`.
     const notSwitched = async (why: string): Promise<void> => {
       this.rescreenTry = null;
-      const windowAsked = why === RESCREEN_WINDOW_ASKED;
-      this.d.log?.("info", "rescreen_skipped", { date, pause: n, why, ...(windowAsked ? {} : { ran: true }) });
-      await this.markRescreen(date, n, rescreenValue(windowAsked ? "skipped" : "notswitched", this.d.now(), why));
+      this.d.log?.("info", "rescreen_skipped", { date, pause: n, why, ran: true });
+      await this.markRescreen(date, n, rescreenValue("notswitched", this.d.now(), why));
     };
     try {
       const { opts, ceiling } = await this.screenOptions(date, false);
@@ -2390,7 +2393,7 @@ export class Worker {
       }
       this.rescreenTry = null;
       const change = listChange(oldList, list);
-      this.d.log?.("info", "rescreen_done", { date, pause: n, size: list.length, in: change.in, out: change.out, screenAt: screenAt.toISOString(), durationMs: this.d.now().getTime() - screenAt.getTime(), newestBarDate: r.newestBarDate ?? null, ceilingUsd: ceiling.ceilingUsd, skipped: r.skippedForPrice ?? [], tries: state.tries });
+      this.d.log?.("info", "rescreen_done", { date, pause: n, size: list.length, in: change.in, out: change.out, screenAt: screenAt.toISOString(), durationMs: this.d.now().getTime() - screenAt.getTime(), newestBarDate: r.newestBarDate ?? null, ceilingUsd: ceiling.ceilingUsd, ...(ceiling.ceilingUsd === null ? { why: ceiling.why } : {}), skipped: r.skippedForPrice ?? [], tries: state.tries });
       await this.markRescreen(date, n, rescreenValue("done", this.d.now(), String(list.length)));
       const skipLine = priceSkipLine(r.skippedForPrice?.length ?? 0, ceiling.ceilingUsd);
       // Group 2, round 1 note: the post says whether the names changed.
@@ -2894,7 +2897,8 @@ export class Worker {
   // The second session in one line for `commands` (2026-12-06), written when the second close-out is flat, in the same form as the morning's
   // line: the entries sent since trading resumed after the first pause (the same bounded lookups of entries still stored as working: at most
   // MORNING_LINE_LOOKUPS, once each, no retry, within MORNING_LINE_LOOKUP_MS in all), the day's P and L so far (the day's start equity is the
-  // only stored base), Alpaca's rate-limit answers so far today, and what happens next at the second pause. Messaging only.
+  // only stored base), Alpaca's rate-limit answers as the governor counts them (from the worker's start when that was after the open, said
+  // so; otherwise since the last daily summary, as the morning line), and what happens next at the second pause. Messaging only.
   private async session2Line(date: string, day: DayRecord, pauseAt: Date): Promise<string> {
     const mt = middayTimes(day)!;
     const now = this.d.now();
@@ -2936,11 +2940,12 @@ export class Worker {
         : now >= mt.resumeUntil
           ? lateResumeLine(until, last)
           : `Next: after a deploy before ${until} I resume on my own under today's limits, unless you send \`hold\`. Without a deploy, send \`go\` to resume${sameEnd ? ` (last entry ${last})` : `; from ${until} I stay paused unless you send \`go\` (last entry ${last})`}.`);
-    // Round 2 (G2-3a): the governor counts rate-limit answers since this process started, so the line says so (the time when it started after
-    // the open).
+    // Rounds 2 and 3 (G2-3a): the governor's count starts when this process starts and again after each daily summary (resetDayStats). A
+    // process that started after today's open counts only from its start, so the line says so; otherwise the count covers the whole session,
+    // and the line has no qualifier, as the morning line.
     const startedAfterOpen = this.startedAtMs !== null && day.openAt !== null && this.startedAtMs > day.openAt.getTime();
-    const since = `since the worker started${startedAfterOpen ? ` at ${centralClock(new Date(this.startedAtMs!))}` : ""}`;
-    return `Session 2 (${centralClock(new Date(fromMs))} to ${centralClock(pauseAt)}): ${sent} ${sent === 1 ? "entry" : "entries"} sent (${filled} filled${unconfirmed > 0 ? `, ${unconfirmed} not yet confirmed` : ""})${refused > 0 ? `, ${refused} refused by Alpaca` : ""}; ${plText}; rate-limit answers from Alpaca ${since}: ${this.d.governor.stats().rateLimitAnswers}. ${next}`;
+    const since = startedAfterOpen ? ` since the worker started at ${centralClock(new Date(this.startedAtMs!))}` : "";
+    return `Session 2 (${centralClock(new Date(fromMs))} to ${centralClock(pauseAt)}): ${sent} ${sent === 1 ? "entry" : "entries"} sent (${filled} filled${unconfirmed > 0 ? `, ${unconfirmed} not yet confirmed` : ""})${refused > 0 ? `, ${refused} refused by Alpaca` : ""}; ${plText}; rate-limit answers from Alpaca${since}: ${this.d.governor.stats().rateLimitAnswers}. ${next}`;
   }
 
   // Round 2 of 2026-12-06 (G2-3b): a mid-day line written at or after the end of the automatic resume (1:30 PM, or the last entry if

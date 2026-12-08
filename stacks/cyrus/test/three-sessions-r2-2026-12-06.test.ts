@@ -451,7 +451,8 @@ test("G2-3: the session 2 line's figures say what they cover; written late, it s
     await until(() => !r.worker["inflight"].has("midday"));
   }
   const line = r.said("commands").find((t) => t.startsWith("Session 2 ("))!;
-  assert.ok(line.includes("rate-limit answers from Alpaca since the worker started: 0."), line);
+  // Round 3 (G2-3a): a worker that started before the open has no qualifier, as the morning line.
+  assert.ok(line.includes("; rate-limit answers from Alpaca: 0. ") && !line.includes("since the worker started"), line);
   assert.ok(line.includes(" at day start, "), line);
   assert.ok(line.endsWith(lateResumeLine("1:30 PM CT", "2:00 PM CT")), line);
   assert.equal(lateResumeLine("1:30 PM CT", "2:00 PM CT"), "It is 1:30 PM CT or later, so a deploy no longer resumes trading on its own: send `go` to trade until 2:00 PM CT (the last entry).");
@@ -601,7 +602,7 @@ test("G1-2: on a day an afternoon load window was started, the seconds before th
   assert.notEqual((r.worker as any).trailBlocked("AAA", "any"), "a close-out is near or running");
 });
 
-test("G1-5: an afternoon screen asked for while the pause is read last is seen: the old list is written back and the window's skip recorded", async () => {
+test("G1-5: an afternoon screen asked for while the pause is read last is seen: the old list is written back, recorded as not switched (round 3)", async () => {
   const lists = [["AAA", "BBB"], ["ZZZ"]];
   let calls = 0;
   const w: W = await armedDay({ screen: async () => ({ symbols: lists[Math.min(calls++, 1)]!, names: {} }) });
@@ -641,7 +642,9 @@ test("G1-5: an afternoon screen asked for while the pause is read last is seen: 
   assert.ok(rowsOf(w).some((e) => e.event === "rescreen_list_restored" && e.data.why === RESCREEN_WINDOW_ASKED));
   assert.ok(!rowsOf(w).some((e) => e.event === "rescreen_done"));
   const v = (await phase(w, "rescreen1"))!;
-  assert.ok(v.startsWith("skipped|") && v.endsWith(`|${RESCREEN_WINDOW_ASKED}`), v);
+  // Round 3 (G2-2a): the screen had run, so "notswitched", with `ran: true`.
+  assert.ok(v.startsWith("notswitched|") && v.endsWith(`|${RESCREEN_WINDOW_ASKED}`), v);
+  assert.ok(rowsOf(w).some((e) => e.event === "rescreen_skipped" && e.data.why === RESCREEN_WINDOW_ASKED && e.data.ran === true));
   assert.equal(w.r.counts().streamStops, before.streamStops, "the feed was not switched");
 });
 
@@ -667,4 +670,135 @@ test("`hold` during the first pause on a two-pause day says it is for the first 
   w.r.ownerSays("hold", "16:31:00");
   await w.r.at("16:31:05");
   assert.ok(w.r.said("commands").includes("Hold: after a mid-day deploy today I stay paused (the first pause; the second needs its own `hold`). Send `go` to trade until 2:00 PM CT (the last entry)."), w.r.said("commands").slice(-1).join(""));
+});
+
+// ---------------- round 3 (group 2 round 2): wording and records ----------------
+
+test("G2-3a (round 3): a worker running since before the previous day's summary: the session 2 line has no \"since the worker started\", as the morning line", async () => {
+  const D2 = "2026-11-03";
+  const sim = new SimBroker(Date.UTC(2026, 10, 1, 22, 0));
+  sim.calendar = [{ date: "2026-11-02", open: "09:30", close: "16:00" }, { date: D2, open: "09:30", close: "16:00" }];
+  const events: Array<{ e: string; d: any }> = [];
+  const bot = new FakeBot();
+  const r = rig<SimBroker, any>({ broker: sim, sleep: sim.sleep, simClock: sim, bot, log: (_l, e, d) => void events.push({ e, d }) });
+  const day2 = async (name: string) => (await r.store.getDay(D2))?.phases[name];
+  // Day 1 (Monday 2026-11-02): the worker runs from the evening before, through the day and its daily summary.
+  await r.at("2026-11-01T22:10:00Z");
+  r.ownerSays("cap 2\nposition 300\napprove", "2026-11-01T22:20:00Z");
+  await r.at("2026-11-01T22:20:10Z");
+  for (const t of ["14:15:00", "14:25:00", "14:30:05", "16:30:00", "16:30:05", "20:45:00", "20:55:00"]) await r.at(t);
+  await r.at("21:05:00");
+  await until(async () => Boolean((await r.store.getDay(D))!.phases.summary));
+  assert.ok((await r.store.getDay(D))!.phases.summary, "day 1's summary ran (the governor's day figures reset)");
+  // Day 2 (Tuesday 2026-11-03), the same process: limits approved that evening, then two pauses.
+  await r.at("2026-11-02T22:10:00Z");
+  r.ownerSays("cap 2\nposition 300\napprove", "2026-11-02T22:20:00Z");
+  await r.at("2026-11-02T22:20:10Z");
+  for (const t of ["2026-11-03T14:15:00Z", "2026-11-03T14:25:00Z", "2026-11-03T14:30:05Z", "2026-11-03T16:30:00Z"]) await r.at(t);
+  await until(async () => Boolean(await day2(MIDDAY_PHASE)));
+  await r.at("2026-11-03T16:30:05Z");
+  await until(async () => Boolean(await day2("rescreen1")));
+  r.ownerSays("go", "2026-11-03T16:35:00Z");
+  await r.at("2026-11-03T16:35:05Z");
+  await r.at("2026-11-03T18:30:00Z");
+  await until(async () => Boolean(await day2(MIDDAY2_PHASE)));
+  await r.at("2026-11-03T18:30:05Z");
+  const line = r.said("commands").find((t) => t.startsWith("Session 2 ("))!;
+  assert.ok(line, r.said("commands").slice(-3).join(" | "));
+  assert.ok(line.includes("; rate-limit answers from Alpaca: 0. "), line);
+  assert.ok(!line.includes("since the worker started"), line);
+});
+
+test("G2-2 (round 3): `load afternoon` asked for while the re-screen's screen runs: stored \"notswitched\" with `ran: true`, worded \"ran but did not switch the list\"", async () => {
+  let n = 0;
+  const w: W = await armedDay({ screen: async () => {
+    n++;
+    if (n === 2) w.r.worker["afternoonScreenState"] = { date: D, route: "pause", state: "running", readyAt: 0 };
+    return { symbols: n === 1 ? ["AAA", "BBB"] : ["ZZZ"], names: {} };
+  } });
+  await w.r.at("16:30:00");
+  await until(async () => Boolean(await phase(w, MIDDAY_PHASE)));
+  await w.r.at("16:30:05");
+  await until(async () => Boolean(await phase(w, "rescreen1")));
+  w.r.worker["afternoonScreenState"] = null;
+  const v = (await phase(w, "rescreen1"))!;
+  assert.ok(v.startsWith("notswitched|") && v.endsWith(`|${RESCREEN_WINDOW_ASKED}`), v);
+  assert.ok(rowsOf(w).some((e) => e.event === "rescreen_skipped" && e.data.why === RESCREEN_WINDOW_ASKED && e.data.ran === true));
+  assert.ok(!rowsOf(w).some((e) => e.event === "rescreen_done"));
+  assert.deepEqual((await w.r.store.getDay(D))!.liveList, ["AAA", "BBB"], "the list was not switched");
+  assert.equal(rescreenWords(v), `ran but did not switch the list (${RESCREEN_WINDOW_ASKED}), so the earlier list stayed`);
+});
+
+test("G2-2 (round 3): a failed try, then `load afternoon` before the next try: \"failed once, then the afternoon load window was asked for before the next try\", never \"did not run\"", async () => {
+  let n = 0;
+  const w: W = await armedDay({ loadAfternoon: true, screen: async (o) => {
+    n++;
+    if (o?.load) return { symbols: ["CHP1", "CHP2"], names: {} };
+    if (n === 2) throw new Error("bars timed out");
+    return { symbols: ["AAA", "BBB"], names: {} };
+  } });
+  await w.r.at("16:30:00");
+  await until(async () => Boolean(await phase(w, MIDDAY_PHASE)));
+  await w.r.at("16:30:05");
+  await until(() => rowsOf(w).some((e) => e.event === "rescreen_failed"));
+  w.r.ownerSays("load afternoon", "16:30:10");
+  for (const t of ["16:30:15", "16:30:20", "16:30:25"]) await w.r.at(t);
+  await until(async () => Boolean(await phase(w, "rescreen1")));
+  const v = (await phase(w, "rescreen1"))!;
+  assert.ok(v.startsWith("skipped|") && v.endsWith("|failed once, then the afternoon load window was asked for before the next try (last error: bars timed out)"), v);
+  assert.ok(rowsOf(w).some((e) => e.event === "rescreen_skipped" && e.data.afterFailedTries === 1));
+  assert.equal(rescreenWords(v), "failed once, then the afternoon load window was asked for before the next try (last error: bars timed out), so the earlier list stayed");
+});
+
+test("G2-2 (round 3): a failed try, then no entries left before the next try: worded as failed, not \"did not run\"", async () => {
+  let n = 0;
+  const w: W = await armedDay({ screen: async () => {
+    n++;
+    if (n === 2) throw new Error("bars timed out");
+    return { symbols: ["AAA", "BBB"], names: {} };
+  } });
+  await w.r.at("16:30:00");
+  await until(async () => Boolean(await phase(w, MIDDAY_PHASE)));
+  await w.r.at("16:30:05");
+  await until(() => rowsOf(w).some((e) => e.event === "rescreen_failed"));
+  await w.r.at("20:00:05"); // the pause still on, past the last entry (2:00 PM CT), before the next try's pass
+  await until(async () => Boolean(await phase(w, "rescreen1")));
+  const v = (await phase(w, "rescreen1"))!;
+  assert.ok(v.endsWith("|failed once, then no entries were left today before the next try (last error: bars timed out)"), v);
+  assert.ok(rowsOf(w).some((e) => e.event === "rescreen_skipped" && e.data.afterFailedTries === 1));
+  assert.equal(rowsOf(w).filter((e) => e.event === "rescreen_failed").length, 1, "no further try");
+});
+
+test("round 3 notes: `rescreen_done` says why when there is no price ceiling; the briefs and fly.toml name the bad first pause with the second \"off\"", async () => {
+  let n = 0;
+  const w: W = await armedDay({ screen: async () => ({ symbols: ++n === 1 ? ["AAA", "BBB"] : ["CCC"], names: {} }) });
+  // the stored largest position made unreadable before the pause: no ceiling at the re-screen
+  const day = (await w.r.store.getDay(D))!;
+  await w.r.store.updateDay(D, { limits: { ...day.limits, maxPositionUsd: Number.NaN } } as any);
+  await w.r.at("16:30:00");
+  await until(async () => Boolean(await phase(w, MIDDAY_PHASE)));
+  await w.r.at("16:30:05");
+  await until(async () => Boolean(await phase(w, "rescreen1")));
+  const row = rowsOf(w).find((e) => e.event === "rescreen_done")!;
+  assert.ok(row, "the re-screen switched the list");
+  assert.equal(row.data.ceilingUsd, null);
+  assert.ok(typeof row.data.why === "string" && (row.data.why as string).length > 0, String(row.data.why));
+  // with a ceiling (the other tests' days), no `why`
+  const w2: W = await armedDay({ screen: async () => ({ symbols: ["AAA"], names: {} }) });
+  await w2.r.at("16:30:00");
+  await until(async () => Boolean(await phase(w2, MIDDAY_PHASE)));
+  await w2.r.at("16:30:05");
+  await until(async () => Boolean(await phase(w2, "rescreen1")));
+  const row2 = rowsOf(w2).find((e) => e.event === "rescreen_done")!;
+  assert.equal(row2.data.ceilingUsd, 300);
+  assert.equal("why" in row2.data, false);
+  for (const name of ["daily-review-brief.md", "midday-review-brief.md"]) {
+    const p = readFileSync(new URL(`../../../builds/${name}`, import.meta.url), "utf8").split("\n").find((l) => l.startsWith("**Three sessions a day"))!;
+    assert.ok(p.includes("so a bad first pause with the second set \"off\" turns the second pause on at 12:30"), name);
+    assert.ok(p.includes("\"about 12:35\"") && p.includes("CC's reading of \"run exactly like the 10:30 one\", for Michael to confirm"), name);
+    assert.ok(p.includes("a window asked for before the screen ran"), name);
+    assert.ok(p.includes("`why` (only when `ceilingUsd` is null"), name);
+  }
+  assert.ok(readFileSync(new URL("../../../builds/midday-review-brief.md", import.meta.url), "utf8").includes("the list in force for session 2 (the list re-screened at the first pause, or the morning list if `rescreen1` did not switch)"));
+  assert.match(readFileSync(new URL("../fly.toml", import.meta.url), "utf8"), /a bad first pause with the second set "off" turns the second pause ON at 12:30/);
 });
