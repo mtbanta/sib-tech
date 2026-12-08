@@ -1584,8 +1584,9 @@ export class Liquidator {
     // list stays empty, nothing below runs and nothing is awaited). A cancel of every order sent after R1's request went out may reach the
     // order while Alpaca is still making R1's change; Alpaca then refuses that cancel for it (its answer for that order is not measured:
     // `cancelAllNamed` records whether it named the order R1 changed), and R1's order comes into force afterwards and rests. CC's reading of
-    // "as soon as Alpaca finishes its change" (for Michael): a look of the sale's wait (the open orders it already reads; no extra request)
-    // shows R1's new order WORKING, that is listed with a status other than pending_new, pending_replace or pending_cancel, found by its id
+    // "as soon as Alpaca finishes its change" (for Michael): once armed (r1Armed: the change may still have been in progress as the cancel of
+    // every order went out), a later look of the sale's wait (the open orders it already reads, not the look before the plain half second;
+    // no extra request) shows R1's new order WORKING, that is listed with a status other than pending_new, pending_replace or pending_cancel, found by its id
     // (R1's answer or the live updates), its client id, or as the order that replaced the one R1 changed. With the live updates connected, an
     // update wakes the wait early, so the look comes at once. Then exactly ONE cancel of that order by its id: one request (the client's own
     // retry switched off for it through the request scope, its charge still the sale's), not awaited (the wait and its 6 s bound go on
@@ -1594,9 +1595,14 @@ export class Liquidator {
     // of every order did reach shows pending cancel or is gone: nothing is sent.
     type R1Recancel = { key: string; symbol: string; groupId: string; row: R1Row; cancelAllAtMs: number | null; cancelAllNamed: boolean; sent: boolean };
     const r1Recancels: R1Recancel[] = [];
-    const r1Armed = (atMs: number, failed: readonly string[]): void => {
+    // Armed only when R1's change may still have been in progress as the cancel of every order went out: the round's own read of open orders,
+    // made just before it, showed the order R1 changed still pending replace, or R1's request had no answer yet. An R1 order already in force
+    // then (listed, its request answered) was reached by that cancel, so a list that is slow to show the cancel never starts a re-cancel.
+    const r1Armed = (atMs: number, failed: readonly string[], before: readonly Order[]): void => {
+      const pendingReplace = new Set(before.flatMap((y) => [y, ...flattenLegs(y)]).filter((x) => x.status === "pending_replace").map((x) => x.id));
       for (const s of r1Recancels) {
         if (s.cancelAllAtMs !== null || s.row.requestSentAtMs === null) continue;
+        if (!(pendingReplace.has(s.row.moveId) || s.row.answeredAtMs === null)) continue;
         s.cancelAllAtMs = atMs;
         s.cancelAllNamed = failed.some((f) => f.startsWith(`${s.row.moveId}:`));
       }
@@ -2337,7 +2343,7 @@ export class Liquidator {
           if (r.failed.length > 0) result.errors.push(`round ${round}: cancel answers: ${r.failed.slice(0, 3).join("; ").slice(0, 200)}`);
           // R1 fix 1: every R1 request sent before this cancel of every order (stamped just before it went out) may have been refused it (see
           // r1Recancels). With R1 off the list is empty and nothing more is read.
-          if (r1Recancels.length > 0) r1Armed(Date.parse(steps.cancelsSentAt[steps.cancelsSentAt.length - 1]!), r.failed);
+          if (r1Recancels.length > 0) r1Armed(Date.parse(steps.cancelsSentAt[steps.cancelsSentAt.length - 1]!), r.failed, open);
           // The trailing stop: a raise still not settled after its wait: its new stop is named too (Alpaca's answer to "cancel every order" may
           // have been about the old one). One request, once.
           for (const id of unsettledStops.splice(0)) {
@@ -2534,8 +2540,9 @@ export class Liquidator {
           break;
         }
         // R1 fix 1 (r1Recancels above): this look shows an R1 order the cancel of every order did not reach, now working: its one cancel by
-        // id, not awaited. With R1 off (nothing listed) nothing runs here.
-        if (r1Recancels.length > 0) r1Recancel(openOrders, symbols, lookAt);
+        // id, not awaited. Not the look made just before the plain half second (the wait does not act on it either: the cancels may not show
+        // yet). With R1 off (nothing listed) nothing runs here.
+        if (r1Recancels.length > 0 && !((cancelled || v24Cancelled) && polls === 0 && !blindWaitDone)) r1Recancel(openOrders, symbols, lookAt);
         // If cancels were just asked for and nothing visible shows what they were holding, give them half a second once: a cancel
         // takes about 0.2 s, and neither the open list nor qty_available is guaranteed to show the exits.
         if ((cancelled || v24Cancelled) && polls === 0 && !blindWaitDone) {

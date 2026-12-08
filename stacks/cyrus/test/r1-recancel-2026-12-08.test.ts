@@ -22,7 +22,7 @@ const r1Rows = (w: R1World) => w.logs.filter((l) => l.e === "r1_replace").map((l
 // touches. R1's replace is held at Alpaca `pendingMs` (a cancel of the order meanwhile is refused). `cancelHook` sees every single cancel
 // (by id) and may answer instead of the simulator; `scope` runs the sale inside a request scope.
 type Hook = (id: string, isR1: boolean, orig: (id: string) => Promise<void>) => Promise<void>;
-async function held(r1: boolean, pendingMs: number | null, o: { pieceAtMs?: number; cancelHook?: Hook; scope?: Parameters<typeof requestScope.run>[0]; alpacaClientIds?: boolean } = {}) {
+async function held(r1: boolean, pendingMs: number | null, o: { pieceAtMs?: number; cancelHook?: Hook; scope?: Parameters<typeof requestScope.run>[0]; alpacaClientIds?: boolean; setup?: (w: R1World, t0: number) => void } = {}) {
   const w = r1World({ waitEvent: true });
   if (o.alpacaClientIds) w.sim.keepsReplaceClientId = false; // Alpaca gives each replacement its own client id
   if (pendingMs !== null) w.sim.how = ({ change }) => (change.limitPrice === 19.94 ? { pendingMs } : undefined);
@@ -30,6 +30,7 @@ async function held(r1: boolean, pendingMs: number | null, o: { pieceAtMs?: numb
   await holdPosition(w, "CCC");
   w.bids.set("CCC", 20);
   w.sim.setPrice("CCC", 19.93);
+  o.setup?.(w, t0);
   const cancels: Array<{ id: string; at: number; isR1: boolean; retryAllowed: boolean }> = [];
   const orig = w.sim.cancelOrder.bind(w.sim);
   w.sim.cancelOrder = async (id: string) => {
@@ -176,6 +177,21 @@ test("fix 1 not met: an R1 answered before the fill wait ends (held 1,000 ms) is
   assert.equal(recancels(on.w).length, 0);
   assert.deepEqual([on.soldAt("AAA"), on.soldAt("CCC")], [off.soldAt("AAA"), off.soldAt("CCC")]);
   assert.equal(on.requests, off.requests + 1, "one request more: R1's replace only");
+});
+
+test("fix 1 not armed: R1's order in force (answered at 1,500) when the cancel of every order goes out, and Alpaca's open list slow to show that cancel (the list frozen from 1,999 ms to 3,000): the looks after the cancel still show R1's order working, but nothing is re-cancelled (the round's read before the cancel showed R1's change finished)", async () => {
+  const on = await held(true, 1_000, {
+    setup: (w, t0) => {
+      w.sim.plan.push({ at: t0 + 1_999, run: () => w.sim.freeze() });
+      w.sim.plan.push({ at: t0 + 3_000, run: () => w.sim.thaw() });
+    },
+  });
+  assert.deepEqual(r1Rows(on.w).map((x) => x.result), ["accepted"]);
+  assert.equal(on.w.sim.cancelsRefusedPendingReplace, 0);
+  assert.equal(recancels(on.w).length, 0);
+  assert.equal(on.cancels.filter((c) => !c.retryAllowed).length, 0, "no cancel by the fix");
+  assert.equal(on.res.flat, true);
+  assert.equal(on.w.sim.oversellAttempts, 0);
 });
 
 test("fix 1 with R1 off: the held-replace world gives no R1 request, no re-cancel and no single cancel; the sale's moments and request count are those of R1 off in every world tried (pieces at 200 and 800 ms)", async () => {
