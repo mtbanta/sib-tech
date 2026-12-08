@@ -10,10 +10,11 @@ import { CONTROL_NOT_FLAT, CONTROL_STOP, type StopFlag } from "../src/store.ts";
 import { MIDDAY_PHASE, readPause } from "../src/midday.ts";
 import { LOAD_PHASE } from "../src/load-mode.ts";
 
-async function armedDay() {
+// `secondOff` (request A of 2026-12-06): the second mid-day pause switched off, for a test that pins the one-pause case.
+async function armedDay(opts: { secondOff?: boolean } = {}) {
   const sim = new SimBroker(Date.UTC(2026, 10, 1, 22, 0));
   const bot = new FakeBot();
-  const r = rig<SimBroker>({ broker: sim, sleep: sim.sleep, simClock: sim, bot });
+  const r = rig<SimBroker>({ broker: sim, sleep: sim.sleep, simClock: sim, bot, ...(opts.secondOff ? { middayPause2: null } : {}) });
   await r.at("2026-11-01T22:10:00Z");
   r.ownerSays("cap 2\napprove", "2026-11-01T22:20:00Z");
   await r.at("2026-11-01T22:20:10Z");
@@ -40,7 +41,8 @@ async function stopThenResume(w: W, hhmm: string): Promise<string> {
 }
 
 test("resume reply: the 1:31 PM case (approved, armed, after `go` ended the mid-day pause) says entries resume now", async () => {
-  const w = await armedDay();
+  // Request A of 2026-12-06 (CC's yes): a one-pause day; at 1:31 PM with two pauses the second is on (three-sessions-2026-12-06.test.ts).
+  const w = await armedDay({ secondOff: true });
   await w.r.at("14:25:00");
   await w.r.at("14:30:05");
   await w.r.at("16:30:00");

@@ -36,6 +36,12 @@ export interface Settings {
   // after Alpaca's open (FIRST_ENTRY_MINUTES_AFTER_OPEN; default 10, 8:40 AM Central on a regular day). Load days keep the old 5 minutes
   // (their load window starts at 8:45 anyway). A deploy-time setting, not a command.
   firstEntryMinutesAfterOpen: number;
+  // Michael's request A of 2026-12-06: the two mid-day pauses, as Central clock times in minutes after midnight (MIDDAY_PAUSE_1, default
+  // 10:30 AM; MIDDAY_PAUSE_2, default 12:30 PM, or "off": null). Deploy-time settings, not commands.
+  middayPause1Minutes: number;
+  middayPause2Minutes: number | null;
+  // Michael's request A of 2026-12-06: the live list size on a normal day (LIVE_LIST_SIZE, default 25, 1 to 30). Load days keep 30 (LOAD_SCREEN).
+  liveListSize: number;
   // Settings that were not valid and fell back to their defaults (main.ts logs each one as a warning). Never holds a secret.
   warnings: string[];
 }
@@ -74,6 +80,80 @@ export function parseFirstEntryMinutes(raw: string | undefined): { minutes: numb
     minutes: DEFAULT_FIRST_ENTRY_MINUTES_AFTER_OPEN,
     warning: `Setting FIRST_ENTRY_MINUTES_AFTER_OPEN is "${shown}", not a whole number from ${MIN_FIRST_ENTRY_MINUTES_AFTER_OPEN} to ${MAX_FIRST_ENTRY_MINUTES_AFTER_OPEN}: using the default, ${DEFAULT_FIRST_ENTRY_MINUTES_AFTER_OPEN}`,
   };
+}
+
+// MICHAEL'S REQUEST A OF 2026-12-06 (about 12:30 PM CT), word for word: "A. Three sessions a day: a second mid-day pause, default 12:30 PM
+// CT, run exactly like the 10:30 one (close-out to flat, review, deploy window by the mid-day route with my written yes, resume on my go).
+// Both pause times become settings. In the same piece: the live list size becomes a setting, default 25 on normal days (load days stay 30),
+// and the screen re-runs at each pause while flat, using the 8:15 ranking, so each session gets its own list."
+// The pause times are Central clock times, written "HH:MM" on a 24-hour clock (12:30 is half past noon). Bounds (CC's design, for Michael
+// to confirm): the first from 9:00 AM to 10:30 AM only (CC's decision of 2026-12-06 in round 2, so a load day's window of up to 150 orders a
+// minute never runs past Michael's "until the 10:30 pause"); the second "off", or at least 30 minutes after the first and no later than
+// 1:30 PM (so a resume is still possible). A value that does not read as a time falls back to its own default with a warning; a pair
+// outside the bounds (a first pause after 10:30 included) falls back to both defaults with a warning (it does not stop the worker).
+export const DEFAULT_MIDDAY_PAUSE_1_MINUTES = 10 * 60 + 30;
+export const DEFAULT_MIDDAY_PAUSE_2_MINUTES = 12 * 60 + 30;
+export const MIN_MIDDAY_PAUSE_1_MINUTES = 9 * 60;
+export const MAX_MIDDAY_PAUSE_1_MINUTES = 10 * 60 + 30;
+export const MAX_MIDDAY_PAUSE_MINUTES = 13 * 60 + 30;
+export const MIN_MIDDAY_PAUSE_GAP_MINUTES = 30;
+
+// "10:30 AM CT" for minutes after midnight Central.
+export function clockWords(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"} CT`;
+}
+
+function parseClock(value: string): number | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(value);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const mi = Number(m[2]);
+  return h <= 23 && mi <= 59 ? h * 60 + mi : null;
+}
+
+const shownValue = (value: string) => (value.length > 20 ? `${value.slice(0, 20)}...` : value);
+
+export function parseMiddayPauses(raw1: string | undefined, raw2: string | undefined): { first: number; second: number | null; warnings: string[] } {
+  const warnings: string[] = [];
+  const v1 = raw1?.trim() ?? "";
+  const v2 = raw2?.trim() ?? "";
+  let first = DEFAULT_MIDDAY_PAUSE_1_MINUTES;
+  let second: number | null = DEFAULT_MIDDAY_PAUSE_2_MINUTES;
+  if (v1 !== "") {
+    const t = parseClock(v1);
+    if (t === null) warnings.push(`Setting MIDDAY_PAUSE_1 is "${shownValue(v1)}", not a Central time written HH:MM: using the default, ${clockWords(DEFAULT_MIDDAY_PAUSE_1_MINUTES)}`);
+    else first = t;
+  }
+  if (v2 !== "") {
+    if (v2.toLowerCase() === "off") second = null;
+    else {
+      const t = parseClock(v2);
+      if (t === null) warnings.push(`Setting MIDDAY_PAUSE_2 is "${shownValue(v2)}", not a Central time written HH:MM or "off": using the default, ${clockWords(DEFAULT_MIDDAY_PAUSE_2_MINUTES)}`);
+      else second = t;
+    }
+  }
+  const firstOk = first >= MIN_MIDDAY_PAUSE_1_MINUTES && first <= MAX_MIDDAY_PAUSE_1_MINUTES;
+  const secondOk = second === null || (second >= first + MIN_MIDDAY_PAUSE_GAP_MINUTES && second <= MAX_MIDDAY_PAUSE_MINUTES);
+  if (!firstOk || !secondOk) {
+    warnings.push(`Settings MIDDAY_PAUSE_1 and MIDDAY_PAUSE_2 give ${clockWords(first)} and ${second === null ? "off" : clockWords(second)}: the first must be from ${clockWords(MIN_MIDDAY_PAUSE_1_MINUTES)} to ${clockWords(MAX_MIDDAY_PAUSE_1_MINUTES)}, and the second "off" or at least ${MIN_MIDDAY_PAUSE_GAP_MINUTES} minutes after the first and no later than ${clockWords(MAX_MIDDAY_PAUSE_MINUTES)}: using both defaults, ${clockWords(DEFAULT_MIDDAY_PAUSE_1_MINUTES)} and ${clockWords(DEFAULT_MIDDAY_PAUSE_2_MINUTES)}`);
+    return { first: DEFAULT_MIDDAY_PAUSE_1_MINUTES, second: DEFAULT_MIDDAY_PAUSE_2_MINUTES, warnings };
+  }
+  return { first, second, warnings };
+}
+
+// The live list size on a normal day: a whole number from 1 to 30 (the free IEX stream's cap; `liveListSize` in screen.ts still applies it).
+export const DEFAULT_LIVE_LIST_SIZE = 25;
+export const MIN_LIVE_LIST_SIZE = 1;
+export const MAX_LIVE_LIST_SIZE = 30;
+
+export function parseLiveListSize(raw: string | undefined): { size: number; warning: string | null } {
+  const value = raw?.trim() ?? "";
+  if (value === "") return { size: DEFAULT_LIVE_LIST_SIZE, warning: null };
+  const n = /^\d{1,3}$/.test(value) ? Number(value) : NaN;
+  if (Number.isInteger(n) && n >= MIN_LIVE_LIST_SIZE && n <= MAX_LIVE_LIST_SIZE) return { size: n, warning: null };
+  return { size: DEFAULT_LIVE_LIST_SIZE, warning: `Setting LIVE_LIST_SIZE is "${shownValue(value)}", not a whole number from ${MIN_LIVE_LIST_SIZE} to ${MAX_LIVE_LIST_SIZE}: using the default, ${DEFAULT_LIVE_LIST_SIZE}` };
 }
 
 export class ConfigError extends Error {}
@@ -139,6 +219,8 @@ export function loadSettings(env: Env = process.env, options: { requireDatabase?
 
   const closeout = parseCloseoutMinutes(env.CLOSEOUT_MINUTES_BEFORE_CLOSE);
   const firstEntry = parseFirstEntryMinutes(env.FIRST_ENTRY_MINUTES_AFTER_OPEN);
+  const pauses = parseMiddayPauses(env.MIDDAY_PAUSE_1, env.MIDDAY_PAUSE_2);
+  const listSize = parseLiveListSize(env.LIVE_LIST_SIZE);
 
   return {
     alpaca: {
@@ -159,7 +241,10 @@ export function loadSettings(env: Env = process.env, options: { requireDatabase?
     supabaseDbUrl,
     closeoutMinutesBeforeClose: closeout.minutes,
     firstEntryMinutesAfterOpen: firstEntry.minutes,
-    warnings: [closeout.warning, firstEntry.warning].filter((w): w is string => w !== null),
+    middayPause1Minutes: pauses.first,
+    middayPause2Minutes: pauses.second,
+    liveListSize: listSize.size,
+    warnings: [closeout.warning, firstEntry.warning, ...pauses.warnings, listSize.warning].filter((w): w is string => w !== null),
   };
 }
 

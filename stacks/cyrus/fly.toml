@@ -14,6 +14,15 @@ primary_region = "sjc"
   # The first entry on a normal day, in minutes after the open: 10, so 8:40 AM Central on a regular day (Michael's decision of 2026-12-02,
   # option B of the slow-fill stop proposal: "10 minutes after the open"). Load days keep 5; their window starts at 8:45.
   FIRST_ENTRY_MINUTES_AFTER_OPEN = "10"
+  # The two mid-day pauses, Central clock times written HH:MM on a 24-hour clock (Michael's request A of 2026-12-06: "a second mid-day pause,
+  # default 12:30 PM CT ... Both pause times become settings."). Set here to their defaults. The bounds are CC's design, for Michael to
+  # confirm: the first from 9:00 to 10:30 only (so a load day's 150 a minute never runs past the 10:30 pause); the second "off", or at least
+  # 30 minutes after the first and no later than 13:30. A bad value falls back to its default (a bad pair to both) with a warning in the run log.
+  # So a bad first pause with the second set "off" turns the second pause ON at 12:30 (CC's "a bad pair gives both defaults").
+  MIDDAY_PAUSE_1 = "10:30"
+  MIDDAY_PAUSE_2 = "12:30"
+  # The live list size on a normal day (the same request: "default 25 on normal days (load days stay 30)"): a whole number from 1 to 30 (CC's design).
+  LIVE_LIST_SIZE = "25"
 
 [[vm]]
   size = "shared-cpu-1x"

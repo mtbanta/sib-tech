@@ -1,4 +1,5 @@
-// The market-hours deploy (written in CLAUDE.md): Michael's ruling of 2026-11-09 (flat and paused at mid-day) and his ruling D of
+// The market-hours deploy (written in CLAUDE.md): Michael's ruling of 2026-11-09 (flat and paused at mid-day; since his request A of
+// 2026-12-06 at either mid-day pause, the route named in the output) and his ruling D of
 // 2026-11-12 (flat with his own stop on, at any time). During market hours both routes need his explicit yes for that deploy (the
 // mid-day pause route since his decision 5 of 2026-11-13: his written approval of a mid-day fix counts as the yes for that fix). This script
 // checks every condition right before the deploy and refuses if any fails; only then it pauses the Healthchecks check (the worker's
@@ -15,7 +16,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
-import { deployRefusals, deployRoute, middayKey } from "../src/midday.ts";
+import { deployRefusals, deployRoute, midday2Key, middayKey } from "../src/midday.ts";
 import { toolSelfCheck } from "./self-check.mjs";
 
 const KEY_FILE = "/Users/mtbanta/Projects/sib-tech/stacks/cyrus/.env.local";
@@ -65,6 +66,7 @@ const pg = createRequire("/Users/mtbanta/Projects/sib-tech/stacks/cyrus/package.
 const db = new pg.Client({ connectionString: process.env.SUPABASE_DB_URL, ssl: { rejectUnauthorized: false } });
 let day = null;
 let pause = null;
+let pause2 = null; // the second mid-day pause (2026-12-06)
 let stop = null;
 try {
   await db.connect();
@@ -73,6 +75,9 @@ try {
   if (d) day = { isTradingDay: d.is_trading_day, openAt: d.open_at ? new Date(d.open_at) : null, closeAt: d.close_at ? new Date(d.close_at) : null, phases: d.phases ?? {} };
   const c = (await db.query("select value from control where key = $1", [middayKey(date)])).rows[0];
   pause = c ? c.value : null;
+  // Michael's request A of 2026-12-06: the second mid-day pause's record; the route passes at either pause (its own flat phase, its own record).
+  const c2 = (await db.query("select value from control where key = $1", [midday2Key(date)])).rows[0];
+  pause2 = c2 ? c2.value : null;
   // Michael's ruling of 2026-11-12 (afternoon): flat with the stop flag on is as safe as the mid-day pause.
   const st = (await db.query("select value from control where key = $1", ["stop_flag"])).rows[0];
   stop = st ? st.value : null;
@@ -108,9 +113,9 @@ try {
 }
 
 const michaelYes = value("--michael-yes");
-const facts = { now, day, pause, stop, positions, openOrders, afterOneThirtyAllowed: flag("--after-130"), michaelYes, alpacaOpen, reviewedCommit: reviewed, checkedOutCommit: checkedOut, gitStatus };
+const facts = { now, day, pause, pause2, stop, positions, openOrders, afterOneThirtyAllowed: flag("--after-130"), michaelYes, alpacaOpen, reviewedCommit: reviewed, checkedOutCommit: checkedOut, gitStatus };
 const refusals = deployRefusals(facts);
-console.log(`date ${date}; checkout ${checkedOut.slice(0, 7)}; positions ${positions}; open orders ${openOrders}; pause ${pause?.on ? "on" : "off"}; stop flag ${stop?.on ? "on" : "off"}; Alpaca clock ${alpacaOpen === null ? "unread" : alpacaOpen ? "open" : "closed"}; mid-day flat ${day?.phases?.middayFlat === "yes" ? "yes" : "no"}`);
+console.log(`date ${date}; checkout ${checkedOut.slice(0, 7)}; positions ${positions}; open orders ${openOrders}; pause ${pause?.on ? "on" : "off"}; stop flag ${stop?.on ? "on" : "off"}; Alpaca clock ${alpacaOpen === null ? "unread" : alpacaOpen ? "open" : "closed"}; mid-day flat ${day?.phases?.middayFlat === "yes" ? "yes" : "no"}; second pause ${pause2?.on ? "on" : pause2?.since ? "off" : "not started"}; second mid-day flat ${day?.phases?.midday2Flat === "yes" ? "yes" : "no"}`);
 if (refusals.length > 0) {
   console.log("refused:");
   for (const r of refusals) console.log(`  - ${r}`);
