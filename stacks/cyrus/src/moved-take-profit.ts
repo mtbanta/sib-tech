@@ -175,7 +175,9 @@ export interface MovePlan extends MoveCandidate {
   // Why a move was priced at the floor (null when priced from the bid): "stale_quote" (the quote is over MOVE_FRESH_QUOTE_MS old, with or
   // without a trade), "trade" (a fresh bid under the stop with a trade at most MOVE_TRADE_MAX_AGE_MS old above it: today's trade route),
   // "under_floor" (a fresh bid whose price is under the floor, the old "price within 2 cents of the stop" skip), and under P-all
-  // "fresh_bid" (a fresh bid whose price less 1 cent is at or above the floor: option P would have priced from the bid). Records only.
+  // "fresh_bid" (a fresh bid whose price less 1 cent is at or above the floor: option P would have priced from the bid, except where that
+  // price was also at or above the take-profit's own limit, `oldLimit`, which option P skipped, "take-profit already at or below the
+  // price", and sold at market; both are on the row, so such rows can be told apart). Records only.
   floorWhy: FloorWhy | null;
 }
 export type FloorWhy = "stale_quote" | "trade" | "under_floor" | "fresh_bid";
@@ -287,9 +289,11 @@ export function moveFloor(stopPrice: number): number {
 //     quote);
 //   - every other position: the floor, the stop plus 2 cents ("floor"), whatever the quote's age and bid. `floorWhy` records only what option
 //     P would have done: "stale_quote" (over MOVE_FRESH_QUOTE_MS old), "fresh_bid" (fresh, the bid less 1 cent at or above the floor: option P
-//     priced from the bid), "trade" or "under_floor" (fresh, the bid less 1 cent under the floor, as below). It decides no price;
+//     priced from the bid, unless that price was also at or above `oldLimit`, see the next point), "trade" or "under_floor" (fresh, the bid
+//     less 1 cent under the floor, as below). It decides no price;
 //   - then the same backstops as below. A fresh bid at or above the take-profit plus 1 cent, which option P skipped ("take-profit already at
-//     or below the price"), is now moved at the floor.
+//     or below the price") and sold at market, is now moved at the floor; its row is labelled "fresh_bid" too (no label of its own), and is
+//     told apart by its bid less 1 cent at or above its `oldLimit`.
 // With MOVE_PRICE_ALL_AT_FLOOR off, exactly option P, as follows.
 // Option P-where-today-fails (Michael's item a of 2026-12-07, night; CC's readings P1 and P2, for Michael to confirm):
 //   - no quote at all for the symbol: skipped, as before ("no quote");
@@ -322,7 +326,8 @@ export function pricedMoves(candidates: MoveCandidate[], quotes: ReadonlyMap<str
     let floorWhy: FloorWhy | null = null;
     if (MOVE_PRICE_ALL_AT_FLOOR.on) {
       // P-all: the floor, whatever the quote's age or bid. `floorWhy` is for the records only (what option P would have done) and decides
-      // nothing: "stale_quote", "fresh_bid" (option P would have priced from the bid less 1 cent), "trade" or "under_floor" (as before).
+      // nothing: "stale_quote", "fresh_bid" (option P would have priced from the bid less 1 cent, or skipped it when that was at or above
+      // `oldLimit`), "trade" or "under_floor" (as before).
       limit = floor;
       priceFrom = "floor";
       if (!(age <= MOVE_FRESH_QUOTE_MS)) floorWhy = "stale_quote";

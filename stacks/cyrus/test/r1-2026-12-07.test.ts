@@ -23,6 +23,8 @@ import { MOVE_PRICE_ALL_AT_FLOOR } from "../src/moved-take-profit.ts";
 
 // P-all (Michael's item 1 of 2026-12-08) is switched off for each test of this file and back on after it (CC's decision of 2026-12-08):
 // these tests drive R1, which acts only on a move priced above the floor; under P-all every move is at the floor and R1 skips it.
+// The release's own setting, read before any hook changes it (the R1 replies' P-all clause depends on it).
+const PALL_DEFAULT_ON = MOVE_PRICE_ALL_AT_FLOOR.on;
 beforeEach(() => {
   MOVE_PRICE_ALL_AT_FLOOR.on = false;
 });
@@ -71,7 +73,7 @@ test("R1-1: `r1 on`, `r1 off` and `r1` are commands; anything else after `r1` is
   assert.equal(r1On({ phases: { [R1_PHASE]: "On" } }), false);
   assert.equal(r1On({ phases: { [R1_PHASE]: "on" } }), true);
   assert.equal(r1StatusLine({ phases: {} } as unknown as DayRecord), "", "nothing in `status` on a day it is off");
-  assert.match(r1StatusLine({ tradeDate: D, phases: { [R1_PHASE]: "on" } } as unknown as DayRecord), /^R1 for Monday 2026-11-02: on \(.*in the regular, first mid-day and afternoon close-outs\)$/);
+  assert.match(r1StatusLine({ tradeDate: D, phases: { [R1_PHASE]: "on" } } as unknown as DayRecord), /^R1 for Monday 2026-11-02: on \(.*in the regular, first mid-day and afternoon close-outs; under P-all R1 sends nothing\)$/);
 });
 
 const full = (date: string, close = "16:00") => ({ date, open: "09:30", close });
@@ -97,11 +99,14 @@ async function cmdWorld(nowIso: string, calendar: Array<{ date: string; open: st
 test("R1-1: in session `r1 on` is stored for today only, the worker's copy at once, one `r1_switch` row; `r1` says so; `r1 off` clears it; plain one-line replies with no footer and no dashes", async () => {
   const w = await cmdWorld(`${D}T15:00:00Z`, [full(D), full("2026-11-03")], [D, "2026-11-03"]);
   const on = await w.send("r1 on");
-  assert.match(on, /^R1 on for today, Monday 2026-11-02: in the regular close-out, the first mid-day close-out and the afternoon window's close-out \(each with its retries; not the second mid-day close-out, 12:30 PM CT by default\), .* has its limit replaced once at the stop plus 2 cents; it is sent only when at least 1\.3 s of the 2 s fill wait is left, so it may not fire often; any refusal or unclear answer leaves the usual sale\. It applies from the next close-out try that starts\. A try already selling keeps its setting; the close-out's next try reads the switch again\. For today only: off again at the start of the next trading day, or with `r1 off`\.$/);
+  assert.match(on, /^R1 on for today, Monday 2026-11-02: in the regular close-out, the first mid-day close-out and the afternoon window's close-out \(each with its retries; not the second mid-day close-out, 12:30 PM CT by default\), .* has its limit replaced once at the stop plus 2 cents; it is sent only when at least 1\.3 s of the 2 s fill wait is left, so it may not fire often; any refusal or unclear answer leaves the usual sale; while every close-out move is priced at the stop plus 2 cents \(P-all\), R1 finds each one already there and sends nothing\. It applies from the next close-out try that starts\. A try already selling keeps its setting; the close-out's next try reads the switch again\. For today only: off again at the start of the next trading day, or with `r1 off`\.$/);
   assert.equal((await w.store.getDay(D))?.phases[R1_PHASE], "on");
   assert.equal((await w.store.getDay("2026-11-03"))?.phases[R1_PHASE], undefined);
   assert.equal(w.written.at(-1)!.phases[R1_PHASE], "on");
   assert.deepEqual(w.events.at(-1), { event: "r1_switch", data: { date: D, on: true, was: false } });
+  // The reply's P-all clause is fixed text in r1.ts; it is true only while MOVE_PRICE_ALL_AT_FLOOR is on (switch it off and these words
+  // must change with it). The test file's hooks switch P-all off for each test, so the release default is read from the hooks' own value.
+  assert.equal(PALL_DEFAULT_ON, true, "the R1 replies say P-all is on: the switch must be on by default");
   // The reply's 1.3 s and 2 s are written out in r1.ts; they must be R1_MIN_LEFT_MS and MOVE_FILL_WAIT_MS.
   assert.ok(on.includes(`at least ${R1_MIN_LEFT_MS / 1000} s of the ${MOVE_FILL_WAIT_MS / 1000} s fill wait is left`));
   assert.match(await w.send("r1 on"), /\(it was already on\)/);
