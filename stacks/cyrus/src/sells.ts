@@ -1361,9 +1361,11 @@ export class Liquidator {
     // Only when the entry's shares were the whole holding at the first look: with another position on the symbol, a drop in the holding
     // could be that position's exit filling, so the original count is kept there (release 1's behaviour; the cleanup sale's one extra
     // lookup still keeps a stale count from being reported stuck).
+    // Michael's item c of 2026-12-07: against the larger of the count the sale was given and its re-read (a re-read above it, NNN's case, makes
+    // the entry the whole holding; one below it, its exits having sold some, leaves this answer as it was, so a remainder still gets its fresh stop).
     const soleHolder = (sym: string): boolean => {
       const before = result.heldBefore?.[sym];
-      return own !== null && before !== undefined && before <= (own[sym] ?? 0) + EPS;
+      return own !== null && before !== undefined && before <= Math.max(own[sym] ?? 0, o.ownEntryOnly?.maxQty[sym] ?? 0) + EPS;
     };
     const ownLeft = (sym: string, heldQty: number, open: Order[]): number => {
       if (!own) return Infinity;
@@ -1639,7 +1641,9 @@ export class Liquidator {
             sold: soldBy.get(rc.sym) ?? 0,
             freshStopQty: result.freshStop?.symbol === rc.sym ? result.freshStop.qty : 0,
           };
-          this.d.log?.("sale_recheck", { ...result.recheck });
+          // (Not stored when nothing was free to sell: a stuck retry that waited behind another sale would add a row each try; its
+          // `sale_blocked` rows already say what held the shares.)
+          if (notReadWhy !== "no shares free to sell at the selling step") this.d.log?.("sale_recheck", { ...result.recheck });
         } catch {
           // logging only
         }
@@ -1709,6 +1713,8 @@ export class Liquidator {
       // Part B (one entry only): that entry's own shares are all sold and the holding has fallen by that much: done (a newer position on
       // the same symbol may still be held, with its own exits). Fix A of 2026-11-10: when the entry held the whole symbol, its holding at
       // 0 is enough, whoever sold the shares (our sale, or its own take-profit while its cancel landed).
+      // (Item c of 2026-12-07, left as it was: with a re-read count above the first look's holding this test is not met while shares are held;
+      // the round then finds nothing left to sell (`need` is 0 once the count is sold), and a symbol no longer held ends the sale below.)
       if (own && only && [...only].every((sym) => (need(sym) <= EPS || soleHolder(sym)) && (positions.find((p) => p.symbol === sym)?.qty ?? 0) <= (result.heldBefore?.[sym] ?? Infinity) - (own[sym] ?? 0) + EPS)) break;
       if (positions.length === 0) {
         // Nothing to sell. A whole-account request still clears any order left open (an entry that never filled).
@@ -2122,8 +2128,7 @@ export class Liquidator {
                 return done();
               }
               rc.outcome = Math.abs(count - (own[p.symbol] ?? 0)) <= EPS ? "same as before" : "sized from the re-read";
-              own[p.symbol] = count;
-              ownRecount.delete(p.symbol); // an older recount by the same id (decision 1 of 2026-11-24) gives way to this newer read
+              own[p.symbol] = count; // (an earlier recount of decision 1 of 2026-11-24 in this sale, if any, still caps `need` below it)
               cap = ownLeft(p.symbol, p.qty, openOrders);
               capThisRound.set(p.symbol, cap);
               free = Math.min(p.qty - openSellQty(openOrders, p.symbol, notCounted), p.qtyAvailable ?? Infinity, cap);

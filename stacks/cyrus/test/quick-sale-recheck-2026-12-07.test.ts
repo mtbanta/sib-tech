@@ -285,6 +285,37 @@ test("a missing-exit sale that waited its turn behind another sale: one re-read 
   assert.ok(!rechecks(w).some((x) => x.symbol === "ZZZ"), "the sale ahead had no re-check asked of it");
 });
 
+test("a remainder sale that waited its turn, its take-profit filling more after the sale's first look: the re-read lowers the count and the remainder still gets one fresh stop for what is left, no market sale", async () => {
+  const w = world({ blockSym: "ZZZ" });
+  const dd = await day(w);
+  const id = await filledEntry(w, "RRC", 9, 51.27, 10);
+  w.sim.advance(5_000);
+  w.sim.partialTakeProfit(id, 1, 51.35); // 8 left, its stop cancelled by Alpaca
+  w.sim.advance(300);
+  // While the take-profit's rest is being cancelled by this sale, 5 more fill (3 left): after the sale's first look at the holding (8).
+  const orig = w.sim.cancelOrder.bind(w.sim);
+  let done = false;
+  w.sim.cancelOrder = async (oid: string) => {
+    await orig(oid);
+    if (!done && oid === entryOf(w, id).legs.find((l) => l.type === "limit")!.id) {
+      done = true;
+      w.sim.partialTakeProfit(id, 5, 51.35);
+    }
+  };
+  const ahead = await saleAhead(w);
+  const sync = syncOrders(w.risk, dd, { protect: true });
+  for (let i = 0; i < 400 && !w.sales.some((x) => x.only?.includes("RRC")); i++) await settle();
+  assert.ok(w.sales.some((x) => x.only?.includes("RRC")), "the remainder's sale was asked while the sale ahead ran");
+  w.release();
+  await ahead.done;
+  await sync;
+  assert.deepEqual(w.sim.stopLog.map((x) => [x.symbol, x.qty]), [["RRC", 3]], "one fresh stop, for the 3 left");
+  assert.equal(soldOf(w, "RRC"), 0, "no market sale");
+  assert.equal(w.sim.oversellAttempts, 0);
+  const r = rechecks(w).find((x) => x.symbol === "RRC")!;
+  assert.deepEqual([r.why, r.queued, r.earlier, r.reread, r.used, r.outcome, r.sold, r.freshStopQty], ["waited its turn", true, 8, 3, 3, "sized from the re-read", 0, 3]);
+});
+
 test("a fast sale that also waited its turn: still one re-read, and the row says both", async () => {
   const w = world({ blockSym: "ZZZ" });
   const dd = await day(w);
