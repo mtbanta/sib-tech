@@ -1841,3 +1841,54 @@ Michael's message (about 11:25 PM CT): continue tonight's build exactly from the
 - **`659e4df` on `tests-2026-12-08` (parent `e5bea7b`), pushed:** one file, `stacks/cyrus/test/gaps-2026-12-08.test.ts`, 7 tests: (1) R1 C7: a trailing raise in flight past the 1,300 ms minimum makes `whyNot`'s time check skip R1 (raise answered at 900 ms: skipped, the sale as with R1 off; at 650 ms: R1 sent); (2) no R1 at the 12:30 close-out, by behaviour (the 10:30 control fires R1); (3) a move at the 12:30 close-out equals the 10:30 one; (4) piece c's B11 (`counted` in `cleanupSale`) pinned by a re-read that raises the count with a refused sell; (5) R1 B18, once per key, by behaviour (another key fires again). Breaks 8, 7 caught; survivor `|| counted - soldQty` inferred equivalent (needs a re-read of 0 while the position is neither flat nor gone). Full suite 2,370 of 2,370. Guard 0. Slips: compound commands (`;` and pipes) and one shell variable; `mkdir -p`; large reads not time-limited.
 - **Builder's observation (code not changed; read, not measured):** R1 passes the sale's `raiseSale` to the lane, so R1's wait behind a raise adds to the sale's raise-wait total although the sale waited for nothing. Sent to the reviewer to judge.
 - **Group 1 round 1** started on a fresh copy `rev-t-g1`.
+
+## Gap tests: group 1 PASS, merged to main (written 2:24 AM CT by `date`)
+
+- **Group 1 round 1 (`659e4df`): PASS.** Only the test file changed; each test real and its setup as stated; 13 breaks of the reviewer's own, 11 caught (M11 the equivalent B11 fallback, proved unreachable from the code: `counted` is always above 0 and the fallback runs only when nothing was sold and the target is 0 or less; M13 `fire`'s own time check, which `whyNot` duplicates). Suite 2,370 of 2,370. **The `raiseSale` observation is real and affects records only** (measured in a probe: the sale's `waitedMs` 400 with R1 on against 0 off, raise answered at 900 ms): no decision reads it after R1 (`waitForRaise`'s allowance runs once, before the move phase; close-outs pass no `raiseSale`); inferred from the code: in the worker a `stop_raise_wait` row could record a wait the sale did not have, overstating `totalMs` and showing `nearLimit` early. A logging matter for Michael (not changed). Notes: test 3's title loose; `>=` against `>` at exactly 1,300 ms not pinned. Guard 1 (a `perl -0pi -e` on the reviewer's own script, refused by rule e; rewritten as a heredoc script, not the script route). Slips: that inline code; one piped `ps`; one `git status --porcelain` without `--no-optional-locks`.
+- **Merged to main** (`eca9759`); main's `stacks` tree now differs from the deployed `b780bf7` only by this test file. Worktree and review copies deleted.
+
+## Handoff for the new session (Tuesday 2026-12-08, written 2:24 AM CT by `date`)
+
+**Live:** Fly runs `b780bf7` (inferred v57, the Fly number not read), deployed at 1:21 AM CT through the off-hours checker (blob `4fbd02c12f64`) from a clean clone after a full suite (2,363 of 2,363); clean start at 1:21:12 AM CT (liveListSize 25, middayPause1 10:30 AM CT, middayPause2 12:30 PM CT). Rollback: v56 (`6aa30b2`) by `rollback-v56`, then v55 (`aca04d3`) by `rollback-v55`, through the reviewed checker. CLAUDE.md's state line ("State on 2026-12-08 (1:25 AM, Tuesday)") is current.
+
+**What shipped tonight (both deploys through the off-hours checker, both groups PASS on the exact commit each time):**
+- **11:48 PM CT Monday, `6aa30b2` (inferred v56):** piece A (three sessions a day: a second mid-day pause at 12:30 PM CT, re-screen at each pause for the next session's list, 25-name morning list), piece e (NNN's closing line and two logging fixes), Sunday's piece C (wording).
+- **1:21 AM CT Tuesday, `b780bf7` (inferred v57):** piece c (the quick sale re-checks the held count, row `sale_recheck`), piece a (close-out speed P and A), piece b (R1 behind `r1 on|off`, off each morning).
+- **Not deployed:** piece g, the guard (passed group 2 round 5; on main in `builds/guard-change-2026-12-06/` for Michael to apply by hand, below); piece d (passed both groups within the ask on `capped-partial-2026-12-07` at `6f1cbf7`, waits for Michael, below); the gap tests (tests only, merged to main).
+
+**The guard steps for Michael (piece g, by hand, from `builds/guard-change-2026-12-06/INSTRUCTIONS.md`, which has every line to type):**
+1. In Terminal, in `~/Projects/sib-tech`: `git status` must say clean on `main`.
+2. Check the live guard: `shasum -a 256 .claude/hooks/folder-guard.mjs` must show `865517ad513b139dc82de31b91e2230ef897a9e6793fd271637d35561fc17a80`; the proposed copy `builds/guard-change-2026-12-06/folder-guard.mjs` must show `880b24c0560b01317fb15882811e78b81dbf9ac57c6677084d9ec5dd877109b8`. Anything else: stop and tell CC.
+3. Back up the live guard to `~/folder-guard-backup-2026-12-07.mjs` and check its hash.
+4. Copy the proposed guard over `.claude/hooks/folder-guard.mjs` and check its hash (takes effect at the next tool call, no restart).
+5. Run the three tests: proposed test 80 of 80; the same with `FOLDER_GUARD=live` 80 of 80; `stacks/cyrus/test/folder-guard.test.ts` 33 of 33. Any failure: undo (step 7).
+6. Commit and push it yourself; the push must print "SECRET SCAN (push): clean".
+7. Undo, if needed: copy the backup back (or `git checkout 7182b5b -- .claude/hooks/folder-guard.mjs`), check the old hash, commit and push.
+- Known limits named in INSTRUCTIONS; one more from group 2's round 5 note: the `print -P` check does not look past `noglob`, `nocorrect` or `-`; usable only with zsh's promptsubst on, which is off in Claude Code's shell (measured), and any `setopt` naming it is refused. INSTRUCTIONS' "not known" for promptsubst is answered: off.
+
+**Tuesday's commands (limits approved; stop flag off; pause times since piece A shipped):**
+- **10:30 AM CT:** the first mid-day pause and close-out (flat, entries paused, the re-screen for session 2). No command needed. With no command the day stays paused, and the 12:30 pause is skipped.
+- **`go`** after the 10:30 close-out resumes trading (session 2). Only then does the **12:30 PM CT** second pause come, with its close-out and the re-screen for session 3; session 3 starts only with another `go`. `hold` keeps the current or next pause from resuming on its own after a deploy. The 12:30 time is a deploy-time setting (`MIDDAY_PAUSE_2` in fly.toml), not a Discord command.
+- **`r1 on`** (optional, Michael's live test of R1): send before the close-out to test; it applies from the next close-out try that starts (the regular, the first mid-day and the afternoon window's close-outs, not the 12:30 one). Sent after today's regular close-out has run, it does nothing today (the reply says so); after the close it goes to the next trading day. `r1 off` stops it from the next try. Bare `r1` shows the day's setting. Expect few or no R1 replaces (inferred: about 0 to 1 of 9 leftovers).
+- Unchanged: `load afternoon` (until 1:30 PM CT, while flat and paused), `stop`, `flatten`, `resume`, `status`, `limits`, `help`. The regular close-out at 2:45 PM CT.
+- `status` can still go out as two posts when a "Last problem" line shows (as before tonight).
+
+**Waits the new session must set (Michael's choice; the reviewed script is archive 4's `phase-wait.mjs`, under "Thursday's mid-day review"; copy it into the new session's scratch folder; it needs the session open and the Mac awake):**
+1. **Mid-day review** after the 10:30 close-out is flat: `node phase-wait.mjs tue-midday 2026-12-08 midday 2026-12-08T16:30:30Z 30 300 2026-12-08T19:30:00Z 2026-12-08T19:32:00Z` (first look 10:30:30 AM CT, 30 s growing by half to 300 s, gives up 1:30 PM, hard exit 1:32 PM). When it fires: `builds/midday-review-brief.md`.
+2. **End-of-day review** after the 3:05 PM summary: `node phase-wait.mjs tue-eod 2026-12-08 summary 2026-12-08T21:05:30Z 30 300 2026-12-09T03:00:00Z 2026-12-09T03:02:00Z` (gives up 9:00 PM, hard exit 9:02 PM). When it fires: `builds/daily-review-brief.md`.
+- **The 12:30 pause:** the script knows only `midday` and `summary`. The second pause writes its own day phase `midday2` (with `midday2Flat` "yes"), or `midday2Skipped`. A wait for it needs a new kind in the script (a small change, group 2), or a look by hand. The first mid-day review covers the 10:30 close-out only.
+- Every wait log is checked after any compaction and at least every 30 minutes (standing rule).
+
+**Waiting for Michael:**
+- **Piece d (capped partials at 5 s):** flag 2 (a 2 s settle wait before the held-exits sale) and flag 4 (a crossing fill in pieces that ends whole no longer starts the fast sale at the first piece), both builder additions beyond the ask; and an OK for the evening several-line reply now coming in two posts. If he accepts both as built: a final round by both groups on the exact commit (merged with main again if main moved), then deploy off hours. If he rejects either: the builder removes it and both groups review again. Branch `capped-partial-2026-12-07` at `6f1cbf7` (on main `6fdfaf8`); its worktree was deleted.
+- **R1 readings:** `R1_MIN_LEFT_MS` 1,300 ms and its residual risk (a replace Alpaca still holds past the fill wait's end can slow the leftovers up to today's 6 s bound); the two firmer options not built (cancel R1's order by id after the cancel-all; re-cancel in the wait); no R1 at 12:30; `r1 on` after today's regular close-out stays stored for today.
+- **Piece a readings:** P1 ("a few seconds" read as 5 s, `MOVE_FRESH_QUOTE_MS`) and A1 (how the lane counts open sells).
+- **The `raiseSale` record effect** (above): logging only, his call whether to fix.
+
+**Disk hygiene:** every worktree but the main checkout removed (all branches on GitHub); every review copy, builder, reviewer and analyst scratch folder deleted; the deploy clone deleted; the build tool's temporary certificate files deleted unread. Left in this session's scratch folder: CC's small files (ledger, rules, scripts, outputs). Free space on the startup disk: **81 GB**.
+
+**Processes:** every builder and reviewer finished; every background command ended; a process search for this session's scratch path found none. No waits were set tonight.
+
+**Guard tally since the 11:25 PM resume:** 1 (a Read of a harness output file at the resume, rule a; not worked around; logged above). Builders' and reviewers' tallies are in each entry. Slips by CC: compound commands at the resume (logged above) and time labels written ahead of the clock (corrected above).
+
+**First jobs for the new session:** archive the C2 log and PROJECT_STATE.md per the standing rules (at the restart; the live log is about 1,860 lines); set the waits above if Michael asks; read Michael's answers on piece d and the readings.
