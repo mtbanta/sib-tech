@@ -11,7 +11,7 @@ import { SimBroker } from "./sim-broker.ts";
 export const D = "2026-11-02";
 // `pendingAtAlpaca` (with `hold`): while the answer is held, Alpaca is still replacing the order (its status `pending_replace`, so a cancel of
 // it is refused, as Alpaca's page says); on release the replace takes effect (or the answer `release` is given).
-export type How = { status?: number; body?: string; unclear?: boolean; happened?: boolean; advanceMs?: number; hold?: boolean; pendingAtAlpaca?: boolean };
+export type How = { status?: number; body?: string; unclear?: boolean; happened?: boolean; advanceMs?: number; hold?: boolean; pendingAtAlpaca?: boolean; pendingMs?: number };
 
 export class R1Sim extends SimBroker {
   plan: Array<{ at: number; run: () => void }> = [];
@@ -35,6 +35,37 @@ export class R1Sim extends SimBroker {
     const n = this.replaceCalls.length;
     this.replaceCalls.push({ id, at: this.simMs, change: { ...change }, timeoutMs });
     let h = this.how?.({ id, n, change });
+    if (h?.pendingMs !== undefined) {
+      // Alpaca replacing the order for `pendingMs` of simulated time (a cancel of it is refused meanwhile), then the replace takes effect.
+      // The client answers then, or gives up at its own time limit (an unclear answer; the replace still takes effect later).
+      const leg = this.orders.flatMap((o) => o.legs).find((l) => l.id === id);
+      if (!leg) throw new AlpacaError("order not found", 404);
+      const was = leg.status;
+      leg.status = "pending_replace";
+      const start = this.simMs;
+      const limit = timeoutMs ?? 10_000;
+      const pendingMs = h.pendingMs;
+      return await new Promise<Order>((resolve, reject) => {
+        let settled = false;
+        const settle = (f: () => void) => {
+          if (!settled) {
+            settled = true;
+            f();
+          }
+        };
+        this.plan.push({
+          at: start + pendingMs,
+          run: () => {
+            if (leg.status === "pending_replace") leg.status = was;
+            super.replaceOrder(id, change, timeoutMs).then(
+              (o) => settle(() => resolve(o)),
+              (e: unknown) => settle(() => reject(e)),
+            );
+          },
+        });
+        this.plan.push({ at: start + limit, run: () => settle(() => reject(new Error("The operation was aborted due to timeout"))) });
+      });
+    }
     if (h?.hold) {
       const leg = h.pendingAtAlpaca ? this.orders.flatMap((o) => o.legs).find((l) => l.id === id) : undefined;
       const was = leg?.status;

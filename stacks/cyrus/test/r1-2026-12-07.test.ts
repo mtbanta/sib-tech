@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { R1_GRACE_MS, R1_VIEW_MAX_AGE_MS, MOVE_FILL_WAIT_MS, MoveWatch, type R1Row } from "../src/moved-take-profit.ts";
+import { R1_CLIENT_TIMEOUT_FLOOR_MS, R1_GRACE_MS, R1_MIN_LEFT_MS, R1_VIEW_MAX_AGE_MS, MOVE_FILL_WAIT_MS, MoveWatch, type R1Row } from "../src/moved-take-profit.ts";
 import type { Liquidator } from "../src/sells.ts";
 import { STORED_INFO_EVENTS } from "../src/run-log.ts";
 import { parseCommand, ensureDay, NextSessionFinder } from "../src/morning.ts";
@@ -61,7 +61,7 @@ test("R1-1: `r1 on`, `r1 off` and `r1` are commands; anything else after `r1` is
   assert.equal(r1On({ phases: { [R1_PHASE]: "On" } }), false);
   assert.equal(r1On({ phases: { [R1_PHASE]: "on" } }), true);
   assert.equal(r1StatusLine({ phases: {} } as unknown as DayRecord), "", "nothing in `status` on a day it is off");
-  assert.match(r1StatusLine({ phases: { [R1_PHASE]: "on" } } as unknown as DayRecord), /^R1 today: on /);
+  assert.match(r1StatusLine({ tradeDate: D, phases: { [R1_PHASE]: "on" } } as unknown as DayRecord), /^R1 for Monday 2026-11-02: on \(.*in the regular, first mid-day and afternoon close-outs\)$/);
 });
 
 const full = (date: string, close = "16:00") => ({ date, open: "09:30", close });
@@ -87,16 +87,16 @@ async function cmdWorld(nowIso: string, calendar: Array<{ date: string; open: st
 test("R1-1: in session `r1 on` is stored for today only, the worker's copy at once, one `r1_switch` row; `r1` says so; `r1 off` clears it; plain one-line replies with no footer and no dashes", async () => {
   const w = await cmdWorld(`${D}T15:00:00Z`, [full(D), full("2026-11-03")], [D, "2026-11-03"]);
   const on = await w.send("r1 on");
-  assert.match(on, /^R1 on for today, Monday 2026-11-02: in each close-out .* has its limit replaced once at the stop plus 2 cents; any refusal or unclear answer leaves today's path\. It applies from the next close-out that starts\. For today only: off again at the start of the next trading day, or with `r1 off`\.$/);
+  assert.match(on, /^R1 on for today, Monday 2026-11-02: in the regular close-out, the first mid-day close-out and the afternoon window's close-out \(each with its retries; not the second mid-day close-out, 12:30 PM CT by default\), .* has its limit replaced once at the stop plus 2 cents; any refusal or unclear answer leaves the usual sale\. It applies from the next close-out try that starts\. A try already selling keeps its setting; the close-out's next try reads the switch again\. For today only: off again at the start of the next trading day, or with `r1 off`\.$/);
   assert.equal((await w.store.getDay(D))?.phases[R1_PHASE], "on");
   assert.equal((await w.store.getDay("2026-11-03"))?.phases[R1_PHASE], undefined);
   assert.equal(w.written.at(-1)!.phases[R1_PHASE], "on");
   assert.deepEqual(w.events.at(-1), { event: "r1_switch", data: { date: D, on: true, was: false } });
   assert.match(await w.send("r1 on"), /\(it was already on\)/);
-  assert.match(await w.send("r1"), /^R1 today: on\. /);
-  assert.match(await w.send("r1 off"), /^R1 off for today, Monday 2026-11-02: close-outs sell partly filled moves by today's path\./);
+  assert.match(await w.send("r1"), /^R1 for Monday 2026-11-02: on\. /);
+  assert.match(await w.send("r1 off"), /^R1 off for today, Monday 2026-11-02: close-outs sell partly filled moves the usual way\. A try already selling keeps its setting; the close-out's next try reads the switch again\.$/);
   assert.equal((await w.store.getDay(D))?.phases[R1_PHASE], "off");
-  assert.match(await w.send("r1"), /^R1 today: off\. /);
+  assert.match(await w.send("r1"), /^R1 for Monday 2026-11-02: off\. /);
   for (const t of w.bot.posts.map((p) => p.text)) {
     assert.doesNotMatch(t, /[\u2013\u2014]/, t);
     assert.doesNotMatch(t, /Paper trading only|research input/i, t);
@@ -114,6 +114,20 @@ test("R1-1: after the close `r1 on` is stored for the next trading day (named), 
   const n = await cmdWorld("2026-11-02T22:00:00Z", [full(D), full("2026-11-03")], [D]);
   assert.match(await n.send("r1 on"), /^Nothing was stored: .*there is no limits request for that day yet/);
   assert.equal(n.events.at(-1)!.event, "r1_not_stored");
+});
+
+test("R1-1 (group 2, round 1): `r1 on` after today's regular close-out has run but before the close is still stored for today, and the reply says plainly that nothing is left today and to send it after the close for the next trading day", async () => {
+  const w = await cmdWorld(`${D}T20:50:00Z`, [full(D), full("2026-11-03")], [D, "2026-11-03"]);
+  await setPhase(w.store, D, "closeout", `${D}T20:45:30Z`, { flat: "yes" });
+  const on = await w.send("r1 on");
+  assert.equal(on, "R1 on stored for Monday 2026-11-02, but its regular close-out has already run, so nothing is left for R1 to do that day. For the next trading day, send `r1 on` after the close.");
+  assert.equal((await w.store.getDay(D))?.phases[R1_PHASE], "on", "where it is stored is unchanged");
+  assert.equal((await w.store.getDay("2026-11-03"))?.phases[R1_PHASE], undefined);
+});
+
+test("R1-1 (group 2, note): after 11:00 PM CT `r1` names the trading day it reads (New York's date), not \"today\"", async () => {
+  const w = await cmdWorld("2026-11-03T05:30:00Z", [full(D), full("2026-11-03")], [D, "2026-11-03"]);
+  assert.match(await w.send("r1"), /^R1 for Tuesday 2026-11-03: off\. /);
 });
 
 test("R1-1: the close-out passes R1 to its sale only when given it (the worker gives it for the regular, mid-day and afternoon close-outs, never the carried or emergency path, `flatten` or the loss stop)", async () => {
@@ -367,21 +381,63 @@ test("R1-5: an R1 replace still without an answer when the fill wait ends is not
   assert.equal(w.sim.oversellAttempts, 0);
 });
 
-test("R1-5: Alpaca still replacing when the cancel of every order arrives (the move `pending_replace`): the cancel is refused for it, R1's order rests at the floor, and the sale's next round cancels it and sells the leftover at market; nothing oversold, nothing left open", async () => {
+// Group 1, round 1 of R1 (G1-1): an R1 replace Alpaca is still processing when the cancel of every order arrives makes Alpaca refuse that
+// cancel, and R1's resting order then held the sale's wait for every symbol (AAA sold at 10,050 ms and CCC, untouched by R1, at 8,550, against
+// 2,500 with R1 off). With R1_MIN_LEFT_MS 1,300 an R1 is sent only when its answer is expected before the wait ends. `world(pendingMs)`:
+// AAA partly filled (R1's order would rest: the price is under the floor), CCC a second position whose move rests and that R1 never touches.
+async function twoPositions(r1: boolean, pieceAtMs: number, pendingMs: number | null) {
   const w = r1World({ waitEvent: true });
-  w.sim.how = ({ n }) => (n === 1 ? { hold: true, pendingAtAlpaca: true } : undefined);
-  const { t0 } = await partialScenario(w, [{ atMs: 200, qty: 6 }], { price: 19.93 }); // under the floor: R1's order rests
-  const p = w.liquidator.flatten({ reason: "close-out", tradeDate: D, r1: { key: KEY } });
-  await driveSale(p, w.sim, () => (w.sim.cancelAllAt.length === 0 ? "wait" : undefined)); // then the replace takes effect and is answered
-  w.sim.advance(5_000);
-  assert.equal(w.sim.cancelAllAt[0]! - t0, MOVE_FILL_WAIT_MS);
-  assert.equal(w.sim.cancelsRefusedPendingReplace, 1, "Alpaca refused to cancel the order it was replacing");
-  assert.equal(rows(w)[0]!.result, "accepted");
-  assert.ok(w.sim.cancelAllAt.length >= 2, "a later round cancelled R1's order");
-  assert.deepEqual(w.sim.sellLog.map((x) => [x.symbol, x.qty]), [["AAA", 4]]);
-  assert.equal((await w.sim.listOrders("open")).length, 0);
-  assert.equal(w.sim.positionsCount(), 0);
-  assert.equal(w.sim.oversellAttempts, 0);
+  if (pendingMs !== null) w.sim.how = ({ change }) => (change.limitPrice === 19.94 ? { pendingMs } : undefined);
+  const { t0 } = await partialScenario(w, [{ atMs: pieceAtMs, qty: 6 }], { price: 19.93 });
+  await holdPosition(w, "CCC");
+  w.bids.set("CCC", 20);
+  w.sim.setPrice("CCC", 19.93);
+  const r0 = w.sim.requests;
+  await sale(w, r1);
+  const soldAt = (s: string) => w.sim.sellLog.filter((x) => x.symbol === s).map((x) => [x.qty, x.at - t0]);
+  return { w, t0, soldAt, requests: w.sim.requests - r0, cancels: w.sim.cancelAllAt.map((x) => x - t0) };
+}
+
+test("R1-5 (G1-1): with the 1,300 ms minimum, an R1 Alpaca holds 1,000 ms (sent at 500, in force at 1,500) is answered before the fill wait ends: the cancel of every order at 2,000 reaches R1's order, and AAA's leftover and CCC (untouched by R1) are sold at 2,500, exactly when R1 off sells them", async () => {
+  const on = await twoPositions(true, 200, 1_000);
+  const off = await twoPositions(false, 200, null);
+  assert.deepEqual(rows(on.w).map((x) => [x.result, x.requestSentAtMs! - on.t0, x.answeredAtMs! - on.t0, x.timeoutMs]), [["accepted", 500, 1_500, 1_500]]);
+  assert.equal(on.w.sim.cancelsRefusedPendingReplace, 0, "nothing was still being replaced at the cancel");
+  assert.deepEqual(off.soldAt("AAA"), [[4, 2_500]]);
+  assert.deepEqual(off.soldAt("CCC"), [[10, 2_500]]);
+  assert.deepEqual(on.soldAt("AAA"), off.soldAt("AAA"));
+  assert.deepEqual(on.soldAt("CCC"), off.soldAt("CCC"));
+  assert.deepEqual(on.cancels, off.cancels);
+  assert.equal(on.requests, off.requests + 1, "one request more: R1's replace");
+  assert.equal(on.w.sim.oversellAttempts, 0);
+  assert.equal(on.w.sim.positionsCount(), 0);
+});
+
+test("R1-5 (G1-1): a piece too late for the minimum (at 800 ms: R1 due at 1,100 with 900 ms left) gives `r1_skipped` and exactly R1 off's sale, the refused cancel case cannot arise", async () => {
+  const on = await twoPositions(true, 800, 1_000);
+  const off = await twoPositions(false, 800, null);
+  assert.deepEqual(skips(on.w).map((s) => [s.symbol, s.why]), [["AAA", "under 1300 ms of the fill wait left"]]);
+  assert.equal(rows(on.w).length, 0);
+  assert.deepEqual([on.soldAt("AAA"), on.soldAt("CCC"), on.cancels, on.requests], [off.soldAt("AAA"), off.soldAt("CCC"), off.cancels, off.requests]);
+});
+
+test("R1-5 (G1-1, the residual risk for Michael): a replace Alpaca still holds past the fill wait's end (sent at 500, held 1,800 ms) is refused its cancel; the client gives up at 2,000 (unclear), R1's order comes into force at 2,300 and rests; the sale's wait then slows every leftover, within the wait's 6 s bound (simulator: AAA 10,050 ms, CCC 8,550, against 2,500), until R1's order is cancelled and the leftover sold; nothing oversold or left open", async () => {
+  const on = await twoPositions(true, 200, 1_800);
+  const off = await twoPositions(false, 200, null);
+  assert.deepEqual(rows(on.w).map((x) => [x.result, x.timeoutMs]), [["unclear", 1_500]]);
+  assert.equal(on.w.sim.cancelsRefusedPendingReplace, 1);
+  assert.equal(on.cancels[0], 2_000, "the cancel of every order still at the fill wait's end");
+  const aaa = on.soldAt("AAA");
+  const ccc = on.soldAt("CCC");
+  assert.equal(aaa.length, 1);
+  assert.equal(ccc.length, 1);
+  // The simulator's figures, as group 1 measured them: AAA at 10,050 ms and CCC at 8,550 against 2,500 with R1 off; twice the requests.
+  assert.deepEqual([aaa, ccc], [[[4, 10_050]], [[10, 8_550]]]);
+  assert.deepEqual(off.soldAt("AAA"), [[4, 2_500]]);
+  assert.equal(on.requests, 2 * off.requests);
+  assert.equal((await on.w.sim.listOrders("open")).length, 0);
+  assert.equal(on.w.sim.positionsCount(), 0);
+  assert.equal(on.w.sim.oversellAttempts, 0);
 });
 
 test("R1-5: an R1 replace that never settles holds nothing up (no real-time wait, the sale's cancel at the fill wait's end); the sell gate still counts the hung replace's shares as open, so nothing is oversold; its row is written when it settles, after the sale; then a later sale sells the leftover", async () => {
@@ -410,22 +466,30 @@ test("R1-5: an R1 replace that never settles holds nothing up (no real-time wait
   assert.equal(w.sim.oversellAttempts, 0);
 });
 
-test("R1-5: R1 is sent only with at least 300 ms of the fill wait left: a piece at 1,400 ms is replaced at 1,700 ms with a 300 ms time limit; a piece at 1,500 ms gives `r1_skipped` (under 300 ms left) and today's path, exactly as R1 off", async () => {
+test("R1-5 (G1-2): R1 is sent only with at least 1,300 ms of the fill wait left: a piece at 400 ms is replaced at 700 ms with a 1,300 ms time limit (above the client's 500 floor, recorded as the client uses it); a piece at 500 ms gives `r1_skipped` (1,200 ms left) and exactly R1 off's sale", async () => {
   const w = r1World({ waitEvent: true });
-  const { t0 } = await partialScenario(w, [{ atMs: 1_400, qty: 6 }]);
+  const { t0 } = await partialScenario(w, [{ atMs: 400, qty: 6 }]);
   await sale(w, true);
-  assert.deepEqual(rel(w, t0).replaces, [[0, 19.99], [1_700, 19.94]]);
-  assert.equal(w.sim.replaceCalls[1]!.timeoutMs, 300);
-  assert.equal(rows(w)[0]!.timeoutMs, 300);
+  assert.deepEqual(rel(w, t0).replaces, [[0, 19.99], [700, 19.94]]);
+  assert.equal(w.sim.replaceCalls[1]!.timeoutMs, 1_300);
+  assert.equal(rows(w)[0]!.timeoutMs, Math.max(R1_CLIENT_TIMEOUT_FLOOR_MS, 1_300));
   const late = r1World({ waitEvent: true });
   const off = r1World({ waitEvent: true });
-  const a = await partialScenario(late, [{ atMs: 1_500, qty: 6 }]);
-  const b = await partialScenario(off, [{ atMs: 1_500, qty: 6 }]);
+  const a = await partialScenario(late, [{ atMs: 500, qty: 6 }]);
+  const b = await partialScenario(off, [{ atMs: 500, qty: 6 }]);
   await sale(late, true);
   await sale(off, false);
-  assert.deepEqual(skips(late).map((s) => [s.symbol, s.why]), [["AAA", "under 300 ms of the fill wait left"]]);
+  assert.deepEqual(skips(late).map((s) => [s.symbol, s.why]), [["AAA", "under 1300 ms of the fill wait left"]]);
   assert.deepEqual(rel(late, a.t0), rel(off, b.t0), "the same replaces, cancel and sale as R1 off");
   assert.equal(late.sim.requests, off.sim.requests);
+});
+
+test("R1-5 (G1-2): the client's own floor on a replace's time limit is 500 ms (AlpacaTrading.replaceOrder), as R1_CLIENT_TIMEOUT_FLOOR_MS says, and R1's minimum is above it", () => {
+  const src = readFileSync(new URL("../src/alpaca-trading.ts", import.meta.url), "utf8");
+  assert.ok(src.includes("Math.max(500, Math.min(timeoutMs, 10_000))"), "the client's clamp");
+  assert.equal(R1_CLIENT_TIMEOUT_FLOOR_MS, 500);
+  assert.equal(R1_MIN_LEFT_MS, 1_300);
+  assert.ok(R1_MIN_LEFT_MS > R1_CLIENT_TIMEOUT_FLOOR_MS);
 });
 
 test("R1-3: more than 4 due at once: 4 go out together (the lane's cap), the fifth is not sent (its one chance used, `r1_skipped`) and today's path sells its leftover", async () => {

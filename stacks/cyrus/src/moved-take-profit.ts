@@ -103,12 +103,18 @@ export const R1_GRACE_MS = 300;
 // the fill wait, plus 1 s. Like the move's, R1's replace sends no quantity (Alpaca keeps the order's own), so an older read cannot let it
 // oversell; the check is today's lane check (the shares named no more than held at that read).
 export const R1_VIEW_MAX_AGE_MS = MOVE_SEND_WINDOW_MS + MOVE_REPLACE_TIMEOUT_MS + MOVE_FILL_WAIT_MS + 1_000;
-// R1 never extends the fill wait or delays the cancel of every order after it (CC's reading R1-5): an R1 replace is sent only while at least
-// this much of the fill wait is left, and its request's time limit is what is left of the fill wait (at most MOVE_REPLACE_TIMEOUT_MS), so its
-// answer, or the client's timeout, comes by the wait's end; nothing waits for it after. 300 ms: the analyst's "a replace answered in 300 ms"
-// (C2 log, "R1's grace measured from Alpaca's fill records"; answers measured 50 to 250 ms on paper). The builder's reading, for Michael to
-// confirm.
-export const R1_MIN_LEFT_MS = 300;
+// R1 never extends the fill wait or delays the cancel of every order after it (CC's reading R1-5): nothing waits for an R1 replace. It is
+// sent only while at least this much of the fill wait is left, so its answer is expected before the wait ends and the cancel of every order
+// finds R1's order in force, not one Alpaca is still replacing (Alpaca refuses to cancel that one; R1's resting order would then hold the
+// sale's wait for its shares to come free, up to its 6 s bound, for every symbol: group 1, round 1 of R1, measured in the simulator).
+// 1,300 ms: CC's choice (option a of group 1's round 1 finding, for Michael to confirm): proposal E records replaces at 2:45 held 0.4 to
+// 1.2 s at Alpaca; answers are usually 50 to 250 ms on paper. Its request's time limit is what is left of the fill wait, at most
+// MOVE_REPLACE_TIMEOUT_MS; the client never waits less than R1_CLIENT_TIMEOUT_FLOOR_MS, which this minimum is above. A replace Alpaca still
+// holds past the wait's end can still slow the close-out's leftovers, up to that 6 s bound (the residual risk, for Michael).
+export const R1_MIN_LEFT_MS = 1_300;
+// The Alpaca client's own floor on a replace's time limit (AlpacaTrading.replaceOrder: `Math.max(500, Math.min(timeoutMs, 10_000))`; a
+// structure test pins it): the limit it really uses is at least this, whatever is asked. R1's row records that effective limit.
+export const R1_CLIENT_TIMEOUT_FLOOR_MS = 500;
 // The close-outs remembered for "one per position per close-out" (the oldest is forgotten first): bounded memory.
 export const R1_CLOSEOUTS_KEPT = 16;
 
@@ -393,7 +399,8 @@ export interface R1Row {
   sinceLastPieceMs: number;
   firedAtMs: number;
   requestSentAtMs: number | null;
-  // The request's time limit: what was left of the fill wait as it went out, at most MOVE_REPLACE_TIMEOUT_MS (R1_MIN_LEFT_MS).
+  // The request's effective time limit: what was left of the fill wait as it went out, at most MOVE_REPLACE_TIMEOUT_MS and at least the
+  // client's floor (R1_CLIENT_TIMEOUT_FLOOR_MS), as the client uses it.
   timeoutMs: number | null;
   answeredAtMs: number | null;
   inFlight: number | null;

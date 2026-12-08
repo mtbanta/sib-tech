@@ -16,7 +16,7 @@ import { AlpacaError } from "./alpaca-trading.ts";
 import type { SellBroker } from "./broker.ts";
 import { MAX_EARLY_WAKES } from "./early-wake.ts";
 import type { PauseEnd } from "./cancel-seen.ts";
-import { MOVED_TAKE_PROFIT, MOVE_ALPACA_TEXT_MAX, MOVE_CLIENT_ID_PREFIX, MOVE_FILL_WAIT_MS, MOVE_MAX_PER_SALE, MOVE_PARALLEL, type MovePlan, MOVE_SEND_WINDOW_MS, MOVE_SETS_CLIENT_ID, type MoveRow, type MoveWatch, MOVE_REPLACE_TIMEOUT_MS, MOVE_STOPS_TIMEOUT_MS, MOVE_VIEW_MAX_AGE_MS, moveFloor, pricedMoves, type QuoteIn, R1_CLOSEOUTS_KEPT, R1_GRACE_MS, R1_MIN_LEFT_MS, type R1Row, type R1State, R1_VIEW_MAX_AGE_MS, type Skip, stopVerdict, structuralCandidates, withStops } from "./moved-take-profit.ts";
+import { MOVED_TAKE_PROFIT, MOVE_ALPACA_TEXT_MAX, MOVE_CLIENT_ID_PREFIX, MOVE_FILL_WAIT_MS, MOVE_MAX_PER_SALE, MOVE_PARALLEL, type MovePlan, MOVE_SEND_WINDOW_MS, MOVE_SETS_CLIENT_ID, type MoveRow, type MoveWatch, MOVE_REPLACE_TIMEOUT_MS, MOVE_STOPS_TIMEOUT_MS, MOVE_VIEW_MAX_AGE_MS, moveFloor, pricedMoves, type QuoteIn, R1_CLOSEOUTS_KEPT, R1_CLIENT_TIMEOUT_FLOOR_MS, R1_GRACE_MS, R1_MIN_LEFT_MS, type R1Row, type R1State, R1_VIEW_MAX_AGE_MS, type Skip, stopVerdict, structuralCandidates, withStops } from "./moved-take-profit.ts";
 import { isExitPair, pairBroken, pairStopLeg } from "./exit-pair.ts";
 import type { EndedEvent, EndedLookup } from "./ended-reports.ts";
 
@@ -1715,12 +1715,15 @@ export class Liquidator {
     //     can be in flight then: its sends are all answered (each lane call awaited) before the fill wait starts, and R1 runs only inside the
     //     fill wait, each R1 request's time limit ending by the wait's end, so R1's count is the lane's whole count;
     //   - the failure (R1-4): a refusal (its text kept), a 429, a timeout or an unclear answer changes nothing else: today's path runs after
-    //     the fill wait exactly as before (its cancel of every order reaches the old or the new order, whichever is open; one Alpaca is still
-    //     replacing refuses the cancel, and a later round of the sale cancels R1's order and sells what is left). After a 429 or an unclear
-    //     answer no further R1 is sent in this sale;
+    //     the fill wait exactly as before (its cancel of every order reaches the old or the new order, whichever is open). After a 429 or an
+    //     unclear answer no further R1 is sent in this sale;
     //   - the timing (R1-5): R1 never extends the fill wait or delays the cancel of every order: nothing is awaited for it, inside the wait or
-    //     after. Its request's time limit is what is left of the fill wait (read as the request goes out, at most MOVE_REPLACE_TIMEOUT_MS), so
-    //     its answer, or the client's timeout (an unclear answer), comes by the wait's end;
+    //     after. It is sent only with at least R1_MIN_LEFT_MS (1,300) of the fill wait left, so its answer is expected before the wait ends.
+    //     Its request's time limit is what is left of the fill wait (read as the request goes out, at most MOVE_REPLACE_TIMEOUT_MS; the client
+    //     never uses less than R1_CLIENT_TIMEOUT_FLOOR_MS, 500, which the minimum is above), so the client's timeout, if it comes, is at the
+    //     wait's end. The residual risk (for Michael): a replace Alpaca still holds past the wait's end makes Alpaca refuse the cancel of that
+    //     order; R1's order then rests, and the sale's wait for shares to come free can slow the close-out's leftovers, every symbol's, up to
+    //     its own 6 s bound, until R1's order is cancelled and what is left is sold (simulator: 10,050 ms and 8,550 against 2,500);
     //   - the rows (R1-6): `r1_replace` per request sent (written with the move rows at the end of the sale, or when its answer comes, if
     //     later), `r1_skipped` per position due but not sent, `r1_summary` once when the wait ends. Never throws into the sale.
     const r1Runner = (key: string, accepted: Array<{ groupId: string; row: MoveRow }>, last: number, view: { positions: Position[]; open: Order[]; atMs: number }, live: boolean | null) => {
@@ -1774,7 +1777,7 @@ export class Liquidator {
               ...(cid ? { clientOrderId: cid } : {}),
               reason: `${o.reason}, R1 leftover at the floor`,
               // Read by the lane as the request goes out (after `beforeSend`): what is then left of the fill wait, at most the client's usual
-              // limit, so the answer or the timeout comes by the wait's end (`beforeSend` refused under R1_MIN_LEFT_MS left).
+              // limit (`beforeSend` refused under R1_MIN_LEFT_MS left, so this is at least 1,300, above the client's 500 floor).
               get timeoutMs(): number {
                 return Math.max(1, Math.min(MOVE_REPLACE_TIMEOUT_MS, last - nowMs()));
               },
@@ -1786,7 +1789,8 @@ export class Liquidator {
               beforeSend: () => whyNot(a.groupId, s.curId),
               onSend: (x) => {
                 row.requestSentAtMs = x.atMs;
-                row.timeoutMs = Math.max(1, Math.min(MOVE_REPLACE_TIMEOUT_MS, last - x.atMs));
+                // The limit the client really uses (its floor applied), as G1-2 of R1's round 1 asked.
+                row.timeoutMs = Math.max(R1_CLIENT_TIMEOUT_FLOOR_MS, Math.min(MOVE_REPLACE_TIMEOUT_MS, last - x.atMs));
                 row.inFlight = x.inFlight;
                 sentNow = true;
                 inFlight++;

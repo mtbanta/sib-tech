@@ -632,7 +632,7 @@ export class CommandProcessor {
         const day = await this.d.store.getDay(date);
         const next = await this.d.sessions.next(now).catch(() => null);
         const nextDay = next && next.date !== date ? await this.d.store.getDay(next.date).catch(() => null) : null;
-        await this.say(r1StatusReply(day, next ? { date: next.date, day: nextDay } : null));
+        await this.say(r1StatusReply(date, day, next ? { date: next.date, day: nextDay } : null));
         return;
       }
       case "trail": {

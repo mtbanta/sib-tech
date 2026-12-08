@@ -21,18 +21,25 @@ export function r1On(day: Pick<DayRecord, "phases"> | null | undefined): boolean
   return day?.phases?.[R1_PHASE] === "on";
 }
 
-// What it does, in one sentence (the replies and the status line).
-const WHAT = "in each close-out (the regular one, the mid-day one and the afternoon window's, with their retries), a moved take-profit that has filled in part, with no further piece for 300 ms, has its limit replaced once at the stop plus 2 cents; any refusal or unclear answer leaves today's path";
+// What it does, in one sentence (the replies). The close-outs that carry it (worker.ts, r1For): the regular one, the first mid-day one and
+// the afternoon window's, each with its retries; never the second mid-day close-out (Worker.middayPhase2, MIDDAY_PAUSE_2: giving it R1 is
+// a money change for Michael and group 1, so it is named here as not covered).
+const WHAT = "in the regular close-out, the first mid-day close-out and the afternoon window's close-out (each with its retries; not the second mid-day close-out, 12:30 PM CT by default), a moved take-profit that has filled in part, with no further piece for 300 ms, has its limit replaced once at the stop plus 2 cents; any refusal or unclear answer leaves the usual sale";
+// Each try of a close-out reads the switch as it starts (r1For is asked at every try).
+const TRIES = "A try already selling keeps its setting; the close-out's next try reads the switch again.";
 
-// The reply to `r1 on` / `r1 off` stored for today's record (a trading day whose session has not closed), as pairReply words it.
+// The reply to `r1 on` / `r1 off` stored for today's record (a trading day whose session has not closed), as pairReply words it. After
+// today's regular close-out has run (its day phase `closeout` written) nothing is left today for R1 (group 2, round 1 of R1: the switch is
+// still stored for today, which does nothing; the reply says so and what to send instead).
 export function r1Reply(on: boolean, day: DayRecord, date: string, was: boolean, now: Date): string {
   const name = dayWord(date);
   if (day.status === "lapsed") return `R1 ${on ? "on" : "off"} stored for ${name}, but that day opened with limits undecided, so there is no trading and this changes nothing.`;
   const phase = sessionPhase(day, now);
   const which = phase === "open" ? `today, ${name}` : phase === "before_open" && day.openAt ? `${name} (its session opens at ${centralClock(day.openAt)})` : name;
   const ref = phase === "open" ? "today" : "that day";
-  if (!on) return `R1 off for ${which}${was ? "" : "; it was not on"}: close-outs sell partly filled moves by today's path. A close-out already running keeps the setting it started with.`;
-  return `R1 on for ${which}${was ? " (it was already on)" : ""}: ${WHAT}. It applies from the next close-out that starts. For ${ref} only: off again at the start of the next trading day, or with \`r1 off\`.`;
+  if (day.phases?.closeout) return `R1 ${on ? "on" : "off"} stored for ${name}, but its regular close-out has already run, so nothing is left for R1 to do that day. For the next trading day, send \`r1 ${on ? "on" : "off"}\` after the close.`;
+  if (!on) return `R1 off for ${which}${was ? "" : "; it was not on"}: close-outs sell partly filled moves the usual way. ${TRIES}`;
+  return `R1 on for ${which}${was ? " (it was already on)" : ""}: ${WHAT}. It applies from the next close-out try that starts. ${TRIES} For ${ref} only: off again at the start of the next trading day, or with \`r1 off\`.`;
 }
 
 // Stored for the next trading day (sent after the close, or on a day with no session), as pairNextReply words it.
@@ -53,14 +60,15 @@ export function r1NotStoredReply(on: boolean, nextDate: string | null, why: stri
   return `${lead}, ${dayWord(nextDate)}, and there is no limits request for that day yet. I post it after the market closes; send \`${word}\` again after that post.`;
 }
 
-// The reply to `r1` alone: today's switch, and the next trading day's when it is stored on.
-export function r1StatusReply(today: DayRecord | null, next: { date: string; day: DayRecord | null } | null): string {
-  const t = today && today.isTradingDay ? `R1 today: ${r1On(today) ? "on" : "off"}.` : "R1 today: no session today.";
-  const n = next && next.date !== today?.tradeDate && next.day && r1On(next.day) ? ` Stored on for ${dayWord(next.date)}, the next trading day.` : "";
+// The reply to `r1` alone: the switch for the trading day of `date` (New York's date, which after 11:00 PM CT is the next calendar day, so
+// it is named), and the next trading day's when it is stored on.
+export function r1StatusReply(date: string, today: DayRecord | null, next: { date: string; day: DayRecord | null } | null): string {
+  const t = today && today.isTradingDay ? `R1 for ${dayWord(date)}: ${r1On(today) ? "on" : "off"}.` : `R1: no session on ${dayWord(date)}.`;
+  const n = next && next.date !== date && next.day && r1On(next.day) ? ` Stored on for ${dayWord(next.date)}, the next trading day.` : "";
   return `${t}${n} \`r1 on\` / \`r1 off\` switch it for one day (after the close, the next trading day).`;
 }
 
-// The `status` line, shown only on a day it is on (the status message stays short on the usual day).
+// The `status` line, shown only on a day it is on (the status message stays short on the usual day); the day is named (see above).
 export function r1StatusLine(day: DayRecord): string {
-  return r1On(day) ? "R1 today: on (a partly filled move's leftover replaced once at the stop plus 2 cents, in each close-out)" : "";
+  return r1On(day) ? `R1 for ${dayWord(day.tradeDate)}: on (a partly filled move's leftover replaced once at the stop plus 2 cents, in the regular, first mid-day and afternoon close-outs)` : "";
 }
