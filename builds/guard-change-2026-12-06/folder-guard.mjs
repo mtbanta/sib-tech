@@ -83,7 +83,7 @@
 //    would make it a file name; builds/*.md is fine).
 //    None of these apply when the command may run another program than the one named: when its words (never a
 //    heredoc body) hold hash, alias, unalias, enable, disable, functions, function, source, autoload, trap,
-//    emulate or zmodload anywhere, a program named ".", typeset or its kin with an f option, a name followed by
+//    emulate, zmodload or eval anywhere, a program named ".", typeset or its kin with an f option, a name followed by
 //    ( ), or PATH, path, FPATH, fpath, BASH_ENV, ENV, ZDOTDIR or zsh's functions, aliases, commands and kin
 //    (assigned, subscripted or named alone), or when the program is named by a path outside /bin, /usr/bin,
 //    /usr/local/bin and /opt/homebrew/bin (a scratch script named grep or cat).
@@ -139,7 +139,7 @@
 // - A body of an unquoted heredoc is checked only for the paths written in it; a $( ) inside it is not read as a
 //   command (unchanged by the change of 2026-12-06).
 // - A redefined program name or a prepared file: point 4 gives no text position when the command's own words
-//   define a function or alias, use hash, enable, disable, source, ".", autoload, trap, emulate or zmodload, change
+//   define a function or alias, use hash, enable, disable, source, ".", autoload, trap, emulate, zmodload or eval, change
 //   PATH, fpath or zsh's command tables, name GREP_OPTIONS or RIPGREP_CONFIG_PATH, or name the program by a path
 //   outside the system folders (round 3 and its check). Not seen: such a name or setting built at
 //   run time (for example GREP_OPTIONS spelled from pieces, or exported by eval of escaped text), a setting in the
@@ -1202,10 +1202,12 @@ const RG_LONG_VAL = new Set([
 // any word equal to one of these gives no text position anywhere in the command (round 3; source, autoload, trap,
 // emulate and zmodload from the round 3 check, measured on 2026-12-07 in /bin/bash and /bin/zsh -f with stand-in
 // files: ". file; grep PATTERN x" ran a function grep defined in the file, and fpath=(dir); autoload grep ran a
-// file named grep in dir).
+// file named grep in dir). eval too: its text is read only when the guard reaches it, but in a loop it can run
+// before a grep written earlier runs again (for i in 1 2; do grep PATTERN x; eval 'hash -p /bin/cat grep'; done
+// ran cat on the pattern in the second pass; measured on 2026-12-07 in /bin/bash with stand-in files).
 const REDEFINE_WORDS = new Set([
   "hash", "alias", "unalias", "enable", "disable", "functions", "function", "source", "autoload", "trap", "emulate",
-  "zmodload",
+  "zmodload", "eval",
 ]);
 // typeset and its kin define or autoload a function with an option holding f (typeset -fu grep).
 const TYPESET_LIKE = new Set(["typeset", "declare", "local", "readonly", "export", "integer", "float"]);

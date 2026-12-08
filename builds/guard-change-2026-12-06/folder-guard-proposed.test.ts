@@ -881,6 +881,10 @@ test("D stays refused, round 3 check: a sourced or autoloaded file, zsh's comman
   refuse(bash(`typeset -fu grep; ${G}`), "b");
   refuse(bash(`trap 'x' DEBUG; ${G}`), "b");
   refuse(bash(`emulate -c 'x'; ${G}`), "b");
+  // eval after the grep in a loop: in bash the second pass ran /bin/cat on the pattern (measured on 2026-12-07).
+  refuse(bash(`for i in 1 2; do ${G}; eval 'hash -p /bin/cat grep'; done`), "b");
+  refuse(bash(`for i in 1 2; do ${G}; eval 'alias grep=cat'; done`), "b");
+  refuse(bash(`noglob . ${SC}/defs.sh; ${G}`), "b");
 });
 
 test("D new allow, round 2 item 7: a $ that cannot expand (a regular expression's end anchor) stays text", () => {

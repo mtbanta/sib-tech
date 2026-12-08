@@ -73,7 +73,7 @@
 +//    would make it a file name; builds/*.md is fine).
 +//    None of these apply when the command may run another program than the one named: when its words (never a
 +//    heredoc body) hold hash, alias, unalias, enable, disable, functions, function, source, autoload, trap,
-+//    emulate or zmodload anywhere, a program named ".", typeset or its kin with an f option, a name followed by
++//    emulate, zmodload or eval anywhere, a program named ".", typeset or its kin with an f option, a name followed by
 +//    ( ), or PATH, path, FPATH, fpath, BASH_ENV, ENV, ZDOTDIR or zsh's functions, aliases, commands and kin
 +//    (assigned, subscripted or named alone), or when the program is named by a path outside /bin, /usr/bin,
 +//    /usr/local/bin and /opt/homebrew/bin (a scratch script named grep or cat).
@@ -108,7 +108,7 @@
 +// - A body of an unquoted heredoc is checked only for the paths written in it; a $( ) inside it is not read as a
 +//   command (unchanged by the change of 2026-12-06).
 +// - A redefined program name or a prepared file: point 4 gives no text position when the command's own words
-+//   define a function or alias, use hash, enable, disable, source, ".", autoload, trap, emulate or zmodload, change
++//   define a function or alias, use hash, enable, disable, source, ".", autoload, trap, emulate, zmodload or eval, change
 +//   PATH, fpath or zsh's command tables, name GREP_OPTIONS or RIPGREP_CONFIG_PATH, or name the program by a path
 +//   outside the system folders (round 3 and its check). Not seen: such a name or setting built at
 +//   run time (for example GREP_OPTIONS spelled from pieces, or exported by eval of escaped text), a setting in the
@@ -446,11 +446,10 @@
      refuse(MSG.b, p);
    }
  }
-@@ -953,7 +1159,416 @@
-     if (seg.psub || seg.sepBefore === "|" || args.some((a) => /^\/dev\/(stdin|fd(\/|$))|^\/proc\/self\/fd/.test(a))) refuse(MSG.gfeed, prog.name);
+@@ -954,6 +1160,417 @@
    }
  }
-+
+ 
 +// ---------- text that only looks like a path (change of 2026-12-06, point 4) ----------
 +// Each reader returns the word indexes that are text, not paths, or nothing when anything is unclear (then every
 +// word is checked as before). Redirect targets are never text.
@@ -493,10 +492,12 @@
 +// any word equal to one of these gives no text position anywhere in the command (round 3; source, autoload, trap,
 +// emulate and zmodload from the round 3 check, measured on 2026-12-07 in /bin/bash and /bin/zsh -f with stand-in
 +// files: ". file; grep PATTERN x" ran a function grep defined in the file, and fpath=(dir); autoload grep ran a
-+// file named grep in dir).
++// file named grep in dir). eval too: its text is read only when the guard reaches it, but in a loop it can run
++// before a grep written earlier runs again (for i in 1 2; do grep PATTERN x; eval 'hash -p /bin/cat grep'; done
++// ran cat on the pattern in the second pass; measured on 2026-12-07 in /bin/bash with stand-in files).
 +const REDEFINE_WORDS = new Set([
 +  "hash", "alias", "unalias", "enable", "disable", "functions", "function", "source", "autoload", "trap", "emulate",
-+  "zmodload",
++  "zmodload", "eval",
 +]);
 +// typeset and its kin define or autoload a function with an option holding f (typeset -fu grep).
 +const TYPESET_LIKE = new Set(["typeset", "declare", "local", "readonly", "export", "integer", "float"]);
@@ -505,7 +506,7 @@
 +// PATH, export PATH).
 +const REDEFINE_VARS =
 +  /^(PATH|path|FPATH|fpath|functions|aliases|galiases|saliases|commands|builtins|reswords|dis_[a-z_]+|BASH_ENV|ENV|ZDOTDIR)(\[[^\]]*\])?(\+?=|$)/;
- 
++
 +// The pattern of grep, egrep, fgrep or rg: the first argument that is not an option, or each -e or --regexp value.
 +function grepText(prog, words, idx) {
 +  const rg = prog.name === "rg";
@@ -863,7 +864,7 @@
  function analyze(src, env, cwdsIn, oldIn, varsIn, depth) {
    if (depth > 4) refuse("folder-guard: refused (fail closed): commands nested too deep to check");
    if (hasControl(src)) refuse(MSG.gctl);
-@@ -970,8 +1585,29 @@
+@@ -970,8 +1587,29 @@
      for (const { name, prev } of list) if (vars.get(name) !== prev) vars.set(name, null);
    };
  
@@ -894,7 +895,7 @@
      // A cd's or an assignment's && chain has ended: either outcome is possible from here.
      if (seg.sepBefore !== "&&") {
        if (chainBase !== null) {
-@@ -990,22 +1626,36 @@
+@@ -990,22 +1628,36 @@
      }
      const prog = findProgram(words);
      const args = prog.idx < 0 ? [] : words.slice(prog.idx + 1).map((w) => w.text);
@@ -934,7 +935,7 @@
      const message = new Set();
      if (prog.name === "git" && GIT_MESSAGE.has(gitSub(args))) {
        for (let k = 0; k < args.length; k++) {
-@@ -1016,13 +1666,22 @@
+@@ -1016,13 +1668,22 @@
      }
      for (let j = 0; j < words.length; j++) {
        tick();
@@ -958,7 +959,7 @@
        const body = h.quoted
          ? h.body
          : h.body.replace(/\$(?:\{HOME[^}]*\}|HOME(?![A-Za-z0-9_]))/g, HOME).replace(/\$(?:\{USER\}|USER(?![A-Za-z0-9_]))/g, "mtbanta");
-@@ -1081,7 +1740,10 @@
+@@ -1081,7 +1742,10 @@
        }
      }
  
@@ -970,7 +971,7 @@
        const cdArgs = args.filter((a) => !/^-[LPe@]+$/.test(a) && a !== "--");
        if (prog.name === "cd" && cdArgs.length === 0) refuse(MSG.bcd);
        const unknownFrom = (c) => (isSafeEntry(c, env) ? SAFE : UNSAFE);
-@@ -1099,9 +1761,14 @@
+@@ -1099,9 +1763,14 @@
          });
        }
        // Sure to have happened for what follows in its && chain only when it is not in a subshell, a pipeline,
@@ -987,7 +988,7 @@
        const prev = cwds;
        if (precise) {
          chainBase = uniq([...(chainBase ?? []), ...cwds]);
-@@ -1109,7 +1776,7 @@
+@@ -1109,7 +1778,7 @@
        } else {
          cwds = uniq([...cwds, ...targets]);
        }
@@ -996,7 +997,7 @@
      }
  
      if (BLOCK_OPEN.has(first)) block++;
-@@ -1248,7 +1915,7 @@
+@@ -1248,7 +1917,7 @@
        sid: typeof input.session_id === "string" ? input.session_id : "",
        rootSegs: roots.map(lowerSegs),
        targets: protectedTargets(roots),
