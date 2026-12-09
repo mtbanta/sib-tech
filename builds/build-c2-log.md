@@ -1777,3 +1777,19 @@ Written by CC per Michael's 4:05 PM instructions ("By 7:15 AM Wednesday: a hando
 - **Guard tally this session: 8** (rule e on the project's settings files; rule d on `/private/tmp/claude-501/s`, the offered scratch folder, the project's temp folder (twice, the second the one-time search Michael allowed), this session's temp folder; one rule d on a `grep` whose pattern looked like a path, run instead as `find-paths.mjs`; one rule d on a builder's mistyped path). None else worked around. Builders' and reviewers' tallies are in their entries.
 - **Slips by CC:** time labels written ahead of the clock (corrected above); none of the commands compound or inline.
 - **Not yet done:** the push. Without it the handoff's "committed and pushed" and "safe to restart" cannot be given.
+
+## Michael's answers to the "Waiting on you" list (Tuesday 2026-12-08, received by 7:14 PM CT by `date`), saved verbatim
+
+Answers to your "Waiting on you" list:
+
+1. Push: yes. Push all branches now (main, the release branch, rollback-v60 and tonight's piece branches). Don't reword or amend anything already committed. If the auto-mode check refuses again, stop and tell me, and I'll run the push myself with "!". The pre-push secret scan must run and print clean.
+2. Fill wait: change it from 2 s to 3 s.
+3. Quote-less positions: change this. A position with no quote at all should get its P-all move at the stop plus 2 cents like every other position, since the floor price needs no quote. Keep recording that the quote was missing. If this turns out to be more than a small change, stop and tell me before building it.
+4. P-all's reach: keep it as built (flatten, the loss stop's sale, the carried-position sale).
+5. Fly script: approved. It counts as a Fly check under the exception. Keep it read-only, never print, copy or log the token, and use it only for deploys and Fly checks.
+
+Build items 2 and 3 together. Change nothing else in money code. Group 1 and group 2 reviews, at least 3 rounds each; more than 3 hours remain before the open, so use as much of that time as the reviews need. Full test suite, then deploy through the off-hours checker from a clean copy, finishing before 8:00 AM CT. Make a rollback branch for the current release first. Take the release number only from the checker's output or the worker's start-up record.
+
+Optional, group 2 only, separate commit: add the midday2_skipped and midday_startup log rows the briefs expect. If either one turns out to be more than a small change, skip it and tell me.
+
+After the push and the deploy: update the handoff in the C2 log and PROJECT_STATE.md with the new release, its rollback branch, and the 10:30, 12:30 and end-of-day wait commands for the new session (archive the log under the archive rule if it's due). Do disk hygiene, stop every process, then send "safe to restart".
