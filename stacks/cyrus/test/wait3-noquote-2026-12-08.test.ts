@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MOVE_FILL_WAIT_MS, MOVE_PRICE_ALL_AT_FLOOR, R1_MIN_LEFT_MS, R1_VIEW_MAX_AGE_MS, pricedMoves } from "../src/moved-take-profit.ts";
-import { D, holdPosition, r1World } from "./r1-sim.ts";
+import { D, holdPosition, partialScenario, r1World } from "./r1-sim.ts";
 
 const now = 1_000_000;
 const cand = (stop: number, oldLimit: number) => [{ symbol: "AAA", qty: 1, legId: "tp", groupId: "g", oldLimit, stopPrice: stop }];
@@ -81,6 +81,21 @@ test("item 3, through the sale: a failed quote read as a whole still skips every
   assert.equal(movedRows(w).length, 0);
   assert.equal(w.sim.replaceCalls.length, 0);
   assert.deepEqual(w.logs.filter((l) => l.e === "move_phase_skipped").map((l) => l.d.why), ["quote read failed"]);
+});
+
+test("item 3, R1 with P-all on: a partly filled no-quote move (6 of 10) is already at the floor: `r1_skipped` \"already at floor\", no R1 request, no re-cancel", async () => {
+  const w = r1World({ waitEvent: true });
+  await partialScenario(w, [{ atMs: 200, qty: 6 }]);
+  w.moves.quotes = async () => new Map(); // no quote for AAA
+  await w.liquidator.flatten({ reason: "close-out", tradeDate: D, r1: { key: `${D}|close-out` } });
+  w.sim.advance(5_000);
+  await new Promise<void>((r) => setImmediate(r));
+  const row = movedRows(w)[0]!;
+  assert.deepEqual([row.floorWhy, row.bid, row.limit, row.floor], ["no_quote", null, 19.94, 19.94]);
+  assert.deepEqual(w.logs.filter((l) => l.e === "r1_skipped").map((l) => l.d.why), ["already at floor"]);
+  assert.equal(w.logs.filter((l) => l.e === "r1_replace" || l.e === "r1_recancel").length, 0);
+  assert.equal(w.sim.replaceCalls.length, 1, "the move's replace only");
+  assert.equal(w.sim.oversellAttempts, 0);
 });
 
 // The market sits at 19.93: above the stop (19.92), below the floor (19.94), so the moved take-profit rests until the test fills it.
