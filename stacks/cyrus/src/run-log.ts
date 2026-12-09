@@ -207,6 +207,11 @@ export const STORED_INFO_EVENTS = new Set([
   "rescreen_phase_write_failed",
   "rescreen_step_failed",
   "midday2_closeout",
+  // Michael's optional item of 2026-12-08 (evening; logging only, group 2): "add the midday2_skipped and midday_startup log rows the briefs
+  // expect". The second pause skipped after an afternoon window (`date`, `why`, `pauseAt`), and a start during a mid-day pause and what it
+  // decided (`action`, `deploy`, `release`, `pause` 2 for the second pause). Before this they were in Fly's log only.
+  "midday2_skipped",
+  "midday_startup",
   // Michael's ruling B of 2026-11-12: every fresh stop's time to confirm, and the 15 second limit.
   "fresh_stop_confirmed",
   "fresh_stop_timeout",
