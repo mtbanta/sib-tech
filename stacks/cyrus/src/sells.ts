@@ -1603,8 +1603,9 @@ export class Liquidator {
     // Armed only when R1's change may still have been in progress as the cancel of every order went out: the round's own read of open orders,
     // made just before it, showed the order R1 changed still pending replace, or R1's request had no answer yet, or R1's answer was "unclear"
     // (Michael's one-line R1 change of 2026-12-08: "fix 1 also switches on when R1's answer was "unclear""; the client's time limit on R1's
-    // request ends with the fill wait or before it (at most MOVE_REPLACE_TIMEOUT_MS), so R1 is usually answered "unclear" by the arming, and a lagging list can show the changed order as
-    // "new"). An R1 order already in force then and answered accepted was reached by that cancel, so a list that is slow to show the cancel
+    // request ends with the fill wait or before it (at most MOVE_REPLACE_TIMEOUT_MS), so R1 is usually answered "unclear" by the arming
+    // (with the 3 s wait an R1 sent with more than 2 s left can time out to "unclear" on its own before the wait ends; the outcome is the
+    // same), and a lagging list can show the changed order as "new"). An R1 order already in force then and answered accepted was reached by that cancel, so a list that is slow to show the cancel
     // never starts a re-cancel for it. An unclear R1 whose change was in fact finished and reached by the cancel, seen with a lagging list,
     // can cost one cancel by id more (accepted as harmless: the client counts 404 and 422, already ended, as done); an unclear R1 that never
     // happened at Alpaca shows no new order, so nothing is sent (r1Working).

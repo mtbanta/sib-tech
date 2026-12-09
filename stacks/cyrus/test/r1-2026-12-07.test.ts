@@ -499,7 +499,7 @@ test("R1-5: an R1 replace that never settles holds nothing up (no real-time wait
   assert.equal(w.sim.oversellAttempts, 0);
 });
 
-test("R1-5 (G1-2): R1 is sent only with at least 1,300 ms of the fill wait left: a piece at 400 ms is replaced at 700 ms with a 1,300 ms time limit (above the client's 500 floor, recorded as the client uses it); a piece at 500 ms gives `r1_skipped` (1,200 ms left) and exactly R1 off's sale", async () => {
+test("R1-5 (G1-2): R1 is sent only with at least 1,300 ms of the fill wait left: a piece at 1,400 ms is replaced at 1,700 ms with a 1,300 ms time limit (above the client's 500 floor, recorded as the client uses it); a piece at 1,500 ms gives `r1_skipped` (1,200 ms left) and exactly R1 off's sale", async () => {
   // The pieces SHIFT (1 s) later than with the 2 s fill wait (400 and 500 ms then), so the time left is as before.
   const w = r1World({ waitEvent: true });
   const { t0 } = await partialScenario(w, [{ atMs: 400 + SHIFT, qty: 6 }]);
