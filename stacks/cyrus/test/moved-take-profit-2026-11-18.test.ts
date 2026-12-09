@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Liquidator, SellGate } from "../src/sells.ts";
-import { MOVED_TAKE_PROFIT, MOVE_FILL_WAIT_MS, MoveWatch, type MoveRow, pricedMoves, structuralCandidates, withStops } from "../src/moved-take-profit.ts";
+import { MOVED_TAKE_PROFIT, MOVE_FILL_WAIT_MS, MoveWatch, moveWaitCap, type MoveRow, pricedMoves, structuralCandidates, withStops } from "../src/moved-take-profit.ts";
 import { OrderUpdateHandler, type TradeUpdate } from "../src/order-stream.ts";
 import { MemoryStore } from "../src/store.ts";
 import { order } from "./helpers.ts";
@@ -489,7 +489,8 @@ test("a burst of live updates during the wait does not end it early: the count b
   sim.onOrderEvent = (event, o, atMs) => watch.onUpdate({ event, order: o, positionQty: null, atMs });
   const gate = new SellGate({ broker: sim, say: async () => true, nowMs: () => sim.simMs });
   let wakes = 0;
-  // An update for these symbols every 50 ms (40 in the 2 s, ten times a move's own 3 or 4).
+  // An update for these symbols every 50 ms (60 in the 3 s wait; the cap, moveWaitCap, allows 620 turns for one move since Michael's answer
+  // of 2026-12-08, evening; it was 60).
   const waitEvent = async (_s: ReadonlySet<string>, ms: number) => { const step = Math.min(ms, 50); sim.advance(step); wakes++; return step < ms; };
   const quotes = async (symbols: string[]) => new Map(symbols.map((s) => [s, { bid: sim.prices.get(s)!, ask: sim.prices.get(s)! + 0.01, atMs: sim.simMs }]));
   const stopsFor = async (legs: Array<{ legId: string; groupId: string }>) => new Map(legs.map((l) => [l.legId, sim.orders.find((o) => o.groupId === l.groupId)!.legs.find((x) => x.type === "stop")!.stopPrice!]));
@@ -501,7 +502,7 @@ test("a burst of live updates during the wait does not end it early: the count b
   await liquidator.flatten({ reason: "close-out", tradeDate: D });
   assert.equal(sim.sellLog.length, 0, "the move filled at 1.6 s; it was not cancelled by an early end of the wait");
   assert.equal(sim.heldQty("AAA"), 0);
-  assert.ok(wakes <= 40 + 20 * 1, `bounded (${wakes} waits)`);
+  assert.ok(wakes <= moveWaitCap(1, false), `bounded (${wakes} waits)`);
 });
 
 

@@ -17,7 +17,7 @@ import type { SellBroker } from "./broker.ts";
 import { MAX_EARLY_WAKES } from "./early-wake.ts";
 import { requestScope, type Scope } from "./request-scope.ts";
 import type { PauseEnd } from "./cancel-seen.ts";
-import { MOVED_TAKE_PROFIT, MOVE_ALPACA_TEXT_MAX, MOVE_CLIENT_ID_PREFIX, MOVE_FILL_WAIT_MS, MOVE_MAX_PER_SALE, MOVE_PARALLEL, type MovePlan, MOVE_SEND_WINDOW_MS, MOVE_SETS_CLIENT_ID, type MoveRow, type MoveWatch, MOVE_REPLACE_TIMEOUT_MS, MOVE_STOPS_TIMEOUT_MS, MOVE_VIEW_MAX_AGE_MS, moveFloor, pricedMoves, type QuoteIn, R1_CLOSEOUTS_KEPT, R1_CLIENT_TIMEOUT_FLOOR_MS, R1_GRACE_MS, R1_MIN_LEFT_MS, type R1LateWatch, type R1Row, type R1State, R1_VIEW_MAX_AGE_MS, type Skip, stopVerdict, structuralCandidates, withStops } from "./moved-take-profit.ts";
+import { MOVED_TAKE_PROFIT, MOVE_ALPACA_TEXT_MAX, MOVE_CLIENT_ID_PREFIX, MOVE_FILL_WAIT_MS, MOVE_MAX_PER_SALE, MOVE_PARALLEL, type MovePlan, MOVE_SEND_WINDOW_MS, MOVE_SETS_CLIENT_ID, type MoveRow, type MoveWatch, MOVE_REPLACE_TIMEOUT_MS, MOVE_STOPS_TIMEOUT_MS, MOVE_VIEW_MAX_AGE_MS, moveFloor, moveWaitCap, pricedMoves, type QuoteIn, R1_CLOSEOUTS_KEPT, R1_CLIENT_TIMEOUT_FLOOR_MS, R1_GRACE_MS, R1_MIN_LEFT_MS, type R1LateWatch, type R1Row, type R1State, R1_VIEW_MAX_AGE_MS, type Skip, stopVerdict, structuralCandidates, withStops } from "./moved-take-profit.ts";
 import { isExitPair, pairBroken, pairStopLeg } from "./exit-pair.ts";
 import type { EndedEvent, EndedLookup } from "./ended-reports.ts";
 
@@ -2149,7 +2149,9 @@ export class Liquidator {
         // R1 (only with `o.r1`): checked at each turn of this wait; its wake-ups at a due time are allowed for on top of today's count (one
         // R1 chance per move), so the count never ends this wait sooner than before.
         const r1 = o.r1 ? r1Runner(o.r1.key, accepted, last, { positions: held, open, atMs: readAtMs }, live) : null;
-        const maxWaits = 40 + 20 * accepted.length + (r1 ? 2 * accepted.length : 0); // a move makes 3 or 4 updates (replaced, new, fill, the stop's cancel)
+        // What bounds this loop: the time (`last`), and the count (moveWaitCap, sized for a burst of live updates over the whole wait, a
+        // backstop against a hot loop). It ends early once every accepted move has filled. No request is made inside it.
+        const maxWaits = moveWaitCap(accepted.length, r1 !== null);
         for (let i = 0; i < maxWaits && this.d.now().getTime() < last && !accepted.every((a) => mv.watch.filled(a.groupId)); i++) {
           if (yieldNow()) break;
           const due = r1 ? r1.check() : null;
