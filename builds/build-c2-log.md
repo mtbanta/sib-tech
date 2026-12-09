@@ -1825,3 +1825,15 @@ Correction to my last message: auto mode stays on, always; don't ask me to switc
 Everything else stands: the cap change in group 1's rounds, the full suite, and the deploy through the checker before 8:00 AM CT.
 
 CC's reading: the one attempt is made once every new branch is committed (after the deploy and the handoff commits), so it carries everything.
+- **Release `release-2026-12-09b` assembled** (clone `wt-rel2`): main `066268f`, then branch A (`c390afd`, `064d708`, `a52acd1` the wake-up cap, `477f8a3` wording), then branch B (`141befe`); head `e4b7101`. Full suite **2,468 of 2,468**. **Round 2: group 1 PASS, group 2 PASS** on `e4b7101`. Group 1's notes: "no request is made inside it" is not quite true with R1 on (R1 may fire one unawaited replace per move; nothing under P-all); the burst tests are simulated. Group 2's notes: two comment wordings above `moveWaitCap`, one test comment. Reviewers' slips: large outputs saved by the harness under the home folder, not opened.
+
+## Michael's answer on the cap's log row and a check (Tuesday 2026-12-08, evening), saved verbatim
+
+Yes to the log row: one row when the cap, not the clock, ends a fill wait, with the wake-up count, the cap, the number of moves watched and the time waited. Records only, bounded, added to the stored list so it actually lands in events (tonight's missing-rows lesson). Group 1 checks its lines in the wait, group 2 the row and the briefs.
+
+One check before the deploy, with figures: does 1,200 wake-ups cover the full 3 s when 30 moves are watched and each symbol updates every 50 ms (about 1,800 wake-ups in 3 s if every symbol's update wakes the wait)? Same question for the counts between 1 and 30 moves. If the cap would end a busy close-out early, tell me the change needed before making it.
+- **CC's check for Michael (the cap at a 50 ms pace per symbol):** cap 600 + 20 per move against 60 wake-ups per symbol in 3 s covers the full wait up to 15 moves (900 against 900); 16 moves end at about 2.9 s, 20 at 2.5 s, 25 at 2.2 s, 30 at 2.0 s. Read from worker.ts (`afterOrderUpdate`, `waitEvent`): only Alpaca's order updates for the moved symbols wake the wait, not quotes; about 5 to 10 per moved symbol (inferred, not measured), so 150 to 300 at 30 moves. The change offered: 600 + 120 per move.
+
+## Michael's decision on the cap (Tuesday 2026-12-08, evening), saved verbatim
+
+Keep the cap at 600 plus 20 per move. Only order updates wake the wait, so a full close-out needs about 150 to 300 wake-ups, well under 1,200, and the new log row will show it if the cap ever ends a wait. Carry on: the log row and the comment fixes, round 3 of both groups, the full suite, then the deploy before 8:00 AM CT.
