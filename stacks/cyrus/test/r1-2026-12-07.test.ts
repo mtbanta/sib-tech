@@ -33,6 +33,9 @@ afterEach(() => {
 });
 
 const KEY = `${D}|close-out`;
+// The 1 s the fill wait grew by (Michael's item 2 of 2026-12-08, evening: 2 s to 3 s); the tests that depend on the time left in the fill
+// wait move their pieces this much later.
+const SHIFT = MOVE_FILL_WAIT_MS - 2_000;
 const rows = (w: R1World) => w.logs.filter((l) => l.e === "r1_replace").map((l) => l.d as unknown as R1Row);
 const skips = (w: R1World) => w.logs.filter((l) => l.e === "r1_skipped").map((l) => l.d as Record<string, unknown>);
 const summary = (w: R1World) => w.logs.filter((l) => l.e === "r1_summary").map((l) => l.d as Record<string, unknown>);
@@ -54,9 +57,9 @@ function spyLane(w: R1World): Array<{ orderId: string; qty: number; limitPrice: 
 }
 
 // ------------------------------------------------------------------ the constants and the switch ------------------------------------------------------------------
-test("R1-2: the grace is 300 ms (CC's decision from Alpaca's fill records); the sale's read serves R1's check for 8 s, under the lane's 10 s cap; every new row is stored", () => {
+test("R1-2: the grace is 300 ms (CC's decision from Alpaca's fill records); the sale's read serves R1's check for 9 s (8 s before the 3 s fill wait of 2026-12-08, evening), under the lane's 10 s cap; every new row is stored", () => {
   assert.equal(R1_GRACE_MS, 300);
-  assert.equal(R1_VIEW_MAX_AGE_MS, 8_000);
+  assert.equal(R1_VIEW_MAX_AGE_MS, 9_000);
   assert.ok(R1_VIEW_MAX_AGE_MS <= 10_000);
   for (const e of ["r1_switch", "r1_not_stored", "r1_replace", "r1_skipped", "r1_summary"]) assert.ok(STORED_INFO_EVENTS.has(e), e);
 });
@@ -99,7 +102,7 @@ async function cmdWorld(nowIso: string, calendar: Array<{ date: string; open: st
 test("R1-1: in session `r1 on` is stored for today only, the worker's copy at once, one `r1_switch` row; `r1` says so; `r1 off` clears it; plain one-line replies with no footer and no dashes", async () => {
   const w = await cmdWorld(`${D}T15:00:00Z`, [full(D), full("2026-11-03")], [D, "2026-11-03"]);
   const on = await w.send("r1 on");
-  assert.match(on, /^R1 on for today, Monday 2026-11-02: in the regular close-out, the first mid-day close-out and the afternoon window's close-out \(each with its retries; not the second mid-day close-out, 12:30 PM CT by default\), .* has its limit replaced once at the stop plus 2 cents; it is sent only when at least 1\.3 s of the 2 s fill wait is left, so it may not fire often; any refusal or unclear answer leaves the usual sale; while every close-out move is priced at the stop plus 2 cents \(P-all\), R1 finds each one already there and sends nothing\. It applies from the next close-out try that starts\. A try already selling keeps its setting; the close-out's next try reads the switch again\. For today only: off again at the start of the next trading day, or with `r1 off`\.$/);
+  assert.match(on, /^R1 on for today, Monday 2026-11-02: in the regular close-out, the first mid-day close-out and the afternoon window's close-out \(each with its retries; not the second mid-day close-out, 12:30 PM CT by default\), .* has its limit replaced once at the stop plus 2 cents; it is sent only when at least 1\.3 s of the 3 s fill wait is left, so it may not fire often; any refusal or unclear answer leaves the usual sale; while every close-out move is priced at the stop plus 2 cents \(P-all\), R1 finds each one already there and sends nothing\. It applies from the next close-out try that starts\. A try already selling keeps its setting; the close-out's next try reads the switch again\. For today only: off again at the start of the next trading day, or with `r1 off`\.$/);
   assert.equal((await w.store.getDay(D))?.phases[R1_PHASE], "on");
   assert.equal((await w.store.getDay("2026-11-03"))?.phases[R1_PHASE], undefined);
   assert.equal(w.written.at(-1)!.phases[R1_PHASE], "on");
@@ -107,7 +110,7 @@ test("R1-1: in session `r1 on` is stored for today only, the worker's copy at on
   // The reply's P-all clause is fixed text in r1.ts; it is true only while MOVE_PRICE_ALL_AT_FLOOR is on (switch it off and these words
   // must change with it). The test file's hooks switch P-all off for each test, so the release default is read from the hooks' own value.
   assert.equal(PALL_DEFAULT_ON, true, "the R1 replies say P-all is on: the switch must be on by default");
-  // The reply's 1.3 s and 2 s are written out in r1.ts; they must be R1_MIN_LEFT_MS and MOVE_FILL_WAIT_MS.
+  // The reply's 1.3 s and 3 s are written out in r1.ts; they must be R1_MIN_LEFT_MS and MOVE_FILL_WAIT_MS.
   assert.ok(on.includes(`at least ${R1_MIN_LEFT_MS / 1000} s of the ${MOVE_FILL_WAIT_MS / 1000} s fill wait is left`));
   assert.match(await w.send("r1 on"), /\(it was already on\)/);
   assert.match(await w.send("r1"), /^R1 for Monday 2026-11-02: on\. /);
@@ -223,12 +226,14 @@ for (const [name, waitEvent, pieces] of [
   ["one piece, live wait", true, [{ atMs: 200, qty: 6 }]],
   ["two pieces 200 ms apart, live wait", true, [{ atMs: 200, qty: 3 }, { atMs: 400, qty: 3 }]],
 ] as const) {
-  test(`R1-8, off: a partly filled move (${name}) is sold exactly as by piece a: one replace, the cancel at 2.0 s, the leftover at market at 2.5 s, 28 requests, no R1 row`, async () => {
+  // Piece a's moments plus the 1 s the fill wait grew by (Michael's item 2 of 2026-12-08, evening): the cancel at 3.0 s (2.0 before), the
+  // market sale at 3.5 s (2.5 before).
+  test(`R1-8, off: a partly filled move (${name}) is sold exactly as by piece a (with the 3 s fill wait): one replace, the cancel at 3.0 s, the leftover at market at 3.5 s, 28 requests, no R1 row`, async () => {
     const w = r1World({ waitEvent });
     const { t0 } = await partialScenario(w, pieces as unknown as Array<{ atMs: number; qty: number }>);
     const r0 = w.sim.requests;
     const res = await sale(w, false);
-    assert.deepEqual(rel(w, t0), { replaces: [[0, 19.99]], sells: [["AAA", 4, 2_500]], cancelAll: [2_000] });
+    assert.deepEqual(rel(w, t0), { replaces: [[0, 19.99]], sells: [["AAA", 4, 2_500 + SHIFT]], cancelAll: [2_000 + SHIFT] });
     assert.equal(w.sim.requests - r0, 28);
     assert.equal(res.flat, true);
     assert.equal(w.logs.filter((l) => l.e.startsWith("r1")).length, 0);
@@ -281,13 +286,13 @@ test("R1-2: a further piece inside 300 ms puts R1 off until 300 ms after the lat
   assert.equal(w.sim.sellLog.length, 0);
 });
 
-test("R1-3: once per position: a move refused by Alpaca (422, its text kept) and then filled further and quiet again gets no second R1; today's path sells what is left, as piece a would (cancel at 2.0 s, market at 2.5 s)", async () => {
+test("R1-3: once per position: a move refused by Alpaca (422, its text kept) and then filled further and quiet again gets no second R1; today's path sells what is left, as piece a would (cancel at 3.0 s, market at 3.5 s, with the 3 s fill wait)", async () => {
   const w = r1World({ waitEvent: true });
   const body = JSON.stringify({ code: 42210000, message: "order is not replaceable (test)" });
   w.sim.how = ({ n }) => (n === 1 ? { status: 422, body } : undefined);
   const { t0 } = await partialScenario(w, [{ atMs: 200, qty: 6 }, { atMs: 900, qty: 2 }]);
   await sale(w, true);
-  assert.deepEqual(rel(w, t0), { replaces: [[0, 19.99], [500, 19.94]], sells: [["AAA", 2, 2_500]], cancelAll: [2_000] });
+  assert.deepEqual(rel(w, t0), { replaces: [[0, 19.99], [500, 19.94]], sells: [["AAA", 2, 2_500 + SHIFT]], cancelAll: [2_000 + SHIFT] });
   const row = rows(w)[0]!;
   assert.deepEqual([row.result, row.httpStatus, row.alpacaText, row.newId], ["refused", 422, body, null]);
   assert.deepEqual(summary(w).map((s) => [s.due, s.sent, s.accepted]), [[1, 1, 0]]);
@@ -299,7 +304,7 @@ test("R1-3: a move already priced at the floor is not replaced: one `r1_skipped`
   const w = r1World({ waitEvent: true });
   const { t0 } = await partialScenario(w, [{ atMs: 200, qty: 6 }], { bid: 19.94, price: 19.93 }); // the bid less 1 cent is under the floor: priced at the floor
   await sale(w, true);
-  assert.deepEqual(rel(w, t0), { replaces: [[0, 19.94]], sells: [["AAA", 4, 2_500]], cancelAll: [2_000] });
+  assert.deepEqual(rel(w, t0), { replaces: [[0, 19.94]], sells: [["AAA", 4, 2_500 + SHIFT]], cancelAll: [2_000 + SHIFT] }); // with the 3 s fill wait
   assert.deepEqual(skips(w).map((s) => [s.symbol, s.why, s.moveLimit, s.floor, s.filledQty]), [["AAA", "already at floor", 19.94, 19.94, 6]]);
   assert.equal(rows(w).length, 0);
 });
@@ -313,14 +318,15 @@ for (const [kind, how, result] of [
   test(`R1-4: ${kind} to R1 leaves today's path: the leftover cancelled and sold at market as piece a would; after a 429 or unclear answer no further R1 in the sale`, async () => {
     const w = r1World({ waitEvent: true });
     w.sim.how = ({ n }) => (n === 2 ? how : undefined); // the two moves, then AAA's R1
-    const { t0 } = await partialScenario(w, [{ atMs: 200, qty: 6 }]);
+    // The pieces come SHIFT (1 s) later than when the fill wait was 2 s, so R1 still has 1,500 ms of the wait left.
+    const { t0 } = await partialScenario(w, [{ atMs: 200 + SHIFT, qty: 6 }]);
     const b = await holdPosition(w, "BBB", 10, 30, 29.88, 30.08);
     w.bids.set("BBB", 30);
     w.sim.setPrice("BBB", 29.95);
-    w.sim.plan.push({ at: t0 + 400, run: () => w.sim.partialTakeProfitLive(b, 5, 29.99) });
+    w.sim.plan.push({ at: t0 + 400 + SHIFT, run: () => w.sim.partialTakeProfitLive(b, 5, 29.99) });
     const late = "hold" in how;
     if (late) {
-      // AAA's R1 (sent at 500 ms, with a time limit of the 1,500 ms left of the fill wait) has no answer until the sale's cancel of every
+      // AAA's R1 (sent at 1,500 ms, with a time limit of the 1,500 ms left of the fill wait) has no answer until the sale's cancel of every
       // order has gone out; then the client's time limit: unclear.
       const p = w.liquidator.flatten({ reason: "close-out", tradeDate: D, r1: { key: KEY } });
       await driveSale(p, w.sim, () => (w.sim.cancelAllAt.length === 0 ? "wait" : { unclear: true }));
@@ -329,7 +335,7 @@ for (const [kind, how, result] of [
     const r = rows(w).sort((x, y) => x.symbol.localeCompare(y.symbol));
     assert.equal(r[0]!.symbol, "AAA");
     assert.equal(r[0]!.result, result);
-    // AAA's R1 at 500 ms; BBB's due at 700 ms: stopped after a 429 or unclear answer already received, sent after a refusal, or while
+    // AAA's R1 at 1,500 ms; BBB's due at 1,700 ms: stopped after a 429 or unclear answer already received, sent after a refusal, or while
     // AAA's answer is still awaited (nothing is known yet).
     if (result !== "refused" && !late) {
       assert.equal(r.length, 1);
@@ -337,7 +343,7 @@ for (const [kind, how, result] of [
     } else assert.deepEqual(r.map((x) => [x.symbol, x.result]), [["AAA", result], ["BBB", "accepted"]]);
     const sells = w.sim.sellLog.map((x) => [x.symbol, x.qty]);
     assert.deepEqual(sells.filter((x) => x[0] === "AAA"), [["AAA", 4]], "AAA's leftover at market");
-    assert.equal(w.sim.cancelAllAt[0]! - t0, 2_000, "the cancel at the fill wait's end, as piece a (R1 never delays it)");
+    assert.equal(w.sim.cancelAllAt[0]! - t0, MOVE_FILL_WAIT_MS, "the cancel at the fill wait's end, as piece a (R1 never delays it)");
     assert.equal(r[0]!.timeoutMs, 1_500, "the request's time limit: what was left of the fill wait");
     assert.equal(w.sim.replaceCalls.find((x) => x.change.limitPrice === 19.94)!.timeoutMs, 1_500);
     assert.equal(w.sim.oversellAttempts, 0);
@@ -368,7 +374,7 @@ test("R1-4: an unclear answer to an R1 that happened and rests: today's cancel o
   const { t0 } = await partialScenario(w, [{ atMs: 200, qty: 6 }], { price: 19.93 }); // under the floor: R1's order rests
   await sale(w, true);
   assert.equal(rows(w)[0]!.result, "unclear");
-  assert.deepEqual(rel(w, t0).sells, [["AAA", 4, 2_500]]);
+  assert.deepEqual(rel(w, t0).sells, [["AAA", 4, 2_500 + SHIFT]]); // with the 3 s fill wait
   assert.equal(w.sim.positionsCount(), 0);
   assert.equal(w.sim.oversellAttempts, 0);
   assert.equal((await w.sim.listOrders("open")).length, 0, "nothing left open");
@@ -377,7 +383,8 @@ test("R1-4: an unclear answer to an R1 that happened and rests: today's cancel o
 test("R1-5: an R1 replace still without an answer when the fill wait ends is not waited for: the cancel of every order goes out at the fill wait's end, as with R1 off; the leftover is sold once the gate no longer counts the replace as open; nothing open or oversold", async () => {
   const w = r1World({ waitEvent: true });
   w.sim.how = ({ n }) => (n === 1 ? { hold: true } : undefined);
-  const { t0 } = await partialScenario(w, [{ atMs: 200, qty: 6 }]);
+  // The piece SHIFT (1 s) later than with the 2 s fill wait, so R1's time limit still ends with the wait.
+  const { t0 } = await partialScenario(w, [{ atMs: 200 + SHIFT, qty: 6 }]);
   const p = w.liquidator.flatten({ reason: "close-out", tradeDate: D, r1: { key: KEY } });
   let releasedAt: number | null = null;
   await driveSale(p, w.sim, () => {
@@ -391,7 +398,7 @@ test("R1-5: an R1 replace still without an answer when the fill wait ends is not
   assert.deepEqual(summary(w).map((s) => [s.sent, s.inFlightAtEnd]), [[1, 1]]);
   const row = rows(w)[0]!;
   assert.equal(row.result, "refused");
-  assert.equal(row.timeoutMs, MOVE_FILL_WAIT_MS - 500, "its time limit ended with the fill wait");
+  assert.equal(row.timeoutMs, MOVE_FILL_WAIT_MS - (500 + SHIFT), "its time limit ended with the fill wait");
   assert.deepEqual(rel(w, t0).sells.map((x) => [x[0], x[1]]), [["AAA", 4]]);
   assert.equal((await w.sim.listOrders("open")).length, 0);
   assert.equal(w.sim.positionsCount(), 0);
@@ -402,10 +409,14 @@ test("R1-5: an R1 replace still without an answer when the fill wait ends is not
 // cancel, and R1's resting order then held the sale's wait for every symbol (AAA sold at 10,050 ms and CCC, untouched by R1, at 8,550, against
 // 2,500 with R1 off). With R1_MIN_LEFT_MS 1,300 an R1 is sent only when its answer is expected before the wait ends. `world(pendingMs)`:
 // AAA partly filled (R1's order would rest: the price is under the floor), CCC a second position whose move rests and that R1 never touches.
+// The fill wait became 3 s (Michael's item 2 of 2026-12-08, evening; 2 s when these tests were written). So that every moment keeps its
+// distance from the fill wait's end, this world counts its moments from an origin SHIFT (1 s) after the sale starts: the move is sent at
+// -1,000 and the wait ends at 2,000 from that origin, where the 2 s wait ended before, and the figures of the tests below are unchanged.
 async function twoPositions(r1: boolean, pieceAtMs: number, pendingMs: number | null) {
   const w = r1World({ waitEvent: true });
   if (pendingMs !== null) w.sim.how = ({ change }) => (change.limitPrice === 19.94 ? { pendingMs } : undefined);
-  const { t0 } = await partialScenario(w, [{ atMs: pieceAtMs, qty: 6 }], { price: 19.93 });
+  const start = await partialScenario(w, [{ atMs: pieceAtMs + SHIFT, qty: 6 }], { price: 19.93 });
+  const t0 = start.t0 + SHIFT; // the origin (see above)
   await holdPosition(w, "CCC");
   w.bids.set("CCC", 20);
   w.sim.setPrice("CCC", 19.93);
@@ -488,17 +499,18 @@ test("R1-5: an R1 replace that never settles holds nothing up (no real-time wait
   assert.equal(w.sim.oversellAttempts, 0);
 });
 
-test("R1-5 (G1-2): R1 is sent only with at least 1,300 ms of the fill wait left: a piece at 400 ms is replaced at 700 ms with a 1,300 ms time limit (above the client's 500 floor, recorded as the client uses it); a piece at 500 ms gives `r1_skipped` (1,200 ms left) and exactly R1 off's sale", async () => {
+test("R1-5 (G1-2): R1 is sent only with at least 1,300 ms of the fill wait left: a piece at 1,400 ms is replaced at 1,700 ms with a 1,300 ms time limit (above the client's 500 floor, recorded as the client uses it); a piece at 1,500 ms gives `r1_skipped` (1,200 ms left) and exactly R1 off's sale", async () => {
+  // The pieces SHIFT (1 s) later than with the 2 s fill wait (400 and 500 ms then), so the time left is as before.
   const w = r1World({ waitEvent: true });
-  const { t0 } = await partialScenario(w, [{ atMs: 400, qty: 6 }]);
+  const { t0 } = await partialScenario(w, [{ atMs: 400 + SHIFT, qty: 6 }]);
   await sale(w, true);
-  assert.deepEqual(rel(w, t0).replaces, [[0, 19.99], [700, 19.94]]);
+  assert.deepEqual(rel(w, t0).replaces, [[0, 19.99], [700 + SHIFT, 19.94]]);
   assert.equal(w.sim.replaceCalls[1]!.timeoutMs, 1_300);
   assert.equal(rows(w)[0]!.timeoutMs, Math.max(R1_CLIENT_TIMEOUT_FLOOR_MS, 1_300));
   const late = r1World({ waitEvent: true });
   const off = r1World({ waitEvent: true });
-  const a = await partialScenario(late, [{ atMs: 500, qty: 6 }]);
-  const b = await partialScenario(off, [{ atMs: 500, qty: 6 }]);
+  const a = await partialScenario(late, [{ atMs: 500 + SHIFT, qty: 6 }]);
+  const b = await partialScenario(off, [{ atMs: 500 + SHIFT, qty: 6 }]);
   await sale(late, true);
   await sale(off, false);
   assert.deepEqual(skips(late).map((s) => [s.symbol, s.why]), [["AAA", "under 1300 ms of the fill wait left"]]);
@@ -561,7 +573,7 @@ test("R1-2: the request budget: R1 asks for room right before its request; with 
   assert.deepEqual(rel(w, t0).replaces, [[0, 19.99]]);
   assert.deepEqual(skips(w).map((s) => [s.symbol, s.why]), [["AAA", "no room in the request budget"]]);
   assert.ok(w.roomCalls.map((x) => x - t0).includes(500), "asked at R1's moment");
-  assert.deepEqual(rel(w, t0).sells, [["AAA", 4, 2_500]]);
+  assert.deepEqual(rel(w, t0).sells, [["AAA", 4, 2_500 + SHIFT]]); // with the 3 s fill wait
 });
 
 test("R1-4: a 429 to a move earlier in the same sale means no R1 at all in it", async () => {

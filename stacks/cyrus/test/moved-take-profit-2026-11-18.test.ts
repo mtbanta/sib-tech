@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Liquidator, SellGate } from "../src/sells.ts";
-import { MOVED_TAKE_PROFIT, MOVE_FILL_WAIT_MS, MoveWatch, type MoveRow, pricedMoves, structuralCandidates, withStops } from "../src/moved-take-profit.ts";
+import { MOVED_TAKE_PROFIT, MOVE_FILL_WAIT_MS, MoveWatch, moveWaitCap, type MoveRow, pricedMoves, structuralCandidates, withStops } from "../src/moved-take-profit.ts";
 import { OrderUpdateHandler, type TradeUpdate } from "../src/order-stream.ts";
 import { MemoryStore } from "../src/store.ts";
 import { order } from "./helpers.ts";
@@ -230,7 +230,7 @@ test("one qualifying position is sold by its moved take-profit (Alpaca cancels t
   assert.equal(w.said.length, 0, "no alert");
 });
 
-test("a moved take-profit that does not fill within 2 s falls back: today's cancel and a market sale, the row says so", optionP(async () => {
+test("a moved take-profit that does not fill within the fill wait falls back: today's cancel and a market sale, the row says so", optionP(async () => {
   const w = world();
   await normal(w, "AAA", 10);
   w.sim.setPrice("AAA", 19.97); // the quote said 20.00, the price has moved below the limit 19.99
@@ -240,7 +240,7 @@ test("a moved take-profit that does not fill within 2 s falls back: today's canc
   w.sim.advance(3_000);
   assert.equal(w.sim.replaceLog.length, 1);
   assert.equal(w.sim.sellLog.length, 1, "sold at market");
-  assert.ok(w.sim.sellLog[0]!.at - t0 >= MOVE_FILL_WAIT_MS, "only after the 2 s");
+  assert.ok(w.sim.sellLog[0]!.at - t0 >= MOVE_FILL_WAIT_MS, "only after the fill wait");
   assert.equal(w.sim.heldQty("AAA"), 0);
   assert.equal(w.sim.oversellAttempts, 0);
   const [row] = w.rows();
@@ -249,7 +249,7 @@ test("a moved take-profit that does not fill within 2 s falls back: today's canc
 
 // The same fallback under P-all (Michael's item 1 of 2026-12-08): the move asks the floor (19.94), so it rests only when the price has fallen
 // below the floor (19.93, still above the stop 19.92).
-test("P-all: a move at the floor that does not fill within 2 s (the price fell to 19.93, under the floor 19.94) falls back: today's cancel and a market sale, the row says so", async () => {
+test("P-all: a move at the floor that does not fill within the fill wait (the price fell to 19.93, under the floor 19.94) falls back: today's cancel and a market sale, the row says so", async () => {
   const w = world();
   await normal(w, "AAA", 10);
   w.sim.setPrice("AAA", 19.93);
@@ -259,7 +259,7 @@ test("P-all: a move at the floor that does not fill within 2 s (the price fell t
   w.sim.advance(3_000);
   assert.deepEqual(w.sim.replaceLog.map((x) => x.change.limitPrice), [19.94]);
   assert.equal(w.sim.sellLog.length, 1, "sold at market");
-  assert.ok(w.sim.sellLog[0]!.at - t0 >= MOVE_FILL_WAIT_MS, "only after the 2 s");
+  assert.ok(w.sim.sellLog[0]!.at - t0 >= MOVE_FILL_WAIT_MS, "only after the fill wait");
   assert.equal(w.sim.heldQty("AAA"), 0);
   assert.equal(w.sim.oversellAttempts, 0);
   const [row] = w.rows();
@@ -276,7 +276,7 @@ test("a refused replace (422) and an unclear one (503) go to today's path at onc
     w.sim.advance(3_000);
     assert.equal(w.sim.heldQty("AAA"), 0);
     assert.equal(w.sim.sellLog.length, 1);
-    assert.ok(w.sim.sellLog[0]!.at - t0 < MOVE_FILL_WAIT_MS, "no 2 s wait for a refusal");
+    assert.ok(w.sim.sellLog[0]!.at - t0 < MOVE_FILL_WAIT_MS, "no fill wait for a refusal");
     const [row] = w.rows();
     assert.equal(row!.accepted, false);
     assert.equal(row!.httpStatus, status);
@@ -287,7 +287,7 @@ test("a refused replace (422) and an unclear one (503) go to today's path at onc
 test("the moved take-profit fills while today's cancel is landing (a pending cancel can still fill): no second sale, no short, no false alert", async () => {
   const w = world();
   await normal(w, "AAA", 10);
-  w.sim.replaceFillDelayMs = 2_100; // fills just after the 2 s fallback began
+  w.sim.replaceFillDelayMs = 3_100; // fills just after the fallback began (the fill wait is 3 s since Michael's item 2 of 2026-12-08, evening; 2,100 under 2 s)
   await w.liquidator.flatten({ reason: "close-out", tradeDate: D });
   w.sim.advance(3_000);
   assert.equal(w.sim.heldQty("AAA"), 0);
@@ -295,7 +295,7 @@ test("the moved take-profit fills while today's cancel is landing (a pending can
   assert.equal(w.sim.oversellAttempts, 0);
   assert.equal(w.said.length, 0);
   assert.equal(w.rows()[0]!.fallback, true, "still held at the first read after the wait: today's path ran; its late fill is recorded");
-  assert.equal(w.rows()[0]!.timeToFillMs, 2_100);
+  assert.equal(w.rows()[0]!.timeToFillMs, 3_100);
   assert.equal(w.rows()[0]!.stopCancelledByAlpaca, null, "the fill came after today's cancel was sent: who cancelled the stop is not known");
 });
 
@@ -450,7 +450,7 @@ test("in the worker: the 2:55 close-out moves a qualifying take-profit (stop fro
   void z;
 });
 
-test("a fill that arrives before the replace's answer is caught (the move is expected before the send): no 2 s wait, no fallback", async () => {
+test("a fill that arrives before the replace's answer is caught (the move is expected before the send): no fill wait, no fallback", async () => {
   const w = world();
   await normal(w, "AAA", 10);
   await twoCent(w, "BBB"); // a position that takes today's path (option P moves a load bracket)
@@ -460,7 +460,7 @@ test("a fill that arrives before the replace's answer is caught (the move is exp
   await w.liquidator.flatten({ reason: "close-out", tradeDate: D });
   assert.equal(w.rows()[0]!.fallback, false);
   assert.equal(w.rows()[0]!.timeToFillMs, 100);
-  assert.ok(w.sim.sellLog[0]!.at - t0 < 1_000, `the other sale did not wait 2 s (${w.sim.sellLog[0]!.at - t0} ms)`);
+  assert.ok(w.sim.sellLog[0]!.at - t0 < 1_000, `the other sale did not wait for the fill wait (${w.sim.sellLog[0]!.at - t0} ms)`);
 });
 
 test("a replace with no answer within its 2 s limit is unclear: no further replace, the fallback cancels whatever happened, and the row says what the updates saw", async () => {
@@ -489,7 +489,8 @@ test("a burst of live updates during the wait does not end it early: the count b
   sim.onOrderEvent = (event, o, atMs) => watch.onUpdate({ event, order: o, positionQty: null, atMs });
   const gate = new SellGate({ broker: sim, say: async () => true, nowMs: () => sim.simMs });
   let wakes = 0;
-  // An update for these symbols every 50 ms (40 in the 2 s, ten times a move's own 3 or 4).
+  // An update for these symbols every 50 ms (60 in the 3 s wait; the cap, moveWaitCap, allows 620 turns for one move since Michael's answer
+  // of 2026-12-08, evening; it was 60).
   const waitEvent = async (_s: ReadonlySet<string>, ms: number) => { const step = Math.min(ms, 50); sim.advance(step); wakes++; return step < ms; };
   const quotes = async (symbols: string[]) => new Map(symbols.map((s) => [s, { bid: sim.prices.get(s)!, ask: sim.prices.get(s)! + 0.01, atMs: sim.simMs }]));
   const stopsFor = async (legs: Array<{ legId: string; groupId: string }>) => new Map(legs.map((l) => [l.legId, sim.orders.find((o) => o.groupId === l.groupId)!.legs.find((x) => x.type === "stop")!.stopPrice!]));
@@ -501,7 +502,7 @@ test("a burst of live updates during the wait does not end it early: the count b
   await liquidator.flatten({ reason: "close-out", tradeDate: D });
   assert.equal(sim.sellLog.length, 0, "the move filled at 1.6 s; it was not cancelled by an early end of the wait");
   assert.equal(sim.heldQty("AAA"), 0);
-  assert.ok(wakes <= 40 + 20 * 1, `bounded (${wakes} waits)`);
+  assert.ok(wakes <= moveWaitCap(1, false), `bounded (${wakes} waits)`);
 });
 
 

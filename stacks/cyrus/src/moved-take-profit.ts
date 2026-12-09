@@ -18,7 +18,8 @@
 //     Since option P (Michael's item a of 2026-12-07, night): a quote at most MOVE_FRESH_QUOTE_MS old whose bid less 1 cent is at least 2
 //     cents above the stop keeps that price; every other position with a quote is priced at the floor, the stop plus 2 cents (pricedMoves).
 //     Since P-all (Michael's item 1 of 2026-12-08, about 4:05 PM CT; MOVE_PRICE_ALL_AT_FLOOR): every position with a quote is priced at
-//     the floor, whatever the quote's age or bid; the quote is kept for the record only.
+//     the floor, whatever the quote's age or bid; the quote is kept for the record only. Since Michael's item 3 of 2026-12-08 (evening), a
+//     position with no quote at all is priced at the floor too (`floorWhy` "no_quote").
 //     Since option A (same item): up to MOVE_PARALLEL replaces in flight at once, in the sell gate's lane (SellGate.replaceInLane).
 // Everything else keeps today's path. The order of a sale with moves (his answer "moves first"): the replaces are sent, the sale waits up to
 // MOVE_FILL_WAIT_MS for them (ending early when the live updates report every one filled), then today's path runs unchanged for whatever is
@@ -43,8 +44,22 @@ export const MOVE_BELOW_BID = 0.01;
 export const MOVE_MIN_ABOVE_STOP = 0.02;
 // The margin in whole cents, for the skip reasons' wording.
 export const MOVE_MIN_ABOVE_STOP_CENTS = Math.round(MOVE_MIN_ABOVE_STOP * 100);
-// How long a move may take to fill before today's path takes over (Michael: "no fill within 2 s falls back").
-export const MOVE_FILL_WAIT_MS = 2_000;
+// How long a move may take to fill before today's path takes over. It was 2 s (Michael, 2026-11-18: "no fill within 2 s falls back") until
+// Michael's decision of 2026-12-08 (evening), word for word: "Fill wait: change it from 2 s to 3 s." R1_VIEW_MAX_AGE_MS below is derived
+// from this and so grew by 1 s with it (8 s to 9 s), by itself; R1_MIN_LEFT_MS (1,300 ms) is unchanged.
+export const MOVE_FILL_WAIT_MS = 3_000;
+// The fill wait's count of turns, a backstop against a hot loop (the wait is bounded by time, MOVE_FILL_WAIT_MS after the last move was
+// sent, and ends early once every accepted move has filled; no request is made inside it). Michael's answer of 2026-12-08 (evening), word
+// for word: "Yes, raise the fill wait's wake-up cap so a burst of updates can't end the 3 s wait early. Keep a cap (a limit still applies),
+// sized with headroom above 3 s at a burst pace." Each live update for the moved symbols wakes the wait for one turn. The burst pace: one
+// update every MOVE_WAIT_BURST_MS (10 ms, five times the 50 ms pace of the test of 2026-11-18). The cap is twice the turns such a burst needs
+// to fill the whole wait, plus 20 per move (a move makes 3 or 4 updates: replaced, new, fill, the stop's cancel) and, with R1, 2 more per
+// move (R1's wake-ups at a due time). 600 + 20 per move (+ 2 with R1) for a 3 s wait; it was a fixed 40 + 20 per move, sized for 2 s, which
+// a burst of one update every 50 ms used up at exactly 3,000 ms. Derived from MOVE_FILL_WAIT_MS, so it follows the wait if that changes.
+export const MOVE_WAIT_BURST_MS = 10;
+export function moveWaitCap(accepted: number, r1: boolean): number {
+  return 2 * Math.ceil(MOVE_FILL_WAIT_MS / MOVE_WAIT_BURST_MS) + 20 * accepted + (r1 ? 2 * accepted : 0);
+}
 // A quote older than this is not used (the position takes today's path). Michael's decision of 2026-11-19 (about 11:20 AM CT): 30 s, was 5 s.
 // The age is that of the feed's own last quote change, not of the read: on the free IEX feed, at the 10:30 close-out of 2026-11-19, 6 of 10
 // brackets had quotes 5.5 to 94 s old in a read made at the move. Relying on the fallback: the stop stays live while the move waits, a limit
@@ -70,9 +85,12 @@ export const MOVE_TRADE_MAX_AGE_MS = 10_000;
 export const MOVE_FRESH_QUOTE_MS = 3_000;
 // P-all (Michael's item 1 of 2026-12-08, about 4:05 PM CT, word for word: "P-all: every close-out move is priced at the stop plus 2 cents,
 // whatever the quote's age (keep reading the snapshot, for the records only). Today's evidence: 28 of 28 floor-priced moves accepted across
-// three close-outs. Keep recording any refused replace with Alpaca's exact text. Group 1 and group 2."). On: every move with a quote is
-// priced at the floor (moveFloor), whatever the quote's age or bid; the snapshot is still read and kept on each move's row for the record.
-// Off: exactly option P (a fresh bid whose bid less 1 cent is at or above the floor keeps that price). A switch only so that the R1 tests can
+// three close-outs. Keep recording any refused replace with Alpaca's exact text. Group 1 and group 2."). On: every move is priced at the
+// floor (moveFloor), whatever the quote's age or bid; the snapshot is still read and kept on each move's row for the record. Since Michael's
+// item 3 of 2026-12-08 (evening) that includes a position with no quote at all ("A position with no quote at all should get its P-all move
+// at the stop plus 2 cents like every other position, since the floor price needs no quote. Keep recording that the quote was missing."):
+// `floorWhy` "no_quote", bid, ask and quote age null. Off: exactly option P (a fresh bid whose bid less 1 cent is at or above the floor
+// keeps that price; no quote at all is skipped, "no quote"). A switch only so that the R1 tests can
 // still drive moves priced above the floor (CC's decision of 2026-12-08), and a one-line rollback to option P; no command, setting or
 // Discord control reaches it. Under P-all R1 finds every move already at the floor (its `r1_skipped` "already at floor"), so R1 and its
 // fix 1 do not fire while this is on.
@@ -102,7 +120,7 @@ export const MOVE_STOPS_TIMEOUT_MS = 300;
 // The client id a replacement carries. The 1-share paper test of 2026-11-18 (12:17 PM CT, Michael's yes) showed Alpaca keeps the client id
 // asked for on a replaced take-profit (both replaces), finds the order by it, and shows it in the open list and in the entry's legs, in the
 // same group. Never `cyrus-x-`: every whole-account sale treats an open cyrus-x- sell as its own market sale still working (the close-out
-// then waits for it to its deadline, and the 2 second fallback would never run). The new id is also tracked (MoveWatch), whatever it is.
+// then waits for it to its deadline, and the fallback after the fill wait would never run). The new id is also tracked (MoveWatch), whatever it is.
 export const MOVE_CLIENT_ID_PREFIX = "cyrus-m-";
 export const MOVE_SETS_CLIENT_ID = { on: true };
 // R1 (Michael's item b of 2026-12-07, night: "when a move is partly filled and no further piece comes within a short grace (set from the gaps
@@ -114,7 +132,7 @@ export const MOVE_SETS_CLIENT_ID = { on: true };
 // accepted for the live test. The time is counted on the worker's clock, from when the live updates told it of the move's latest piece.
 export const R1_GRACE_MS = 300;
 // The sale's own read serves R1's replace check for this long (the lane's own cap is 10 s): the send window, the last replace's time limit and
-// the fill wait, plus 1 s. Like the move's, R1's replace sends no quantity (Alpaca keeps the order's own), so an older read cannot let it
+// the fill wait, plus 1 s (9 s since the fill wait became 3 s, Michael's decision of 2026-12-08 evening; it was 8 s). Like the move's, R1's replace sends no quantity (Alpaca keeps the order's own), so an older read cannot let it
 // oversell; the check is today's lane check (the shares named no more than held at that read).
 export const R1_VIEW_MAX_AGE_MS = MOVE_SEND_WINDOW_MS + MOVE_REPLACE_TIMEOUT_MS + MOVE_FILL_WAIT_MS + 1_000;
 // R1 never extends the fill wait or delays the cancel of every order after it (CC's reading R1-5): nothing waits for an R1 replace. It is
@@ -159,9 +177,11 @@ export interface MoveCandidate {
 }
 export interface MovePlan extends MoveCandidate {
   limit: number;
-  bid: number;
-  ask: number;
-  quoteAgeMs: number;
+  // The quote at the move; null only for a position with no quote at all, moved at the floor under P-all (`floorWhy` "no_quote", Michael's
+  // item 3 of 2026-12-08, evening).
+  bid: number | null;
+  ask: number | null;
+  quoteAgeMs: number | null;
   // The snapshot's latest trade (null when it carried none): for the record, and the price itself when `priceFrom` is "trade" or
   // "trade_stale_quote".
   tradePrice: number | null;
@@ -177,10 +197,11 @@ export interface MovePlan extends MoveCandidate {
   // "under_floor" (a fresh bid whose price is under the floor, the old "price within 2 cents of the stop" skip), and under P-all
   // "fresh_bid" (a fresh bid whose price less 1 cent is at or above the floor: option P would have priced from the bid, except where that
   // price was also at or above the take-profit's own limit, `oldLimit`, which option P skipped, "take-profit already at or below the
-  // price", and sold at market; both are on the row, so such rows can be told apart). Records only.
+  // price", and sold at market; both are on the row, so such rows can be told apart), and under P-all "no_quote" (no quote at all for the
+  // symbol: bid, ask and quote age null; option P skipped it, "no quote"; Michael's item 3 of 2026-12-08, evening). Records only.
   floorWhy: FloorWhy | null;
 }
-export type FloorWhy = "stale_quote" | "trade" | "under_floor" | "fresh_bid";
+export type FloorWhy = "stale_quote" | "trade" | "under_floor" | "fresh_bid" | "no_quote";
 // Why a position was not moved (Michael's request of 2026-11-19: stored for every position skipped, in every move phase). The prices are
 // given where the step that skipped it knew them.
 export type Skip = { symbol: string; why: string; stopPrice?: number; oldLimit?: number; bid?: number; quoteAgeMs?: number; tradePrice?: number | null; tradeAgeMs?: number | null };
@@ -285,8 +306,11 @@ export function moveFloor(stopPrice: number): number {
 
 // Step 2, with the quote: the selling limit and the margin rule (MOVE_MIN_ABOVE_STOP, 2 cents since Michael's decision A of 2026-11-19).
 // P-all (Michael's item 1 of 2026-12-08, about 4:05 PM CT; MOVE_PRICE_ALL_AT_FLOOR on, the default):
-//   - no quote at all for the symbol: skipped, as before ("no quote"; deliberately unchanged: his words name the quote's age, not a missing
-//     quote);
+//   - no quote at all for the symbol (left out of the quote map): the floor too ("floor", `floorWhy` "no_quote", bid, ask, quote age and
+//     trade null). Michael's item 3 of 2026-12-08 (evening), word for word: "A position with no quote at all should get its P-all move at the
+//     stop plus 2 cents like every other position, since the floor price needs no quote. Keep recording that the quote was missing." (Until
+//     then it was skipped, "no quote".) A failed quote read as a whole (the read itself throws) is not this case: the sale skips every
+//     candidate, "quote read failed", unchanged;
 //   - every other position: the floor, the stop plus 2 cents ("floor"), whatever the quote's age and bid. `floorWhy` records only what option
 //     P would have done: "stale_quote" (over MOVE_FRESH_QUOTE_MS old), "fresh_bid" (fresh, the bid less 1 cent at or above the floor: option P
 //     priced from the bid, unless that price was also at or above `oldLimit`, see the next point), "trade" or "under_floor" (fresh, the bid
@@ -312,7 +336,21 @@ export function pricedMoves(candidates: MoveCandidate[], quotes: ReadonlyMap<str
     const q = quotes.get(c.symbol);
     const known = { stopPrice: c.stopPrice, oldLimit: c.oldLimit };
     if (!q) {
-      skipped.push({ symbol: c.symbol, why: "no quote", ...known });
+      if (!MOVE_PRICE_ALL_AT_FLOOR.on) {
+        skipped.push({ symbol: c.symbol, why: "no quote", ...known });
+        continue;
+      }
+      // P-all, no quote (Michael's item 3 of 2026-12-08, evening): the floor needs no quote. The same backstops as a move with a quote.
+      const floor = moveFloor(c.stopPrice);
+      if (!(floor >= c.stopPrice + MOVE_MIN_ABOVE_STOP - EPS)) {
+        skipped.push({ symbol: c.symbol, why: `price within ${MOVE_MIN_ABOVE_STOP_CENTS} cents of the stop`, ...known });
+        continue;
+      }
+      if (!(floor < c.oldLimit - EPS)) {
+        skipped.push({ symbol: c.symbol, why: "take-profit already at or below the price (the floor)", ...known });
+        continue;
+      }
+      moves.push({ ...c, limit: floor, bid: null, ask: null, quoteAgeMs: null, tradePrice: null, tradeAgeMs: null, priceFrom: "floor", floor, floorWhy: "no_quote" });
       continue;
     }
     const age = nowMs - q.atMs;
@@ -377,8 +415,9 @@ export interface MoveRow {
   limit: number;
   oldLimit: number;
   stopPrice: number;
-  bid: number;
-  quoteAgeMs: number;
+  // Null only for a move made with no quote at all (`floorWhy` "no_quote", see MovePlan).
+  bid: number | null;
+  quoteAgeMs: number | null;
   // The snapshot's latest trade at the move, for the record (Michael's request of 2026-11-19); null when it carried none.
   tradePrice: number | null;
   tradeAgeMs: number | null;
