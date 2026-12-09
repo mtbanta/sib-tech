@@ -49,12 +49,13 @@ export const MOVE_MIN_ABOVE_STOP_CENTS = Math.round(MOVE_MIN_ABOVE_STOP * 100);
 // from this and so grew by 1 s with it (8 s to 9 s), by itself; R1_MIN_LEFT_MS (1,300 ms) is unchanged.
 export const MOVE_FILL_WAIT_MS = 3_000;
 // The fill wait's count of turns, a backstop against a hot loop (the wait is bounded by time, MOVE_FILL_WAIT_MS after the last move was
-// sent, and ends early once every accepted move has filled; no request is made inside it). Michael's answer of 2026-12-08 (evening), word
-// for word: "Yes, raise the fill wait's wake-up cap so a burst of updates can't end the 3 s wait early. Keep a cap (a limit still applies),
-// sized with headroom above 3 s at a burst pace." Each live update for the moved symbols wakes the wait for one turn. The burst pace: one
-// update every MOVE_WAIT_BURST_MS (10 ms, five times the 50 ms pace of the test of 2026-11-18). The cap is twice the turns such a burst needs
-// to fill the whole wait, plus 20 per move (a move makes 3 or 4 updates: replaced, new, fill, the stop's cancel) and, with R1, 2 more per
-// move (R1's wake-ups at a due time). 600 + 20 per move (+ 2 with R1) for a 3 s wait; it was a fixed 40 + 20 per move, sized for 2 s, which
+// sent, and ends early once every accepted move has filled; no request is awaited inside it; with R1 on, R1 can fire at most one replace
+// per move, none under P-all). Michael's answer of 2026-12-08 (evening), word for word: "Yes, raise the fill wait's wake-up cap so a burst
+// of updates can't end the 3 s wait early. Keep a cap (a limit still applies), sized with headroom above 3 s at a burst pace." Each live
+// update for the moved symbols wakes the wait for one turn. The burst pace: one update every MOVE_WAIT_BURST_MS (10 ms, five times as fast
+// as the 50 ms pace of the test of 2026-11-18). The cap is twice the turns such a burst needs to fill the whole wait, plus 20 per move (a
+// move makes 3 or 4 updates: replaced, new, fill, the stop's cancel) and, with R1, 2 more per move (R1's wake-ups at a due time). 600 + 20
+// per move (+ 2 per move with R1) for a 3 s wait; a wait the cap ends (not the clock) writes one `move_wait_cap_reached` row (sells.ts); it was a fixed 40 + 20 per move, sized for 2 s, which
 // a burst of one update every 50 ms used up at exactly 3,000 ms. Derived from MOVE_FILL_WAIT_MS, so it follows the wait if that changes.
 export const MOVE_WAIT_BURST_MS = 10;
 export function moveWaitCap(accepted: number, r1: boolean): number {

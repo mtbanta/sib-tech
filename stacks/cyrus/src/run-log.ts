@@ -34,6 +34,7 @@ export const STORED_INFO_EVENTS = new Set([
   // The moved take-profit (Michael's decision of 2026-11-18): one row per move, and a phase skipped because the quote read failed or the
   // shared request budget had no room; a refusal by the sell gate.
   "take_profit_moved",
+  "move_wait_cap_reached", // Michael's answer of 2026-12-08 (evening): a fill wait ended by its wake-up cap, not its clock (records only)
   // The exit pair (Michael's approval of 2026-11-21; group 2, round 1): its refusals, a pair seen broken (answer 3) and its rest cancelled,
   // one found broken at start-up, and the day's switch (on or off), so the end-of-day review can count them from the run log.
   "exit_pair_refused",
