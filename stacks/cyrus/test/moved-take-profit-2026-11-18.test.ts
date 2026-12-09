@@ -287,7 +287,7 @@ test("a refused replace (422) and an unclear one (503) go to today's path at onc
 test("the moved take-profit fills while today's cancel is landing (a pending cancel can still fill): no second sale, no short, no false alert", async () => {
   const w = world();
   await normal(w, "AAA", 10);
-  w.sim.replaceFillDelayMs = 2_100; // fills just after the 2 s fallback began
+  w.sim.replaceFillDelayMs = 3_100; // fills just after the fallback began (the fill wait is 3 s since Michael's item 2 of 2026-12-08, evening; 2,100 under 2 s)
   await w.liquidator.flatten({ reason: "close-out", tradeDate: D });
   w.sim.advance(3_000);
   assert.equal(w.sim.heldQty("AAA"), 0);
@@ -295,7 +295,7 @@ test("the moved take-profit fills while today's cancel is landing (a pending can
   assert.equal(w.sim.oversellAttempts, 0);
   assert.equal(w.said.length, 0);
   assert.equal(w.rows()[0]!.fallback, true, "still held at the first read after the wait: today's path ran; its late fill is recorded");
-  assert.equal(w.rows()[0]!.timeToFillMs, 2_100);
+  assert.equal(w.rows()[0]!.timeToFillMs, 3_100);
   assert.equal(w.rows()[0]!.stopCancelledByAlpaca, null, "the fill came after today's cancel was sent: who cancelled the stop is not known");
 });
 

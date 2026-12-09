@@ -12,7 +12,7 @@ import { requestScope, retryAllowedInScope } from "../src/request-scope.ts";
 import { STORED_INFO_EVENTS } from "../src/run-log.ts";
 import type { RaiseSale } from "../src/sells.ts";
 import { D, driveSale, holdPosition, partialScenario, r1World, type R1World } from "./r1-sim.ts";
-import { MOVE_PRICE_ALL_AT_FLOOR } from "../src/moved-take-profit.ts";
+import { MOVE_FILL_WAIT_MS, MOVE_PRICE_ALL_AT_FLOOR } from "../src/moved-take-profit.ts";
 
 // P-all (Michael's item 1 of 2026-12-08) is switched off for each test of this file and back on after it (CC's decision of 2026-12-08):
 // these tests drive R1, which acts only on a move priced above the floor; under P-all every move is at the floor and R1 skips it.
@@ -31,12 +31,17 @@ const r1Rows = (w: R1World) => w.logs.filter((l) => l.e === "r1_replace").map((l
 // `pieceAtMs`, its price (19.93) under R1's floor (19.94), so R1's order would rest; CCC a second position whose move rests and that R1 never
 // touches. R1's replace is held at Alpaca `pendingMs` (a cancel of the order meanwhile is refused). `cancelHook` sees every single cancel
 // (by id) and may answer instead of the simulator; `scope` runs the sale inside a request scope.
+// The fill wait became 3 s (Michael's item 2 of 2026-12-08, evening; it was 2 s when these tests were written). So that every moment keeps
+// its distance from the fill wait's end, each world here counts its moments from an origin SHIFT (1 s) after the sale starts: the move is
+// sent at -1,000 and the wait ends at 2,000 from that origin, exactly where the 2 s wait ended before, and every figure below is unchanged.
+const SHIFT = MOVE_FILL_WAIT_MS - 2_000;
 type Hook = (id: string, isR1: boolean, orig: (id: string) => Promise<void>) => Promise<void>;
 async function held(r1: boolean, pendingMs: number | null, o: { pieceAtMs?: number; cancelHook?: Hook; scope?: Parameters<typeof requestScope.run>[0]; alpacaClientIds?: boolean; setup?: (w: R1World, t0: number) => void } = {}) {
   const w = r1World({ waitEvent: true });
   if (o.alpacaClientIds) w.sim.keepsReplaceClientId = false; // Alpaca gives each replacement its own client id
   if (pendingMs !== null) w.sim.how = ({ change }) => (change.limitPrice === 19.94 ? { pendingMs } : undefined);
-  const { t0 } = await partialScenario(w, [{ atMs: o.pieceAtMs ?? 200, qty: 6 }], { price: 19.93 });
+  const start = await partialScenario(w, [{ atMs: (o.pieceAtMs ?? 200) + SHIFT, qty: 6 }], { price: 19.93 });
+  const t0 = start.t0 + SHIFT; // the origin (see SHIFT)
   await holdPosition(w, "CCC");
   w.bids.set("CCC", 20);
   w.sim.setPrice("CCC", 19.93);
@@ -331,9 +336,11 @@ test("fix 1 never extends the wait: a re-cancel sent mid-wait (4,400) that never
 // The world of test/gaps-2026-12-08.test.ts, C7: AAA's move filled 6 of 10 at 200 ms (R1 due at 500 ms); BBB's stop gets a trailing raise
 // from 400 ms, held at Alpaca until `releaseAt`. R1's lane send waits for the raise's answer. The sale is given its own raise clock
 // (`raiseSale`) so the test can read it, and the gate's raise-wait records are caught (in the worker each becomes a `stop_raise_wait` row).
+// Its moments are counted from the same origin as `held` (SHIFT after the sale starts).
 async function raiseWorld(r1: boolean, releaseAt: number) {
   const w = r1World({ waitEvent: true });
-  const { t0 } = await partialScenario(w, [{ atMs: 200, qty: 6 }]);
+  const start = await partialScenario(w, [{ atMs: 200 + SHIFT, qty: 6 }]);
+  const t0 = start.t0 + SHIFT;
   const bEntry = await holdPosition(w, "BBB", 10, 30, 29.88, 30.08);
   w.bids.set("BBB", 30);
   w.sim.setPrice("BBB", 29.95);

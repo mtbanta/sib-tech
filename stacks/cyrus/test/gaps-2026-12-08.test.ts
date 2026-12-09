@@ -42,12 +42,15 @@ const r1Skips = (w: R1World) => w.logs.filter((l) => l.e === "r1_skipped").map((
 const r1Summary = (w: R1World) => w.logs.filter((l) => l.e === "r1_summary").map((l) => l.d as Record<string, unknown>);
 
 // ------------------------------------------------------------------ 1. R1 and a trailing raise in flight (C7) ------------------------------------------------------------------
-// AAA: a move filled 6 of 10 at 200 ms (R1 due at 500 ms with 1,500 ms of the fill wait left, so `fire`'s own check passes). BBB: a second
-// position whose move rests; its stop gets a trailing raise from 400 ms, held at Alpaca until `releaseAt`. R1's lane send waits for that
+// AAA: a move filled 6 of 10 at 200 ms (R1 due at 500 ms with 1,500 ms of a 2 s fill wait left, so `fire`'s own check passes; the tests
+// below shift this world by SHIFT for the 3 s wait). BBB: a second position whose move rests; its stop gets a trailing raise from 400 ms, held at Alpaca until `releaseAt`. R1's lane send waits for that
 // raise's answer; what happens then depends only on the time left.
-async function raiseWorld(r1: boolean, releaseAt: number | null) {
+// `shiftMs` moves the piece and the raise later by that much (the release is given as is), so a scenario keeps its distance from the fill
+// wait's end: C7 below uses SHIFT, the 1 s the fill wait grew by (Michael's item 2 of 2026-12-08, evening).
+const SHIFT = MOVE_FILL_WAIT_MS - 2_000;
+async function raiseWorld(r1: boolean, releaseAt: number | null, shiftMs = 0) {
   const w = r1World({ waitEvent: true });
-  const { t0 } = await partialScenario(w, [{ atMs: 200, qty: 6 }]);
+  const { t0 } = await partialScenario(w, [{ atMs: 200 + shiftMs, qty: 6 }]);
   const bEntry = await holdPosition(w, "BBB", 10, 30, 29.88, 30.08);
   w.bids.set("BBB", 30);
   w.sim.setPrice("BBB", 29.95);
@@ -55,7 +58,7 @@ async function raiseWorld(r1: boolean, releaseAt: number | null) {
   if (releaseAt !== null) {
     w.sim.how = ({ change }) => (change.stopPrice === 29.9 ? { hold: true } : undefined);
     const raise: { result: Promise<unknown> | null } = { result: null };
-    w.sim.plan.push({ at: t0 + 400, run: () => void (raise.result = w.gate.raise({ orderId: bStop.id, symbol: "BBB", qty: 10, clientOrderId: "cyrus-t-20261102-BBB-x", reason: "trailing stop", timeoutMs: 1_000, decide: () => ({ stopPrice: 29.9 }) })) });
+    w.sim.plan.push({ at: t0 + 400 + shiftMs, run: () => void (raise.result = w.gate.raise({ orderId: bStop.id, symbol: "BBB", qty: 10, clientOrderId: "cyrus-t-20261102-BBB-x", reason: "trailing stop", timeoutMs: 1_000, decide: () => ({ stopPrice: 29.9 }) })) });
     w.sim.plan.push({
       at: t0 + releaseAt,
       run: () => {
@@ -82,15 +85,17 @@ async function raiseWorld(r1: boolean, releaseAt: number | null) {
   };
 }
 
-test("C7: a trailing raise in flight holds R1's send to 900 ms (1,100 ms of the fill wait left, under the 1,300 ms minimum): R1 is not sent, `r1_skipped` says why, and the sale is exactly R1 off's", optionP(async () => {
-  const on = await raiseWorld(true, 900);
-  assert.ok(on.raiseAt !== null && on.raiseAt < 500, `the raise's replace went out before R1 fell due (at ${on.raiseAt} ms)`);
+// Since the 3 s fill wait (Michael's item 2 of 2026-12-08, evening) the world is shifted 1 s later (SHIFT): the piece at 1,200 ms, R1 due at
+// 1,500, the raise from 1,400, answered at 1,900, 1,100 ms before the wait's end at 3,000, as before (900 ms of a 2 s wait).
+test("C7: a trailing raise in flight holds R1's send to 1,100 ms before the fill wait's end (under the 1,300 ms minimum): R1 is not sent, `r1_skipped` says why, and the sale is exactly R1 off's", optionP(async () => {
+  const on = await raiseWorld(true, 900 + SHIFT, SHIFT);
+  assert.ok(on.raiseAt !== null && on.raiseAt < 500 + SHIFT, `the raise's replace went out before R1 fell due (at ${on.raiseAt} ms)`);
   assert.deepEqual(on.r1Sends, [], "no R1 replace was sent");
   assert.deepEqual(r1Skips(on.w).map((s) => [s.symbol, s.why]), [["AAA", `under ${R1_MIN_LEFT_MS} ms of the fill wait left`]]);
   assert.deepEqual(r1Rows(on.w), []);
   assert.deepEqual(r1Summary(on.w).map((s) => [s.due, s.sent, s.skipped]), [[1, 0, 1]]);
   // The same world with R1 off (the raise as well): the same cancel and market sales at the same moments.
-  const off = await raiseWorld(false, 900);
+  const off = await raiseWorld(false, 900 + SHIFT, SHIFT);
   assert.deepEqual(on.cancels, off.cancels);
   assert.deepEqual(on.sells, off.sells);
   assert.deepEqual(on.cancels, [MOVE_FILL_WAIT_MS]);
@@ -100,12 +105,13 @@ test("C7: a trailing raise in flight holds R1's send to 900 ms (1,100 ms of the 
   assert.equal(on.w.sim.oversellAttempts, 0);
 }));
 
-test("C7 boundary: the same raise answered at 650 ms (1,350 ms left, at least the minimum): R1 goes out at 650 ms, right after the raise's answer, and sells the leftover", optionP(async () => {
-  const on = await raiseWorld(true, 650);
-  assert.ok(on.raiseAt !== null && on.raiseAt < 500);
-  assert.deepEqual(on.r1Sends, [650], "R1 waited for the raise's answer, then went out with 1,350 ms left");
+// Shifted 1 s later as C7 above (SHIFT), so the answer still comes 1,350 ms before the fill wait's end.
+test("C7 boundary: the same raise answered 1,350 ms before the fill wait's end (at least the minimum): R1 goes out right after the raise's answer, and sells the leftover", optionP(async () => {
+  const on = await raiseWorld(true, 650 + SHIFT, SHIFT);
+  assert.ok(on.raiseAt !== null && on.raiseAt < 500 + SHIFT);
+  assert.deepEqual(on.r1Sends, [650 + SHIFT], "R1 waited for the raise's answer, then went out with 1,350 ms left");
   const row = r1Rows(on.w)[0]!;
-  assert.deepEqual([row.symbol, row.result, row.requestSentAtMs! - on.t0, row.firedAtMs - on.t0], ["AAA", "accepted", 650, 500]);
+  assert.deepEqual([row.symbol, row.result, row.requestSentAtMs! - on.t0, row.firedAtMs - on.t0], ["AAA", "accepted", 650 + SHIFT, 500 + SHIFT]);
   assert.deepEqual(r1Skips(on.w), []);
   assert.ok(!on.sells.some((x) => x[0] === "AAA"), "no market sale for AAA: R1's order sold the leftover");
   assert.equal(on.w.sim.positionsCount(), 0);

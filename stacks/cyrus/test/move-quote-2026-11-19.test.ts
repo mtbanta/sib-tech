@@ -206,7 +206,7 @@ test("whether the backup step sold: 0 when the move sold the shares (even when i
   // 2026-11-19's case: the move fills just after the wait (the read says still held), before the fallback acts: fallback true, sold 0.
   const b = world();
   await normal(b, "AAA", 10);
-  b.sim.replaceFillDelayMs = 2_100;
+  b.sim.replaceFillDelayMs = 3_100; // 100 ms after the fill wait's end (2,100 when the wait was 2 s, before Michael's item 2 of 2026-12-08, evening)
   await b.liquidator.flatten({ reason: "close-out", tradeDate: D });
   b.sim.advance(3_000);
   assert.equal(b.sim.sellLog.length, 0);

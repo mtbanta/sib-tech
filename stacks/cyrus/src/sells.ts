@@ -1603,7 +1603,7 @@ export class Liquidator {
     // Armed only when R1's change may still have been in progress as the cancel of every order went out: the round's own read of open orders,
     // made just before it, showed the order R1 changed still pending replace, or R1's request had no answer yet, or R1's answer was "unclear"
     // (Michael's one-line R1 change of 2026-12-08: "fix 1 also switches on when R1's answer was "unclear""; the client's time limit on R1's
-    // request ends with the fill wait, so R1 is usually answered "unclear" by the arming, and a lagging list can show the changed order as
+    // request ends with the fill wait or before it (at most MOVE_REPLACE_TIMEOUT_MS), so R1 is usually answered "unclear" by the arming, and a lagging list can show the changed order as
     // "new"). An R1 order already in force then and answered accepted was reached by that cancel, so a list that is slow to show the cancel
     // never starts a re-cancel for it. An unclear R1 whose change was in fact finished and reached by the cancel, seen with a lagging list,
     // can cost one cancel by id more (accepted as harmless: the client counts 404 and 422, already ended, as done); an unclear R1 that never
@@ -1816,9 +1816,10 @@ export class Liquidator {
     //   - the timing (R1-5): R1 never extends the fill wait or delays the cancel of every order: nothing is awaited for it, inside the wait or
     //     after. It is sent only with at least R1_MIN_LEFT_MS (1,300) of the fill wait left, so its answer is expected before the wait ends.
     //     Its request's time limit is what is left of the fill wait (read as the request goes out, at most MOVE_REPLACE_TIMEOUT_MS; the client
-    //     never uses less than R1_CLIENT_TIMEOUT_FLOOR_MS, 500, which the minimum is above), so the client's timeout, if it comes, is at the
-    //     wait's end. The residual risk (for Michael): a replace Alpaca still holds past the wait's end makes Alpaca refuse the cancel of that
-    //     order; R1's order then rests, and the sale's wait for shares to come free can slow the close-out's leftovers, every symbol's, up to
+    //     never uses less than R1_CLIENT_TIMEOUT_FLOOR_MS, 500, which the minimum is above), so the client's timeout, if it comes, is at or
+    //     before the wait's end (before it when more than MOVE_REPLACE_TIMEOUT_MS of the wait is left, possible since the fill wait became
+    //     3 s, Michael's decision of 2026-12-08 evening). The residual risk (for Michael): a replace Alpaca still holds past the wait's end
+    //     makes Alpaca refuse the cancel of that order; R1's order then rests, and the sale's wait for shares to come free can slow the close-out's leftovers, every symbol's, up to
     //     its own 6 s bound, until R1's order is cancelled and what is left is sold (simulator before fix 1: 10,050 ms and 8,550 against
     //     2,500). Since R1 fix 1 (Michael's item b of 2026-12-08) the sale cancels such an order once by its id as soon as a look of its wait
     //     shows Alpaca has finished the change (r1Recancels above; simulator: both at 2,750; a refused or unclear re-cancel keeps 10,050 and

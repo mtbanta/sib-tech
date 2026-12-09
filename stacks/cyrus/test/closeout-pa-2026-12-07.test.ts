@@ -683,7 +683,11 @@ test("A4: the fallback after an unclear replace and after a move that does not f
     assert.equal(x.said.length, 0);
     assert.equal(x.sim.oversellAttempts, 0);
     assert.equal(x.sim.positionsCount(), 0);
-    assert.ok(x.sim.sellLog[0]!.at - (x === unclear ? t0 : t1) >= MOVE_FILL_WAIT_MS);
+    // The unclear replace's sale comes after its late answer (2,500 ms; no fill wait for an unclear answer), the resting move's after the
+    // fill wait (3 s since Michael's item 2 of 2026-12-08, evening; both were at or after the 2 s wait before).
+    assert.ok(x.sim.sellLog[0]!.at - (x === unclear ? t0 : t1) >= (x === unclear ? 2_500 : MOVE_FILL_WAIT_MS));
   }
 }));
-const FALLBACK_MAIN: { unclear: Array<[string, number, number]>; rests: Array<[string, number, number]> } = { unclear: [["AAA", 10, 2_500]], rests: [["AAA", 10, 2_500]] };
+// The move that rests now falls back 1 s later than main's 2,500: the fill wait became 3 s (Michael's item 2 of 2026-12-08, evening). The
+// unclear replace takes no fill wait, so its figure is main's.
+const FALLBACK_MAIN: { unclear: Array<[string, number, number]>; rests: Array<[string, number, number]> } = { unclear: [["AAA", 10, 2_500]], rests: [["AAA", 10, 3_500]] };

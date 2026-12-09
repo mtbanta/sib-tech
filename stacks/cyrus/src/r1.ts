@@ -23,13 +23,13 @@ export function r1On(day: Pick<DayRecord, "phases"> | null | undefined): boolean
 
 // What it does, in one sentence (the replies). The close-outs that carry it (worker.ts, r1For): the regular one, the first mid-day one and
 // the afternoon window's, each with its retries; never the second mid-day close-out (Worker.middayPhase2, MIDDAY_PAUSE_2: giving it R1 is
-// a money change for Michael and group 1, so it is named here as not covered). The 1.3 s and 2 s are R1_MIN_LEFT_MS and MOVE_FILL_WAIT_MS
-// (moved-take-profit.ts), written out so this file imports nothing from the sale; a test pins the words to those constants.
+// a money change for Michael and group 1, so it is named here as not covered). The 1.3 s and 3 s are R1_MIN_LEFT_MS and MOVE_FILL_WAIT_MS
+// (moved-take-profit.ts; the fill wait was 2 s until Michael's decision of 2026-12-08, evening), written out so this file imports nothing from the sale; a test pins the words to those constants.
 // P-all (Michael's item 1 of 2026-12-08; MOVE_PRICE_ALL_AT_FLOOR in moved-take-profit.ts, on in this release): every close-out move is
 // priced at the stop plus 2 cents, so R1 finds each one already there and sends nothing. Fixed text, as the other constants here; a test
 // pins it to the switch being on (if the switch is turned off, that test fails and these words must change with it).
 const PALL = "while every close-out move is priced at the stop plus 2 cents (P-all), R1 finds each one already there and sends nothing";
-const WHAT = `in the regular close-out, the first mid-day close-out and the afternoon window's close-out (each with its retries; not the second mid-day close-out, 12:30 PM CT by default), a moved take-profit that has filled in part, with no further piece for 300 ms, has its limit replaced once at the stop plus 2 cents; it is sent only when at least 1.3 s of the 2 s fill wait is left, so it may not fire often; any refusal or unclear answer leaves the usual sale; ${PALL}`;
+const WHAT = `in the regular close-out, the first mid-day close-out and the afternoon window's close-out (each with its retries; not the second mid-day close-out, 12:30 PM CT by default), a moved take-profit that has filled in part, with no further piece for 300 ms, has its limit replaced once at the stop plus 2 cents; it is sent only when at least 1.3 s of the 3 s fill wait is left, so it may not fire often; any refusal or unclear answer leaves the usual sale; ${PALL}`;
 // Each try of a close-out reads the switch as it starts (r1For is asked at every try).
 const TRIES = "A try already selling keeps its setting; the close-out's next try reads the switch again.";
 

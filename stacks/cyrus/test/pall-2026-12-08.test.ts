@@ -45,10 +45,10 @@ test("P-all: a fresh bid under the floor gives the floor, labelled \"under_floor
   assert.deepEqual([t.limit, t.from, t.why], [44.7, "floor", "trade"]);
 });
 
-test("P-all: a fresh bid at or above the take-profit plus 1 cent (option P skipped it) is moved at the floor; no quote at all is still skipped \"no quote\"", () => {
+test("P-all: a fresh bid at or above the take-profit plus 1 cent (option P skipped it) is moved at the floor; no quote at all is moved at the floor too, \"no_quote\" (Michael's item 3 of 2026-12-08, evening; it was skipped \"no quote\")", () => {
   const r = full(pricedMoves(cand(4.98, 5.01), q(5.02, 0), now));
   assert.deepEqual([r.limit, r.from, r.why], [5, "floor", "fresh_bid"]);
-  assert.deepEqual(full(pricedMoves(cand(19.92, 20.05), new Map(), now)), { skipped: "no quote" });
+  assert.deepEqual(full(pricedMoves(cand(19.92, 20.05), new Map(), now)), { limit: 19.94, from: "floor", why: "no_quote", floor: 19.94, bid: null, ask: null, quoteAgeMs: null, tradePrice: null, tradeAgeMs: null });
 });
 
 test("P-all off: option P exactly (a fresh bid keeps the bid less 1 cent; stale and under-floor quotes at the floor; the high bid still skipped)", () => {
