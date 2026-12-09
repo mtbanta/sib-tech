@@ -489,8 +489,8 @@ test("a burst of live updates during the wait does not end it early: the count b
   sim.onOrderEvent = (event, o, atMs) => watch.onUpdate({ event, order: o, positionQty: null, atMs });
   const gate = new SellGate({ broker: sim, say: async () => true, nowMs: () => sim.simMs });
   let wakes = 0;
-  // An update for these symbols every 50 ms (60 in the 3 s wait; the cap, moveWaitCap, allows 620 turns for one move since Michael's answer
-  // of 2026-12-08, evening; it was 60).
+  // An update for these symbols every 50 ms, so 60 updates in the whole 3 s wait. The cap (moveWaitCap) allows 620 turns for one move since
+  // Michael's answer of 2026-12-08 (evening); before it the cap was 40 + 20 per move, also 60 turns for one move.
   const waitEvent = async (_s: ReadonlySet<string>, ms: number) => { const step = Math.min(ms, 50); sim.advance(step); wakes++; return step < ms; };
   const quotes = async (symbols: string[]) => new Map(symbols.map((s) => [s, { bid: sim.prices.get(s)!, ask: sim.prices.get(s)! + 0.01, atMs: sim.simMs }]));
   const stopsFor = async (legs: Array<{ legId: string; groupId: string }>) => new Map(legs.map((l) => [l.legId, sim.orders.find((o) => o.groupId === l.groupId)!.legs.find((x) => x.type === "stop")!.stopPrice!]));

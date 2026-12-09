@@ -2151,15 +2151,30 @@ export class Liquidator {
         // R1 chance per move), so the count never ends this wait sooner than before.
         const r1 = o.r1 ? r1Runner(o.r1.key, accepted, last, { positions: held, open, atMs: readAtMs }, live) : null;
         // What bounds this loop: the time (`last`), and the count (moveWaitCap, sized for a burst of live updates over the whole wait, a
-        // backstop against a hot loop). It ends early once every accepted move has filled. No request is made inside it.
+        // backstop against a hot loop). It ends early once every accepted move has filled. No request is awaited inside it; with R1 on, R1
+        // can fire at most one replace per move (none under P-all).
         const maxWaits = moveWaitCap(accepted.length, r1 !== null);
-        for (let i = 0; i < maxWaits && this.d.now().getTime() < last && !accepted.every((a) => mv.watch.filled(a.groupId)); i++) {
+        const waitStartMs = this.d.now().getTime();
+        let i = 0;
+        for (; i < maxWaits && this.d.now().getTime() < last && !accepted.every((a) => mv.watch.filled(a.groupId)); i++) {
           if (yieldNow()) break;
           const due = r1 ? r1.check() : null;
           let left = Math.max(1, Math.min(500, last - this.d.now().getTime()));
           if (due !== null) left = Math.max(1, Math.min(left, due - this.d.now().getTime()));
           if (this.d.waitEvent) await this.d.waitEvent(syms, left);
           else await this.sleep(left);
+        }
+        // Michael's answer of 2026-12-08 (evening; records only), word for word: "Yes to the log row: one row when the cap, not the clock,
+        // ends a fill wait, with the wake-up count, the cap, the number of moves watched and the time waited." Ended by the cap: the count
+        // reached it (a break for a sale that goes first leaves it below), while the clock had not run out and not every move had filled.
+        // At most one row per fill wait (one fill wait per sale). A record must never break a sale.
+        try {
+          const nowMs = this.d.now().getTime();
+          if (i >= maxWaits && nowMs < last && !accepted.every((a) => mv.watch.filled(a.groupId))) {
+            this.d.log?.("move_wait_cap_reached", { reason: o.reason, wakeups: i, cap: maxWaits, moves: accepted.length, waitedMs: Math.max(0, nowMs - waitStartMs), fillWaitMs: MOVE_FILL_WAIT_MS });
+          }
+        } catch {
+          /* a record must never break a sale */
         }
         // R1's summary; nothing is awaited for R1 here (see r1Runner, R1-5).
         if (r1) r1.finish();
