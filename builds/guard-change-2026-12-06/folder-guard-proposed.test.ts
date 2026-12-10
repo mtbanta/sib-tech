@@ -1,6 +1,7 @@
 // Piece D (2026-12-06): the proposed guard's test. Every case of stacks/cyrus/test/folder-guard.test.ts (copied
 // unchanged below, from "Read: the project is allowed" to the settings case), then the new cases for Michael's
-// request of 2026-12-06 (about 12:30 PM CT). It is not under stacks/cyrus/test, so the project's suite keeps testing
+// request of 2026-12-06 (about 12:30 PM CT), then piece g's cases (2026-12-09, Michael's item E: this session's own
+// harness scratch folder). It is not under stacks/cyrus/test, so the project's suite keeps testing
 // the live guard. Run it from the project folder with:
 //   node --test builds/guard-change-2026-12-06/folder-guard-proposed.test.ts
 // By default it spawns the proposed copy next to this file. With FOLDER_GUARD=live it spawns the guard of the
@@ -12,6 +13,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
 
 const GUARD = fileURLToPath(new URL(process.env.FOLDER_GUARD === "live" ? "../../.claude/hooks/folder-guard.mjs" : "./folder-guard.mjs", import.meta.url));
 const SETTINGS = fileURLToPath(new URL("../../.claude/settings.json", import.meta.url));
@@ -970,4 +972,166 @@ test("D new allow, round 2 item 7: a $ that cannot expand (a regular expression'
   allow(bash(`grep -n '/Users/mtbanta/.fly$' builds/a.md`));
   allow(bash(`grep -n -e '^/Users/mtbanta/x$' -e "/Users/mtbanta/y$" builds/a.md`));
   allow(bash(`perl ${TL} 30 ${SC} ${SC}/o.txt grep -c "/Users/mtbanta/.fly$" builds/build-c2-log.md`));
+});
+
+// ---------- Piece g (2026-12-09): this session's own harness scratch folder ----------
+// Michael's item E of 2026-12-09 (evening). "G new allow" cases are refused by the live guard of 2026-12-06 and
+// allowed by the proposed copy; "G stays refused" cases are refused by both; the last G group (the apply script's
+// hash constants) checks files, not the guard, and passes with both. The harness's folder name is computed
+// from the hook input's session_id: the first 16 hex characters of sha256(session_id), mod 10^12, in decimal
+// (measured on one session: a848476e-08ac-43e5-a8d0-c8541008f263 gives 474501042510). SID gives 673175399431,
+// OTHER_SID gives 334284040193, and "pad-107" gives 259409786 (000259409786 zero-padded). HARNESS above
+// (387913225707) is no one's here, so its cases stay refused.
+
+const G_ID = "673175399431";
+const G_OTHER_ID = "334284040193";
+const HS = `/private/tmp/claude-501/s/${G_ID}/scratchpad`;
+const PAD_SID = "pad-107";
+const PAD_ID = "259409786";
+
+// A call whose session_id is replaced (sid given) or left out (omit true).
+function guardSid(c: Call, opt: { sid?: unknown; omit?: boolean }): { code: number | null; err: string } {
+  const payload: Record<string, unknown> = {
+    session_id: opt.sid,
+    cwd: c.cwd ?? PROJECT,
+    permission_mode: "default",
+    hook_event_name: "PreToolUse",
+    tool_name: c.tool,
+    tool_input: c.input,
+    tool_use_id: "toolu_test",
+  };
+  if (opt.omit) delete payload.session_id;
+  if (c.sub) {
+    payload.agent_id = "agent-test";
+    payload.agent_type = "general-purpose";
+  }
+  return run(JSON.stringify(payload));
+}
+function allowSid(c: Call, opt: { sid?: unknown; omit?: boolean }): void {
+  const r = guardSid(c, opt);
+  assert.equal(r.code, 0, `expected allow for ${JSON.stringify(c)} ${JSON.stringify(opt)}; stderr: ${r.err}`);
+  assert.equal(r.err, "");
+}
+function refuseSid(c: Call, opt: { sid?: unknown; omit?: boolean }, rule: string): void {
+  const r = guardSid(c, opt);
+  assert.equal(r.code, 2, `expected refuse for ${JSON.stringify(c)} ${JSON.stringify(opt)}`);
+  assert.match(r.err, new RegExp(`refused by rule ${rule} \\(`), `stderr should name rule ${rule}: ${r.err}`);
+  assert.equal(r.err.trim().split("\n").length, 1, "one line only");
+}
+
+test("G new allow: the session's own harness scratch folder in shell commands, reading and writing", () => {
+  allow(bash(`ls -la ${HS}`));
+  allow(bash(`cat ${HS}/x`));
+  allow(bash(`mkdir -p ${HS}/b && echo hi > ${HS}/b/out.txt`));
+  allow(bash(`cat > ${HS}/b/t.mjs <<'EOF'\nconsole.log(1);\nEOF`));
+  allow(bash(`cp CLAUDE.md ${HS}/b/c.md && rm ${HS}/b/c.md`));
+  allow(bash(`cd ${HS} && cat x`));
+  allow(bash(`perl ${TL} 60 ${HS}/f ${HS}/f/out.txt node --test x.test.ts`));
+  allow(bash(`cat /tmp/claude-501/s/${G_ID}/scratchpad/x`));
+  allow(bash(`cat ${HS}/x`, { sub: true }));
+  allow({ tool: "Monitor", input: { command: `tail -f ${HS}/out.txt`, description: "x" } });
+});
+
+test("G new allow: the session's own harness scratch folder with each file tool", () => {
+  allow({ tool: "Read", input: { file_path: `${HS}/x` } });
+  allow({ tool: "Read", input: { file_path: `/tmp/claude-501/s/${G_ID}/scratchpad/x` } });
+  allow({ tool: "Grep", input: { pattern: "x", path: HS } });
+  allow({ tool: "Glob", input: { pattern: "**/*.txt", path: HS } });
+  allow({ tool: "Glob", input: { pattern: `${HS}/**/*.txt` } });
+  allow({ tool: "Write", input: { file_path: `${HS}/x`, content: "x" } });
+  allow({ tool: "Edit", input: { file_path: `${HS}/x`, old_string: "a", new_string: "b" } });
+  allow({ tool: "NotebookEdit", input: { notebook_path: `${HS}/n.ipynb`, new_source: "x" } });
+  allow({ tool: "Read", input: { file_path: `${HS}/x` }, sub: true });
+  allow({ tool: "Write", input: { file_path: `${HS}/x`, content: "x" }, sub: true });
+});
+
+test("G new allow: the computed id zero-padded to 12 digits, and bare", () => {
+  allowSid({ tool: "Read", input: { file_path: `/private/tmp/claude-501/s/000${PAD_ID}/scratchpad/x` } }, { sid: PAD_SID });
+  allowSid({ tool: "Read", input: { file_path: `/private/tmp/claude-501/s/${PAD_ID}/scratchpad/x` } }, { sid: PAD_SID });
+  allowSid(bash(`cat /private/tmp/claude-501/s/000${PAD_ID}/scratchpad/x`), { sid: PAD_SID });
+  allowSid({ tool: "Write", input: { file_path: `/private/tmp/claude-501/s/${PAD_ID}/scratchpad/x`, content: "x" } }, { sid: PAD_SID });
+});
+
+test("G stays refused: another id, /s itself, /s/<id> outside the scratchpad, wildcards, other paddings", () => {
+  refuse({ tool: "Read", input: { file_path: `/private/tmp/claude-501/s/${G_OTHER_ID}/scratchpad/x` } }, "a");
+  refuse(bash(`cat /private/tmp/claude-501/s/${G_OTHER_ID}/scratchpad/x`), "d");
+  refuse({ tool: "Write", input: { file_path: `/private/tmp/claude-501/s/${G_OTHER_ID}/scratchpad/x`, content: "x" } }, "f");
+  refuse({ tool: "Read", input: { file_path: `${HARNESS}/x` } }, "a");
+  refuse({ tool: "Read", input: { file_path: "/private/tmp/claude-501/s" } }, "a");
+  refuse(bash("ls /private/tmp/claude-501/s"), "d");
+  refuse(bash("ls /tmp/claude-501/s/"), "d");
+  refuse({ tool: "Read", input: { file_path: `/private/tmp/claude-501/s/${G_ID}` } }, "a");
+  refuse(bash(`ls /private/tmp/claude-501/s/${G_ID}`), "d");
+  refuse({ tool: "Write", input: { file_path: `/private/tmp/claude-501/s/${G_ID}/x`, content: "x" } }, "f");
+  refuse({ tool: "Read", input: { file_path: `/private/tmp/claude-501/s/${G_ID}/tasks/x.output` } }, "a");
+  refuse(bash(`cat /private/tmp/claude-501/s/${G_ID}/tasks/x.output`), "d");
+  refuse(bash(`cat /private/tmp/claude-501/s/${G_ID}/scratchpadx/y`), "d");
+  refuse(bash("cat /private/tmp/claude-501/s/*/scratchpad/x"), "d");
+  refuse(bash(`cat /private/tmp/claude-501/s/${G_ID.slice(0, 11)}?/scratchpad/x`), "d");
+  refuse({ tool: "Glob", input: { pattern: "/private/tmp/claude-501/s/*/scratchpad/x" } }, "a");
+  refuse({ tool: "Glob", input: { pattern: "**/x", path: "/private/tmp/claude-501/s" } }, "a");
+  refuse({ tool: "Read", input: { file_path: `/private/tmp/claude-501/s/0${G_ID}/scratchpad/x` } }, "a");
+  for (const id of [`0${PAD_ID}`, `00${PAD_ID}`, `0000${PAD_ID}`]) {
+    refuseSid({ tool: "Read", input: { file_path: `/private/tmp/claude-501/s/${id}/scratchpad/x` } }, { sid: PAD_SID }, "a");
+    refuseSid(bash(`cat /private/tmp/claude-501/s/${id}/scratchpad/x`), { sid: PAD_SID }, "d");
+  }
+  // The session's own id under another parent folder is not the harness layout.
+  refuse(bash(`cat /private/tmp/claude-501/t/${G_ID}/scratchpad/x`), "d");
+  refuse({ tool: "Read", input: { file_path: `/private/tmp/claude-502/s/${G_ID}/scratchpad/x` } }, "a");
+});
+
+test("G stays refused: a .. that leaves the harness scratch folder", () => {
+  refuse({ tool: "Read", input: { file_path: `${HS}/../x` } }, "a");
+  refuse({ tool: "Read", input: { file_path: `${HS}/../../${G_OTHER_ID}/scratchpad/x` } }, "a");
+  refuse({ tool: "Write", input: { file_path: `${HS}/b/../../tasks/x`, content: "x" } }, "f");
+  refuse(bash(`cat ${HS}/../x`), "d");
+  refuse(bash(`cd ${HS} && cat ../x`), "d");
+  refuse(bash(`cd ${HS}/b && cat ../../../${G_OTHER_ID}/scratchpad/x`), "d");
+  refuse({ tool: "Glob", input: { pattern: "../**", path: HS } }, "a");
+  refuse(bash(`cat ${HS}/../../../../../Users/mtbanta/.zshrc`), "b");
+});
+
+test("G stays refused: no session_id (missing, empty, or not a string) accepts nothing new", () => {
+  for (const opt of [{ omit: true }, { sid: "" }, { sid: 673175399431 }, { sid: null }, { sid: [SID] }, { sid: { id: SID } }]) {
+    refuseSid({ tool: "Read", input: { file_path: `${HS}/x` } }, opt, "a");
+    refuseSid({ tool: "Write", input: { file_path: `${HS}/x`, content: "x" } }, opt, "f");
+    refuseSid(bash(`cat ${HS}/x`), opt, "d");
+    // 232824261652 is what the formula gives for empty text: no session_id must not mean the empty text's folder.
+    refuseSid({ tool: "Read", input: { file_path: "/private/tmp/claude-501/s/232824261652/scratchpad/x" } }, opt, "a");
+    refuseSid(bash("cat /private/tmp/claude-501/s/232824261652/scratchpad/x"), opt, "d");
+    // Unchanged: the project's own scratch folders do not depend on the session_id.
+    allowSid({ tool: "Read", input: { file_path: `${TMPROOT}/${SID}/scratchpad/x` } }, opt);
+  }
+});
+
+test("G new allow: a subagent or session is accepted only in the folder its own session_id gives", () => {
+  refuseSid({ tool: "Read", input: { file_path: `${HS}/x` }, sub: true }, { sid: OTHER_SID }, "a");
+  refuseSid(bash(`cat ${HS}/x`, { sub: true }), { sid: OTHER_SID }, "d");
+  refuseSid({ tool: "Write", input: { file_path: `${HS}/x`, content: "x" } }, { sid: OTHER_SID }, "f");
+  allowSid({ tool: "Read", input: { file_path: `/private/tmp/claude-501/s/${G_OTHER_ID}/scratchpad/x` }, sub: true }, { sid: OTHER_SID });
+});
+
+test("G new allow: the measured session gives its measured folder, and only its own session_id does", () => {
+  const sid = "a848476e-08ac-43e5-a8d0-c8541008f263";
+  allowSid({ tool: "Read", input: { file_path: "/private/tmp/claude-501/s/474501042510/scratchpad/x" } }, { sid });
+  allowSid(bash("ls /private/tmp/claude-501/s/474501042510/scratchpad"), { sid });
+  refuseSid({ tool: "Read", input: { file_path: "/private/tmp/claude-501/s/474501042510/scratchpad/x" } }, { sid: SID }, "a");
+  // The id is computed from the exact text: the same session_id in capitals is another session_id.
+  refuseSid({ tool: "Read", input: { file_path: "/private/tmp/claude-501/s/474501042510/scratchpad/x" } }, { sid: sid.toUpperCase() }, "a");
+});
+
+test("G: the apply script's hash constants match the proposed copy and the live guard it replaces", () => {
+  const sha = (f: string) => createHash("sha256").update(readFileSync(f)).digest("hex");
+  const apply = readFileSync(fileURLToPath(new URL("./apply-guard.mjs", import.meta.url)), "utf8");
+  const newHash = /const EXPECTED_NEW_SHA256 = "([0-9a-f]{64})";/.exec(apply)?.[1];
+  const liveHash = /const EXPECTED_LIVE_SHA256 = "([0-9a-f]{64})";/.exec(apply)?.[1];
+  assert.equal(newHash, sha(fileURLToPath(new URL("./folder-guard.mjs", import.meta.url))), "EXPECTED_NEW_SHA256 is the proposed copy's sha256");
+  assert.equal(liveHash, "865517ad513b139dc82de31b91e2230ef897a9e6793fd271637d35561fc17a80");
+  // The expected totals follow the number of test groups in this file and in the project's own guard test.
+  const counts = /const EXPECTED_COUNTS = \[(\d+), (\d+), (\d+)\];/.exec(apply);
+  assert.ok(counts, "EXPECTED_COUNTS found in the apply script");
+  const groups = (f: string) => (readFileSync(f, "utf8").match(/^test\(/gm) ?? []).length;
+  const here = groups(fileURLToPath(import.meta.url));
+  const project = groups(fileURLToPath(new URL("../../stacks/cyrus/test/folder-guard.test.ts", import.meta.url)));
+  assert.deepEqual([Number(counts[1]), Number(counts[2]), Number(counts[3])], [here, here, project]);
 });

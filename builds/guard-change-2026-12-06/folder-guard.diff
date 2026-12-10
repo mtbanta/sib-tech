@@ -1,6 +1,6 @@
 --- a/.claude/hooks/folder-guard.mjs
 +++ b/.claude/hooks/folder-guard.mjs
-@@ -11,9 +11,9 @@
+@@ -11,12 +11,13 @@
  //   rule a: Read, Grep and Glob stay inside the project and this project's scratch folders (a subagent never
  //           reads tasks/; the main session reads only its own session's tasks/).
  //   rule b: a shell command names no path in the home folder outside the project (~/.fly only for the fly program,
@@ -11,9 +11,15 @@
 +//           path the guard cannot place: a relative path after a cd to an unknown folder, or a word that starts
 +//           with an unknown variable in a command that reads, searches or changes files.
  //   rule c: no search or listing started at /, /Users, the home folder, the data volume or /Volumes.
- //   rule d: in shell commands, claude temporary folders: only this project's; task output folders never for a
- //           subagent and only the session's own for the main session.
-@@ -27,6 +27,83 @@
+-//   rule d: in shell commands, claude temporary folders: only this project's; task output folders never for a
+-//           subagent and only the session's own for the main session.
++//   rule d: in shell commands, claude temporary folders: only this project's (and, since piece g, this session's own
++//           harness scratch folder); task output folders never for a subagent and only the session's own for the
++//           main session.
+ //   rule e: the settings files and this guard are changed by Michael by hand, never by a tool call.
+ //   rule f: Write, Edit and NotebookEdit stay inside the project and this project's scratch folders. Pending
+ //           Michael's ruling: the project's auto-memory folder (~/.claude/projects/-Users-mtbanta-Projects-sib-tech/
+@@ -27,6 +28,99 @@
  //
  // It never reads, lists or writes any file; it reads only stdin.
  //
@@ -91,13 +97,36 @@
 +//    starts with an unknown variable or command output is still refused, as before. Not covered, so checked as
 +//    before: awk (its program text can open files and run programs), perl -e, and the words of echo and printf
 +//    (echo $HOME stays refused, as tested since 2026-12-03).
-+// 5. Not changed: this session's harness scratch folder (/private/tmp/claude-501/s/<number>/scratchpad) stays
-+//    refused by rule d; see the instructions for the optional step and its trade-off.
++// 5. Replaced by piece g below.
++//
++// Change of 2026-12-09 (piece g, Michael's item E of 2026-12-09, evening: "Update builds/guard-change-2026-12-06/ so
++// rule d also accepts this session's own scratch folder in the new layout (/private/tmp/claude-501/s/<id>/scratchpad).
++// Nothing broader under /private/tmp/claude-501/s, and nothing else loosened."). One function changes, tmpAllowed,
++// which every check of claude temporary folders goes through (rule d in shell commands and redirect targets, rule a
++// for Read, Grep and Glob, rule f for Write, Edit and NotebookEdit), so the new folder gets exactly the treatment the
++// project's own scratch folders get. Accepted: /private/tmp/claude-501/s/<id>/scratchpad and anything under it, where
++// <id> is computed from the hook input's session_id (sha256 of it as UTF-8 text, the first 16 hex characters read as
++// a number, mod 10^12, in decimal; the bare number or the same number zero-padded to 12 digits). Still refused:
++// /private/tmp/claude-501/s itself, /private/tmp/claude-501/s/<id> outside its scratchpad (tasks/ included), any
++// other id, a wildcard in the id, and any path that leaves the scratchpad by "..". The /tmp spelling is normalised to
++// /private/tmp as before. No session_id (missing, empty or not a string): nothing new is accepted (fail closed).
++// The formula was measured on one session only; if the harness names folders another way, the folder is refused, as
++// before. Not known: whether a subagent's hook input carries the main session's session_id; a subagent is accepted
++// there only when its own session_id gives that id. Not changed: $TMPDIR and $CLAUDE_PROJECT_DIR are still known only
++// inside this project's temporary root, and task output files are unchanged. This is the guard's only import
++// (node:crypto, for the sha256); it still reads only stdin.
 +//
  // How it reads a shell command (Bash, and every string field of a Monitor call): quote aware, split into simple
  // commands at ; & | && || newlines ( ) $( ) and backticks. $HOME, ${HOME}, ~ and ~/ mean the home folder; $USER
  // and ${USER} mean mtbanta; $PWD and $OLDPWD are the folder it tracks; plain NAME=value assignments made earlier
-@@ -57,8 +134,36 @@
+@@ -52,14 +146,46 @@
+ //   - $( ) inside a word standing for one folder name;
+ //   - paths built at run time: python, node or perl looking up the home folder, printf -v, read, eval of escaped
+ //     text, a variable set in an earlier call, a script that joins strings, a program reading its own settings.
++// - Piece g's harness scratch folder name comes from a formula measured on one session only (see the change of
++//   2026-12-09); whether a subagent's hook input carries the main session's session_id is not known.
+ // - It does not resolve symbolic links (no file system calls). /tmp and /private/tmp, the data volume's
+ //   /System/Volumes/Data prefix and /Volumes/<name> are matched by their text.
  // - Paths are compared without regard to letter case, because the Mac's disk ignores case.
  // - git commands that change files without naming them (a branch checkout, a merge, a reset, a stash) are not seen
  //   by rule e.
@@ -134,11 +163,17 @@
 +//   them as the program and does not follow that cd (noglob cd / && cat Users/mtbanta/.zshrc passes; measured on
 +//   2026-12-07 in /bin/zsh; as in the live guard; not changed).
  
++import { createHash } from "node:crypto";
++
  const HOME = "/Users/mtbanta";
  const DEFAULT_PROJECT = "/Users/mtbanta/Projects/sib-tech";
-@@ -177,7 +282,11 @@
+ const TMPROOT = "/private/tmp/claude-501/-Users-mtbanta-Projects-sib-tech";
+@@ -176,8 +302,14 @@
+ const HOME_S = lowerSegs(HOME);
  const TMP_S = lowerSegs(TMPROOT);
  const CLAUDE_TMP_S = lowerSegs(CLAUDE_TMP);
++// Piece g: the harness's scratch layout, /private/tmp/claude-501/s/<id>/scratchpad.
++const HARNESS_S_S = lowerSegs(CLAUDE_TMP + "/s");
  const FLY_S = lowerSegs(HOME + "/.fly");
 -const GITCONFIG_S = lowerSegs(HOME + "/.gitconfig");
 +const FLY_BIN_S = lowerSegs(HOME + "/.fly/bin");
@@ -149,7 +184,43 @@
  const MEMORY_S = lowerSegs(MEMORY);
  const DATA_S = lowerSegs("/System/Volumes/Data");
  const VOLUMES_S = lowerSegs("/Volumes");
-@@ -321,7 +430,7 @@
+@@ -281,9 +413,33 @@
+ }
+ const PROTECTED_NAMES = new Set(["settings.json", "settings.local.json", "hooks", "folder-guard.mjs"]);
+ 
+-// Inside this project's claude temporary root: a scratchpad of any session, or (main session only) this
+-// session's tasks/.
++// Piece g (2026-12-09): the harness's scratch folder name for this session, computed from the hook input's
++// session_id (never from an environment variable): the first 16 hex characters of sha256(session_id as UTF-8 text)
++// read as a number, mod 10^12, in decimal. Measured on one session only (a848476e-... gives 474501042510). Both the
++// bare number and the same number zero-padded to 12 digits are accepted; nothing looser. An empty session_id gives
++// no name (fail closed). Remembered per session_id, since one call may check many paths.
++let harnessIdsFor = null;
++let harnessIds = [];
++function harnessScratchIds(sid) {
++  if (typeof sid !== "string" || sid === "") return [];
++  if (harnessIdsFor !== sid) {
++    const h = createHash("sha256").update(sid, "utf8").digest("hex");
++    const n = (BigInt("0x" + h.slice(0, 16)) % 10n ** 12n).toString();
++    harnessIds = [...new Set([n, n.padStart(12, "0")])];
++    harnessIdsFor = sid;
++  }
++  return harnessIds;
++}
++
++// Inside this project's claude temporary root: a scratchpad of any session, or (main session only) this
++// session's tasks/. Piece g: also this session's own harness scratch folder, /private/tmp/claude-501/s/<id>/scratchpad
++// and anything under it, for the main session and a subagent alike (a subagent whose hook input carries another
++// session_id is refused there). Nothing else under /private/tmp/claude-501/s.
+ function tmpAllowed(segs, isSub, sid) {
++  if (certainlyInside(segs, HARNESS_S_S)) {
++    const rel = segs.slice(HARNESS_S_S.length);
++    return rel.length >= 2 && rel[1] === "scratchpad" && harnessScratchIds(sid).includes(rel[0]);
++  }
+   if (!certainlyInside(segs, TMP_S)) return false;
+   const rel = segs.slice(TMP_S.length);
+   if (rel.length >= 2 && !isGlob(rel[0]) && rel[1] === "scratchpad") return true;
+@@ -321,7 +477,7 @@
    const ctx = [];
    const pending = [];
    let lastSep = "start";
@@ -158,7 +229,7 @@
    let cur = newSeg();
    let word = null;
    let mode = "N";
-@@ -329,14 +438,41 @@
+@@ -329,14 +485,41 @@
    let i = 0;
    const n = src.length;
  
@@ -201,7 +272,7 @@
    const finishWord = () => {
      if (word !== null) {
        if (word.target) nextTarget = false;
-@@ -349,13 +485,17 @@
+@@ -349,13 +532,17 @@
      nextTarget = false;
      cur.sepAfter = sep;
      cur.depth = ctx.length;
@@ -220,7 +291,7 @@
      lastSep = kind === "bq" ? "`" : "$(";
      cur = newSeg();
      word = null;
-@@ -364,12 +504,15 @@
+@@ -364,12 +551,15 @@
    };
    const closeSub = () => {
      endSeg(")");
@@ -238,7 +309,7 @@
    };
    const dollar = () => {
      if (src.startsWith("$(", i)) {
-@@ -378,15 +521,27 @@
+@@ -378,15 +568,27 @@
        return;
      }
      if (mode === "N" && src[i + 1] === "'") refuse(MSG.gansi);
@@ -266,7 +337,7 @@
        append(UNKV_M, true);
        i += 2;
        return;
-@@ -423,14 +578,17 @@
+@@ -423,14 +625,17 @@
          if (cmp === h.delim) break;
          body += line + "\n";
        }
@@ -285,7 +356,7 @@
      while (i < n && !/[\s;|&<>()]/.test(src[i])) {
        const c = src[i];
        if (c === "'" || c === '"') {
-@@ -448,7 +606,7 @@
+@@ -448,7 +653,7 @@
          i++;
        }
      }
@@ -294,7 +365,7 @@
    };
  
    while (i < n) {
-@@ -512,7 +670,7 @@
+@@ -512,7 +717,7 @@
        // "(" inside a word is a zsh glob group or qualifier (or a function definition): not read. NAME=( is an array.
        if (word !== null && !/^[A-Za-z_][A-Za-z0-9_]*\+?=$/.test(word.text)) refuse(MSG.gzsh);
        endSeg("(");
@@ -303,7 +374,7 @@
        i++;
      } else if (c === ")") {
        const top = ctx[ctx.length - 1];
-@@ -521,7 +679,7 @@
+@@ -521,7 +726,7 @@
          // ")" with text right after it (")/x") is a zsh glob group.
          if (top && top.kind === "paren" && i + 1 < n && !/[\s;&|)<>]/.test(src[i + 1])) refuse(MSG.gzsh);
          endSeg(")");
@@ -312,7 +383,7 @@
        }
        i++;
      } else if (c === ";") {
-@@ -565,8 +723,8 @@
+@@ -565,8 +770,8 @@
            strip = true;
            i++;
          }
@@ -323,7 +394,7 @@
        } else if (c === "<" && nx === ">") {
          cur.writes = true;
          i += 2;
-@@ -596,7 +754,7 @@
+@@ -596,7 +801,7 @@
      const top = ctx[ctx.length - 1];
      if (top.kind === "paren") {
        endSeg(")");
@@ -332,7 +403,7 @@
        continue;
      }
      closeSub();
-@@ -633,7 +791,7 @@
+@@ -633,7 +838,7 @@
      return v;
    });
    const unknownStart = raw.startsWith(UNKV_M) || raw.startsWith(SUB_M);
@@ -341,7 +412,7 @@
  }
  
  // Brace expansion: {a,b} gives each choice, {1..9} a wildcard; past 64 results every group becomes a wildcard.
-@@ -707,22 +865,53 @@
+@@ -707,22 +912,53 @@
    return typeof s === "string" && /alarm\s*\(?\s*\d+/.test(s) && /exec\s*\(?\s*@ARGV/.test(s);
  }
  
@@ -397,7 +468,7 @@
        k++;
        while (k < words.length && words[k].text.startsWith("-")) {
          k += VALUE_OPTS.has(words[k].text) ? 2 : 1;
-@@ -730,9 +919,9 @@
+@@ -730,9 +966,9 @@
        if (b === "timeout" && k < words.length) k++;
        continue;
      }
@@ -409,7 +480,7 @@
  }
  
  const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh", "fish"]);
-@@ -768,6 +957,8 @@
+@@ -768,6 +1004,8 @@
  function isReadOnlySeg(prog, args) {
    if (prog.idx < 0) return true;
    if (READ_ONLY.has(prog.name)) return true;
@@ -418,7 +489,7 @@
    if (prog.name === "git") {
      // --output writes a file, and -c overrides (a pager, an external diff) can run programs: not read-only.
      const writes = args.some((a) => a.startsWith("--output") || a === "-c" || a.startsWith("--config-env"));
-@@ -868,7 +1059,42 @@
+@@ -868,7 +1106,42 @@
  
  // ---------- the shell check ----------
  
@@ -462,7 +533,7 @@
    const segs = lowerSegs(p);
    for (const t of env.targets) {
      if (destructive && (couldBeInside(segs, t) || couldBeAncestorOrEqual(segs, t))) refuse(MSG.e, p);
-@@ -877,9 +1103,8 @@
+@@ -877,9 +1150,8 @@
    if (couldBeInside(segs, CLAUDE_TMP_S) && !tmpAllowed(segs, env.isSub, env.sid)) refuse(MSG.d, p);
    if (env.rootSegs.some((r) => certainlyInside(segs, r))) return;
    if (couldBeInside(segs, HOME_S)) {
@@ -474,13 +545,10 @@
      refuse(MSG.b, p);
    }
  }
-@@ -951,9 +1176,437 @@
-   if (prog.name === "eval" && (seg.sepBefore === "|" || seg.hereString)) refuse(MSG.gfeed, "eval");
-   if (prog.name === "source" || prog.name === ".") {
-     if (seg.psub || seg.sepBefore === "|" || args.some((a) => /^\/dev\/(stdin|fd(\/|$))|^\/proc\/self\/fd/.test(a))) refuse(MSG.gfeed, prog.name);
-+  }
-+}
-+
+@@ -954,6 +1226,434 @@
+   }
+ }
+ 
 +// ---------- text that only looks like a path (change of 2026-12-06, point 4) ----------
 +// Each reader returns the word indexes that are text, not paths, or nothing when anything is unclear (then every
 +// word is checked as before). Redirect targets are never text.
@@ -836,7 +904,7 @@
 +    // A pattern holding a variable or command output the guard cannot know is checked as before (round 2, item 6).
 +    for (const j of skip) if (ANY_MARK.test(words[j].raw)) return none;
 +    return settled({ skip, whole: [], bodyFree: false });
-   }
++  }
 +  if (piped) return none;
 +  if (name === "sed") {
 +    const r = sedText(words, idx);
@@ -882,8 +950,8 @@
 +    return settled({ skip: new Set(), whole: [], bodyFree: true });
 +  }
 +  return none;
- }
- 
++}
++
 +// A word checked as one whole path that a program writes, the way it would read it as a file name. Text holding
 +// no shell wildcard (* ? [ ] { }) is compared letter for letter, since $ | ( ) in it were quoted; text holding one
 +// (it may have been unquoted) gets the usual check.
@@ -912,7 +980,7 @@
  function analyze(src, env, cwdsIn, oldIn, varsIn, depth) {
    if (depth > 4) refuse("folder-guard: refused (fail closed): commands nested too deep to check");
    if (hasControl(src)) refuse(MSG.gctl);
-@@ -970,8 +1623,40 @@
+@@ -970,8 +1670,40 @@
      for (const { name, prev } of list) if (vars.get(name) !== prev) vars.set(name, null);
    };
  
@@ -954,7 +1022,7 @@
      // A cd's or an assignment's && chain has ended: either outcome is possible from here.
      if (seg.sepBefore !== "&&") {
        if (chainBase !== null) {
-@@ -990,22 +1675,36 @@
+@@ -990,22 +1722,36 @@
      }
      const prog = findProgram(words);
      const args = prog.idx < 0 ? [] : words.slice(prog.idx + 1).map((w) => w.text);
@@ -994,7 +1062,7 @@
      const message = new Set();
      if (prog.name === "git" && GIT_MESSAGE.has(gitSub(args))) {
        for (let k = 0; k < args.length; k++) {
-@@ -1016,13 +1715,22 @@
+@@ -1016,13 +1762,22 @@
      }
      for (let j = 0; j < words.length; j++) {
        tick();
@@ -1018,7 +1086,7 @@
        const body = h.quoted
          ? h.body
          : h.body.replace(/\$(?:\{HOME[^}]*\}|HOME(?![A-Za-z0-9_]))/g, HOME).replace(/\$(?:\{USER\}|USER(?![A-Za-z0-9_]))/g, "mtbanta");
-@@ -1081,7 +1789,10 @@
+@@ -1081,7 +1836,10 @@
        }
      }
  
@@ -1030,7 +1098,7 @@
        const cdArgs = args.filter((a) => !/^-[LPe@]+$/.test(a) && a !== "--");
        if (prog.name === "cd" && cdArgs.length === 0) refuse(MSG.bcd);
        const unknownFrom = (c) => (isSafeEntry(c, env) ? SAFE : UNSAFE);
-@@ -1099,9 +1810,14 @@
+@@ -1099,9 +1857,14 @@
          });
        }
        // Sure to have happened for what follows in its && chain only when it is not in a subshell, a pipeline,
@@ -1047,7 +1115,7 @@
        const prev = cwds;
        if (precise) {
          chainBase = uniq([...(chainBase ?? []), ...cwds]);
-@@ -1109,7 +1825,7 @@
+@@ -1109,7 +1872,7 @@
        } else {
          cwds = uniq([...cwds, ...targets]);
        }
@@ -1056,7 +1124,7 @@
      }
  
      if (BLOCK_OPEN.has(first)) block++;
-@@ -1248,7 +1964,7 @@
+@@ -1248,7 +2011,7 @@
        sid: typeof input.session_id === "string" ? input.session_id : "",
        rootSegs: roots.map(lowerSegs),
        targets: protectedTargets(roots),
