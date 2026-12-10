@@ -2271,3 +2271,28 @@ Run by analyst ag-midday-thu from about 10:55 to 11:05 AM CT, following `builds/
 8. Not as designed: (1) RXO-2 and DNTH-12 protections 7.1 and 7.6 s; (2) due-to-flat doubled to 14.7 s; (3) lookups slow one by one; (4) LULU's false missing-exit try from the naming quirk; (5) a 1,043 ms decision.
 - **For Michael's decision, nothing built:** whether item d protections count under "no safety sale is delayed"; whether to look into the per-lookup slowness option F shows; the pair-parent label.
 - Analyst's reads: 7 read-only Supabase transactions, 10 paper Alpaca GETs, 4 Discord GETs, 1 Healthchecks GET; nothing changed. Guard refusals 0. Slips 1: one `sed` printed too much and the harness saved it under the home folder; not opened.
+
+## Michael's answers to the mid-day review and the after-close investigation (Thursday 2026-12-10, about 12:05 PM CT), saved verbatim
+
+````text
+Answers to the mid-day review's three questions:
+1. The RXO and DNTH stops: investigate first; don't count them yet.
+2. Yes, look into why each order lookup is slow.
+3. LULU's labelling quirk: no change unless it recurs.
+
+After the close and the end-of-day review, one read-only investigation, reported with options and costs. No code, no deploy; I decide.
+
+A. Did slow order checks delay new stops? RXO (about 7.1 s) and DNTH (7.6 s) went over 5 s during the burst of slow order checks around 9:00 AM. Trace each one: when the stop was sent, accepted and confirmed, what the stack was waiting on in between, and whether its protection check waited behind a running sync. Count every new stop over 5 s today and on Wednesday, and whether each overlapped a slow sync. This tests the Dec 9 inference that protection checks can wait behind a sync. If it's confirmed, re-cost option B (lookups several at a time) against the request budget.
+
+B. Why each lookup is slow (median 354 ms against 67 to 80 ms for other single reads):
+- Where the time goes: does option F's timer include waiting in the stack's own request queue or governor, or only Alpaca's answer?
+- Answer size: bracket-entry lookups return their legs; compare size and time against other reads.
+- Time of day: lookup times after 5-minute marks against the rest of the day.
+- A small controlled test after hours: about 20 single lookups one after another, next to about 20 other single reads, read only, timed. Say the request count first and keep it under 100.
+
+Also include SAIL's one leftover share at 10:30 (9.8 s without a stop; the same symbol and pattern as Wednesday's 12:30): what held the last share.
+
+Priority: time without a stop first, then time to last sale. Subagents get the folder rule word for word.
+````
+
+- **Builder's note (12:08 PM CT by `date`):** the two waits (pids 1278, 1279) were started detached, so the harness would not report when they end. Two time-limited watchers now check each wait's result file (a file, never a process name): `watch-result.sh` on `thu-midday2.result` (ends by 2:33 PM CT) and on `thu-eod.result` (ends by 9:03 PM CT). Order after the close: the end-of-day review, then this investigation (read only; the controlled test after the close, with its request count stated first, under 100).
