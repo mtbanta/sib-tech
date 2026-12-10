@@ -9,3 +9,6 @@
 *.env
 node_modules/
 strategy/data/
+# Node's compile cache folder: it appears under stacks/cyrus when Node runs with its compile cache on; it made the
+# main checkout dirty on 2026-12-09.
+node-compile-cache/

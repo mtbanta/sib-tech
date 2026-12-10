@@ -143,12 +143,14 @@ It does each step below in order and prints a line for each. If a step fails, it
    - the same test against the guard that is now live: tests 89, pass 89, fail 0;
    - the project's own guard test, now testing the new live guard: tests 33, pass 33, fail 0. No old case changes its result: every one of them is also inside the proposed test and passes there.
 6. If anything in steps 4 or 5 fails (or you press Control-C while it runs), it copies the backup back over the live guard, checks the old fingerprint again, and prints ROLLED BACK.
+7. If all three tests pass, it stages the new guard file for CC's commit (`git add .claude/hooks/folder-guard.mjs`; your decision of 2026-12-09, evening: "Script stages it") and checks that `git status` shows exactly that one file staged and nothing else.
 
 It never commits, never pushes, never changes git's settings or hooks, and never opens a key file. The new guard takes effect at the next tool call; no restart is needed, because Claude Code runs the guard file afresh for every call and the settings file does not change.
 
 **What the last lines mean, and what to do:**
 
-- **`PASS: the new guard (pieces D and g) is in place and all three tests passed.`** Tell CC "PASS". Do nothing else: CC commits and pushes (section 3). If a line starting `Note for CC` follows, copy it to CC too.
+- **`PASS (the new guard is staged; CC commits and pushes it)`.** Tell CC "PASS". Do nothing else: CC commits and pushes (section 3).
+- **`PASS, but the guard file could not be staged: <reason>`.** The new guard is in place and its tests passed, so it is not undone; only the staging for CC's commit did not work (or `git status` showed something besides the guard file). Copy everything it printed to CC. Do not run the script again.
 - **`ROLLED BACK: <reason>`.** The old guard is back and checked. Nothing was committed. Copy everything it printed to CC. Do not run it again: the backup file now exists, so a second run would stop at step 3. CC will tell you what comes next.
 - **`NOT APPLIED (nothing in the project was changed): <reason>`.** It stopped in steps 1 to 3, before touching the guard. For example: git status is not clean, the branch is not main, a fingerprint differs, or the backup file already exists. Tell CC the reason.
 - **A block of `!!!!` lines saying `THE RESTORE FAILED`.** This should never happen. Type the lines it prints, in order: they put the old guard back from the backup (or, if the backup is missing, from git) and check its fingerprint. Then tell CC.
@@ -157,15 +159,7 @@ For a reviewer: before the copy, the second test (`FOLDER_GUARD=live`) gives 65 
 
 ## 3. After PASS: CC commits and pushes
 
-You do not commit or push. After you report PASS, CC commits the new guard to main and pushes it, and the secret scan runs on both, as on every commit and push.
-
-**Checked on 2026-12-09, for CC's commit** (with the new guard's own test harness, as a main session call run from the project folder):
-
-- `git add .claude/hooks/folder-guard.mjs` is **refused** by the new guard, word for word: "folder-guard: refused by rule e (the settings files and the guard are changed by Michael by hand): /Users/mtbanta/Projects/sib-tech/.claude/hooks/folder-guard.mjs".
-- `git commit -m "Guard: pieces D and g (copied in by Michael)"` is allowed.
-- `git push origin main` is allowed.
-
-So CC cannot stage the guard file itself. The guard was not changed to allow it, because that would loosen rule e, which you did not ask for. CC will tell you what it needs from you for that one step.
+You do not commit or push. The script has already staged the guard file (step 7). After you report PASS, CC commits it to main (`git commit -m "Guard: pieces D and g (copied in by Michael)"`) and pushes it (`git push origin main`), and the secret scan runs on both, as on every commit and push. Checked on 2026-12-09 with the new guard's own test harness: the new guard allows both of those commands from the project folder. It refuses CC's own `git add` of the guard file (rule e, unchanged), which is why the script does the staging.
 
 Keep the backup until CC has moved the new cases into the project's own test (see the last section). After that you can delete it with:
 
@@ -199,9 +193,15 @@ shasum -a 256 .claude/hooks/folder-guard.mjs
 
 It should show the old value, `865517ad513b139dc82de31b91e2230ef897a9e6793fd271637d35561fc17a80`. If it shows anything else, stop and tell CC.
 
-**If CC had not committed yet**, that is all: `git status` should now say `nothing to commit, working tree clean`.
+**If CC had not committed yet**, the script had staged the new guard, so also type this line, which takes the guard file off the stage (it changes no file):
 
-**If CC had already committed and pushed**, tell CC. CC commits and pushes the old guard back (message "Guard: undo pieces D and g"); the same point about staging the guard file applies (section 3).
+```
+git restore --staged .claude/hooks/folder-guard.mjs
+```
+
+Then `git status` should say `nothing to commit, working tree clean`.
+
+**If CC had already committed and pushed**, tell CC. CC commits and pushes the old guard back (message "Guard: undo pieces D and g"). CC cannot stage the guard file itself (the guard refuses CC's `git add` of it, rule e), so CC will give you the line for that one step.
 
 ## 5. What changes for Claude after you apply it
 

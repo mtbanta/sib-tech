@@ -121,19 +121,37 @@ function assertUntouched(fx: Fixture, r: { code: number | null; out: string }, w
   assert.equal(sh(fx.repo, "git", ["status", "--porcelain"]).replace(/^\?\? untracked\.txt\n$/, ""), "");
 }
 
-test("apply-guard: the PASS path copies the new guard in, keeps a backup, and commits nothing", () => {
+test("apply-guard: the PASS path copies the new guard in, stages only it, keeps a backup, and commits nothing", () => {
   const fx = fixture();
+  const head = sh(fx.repo, "git", ["rev-parse", "HEAD"]);
   const r = apply(fx);
   assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /\nPASS: /);
+  assert.match(r.out, /\nPASS \(the new guard is staged; CC commits and pushes it\)\n/);
+  assert.doesNotMatch(r.out, /could not be staged|ROLLED BACK|NOT APPLIED/, r.out);
   assert.match(r.out, /test 1 of 3, the proposed test on the proposed copy: tests (\d+), pass \1, fail 0/);
   assert.match(r.out, /test 2 of 3, the proposed test on the live guard: tests (\d+), pass \1, fail 0/);
   assert.match(r.out, /test 3 of 3, the project's own guard test: tests 33, pass 33, fail 0/);
-  assert.doesNotMatch(r.out, /Note for CC/, r.out);
   assert.ok(readFileSync(fx.live).equals(readFileSync(join(HERE, "folder-guard.mjs"))), "the live guard is the new copy");
   assert.ok(readFileSync(join(fx.home, BACKUP_NAME)).equals(OLD_GUARD), "the backup is the old guard");
-  assert.equal(sh(fx.repo, "git", ["status", "--porcelain"]), ` M ${GUARD_REL}\n`);
+  assert.equal(sh(fx.repo, "git", ["status", "--porcelain"]), `M  ${GUARD_REL}\n`, "exactly the guard file, staged");
+  assert.equal(sh(fx.repo, "git", ["rev-parse", "HEAD"]), head, "HEAD unchanged: no commit made");
   assert.equal(sh(fx.repo, "git", ["rev-list", "--count", "HEAD"]).trim(), "1", "no commit made");
+});
+
+test("apply-guard: when staging fails after the tests pass, the new guard stays and it says so", () => {
+  const fx = fixture();
+  const head = sh(fx.repo, "git", ["rev-parse", "HEAD"]);
+  // A lock file left in the temporary repository makes git add fail (git status still works).
+  writeFileSync(join(fx.repo, ".git", "index.lock"), "");
+  const r = apply(fx);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /\nPASS, but the guard file could not be staged: git add -- \.claude\/hooks\/folder-guard\.mjs failed/);
+  assert.match(r.out, /Tell CC what this printed\. The new guard stays in place\./);
+  assert.doesNotMatch(r.out, /\nPASS \(the new guard is staged|ROLLED BACK|NOT APPLIED/, r.out);
+  assert.ok(readFileSync(fx.live).equals(readFileSync(join(HERE, "folder-guard.mjs"))), "the new guard is not rolled back");
+  rmSync(join(fx.repo, ".git", "index.lock"));
+  assert.equal(sh(fx.repo, "git", ["status", "--porcelain"]), ` M ${GUARD_REL}\n`, "changed but not staged");
+  assert.equal(sh(fx.repo, "git", ["rev-parse", "HEAD"]), head, "HEAD unchanged: no commit made");
 });
 
 test("apply-guard: refuses before any change when git status is not clean", () => {

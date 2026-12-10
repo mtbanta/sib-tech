@@ -14,6 +14,10 @@
 //   5. runs the three guard tests, each with a time limit, and checks each one's totals;
 //   6. prints PASS; or, if anything in 4 or 5 failed, copies the backup back, checks the old sha256 again and prints
 //      ROLLED BACK with the reason. A failure in 1 to 3 changes nothing in the project and prints NOT APPLIED.
+//   7. after the tests pass, stages the guard file only (git add, Michael's decision of 2026-12-09, evening: "Script
+//      stages it") and checks git status shows exactly that file staged; then prints "PASS (the new guard is staged;
+//      CC commits and pushes it)". If staging fails or shows anything else, the guard is not rolled back (its tests
+//      passed) and it prints "PASS, but the guard file could not be staged: <reason>".
 // It never commits, never pushes, never changes git settings or hooks, and never reads or prints a key file.
 //
 // Test-only overrides: only when APPLY_GUARD_TEST is exactly "1", the variables APPLY_GUARD_TEST_REPO,
@@ -199,19 +203,29 @@ function main() {
     return;
   }
 
-  let extra = "";
+  // Step 7 (Michael's decision of 2026-12-09, evening: "Script stages it"): stage the guard file only. The guard's
+  // tests passed, so a staging problem never rolls the guard back; it is reported for CC instead.
+  let stageProblem = "";
   try {
-    const left = git(["status", "--porcelain"])
+    git(["add", "--", GUARD_REL]);
+    const lines = git(["status", "--porcelain"])
       .split("\n")
-      .filter((l) => l.trim() !== "" && l !== ` M ${GUARD_REL}`);
-    if (left.length > 0) extra = left.join("\n");
+      .filter((l) => l !== "");
+    if (lines.length !== 1 || lines[0] !== `M  ${GUARD_REL}`) {
+      stageProblem = `git status does not show exactly the guard file staged:\n${lines.join("\n") || "(nothing)"}`;
+    }
   } catch (e) {
-    extra = `(git status could not be read: ${e.message})`;
+    stageProblem = e && e.message ? e.message : String(e);
   }
   console.log("");
-  console.log("PASS: the new guard (pieces D and g) is in place and all three tests passed.");
-  console.log(`The old guard is saved at ${backup}. Nothing was committed. Tell CC: PASS.`);
-  if (extra !== "") console.log(`Note for CC: git also shows changes other than the guard:\n${extra}`);
+  console.log("The new guard (pieces D and g) is in place and all three tests passed.");
+  console.log(`The old guard is saved at ${backup}. Nothing was committed or pushed.`);
+  if (stageProblem === "") {
+    console.log("PASS (the new guard is staged; CC commits and pushes it)");
+  } else {
+    console.log(`PASS, but the guard file could not be staged: ${stageProblem}`);
+    console.log("Tell CC what this printed. The new guard stays in place.");
+  }
 }
 
 function rollBack(live, backup, why) {
