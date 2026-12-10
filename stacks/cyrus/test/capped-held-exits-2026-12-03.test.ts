@@ -80,6 +80,9 @@ function soldExactlyOnce(s: S, landedAt: number) {
   assert.equal(row.length, 1, "one stored row");
   assert.deepEqual([row[0]!.data.symbol, row[0]!.data.qty, row[0]!.data.filledQty, row[0]!.data.status, row[0]!.data.exits.join("/")], ["AAA", 9, 4, "canceled", "held/held"]);
   assert.ok(row[0]!.at >= landedAt);
+  // Option F of 2026-12-09 (group 2 round 1): the row carries the view's age; in this quick world the view is fresh, so no staleView.
+  assert.equal(typeof row[0]!.data.listAgeMs, "number");
+  assert.equal(row[0]!.data.staleView, undefined);
   const alerts = s.r.said("alerts").filter((t) => t.includes("left its exits held"));
   assert.equal(alerts.length, 1, s.r.said("alerts").join(" | "));
   // The wording of 2026-12-06 (group 1's round 3 note 2): the sale is promised unless the sale's own look finds the exits working, and the
