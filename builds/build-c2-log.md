@@ -2296,3 +2296,11 @@ Priority: time without a stop first, then time to last sale. Subagents get the f
 ````
 
 - **Builder's note (12:08 PM CT by `date`):** the two waits (pids 1278, 1279) were started detached, so the harness would not report when they end. Two time-limited watchers now check each wait's result file (a file, never a process name): `watch-result.sh` on `thu-midday2.result` (ends by 2:33 PM CT) and on `thu-eod.result` (ends by 9:03 PM CT). Order after the close: the end-of-day review, then this investigation (read only; the controlled test after the close, with its request count stated first, under 100).
+
+## Michael's addition to tonight's investigation (Thursday 2026-12-10, afternoon), saved verbatim
+
+````text
+Addition to tonight's investigation: RXO and DNTH were both piece d cases (capped entries partly filled, kept with an exit pair), and SAIL's 8:40 capped partial may tie to its 10:30 leftover share. For each piece d case today, time the wait for Alpaca to show the entry's exits cancelled before the exit pair went in, and separate that from any sync wait. Also explain AVAV's "could not confirm a live protective stop" alert this morning. Count today's piece d cases and their time without a stop.
+````
+
+- Builder's note: added to the after-close investigation's brief (part A, with SAIL), run after the end-of-day review.
