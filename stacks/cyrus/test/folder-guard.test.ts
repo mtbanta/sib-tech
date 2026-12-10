@@ -974,8 +974,8 @@ test("D new allow, round 2 item 7: a $ that cannot expand (a regular expression'
 
 // ---------- Piece g (2026-12-09): this session's own harness scratch folder ----------
 // Michael's item E of 2026-12-09 (evening). "G new allow" cases are refused by the live guard of 2026-12-06 and
-// allowed by the proposed copy; "G stays refused" cases are refused by both; the last G group (the apply script's
-// hash constants) checks files, not the guard, and passes with both. The harness's folder name is computed
+// allowed by the proposed copy; "G stays refused" cases are refused by both. (The record's last G group, the apply
+// script's hash constants, checks files, not the guard, and was not moved here.) The harness's folder name is computed
 // from the hook input's session_id: the first 16 hex characters of sha256(session_id), mod 10^12, in decimal
 // (measured on one session: a848476e-08ac-43e5-a8d0-c8541008f263 gives 474501042510). SID gives 673175399431,
 // OTHER_SID gives 334284040193, and "pad-107" gives 259409786 (000259409786 zero-padded). HARNESS above
