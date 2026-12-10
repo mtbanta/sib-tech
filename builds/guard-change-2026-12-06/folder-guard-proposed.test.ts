@@ -1127,4 +1127,11 @@ test("G: the apply script's hash constants match the proposed copy and the live 
   const liveHash = /const EXPECTED_LIVE_SHA256 = "([0-9a-f]{64})";/.exec(apply)?.[1];
   assert.equal(newHash, sha(fileURLToPath(new URL("./folder-guard.mjs", import.meta.url))), "EXPECTED_NEW_SHA256 is the proposed copy's sha256");
   assert.equal(liveHash, "865517ad513b139dc82de31b91e2230ef897a9e6793fd271637d35561fc17a80");
+  // The expected totals follow the number of test groups in this file and in the project's own guard test.
+  const counts = /const EXPECTED_COUNTS = \[(\d+), (\d+), (\d+)\];/.exec(apply);
+  assert.ok(counts, "EXPECTED_COUNTS found in the apply script");
+  const groups = (f: string) => (readFileSync(f, "utf8").match(/^test\(/gm) ?? []).length;
+  const here = groups(fileURLToPath(import.meta.url));
+  const project = groups(fileURLToPath(new URL("../../stacks/cyrus/test/folder-guard.test.ts", import.meta.url)));
+  assert.deepEqual([Number(counts[1]), Number(counts[2]), Number(counts[3])], [here, here, project]);
 });
