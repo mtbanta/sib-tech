@@ -15,8 +15,9 @@
 //           path the guard cannot place: a relative path after a cd to an unknown folder, or a word that starts
 //           with an unknown variable in a command that reads, searches or changes files.
 //   rule c: no search or listing started at /, /Users, the home folder, the data volume or /Volumes.
-//   rule d: in shell commands, claude temporary folders: only this project's; task output folders never for a
-//           subagent and only the session's own for the main session.
+//   rule d: in shell commands, claude temporary folders: only this project's (and, since piece g, this session's own
+//           harness scratch folder); task output folders never for a subagent and only the session's own for the
+//           main session.
 //   rule e: the settings files and this guard are changed by Michael by hand, never by a tool call.
 //   rule f: Write, Edit and NotebookEdit stay inside the project and this project's scratch folders. Pending
 //           Michael's ruling: the project's auto-memory folder (~/.claude/projects/-Users-mtbanta-Projects-sib-tech/
@@ -101,8 +102,24 @@
 //    starts with an unknown variable or command output is still refused, as before. Not covered, so checked as
 //    before: awk (its program text can open files and run programs), perl -e, and the words of echo and printf
 //    (echo $HOME stays refused, as tested since 2026-12-03).
-// 5. Not changed: this session's harness scratch folder (/private/tmp/claude-501/s/<number>/scratchpad) stays
-//    refused by rule d; see the instructions for the optional step and its trade-off.
+// 5. Replaced by piece g below.
+//
+// Change of 2026-12-09 (piece g, Michael's item E of 2026-12-09, evening: "Update builds/guard-change-2026-12-06/ so
+// rule d also accepts this session's own scratch folder in the new layout (/private/tmp/claude-501/s/<id>/scratchpad).
+// Nothing broader under /private/tmp/claude-501/s, and nothing else loosened."). One function changes, tmpAllowed,
+// which every check of claude temporary folders goes through (rule d in shell commands and redirect targets, rule a
+// for Read, Grep and Glob, rule f for Write, Edit and NotebookEdit), so the new folder gets exactly the treatment the
+// project's own scratch folders get. Accepted: /private/tmp/claude-501/s/<id>/scratchpad and anything under it, where
+// <id> is computed from the hook input's session_id (sha256 of it as UTF-8 text, the first 16 hex characters read as
+// a number, mod 10^12, in decimal; the bare number or the same number zero-padded to 12 digits). Still refused:
+// /private/tmp/claude-501/s itself, /private/tmp/claude-501/s/<id> outside its scratchpad (tasks/ included), any
+// other id, a wildcard in the id, and any path that leaves the scratchpad by "..". The /tmp spelling is normalised to
+// /private/tmp as before. No session_id (missing, empty or not a string): nothing new is accepted (fail closed).
+// The formula was measured on one session only; if the harness names folders another way, the folder is refused, as
+// before. Not known: whether a subagent's hook input carries the main session's session_id; a subagent is accepted
+// there only when its own session_id gives that id. Not changed: $TMPDIR and $CLAUDE_PROJECT_DIR are still known only
+// inside this project's temporary root, and task output files are unchanged. This is the guard's only import
+// (node:crypto, for the sha256); it still reads only stdin.
 //
 // How it reads a shell command (Bash, and every string field of a Monitor call): quote aware, split into simple
 // commands at ; & | && || newlines ( ) $( ) and backticks. $HOME, ${HOME}, ~ and ~/ mean the home folder; $USER
@@ -129,6 +146,8 @@
 //   - $( ) inside a word standing for one folder name;
 //   - paths built at run time: python, node or perl looking up the home folder, printf -v, read, eval of escaped
 //     text, a variable set in an earlier call, a script that joins strings, a program reading its own settings.
+// - Piece g's harness scratch folder name comes from a formula measured on one session only (see the change of
+//   2026-12-09); whether a subagent's hook input carries the main session's session_id is not known.
 // - It does not resolve symbolic links (no file system calls). /tmp and /private/tmp, the data volume's
 //   /System/Volumes/Data prefix and /Volumes/<name> are matched by their text.
 // - Paths are compared without regard to letter case, because the Mac's disk ignores case.
@@ -164,6 +183,8 @@
 // - zsh's precommand words noglob, nocorrect and - run cd inside the shell, so the shell moves, but the guard reads
 //   them as the program and does not follow that cd (noglob cd / && cat Users/mtbanta/.zshrc passes; measured on
 //   2026-12-07 in /bin/zsh; as in the live guard; not changed).
+
+import { createHash } from "node:crypto";
 
 const HOME = "/Users/mtbanta";
 const DEFAULT_PROJECT = "/Users/mtbanta/Projects/sib-tech";
@@ -281,6 +302,8 @@ function canon(abs) {
 const HOME_S = lowerSegs(HOME);
 const TMP_S = lowerSegs(TMPROOT);
 const CLAUDE_TMP_S = lowerSegs(CLAUDE_TMP);
+// Piece g: the harness's scratch layout, /private/tmp/claude-501/s/<id>/scratchpad.
+const HARNESS_S_S = lowerSegs(CLAUDE_TMP + "/s");
 const FLY_S = lowerSegs(HOME + "/.fly");
 const FLY_BIN_S = lowerSegs(HOME + "/.fly/bin");
 // git's own settings files (change of 2026-12-06, point 2).
@@ -390,9 +413,33 @@ function protectedTargets(roots) {
 }
 const PROTECTED_NAMES = new Set(["settings.json", "settings.local.json", "hooks", "folder-guard.mjs"]);
 
+// Piece g (2026-12-09): the harness's scratch folder name for this session, computed from the hook input's
+// session_id (never from an environment variable): the first 16 hex characters of sha256(session_id as UTF-8 text)
+// read as a number, mod 10^12, in decimal. Measured on one session only (a848476e-... gives 474501042510). Both the
+// bare number and the same number zero-padded to 12 digits are accepted; nothing looser. An empty session_id gives
+// no name (fail closed). Remembered per session_id, since one call may check many paths.
+let harnessIdsFor = null;
+let harnessIds = [];
+function harnessScratchIds(sid) {
+  if (typeof sid !== "string" || sid === "") return [];
+  if (harnessIdsFor !== sid) {
+    const h = createHash("sha256").update(sid, "utf8").digest("hex");
+    const n = (BigInt("0x" + h.slice(0, 16)) % 10n ** 12n).toString();
+    harnessIds = [...new Set([n, n.padStart(12, "0")])];
+    harnessIdsFor = sid;
+  }
+  return harnessIds;
+}
+
 // Inside this project's claude temporary root: a scratchpad of any session, or (main session only) this
-// session's tasks/.
+// session's tasks/. Piece g: also this session's own harness scratch folder, /private/tmp/claude-501/s/<id>/scratchpad
+// and anything under it, for the main session and a subagent alike (a subagent whose hook input carries another
+// session_id is refused there). Nothing else under /private/tmp/claude-501/s.
 function tmpAllowed(segs, isSub, sid) {
+  if (certainlyInside(segs, HARNESS_S_S)) {
+    const rel = segs.slice(HARNESS_S_S.length);
+    return rel.length >= 2 && rel[1] === "scratchpad" && harnessScratchIds(sid).includes(rel[0]);
+  }
   if (!certainlyInside(segs, TMP_S)) return false;
   const rel = segs.slice(TMP_S.length);
   if (rel.length >= 2 && !isGlob(rel[0]) && rel[1] === "scratchpad") return true;

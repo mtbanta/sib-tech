@@ -1,14 +1,20 @@
-# Piece D: the folder guard's false refusals (prepared 2026-12-06, rounds 2 and 3 on 2026-12-07)
+# Pieces D and g: the folder guard's false refusals, and the harness scratch folder (D prepared 2026-12-06, rounds 2 and 3 on 2026-12-07; g prepared 2026-12-09)
 
-Michael's request (2026-12-06, about 12:30 PM CT), word for word: "D. The guard's false refusals: allow ~/.fly/bin/fly (my allowed exception), git's settings, reads of the guard itself, and text that only looks like a path (inside quotes or regular expressions). Since I change the guard by hand, prepare the exact change and plain step-by-step instructions, reviewed by group 2, and give them to me."
+Michael's request for piece D (2026-12-06, about 12:30 PM CT), word for word: "D. The guard's false refusals: allow ~/.fly/bin/fly (my allowed exception), git's settings, reads of the guard itself, and text that only looks like a path (inside quotes or regular expressions). Since I change the guard by hand, prepare the exact change and plain step-by-step instructions, reviewed by group 2, and give them to me."
+
+Michael's request for piece g (item E of 2026-12-09, evening), word for word: "E. Piece g, the guard, group 2: - Update builds/guard-change-2026-12-06/ so rule d also accepts this session's own scratch folder in the new layout (/private/tmp/claude-501/s/<id>/scratchpad). Nothing broader under /private/tmp/claude-501/s, and nothing else loosened. - Add one reviewed script that I run with a single line in Terminal. It checks git status is clean and both hashes, backs up the live guard, copies the new one in, runs the three tests, undoes the change automatically if any step fails, and prints PASS or ROLLED BACK. It never commits. - When both reviews pass, give me that one line. After I report PASS, you commit and push."
 
 The folder guard is the small program Claude Code runs before every tool call. It refuses a call that reaches outside the project folder or changes the guard and the settings files. No tool call may change it, so you copy the new version in by hand. Everything here is paper only. It is research input for your decision, not an instruction to act.
 
+**Pieces D and g go in together.** Piece D was prepared and reviewed on 2026-12-06 and 2026-12-07 but never applied: the live guard is still the old one. Piece g is built on top of piece D's proposed copy. So the one line in section 2 puts both in at once: everything in points 1 to 4 below (piece D) and point 5 (piece g).
+
 Files in this folder:
 
-- `folder-guard.mjs`: the full proposed guard (the live guard plus this change).
+- `folder-guard.mjs`: the full proposed guard (the live guard plus pieces D and g).
 - `folder-guard.diff`: the exact lines that change, from the live guard to the proposed one. You do not need it to apply the change; it is there to read.
-- `folder-guard-proposed.test.ts`: the test. It holds every case of the project's own guard test (33 groups, copied unchanged), plus 47 new groups of cases (18 from the first version, 13 from group 2's first review, 2 from the round 2 check of 2026-12-07, 6 from group 2's second review, 1 from the round 3 check, 4 from group 2's third review, 3 from group 2's fourth review).
+- `folder-guard-proposed.test.ts`: the test. It holds every case of the project's own guard test (33 groups, copied unchanged), plus 47 groups of cases for piece D (18 from the first version, 13 from group 2's first review, 2 from the round 2 check of 2026-12-07, 6 from group 2's second review, 1 from the round 3 check, 4 from group 2's third review, 3 from group 2's fourth review) and 9 groups for piece g: 89 groups in all.
+- `apply-guard.mjs`: the script you run with one line (section 2). It does every step for you and undoes the change by itself if any step fails.
+- `apply-guard.test.ts`: the script's own test. It builds a small stand-in project in a scratch folder and runs the script there, never on the real project or your home folder.
 - `INSTRUCTIONS.md`: this file.
 
 ## 1. What the change does
@@ -86,7 +92,19 @@ Not covered, and checked as today:
 - awk programs and `perl -e` (both can open files and run programs);
 - the words of `echo` and `printf` (`echo $HOME` stays refused, as tested since 2026-12-03). To write a log line that quotes a path, use the cat heredoc form above.
 
-**Point 5. Not changed.** A Claude Code session's own harness scratch folder (of the form `/private/tmp/claude-501/s/<number>/scratchpad`) stays refused. See step 9 for the optional change.
+**Point 5 (piece g). This session's own harness scratch folder.**
+
+Claude Code now offers each session a scratch folder of the form `/private/tmp/claude-501/s/<number>/scratchpad`. Today the guard refuses it (rule d), and each session works around that with a dated folder under the project's own temporary folder (see "Piece g: the new harness scratch layout, the guard refusal and today's workaround (for Michael's hand-applied guard change)" in the C2 log).
+
+- **Allowed:** the session's own folder `/private/tmp/claude-501/s/<number>/scratchpad` and anything inside it, for reading and writing, in shell commands and with every file tool (Read, Grep, Glob, Write, Edit, NotebookEdit). It gets exactly the treatment the project's own scratch folders get today, no more. The `/tmp/claude-501/...` spelling counts the same, as it already does for the project's folders.
+- **How the guard knows "this session's own" number:** Claude Code gives the guard, with every tool call, a session id (a long code such as `a848476e-08ac-...`). The folder's number is worked out from it by a fixed formula: a sha256 fingerprint of the session id, cut down to a 12-digit number. CC measured this on 2026-12-09: the session id `a848476e-08ac-43e5-a8d0-c8541008f263` gives exactly the folder Claude Code offered that session, `/private/tmp/claude-501/s/474501042510/scratchpad`. The guard accepts that number as written, or the same number with zeros in front to make 12 digits, and nothing looser.
+- **Still refused:** `/private/tmp/claude-501/s` itself; `/private/tmp/claude-501/s/<number>` outside its `scratchpad` (its `tasks` folder included); any other session's number; a wildcard in place of the number; and any path that climbs out of the scratchpad with `..`. Task output files are checked exactly as before.
+- **Limits:**
+  - **Measured on one session only.** A second sample was not available. If Claude Code works out the number some other way in another session, the guard simply refuses that folder, as it does today, and the dated-folder workaround still works.
+  - **Fail closed.** If a tool call carries no session id (missing, empty or not text), nothing new is accepted.
+  - **Subagents: not known.** It is not known whether a subagent's tool call carries the main session's id or its own. Either way the guard accepts only the folder that the call's own session id gives. If a subagent's id gives a different number, the main session's folder is refused for it, as today; give subagents the project scratch folder as now if that happens.
+  - Nothing else is loosened: `$TMPDIR` and `$CLAUDE_PROJECT_DIR` are still trusted only inside the project's own temporary folder.
+- **One technical note:** this is the guard's first use of another module, Node's built-in `node:crypto`, to compute the fingerprint. The guard still reads only the tool call it is given and never opens a file.
 
 **Refusals in the log that this change does not touch (for you to decide later):**
 
@@ -106,133 +124,68 @@ Not covered, and checked as today:
 - `eval 'cd /' && cat Users/mtbanta/.zshrc` passes: the shell follows a `cd` inside `eval` text, the guard does not. (Group 2's second review.)
 - **For your hooks rule:** neither guard refuses a quoted heredoc written into `.git/hooks/` or `.githooks/`, `git config core.hooksPath /dev/null`, `git -c core.hooksPath=...` or `git commit --no-verify` (probed on 2026-12-07 against both). Your rule that hooks are never switched off is kept by every builder's instructions, not by the guard. (Group 2's second review.)
 
-## 2. Check that the live guard is the version this change was made from
+## 2. Put it in: one line in Terminal
 
-Open the Terminal app, then type each line and press Return:
+CC merges this reviewed folder into main first and tells you when it is ready. Then open the Terminal app, type this one line and press Return:
+
+```
+node ~/Projects/sib-tech/builds/guard-change-2026-12-06/apply-guard.mjs
+```
+
+It does each step below in order and prints a line for each. If a step fails, it stops there.
+
+1. It checks that it is the copy inside `~/Projects/sib-tech`, that the branch is `main`, and that `git status` shows nothing to commit (no changed and no new files).
+2. It checks the live guard's fingerprint (sha256) is the old one, `865517ad513b139dc82de31b91e2230ef897a9e6793fd271637d35561fc17a80`, and the new copy's is the reviewed one, `6fd96041af816a07d87e95cb0578a7f7420a68e8015beb615aac9c7408b41ce8`.
+3. It copies the live guard to `~/folder-guard-backup-2026-12-10.mjs` in your home folder, outside the project, and checks the copy's fingerprint. If that file already exists it stops: it never overwrites a backup.
+4. It copies the new guard in (`.claude/hooks/folder-guard.mjs`) and checks its fingerprint.
+5. It runs the three tests, each with a time limit of 10 minutes (together they usually take about a minute and a half), and checks each one's totals:
+   - the proposed test against the proposed copy: tests 89, pass 89, fail 0;
+   - the same test against the guard that is now live: tests 89, pass 89, fail 0;
+   - the project's own guard test, now testing the new live guard: tests 33, pass 33, fail 0. No old case changes its result: every one of them is also inside the proposed test and passes there.
+6. If anything in steps 4 or 5 fails (or you press Control-C while it runs), it copies the backup back over the live guard, checks the old fingerprint again, and prints ROLLED BACK.
+
+It never commits, never pushes, never changes git's settings or hooks, and never opens a key file. The new guard takes effect at the next tool call; no restart is needed, because Claude Code runs the guard file afresh for every call and the settings file does not change.
+
+**What the last lines mean, and what to do:**
+
+- **`PASS: the new guard (pieces D and g) is in place and all three tests passed.`** Tell CC "PASS". Do nothing else: CC commits and pushes (section 3). If a line starting `Note for CC` follows, copy it to CC too.
+- **`ROLLED BACK: <reason>`.** The old guard is back and checked. Nothing was committed. Copy everything it printed to CC. Do not run it again: the backup file now exists, so a second run would stop at step 3. CC will tell you what comes next.
+- **`NOT APPLIED (nothing in the project was changed): <reason>`.** It stopped in steps 1 to 3, before touching the guard. For example: git status is not clean, the branch is not main, a fingerprint differs, or the backup file already exists. Tell CC the reason.
+- **A block of `!!!!` lines saying `THE RESTORE FAILED`.** This should never happen. Type the lines it prints, in order: they put the old guard back from the backup (or, if the backup is missing, from git) and check its fingerprint. Then tell CC.
+
+For a reviewer: before the copy, the second test (`FOLDER_GUARD=live`) gives 65 passes and 24 failures. The 24 failing groups are exactly piece D's 19 groups of new allowances and stricter refusals and piece g's 5 groups of new allowances.
+
+## 3. After PASS: CC commits and pushes
+
+You do not commit or push. After you report PASS, CC commits the new guard to main and pushes it, and the secret scan runs on both, as on every commit and push.
+
+**Checked on 2026-12-09, for CC's commit** (with the new guard's own test harness, as a main session call run from the project folder):
+
+- `git add .claude/hooks/folder-guard.mjs` is **refused** by the new guard, word for word: "folder-guard: refused by rule e (the settings files and the guard are changed by Michael by hand): /Users/mtbanta/Projects/sib-tech/.claude/hooks/folder-guard.mjs".
+- `git commit -m "Guard: pieces D and g (copied in by Michael)"` is allowed.
+- `git push origin main` is allowed.
+
+So CC cannot stage the guard file itself. The guard was not changed to allow it, because that would loosen rule e, which you did not ask for. CC will tell you what it needs from you for that one step.
+
+Keep the backup until CC has moved the new cases into the project's own test (see the last section). After that you can delete it with:
+
+```
+rm ~/folder-guard-backup-2026-12-10.mjs
+```
+
+## 4. How to undo it
+
+Open Terminal and type each line, pressing Return after each:
 
 ```
 cd ~/Projects/sib-tech
 ```
 
 ```
-git status
+cp ~/folder-guard-backup-2026-12-10.mjs .claude/hooks/folder-guard.mjs
 ```
 
-It should say `On branch main` and `nothing to commit, working tree clean`. If it lists any changed file, stop and tell CC. CC merges this reviewed folder into main before giving you these steps. Check that the folder is there:
-
-```
-ls builds/guard-change-2026-12-06
-```
-
-It should list the four files above. Now check the live guard:
-
-```
-shasum -a 256 .claude/hooks/folder-guard.mjs
-```
-
-Expected: `865517ad513b139dc82de31b91e2230ef897a9e6793fd271637d35561fc17a80`. If it shows anything else, stop: the live guard has changed since this was prepared, so tell CC.
-
-Then check the proposed copy is the reviewed one:
-
-```
-shasum -a 256 builds/guard-change-2026-12-06/folder-guard.mjs
-```
-
-Expected: `880b24c0560b01317fb15882811e78b81dbf9ac57c6677084d9ec5dd877109b8`. If it differs, stop and tell CC.
-
-## 3. Make a backup of the live guard
-
-This copies the guard you have now to a file in your home folder, outside the project, where no tool call can change it:
-
-```
-cp .claude/hooks/folder-guard.mjs ~/folder-guard-backup-2026-12-07.mjs
-```
-
-Check the backup:
-
-```
-shasum -a 256 ~/folder-guard-backup-2026-12-07.mjs
-```
-
-Expected: `865517ad513b139dc82de31b91e2230ef897a9e6793fd271637d35561fc17a80` (the same as the live guard in step 2). If it differs, stop and tell CC.
-
-## 4. Copy the new guard in
-
-```
-cp builds/guard-change-2026-12-06/folder-guard.mjs .claude/hooks/folder-guard.mjs
-```
-
-Check it:
-
-```
-shasum -a 256 .claude/hooks/folder-guard.mjs
-```
-
-Expected: `880b24c0560b01317fb15882811e78b81dbf9ac57c6677084d9ec5dd877109b8`. It takes effect at the next tool call. No restart is needed, because Claude Code runs the guard file afresh for every call and the settings file does not change.
-
-## 5. Run the tests
-
-Each test prints a list of names, then a few summary lines near the end. Look at the lines that start with `ℹ tests`, `ℹ pass` and `ℹ fail`.
-
-The proposed test against the proposed copy:
-
-```
-node --test builds/guard-change-2026-12-06/folder-guard-proposed.test.ts
-```
-
-It should end with `tests 80`, `pass 80`, `fail 0`.
-
-The same test against the guard that is now live:
-
-```
-FOLDER_GUARD=live node --test builds/guard-change-2026-12-06/folder-guard-proposed.test.ts
-```
-
-It should also end with `tests 80`, `pass 80`, `fail 0`. (Before step 4, this run gives 61 passes and 19 failures: the 19 failing groups are exactly the new allowances and the stricter refusals.)
-
-The project's own guard test, now testing the new live guard:
-
-```
-node --test stacks/cyrus/test/folder-guard.test.ts
-```
-
-It should end with `tests 33`, `pass 33`, `fail 0`. No old case changes its result: every one of them is also inside the proposed test and passes there.
-
-If any test fails, undo with step 7 and tell CC.
-
-## 6. Commit and push it yourself
-
-```
-git add .claude/hooks/folder-guard.mjs
-```
-
-```
-git commit -m "Guard: piece D, the false refusals (copied in by Michael)"
-```
-
-The secret scan runs on the commit. If it refuses, stop and tell CC.
-
-```
-git push origin main
-```
-
-The push output must include the line `SECRET SCAN (push): clean`. If that line is missing, or the push is refused, stop and tell CC.
-
-You may keep the backup from step 3 until CC has moved the new cases into the project's own test (see the last section). After that you can delete it with:
-
-```
-rm ~/folder-guard-backup-2026-12-07.mjs
-```
-
-## 7. How to undo it
-
-First put the old guard back from the backup:
-
-```
-cp ~/folder-guard-backup-2026-12-07.mjs .claude/hooks/folder-guard.mjs
-```
-
-(If the backup is gone, use this line instead. It takes the old guard from a commit already on main.)
+(If the backup is gone, use this line instead. It takes the old guard from a commit already on main. Checked on 2026-12-09: the guard stored in commit 7182b5b has the old fingerprint below, and that commit is on main.)
 
 ```
 git checkout 7182b5b -- .claude/hooks/folder-guard.mjs
@@ -246,36 +199,13 @@ shasum -a 256 .claude/hooks/folder-guard.mjs
 
 It should show the old value, `865517ad513b139dc82de31b91e2230ef897a9e6793fd271637d35561fc17a80`. If it shows anything else, stop and tell CC.
 
-**If you had not committed yet** (step 6 not done), that is all: `git status` should now say `nothing to commit, working tree clean`.
+**If CC had not committed yet**, that is all: `git status` should now say `nothing to commit, working tree clean`.
 
-**If you had already committed and pushed**, commit and push the old guard as in step 6, with this message:
+**If CC had already committed and pushed**, tell CC. CC commits and pushes the old guard back (message "Guard: undo pieces D and g"); the same point about staging the guard file applies (section 3).
 
-```
-git add .claude/hooks/folder-guard.mjs
-```
+## 5. What changes for Claude after you apply it
 
-```
-git commit -m "Guard: undo piece D"
-```
-
-```
-git push origin main
-```
-
-The push output must include the line `SECRET SCAN (push): clean`. Then `git status` should say `nothing to commit, working tree clean`.
-
-## 8. What changes for Claude after you apply it
-
-Nothing to do on your side. Builders and reviewers can then read the release number through the time-limit script, list the hooks folder, and write log entries that quote a path with the cat heredoc form. Commands that hold a variable next to a path are still refused, as today.
-
-## 9. Optional, separate step: the harness's own scratch folder
-
-Not included in the copy above, and not built.
-
-- **The issue:** Claude Code offers each session a scratch folder of the form `/private/tmp/claude-501/s/<number>/scratchpad`. The guard refuses it (rule d), because it accepts only this project's temporary folder, `/private/tmp/claude-501/-Users-mtbanta-Projects-sib-tech/<name>/scratchpad`. That project folder works today, and every builder and reviewer already uses it.
-- **The option:** let the guard also accept `/private/tmp/claude-501/s/*/scratchpad`.
-- **The trade-off:** the guard cannot tell which `<number>` belongs to this session, or whether it belongs to this project at all. Allowing the pattern would also open the scratch folders of other Claude Code sessions on this Mac, including those of other projects. Today's arrangement keeps every session inside this project's own temporary folder.
-- **Recommendation:** leave it as it is. If you want it, CC prepares it as its own change with its own test and group 2 review.
+Nothing to do on your side. Builders and reviewers can then read the release number through the time-limit script, list the hooks folder, and write log entries that quote a path with the cat heredoc form. Commands that hold a variable next to a path are still refused, as today. A session can use the scratch folder Claude Code offers it, if the formula in point 5 holds for that session; CC checks this once in the first session after you apply it, and keeps the dated-folder workaround for any session or subagent where it does not.
 
 ## What CC does after you apply it
 
