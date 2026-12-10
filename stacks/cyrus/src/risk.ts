@@ -150,6 +150,20 @@ export const FAST_LOST_EXIT_WAIT_MS = 2_500;
 export const MISSING_LOOKUPS_PER_SYNC = 10;
 // Michael's item 4 of 2026-11-13 (afternoon): a sync that takes this long or longer logs the time of each of its steps (`sync_slow`).
 export const SLOW_SYNC_MS = 2_000;
+// Michael's decision of 2026-12-09 (evening), option F, records only: a walk record written while the sync's order list and positions are
+// older than this is marked `staleView: true` (the ASO `bare_remainder` at 10:30:11 on 2026-12-09 was written from a view 8.2 s old).
+export const STALE_VIEW_MS = 2_000;
+// Option F, records only: how many single lookups `sync_slow` lists one by one (each loop's count, minimum, maximum and total cover them all).
+export const SYNC_SLOW_LOOKUPS_LISTED = 40;
+// Option F of 2026-12-09, records only: the list's age as a walk record carries it, marked `staleView` when older than STALE_VIEW_MS.
+export function viewAge(ageMs: number): { listAgeMs: number; staleView?: true } {
+  return ageMs > STALE_VIEW_MS ? { listAgeMs: ageMs, staleView: true } : { listAgeMs: ageMs };
+}
+// Option F of 2026-12-09, records only: one lookup loop's timing for `sync_slow` (each pair is [start ms after the sync began, length ms]).
+export function lookupTimes(times: readonly (readonly [number, number])[]): { count: number; minMs: number | null; maxMs: number | null; totalMs: number; each: (readonly [number, number])[]; eachCut: boolean } {
+  const ms = times.map((t) => t[1]);
+  return { count: times.length, minMs: ms.length ? Math.min(...ms) : null, maxMs: ms.length ? Math.max(...ms) : null, totalMs: ms.reduce((a, b) => a + b, 0), each: times.slice(0, SYNC_SLOW_LOOKUPS_LISTED), eachCut: times.length > SYNC_SLOW_LOOKUPS_LISTED };
+}
 // Group 2, round 4 of the weekend build: how long after a live report of a completed stop cancel the sync keeps rechecking quickly while the
 // list still shows that stop open.
 export const LIVE_LAG_WATCH_MS = 30_000;
@@ -987,6 +1001,9 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
   const prevSyncEndedAt = mem.lastSyncAt;
   const mustLookAtStart = new Set(mem.mustLook);
   const lookedUp = new Set<string>();
+  // Option F of 2026-12-09, records only: each lookup's start (ms after the sync began) and length, for `sync_slow`. Reads the clock only.
+  const olderTimes: [number, number][] = [];
+  const missingTimes: [number, number][] = [];
   let cleanupsThisSync = 0;
   let cleanupMsThisSync = 0;
   // Michael's approval C of 2026-11-12: the index's still-working set, oldest first as before (the walk keeps that order).
@@ -1054,6 +1071,7 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
     for (const s of [...must, ...due.slice(0, budget)]) {
       mem.oldLookedAt.set(s.clientOrderId, nowMs);
       mem.mustLook.delete(s.clientOrderId);
+      const lookAt = d.now().getTime();
       try {
         const found = await d.broker.findOrderByClientId(s.clientOrderId);
         if (found) {
@@ -1062,6 +1080,8 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
         }
       } catch (err) {
         d.log?.("order_lookup_failed", { clientOrderId: s.clientOrderId, error: (err as Error).message.slice(0, 120) });
+      } finally {
+        olderTimes.push([lookAt - syncStartMs, d.now().getTime() - lookAt]);
       }
     }
   }
@@ -1084,6 +1104,7 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
     if ((mem.lookupFailUntil.get(s.clientOrderId) ?? 0) > nowMs && !mem.mustLook.has(s.clientOrderId)) continue;
     lookups++;
     mem.mustLook.delete(s.clientOrderId);
+    const lookAt = d.now().getTime();
     try {
       const found = await d.broker.findOrderByClientId(s.clientOrderId);
       if (found) {
@@ -1098,6 +1119,8 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
       mem.lookupFailDelay.set(s.clientOrderId, delay);
       mem.lookupFailUntil.set(s.clientOrderId, nowMs + delay);
       d.log?.("order_lookup_failed", { clientOrderId: s.clientOrderId, error: (err as Error).message.slice(0, 120), retryInMs: delay });
+    } finally {
+      missingTimes.push([lookAt - syncStartMs, d.now().getTime() - lookAt]);
     }
   }
   mark("missingLookups");
@@ -1118,7 +1141,7 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
     } catch {
       /* logging must never break the sync */
     }
-    d.log?.("late_notice", { symbol: s.symbol, clientOrderId: s.clientOrderId, kind, lagMs: at - t, cancelledAt, syncStartedAgoMs: at - syncStartMs, gapSincePreviousSyncMs: prevSyncEndedAt > 0 ? syncStartMs - prevSyncEndedAt : null, cleanupsEarlierThisSync: cleanupsThisSync, cleanupMsThisSync, foundBy: lookedUp.has(s.clientOrderId) ? "lookup" : "listing", mustLook: mustLookAtStart.has(s.clientOrderId), listAgeMs: listAgeMs(), streamLive: opts.streamLive === true, ...extra, ...ctx });
+    d.log?.("late_notice", { symbol: s.symbol, clientOrderId: s.clientOrderId, kind, lagMs: at - t, cancelledAt, syncStartedAgoMs: at - syncStartMs, gapSincePreviousSyncMs: prevSyncEndedAt > 0 ? syncStartMs - prevSyncEndedAt : null, cleanupsEarlierThisSync: cleanupsThisSync, cleanupMsThisSync, foundBy: lookedUp.has(s.clientOrderId) ? "lookup" : "listing", mustLook: mustLookAtStart.has(s.clientOrderId), ...viewAge(listAgeMs()), streamLive: opts.streamLive === true, ...extra, ...ctx });
   };
   const timedCleanup = async (...args: Parameters<typeof cleanupSale>) => {
     const t0 = d.now().getTime();
@@ -1264,7 +1287,7 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
   if (mem.pairTriedDirty) pairTriedStore(d, mem, day); // never waited on
   mark("save");
   const totalMs = d.now().getTime() - syncStartMs;
-  if (totalMs >= SLOW_SYNC_MS) d.log?.("sync_slow", { totalMs, steps, active: active.length, listed: listed.orders.length, pages: listed.pages, cleanups: cleanupsThisSync, cleanupMs: cleanupMsThisSync, olderLookups: lookedUp.size, streamLive: opts.streamLive === true });
+  if (totalMs >= SLOW_SYNC_MS) d.log?.("sync_slow", { totalMs, steps, active: active.length, listed: listed.orders.length, pages: listed.pages, cleanups: cleanupsThisSync, cleanupMs: cleanupMsThisSync, olderLookups: lookedUp.size, olderLookupTimes: lookupTimes(olderTimes), missingLookupTimes: lookupTimes(missingTimes), streamLive: opts.streamLive === true });
   mem.lastSyncAt = d.now().getTime();
   return { unprotected, incomplete: !listed.complete, ...(recheckAt !== undefined ? { recheckAt } : {}) };
 }
@@ -1520,7 +1543,7 @@ async function protectEntry(ctx: WalkCtx, s: OrderRecord, o: Order): Promise<voi
     const remainderStop = pairPart ? null : cappedStop ?? (stRem?.protecting === true && stRem.freshStopRecorded !== true && !hasTimedOut(mem, id) ? (stopLeg(o, mem.trail?.used() === true)?.stopPrice ?? s.stopPrice) : null); // (the trailing stop: cleanupSale puts the raised price in)
     const waiting = mem.trail?.waiting(id) === true && takeWhole(o); // (for the record; nothing branches on it but the protect-first mark)
     mem.protectFirst?.mark(s.clientOrderId, s.symbol, "no live exit");
-    d.log?.("unprotected_position", { symbol: s.symbol, clientOrderId: s.clientOrderId, listAgeMs: listAgeMs(), ...(remainderStop !== null ? { asRemainder: true } : {}), ...(cappedOk ? { cappedPartial: true } : {}),...((mem.trail?.needsCheck(o) ?? unknownStop(o, mem)) !== null ? { stopToCheck: true } : {}), ...(waiting ? { waiting: true } : {}) });
+    d.log?.("unprotected_position", { symbol: s.symbol, clientOrderId: s.clientOrderId, ...viewAge(listAgeMs()), ...(remainderStop !== null ? { asRemainder: true } : {}), ...(cappedOk ? { cappedPartial: true } : {}),...((mem.trail?.needsCheck(o) ?? unknownStop(o, mem)) !== null ? { stopToCheck: true } : {}), ...(waiting ? { waiting: true } : {}) });
     const endedAt = flattenLegs(o).filter((l) => l.side === "sell" && !OPEN_STATUSES.has(l.status)).map((l) => l.canceledAt ?? l.updatedAt ?? "").filter((x) => Number.isFinite(Date.parse(x))).sort().at(-1) ?? null;
     lateNotice(s, "missing", endedAt, freshEnded ? freshEndedLabel(freshEnded) : {});
     // Ruling B: a timed-out fresh stop of this entry still shown working is cancelled by this sale (which waits for Alpaca's cancel).
@@ -1572,7 +1595,7 @@ async function protectEntry(ctx: WalkCtx, s: OrderRecord, o: Order): Promise<voi
     const leg = stopLeg(o, mem.trail?.used() === true);
     if (leg && OPEN_STATUSES.has(leg.status)) {
       mem.listLagLogged.add(s.clientOrderId);
-      d.log?.("stop_cancel_list_lag", { symbol: s.symbol, clientOrderId: s.clientOrderId, listStatus: leg.status, msFromLiveCancel: nowMs - liveAt, foundBy: lookedUp.has(s.clientOrderId) ? "lookup" : "listing", listAgeMs: listAgeMs() });
+      d.log?.("stop_cancel_list_lag", { symbol: s.symbol, clientOrderId: s.clientOrderId, listStatus: leg.status, msFromLiveCancel: nowMs - liveAt, foundBy: lookedUp.has(s.clientOrderId) ? "lookup" : "listing", ...viewAge(listAgeMs()) });
     }
   }
   if (!bare) {
@@ -1634,7 +1657,7 @@ async function protectEntry(ctx: WalkCtx, s: OrderRecord, o: Order): Promise<voi
   const waiting = mem.trail?.waiting(id) === true && takeWhole(o); // (for the record; nothing branches on it but the protect-first mark)
   if (!waiting) mem.protectFirst?.mark(s.clientOrderId, s.symbol, "a remainder without its stop");
   // (Waiting for its turn at the trail's whole-copy lookups, a wait with its own row: not written again at each look; logging only.)
-  if (!mem.wholeWaiting.has(id)) d.log?.("bare_remainder", { symbol: s.symbol, clientOrderId: s.clientOrderId, shares: bare.shares, stopCancelledAt: cancelTime, listAgeMs: listAgeMs(), ...((mem.trail?.needsCheck(o) ?? unknownStop(o, mem)) !== null ? { stopToCheck: true } : {}), ...(waiting ? { waiting: true } : {}) });
+  if (!mem.wholeWaiting.has(id)) d.log?.("bare_remainder", { symbol: s.symbol, clientOrderId: s.clientOrderId, shares: bare.shares, stopCancelledAt: cancelTime, ...viewAge(listAgeMs()), ...((mem.trail?.needsCheck(o) ?? unknownStop(o, mem)) !== null ? { stopToCheck: true } : {}), ...(waiting ? { waiting: true } : {}) });
   lateNotice(s, "bare", cancelTime, { firstSeenAgoMs: d.now().getTime() - firstSeen });
   const tp = flattenLegs(o).find((l) => l.side === "sell" && l.type === "limit");
   // Decision 3 of 2026-11-06: the measurement starts the moment Alpaca accepts the sale, so it sees the sale's fill and the prints
