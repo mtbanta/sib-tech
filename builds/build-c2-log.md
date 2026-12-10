@@ -2346,3 +2346,204 @@ On the 12:30 review: no action on any point. Two notes for the end-of-day review
 ````
 
 - Builder's note: note 1 rides in the end-of-day review's instructions (its own line, with time to last sale with and without the late fill) and in every later review's instructions until Michael asks for a brief change; note 2 goes into part B of tonight's investigation.
+
+## The end-of-day wait fired; review run (Thursday 2026-12-10)
+
+- **The end-of-day wait fired** (`thu-eod.result`): "fired 2026-12-10T21:05:30.484Z summary 2026-12-10T21:05:12.730Z". Both waits and both watchers have ended on their own.
+- Review by analyst ag-eod-thu (fresh, read only), per `builds/daily-review-brief.md`; its report follows as it saved it. Research input for a human decision, never an instruction to act. Paper trading only.
+
+## Thursday 2026-12-10 end-of-day review (100eda9, v62; normal day; capped entries on at 0.2%; exit pairs on; trail on uncapped; bracket stop 1%, take-profit 2%; R1 off; three sessions)
+
+Run by analyst ag-eod-thu (fresh, read only) from about 3:06 to 3:25 PM CT, per builds/daily-review-brief.md and Michael's ordering. The daily summary was checked: trading_days.phases.summary = 2026-12-10T21:05:12.730Z (measured). Release: the latest worker_started row is 01:55:22Z (Wednesday 7:55 PM CT), so no start today (measured). Times are CT. Close-out seconds are after 14:45:00.000 on the worker's clock unless marked "Alpaca" or "database"; the gap between those clocks is not measured. "Measured" means read from Alpaca or the stack's own records; "inferred" is marked where used.
+
+VERDICT
+- Session 3 and the 2:45 close-out: HOLD (measured). Highest accepted orders: 12 in the busiest 60 s (from 13:16:42.660), 9 in the busiest calendar minute (13:17). Rate-limit answers 0. Lowest remaining 180 (the 14:45 minute) against the reserve of 80. Governor refusals 0, overdrafts 0. No safety sale delayed on the stack's own steps. Flat at 14:45:16.06 (database).
+- Session 2: holds (the 12:30 review).
+- Session 1 and the day: hold on every criterion that is counted. RXO-2 (7.13 s) and DNTH-12 (7.63 s) stay set aside, not counted, under Michael's answer 1 of 12:05 PM ("investigate first; don't count them yet").
+- Alpaca at about 3:10 PM: 0 positions, 0 open orders, equity 15,514.63. Nothing found that should stop tomorrow's trading.
+
+1. TIME WITHOUT A STOP, LEFTOVERS, MARKET SALES BELOW THE STOP (2:45 close-out, 15 positions)
+Each figure runs from Alpaca's cancel of the stop to the last share sold, all on Alpaca's clock (measured):
+- 0 s for 7, each sold whole in one piece by its move: ADBE, CLS, FWONK, POOL, POWL, RIVN (22 shares), WPM.
+- Sold in pieces: RH 0.72, ORA 0.75, BHF 0.77, AMRZ 1.03, NVO 1.73, BCS 1.73, SARO 3.12.
+- VRNS 10.78 s: stop cancelled 04.846, last share sold 15.629.
+- Worst VRNS 10.78 s (above the 5.4 s benchmark). Median 0.72 (RH). Total 20.63 s.
+
+Leftovers: 1, VRNS.
+- Its move (5 shares at the floor 49.20) filled 2 shares at 04.844, 1 at 05.604 and 1 at 06.821 (Alpaca).
+- The cancel-all went out at 05.710. Alpaca showed the move pending cancel, and one more share filled after the cancel-all was sent. Alpaca cancelled the move at 07.621.
+- The last share was sold at market. Alpaca created the order at 09.767, submitted it at 13.024 and filled it at 15.629, at 49.67.
+- This is the same pattern as SAIL at 10:30 (one share left from a partly filled move).
+- SARO also kept filling while pending cancel (4 shares at 04.474, 3 at 06.405, 1 at 07.595). Its move sold it whole, after the cancel-all was sent.
+
+Market sales below the stop: none. VRNS sold at 49.67 against a stop of 49.18.
+
+Session 3 safety cases (item d score): one, PL-2 (section 5). Scored span 1.79 s. From its first piece, 5.60 s (see section 5). No other safety case in session 3: no sale_blocked, sell_refused, sell_failed, lost exit, missing-exit sale, late_notice, bare_remainder, sale_recheck or held_exits_of_cancelled_entry row after 12:31.
+
+Day totals across the three close-outs (measured):
+
+  close-out  positions  worst               median  total
+  10:30      24         SAIL 9.80           0       22.12
+  12:30      23         BHF 4.12            0       14.47
+  2:45       15         VRNS 10.78          0.72    20.63
+  day        62         VRNS 10.78 (2:45)           57.22 s
+
+- Leftovers for the day: SAIL 1 share (10:30), VRNS 1 share (2:45). BHF's 7 shares at 12:30 were a late fill outside the move phase.
+- Market sales below a stop: none all day.
+
+2. TIME TO LAST SALE AND TIME TO CONFIRMED FLAT (2:45)
+- Time to last sale: 15.63 s, from due 14:45:00.000 to the VRNS market fill at 15.629 (Alpaca). Without the VRNS leftover, the last move fill was SARO at 07.595, so 7.60 s (context only).
+- Time to confirmed flat: 16.06 s, from the closeout_result row (flat true, at 14:45:16.057, database). No liquidation_result with flat true was stored. The one at 14:45:11.943 says flat false with VRNS still working, so it is not used.
+- Wednesday's 2:45 for comparison: 6.41 s and 11.24 s.
+
+Timeline:
+- 00.001: started by the timer. 00.003: the close-out started. 00.070: the sale's turn.
+- First reads: clock 73 ms, positions at 00.143 (78 ms), open orders at 00.221 (532 ms).
+- 00.753: move phase started.
+- 00.993 to 01.953: 15 replaces sent (span 960 ms, maxInFlight 4, stoppedBy null), all accepted.
+- Alpaca submitted the replacements from 01.986 to 03.995 (Alpaca). The first move filled at 02.879 (FWONK).
+- About 04.953: the fill wait ended (inferred: the last send plus 3 s). At that point 7 moves were whole, 6 partly filled and 2 not yet filled.
+- After the wait: clock at 04.954; positions at 05.023 (308 ms); open orders at 05.331 (379 ms).
+- 05.710: cancel-all sent, answered at 05.976.
+- Wait looks:
+  - Blind look at 05.976 (open orders 506 ms): SARO and VRNS pending_cancel.
+  - Look at 07.181: holding, both halves true.
+  - Look at 07.663 (open orders 539 ms): found the shares free. holding false, both halves false. openListAsListed true and openList false, so it used the live reports (SARO "fill", VRNS "canceled"). That is 42 ms after VRNS's canceled_at, across two clocks. The wait ended on its condition. waitedMs 4,236.
+- 08.698: step positions (221 ms).
+- Gate reads: open orders at 08.920 (425 ms), positions at 09.345 (156 ms).
+- VRNS market sale: created at Alpaca at 09.767; the worker recorded it at 09.931; Alpaca submitted it at 13.024 and filled it at 15.629.
+- Round 2: clock at 10.932, positions at 10.996, open orders at 11.257. Then liquidation_result flat false (VRNS working) at 11.943.
+- 16.057: closeout_result flat true. 16.707: phase closeout. Discord "Close-out done" at 14:45:16.
+
+Why it was slower than the other two (measured on Alpaca's own clock):
+- The 15 replaces waited 915 to 1,581 ms between Alpaca's created_at and submitted_at (median 1,276 ms). At 10:30 that wait was 9 to 264 ms, and at 12:30 it was 6 to 95 ms.
+- The VRNS market sale was held 3,256 ms before submitting, then took 2.6 s to fill. The other close-outs' market sales were held 13 to 19 ms (SAIL, BHF).
+- Scoring (b) for VRNS: the stack's own part, from Alpaca's cancel of its move (07.621) to the sale created at Alpaca (09.767, Alpaca's clock both), was 2.15 s. That is under 5 s. Most of the 10.78 s was Alpaca's: the pending cancel, the 3.26 s hold and the 2.6 s fill.
+- One slow sync overlapped the close-out: it ran from about 03.370 to 06.807 (3,437 ms, 6 older lookups, one of 1,147 ms). It overlapped the reads of 308, 379, 506 and 198 ms. Any slowing is inferred, not measured. On Wednesday no sync overlapped the 2:45 close-out.
+
+Three close-outs side by side (measured; 10:30 and 12:30 from today's reviews):
+
+  close-out  due to last sale            due to confirmed flat     worst without a stop  leftovers
+  10:30      14.56                       14.74 (closeout_result)   SAIL 9.80             SAIL 1
+  12:30      10.97 (5.45 without BHF)    11.64 (liquidation_result) BHF 4.12             none (BHF late fill)
+  2:45       15.63 (7.60 without VRNS)   16.06 (closeout_result)   VRNS 10.78            VRNS 1
+
+3. MICHAEL'S STANDING LINE (an entry filled after the close-out read the positions)
+- At the 2:45 close-out: none. The last buy fill of the day was 13:59:41.197. The positions were read at 14:45:00.143, and all 15 positions held were moved.
+- Time to last sale is 15.63 s with or without this line.
+
+4. OPTION F
+Lookup timings (olderLookupTimes, only in sync_slow rows):
+
+  period     lookups  rows   min  median  p90  max    total    500 ms+  1 s+  under 100 ms
+  session 3  102      15     74   330.5   584  1,376  36.5 s   20       4     12
+  day        327      52     70   326     706  1,618  122.6 s  77       13    41
+
+- Session 3 had 5 to 8 lookups per row, one at a time.
+- missingLookupTimes: 0 in every row today.
+
+Stale view:
+- 2 walk records with listAgeMs in session 3, both PL's (capped_partial_final 29 ms, unprotected_position 28 ms).
+- 23 all day (21 in session 1, 0 in session 2). The largest listAgeMs all day was 31 ms.
+- staleView true: 0 all day.
+
+Slow syncs:
+- 54 for the day: 29 in session 1, 10 in session 2, 15 in session 3. Wednesday had 32.
+- Session 3 rows: 13:30:09 (5,383 ms), 13:30:21, 13:35, 13:40, 13:45 (orderListAndPositions 1,792), 13:50, 13:55, 14:00:10 (6,139 ms, the day's session 3 slowest: orderListAndPositions 2,956 plus older lookups 3,179), 14:00:21, 14:10, 14:15, 14:30:10 (5,275), 14:30:20, 14:40, 14:45:06.
+- All 15 ended within 30 s after a 5-minute mark (measured), the same as Wednesday's finding.
+- The day's slowest was 7,679 ms at 10:30:09.9.
+
+FOR TONIGHT'S INVESTIGATION (facts only)
+
+5. Piece d cases in session 3: one, PL (cyrus-20261210-PL-2).
+- Bought 18 of the 19 asked. First piece 13:40:05.599 (13 shares at 12.51), then 3 at 07.253, 1 at 07.927 and 1 at 09.072 (Alpaca).
+- capped_partial_cancel: sent 13:40:09.368 (worker), answered in 68 ms.
+- Alpaca cancelled the entry at 09.4065 and the stop leg at 09.408 (stopGoneAt).
+- The order sync learned of it at 09.438. Decided at 09.742 (settleWaitedMs null, msFromEntryCancel 32). saleStartedAt 09.988. Pair asked at 10.886, sent at 11.070, accepted at 11.197 (msToAnswer 311).
+- Scored span (stopGoneAt to acceptedAt): 1.79 s.
+- From the first piece to acceptedAt: 5.60 s, across two clocks. The entry's exits were never live, so the shares bought had no live stop from the first piece on. This is over 5 s, but it is not the scored span.
+- Queue wait: no sale_recheck row, so decidedAt to saleStartedAt, 246 ms, is the upper bound. That span also holds the loop start and the reservation.
+- 898 ms ran from saleStartedAt to asking for the pair, inside the try (its own look). Not split further by any row.
+- No slow sync overlapped. The nearest ran from about 13:40:03.6 to 05.958 and ended before the cancel.
+- The exit pair's stop was 12.38, the entry's own stop price, and its take-profit 15.01. 18 shares were protected (equal to the shares bought). The pair's stop sold all 18 at 12.38 (9 at 14:15:39.289 and 9 at 40.225), a stop exit.
+- fresh_stop_ended "canceled" at 14:15:38 names the pair's take-profit id (-s1). This is the pair naming quirk again: a label only, with no false missing-exit try. LULU's labelling quirk of this morning recurred as a label only. The false sale try did not recur.
+
+New stops over 5 s:
+- None in session 3.
+- Day: 2, RXO-2 (7.13 s) and DNTH-12 (7.63 s). Each overlapped three slow syncs (09:00:24.1 to 27.7, 3,583 ms; 09:00:28.0 to 30.1, 2,019 ms; 09:00:29.9 to 32.4, 2,459 ms).
+- The day's 10 fresh stops: CHWY 2.70, SAIL 3.00, VKTX 2.45, ALK 1.02, LULU 1.08, NAVN 2.54, RXO 7.13, DNTH 7.63, MWH 1.85, PL 1.79. Only RXO and DNTH overlapped a slow sync.
+
+The day's piece d count: 9, all "exit pair placed" (SAIL, VKTX, ALK, LULU, NAVN, RXO, DNTH, MWH, PL; 58 shares). Scored time without a stop totals 28.47 s.
+
+THE REST OF THE BRIEF
+6. Session 3
+- Span: Michael's `go` 13:16:29 (Discord), resumed 13:16:33. Entries 13:16:42.660 to 13:59:39.648.
+- Entries: 48 sent, 32 filled (1 partial, PL), 16 expired, none refused by Alpaca.
+- Capped outcomes: within the limit 19, at once 12, expired 16, partial 1. Largest filled 248.96.
+- Accept time median 184 ms, max 576 ms.
+- Re-screen 2 (12:30:20.9): done, 25 names, 7 in (VKTX, PL, TKO, FWONK, POOL, MBX, BCS), 7 out. Skipped for price: BAP, AVGO, TSM, MOD. newestBarDate 2026-12-10 (today's partial bar).
+- Session 3 traded 25 symbols, none outside its list.
+- Session P and L: -24.98 (fills' cash flow by fill time).
+- `midday1330` was written at 1:30:03 PM with no post. That is by design: worker.ts posts the 1:30 note only while a pause is still on, and the pause had ended at 1:16 (code read).
+
+7. Orders a minute, requests, rate limits
+- Highest accepted: day 24 (08:40 minute and busiest 60 s; peakTradesPerMinute 24); session 3 12.
+- Lowest remaining: day 170 (08:40); session 3 180; 2:45 minute 180, with 97 requests in the minute (36 "first").
+- rateLimitAnswers 0 in all 380 governor rows. refusedByGovernor 0. Overdrafts 0. mostBudgetedInMinute at most 7.
+
+8. Fills and P and L against Alpaca (measured)
+- 609 fills. 973 shares bought and 973 sold.
+- 175 buy orders filled, matching the summary's "269 entry orders sent (175 filled)".
+- P and L -178.84: equity 15,693.47 to 15,514.63 equals the fills' cash flow to the cent. By session: -90.97, -62.89, -24.98.
+- Equity low (Alpaca 1-minute history, minute resolution): 15,514.63 at 14:46, the close. That is 35.8% of the 500 dollar loss stop.
+- Shadow loss-stop book: largest gap 3.25 (08:53:48); session 3 2.03 (13:40:33).
+
+9. Sells against Alpaca
+- 177 distinct sell orders with fills, matching the summary's "177 sells filled".
+- Session 3: 33 (bracket stops 6, raised stops 11, moved take-profits 15, market 1).
+- Day by kind (partial): 66 bracket stops, 41 raised stops, 49 moves, 4 market (AVAV, SAIL, BHF, VRNS). 17 orders are missing from Alpaca's paged listing: 12 match the 10:30 moves by time and symbol (61 take_profit_moved rows = 49 + 12, inferred), and 5 sold between 10:18 and 10:28 (kind not read).
+- Won 31, lost 145, even 1: not checked on their own.
+
+10. The 2:45 moves (P-all)
+- 15 of 15 at the floor. floorWhy: fresh_bid 11, trade 2 (CLS, WPM), under_floor 1 (ORA, bid 69.53), stale_quote 1 (RH, 10.9 s), no_quote 0.
+- Every fill at or above its limit. Every fresh_bid fill at or above its bid less 1 cent (BHF and POWL exactly at it). None in the counted-apart group.
+- All accepted, stopCancelledByAlpaca true on 15.
+- Time to fill 1,476 to 5,798 ms (median 3,342), VRNS not filled.
+- fallback true on 8, fallbackSoldQty 1 (VRNS) and otherwise 0.
+- No move_replace_refused (no alpacaText to quote), no move_phase_skips, no move_wait_cap_reached, no 429, no r1_* rows (R1 off, correct).
+- goneWithoutOwnSale: BCS, BHF, NVO, ORA, RH, RIVN, SARO.
+- Positions held 15 (Wednesday 10).
+
+11. Discord reconciled with the daily summary
+- alerts 11 (one in session 3, PL's piece d line). None mentions Michael. All accurate against the records.
+- trading 61. Session 3's 5-minute lines add up to 48 sent, 31 filled plus PL's partial = 32, 16 cancelled and 17 stops, matching Alpaca (6 bracket plus 11 raised stops).
+- commands 11. Michael's 3 posts: trail on uncapped 6:42:52, go 11:05:15, go 13:16:29.
+- Summary lines checked:
+  - Entries, sells, P and L and equity match.
+  - The refusal total of 8,122 matches the table, but its list leaves out 4 "market is closed".
+  - "Fresh stops after a partial take-profit: 10 placed (67 shares)" is really the 9 piece d pairs (58 shares) plus CHWY's bare-remainder pair (9). This is a wording point, also seen Wednesday.
+  - Fees: the estimate of 0.76 matches the formula (sells 36,275.96 x 0.0000206 = 0.747, rounded up to 0.75, plus CAT 0.01). Today's fees are not posted yet; Wednesday's posted 0.68 REG plus 0.01 CAT.
+  - No restart note, correct.
+- Healthchecks: up, no flips today, last ping 3:13:39 PM.
+
+12. Machine
+- Fly (8:30 AM to 3:15 PM): CPU burst balance lowest 49,998 of 50,000 (2:21 PM). No throttled minute. CPU at most about 3.6% (10:31). Steal at most 0.7% (10:10). 1-minute load at most 0.45. Memory available at least 327.6 MB.
+- Worker's own monitor, session 3: event-loop delay at most 114.7 ms (14:15:33). Slowest decision 576.6 ms (13:40:43), queue at most 318 ms. Memory at least 328.2 MB. Steal at most 0.5%.
+- Day: slowest decision 1,043.4 ms (08:45:33).
+
+13. Not as designed, or worth Michael's attention (facts, nothing built)
+- VRNS: one share left from a partly filled move. 10.78 s without a stop, the day's worst, with Alpaca's part about 8.6 s (inferred by subtraction from the stack's 2.15 s).
+- Alpaca's holds at 2:45 were far longer than at 10:30 and 12:30. The replaces' median wait was about 35 to 50 times as long, and the market sale's hold about 170 to 250 times as long.
+- A slow sync overlapped the 2:45 close-out.
+- PL's 5.60 s from the first piece (scored span 1.79 s).
+- The pair label quirk recurred (label only).
+- The two summary wording points.
+- Live K1 cases were not tallied (not in Michael's ordering).
+
+What the analyst read and did:
+- Read: Supabase 1 read-only transaction (1,622 events, 269 orders, 2,254 refusal rows, the day record, control rows); Alpaca paper 13 GETs, lowest remaining 191; Discord 4 GETs; Healthchecks 3 GETs; Fly metrics 6 queries. One code read of worker.ts.
+- Nothing changed, sent, posted or restarted. Raw Alpaca files deleted; no account number written. No process left running.
+- Guard refusals: 0.
+- Slips: small commands ran without the time-limit script (mkdir, date, wc, ls, grep of the brief, the log and src, cat, cut and head of its own outputs). Their output came back inline; no harness-saved file appeared or was opened.
+
+Research input for a human decision, never an instruction to act. Paper trading only.
