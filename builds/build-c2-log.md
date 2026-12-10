@@ -1,6 +1,6 @@
-**Header of split 10, added 2026-12-09 (Michael's standing archiving rule, at the session restart; nothing was changed or left out).** This file is the running C2 log from "New session: Michael's instructions (Wednesday 2026-12-09, about 8:15 AM CT), saved verbatim" onward; new entries go at its end. Everything before that heading from "New session: Michael's instructions (Tuesday 2026-12-08, about 4:05 PM CT), saved verbatim" (with the split 9 header and its copies) is in `builds/build-c2-log-archive-10.md`, from "New session: Michael's instructions (Tuesday 2026-12-08, about 7:28 AM CT), saved verbatim" in `builds/build-c2-log-archive-9.md`, from "New session: Michael's instructions (Monday 2026-12-07, about 7:55 PM CT), saved verbatim" in `builds/build-c2-log-archive-8.md`, from "New session: Michael's instructions (Sunday 2026-12-06, about 12:30 PM CT), saved verbatim" in `builds/build-c2-log-archive-7.md`, from "New session: Michael's instructions (Thursday 2026-12-03, night), saved verbatim" in `builds/build-c2-log-archive-6.md`, from "New session: Michael's instructions (Wednesday 2026-12-02, evening), saved verbatim" in `builds/build-c2-log-archive-5.md`, from "Wednesday 2026-12-02 mid-day session review (v45, normal day; exit pairs on; bracket stop 1%, take-profit 2%)" in `builds/build-c2-log-archive-4.md`, from "Handoff before Michael's restart (Tuesday 2026-12-01, about 11:20 AM CT)" in `builds/build-c2-log-archive-3.md`, from 2026-11-30, about 12:55 PM CT, in `builds/build-c2-log-archive-2.md`, and from 2026-11-02 in `builds/build-c2-log-archive-1.md`, each with an index of its headings. A heading cited from "the C2 log" that is not here is in an archive.
+**Header of split 11, added 2026-12-09, night (Michael's standing archiving rule: the log passed about 2,500 lines; nothing was changed or left out).** This file is the running C2 log from "New session: Michael's instructions (Wednesday 2026-12-09, evening, about 6:50 PM CT), saved verbatim" onward; new entries go at its end. Everything before that heading from "New session: Michael's instructions (Wednesday 2026-12-09, about 8:15 AM CT), saved verbatim" (with the split 10 header and its copies) is in `builds/build-c2-log-archive-11.md`, from "New session: Michael's instructions (Tuesday 2026-12-08, about 4:05 PM CT), saved verbatim" in `builds/build-c2-log-archive-10.md`, from "New session: Michael's instructions (Tuesday 2026-12-08, about 7:28 AM CT), saved verbatim" in `builds/build-c2-log-archive-9.md`, from "New session: Michael's instructions (Monday 2026-12-07, about 7:55 PM CT), saved verbatim" in `builds/build-c2-log-archive-8.md`, from "New session: Michael's instructions (Sunday 2026-12-06, about 12:30 PM CT), saved verbatim" in `builds/build-c2-log-archive-7.md`, from "New session: Michael's instructions (Thursday 2026-12-03, night), saved verbatim" in `builds/build-c2-log-archive-6.md`, from "New session: Michael's instructions (Wednesday 2026-12-02, evening), saved verbatim" in `builds/build-c2-log-archive-5.md`, from "Wednesday 2026-12-02 mid-day session review (v45, normal day; exit pairs on; bracket stop 1%, take-profit 2%)" in `builds/build-c2-log-archive-4.md`, from "Handoff before Michael's restart (Tuesday 2026-12-01, about 11:20 AM CT)" in `builds/build-c2-log-archive-3.md`, from 2026-11-30, about 12:55 PM CT, in `builds/build-c2-log-archive-2.md`, and from 2026-11-02 in `builds/build-c2-log-archive-1.md`, each with an index of its headings. A heading cited from "the C2 log" that is not here is in an archive.
 
-Kept in the live log under the rule ("Keep in the live log the open work and every decision of Michael's still in force"), copied verbatim below: (a) the 87 sections the split 9 header carried, still headed "(copy from archive 2)" to "(copy from archive 9)" (their originals stay in those archives); (b) from the part now in archive 10, Michael's saved-verbatim instructions and answers of Tuesday 2026-12-08 (4:05 PM; the "Waiting on you" answers by 7:14 PM; the wake-up cap and the push; the correction on the push; the cap's log row and a check; the decision on the cap), his root-cause request on the Fly release script and the Fly script answer with its open ruling, the item 6 analysis (the 2 s baseline the reviews compare against), the f54bda9 deploy entry (the live release) and Tuesday night's updated handoff, each headed "(copy from archive 10)" (11 sections; the originals stay there byte for byte). Where a later answer of his changes one, the later one rules; one-time approvals among them are spent. 98 sections.
+Kept in the live log under the rule ("Keep in the live log the open work and every decision of Michael's still in force"), copied verbatim below: (a) the 98 sections the split 10 header carried, still headed "(copy from archive 2)" to "(copy from archive 10)" (their originals stay in those archives); (b) from the part now in archive 11, Michael's saved-verbatim instructions of Wednesday 2026-12-09 (8:15 AM; the two investigations at 11:24 AM; the evening handoff instructions and decisions) and the two investigation reports (slow order syncs, the baseline option F's records are read against; MOD above the cap), each headed "(copy from archive 11)" (5 sections; the originals stay there byte for byte). Where a later answer of his changes one, the later one rules; one-time approvals among them are spent. 103 sections.
 
 ## (copy from archive 2) Michael's trailing-stop request (2026-11-30, about 12:55 PM CT), saved verbatim
 
@@ -1768,7 +1768,7 @@ It must print "SECRET SCAN (push): clean". Do not reword, amend or split commits
 
 **First jobs for the new session:** the push (above); archive the C2 log and PROJECT_STATE.md per the standing rules at the restart; set the waits above.
 
-## New session: Michael's instructions (Wednesday 2026-12-09, about 8:15 AM CT), saved verbatim
+## (copy from archive 11) New session: Michael's instructions (Wednesday 2026-12-09, about 8:15 AM CT), saved verbatim
 
 ````text
 Read PROJECT_STATE.md's resume note and the updated handoff for Wednesday 2026-12-09 at the end of builds/build-c2-log.md first. Then set the three waits from the handoff now: copy builds/session-tools/phase-wait.mjs into this session's scratch folder and run the copy there.
@@ -1789,278 +1789,7 @@ Michael's answer on the scratch folder (about 8:25 AM CT), saved verbatim:
 Yes, option A: create /private/tmp/claude-501/-Users-mtbanta-Projects-sib-tech/wed-2026-12-09/scratchpad, copy phase-wait.mjs into it and start the three waits there exactly as listed. Treat that folder as this session's scratch folder for today (disk hygiene applies to it at the handoff). Don't touch the guard. After the close, add to the handoff: the new harness scratch layout (/private/tmp/claude-501/s/<id>/scratchpad) for piece g, so I can update the guard by hand. Confirm the three waits with their process ids.
 ````
 
-## The push already done; the guard refusal; the waits set in a dated folder (written 8:26 AM CT by `date`)
-
-- **The push:** at the session start (8:16 AM CT by `date`) `main` matched `origin/main` at `8d79ad3`: Tuesday night's one push attempt had gone through. Nothing to push.
-- **The guard refusal (CC, rule d), word for word:** "PreToolUse:Bash hook error: [node "${CLAUDE_PROJECT_DIR}/.claude/hooks/folder-guard.mjs"]: folder-guard: refused by rule d (claude temporary folders: only this project's; task outputs only this session's own, never from a subagent): /private/tmp/claude-501/s/826783765143/scratchpad". The harness gave this session the scratch folder `/private/tmp/claude-501/s/826783765143/scratchpad`; the guard accepts only `/private/tmp/claude-501/-Users-mtbanta-Projects-sib-tech/<session>/scratchpad`. Not worked around; Michael was asked and chose option A (above).
-- **Today's scratch folder (Michael's option A):** `/private/tmp/claude-501/-Users-mtbanta-Projects-sib-tech/wed-2026-12-09/scratchpad`, created with one `mkdir -p`; `phase-wait.mjs` copied there from `builds/session-tools/`.
-- **The three waits, started 8:26:02 AM CT, each logging "started" with its times:** `wed-midday` pid 24286 (first look 10:30:30 AM CT, gives up 1:30 PM, hard exit 1:32 PM); `wed-midday2` pid 24287 (first look 12:30:30 PM, gives up 2:30 PM, hard exit 2:32 PM); `wed-eod` pid 24288 (first look 3:05:30 PM, gives up 9:00 PM, hard exit 9:02 PM).
-- **The 30-minute check:** a first `until` loop with `$( )` was refused by the guard, word for word: "PreToolUse:Bash hook error: [node "${CLAUDE_PROJECT_DIR}/.claude/hooks/folder-guard.mjs"]: folder-guard: refused by rule b (a word that starts with a variable or command output the guard cannot know): *". Run instead, per Michael's 5:45 PM rule of 2026-12-03, as the script `check-waits.mjs` in the scratch folder (reads only its own folder's `.log` and `.result` files, never a process list; ends on a new `.result` or after 30 minutes). Rerun after each ending through the day (8:56, 9:26, 9:56, 10:26, 10:30, 11:00, 11:31, 12:01, 12:30, 1:01, 1:31, 2:01, 2:31, 3:01, 3:05 PM CT).
-
-## The 10:30 pause: close-out flat; mid-day review run (written 10:30:40 AM CT by `date`)
-
-- **The 10:30 wait fired** (`wed-midday.result`): "fired 2026-12-09T16:30:30.591Z midday 2026-12-09T16:30:07.798Z middayFlat yes". The mid-day close-out finished flat at 10:30:07.8 AM CT.
-- **Mid-day review:** analyst ag-midday-wed (fresh read-only agent), from `builds/midday-review-brief.md`, with Michael's items of the morning.
-
-## Wednesday 2026-12-09 mid-day session review (f54bda9, inferred v61; normal day; capped entries on at 0.2%; exit pairs on; trail on, uncapped; bracket stop 1%, take-profit 2%; R1 OFF)
-
-Run by analyst ag-midday-wed (a fresh read-only agent) from about 10:31 to 10:45 AM CT, following `builds/midday-review-brief.md`; written here by CC from its report, in full. Research input for a human decision, never an instruction to act. Paper trading only. Close-out times are seconds after 10:30:00 CT on the worker's clock unless marked "Alpaca".
-
-**Lead points**
-
-1. **Pass rule: HOLDS.** All four parts were measured:
-   - **Rate-limit answers:** 0 in all 121 `governor_stats` rows (8:30:06 to 10:33:54). The running total stayed 0, and there was no worker start today.
-   - **Remaining against the reserve:** lowest 178, in the minute ending 10:30:49 (the close-out minute), against a reserve of 80 all morning. The lowest figure above the reserve was 98. Governor refusals: 0.
-   - **No safety sale delayed:**
-     - The close-out sent no sale of its own. All 23 positions were sold by their moved take-profits.
-     - The morning's only safety case was NAVN-4 (8:49), a capped partial. It got an exit pair with no sale. Its shares were without a stop for 1.005 s on Alpaca's clock (bracket legs cancelled 14:49:34.145Z, pair created 14:49:35.150Z).
-   - **Flat:** at 10:30:07.8.
-   - **Highest accepted orders:** 13 in a calendar minute (both 8:40 and 8:41) and 17 in the busiest 60 seconds (a sliding window over `orders.created_at`; this matches the governor's `peakTradesPerMinute` of 17). Alpaca refused no entry.
-2. **Flat at Alpaca now:** 0 positions and 0 open orders at 10:35:17 CT. Equity was 15,679.75 and the clock was open.
-3. **Nothing found that should stop trading or a deploy at this pause.**
-   - The stop flag is off (last set by `resume` on 2026-12-01).
-   - No worker start today: the last one was the 8:27:58 PM CT deploy on Tuesday. That is why there is no `midday_startup` row.
-   - No `go` or `hold` has been sent, and nothing was entered after 10:30.
-   - Healthchecks shows "up", last ping 10:36:44 CT.
-   - Two findings are for Michael, and neither blocks: a false `bare_remainder` for ASO after flat (item 8.1), and `sync_slow` rising (item 8.2).
-
-**Michael's specific asks**
-
-- **P-all moves at the floor: 23 of 23 at the floor (`priceFrom` "floor", `limit` = `floor` on every row).**
-  - `floorWhy` counts: "fresh_bid" 10, "stale_quote" 8, "trade" 3, "under_floor" 2, "no_quote" 0.
-  - No "no_quote" moves, so the share of them filled within the fill wait is 0 of 0.
-  - No "no quote" skip appeared. There was no `move_phase_skips` row and no `move_phase_skipped` row.
-  - Fresh-bid moves set apart (bid less 1 cent at or above `oldLimit`): 0. Every `oldLimit` was 16 to 25% above its bid.
-  - Every "fresh_bid" fill was at or above its bid less 1 cent (the price option P would have asked): AVTR 13.92 vs 13.91, CNI 124.68 vs 124.62, HOG 31.52 avg vs 31.49, JKHY 162.19 vs 162.18, LTH 46.27 vs 46.13, LYFT 15.39 vs 15.39, PBR 16.62 vs 16.61, QGEN 49.28 vs 49.27, RRX 173.48 vs 173.47, SAIL 24.25 vs 24.24.
-  - Every fill was at or above its limit, some well above: ESTC 83.55 vs 82.58, OC 133.86 vs 132.78, JKHY 162.19 vs 159.91.
-  - IEX quotes were odd on some moves (the floor price did not use them). ASO's bid 53.67 was 36 s old with the stop at 60.85, and ESTC's bid 77.91 sat below its 82.56 stop.
-- **Refused replaces (`move_replace_refused`): none.** There is no such row today, no 429 and no unclear answer. All 23 replaces were accepted, with answers in 79 to 797 ms.
-- **The 3 s fill wait against the 2 s baseline (Alpaca's fills):**
-  - W (the latest accepted move's send time plus 3,000 ms) is about 05.879. This is inferred: R1 was off, so no `fillWaitEndsAtMs` is stored.
-  - The last share sold at 05.390 (Alpaca, QGEN). The close-out's reads began at 05.435, so the wait ended early because every move had filled. That is inferred from the timing.
-  - 23 of 23 moves were whole before W: 0 partly filled at W, 0 unfilled at W, 0 leftovers, 0 market sales.
-  - 13 moves filled in pieces, and every one finished inside the wait.
-  - Time without a stop for this close-out: 14.1 s in total.
-  - Baseline under 2 s (7 close-outs, 105 moves): 66 whole at W, 27 partly filled, 12 unfilled, 13 leftovers, 109.7 s without a stop for the leftovers.
-  - Counterfactual for a 2 s wait (inferred from Alpaca's fill times; W2 about 04.879): LYFT (15 of 16 sold) and QGEN (4 of 5) would have been partly filled at W2. So the extra second saved 0 to 2 leftovers today.
-  - Item 6 table row: `Wed 10:30  W 05.879  cancel-all none  moves 23  partial@W 0  none@W 0  leftovers 0`.
-  - Moves that sold the whole position: 23 of 23, 100% (Tuesday 22 of 24, Friday 60%).
-- **`move_wait_cap_reached`: none**, as expected.
-- **Sells count against Alpaca's:**
-  - The morning line carries no sells figure. It gives only "124 entries sent (83 filled); P and L -33.77 dollars (equity 15713.52 to 15679.75); rate-limit answers from Alpaca: 0". The daily summary's "sells filled" has not run yet.
-  - Alpaca so far: 83 distinct sell orders with a fill (60 stop sells before 10:30, 23 moved take-profits at 10:30), in 143 fill pieces. Shares bought and sold were 406 each; every symbol balances.
-  - The 22 five-minute `trading` lines add up to 60 "stops", which equals Alpaca's 60. Their entries add to 124 (equal). Their "filled" figures add to 82 against 83. The inferred reason: NAVN-4, the capped partial, is counted in the 8:45 line as neither filled nor cancelled (15 sent, 6 filled, 8 cancelled).
-- **New stored rows today:**
-  - `rescreen_done`, one row (10:30:18): size 25, 21 names in and 21 out, 1 try, 8,658 ms. Skipped for price: MOD 252.28, MDGL, SNPS, LPLA. `newestBarDate` is 2026-12-09.
-  - No other `rescreen_*` rows.
-  - `midday2_closeout` and `midday2_skipped`: none yet (12:30 has not come).
-  - `midday_startup`: none (no restart).
-
-**1. The morning (not a load day).**
-- Settings, from the `worker_started` row of Tuesday's deploy (02:27:58Z): close-out 15 minutes before the close, first entry 10 minutes after the open, feed iex, live list 25, pauses 10:30 and 12:30.
-- Limits: 250 dollars, 100 orders a minute, loss stop 500, cap 1.
-- Commands: Michael's commands were sent Tuesday at 8:39 PM CT (approve, pair, bracket, trail, capped). `trail on uncapped` was sent at 6:41 AM CT.
-- Entries: 124 stored, 83 filled and 41 cancelled. First at 8:40:05, last fill 10:29:23, none after 10:30. Alpaca's paged order list was short (117 buys), so the counts come from fills: 83 buy orders filled.
-- Refusals:
-  - "first minutes of the session": 238.
-  - "position limit smaller than one share": 211, all MOD (price about 252, above the 250 cap all morning).
-  - "already holding this symbol": 104.
-  - "paused for the mid-day cycle": 36 (10:30:02.3 to 10:32:30).
-- Capped entries (124): 68 filled at once, 14 filled within the limit, 1 partial at the limit (NAVN-4), 41 expired. `msToFill` lowest 47 ms, median 690, highest 4,686.
-- Largest entry: 249.81 dollars.
-- Cost: -33.77 (Tuesday -33.70).
-- Trailing: 122 raises and 82 raise-ends (23 by close-out moves, 40 by a raised stop, 19 by the first stop). 2 dropped, both "the price or the position changed meanwhile".
-
-**2. Safety work.**
-- NAVN-4, the capped partial (5 of 7 shares bought), in order:
-  - `unprotected_position` with `asRemainder: true`.
-  - An exit pair was placed and confirmed by Alpaca's answer in 221 ms (`msFromStopCancel` 1,108).
-  - The pair's stop filled 5 shares at 34.22 at 14:53:28.569Z, which counts as a stop exit under ruling A.
-  - Logging quirk: the stored `fresh_stop_ended` says "canceled" because `stopClientOrderId` names the one-cancels-other parent (the take-profit, cancelled at 14:53:26.905). The stop leg itself filled.
-  - Its `liquidation_result` reads `flat: false`, `sold: 0`. This is the protect route, not a failed sale.
-  - Discord `alerts` had 1 post, about NAVN, in the correct wording. No fault phrases appeared.
-- Zeros today: `sale_blocked`, `sell_refused`, `sell_failed`, `invalid_free_count`, `sale_recheck`, `missing_exit_sale_checks`, `not_flat`, `closeout_not_flat`, `replace_refused`, fast sales.
-- The order stream warned once at the 8:25 connect ("authenticating") and was live 126 ms later. Reconnects: 0.
-
-**3. The mid-day close-out: flat at 10:30:07.8.**
-- **Timeline:**
-  - Due and triggered (timer) 00.000; started 00.096.
-  - Reads: clock 00.164, positions 00.229 (367 ms), open orders 00.596 (285 ms).
-  - Move phase 00.881; replaces sent 01.103 to 02.879; last answer 03.404.
-  - Fills (Alpaca) 02.026 to 05.390.
-  - Reads: clock 05.435, positions 05.499 (202 ms, empty), open orders 05.702 (**1,856 ms**).
-  - `liquidation_result` 07.757, `closeout_result` 07.782, day phase 07.798.
-- **Cancel-all: none, not needed.** `cancelsSentAt` is empty because nothing was left. Tuesday's was at 04.181.
-- **Due to flat: 7.8 s** (Tuesday 8.6, Monday 16.2, Friday 15.6). The slow second open-orders read cost about 1.6 s of that (measured). It probably ran while the 9.1 s order sync was going (inferred).
-- No retries, no NOT FLAT alert, and no entry after the pause.
-- `move_phase_sends`: 23 requests, span 1.776 s (Tuesday 1.127, Friday 2.99), 4 at once, at most 4 in flight, `stoppedBy` null. No held moves, no "send window" skips, no `move_phase_no_room`.
-- Looks: none stored (`rounds` 1, empty `looks`), because no sale wait ran. Scoring (b) and queue waits have nothing to score: no stack sales.
-- **Raw time without a stop per position** (stored `withoutStopMs`; checked against Alpaca's first-to-last fill pieces, which match to 1 or 2 ms):
-  - 0 s for 10 moves filled in one piece: AVAV, CNI, CNM, JKHY, LTH, OC, PBR, RRX, TOL, VRSK.
-  - Moves filled in pieces: COGT 0.69, NAVN 0.74, OLLI 0.76, LULU 0.76, SAIL 0.78, AVTR 0.87, GDDY 0.90, ASO 0.91, HOG 0.91, QGEN 1.39, NDAQ 1.44, ESTC 1.71, **LYFT 2.24 (worst)**.
-  - Worst 2.24 s, median 0.74 s, total 14.1 s (Tuesday: worst 6.37, median 0, total 17.9).
-- Moves' time to fill: lowest 0.58 s, median 1.56, highest 3.09 (LYFT).
-- Shares turning up after the flat close-out: none. Alpaca shows no fills after 10:30:05.4 and every symbol balanced. See 8.1 for the ASO record.
-- **R1 was OFF today.** The latest `r1_switch` row is for 2026-12-08, and none exists for 2026-12-09. So zero `r1_*` rows is the correct off-day state, not "none acting under P-all".
-
-**4. The pause.**
-- No deploy. The morning line was posted at 10:30:09, and nothing was entered or sold while paused.
-- After the 10:30 lines, the 10:31:24 five-minute line reports 1 entry and 1 stop. These are inferred to be the 10:26 to 10:30 trades (posting window). Stored orders show none after 10:29:23.
-
-**5. Loss stop** (Alpaca portfolio history, one-minute steps): the day started at 15,713.52. Lowest 15,677.73 at 10:16 (-35.79, 7.2% of the 500 stop); highest 15,730.87 at 8:53.
-
-**6. Machine:**
-- Fly metrics were not read; the worker's `self_monitor` stands in.
-- Event loop delay: at most 101.2 ms (10:30:49; Tuesday 111).
-- Slowest decision: 529.7 ms (8:40:24; Tuesday 619).
-- Memory available: at least 333.6 MB. Steal: at most 0.6%. Machine busy: at most 3.3%.
-
-**7. Discord:**
-- `alerts`: 1 (NAVN).
-- `trading`: 26 (the live list, 22 five-minute lines, flat, the session 2 list, 10:31 line).
-- `commands`: Michael's 6:41 AM trail command and its reply, good morning 7:30, Armed 8:25, the morning line 10:30:09.
-
-**8. Not as designed (most important first):**
-1. **False `bare_remainder` and `late_notice` for ASO at 10:30:11.3, after the close-out ended flat.**
-   - The rows say 1 share, stop cancelled 02.099, `listAgeMs` 8,246, `lagMs` 9,187.
-   - Alpaca's fills show ASO's move sold 3 at 02.098 and the last 1 at 03.012. No ASO sell or position came after that, and no sale or alert followed.
-   - Inferred cause: a stale listing inside a 9,149 ms order sync, of which 7,841 ms was `olderLookups` (14 lookups). Not real shares.
-2. **`sync_slow` rose to 21 rows** (Tuesday 3, Monday 0).
-   - They come about every 5 minutes, mostly in `olderLookups`. The count of older lookups grew from 0 to 14 and their time to 1 to 7.8 s.
-   - Inferred: the order sync looks up more older entries as the day goes on. The 10:30:11 one overlapped the close-out's slow 1,856 ms open-orders read.
-   - No sale was delayed (there were none).
-3. **The NAVN-4 `fresh_stop_ended` "canceled" names the pair's parent, not the stop leg that filled** (records only).
-4. **MOD sat on the live list all morning** above the 250 cap (211 refusals). The re-screen dropped it.
-
-For Michael's decision, nothing built: whether to look into `olderLookups` growth, and the false bare remainder it caused.
-
-**What the analyst read:** 8 read-only Supabase transactions, 11 Alpaca paper GETs (lowest remaining seen 197), 8 Discord GETs (reads only), 1 Healthchecks GET. Nothing was changed, posted, sent or restarted. **Guard refusals:** 0. **Slips:** (1) two command outputs were saved by the harness under the home folder (an `awk` listing of the brief's line lengths, and a `cut` of its first query's output); not opened; the reads were rerun into its scratch folder. (2) One `ls` listed CC's parent scratch folder (`.../wed-2026-12-09/scratchpad/`), outside its own scratch folder; it showed only file names; nothing opened there. No raw Alpaca account response kept; no process left running.
-
-## The 12:30 pause: close-out flat; review of session 2 run (written 12:30:40 PM CT by `date`)
-
-- **The 12:30 wait fired** (`wed-midday2.result`): "fired 2026-12-09T18:30:30.419Z midday2 2026-12-09T18:30:12.687Z midday2Flat yes". The second mid-day close-out finished flat at 12:30:12.7 PM CT (Michael had sent `go` at 11:16 AM).
-- **Review:** analyst ag-midday2-wed (fresh read-only agent), from `builds/midday-review-brief.md` applied to session 2 and the 12:30 close-out.
-
-## Wednesday 2026-12-09 session 2 and second mid-day close-out review (12:30 PM CT; f54bda9, inferred v61; R1 off)
-
-Run by analyst ag-midday2-wed (a fresh read-only agent) from about 12:31 to 12:40 PM CT; written here by CC from its report, in full. Research input for a human decision, never an instruction to act. Paper trading only.
-
-**Lead**
-
-1) **Pass rule for session 2: HOLDS.** Session 2 runs from Michael's `go` (resumedAt 11:16:29.246 CT) to the end of the 12:30 close-out (12:30:12.670). Each part is measured:
-- **Highest accepted orders a minute:** 12 in a calendar minute (11:16) and 21 in the busiest 60 s. The approved limit is 100.
-  - The stack sent 48 entries: 41 filled and 7 cancelled. Alpaca's records agree (41 filled, 7 canceled, none rejected or missing).
-  - The `capped_entry` outcomes are 39 filled at once, 2 filled within the limit and 7 expired.
-- **Rate-limit errors:** none. `rateLimitAnswers` is 0 in every `governor_stats` row of the day, and the Discord session 2 post says 0.
-- **Remaining against the reserve of 80:** the lowest was 178 (98 above the reserve), in the 12:30:30 row, which is the close-out minute. `refusedByGovernor` was 0 and the governor held nothing back. The session's 114 refusals are 70 "already holding this symbol" and 44 "paused for the second mid-day pause".
-- **No safety sale delayed:** session 2 has no `sale_blocked`, `sell_refused`, `sell_failed`, `unprotected_position`, fresh stop, lost exit, missing-exit or exit pair row, and no warn or error row since 10:30. The only `liquidation_result` is the close-out's.
-- **Flat by about 12:35:** yes, flat at 12:30:12.7.
-- **List in force:** session 2 traded only the list re-screened at the first pause (25 symbols, none outside it).
-
-2) **Flat at Alpaca now: yes.** There were 0 positions and 0 open orders at 12:34:00 CT and again at 12:39:03 CT.
-
-3) **Nothing should stop trading.** That is the analyst's judgment on the measured facts above, plus 0 refused replaces and 0 market sales at 12:30. No worker restart today. R1 is off: the latest `r1_switch` is for 2026-12-08, and there is no `r1_*` row today.
-
-**The 12:30 close-out**
-
-**Moves at the floor.** All 24 moves were priced at the floor (`priceFrom` "floor" 24 of 24, `limit` equal to `floor` on every row).
-- `floorWhy` counts: fresh_bid 17, stale_quote 6, under_floor 1 (PNC), trade 0, no_quote 0. So no no_quote move filled within the wait, because there were none.
-- Fresh_bid moves set apart because bid less 1 cent was at or above `oldLimit`: 0. Every `oldLimit` is about 20% away (the uncapped trail).
-- No "no quote" skip, and no `move_phase_skips`, `move_phase_skipped`, `move_phase_none`, `move_phase_no_room` or `move_phase_failed` row. All 24 positions qualified and moved.
-- Every fill was at or above its limit, and well above its stop.
-- **Against option P:** each of the 17 fresh_bid moves filled 0.01 to 0.14 above its bid less 1 cent (MP +0.14, UBER +0.045, RRC and SPCX +0.03, the rest +0.01 to +0.02). So P-all cost nothing against option P on these.
-
-**Refused replaces:** none. There is no `move_replace_refused` row all day, every move row's `answer` is empty, and every replace is `accepted: true`.
-
-**Send phase:** 24 requests, first 00.936 to last 02.621, a span of 1,685 ms (10:30 was 1,776 ms; Friday's baseline 2.99 s). `maxInFlight` 4, `stoppedBy` null, no send-window skips.
-
-**Fills within the 3 s wait.** W is the last request (02.621) plus 3,000 ms, which is 12:30:05.621 on the worker's clock.
-- 23 moves were whole at W and 1 was partly filled: SAIL, 9 of 10. Its last share filled at 06.301 (W+0.68 s) on its own move order.
-- 0 moves were unfilled at W, 0 became leftovers, and there were 0 market sales.
-- `stopCancelledByAlpaca` is true on all 24 rows. 14 moves filled in pieces (matching the 14 `trail_stop_cancelled_at_partial_take_profit` rows at 12:30).
-
-Item 6 rows:
-
-```text
-close-out   W       cancel-all  moves  partial@W  none@W  done<=+1/+2/+3   leftovers
-Wed 10:30   05.879  none        23     0          0       -                none
-Wed 12:30   05.621  08.023      24     1          0       1/1/1 (SAIL .68) none
-```
-
-- **Against the 2 s baseline** (7 close-outs, 105 moves): 27 partial at W (25.7%) and 13 leftovers with 109.7 s without a stop. Today has 1 partial in 47 moves (2.1%; 1 of 24, 4.2%, at 12:30), 0 leftovers and 0 s of leftover time without a stop.
-- **Caveat 1:** every move today was at the floor, and the baseline's 28 floor moves also had 0 leftovers. So the 3 s wait and P-all are confounded.
-- **Caveat 2, inferred, not measured:** by Alpaca's fill times, a 2 s wait (W at 04.621) would have left 5 moves partly filled at 12:30 (RIVN, IVZ, NAVN, UBER, SAIL). Whether any would have become leftovers is not measured.
-
-**Time without a stop per position** (first piece to last share sold, Alpaca's clock):
-- Worst RIVN 2.58 s, then SAIL 2.26, GME 1.83, CHWY 1.83, IVZ 1.70, NAVN 1.70, MP 1.68.
-- Median 0.58 s, total 19.1 s (10:30: worst LYFT 2.24, median 0.74, total 14.1).
-- 10 positions filled in one piece, so their time is 0.
-- All of this time is inside moves; none of it is leftover time.
-
-**`move_wait_cap_reached`:** none all day.
-
-**Timeline** (worker's clock):
-- Due 00.000; triggered 00.001 by "timer"; started 00.161; sale's turn 00.232; move phase 00.723.
-- First request 00.936, last 02.621, W 05.621.
-- Read after the wait: positions at 05.696 (675 ms; still showed SAIL), then open orders at 06.372 (1,651 ms).
-- Cancel-all sent 08.023, answered 08.316.
-- Looks: 08.316 (blind, 0 positions); 09.568 (`holding` false, both halves false: found free); step look 10.366 (0 positions, 779 ms).
-- Round 2: clock 12.145, positions 12.210.
-- Flat: `liquidation_result` 12.670, `closeout_result` 12.672, phase midday2 12.687, `midday2_closeout` 12.699.
-- **Due to flat 12.67 s, against 7.8 s at 10:30.**
-
-**Why the cancel-all came at W+2.40 s** (the baseline's was W+0.31 to 0.87):
-- The read after the wait saw SAIL still held. SAIL's last share filled at 06.301.
-- The open-orders read then took 1,651 ms, overlapping the order sync described below.
-- In Alpaca's records the cancel-all cancelled nothing: no order has `canceled_at` between 12:30:07 and 12:30:15. So the found-free look has no `canceled_at` to measure from.
-- No shares lacked a stop after 06.301. In the analyst's judgment the slower time to flat does not touch the 5-second rule.
-
-**The `midday2_closeout` row:** `{date 2026-12-09, flat true, step "first", remaining 0}`. It is the only one; there were no retries.
-
-**The `closeout_result`:**
-- path "midday", `flat` true, `waitedMs` 0, `rounds` 2, `remaining` [], errors [].
-- `sold` lists 23 symbols. `goneWithoutOwnSale` holds SAIL (10 shares, `moveAccepted` true).
-- `steps.sells` is empty, with 24 replaces, all accepted.
-
-**Requests in the close-out minutes:** `requestsLastMinute` was 128 in the 12:30:30 row (lowest remaining 178) and 26 in the 12:31:34 row (lowest remaining 196). There was no 5-minute alert and no NOT FLAT.
-
-**`sync_slow` in session 2: 7 rows** (28 for the day, 21 by 10:30). Times are CT end times.
-
-| End time | Total | olderLookups (count, ms) |
-|---|---|---|
-| 11:30:13.946 | 4,711 ms | 7, 3,153 ms |
-| 11:30:31.903 | 4,221 ms | 7, 2,633 ms |
-| 11:45:11.554 | 2,499 ms | 7, 1,957 ms |
-| 12:00:16.677 | 6,676 ms (orderListAndPositions 3,527) | 8, 3,145 ms |
-| 12:00:26.761 | 2,480 ms | 8, 1,982 ms |
-| 12:15:11.467 | 2,133 ms | 8, 1,744 ms |
-| **12:30:07.618** | **4,198 ms** | **7, 3,318 ms** |
-
-- **The 12:30:07.618 row overlapped the close-out.** It started about 12:30:03.42 (inferred from its total), so it overlapped the 1,651 ms open-orders read at 06.372. This is the same pattern as 10:30.
-- That the two reads competed is inferred, not measured.
-
-**After flat:** no `bare_remainder`, no `late_notice`, no not-flat row, and no sell of a 12:30 symbol. Read up to 12:38:39 CT: only `rescreen_done` (12:30:23) and per-minute statistics. The two rows of each kind since 10:30 are the 10:30 ASO ones.
-
-**Re-screens:**
-- `rescreen1`: done, size 25.
-- `rescreen2`: done at 12:30:23.4, size 25.
-  - In: LUV, FHN, OC, QGEN, H, BTI. Out: MP, RRC, IVZ, KVYO, CRCL, AAON.
-  - Skipped for price: MOD 251.995, MDGL 463.54, SNPS 446.95, LPLA 266.23.
-  - `ceilingUsd` 250, `newestBarDate` 2026-12-09 (today's partial bar), `durationMs` 9,284, 1 try.
-
-**Michael's commands since 10:30** (Discord `commands`): only `go` at 11:16:28.405 CT. The stack replied "Resumed..." and stored the `command` row at 11:16:29.257. No `hold` and no deploy; `midday_pause2` is on and `resumedAt` is null.
-
-**Sells in session 2, against Alpaca:** they reconcile.
-- Alpaca shows 41 distinct sell orders with fills (17 stop, 24 limit) and 315 shares sold, against 41 buy orders and 315 shares bought.
-- `stop_raise_ended` shows 41: 7 "its first stop", 10 "raised stop", 24 "moved take-profit".
-- The close-out's 23 in `sold` plus SAIL in `goneWithoutOwnSale` equal Alpaca's 24 limit sells at 12:30.
-- The Discord session 2 post ("48 entries sent (41 filled)", "rate-limit answers from Alpaca: 0") matches. It gives no sells count.
-
-**Measured and inferred:** everything above is measured from the run log, Alpaca's orders and fills, and Discord, except three points: the 2 s counterfactual; the sync's start time and its contention with the open-orders read; the clocks (worker against Alpaca is not measured here; the earlier bound was within about 34 ms).
-
-**What the analyst read:** Supabase 2 read-only transactions (1,117 event rows in all, 172 orders, 1,819 refusals, 25 control rows, the day row); Alpaca paper 10 GETs (lowest remaining 195); Discord `commands` 2 reads; brief and log files in the repo. Not read: Fly metrics, Healthchecks, the Discord alerts channel. **Guard refusals:** 0. **Slips:** 1: an early `grep` of the brief ran without the time-limit script, and the harness saved its output to a file under the home folder; not opened; rerun through the time-limit script into its scratch folder. Nothing changed, sent or posted; no process left running.
-
-## Michael's request for two investigations (Wednesday 2026-12-09, received 11:24 AM CT by `date`), saved verbatim
+## (copy from archive 11) Michael's request for two investigations (Wednesday 2026-12-09, received 11:24 AM CT by `date`), saved verbatim
 
 ````text
 After the close and the end-of-day review, two read-only investigations, each reported with options and costs. No code, no deploy; I decide.
@@ -2072,105 +1801,7 @@ After the close and the end-of-day review, two read-only investigations, each re
 Priority for both: time without a stop first, then time to flat near 5.4 s. Subagents get the folder rule word for word.
 ````
 
-## The end-of-day wait fired; review and the two investigations run (written 3:05:51 PM CT by `date`)
-
-- **The end-of-day wait fired** (`wed-eod.result`): "fired 2026-12-09T21:05:30.128Z summary 2026-12-09T21:05:13.014Z". All three waits ended on their own.
-- **End-of-day review:** analyst ag-eod-wed (fresh read-only agent), from `builds/daily-review-brief.md`.
-- **Then, after it, the two investigations,** each a fresh read-only analyst given the folder rule word for word: ag-sync-wed (slow order syncs) and ag-mod-wed (MOD above the cap). Free space before the batch: 77 GB.
-
-## Wednesday 2026-12-09 end-of-day review (f54bda9, inferred v61; normal day; R1 off; three sessions)
-
-Run by analyst ag-eod-wed (a fresh read-only agent) from `builds/daily-review-brief.md`, from about 3:06 to 3:20 PM CT; written here by CC from its report, in full. Research input for a human decision, never an instruction to act. Paper trading only. "Measured" means read from Alpaca or the stack's own records; "inferred" is marked where used.
-
-**Lead**
-- **Verdict: the day HOLDS.**
-  - Highest accepted orders: 22 in the busiest 60 seconds (from 13:31:34.958, the burst after the 1:31 `go`). The busiest calendar minute had 14 (13:32). The governor's `peakTradesPerMinute` was also 22, and the summary says 22.
-  - No rate-limit answers all day (`rateLimitAnswers` 0).
-  - Lowest remaining requests were 178 of 200 (in the 10:30 and 12:30 minutes), against the reserve of 80. Governor holds 0, overdrafts 0.
-  - No safety sale was delayed: there were no `sale_blocked`, `sell_refused` or `sell_failed` rows, and no close-out had to send a market sale.
-  - All three close-outs ended flat: 10:30 by 10:30:07.8, 12:30 by 12:30:12.67, 2:45 by 14:45:11.24.
-- **Flat at Alpaca now (measured at 3:07:58 PM CT):** 0 positions, 0 open orders. Equity 15694.16, borrowing 0.
-- **Anything that should stop tomorrow's trading: nothing found.**
-
-**Michael's specific asks**
-
-1. **Every P-all move was priced at the floor.**
-   - 57 of 57 moves had `priceFrom` "floor" with `limit` equal to `floor`. All were accepted, and every row has `stopCancelledByAlpaca` true.
-
-   | Close-out | Moves | fresh_bid | stale_quote | trade | under_floor | no_quote |
-   |---|---|---|---|---|---|---|
-   | 10:30 | 23 | 10 | 8 | 3 | 2 | 0 |
-   | 12:30 | 24 | 17 | 6 | 0 | 1 | 0 |
-   | 2:45 | 10 | 7 | 2 | 1 | 0 | 0 |
-   | Day | 57 | 34 | 16 | 4 | 3 | 0 |
-
-   - No no_quote moves, so none to count as filled within the 3 s wait.
-   - There are no `move_phase_skips`, `move_phase_skipped` or `move_phase_no_room` rows, so no "no quote" skip and no skip of any kind.
-   - No "fresh_bid" move falls in the counted-apart group (every old take-profit was about 20% above).
-   - **Fills against limits:** every moved fill was at or above its limit. At 2:45 every fill was within 0 to 2 cents of the bid. Each of the 7 fresh_bid moves filled at or above the bid less 1 cent (the price option P would have asked; BTI's lowest piece was 59.89 against 59.87).
-
-2. **Refused replaces: none.** There is no `move_replace_refused` row all day, so there is no alpacaText to quote.
-
-3. **Fills within the 3 s wait, against the 2 s baseline (item 6).** The wait end W is inferred: the latest accepted `requestSentAtMs` plus 3,000 ms, on the worker's clock (no `fillWaitEndsAtMs` is stored because R1 was off).
-
-   ```text
-   close-out   W       cancel-all  moves  partial@W  none@W  done<=+1/+2/+3          leftovers
-   Wed 10:30   05.879  none        23     0          0       -                       none
-   Wed 12:30   05.621  08.023      24     1          0       1/1/1 (SAIL .68)        none
-   Wed  2:45   04.644  06.986      10     2          0       1/2/2 (BTI .21, QGEN 1.76) none
-   ```
-
-   - **Day totals:** of 57 moves, 54 were whole by W (94.7%), 3 partly filled (5.3%) and 0 unfilled. All 3 partials were finished by their own move, 0 leftovers. Leftovers' time without a stop: 0 s. The 3 partials' time without a stop: 6.65 s (SAIL 2.26, BTI 2.30, QGEN 2.09).
-   - **Baseline (7 close-outs at 2 s):** 62.9% whole, 25.7% partial, 11.4% unfilled; 13 leftovers with 109.7 s without a stop; 14 finished partials with 24.9 s.
-   - **This comparison is confounded.** The baseline moves were mostly priced from the bid, so most of today's gain is likely from floor pricing, not the extra second.
-   - **Inferred effect of the extra second:** taking W minus 1 s as a 2 s wait end, 8 moves were not whole by then. 6 of them finished inside the extra second: LYFT and QGEN at 10:30; IVZ, NAVN, RIVN and UBER at 12:30. BTI and QGEN at 2:45 finished after W but before the cancel-all. Under a 2 s wait the cancel-all would also have come earlier, so this is an estimate.
-   - **Cost at 2:45:** the cancel-all went out at 06.986, W plus 2.34 s (Friday 04.186, Tuesday 03.795). About 1 s is the longer wait. Most of the rest is the sale's reads after W: positions asked at 04.713 took 725 ms, and open orders asked at 05.438 took 1,548 ms. No `sync_slow` overlaps those reads.
-
-4. **`move_wait_cap_reached`: none.**
-
-5. **Sells count: they match.** The summary says "156 sells filled". Alpaca shows 156 distinct sell orders with fills, all with status filled: 98 bracket or raised stops, 1 exit-pair stop (NAVN) and 57 moved take-profits (`cyrus-m-`). Shares bought and sold were both 981, from 552 fills.
-
-6. **New stored rows seen today:**
-   - `rescreen_done`, pause 1 (10:30:18): 25 names, 21 in, 21 out, the scan took 8,658 ms, 1 try. Price ceiling 250 dollars; skipped MOD 252.28, MDGL, SNPS, LPLA. `newestBarDate` 2026-12-09, today's partial daily bar.
-   - `rescreen_done`, pause 2 (12:30:23): in LUV, FHN, OC, QGEN, H, BTI; out MP, RRC, IVZ, KVYO, CRCL, AAON. The scan took 9,284 ms; `newestBarDate` 2026-12-09.
-   - Each session traded only its own list: no buy in session 2 or 3 was of a name that had been screened out.
-   - `midday2_closeout` (12:30:12.699): first try, flat true, remaining 0.
-   - `midday_startup` 0 rows. This is expected: there was no `worker_started` row today (the last start was 02:27:58Z, 8:27 PM CT on Tuesday, with `closeoutMinutesBeforeClose` 15, pauses 10:30 and 12:30, list size 25), so no restart during a pause.
-   - `midday2_skipped` 0 rows, because the second pause ran.
-   - `rescreen_failed` and `rescreen_skipped`: 0 each.
-   - No `r1_*` rows at all, which is correct with R1 off.
-
-**The 2:45 close-out**
-- **Positions:** 10 held, 10 moves, all accepted. The first replace went out at 01.004, the last at 01.644 (a 640 ms span, 10 requests, at most 4 in flight, `stoppedBy` null).
-- **Timeline (worker's clock unless marked Alpaca's):** due at 14:45:00.000; started by the timer at 00.002; the close-out began at 00.003; the sale got its turn at 00.071; the move step began at 00.781; W at 04.644; last share sold at 06.407 (QGEN, Alpaca's clock); cancel-all sent at 06.986, answered at 07.333; the look at 08.893 found the shares free (0 positions, both halves false); round 2 clock read at 10.996; `liquidation_result` flat at 11.240; the day phase `closeout` at 11.962.
-- **Due to flat:** 11.24 s, or 6.41 s to the last share sold. The roughly 4.8 s between them is the reads after the sale plus round 2. That is an observation, not a fault.
-- **For comparison:** 10:30 was 7.8 s and 12:30 12.67 s (the mid-day reviews' figures, confirmed).
-- **Other records:** `sold` lists 9 positions, and `goneWithoutOwnSale` has QGEN 5. `fallback` was true for QGEN with `fallbackSoldQty` 0: its move finished at W+1.76. There were no market sales.
-- **Time without a stop, over all 10 positions (zeros included):** worst BTI 2.30 s, median 0.00, total 5.25 s. Only BTI 2.30, QGEN 2.09 and CMG 0.86 are above zero; the median of those three is 2.09.
-- **Day totals across the three close-outs:** 38.45 s without a stop over 57 positions (14.11, 19.09, 5.25). The day's worst was RIVN at 2.58 s (12:30).
-- **Requests:** lowest remaining in the 2:45 minute was 190; 0 rate-limit answers.
-
-**sync_slow, bare_remainder, P and L**
-- **sync_slow:** 32 rows today (28 by 12:30, then 13:45:11, 14:00:13, 14:15:11 and 14:30:12, 2.1 to 4.6 s each, mostly the `olderLookups` step with 4 to 8 lookups). None overlaps the 2:45 close-out; the last was at 14:30:12.
-- **bare_remainder or late_notice after a flat close-out:** only ASO at 10:30:11, and it was false. ASO's 4 shares were sold by its move by 10:30:03.012, with no later ASO fill. It came from the slow sync at 10:30:11 (9,149 ms, 14 older lookups taking 7,841 ms, list 8.2 s old). This pattern can recur at any close-out with a slow sync. None after 12:30 or 2:45. No shares turned up after any flat close-out: Alpaca shows 0 fills and 0 orders between each flat close-out and the next `go`, and none after 2:45.
-- **P and L: -19.36.** Equity went from 15713.52 to 15694.16, equal to the fills' cash flow to the cent.
-  - **By session:** session 1 (8:40 to 10:30) 124 entries sent, 83 filled, -33.77. Session 2 (11:16:29 to 12:30) 48 sent, 41 filled, -1.63. Session 3 (1:31:34 to 2:45, last entry 1:50:41) 32 sent, 32 filled, +16.04.
-  - **Loss stop low:** the lowest equity was 15669.14 at the 1:36 PM CT minute, -44.38 against the 500 dollar stop. This is from Alpaca's 1-minute portfolio history, so it is minute resolution, not the stack's own read.
-  - **Shadow loss-stop book:** the largest gap was 5.22 at 13:39:54 (mean -0.13).
-
-**Other sections, in brief**
-- **Sessions:** `go` at 11:16:28. Michael's second `go` came at 1:31:33 PM, after the bot's 1:30 note ("I stay paused unless you send go"). It was accepted as designed, and session 3 began at 1:31:34. MOD, priced above the 250 dollar cap, caused 211 "position limit smaller than one share" refusals; the last was at 10:29:56, before the re-screen.
-- **Summary against the account:** entries 204 sent and 156 filled match Alpaca (155 filled plus NAVN-4 partly filled then cancelled). Closed trades 64 won, 87 lost, 5 even. The refusal total of 9,811 matches the table: "already holding" and "too close" are stored as summed `(many)` rows with `count`, by design (`gate.ts` `flush`). Two wording points: the refusal line lists 5 reasons but its total also counts the 211 "position limit smaller than one share"; "Fresh stops after a partial take-profit: 1" was really NAVN's capped partial. **Fees:** the estimate of 0.69 (SEC 0.68 = 32,761.62 × 0.0000206 rounded up, plus CAT 0.01) matches the formula. Tuesday's posted fees were 0.76 regulatory plus 0.01 CAT; today's are not yet posted. No restart note, which is correct because there was no restart.
-- **NAVN-4:** capped partial at 8:49:33, 5 of 7 shares. The exit pair was accepted 1.04 s after the stop's cancel (`msToConfirm` 221). The pair's stop leg filled 5 shares at 34.22 at 8:53:27 to 28: a stop exit, not a lost stop. Its `fresh_stop_ended` row says "canceled" because it names the pair's take-profit client id (`-s1`), which Alpaca cancelled when the stop filled. It is a misleading label only.
-- **Alerts:** 1 in `alerts` (NAVN's partial, no mention). No message mentioned Michael all day.
-- **Discord volume:** alerts 1, trading 57, commands 12 (Michael's 3: `trail on uncapped` at 6:41, `go` at 11:16, `go` at 1:31).
-- **Healthchecks:** status up, no flips today, last ping 3:11:44 PM CT.
-- **Fly machine:** CPU burst balance lowest 49,996 of 50,000 (9:52), no throttled minute. The worker's own monitor: CPU at most 3.2%. Event-loop delay at most 183 ms, in the row covering the 12:30 close-out. Entry decisions took at most 529.7 ms (8:40). Their queue wait peaked at 492.7 ms at 13:32, the burst after the `go`.
-- **For Michael's decision, nothing built:** the false `bare_remainder` after a slow sync (ASO, 10:30:11) and the slow open-orders reads inside close-outs are the only things worth his attention. Both are logging or speed items; neither failed the day.
-
-**What the analyst read:** Supabase 2 read-only transactions (1,564 events, 204 orders, 3,555 refusal rows, the day record, 12 control rows, and last night's `worker_started`); Alpaca paper 13 GETs, lowest remaining 192; Discord 4 GETs; Healthchecks 3; Fly metrics 2 queries. Nothing changed, sent, posted or restarted. Raw Alpaca files deleted; no account number written. No process left running. **Guard refusals: 1, word for word** (its own typo in a path, a "/" where a "-" belongs; not worked around; rerun with the correct path inside its scratch folder): "PreToolUse:Bash hook error: [node "${CLAUDE_PROJECT_DIR}/.claude/hooks/folder-guard.mjs"]: folder-guard: refused by rule d (claude temporary folders: only this project's; task outputs only this session's own, never from a subagent): /private/tmp/claude-501/-Users-mtbanta/Projects-sib-tech/wed-2026-12-09/scratchpad/ag-eod-wed/dc-show.mjs". **Slips:** several small commands ran without the time-limit script (`wc`, `ls`, `head`, `grep -c`, `grep -n` of headings, one `grep` of `src`, direct `node` runs of its own scripts); their output came back inline and no harness-saved file appeared. One `grep` with `--include=*.ts` failed on shell globbing. It did not follow the brief's last paragraph (write to the log, commit, push): this review came back by message only, as asked.
-
-## Investigation 1: slow order syncs (analyst ag-sync-wed; read only; report received by message after the close)
+## (copy from archive 11) Investigation 1: slow order syncs (analyst ag-sync-wed; read only; report received by message after the close)
 
 Written here by CC from the analyst's report, in full. Research input for a human decision, never an instruction to act. Paper trading only.
 
@@ -2305,7 +1936,7 @@ On Michael's two priorities: time without a stop: B (with F to measure it) helps
 
 **What the analyst read:** files, read only, under the project: parts of `stacks/cyrus/src/risk.ts`, `worker.ts`, `alpaca-trading.ts`, `request-budget.ts`, `order-stream.ts` and `sells.ts` (header); all of `order-index.ts` and `broker.ts`; `builds/session-tools/common-rules.txt` and `phase-wait.mjs`; a grep of `stacks/cyrus/db/001-initial.sql`. Supabase: 5 read-only connections, each inside "begin read only" and rolled back. Alpaca: 17 GETs to the paper host (1 order-list page, 16 lookups), after the close; no response body kept; only counts and times printed. Nothing posted, sent or restarted; no processes left running. **Guard refusals:** none. **Slips:** one call joined two greps with ";" and a pipe (a compound one-liner); several greps were piped to `head`; several greps with moderately large output were not run through the time-limit script. All reads inside the project. No em or en dashes.
 
-## Investigation 2: MOD above the cap (analyst ag-mod-wed; read only; report received by message after the close)
+## (copy from archive 11) Investigation 2: MOD above the cap (analyst ag-mod-wed; read only; report received by message after the close)
 
 Written here by CC from the analyst's report, in full. Research input for a human decision, never an instruction to act. Paper trading only.
 
@@ -2374,7 +2005,7 @@ Options 2 and 3 combine well. Option 2 alone would have prevented today's case (
 
 **What the analyst read:** code: `screen.ts` (whole file); parts of `main.ts`, `worker.ts` (screenOptions, logPriceCeiling, screenPhase, refreshView), `limits.ts` (checkEntry), `gate.ts` (refuse, run up to checkEntry), `broker-view.ts` (stale, snapshot), `strategy.ts` (by grep), `alpaca-data.ts` (parts); the C2 log archives 5 and 7, by grep. Supabase: 3 read-only script runs. Alpaca: 6 market-data GETs (bars), 0 trading-API calls. Nothing changed anywhere. **Guard refusals:** 0. **Slips:** one script stopped part-way on a wrong column name (events uses `at`, not `created_at`), so its rollback line was not reached; the read-only transaction ended when the connection closed. One `sed -i` on its own scratch script. Its first daily-bar request got a 403 because its end time was in the future, inside Alpaca's recent-data window; retried with past end times. No process left running.
 
-## Michael's handoff instructions and decisions (Wednesday 2026-12-09, evening; received before 6:34 PM CT by `date`), saved verbatim
+## (copy from archive 11) Michael's handoff instructions and decisions (Wednesday 2026-12-09, evening; received before 6:34 PM CT by `date`), saved verbatim
 
 ````text
 Write the handoff now so I can /clear; nothing is built or deployed tonight in this session.
@@ -2397,53 +2028,6 @@ Write the handoff now so I can /clear; nothing is built or deployed tonight in t
 
 - **CC's notes (nothing built or changed tonight):** option F is a group 2 records piece, not started; it waits for Michael's instructions. The review briefs (`builds/midday-review-brief.md`, `builds/daily-review-brief.md`) are not yet changed for the two close-out times; until they are, every review is asked for both (time to last sale, the speed measure; time to confirmed flat, secondary). The screen move to after the open is Michael's plan, not yet a request. Position size stays 250 dollars at the evening approvals for one or two more days; 500 later as a stress test, by Michael's own approval.
 - **Item 1, as done:** the four mid-day, end-of-day and investigation reports above are the analysts' full reports as received by message (the scratch `.md` files were CC's shorter notes of them); the end-of-day review and the two investigations are written in full above, as are both mid-day reviews.
-
-## Piece g: the new harness scratch layout, the guard refusal and today's workaround (for Michael's hand-applied guard change)
-
-- **What changed:** the harness now gives each session a scratch folder at `/private/tmp/claude-501/s/<id>/scratchpad` (today `/private/tmp/claude-501/s/826783765143/scratchpad`; on Tuesday 2026-12-08 the offered path was also under `/private/tmp/claude-501/s/`, see "The Fly script answer, and the restart archiving"). The folder guard (`.claude/hooks/folder-guard.mjs`, rule d; `TMPROOT` is `/private/tmp/claude-501/-Users-mtbanta-Projects-sib-tech`, and `tmpAllowed` accepts only `<TMPROOT>/<session>/scratchpad`) refuses it.
-- **This morning's refusal (CC, 8:16 AM CT), word for word:** "PreToolUse:Bash hook error: [node "${CLAUDE_PROJECT_DIR}/.claude/hooks/folder-guard.mjs"]: folder-guard: refused by rule d (claude temporary folders: only this project's; task outputs only this session's own, never from a subagent): /private/tmp/claude-501/s/826783765143/scratchpad". Not worked around.
-- **Today's workaround (Michael's option A of about 8:25 AM CT):** a dated folder under the project's temporary root, `/private/tmp/claude-501/-Users-mtbanta-Projects-sib-tech/wed-2026-12-09/scratchpad`, which the guard already accepts, treated as the session's scratch folder for the day (disk hygiene applies to it at the handoff). The analysts each worked in their own subfolder of it.
-- **For the next session (Michael's instruction):** use the same workaround with a new dated folder (for example `/private/tmp/claude-501/-Users-mtbanta-Projects-sib-tech/thu-2026-12-10/scratchpad`, created with one plain `mkdir -p`) until Michael applies piece g. Do not touch the guard. Give every subagent that folder as `<SCRATCH>` in `builds/session-tools/common-rules.txt`.
-- **For Michael's piece g:** let rule d (and rules a and f, for Read, Grep, Glob, Write and Edit) also accept the session's own `/private/tmp/claude-501/s/<id>/scratchpad`, for the main session and its subagents; how the guard would know the session's own `<id>` (rather than any id) is for his design.
-
-## The restart archiving: split 10 of the C2 log and split 7 of PROJECT_STATE.md (written after 6:34 PM CT by `date`)
-
-- **The C2 log split a tenth time.** The whole running log as it stood (the split 9 header with its 87 copies, then the entries from "New session: Michael's instructions (Tuesday 2026-12-08, about 4:05 PM CT), saved verbatim" through the 8:30 PM session close-out; 109 headings) moved to `builds/build-c2-log-archive-10.md`, with an index of its headings. Kept here: the 87 copies, and 11 sections headed "(copy from archive 10)": Tuesday's 4:05 PM instructions, the Fly script answer, the item 6 analysis, the 7:14 PM answers, the root-cause request on the Fly release script, the wake-up cap and push answer, the push correction, the cap's log row, the decision on the cap, the f54bda9 deploy entry and Tuesday night's updated handoff. Proof (`split10.mjs` in today's scratch folder): "archive body vs saved old log IDENTICAL 297552 43e8375d55988befb9d8dcf3f149f622ab3859b2a73ffbcf3986811145f13cbf"; "old log 297552 43e8375d55988befb9d8dcf3f149f622ab3859b2a73ffbcf3986811145f13cbf"; "sections in old 109; copies checked 98 mismatches 0; live sections 98". The check that the archive's body plus the live log's body (today's entries) equal the old log plus today's entries byte for byte is in the next entry. CLAUDE.md's list of C2 log files updated (eleven files).
-- **PROJECT_STATE.md split a seventh time.** Moved to `PROJECT_STATE-archive-7.md`, with an index: the earlier resume notes of 2026-12-08 (evening and about 3:30 PM) and the Current Stage entries of 2026-12-08 (evening and about 3:30 PM), each pair replaced by one pointer line. Proof (`ps-split7.mjs`): "old 51070 61b39f5dc25eb85f8bad5fd2f432569c442e30374d539b8c1b508ca5c04aa74a", "rebuilt 51070 61b39f5dc25eb85f8bad5fd2f432569c442e30374d539b8c1b508ca5c04aa74a", "EQUAL byte for byte".
-
-- **The joined check (after today's entries were appended, `append-and-join.mjs`):** "archive body equals old log: true"; "old+entries 372898 4a84fecff9673e898af69847b261e74a73571bfa43c1daf90536c1d03e21af9b"; "joined 372898 4a84fecff9673e898af69847b261e74a73571bfa43c1daf90536c1d03e21af9b"; "EQUAL byte for byte". This handoff and the close-out below were appended after it.
-
-## Handoff for the new session (Thursday 2026-12-10; written 6:38 PM CT Wednesday by `date`)
-
-Paper trading only. Research input for a human decision, never an instruction to act. **Tonight's work waits for Michael's instructions.** Nothing was built or deployed in this session (Wednesday 2026-12-09).
-
-**Live now.** Fly runs `f54bda9` (inferred **v61**; deployed Tuesday 2026-12-08 at 8:28 PM CT through `offhours-deploy.mjs`; no restart since, the last `worker_started` row 02:27:58Z). Account flat at 3:07:58 PM CT (0 positions, 0 open orders, equity 15,694.16). Rollback: `rollback-v60` (`3db3d64`), then `rollback-v59` (`078b1d7`), through the reviewed off-hours checker from a clean clone. `rollback-v61` marks `f54bda9`.
-
-**Today's results (Wednesday 2026-12-09; three sessions; R1 off, no `r1_switch` row for the day):**
-- **Pass rule held all day:** 0 rate-limit answers; lowest remaining 178 against the reserve of 80; busiest 60 s 22; no sale blocked, refused or delayed.
-- **Close-outs, all flat:** 10:30 at 10:30:07.8 (7.8 s), 12:30 at 12:30:12.67 (12.67 s), 2:45 at 2:45:11.24 (11.24 s; last share sold at 6.41 s).
-- **P-all:** 57 of 57 moves at the floor, all accepted; `floorWhy` fresh_bid 34, stale_quote 16, trade 4, under_floor 3, **no_quote 0**; no skips; **no refused replace** all day; every fill at or above its limit.
-- **The 3 s wait:** 54 of 57 moves whole at the wait's end, 3 partly filled (SAIL, BTI, QGEN), each finished by its own move; **0 leftovers, 0 market sales**; time without a stop 38.45 s over 57 positions (14.1, 19.1, 5.25), worst RIVN 2.58 s. Against item 6's 2 s baseline (27 partial, 13 leftovers, 109.7 s over 7 close-outs); confounded with P-all.
-- **`move_wait_cap_reached`:** none. **Sells count:** the summary's 156 equals Alpaca's 156.
-- **New rows:** `rescreen_done` at both pauses; `midday2_closeout` (flat, first try); no `midday_startup` or `midday2_skipped` (no restart; the 12:30 pause ran).
-- **P and L** -19.36 (sessions -33.77, -1.63, +16.04); loss stop low -44.38 at 1:36 PM. Michael's commands: `trail on uncapped` 6:41 AM, `go` 11:16 AM, `go` 1:31 PM.
-- **Findings, investigated:** 32 `sync_slow` rows (Alpaca slow after 5-minute marks, lookups one at a time) and one false `bare_remainder` for ASO at 10:30:11; MOD on the live list above the 250 cap until the 10:30 re-screen (211 refusals, no request cost). Both investigations are above, in full.
-
-**Michael's decisions of 2026-12-09 (evening), in force** (saved verbatim above): slow syncs, option F only (records, group 2), otherwise no change, keep measuring; MOD, no change (he plans to move the screen and the live list build to after the open); review briefs: every close-out reports time to last sale (the speed measure) and time to confirmed flat (secondary); position size 250 dollars for one or two more days, then 500 as a stress test.
-
-**Not started, waiting for Michael's instructions:** option F (group 2); the two review briefs' change for the two close-out times (until then, ask every review for both); the screen move (his plan).
-
-**Scratch folder (piece g, until Michael applies it):** the harness's offered `/private/tmp/claude-501/s/<id>/scratchpad` is refused by the guard (rule d). Use a new dated folder under the project's temporary root, for example `/private/tmp/claude-501/-Users-mtbanta-Projects-sib-tech/thu-2026-12-10/scratchpad` (one plain `mkdir -p`), as the session's scratch folder, and give it to every subagent as `<SCRATCH>`. Do not touch the guard. See "Piece g: the new harness scratch layout, the guard refusal and today's workaround (for Michael's hand-applied guard change)".
-
-**Waits for Thursday 2026-12-10 (only if Michael asks for them; the pattern of today's):** copy `builds/session-tools/phase-wait.mjs` into the dated scratch folder and run the copy there: `node phase-wait.mjs thu-midday 2026-12-10 midday 2026-12-10T16:30:30Z 30 300 2026-12-10T19:30:00Z 2026-12-10T19:32:00Z`; `node phase-wait.mjs thu-midday2 2026-12-10 midday2 2026-12-10T18:30:30Z 30 300 2026-12-10T20:30:00Z 2026-12-10T20:32:00Z`; `node phase-wait.mjs thu-eod 2026-12-10 summary 2026-12-10T21:05:30Z 30 300 2026-12-11T03:00:00Z 2026-12-11T03:02:00Z`. A 30-minute checker that reads only the waits' own `.log` and `.result` files (today's `check-waits.mjs`, written as a script per the 5:45 PM rule) covers the standing rule on waits.
-
-**Free space:** 81 GB (startup disk, `df`, 6:38 PM CT).
-
-## Session close-out (written 6:38 PM CT by `date`)
-
-- **Processes:** the three waits ended on their own (`wed-midday` fired 10:30:30, `wed-midday2` 12:30:30, `wed-eod` 3:05:30 PM); every 30-minute checker ended; all five analysts (ag-midday-wed, ag-midday2-wed, ag-eod-wed, ag-sync-wed, ag-mod-wed) finished; `pgrep` for the wait and checker scripts finds none.
-- **Guard and rule tally (this session):** CC 2 refusals (rule d on the harness scratch folder, not worked around, Michael chose option A; rule b on a `$( )` loop, run instead as a script per the 5:45 PM rule). CC slip: a plain `cat` of `builds/midday-review-brief.md` was too large and the harness saved it under the home folder; not opened; the brief was then read with the Read tool in parts. Reading the output of CC's own background commands in this session's own temporary folder is allowed (Michael, 2026-12-03, about 5:00 AM CT). Analysts: 1 refusal (ag-eod-wed's own path typo, not worked around); slips as listed in each report (harness-saved outputs not opened; one `ls` of CC's parent scratch folder, names only; small commands outside the time-limit script).
-- **The push:** CC makes Michael's one attempt right after this commit, from the main checkout, "SECRET SCAN (push): clean" required. Disk hygiene of today's scratch folder follows the push (this entry is written before it; the chat reply reports it).
 
 ## New session: Michael's instructions (Wednesday 2026-12-09, evening, about 6:50 PM CT), saved verbatim
 
