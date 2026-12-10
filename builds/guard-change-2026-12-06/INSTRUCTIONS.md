@@ -138,12 +138,14 @@ It does each step below in order and prints a line for each. If a step fails, it
 2. It checks the live guard's fingerprint (sha256) is the old one, `865517ad513b139dc82de31b91e2230ef897a9e6793fd271637d35561fc17a80`, and the new copy's is the reviewed one, `6fd96041af816a07d87e95cb0578a7f7420a68e8015beb615aac9c7408b41ce8`.
 3. It copies the live guard to `~/folder-guard-backup-2026-12-10.mjs` in your home folder, outside the project, and checks the copy's fingerprint. If that file already exists it stops: it never overwrites a backup.
 4. It copies the new guard in (`.claude/hooks/folder-guard.mjs`) and checks its fingerprint.
-5. It runs the three tests, each with a time limit of 10 minutes (together they usually take about a minute and a half), and checks each one's totals:
+5. It runs the three tests, each with a time limit of 10 minutes, and 2 minutes for each test case inside them (together they usually take about a minute and a half), and checks each one's totals:
    - the proposed test against the proposed copy: tests 89, pass 89, fail 0;
    - the same test against the guard that is now live: tests 89, pass 89, fail 0;
    - the project's own guard test, now testing the new live guard: tests 33, pass 33, fail 0. No old case changes its result: every one of them is also inside the proposed test and passes there.
-6. If anything in steps 4 or 5 fails (or you press Control-C while it runs), it copies the backup back over the live guard, checks the old fingerprint again, and prints ROLLED BACK.
+6. If anything in steps 4 or 5 fails, it copies the backup back over the live guard, checks the old fingerprint again, and prints ROLLED BACK. **Control-C:** pressed after the copy and before step 7, it stops the run and the script rolls back the same way, printing `ROLLED BACK: stopped by Control-C`. Pressed before the copy, it prints `NOT APPLIED (nothing in the project was changed): stopped by Control-C`. Pressed during step 7 (a fraction of a second), staging may be cut short: it then prints "could not be staged". Once staging has finished, Control-C changes nothing.
 7. If all three tests pass, it stages the new guard file for CC's commit (`git add .claude/hooks/folder-guard.mjs`; your decision of 2026-12-09, evening: "Script stages it") and checks that `git status` shows exactly that one file staged and nothing else.
+
+**Leave the Terminal window open until it prints its last line.** Closing the window (or anything else that ends the script outright) stops it with no rollback: if that happens after step 4, the new reviewed guard stays in place, unstaged. Then tell CC.
 
 It never commits, never pushes, never changes git's settings or hooks, and never opens a key file. The new guard takes effect at the next tool call; no restart is needed, because Claude Code runs the guard file afresh for every call and the settings file does not change.
 
@@ -152,7 +154,7 @@ It never commits, never pushes, never changes git's settings or hooks, and never
 - **`PASS (the new guard is staged; CC commits and pushes it)`.** Tell CC "PASS". Do nothing else: CC commits and pushes (section 3).
 - **`PASS, but the guard file could not be staged: <reason>`.** The new guard is in place and its tests passed, so it is not undone; only the staging for CC's commit did not work (or `git status` showed something besides the guard file). Copy everything it printed to CC. Do not run the script again.
 - **`ROLLED BACK: <reason>`.** The old guard is back and checked. Nothing was committed. Copy everything it printed to CC. Do not run it again: the backup file now exists, so a second run would stop at step 3. CC will tell you what comes next.
-- **`NOT APPLIED (nothing in the project was changed): <reason>`.** It stopped in steps 1 to 3, before touching the guard. For example: git status is not clean, the branch is not main, a fingerprint differs, or the backup file already exists. Tell CC the reason.
+- **`NOT APPLIED (nothing in the project was changed): <reason>`.** It stopped in steps 1 to 3, before touching the guard. For example: git status is not clean, the branch is not main, a fingerprint differs, or the backup file already exists. Tell CC the reason. If the reason is that the backup's own fingerprint was wrong, the backup file was already made and stays, so a second run would stop with "already exists"; tell CC, who gives you the line to remove it.
 - **A block of `!!!!` lines saying `THE RESTORE FAILED`.** This should never happen. Type the lines it prints, in order: they put the old guard back from the backup (or, if the backup is missing, from git) and check its fingerprint. Then tell CC.
 
 For a reviewer: before the copy, the second test (`FOLDER_GUARD=live`) gives 65 passes and 24 failures. The 24 failing groups are exactly piece D's 19 groups of new allowances and stricter refusals and piece g's 5 groups of new allowances.

@@ -11,9 +11,10 @@
 //   3. backs up the live guard to ~/folder-guard-backup-2026-12-10.mjs (never overwriting an existing file) and
 //      checks the backup's sha256;
 //   4. copies the new guard in and checks its sha256;
-//   5. runs the three guard tests, each with a time limit, and checks each one's totals;
-//   6. prints PASS; or, if anything in 4 or 5 failed, copies the backup back, checks the old sha256 again and prints
-//      ROLLED BACK with the reason. A failure in 1 to 3 changes nothing in the project and prints NOT APPLIED.
+//   5. runs the three guard tests, each with a time limit (10 minutes for the run, 2 minutes for each test inside it),
+//      and checks each one's totals;
+//   6. prints PASS; or, if anything in 4 or 5 failed (Control-C included, see main), copies the backup back, checks
+//      the old sha256 again and prints ROLLED BACK with the reason. A failure in 1 to 3 changes nothing in the project and prints NOT APPLIED.
 //   7. after the tests pass, stages the guard file only (git add, Michael's decision of 2026-12-09, evening: "Script
 //      stages it") and checks git status shows exactly that file staged; then prints "PASS (the new guard is staged;
 //      CC commits and pushes it)". If staging fails or shows anything else, the guard is not rolled back (its tests
@@ -25,7 +26,7 @@
 // numbers, comma separated) replace the values below. In that mode the repository and the backup folder must both be
 // under /private/tmp/claude-501/, and neither may be the real project or the real home folder; otherwise it stops.
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, constants, existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
@@ -39,6 +40,7 @@ const BACKUP_NAME = "folder-guard-backup-2026-12-10.mjs";
 // copy, and the project's own guard test.
 const EXPECTED_COUNTS = [89, 89, 33];
 const TEST_TIME_LIMIT_MS = 600_000;
+const PER_TEST_TIME_LIMIT_MS = 120_000;
 const GUARD_REL = ".claude/hooks/folder-guard.mjs";
 const NEW_REL = "builds/guard-change-2026-12-06/folder-guard.mjs";
 const SELF_REL = "builds/guard-change-2026-12-06/apply-guard.mjs";
@@ -70,8 +72,18 @@ function real(p) {
   }
 }
 
+// A child that ended by Control-C (SIGINT reaches the whole Terminal process group, so the child gets it too): the
+// child's exit by SIGINT, or status 130 (a program that catches SIGINT and exits 128 + 2), means "stopped by
+// Control-C". Any other signal is reported by name. A time-limit kill is reported by the caller before this.
+function stopIfSignalled(r, what) {
+  if (r.signal === "SIGINT" || r.status === 130) throw new Stop("stopped by Control-C");
+  if (r.signal) throw new Stop(`${what} was ended by the signal ${r.signal}`);
+}
+
 function git(args) {
-  const r = spawnSync("git", ["-C", REPO, ...args], { encoding: "utf8", timeout: 60_000, env: childEnv() });
+  const r = spawnSync("git", ["-C", REPO, ...args], { encoding: "utf8", timeout: 60_000, killSignal: "SIGKILL", env: childEnv() });
+  if (r.error && r.error.code === "ETIMEDOUT") throw new Stop(`git ${args.join(" ")} ran past its time limit of 60 s`);
+  stopIfSignalled(r, `git ${args.join(" ")}`);
   if (r.error || r.status !== 0) throw new Stop(`git ${args.join(" ")} failed${r.stderr ? ": " + r.stderr.trim() : ""}`);
   return r.stdout;
 }
@@ -108,16 +120,55 @@ function setUpOverrides() {
   if (typeof c === "string" && /^\d+,\d+,\d+$/.test(c)) COUNTS = c.split(",").map(Number);
 }
 
-// Runs one test file with a time limit and checks its totals.
-function runTest(label, rel, expected, extraEnv) {
-  const r = spawnSync(process.execPath, ["--test", "--test-reporter=spec", rel], {
-    cwd: REPO,
-    encoding: "utf8",
-    timeout: TEST_TIME_LIMIT_MS,
-    killSignal: "SIGKILL",
-    maxBuffer: 64 * 1024 * 1024,
-    env: childEnv(extraEnv),
+// Control-C. The tests run as children the script waits for without blocking, so Node runs this handler as soon as
+// Control-C is pressed (the children get the signal too, from Terminal's process group). The flag is checked after
+// each test and at the checkpoints in main.
+let interrupted = false;
+function onInterrupt() {
+  interrupted = true;
+}
+
+// Lets Node deliver a pending Control-C, then stops if one came.
+async function checkpoint() {
+  await new Promise((res) => setImmediate(res));
+  if (interrupted) throw new Stop("stopped by Control-C");
+}
+
+// Runs one child without blocking, with a time limit (SIGKILL when it is reached).
+function runChild(args, extraEnv, limitMs) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, args, { cwd: REPO, env: childEnv(extraEnv), stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    let timedOut = false;
+    let failed = null;
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (d) => {
+      if (stdout.length < 64 * 1024 * 1024) stdout += d;
+    });
+    child.stderr.on("data", (d) => {
+      if (stderr.length < 64 * 1024 * 1024) stderr += d;
+    });
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill("SIGKILL");
+    }, limitMs);
+    child.on("error", (e) => {
+      failed = e;
+    });
+    child.on("close", (status, signal) => {
+      clearTimeout(timer);
+      resolve({ status, signal, stdout, stderr, timedOut, error: failed });
+    });
   });
+}
+
+// Runs one test file with a time limit and checks its totals.
+async function runTest(label, rel, expected, extraEnv) {
+  // --test-timeout: Node's own limit for each test, so a hung test ends inside the runner too (the time limit below
+  // kills only the runner). Present in Node 24.16 (checked with node --help on 2026-12-09).
+  const r = await runChild(["--test", "--test-reporter=spec", `--test-timeout=${PER_TEST_TIME_LIMIT_MS}`, rel], extraEnv, TEST_TIME_LIMIT_MS);
   const out = `${r.stdout ?? ""}\n${r.stderr ?? ""}`;
   const num = (name) => {
     const m = new RegExp(`^\\S*\\s*${name} (\\d+)\\s*$`, "m").exec(out.replace(/ℹ/g, ""));
@@ -128,7 +179,9 @@ function runTest(label, rel, expected, extraEnv) {
   const fail = num("fail");
   const line = `${label}: tests ${tests ?? "?"}, pass ${pass ?? "?"}, fail ${fail ?? "?"} (expected ${expected}, ${expected}, 0)`;
   console.log(line);
-  if (r.error && r.error.code === "ETIMEDOUT") throw new Stop(`${label} ran past its time limit of ${TEST_TIME_LIMIT_MS / 1000} s`);
+  await checkpoint();
+  if (r.timedOut) throw new Stop(`${label} ran past its time limit of ${TEST_TIME_LIMIT_MS / 1000} s`);
+  stopIfSignalled(r, label);
   if (r.error) throw new Stop(`${label} could not run: ${r.error.message}`);
   if (tests !== expected || pass !== expected || fail !== 0 || r.status !== 0) {
     const i = out.indexOf("failing tests:");
@@ -137,12 +190,13 @@ function runTest(label, rel, expected, extraEnv) {
   }
 }
 
-function main() {
-  let interrupted = false;
-  // Control-C while a test runs stops that test (it gets the signal too); the rollback below still runs.
-  process.on("SIGINT", () => {
-    interrupted = true;
-  });
+async function main() {
+  // Control-C: the handler sets the flag (and keeps Node from ending the script at once, which would skip the
+  // rollback). It takes effect at the next checkpoint: before the copy (NOT APPLIED), after the copy and after each
+  // test (ROLLED BACK), and just before staging (ROLLED BACK). A git command that Control-C ends gives "stopped by
+  // Control-C" through stopIfSignalled (NOT APPLIED in steps 1 to 3, "could not be staged" in step 7). After staging
+  // starts, Control-C no longer changes anything.
+  process.on("SIGINT", onInterrupt);
 
   // Steps 1 to 3: nothing in the project changes here.
   let live;
@@ -175,7 +229,7 @@ function main() {
     const backupSha = sha256(backup);
     if (backupSha !== LIVE_SHA) throw new Stop(`the backup's sha256 is ${backupSha}, not ${LIVE_SHA} (the live guard was not changed)`);
     console.log(`backup ${backup} ${backupSha} (as expected)`);
-    if (interrupted) throw new Stop("stopped by Control-C before the copy");
+    await checkpoint();
   } catch (e) {
     const why = e instanceof Stop ? e.message : `unexpected error: ${e && e.message ? e.message : e}`;
     console.log("");
@@ -190,13 +244,12 @@ function main() {
     const nowSha = sha256(live);
     if (nowSha !== NEW_SHA) throw new Stop(`after the copy the live guard's sha256 is ${nowSha}, not ${NEW_SHA}`);
     console.log(`copied the new guard in: ${nowSha} (as expected)`);
-    runTest("test 1 of 3, the proposed test on the proposed copy", PROPOSED_TEST_REL, COUNTS[0], {});
-    if (interrupted) throw new Stop("stopped by Control-C");
-    runTest("test 2 of 3, the proposed test on the live guard", PROPOSED_TEST_REL, COUNTS[1], { FOLDER_GUARD: "live" });
-    if (interrupted) throw new Stop("stopped by Control-C");
-    runTest("test 3 of 3, the project's own guard test", PROJECT_TEST_REL, COUNTS[2], {});
-    if (interrupted) throw new Stop("stopped by Control-C");
+    await checkpoint();
+    await runTest("test 1 of 3, the proposed test on the proposed copy", PROPOSED_TEST_REL, COUNTS[0], {});
+    await runTest("test 2 of 3, the proposed test on the live guard", PROPOSED_TEST_REL, COUNTS[1], { FOLDER_GUARD: "live" });
+    await runTest("test 3 of 3, the project's own guard test", PROJECT_TEST_REL, COUNTS[2], {});
     if (sha256(live) !== NEW_SHA) throw new Stop("the live guard changed while the tests ran");
+    await checkpoint();
   } catch (e) {
     const why = e instanceof Stop ? e.message : `unexpected error: ${e && e.message ? e.message : e}`;
     rollBack(live, backup, why);
@@ -253,4 +306,8 @@ function rollBack(live, backup, why) {
   }
 }
 
-main();
+main().catch((e) => {
+  console.log(`unexpected error, the run stopped: ${e && e.message ? e.message : e}`);
+  console.log("Tell CC what this printed.");
+  process.exitCode = 2;
+});

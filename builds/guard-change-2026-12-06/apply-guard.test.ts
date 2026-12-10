@@ -10,7 +10,7 @@
 // temporary repository name their author through the environment.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -215,6 +215,58 @@ test("apply-guard: a failing test after the copy rolls the old guard back byte f
   assert.ok(readFileSync(fx.live).equals(OLD_GUARD), "the live guard is the old one, byte for byte");
   assert.equal(sh(fx.repo, "git", ["status", "--porcelain"]), "");
   assert.ok(readFileSync(join(fx.home, BACKUP_NAME)).equals(OLD_GUARD), "the backup is kept");
+});
+
+test("apply-guard: Control-C (SIGINT to the script's process group) during test 1 rolls the old guard back byte for byte", async () => {
+  const fx = fixture();
+  assert.ok(fx.repo.startsWith(scratchRoot() + "/") && fx.home.startsWith(scratchRoot() + "/"), "target under the scratch folder");
+  const newGuard = readFileSync(join(HERE, "folder-guard.mjs"));
+  // Detached: the script leads its own process group, as a Terminal command does, so the signal reaches it and its
+  // children together (Control-C in Terminal signals the whole foreground group).
+  const child = spawn(process.execPath, [join(fx.repo, "builds/guard-change-2026-12-06/apply-guard.mjs")], {
+    detached: true,
+    stdio: ["ignore", "pipe", "pipe"],
+    env: {
+      PATH: process.env.PATH ?? "/usr/bin:/bin",
+      HOME: process.env.HOME ?? "",
+      APPLY_GUARD_TEST: "1",
+      APPLY_GUARD_TEST_REPO: fx.repo,
+      APPLY_GUARD_TEST_HOME: fx.home,
+    },
+  });
+  let out = "";
+  child.stdout.on("data", (d) => (out += d));
+  child.stderr.on("data", (d) => (out += d));
+  const closed = new Promise<number | null>((res) => child.on("close", (code) => res(code)));
+  const pause = (ms: number) => new Promise((res) => setTimeout(res, ms));
+  try {
+    // The copy happens just before test 1 starts (each test run takes about 25 s): wait for it, at most 60 s.
+    const until = Date.now() + 60_000;
+    while (!(existsSync(fx.live) && readFileSync(fx.live).equals(newGuard))) {
+      assert.ok(Date.now() < until, `the new guard was never copied in: ${out}`);
+      await pause(100);
+    }
+    await pause(3_000);
+    process.kill(-(child.pid as number), "SIGINT");
+    let timer: NodeJS.Timeout | undefined;
+    const limit = new Promise<"timed out">((res) => (timer = setTimeout(() => res("timed out"), 300_000)));
+    const code = await Promise.race([closed, limit]);
+    clearTimeout(timer);
+    assert.notEqual(code, "timed out", "the script did not end within 300 s of the signal");
+    assert.equal(code, 1, out);
+  } finally {
+    // Never leave the group running, whatever happened above.
+    try {
+      process.kill(-(child.pid as number), "SIGKILL");
+    } catch {
+      // already gone
+    }
+  }
+  assert.match(out, /\nROLLED BACK: stopped by Control-C\n/, out);
+  assert.match(out, /The old guard is back \(sha256 865517/);
+  assert.doesNotMatch(out, /PASS/);
+  assert.ok(readFileSync(fx.live).equals(OLD_GUARD), "the live guard is the old one, byte for byte");
+  assert.equal(sh(fx.repo, "git", ["status", "--porcelain"]), "");
 });
 
 test("apply-guard: a wrong total in the last test also rolls back", () => {
