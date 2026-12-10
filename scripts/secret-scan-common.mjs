@@ -51,7 +51,7 @@ export function keyRoots(git, scriptDir) {
   return [...new Set(roots)];
 }
 
-// Values from every stacks/*/.env.local under the given roots. A key file (or the stacks folder) that is not there is fine: a worktree or a fresh
+// Values from every stacks/*/.env.local under the given roots, and from strategy/.env.local there when it is there (item C of 2026-12-09). A key file (or the stacks folder) that is not there is fine: a worktree or a fresh
 // clone has none. One that is there but cannot be read (no permission, a folder in its place, a link to nothing) refuses the scan, and so does a
 // stack folder or stacks folder that cannot be looked into.
 export function readLocalValues(roots) {

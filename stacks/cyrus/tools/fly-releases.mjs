@@ -7,7 +7,12 @@
 // Run: node stacks/cyrus/tools/fly-releases.mjs
 // The key file of the main checkout, as the deploy checkers read it (so the script also works from a clean clone or worktree).
 const KEY_FILE = "/Users/mtbanta/Projects/sib-tech/stacks/cyrus/.env.local";
-process.loadEnvFile(KEY_FILE);
+try {
+  process.loadEnvFile(KEY_FILE);
+} catch {
+  console.log("error: the key file could not be read");
+  process.exit(3);
+}
 const tok = (process.env.FLY_API_TOKEN || "").trim();
 const scrub = (s) => (tok ? String(s).split(tok).join("<redacted>") : String(s));
 const query = 'query { app(name: "sib-tech-cyrus") { releases(first: 4) { nodes { version status createdAt imageRef } } machines { nodes { id state region } } } }';
