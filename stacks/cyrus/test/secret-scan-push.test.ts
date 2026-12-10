@@ -650,3 +650,30 @@ test("a refusal always ends with the parent's own closing line (3 runs of 40,000
     ok(git("reset", "-q", "--hard", "HEAD~1"));
   }
 });
+
+// Michael's item C of 2026-12-09 (evening): the push scan loads strategy/.env.local exactly as the commit scan does (one shared loader). Made-up values.
+test("a value from strategy/.env.local is refused by the push scan (content and name); unreadable refuses; the main checkout's counts for a worktree", () => {
+  const value = "plain-looking-strategy-value-8765";
+  write(".git/info/exclude", "strategy/\n");
+  write("strategy/.env.local", `STRATEGY_KEY='${value}' # made up\n`);
+  commit("leak.txt", `oops ${value}\n`);
+  refused(git("push", "-q", "origin", "main"), value, "contains a value from a .env.local file");
+  ok(git("reset", "-q", "--hard", "HEAD~1"));
+  commit(`named-${value}.txt`, "fine\n");
+  refused(git("push", "-q", "origin", "main"), value, "contains a value from a .env.local file");
+  ok(git("reset", "-q", "--hard", "HEAD~1"));
+  chmodSync(join(dir, "strategy/.env.local"), 0o000);
+  commit("fine.txt", "fine\n");
+  const locked = git("push", "-q", "origin", "main");
+  chmodSync(join(dir, "strategy/.env.local"), 0o600);
+  assert.notEqual(locked.code, 0, locked.out);
+  assert.ok(locked.out.includes("could not be read"), locked.out);
+  ok(git("push", "-q", "origin", "main"));
+  // a linked worktree (no key file of its own) is checked against the main checkout's strategy key file
+  const wt = join(top, "linked-strategy");
+  ok(git("worktree", "add", "-q", "-b", "linked-strategy", wt));
+  writeFileSync(join(wt, "leak2.txt"), `oops ${value}\n`);
+  ok(run(wt, "add", "leak2.txt"));
+  ok(run(wt, "commit", "-q", "-m", "x"));
+  refused(run(wt, "push", "-q", "origin", "linked-strategy"), value, "contains a value");
+});

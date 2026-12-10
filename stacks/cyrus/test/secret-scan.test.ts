@@ -398,3 +398,40 @@ test("the child's own limit ends a busy child by itself, a little after its pare
     assert.ok(readFileSync(join(repoRoot, "scripts", f), "utf8").includes(`await startChild({ limitMs: ${limit},`), f);
   }
 });
+
+// Michael's item C of 2026-12-09 (evening): the commit scan also loads strategy/.env.local when it is there (stricter only). Made-up values only.
+test("a value from strategy/.env.local is refused (content and name); one that is there but unreadable refuses; none there is fine", () => {
+  const value = "plain-looking-strategy-value-4321";
+  writeFileSync(join(dir, ".git/info/exclude"), "strategy/\nstacks/\n");
+  mkdirSync(join(dir, "strategy"), { recursive: true });
+  writeFileSync(join(dir, "strategy/.env.local"), `# made up\nSTRATEGY_KEY="${value}"\n`); // never staged
+  const leak = tryCommit("notes/leak.txt", `oops ${value}\n`);
+  assert.notEqual(leak.code, 0, leak.out.replaceAll(value, "<v>"));
+  assert.equal(leak.moved, false);
+  assert.ok(!leak.out.includes(value), "never printed");
+  assert.match(leak.out, /contains a value from a \.env\.local file/);
+  reset();
+  const named = tryCommit(`notes/named-${value}.txt`, "fine\n");
+  assert.notEqual(named.code, 0);
+  assert.ok(!named.out.includes(value), "never printed");
+  reset();
+  const clean = tryCommit("notes/strategy-clean.txt", "fine\n");
+  assert.equal(clean.code, 0, clean.out);
+  assert.match(clean.out, /clean \(1 files, 2 local secret values checked\)/, "the quoted value is compared with and without its quotes");
+  reset();
+  chmodSync(join(dir, "strategy/.env.local"), 0o000);
+  const locked = tryCommit("notes/strategy-locked.txt", "fine\n");
+  chmodSync(join(dir, "strategy/.env.local"), 0o600);
+  assert.notEqual(locked.code, 0, locked.out);
+  assert.equal(locked.moved, false);
+  assert.match(locked.out, /a \.env\.local file is there but could not be read\)\. Refusing the commit\./);
+  reset();
+  rmSync(join(dir, "strategy/.env.local"));
+  mkdirSync(join(dir, "strategy/.env.local")); // a folder in its place
+  assert.notEqual(scanDirect().code, 0);
+  rmSync(join(dir, "strategy"), { recursive: true, force: true });
+  const absent = tryCommit("notes/strategy-absent.txt", "fine\n");
+  assert.equal(absent.code, 0, absent.out);
+  assert.match(absent.out, /clean \(1 files, 0 local secret values checked\)/);
+  reset();
+});

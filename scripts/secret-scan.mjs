@@ -1,5 +1,5 @@
 // Secret scan. Run by the pre-commit hook. Refuses the commit if staged content holds a secret.
-// Two checks: (1) every value in any stacks/*/.env.local appears in staged content or in a staged file's name, (2) key-shaped patterns from
+// Two checks: (1) every value in any stacks/*/.env.local (and strategy/.env.local when there, item C of 2026-12-09) appears in staged content or in a staged file's name, (2) key-shaped patterns from
 // secret-patterns.mjs, in content and in names. There is no exemption marker: a rule cannot be skipped for a line or a folder.
 // It never prints a matched secret, and never a file's name or path that holds one (Michael, 2026-12-01 and 2026-12-02): a file whose whole path
 // (folders included) trips a rule is shown only by its place in the list. Other names are printed as quoted text, so a name cannot forge a line.

@@ -1,7 +1,7 @@
 // Secret scan of a push. Run by the pre-push hook (Michael, 2026-12-01: "runs the same secret scan on every commit about to be pushed, merges
 // included, and refuses the push if it finds a key"). It is a second check beside the pre-commit scan, which it does not touch: git does not run
 // the pre-commit hook on a merge commit, so a merge reached GitHub unscanned.
-// The same rules: (1) every value in any stacks/*/.env.local, (2) the key-shaped patterns from secret-patterns.mjs. No exemption marker. It never
+// The same rules: (1) every value in any stacks/*/.env.local (and strategy/.env.local when there, item C of 2026-12-09), (2) the key-shaped patterns from secret-patterns.mjs. No exemption marker. It never
 // prints a matched secret, only the commit, file, line number and rule name.
 // What it scans: for every commit being sent that the remote does not have, every file version that commit holds and some parent does not (for a
 // merge: against each parent), each such file's name, and the commit's own text (message and names). An annotated tag's text and the pushed names
