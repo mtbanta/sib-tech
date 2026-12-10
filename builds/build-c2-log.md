@@ -2547,3 +2547,536 @@ What the analyst read and did:
 - Slips: small commands ran without the time-limit script (mkdir, date, wc, ls, grep of the brief, the log and src, cat, cut and head of its own outputs). Their output came back inline; no harness-saved file appeared or was opened.
 
 Research input for a human decision, never an instruction to act. Paper trading only.
+
+## After-close investigation (Thursday 2026-12-10): parts A and B, piece d, SAIL / VRNS, AVAV, BHF (read only)
+
+Two fresh read-only analysts, run in parallel after the end-of-day review, per Michael's instructions of about 12:05 PM CT and his two additions (saved verbatim above). ag-inv-a-thu: part A, piece d, AVAV, SAIL / VRNS, BHF (24 Alpaca paper GETs). ag-inv-b-thu: part B, with the controlled test (40 paper read requests, stated before running; the optional nested repeat was not run). Their reports follow as each saved it. No code, no deploy; Michael decides. Research input for a human decision, never an instruction to act. Paper trading only.
+
+### Part A and the rest (analyst ag-inv-a-thu)
+
+After-close investigation, part A, piece d, SAIL / VRNS, BHF (analyst ag-inv-a-thu; read only; Thursday 2026-12-10, after the close)
+
+Times are CT. "W" is the worker's clock, "A" is Alpaca's clock. The gap between the two clocks is not measured. Database event times are the database's insert time, which runs about 0.17 s behind the worker's own timestamps (measured once, on RXO's look). "Measured" means read from Alpaca, the stack's records or the code. "Inferred" is marked each time it is used.
+
+SHORT ANSWER
+- A. Yes, a slow order check delayed RXO's new stop, and the Dec 9 inference is confirmed for that case. Evidence: strong.
+  - RXO's protection look waited 2.80 s after Alpaca's cancel, behind a running regular sync.
+  - DNTH waited 0.27 s behind that same sync, then 2.02 s behind RXO's own look. Both run in the same one-at-a-time slot.
+  - Nothing else was in the way: no budget, governor or event-loop wait.
+- That wait was only part of the time. Of RXO's 7.13 s:
+  - 2.80 s was the sync wait;
+  - 1.99 s was the look's own read of the order list, which is slow right after a 5-minute mark;
+  - 1.42 s was the try's own reads, and 0.55 s the sell gate's reads.
+  DNTH's 7.63 s splits the same way.
+- Option B (lookups several at a time) would have shortened only the sync's lookup step: 1.54 s, longest single lookup 0.43 s. Inferred gain: about 1.1 s for RXO and 0 to 1.1 s for DNTH. Both would still be over 5 s. B helps, but it is not the main fix.
+- New stops over 5 s: today 2 of 10 (RXO-2, DNTH-12), both overlapping slow syncs. Wednesday 0 of 1.
+- Piece d: 9 cases, verified (SAIL-1, VKTX-1, ALK-3, LULU-2, NAVN-2, RXO-2, DNTH-12, MWH-3, PL-2), all "exit pair placed", 58 shares.
+  - Scored time without a stop (Alpaca's cancel of the exits to the pair accepted): 28.47 s in all, worst 7.63 s.
+  - From each entry's first bought piece to the pair accepted: 59.30 s in all, and over 5 s for all 9 (5.45 to 8.56 s).
+- The settle wait (waiting for Alpaca's list to show the exits cancelled) was 0 in all 9 cases: settleWaitedMs is null on every row and there is no capped_partial_settle row. Alpaca cancelled the exit legs 1 to 10 ms after the entry in all 9.
+- SAIL at 10:30 is NOT tied to SAIL's 8:40 capped partial. The leftover came from SAIL-3 (10 shares, filled whole at 10:05). SAIL-1 had closed at 9:23:33. VRNS at 2:45 was the same pattern on VRNS-2, also filled whole.
+- BHF: in six close-outs (Wednesday and today), one entry filled after the close-out read the positions: today's 12:30 BHF-5.
+
+A. DID SLOW ORDER CHECKS DELAY NEW STOPS?
+
+The mechanism, from the code (measured):
+- `cappedPartialLook` in stacks/cyrus/src/worker.ts runs when the 5-second cancel of a partly filled capped entry is sent (EntryExpiry partialPath.onCancelSent), or when a fill crosses that cancel (onEntryFill, the "fresh stop look" route). It marks the entry mustLook, adds it to lostExitsPending, and wakes the protection loop at once.
+- The loop (`ProtectionLoop.fire` in stacks/cyrus/src/protection.ts) calls `look()` in worker.ts.
+  - `look()` returns "busy" when backgroundReady("risk") is false, that is, while a regular order sync or another look holds the "risk" slot.
+  - On "busy" the loop puts the wake back 250 ms later (LOOK_PUT_OFF_MS) and counts a putOff.
+  - So the lock is a one-at-a-time slot (inflight "risk") shared by the regular sync (`startSync`, through `background`) and every protection look. It is not the governor, the request budget or a queue.
+- While a look runs, `fire()` returns without looking (`looking` is true). A wake that comes during a look waits for the look to end.
+- A look calls `syncOrders` (stacks/cyrus/src/risk.ts) with `only`. It still reads the whole 10-minute order list and the positions (`listOrdersPaged` and `listPositions` in Promise.all), the same read as the regular sync. Only the older lookups and the walk are limited to the entries in `only`.
+- The sale for a capped partial runs through the one-at-a-time sale queue (`Liquidator.flatten`, then `run` in stacks/cyrus/src/sells.ts). Before asking for the pair it reads:
+  - the clock, the positions, the open orders and the positions again, plus a re-read of the entry if it waited its turn (`ownRecheck`);
+  - then the sell gate is invalidated (`gate.invalidate()`) and re-reads the open orders and positions before sending (askedAt to sentAt).
+- Regular-sync lookups are routine work. The shared budget's 5-second and 1-minute windows count only budgeted (P1 or P2) requests: `recordSend` in stacks/cyrus/src/request-budget.ts records only cls not null.
+
+RXO-2 timeline (measured; W unless marked A):
+- 09:00:23.639 A: first piece, 6 of 8, at 29.04. The exit legs were held, not live (bracket legs of a partly filled entry; Alpaca's behaviour, inferred from the code's comments and the EOD review).
+- 24.387 W: 5-second cancel sent (answered 24.651). The loop was woken now.
+- About 23.95 to 27.53 W: regular sync A (database rows: ended 27.705, totalMs 3,583). It had started before the cancel.
+  - Its order-list read took 2,035 ms.
+  - Its 5 older lookups took 1,541 ms, one at a time (396, 266, 368, 425, 86).
+- 25.073 A: Alpaca cancelled the entry. 25.0746 A: Alpaca cancelled the exit legs (stopGoneAt).
+- 27.877 W: look B started (learnedAt, "order sync"). That is 3.49 s after the wake and 2.80 s after Alpaca's cancel.
+- The governor_stats minute from 9:00:13 to 9:01:13 shows putOff 14, looks 2, actions 2, waitedForRoom 0. Also 0 governor refusals, 0 rate-limit answers and lowest remaining 190. 14 put-offs of 250 ms is 3.5 s, matching the wait.
+- Look B: order list and positions 1,988 ms, 0 older lookups. Decided at 29.894 (list age 29 ms, so the copy was read by about 29.865).
+- 30.076 W: sale started (saleStartedAt). 31.500: pair asked. 32.053: sent (the gate's reads took 553 ms). 32.201: accepted (Alpaca's answer 148 ms).
+- Split of the 7.13 s scored span:
+  - sync wait 2.80 s;
+  - look's own read 1.99 s;
+  - walk 0.03 s;
+  - loop starts the try 0.18 s;
+  - try's own reads 1.42 s (about 4 reads at about 355 ms each, inferred; the reads are not stored for this route);
+  - gate 0.55 s;
+  - Alpaca's answer 0.15 s.
+
+DNTH-12 timeline (measured unless marked):
+- 09:00:27.306 W, inferred: the 5-second cancel sent. The fill came 20 ms after it, so it is a "crossed" partial.
+- 27.326 A: first piece, 1 of 2.
+- 27.385 database time: capped_partial_crossed, and the loop was woken. Sync A was still running.
+- 27.604 A: entry cancelled. 27.606 A: legs cancelled.
+- Look B (27.877 to about 29.89 W) was for RXO alone. DNTH started look C at 29.898 W, 4 ms after B's decision on RXO.
+- Why DNTH was not in B (inferred from the code): DNTH's first fire at 27.385 found sync A running, so its wake was put back on its own 250 ms chain, a little after RXO's. B fired for RXO's chain alone, and `fire()` does nothing while a look runs. B's list read began 0.27 s after Alpaca's cancel of DNTH, so it may well have shown DNTH cancelled (not stored), but the walk skips entries outside `only`.
+- Look C: list and positions 2,429 ms. Decided 32.353.
+- 32.542: sale started. It waited its turn behind RXO's sale (queued true, queueWaitMs 7).
+- Re-read 33.729 (347 ms). 34.076: asked. 34.893: sent (gate 817 ms). 35.233: accepted (340 ms).
+- Split of the 7.63 s:
+  - waiting for the slot 2.29 s (about 0.27 s behind sync A and 2.02 s behind look B);
+  - look C's own read 2.43 s;
+  - walk 0.03 s;
+  - loop and queue 0.19 s;
+  - try's reads 1.53 s (including the re-read);
+  - gate 0.82 s;
+  - Alpaca's answer 0.34 s.
+
+New stops over 5 s, and overlap with slow syncs (measured; "slow" means 2 s or more, the only syncs logged):
+- Thursday, 10 fresh_stop rows. Scored spans: CHWY-1 2.69 (bare-remainder pair), SAIL 3.00, VKTX 2.45, ALK 1.01, LULU 1.07, NAVN 2.54, RXO 7.13, DNTH 7.63, MWH 1.85, PL 1.79.
+  - Over 5 s: 2 (RXO, DNTH).
+  - Each overlapped three slow rows: sync A (24.1 to 27.7, 3,583 ms, 5 lookups), look B (2,019 ms, 0 lookups) and look C (2,459 ms, 0 lookups).
+  - No other new stop overlapped a slow row.
+- Wednesday, 1 fresh_stop row: NAVN-4, 1.04 s (piece d), no overlap. Over 5 s: 0.
+- Put-offs in other minutes (governor_stats): 8:40 2, 8:41 2, 8:43 3, 8:50 2, 8:55 6, 9:01 14, 9:16 5. Close-outs: 10:30 228, 12:31 3, 14:45 79; selling belongs to the close-out then.
+
+Verdict on the Dec 9 inference ("a protection look can wait behind a running sync, in 0.25 s steps"): confirmed.
+- RXO, strong: the code path, the minute counters (14 put-offs, 2 looks) and the timestamps agree. The look started at the first put-off step after sync A ended.
+- DNTH, strong on timing, inferred on the cause: separate wake chains.
+- Refinement, measured: in sync A the list read (2,035 ms) was larger than the lookups (1,541 ms). The two looks that decided RXO and DNTH had no lookups at all; their time was the list read at the 9:00 mark.
+
+Re-cost of option B (older lookups several at a time), against the budget:
+- Requests: the same lookups, the same count, sent closer together. No added requests.
+- Today's measured peaks: requestsLastMinute 134 (10:30:48 row), median 66, p90 82; lowest remaining 170 (8:40) against the reserve of 80. Rate-limit answers 0.
+- Burst size: up to 11 lookups in one sync (10:30:09, the close-out's mustLook spike). The median slow row had 7.
+- The budget's 75 a minute and 15 in 5 s count budgeted work only (code, as above), so regular-sync lookups sent together take no room from P1 or P2 tries. This settles Wednesday's open check, by the code.
+- A list-lag look already reserves its lookups' cost under P2. B changes their timing, not their count.
+- The governor's remaining estimate falls by the same amount, only sooner: at most 11 below today's lowest of 170, still far above the 80 reserve.
+- Alpaca's limits per second are not known to this analyst. Unknown risk: pool of 4 is the cautious form.
+- Gain across today's 54 slow rows (from option F's timings, assuming each lookup takes as long sent together as alone; an assumption):
+  - lookup step 122.6 s one at a time, 36.0 s all at once, 44.2 s in a pool of 4;
+  - rows still at 2 s or more: 54 today, 20 all at once, 22 pool of 4.
+- Gain on today's two cases (inferred):
+  - RXO: sync A ends about 1.1 s sooner, so its stop is about 6.0 s instead of 7.13.
+  - DNTH: 0 to about 1.1 s. Its sale waited behind RXO's sale, so it moves with RXO. About 6.5 s.
+  - Both stay over 5 s.
+- Code: changes `syncOrders` (feeds protection). Group 1 money code, needs Michael's ask.
+
+Other options, mapped to the segment each shortens (all change money code; group 1 review and Michael's ask under the 2026-11-03 rule):
+- Q. Start the pair from the live update.
+  - What: when the order stream reports the capped entry cancelled and both legs cancelled (1 to 10 ms apart in all 9 today), start the pair try at once, as the A5 fast sale already does for crossed fills.
+  - Shortens: "Alpaca cancelled to seen", 16.44 s of today's 28.47 s.
+  - Inferred result: RXO about 2.3 s, DNTH about 3 s.
+  - Cost: a new path; guarding against the regular walk deciding the same entry (loop.busy per entry and the sale queue exist); Alpaca's list may still lag, so the try's own look must tolerate it.
+  - Largest gain on Michael's first priority.
+- P. A lighter look for a capped partial.
+  - What: one lookup by client id plus the positions, instead of the whole 10-minute list.
+  - Shortens: the look's own read. Today 1.99 and 2.43 s at the mark; a lookup's median today was 326 ms, p90 706.
+  - Inferred gain: 1 to 2 s per case at the marks, little at quiet times.
+  - Cost: moderate.
+- M. Merge wakes that fall due close together.
+  - What: put back every due wake on one chain, or let a look take all protect wakes due within about 250 ms.
+  - Shortens: DNTH's 2.02 s behind look B.
+  - Today's gain would have been about 0: DNTH's sale would then have waited in the sale queue behind RXO's sale, which ran 30.08 to 32.54. It gains only when no sale is ahead.
+  - Cost: small (protection.ts).
+- R. Let a protection look go ahead of a running regular sync.
+  - What: the sync yields between lookups when a protect wake is due, or capped-partial looks run beside it.
+  - Shortens: the sync wait (2.80 s for RXO; up to a whole 7.7 s sync such as 10:30:09).
+  - Cost: concurrency design in the walk's shared memory; the highest review cost.
+- T. Trim the try's reads.
+  - What: skip the clock read (the session is known open), and let the gate use the try's own reads when under about 1 s old instead of `invalidate()`.
+  - Shortens: the try's reads plus the gate. Today 1.97 to 2.35 s at the mark, 0.6 to 1.1 s elsewhere.
+  - Inferred gain: about 0.7 to 1.0 s at the marks, about 0.2 s elsewhere.
+  - Cost: weakens the gate's fresh-read guard slightly.
+- B, E and H (Dec 9): E (time-box the lookups) and H (a 60 s refresh) need Michael's ruling on the 30 s requirement. Gain on RXO at most about 1.1 s, the same as B.
+- A. Do nothing. Measured cost: 2 of 10 new stops over 5 s today, both in the 9:00 cluster. 0 of 1 on Wednesday.
+
+PIECE D (Michael's addition)
+
+Count: verified at 9.
+- Today had 12 capped partials: 11 at the 5-second limit plus DNTH, which crossed.
+  - 9 became piece d pairs.
+  - CHWY-1's 9th share filled as the cancel came; Alpaca cancelled its stop. It took the bare-remainder pair route (2.69 s, not piece d).
+  - FHN-1 (11 of 11) and RXO-1 (8 of 8) filled whole as the cancel came. Their exits stayed live (orders table: filled, no note). No protection was needed.
+- No piece d case in sessions 2 or 3 except PL.
+
+Table (CT; A = Alpaca, W = worker). Columns:
+- first piece (A);
+- cancel sent (W);
+- entry canceled_at (A);
+- legs canceled_at (A);
+- look start, which is learnedAt (W);
+- seen: the end of that look's read, decidedAt less listAgeMs (W);
+- decided (W);
+- sale start (W);
+- pair asked (W);
+- sent (W);
+- accepted (W).
+
+  case     first(A)      cancel(W)  entry(A)  legs(A)  look(W)  seen(W)  decided  start    asked    sent     accepted
+  SAIL-1   08:40:10.558  13.718     14.634    14.635   16.416   16.719   16.746   16.830   17.395   17.542   17.632
+  VKTX-1   08:40:35.879  39.557     39.620    39.621   41.033   41.289   41.316   41.399   41.846   42.000   42.074
+  ALK-3    08:41:49.630  54.336     54.373    54.375   54.411   54.616   54.644   54.718   55.171   55.318   55.389
+  LULU-2   08:43:02.075  06.412     06.451    06.453   06.486   06.703   06.734   06.809   07.312   07.456   07.527
+  NAVN-2   08:55:07.926  11.615     11.689    11.699   12.994   13.269   13.297   13.389   13.984   14.151   14.235
+  RXO-2    09:00:23.639  24.387     25.073    25.075   27.877   29.865   29.894   30.076   31.500   32.053   32.201
+  DNTH-12  09:00:27.326  27.306*    27.604    27.606   29.898   32.327   32.353   32.542   34.076   34.893   35.233
+  MWH-3    09:26:01.702  06.187     06.294    06.295   06.982   07.105   07.133   07.338   07.784   08.056   08.146
+  PL-2     13:40:05.599  09.368     09.407    09.408   09.438   09.713   09.742   09.988   10.886   11.070   11.197
+  * inferred from msFromCancel 20 on the crossing fill.
+
+Split, in seconds. Columns:
+- Alpaca's wait: cancel sent to legs cancelled, two clocks.
+- Stack's wait for Alpaca to show it: legs cancelled to seen. It has three parts:
+  - the slot: time spent waiting behind a sync or look;
+  - other: time before the look started, with no slow sync;
+  - read: that look's own read.
+- Settle wait: 0 for every case.
+- Loop/queue: decided to sale start.
+- Try reads: sale start to asked.
+- Gate: asked to sent.
+- Answer: sent to accepted.
+- Scored: legs cancelled to accepted.
+- From first: first piece to accepted, two clocks.
+
+  case     Alpaca  show   slot   other  read   loop/q  try    gate   answer  scored  from first
+  SAIL-1   0.92    2.08   0      1.78   0.30   0.08    0.57   0.15   0.09    3.00    7.07
+  VKTX-1   0.06    1.67   0      1.41   0.26   0.08    0.45   0.15   0.07    2.45    6.20
+  ALK-3    0.04    0.24   0      0.04   0.21   0.07    0.45   0.15   0.07    1.01    5.76
+  LULU-2   0.04    0.25   0      0.03   0.22   0.08    0.50   0.14   0.07    1.07    5.45
+  NAVN-2   0.08    1.57   0**    1.30   0.28   0.09    0.60   0.17   0.08    2.54    6.31
+  RXO-2    0.69    4.79   2.80   0      1.99   0.18    1.42   0.55   0.15    7.13    8.56
+  DNTH-12  0.30*   4.72   2.29   0      2.43   0.19    1.53   0.82   0.34    7.63    7.91
+  MWH-3    0.11    0.81   0      0.69   0.12   0.21    0.45   0.27   0.09    1.85    6.44
+  PL-2     0.04    0.31   0      0.03   0.28   0.25    0.90   0.18   0.13    1.79    5.60
+  total            16.44  5.09   5.28   6.09   1.23    6.87   2.58   1.09    28.47   59.30
+  (The walk between seen and decided adds about 0.03 s per case, 0.26 s in all.)
+  ** NAVN: the 8:55 minute had 6 put-offs (1.5 s). Up to that much of its 1.30 s may have been behind a sync shorter than 2 s, which is not logged (inferred).
+
+- "Other" (SAIL 1.78, VKTX 1.41, NAVN 1.30, MWH 0.69), inferred from the code: a first look runs as the cancel is sent and its read starts before Alpaca's cancel shows. The next look then comes from the follow-up ladder, 0.5, 1 and 2 s after each look (`lostExitsFollowUp`). No row stores those early looks.
+- "From first": the shares sat under held legs from the first piece. Most of that time is the capped entry's own 5-second limit: first piece to cancel sent was 3.16, 3.68, 4.71, 4.34, 3.69, 0.75, about 0, 4.49 and 3.77 s. The 5-second rule has been scoring the "scored" column, not this one.
+- Time without a stop for piece d today: scored 28.47 s (worst DNTH 7.63); from the first piece 59.30 s (worst RXO 8.56).
+
+AVAV's "could not confirm a live protective stop" alert (8:42 AM). Measured, from code and records:
+- AVAV-5 was a capped entry for 1 share (limit 142.26, submitted 08:42:33.570 A).
+- It filled whole at 38.691 A, 21 ms after the stack's 5-second cancel was sent: a "crossed" whole fill, so not piece d.
+- Alpaca then cancelled both exits: stop 38.706, take-profit 38.712 (A).
+- Because the fill was whole, `onEntryFill` (worker.ts) started the A5 fast sale (`fastLostExit` in worker.ts, then `fastLostExitSale` in risk.ts): lost_exit_fast_start 38.750 (48 ms after the fill).
+  - It re-read the entry at 40.265 (69 ms) and sold 1 share at market (lost_exit_fast, 1,869 ms from the fill).
+  - Alpaca filled it at 41.301 A at 141.47, against a stop of 140.56.
+- Time without a stop: 2.60 s (38.706 to 41.301 A).
+- The order sync also saw AVAV with no live exit (unprotected_position 39.389). Its missing-exit sale found the fast sale already covering the share (cleanup_covered_by_own_sale 41.568) and sold nothing.
+- The text comes from `cleanupSale` in risk.ts. The fast sale uses kind "missing", whose alert reads "I could not confirm a live protective stop".
+- The fast sale ended (liquidation_result 40.652, remaining AVAV) before Alpaca's fill. So the posted line was most likely the "I sent a sell ... Alpaca has not filled it yet" form, with a closing line later (inferred; Discord was not read).
+- The alert was true but generic. The real cause was Alpaca cancelling the bracket's exits when the 5-second cancel crossed the fill.
+- What took the 1.5 s between the fast sale's start and its re-read is not split by any row: the fast sale stores no checks row. The code says the sale waits for Alpaca's cancel to free the share.
+
+SAIL AT 10:30 AND VRNS AT 2:45 (the one-share leftovers)
+
+What held the last share (measured):
+- SAIL (SAIL-3, 10 shares, entry filled whole at 10:05:55; not SAIL-1).
+  - Move: limit 23.78 at the floor (stale quote, 10.8 s old; bid 23.93). Alpaca created it 10:30:03.508 and submitted it 03.517.
+  - Fills (A): 5 at 04.758, 3 at 06.381, 1 at 07.456. Stop cancelled 04.760 A.
+  - Cancel-all sent 07.270 W. Alpaca cancelled the move at 07.893 A with 1 share unfilled.
+  - Stack, from 07.893 A to the sale sent 12.863 W (4.97 s across clocks):
+    - blind look from 07.624: open orders 724 ms, positions 194, still listed partly filled, so holding;
+    - next look 09.043: open orders 1,992 ms, then positions 237, found free at about 11.27;
+    - step positions 127 ms;
+    - gate after `invalidate()`: open orders 1,031 ms and positions 309 ms;
+    - sale sent 12.863.
+  - The two slow open-orders reads overlapped order syncs: the 7.7 s sync that ended 09.946 (11 lookups) and the next sync, about 10.07 to 12.42 (list 1,515 ms, 1 lookup of 822 ms). That they slowed the reads is inferred.
+  - Market sale filled 14.558 A at 23.91.
+  - Total 9.80 s: Alpaca's part 3.13 s (pieces, then the cancel landing 0.62 s after it was sent), the stack's 4.97 s, and the sale's 1.70 s.
+- VRNS (VRNS-2, 5 shares, entry filled whole at 13:18).
+  - Move: limit 49.20 (fresh bid 49.67). Alpaca created it 14:45:02.089 but submitted it only at 03.670 (held 1.58 s).
+  - Fills (A): 2 at 04.844, 1 at 05.604, 1 at 06.821. Stop cancelled 04.846 A.
+  - Cancel-all sent 05.710 W. The move went pending_cancel and took one more share. Alpaca cancelled it at 07.621 A, 1.91 s after the cancel-all.
+  - Stack, 07.621 to 09.767 A (2.15 s):
+    - look 07.663: open orders 539 ms, freed by the live report 42 ms after canceled_at; then positions 495 ms;
+    - step positions 221 ms;
+    - gate open orders 425 ms and positions 156 ms;
+    - sale created at Alpaca 09.767.
+  - Alpaca held the market sale 3.26 s (submitted 13.024) and filled it at 15.629 A at 49.67.
+  - Total 10.78 s: Alpaca 2.78 + stack 2.15 + hold 3.26 + fill 2.61.
+- Why it filled partly, and why one share:
+  - Both moves were marketable well below the bid. Alpaca's paper engine filled them in pieces (5/3/1 and 2/1/1), and the last share was still unfilled when the cancel-all landed.
+  - Why Alpaca splits is not shown in any record (Alpaca's side; inferred). SAIL fills in pieces often: Wednesday 10:30 1 then 9; Wednesday 12:30 2, 1, 6, 1.
+  - It is not an odd lot, a remainder held by another order, or a count the move missed: each move covered the whole holding (qty 10 and 5), and nothing else held shares.
+- Wednesday's 12:30 SAIL was not a leftover. Its last share filled on its own move at 12:30:06.301, because that day's cancel-all came later (08.023, after a 1,651 ms open-orders read). It took 2.26 s without a stop and no market sale. The pieces pattern is the same; the outcome differed only by when the cancel-all landed.
+
+Options to shorten a leftover (all change close-out or sell-gate code, which is money code; group 1 and Michael's ask):
+- L1. Let the gate use the step's fresh reads instead of `invalidate()` plus two re-reads.
+  - Gain, measured from today's reads: SAIL 1.34 s, VRNS 0.58 s.
+  - Cost: the oversell guard would rely on reads about 0.3 to 1 s old, while the close-out owns selling.
+- L2. Drop the step's extra positions read when the free look has just read positions. Gain 0.13 to 0.22 s.
+- L3. Leave a partly filled move working past the fill wait for a short, capped extra time (for example up to 2 s) before cancelling it.
+  - Wednesday's SAIL finished 0.68 s after the wait. VRNS took a 4th share 1.1 s after the cancel-all, and SARO kept filling.
+  - Gain unknown (weak evidence, 2 cases). If the share does not fill, time to last sale grows by the extra time.
+- L4. Option G (no order sync, or no lookups, while a close-out owns selling).
+  - Today's slow close-out reads overlapped syncs at 10:30 and 2:45. Gain inferred, 0.3 s (Wednesday's estimate) up to about 1 to 1.5 s at 10:30.
+  - Protection is off then anyway (stillProtect false).
+- L5. Alpaca's holds (3.26 s on VRNS's market sale; replaces held up to 1.58 s at 2:45) cannot be controlled from here. Whether a marketable limit sell avoids the market-order hold is unknown and would need a test.
+- R1 (built, off) would not help here: the limits were already far below the bid; the delay is Alpaca filling in pieces.
+
+BHF (Michael's standing line: an entry filled after the close-out read the positions)
+Alpaca fill activities from 1 s before each close-out to 20 s after, buys only (measured):
+- Wednesday 10:30, 12:30 and 2:45: 0 buys (39, 49 and 15 fills, all sells).
+- Thursday 10:30: 0. Thursday 2:45: 0 (last buy of the day 13:59:41.197, per the EOD review).
+- Thursday 12:30: BHF-5, 5 shares at 12:30:01.311 A and 2 at 02.098 A, both after the positions read at 00.189 W.
+  - New detail: the first piece came 0.8 s before the 02.098 the review gave.
+  - Impact: time to last sale 10.97 s, 5.45 s without BHF (12:30 review).
+- So 1 case in 6 close-outs.
+
+WHAT IS MEASURED AND WHAT IS INFERRED
+- Measured:
+  - every Alpaca time above;
+  - the stack's own timestamps;
+  - the code paths named;
+  - the minute counters (putOff 14 and looks 2 in 9:00:13 to 9:01:13);
+  - the sync rows and their lookup times;
+  - the budget code's counting rule;
+  - the piece d count and its exclusions;
+  - SAIL-3 against SAIL-1 (orders table);
+  - the six close-outs' buy fills.
+- Inferred:
+  - each sync's start (database insert time less totalMs, about 0.17 s late);
+  - why DNTH was outside look B (separate wake chains);
+  - the "other" segment (the follow-up ladder);
+  - the held legs (Alpaca's behaviour);
+  - which AVAV alert form was posted;
+  - why Alpaca fills in pieces;
+  - every gain estimate (B's estimate assumes lookups sent together take as long as alone).
+- Evidence strength:
+  - Dec 9 inference confirmed: strong.
+  - B is not the main fix: strong, by the segment arithmetic.
+  - Q's gain: medium (it rests on the live updates arriving promptly, as they do for A5).
+
+WHAT THE ANALYST READ AND DID
+- Supabase: 13 read-only transactions (begin read only, rolled back): events, orders, governor_stats.
+- Alpaca paper: 24 GETs, stated before running. 10 order lookups by client id, 12 fill-activity windows, 2 orders by id. Lowest remaining seen 174. No account number written; account fields stripped before saving; the raw response file was deleted after parsing.
+- Code read under stacks/cyrus/src: worker.ts, protection.ts, risk.ts, sells.ts, request-budget.ts, run-log.ts, pg-store.ts. Logs read: build-c2-log.md and build-c2-log-archive-11.md.
+- Nothing changed, sent, posted or restarted. No Discord, Fly or Healthchecks reads. No process left running.
+- Guard refusals: 0.
+- Slips:
+  - a few small commands ran outside the time-limit script (mkdir, wc, grep of the code and logs, cut, cat and head of my own output files);
+  - two were piped (grep into cut, and grep -o into sort and uniq).
+  - All reads stayed inside the project and the scratch folder. No harness-saved file was opened.
+- Commands that would prompt Michael: none met.
+- Files: scratch folder /private/tmp/claude-501/s/685030906230/scratchpad/ag-inv-a-thu (scripts, query outputs, this report.txt). Nothing written to the repo.
+
+Research input for a human decision, never an instruction to act. Paper trading only.
+
+### Part B (analyst ag-inv-b-thu)
+
+Part B: why each order lookup is slow (analyst ag-inv-b-thu; read only; Thursday 2026-12-10, 3:23 to about 3:40 PM CT; `date` read 3:23:30 and 3:35:48 PM CST)
+
+Live: 100eda9 (Fly v62), option F records only. Times are Central. Research input for a human decision, never an instruction to act. Paper trading only.
+
+SHORT ANSWER
+- The time is spent inside the HTTP call itself, waiting for Alpaca's first byte. It is not the stack's queue or governor, not the event loop, and not the answer size.
+  - Not the queue, the governor or the event loop: measured.
+  - Not the answer size: measured on the Mac.
+  - Alpaca's server rather than the network path: inferred.
+- Lookups are not uniquely slow. In the same seconds the order list and positions read was also slow (1.5 to 4.3 s in many rows). That everything Alpaca answers is slower in the seconds after a 5-minute mark is inferred, from those list times, Wednesday's finding and the small after-hours test; no per-endpoint measurement in market hours shows it.
+- The mixed-times clue (11:50:58 against 11:51:11) points to Alpaca or the path, not the stack's own queue.
+  - Measured: slow and fast requests sat back to back with 0 ms between them, and the event loop was quiet.
+  - Measured: the next sync's list took 2.5 s while its lookups took 70 to 79 ms.
+- Strong caveat on the day's figures: `sync_slow` is written only when a sync takes 2 s or more (SLOW_SYNC_MS). All 327 lookups, and the 326 ms median, come from syncs that were already slow, and nearly all fall near 5-minute marks. The median is biased upward by construction. Lookup times for the rest of the day are essentially unobserved: the only 11 lookups sent more than 60 s after a mark come from just 2 syncs, one slow (09:31:03, 142 to 561 ms) and one fast (11:51:08, 70 to 79 ms).
+
+1. WHAT OPTION F'S TIMER BRACKETS (code read; stacks/cyrus/src)
+
+What the timer covers:
+- `syncOrders` in risk.ts reads the clock right before `await d.broker.findOrderByClientId(...)`. It reads it again in `finally`, after the call returns or throws.
+- `d.broker` for the sync is the plain `AlpacaTrading` client built in main.ts (worker.ts `riskDeps` passes `this.d.broker`). There is no wrapper, queue or gate in between.
+
+What the timer includes:
+- `findOrderByClientId` calls `read()`, then `once()`. That is GET /v2/orders:by_client_order_id?client_order_id=..., with no nested parameter.
+- `once()` calls `chargeFromScope` and `onSend`. Both only count; neither waits.
+- Then `fetch`, `res.text()` (including gzip decoding), the `onRate` hook (the governor's `observe` only records the headers), `JSON.parse` and `parseOrder`.
+- Inside `read()`, up to 3 tries on a network error, 429 or 5xx, with sleeps of 500 ms and then 1,000 ms (this retry loop has both a limit and a backoff). Those sleeps would fall inside the timer, and no row records whether a retry happened.
+  - Evidence against retries today (inferred, not measured): 0 `order_lookup_failed` rows, `rateLimitAnswers` 0 in all 380 `governor_stats` rows, and no cluster of times near 570 to 650 ms or 1,600 to 1,700 ms (100 ms bins: 500s 34, 600s 9, 1,000s 3, 1,600s 1).
+  - The governor counts only 429 answers. A 5xx answer that was then retried would leave no trace.
+
+What the timer does not include:
+- No governor or request-budget wait. The sync starts outside any scope (`outsideScope`; request-scope.ts). `retryAllowedInScope` is always true there. The budget's room checks (`roomWaitUntil`, reservations) do not wrap these lookups.
+
+Serial, with nothing between:
+- The lookups run strictly one at a time (`for ... await`).
+- The gap from the end of one lookup to the start of the next was 0 to 1 ms in all 275 gaps today (measured from the `each` pairs).
+
+HTTP agent:
+- The stack uses Node's global `fetch` with no custom dispatcher. There is no undici, Agent or connection setting in src; the only hit is discord-bot.ts, which does not touch Alpaca.
+- Node's default pool keeps connections alive and has no cap per host. So a lookup cannot queue behind the parallel order list and positions read on one connection (inferred from the code and Node's defaults).
+- The first lookup of a sync is no slower than later ones (median 319 against 326 ms; measured), so setting up a new connection is not the cause.
+
+Fair comparison:
+- The other single reads (positions and account by `listPositions` and `getAccount`, open orders by `listOrders`) go through exactly the same `read()`, `once()` and `fetch` path.
+- The 67 to 80 ms figures were taken at quiet moments. The lookups were timed inside syncs that were already slow, so the two numbers are not like for like.
+- Positions cannot be split out of `orderListAndPositions`, which runs the list and the positions read in parallel (`Promise.all`).
+
+Event loop (self_monitor, measured):
+- The largest event-loop delay in any window all day was 136.1 ms; no window was over 200 ms.
+- 20 of the 327 lookups fell in a window with a maximum of 100 ms or more: 12 at 10:30 (window maximum 136.1 ms), 1 at 12:30 (101.1 ms) and 7 at 14:15 (114.7 ms). Those 20 ran 90 to 1,618 ms, no different from the rest.
+- In the clue minutes (11:50:43 and 11:51:43 windows) the maximum was 8.6 and 10.5 ms.
+- So the loop cannot explain lookups of 1,068 to 1,618 ms.
+
+Load (measured):
+- `requestsLastMinute` ran 20 to 134 across the 380 `governor_stats` rows of the session.
+- `rateLimitAnswers` 0 and `refusedByGovernor` 0 in all 380 rows; lowest remaining (`lowestBudget`) 170 at its lowest.
+
+2. RECORDS (today's 52 rows with lookups; 54 `sync_slow` rows)
+
+Lookups by order kind: not measurable from the records.
+- The `each` pairs hold only the start and the length, with no order ids (measured).
+- By the code, the sync's older lookups are always open entries created more than 10 minutes earlier.
+- In the controlled test, all 10 entries looked up answered as order_class "bracket" with 2 legs. So the production lookups are bracket entries with their legs (inferred).
+
+Lookups by time after a 5-minute mark (sent time = the row's start + the lookup's offset; n, median, p90 in ms):
+
+  0 to 5 s       74  315  584
+  5 to 10 s     121  368  789
+  10 to 15 s     38  330  851
+  15 to 20 s     17  288  545
+  20 to 30 s     41  306  425
+  30 to 60 s     25  232  749
+  60 to 300 s    11   79  455
+
+- The last bucket is 11 lookups from only 2 syncs (09:31:03, about 64 s after the mark, 142 to 561 ms; 11:51:08, 70 to 79 ms), so it shows neither a fade within a minute nor typical times away from the marks.
+- The higher medians in the first 15 s are consistent with a mark effect. Because of the 2 s logging cut, this is not a measured contrast with the rest of the day.
+
+Lookups by position in the sync (measured; n, median, p90 in ms):
+- First lookup: 52, 319, 709.
+- Later lookups: 275, 326, 700.
+- Last lookup: 50, 351, 715.
+- No warm-up or connection effect.
+
+Lookups against the same row's list read:
+- List read under 1 s: median 326.
+- List read 1 to 2 s: median 337.
+- List read over 2 s: median 198.5.
+- A slow list does not mean slow lookups in the same row; the 11:51:08 row is the extreme case.
+- Requests in the same second are not recorded (`governor_stats` is per minute). At minute level, nothing stands out in the clue minutes: `routine` 62 to 64, `raise` 4 to 10, `entry` 0 or 1.
+
+The 11:50:58 and 11:51:11 clue (sent times from the rows):
+- The sync started at 11:50:53.653. Its list took 2,245 ms. Then 8 lookups, back to back with 0 ms gaps:
+  - 11:50:55.900, 71 ms
+  - 11:50:55.971, 1,068 ms
+  - 11:50:57.039, 204 ms
+  - 11:50:57.243, 1,335 ms
+  - 11:50:58.578 onward: 71, 70, 84 and 74 ms
+- The next sync started at 11:51:08.351. Its list took 2,535 ms; its 6 lookups at 11:51:10.886 to 11:51:11.3 took 70 to 79 ms.
+- The sync before, from 11:50:38.890, mixed 72 to 749 ms.
+- Reading:
+  - The stack sent nothing else from this loop between those lookups, the event loop was at most 8.6 to 10.5 ms, and nothing ever queues before `fetch`. So the 1 s waits were inside the HTTP exchange.
+  - A 71 ms answer right before and right after a 1,335 ms one, each on a reused keep-alive connection from the shared pool, means individual requests were held at Alpaca's end, or once on the path.
+  - The 2.5 s list read beside 70 ms lookups 15 s later shows the slowness is per request (or per endpoint), not a slow stack.
+  - The clue points to Alpaca (or the path), not the stack's own queue.
+  - One alternative cannot be excluded from the records: a hidden retry inside `read()` after a 5xx or network error (1,068 is about 500 + 568). The 0 failure rows and the lack of a 570 to 650 ms cluster make it unlikely (inferred).
+  - A TCP retransmit on the path (about 1 s after a lost packet) is also possible; nothing recorded can tell it apart.
+
+3. CONTROLLED TEST (after hours, read only, paper endpoint only)
+
+Requests:
+- Stated before running: 40 (20 lookups, 10 GET /v2/positions, 10 GET /v2/account), hard cap 45, enforced by a counter file.
+- Sent: 40, all status 200. Account bodies and header values were never printed or stored; account answers were recorded as bytes and status only.
+
+Form:
+- Exactly the stack's: GET /v2/orders:by_client_order_id?client_order_id=..., no nested parameter. The brief named GET /v2/orders/{id}; the stack's sync lookups use the client-id form (`findOrderByClientId`), so the test used that, as the brief's "in the same form the stack uses" asks.
+- Node 24 global `fetch`, all serial, one keep-alive connection per batch (the same client as the stack).
+- Ids: 10 entries from the orders table, all filled bracket entries held over 10 minutes (5 with the most stop raises: MBX-7 13, CHWY-3 6, ADBE-6 6, VKTX-5 5, ORA-3 5; and 5 with none).
+- The other 10 came from the events table (5 take-profit moves `cyrus-m-`, 5 stop raises `cyrus-t-`), because the orders table holds entries only. No list call was needed.
+- By what Alpaca returned, 9 of these 10 were child legs with no legs of their own (order_class bracket, legs 0, about 1.03 to 1.07 KB). One (ALK's exit-pair move) was an OCO with 1 leg (2.0 KB).
+
+Timing:
+- Batch A started 3.0 s after a 5-minute mark (3:30:03 PM CT); batch B 150 s after it (3:32:30 PM CT).
+- Requests alternated: a lookup, then positions or account.
+- The first request of each batch opened a new TLS connection (472 ms and 195 ms) and is left out of the medians below.
+
+Answer size and parse (measured; independent of the path):
+- Bracket entry with 2 legs: about 3.0 KB decoded (2,997 to 3,063). The number of stop raises made no difference (MBX-7, 13 raises: 3,029 bytes).
+- Child order: about 1.03 KB. Account: 1,022 bytes. Positions: 2 bytes (the account is flat after hours, so this read is smaller than in market hours).
+- Time from first byte to the full body: median 0.6 ms for lookups, 0.55 ms for account, 0.3 ms for positions. JSON.parse: at most 0.16 ms.
+- Answers are gzip encoded.
+- So size and parsing cost under 1 ms. All the time is waiting for the first byte. Bracket entries (3 KB) answered no slower than child orders (1 KB): batch B medians 60 against 72 ms.
+
+Time to first byte, medians (n, min to max, in ms):
+
+  Batch A, 3 to 6 s after the mark:
+    bracket lookups   4   85.7  (78 to 186)
+    child lookups     5  168.6  (108 to 262)
+    positions         5   97.5  (70 to 262)
+    account           5   91.2  (90 to 129)
+  Batch B, 150 s after the mark:
+    bracket lookups   4   60.2  (56 to 65)
+    child lookups     5   72.1  (65 to 195)
+    positions         5   65.0  (56 to 78)
+    account           5   66.6  (57 to 74)
+  All lookups (n 9 per batch): A 130, B 66. All other reads (n 10 per batch): A about 95, B 66.
+
+- Even after hours, every read was slower in the seconds after the mark, and lookups by more (about 2 times against 1.4 times).
+- The floor (about 56 to 65 ms) matches the stack's quiet lookups (70 to 79 ms) less the different path.
+- This is weak evidence: 1 sample per side, 9 to 10 requests each.
+
+Nested run:
+- NOT run (0 extra requests; total stays 40).
+- The stack's form already returns the legs without the parameter (8 of 8 entries answered with 2 legs).
+- Size is already separated from server time by the sub-millisecond body read and by 3 KB answers being no slower than 1 KB ones.
+- A nested=true run would only show whether Alpaca ignores the parameter on this endpoint. That would not help separate size from server time.
+
+How the Mac limits the conclusions:
+- The Mac to Alpaca path is not Fly San Jose to Alpaca (Mac floor about 56 to 65 ms, Fly about 70 ms).
+- The test ran after hours, when Alpaca's paper system is presumably lightly loaded (a guess), with a tiny sample.
+- So it measures size and parse effects well, because they do not depend on the path. It cannot reproduce or size the market-hours effect at the marks.
+- What would turn the market-hours cause into a measurement:
+  - per-request time to first byte from the worker itself, with the attempt count;
+  - or the same 40-request test from the Fly machine during market hours, at and away from a mark (not done: that needs a run on Fly, which this task did not allow).
+
+4. CONCLUSIONS (with strength)
+
+- Where the time goes:
+  - Waiting for Alpaca's first byte: measured in the test, inferred for production.
+  - Not the stack's own queue or governor: measured by code read and 0 ms gaps.
+  - Not the event loop: measured (136 ms all-day maximum).
+  - Not the answer size or JSON parse: measured, under 1 ms.
+  - Alpaca's server rather than the network path: inferred, because the slowness clusters after 5-minute marks across all endpoints, and fast and slow answers alternate back to back on reused connections. The path cannot be ruled out from the records.
+- The 354 against 67 to 80 ms gap is probably mostly selection and timing (inferred): lookups are measured only inside slow syncs near the marks, and the other reads at quiet moments. Support: the 2 s logging cut, and batch B of the Mac test, where lookups and other reads both had a median of 66 ms; that batch ran after hours on a different path, so it does not establish this for market hours.
+- The mixed-times clue points to Alpaca (or the path), not the stack's queue: strong on "not the stack's queue", inferred on Alpaca against the path.
+- Lookups may be somewhat more sensitive to the mark than other reads (test: about 2 times against 1.4 times after hours). Weak evidence.
+
+5. OPTIONS (Michael decides). Today's requests a minute: 20 to 134 (`requestsLastMinute`), against Alpaca's 200 and the reserve of 80. Lookups are about 5 to 8 per sync every 10 s, that is about 30 to 48 a minute.
+
+A. No change, keep measuring.
+- Cost: 0 requests, no build, no review.
+- Risk: as found on Wednesday. Slow syncs near marks; a protection look can wait behind a sync. Part A tests that cost.
+
+B. Records only: an unbiased lookup timing record.
+- Log lookup times for every sync that sends lookups, not only syncs of 2 s or more; or fold a per-minute summary (count, median, p90, max, and the number of client retries from `read()`) into `governor_stats`. Optionally split time to first byte from body time.
+- Cost: 0 Alpaca requests; one more database field a minute (the summary) or one row per sync (about 6 a minute).
+- Build: small, about 30 to 60 lines plus tests. Group 2.
+- Risk: low (logging only).
+- Gives: the true day distribution, and settles the hidden-retry question.
+
+C. Lookups several at a time (Wednesday's option B), for example 3 to 4 at once.
+- Requests a minute: unchanged, since the same lookups are sent. Bursts rise to about 4 in flight, still far under 200 a minute.
+- Saves: about 2 to 3 times on the lookup step near marks (inferred). The 11:50:58 pattern (single slow requests between fast ones) suggests parallel requests would hide most of a 1 s outlier.
+- Build: medium. The sync's lookups feed protection decisions, so treat it as money-touching: group 1, up to 3 rounds.
+- Risk: if Alpaca is slow from overall load, parallel requests may each be slow too. It does not shorten the list read, which was the larger step in many rows.
+
+D. Defer the routine older lookups at the marks.
+- Skip lookups that are only due for their 30 s refresh in a sync that starts within about 30 s after a 5-minute mark; lookups flagged by the live updates (`mustLook`) still run.
+- Requests a minute: slightly fewer.
+- Cost: an older entry's view can be up to about 60 s old instead of 30 s. The live order updates remain the main source.
+- Build: small to medium; changes what the sync looks at. Group 1.
+- Risk: a cancel the live updates missed is seen up to about 30 s later.
+
+E. Not recommended: widen the list window (RECENT_WINDOW_MS) to replace lookups with list pages. The list read is just as slow at the marks (1.5 to 4.3 s), and more pages cost more requests.
+
+Analyst's reads and requests:
+- Supabase: 4 read-only transactions.
+- Alpaca: 40 GETs, all on the paper endpoint (20 by_client_order_id, 10 positions, 10 account).
+- Fly, Discord, Healthchecks: none.
+- No code changed, nothing written to the repo, no order, no post, nothing restarted.
+- Guard refusals: 0. Slips: 0. No command needed CC.
+- Processes: the test and one time-limited file wait. Both ended on their own; none left running.
+- Files: /private/tmp/claude-501/s/685030906230/scratchpad/ag-inv-b-thu/report.txt; the test results are in /private/tmp/claude-501/s/685030906230/scratchpad/ag-inv-b-thu/test-results-main.json.
+
+Research input for a human decision, never an instruction to act. Paper trading only.
