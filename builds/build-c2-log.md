@@ -2304,3 +2304,35 @@ Addition to tonight's investigation: RXO and DNTH were both piece d cases (cappe
 ````
 
 - Builder's note: added to the after-close investigation's brief (part A, with SAIL), run after the end-of-day review.
+
+## Thursday 2026-12-10 session 2 and second mid-day close-out review (12:30 PM CT; 100eda9, v62; R1 off)
+
+- **The 12:30 wait fired** (`thu-midday2.result`): "fired 2026-12-10T18:30:30.693Z midday2 2026-12-10T18:30:11.658Z midday2Flat yes".
+- Run by analyst ag-midday2-thu (fresh, read only), about 12:31 to 12:50 PM CT, per `builds/midday-review-brief.md` and Michael's ordering; written here by CC from its report. Seconds after 12:30:00 CT on the worker's clock unless marked "Alpaca" or "database"; the clock gap is not measured. Research input for a human decision, never an instruction to act. Paper trading only.
+
+**Flat (measured).** midday2 18:30:11.658Z, midday2Flat yes; midday2_closeout {flat true, step "first", remaining 0}, no retries. Alpaca 12:33:34 CT: 0 positions, 0 open orders, equity 15,539.61. Session 2 from `go` (11:05:15 Discord; resumedAt 11:05:18.238) to 12:30:11.6. No hold, deploy or restart.
+
+**Lead 1. Time without a stop, leftovers, market sales below the stop.**
+- 23 positions (Alpaca's cancel of the stop to the last share sold, Alpaca's clock): 0 s for 14 (ADBE, AVAV, CIEN, CLS, FTAI, MTN, NAVN, NVO, POWL, RIVN, SARO, SPCX, VRNS, WPM); in pieces FIG 1.12, QGEN 1.14, ONON 1.19, GPN 1.21, ORA 1.25, AMRZ 1.40, LULU 1.41, U 1.63; **BHF 4.12 s** (stop cancelled by the cancel-all 06.848, sold at market 10.968; withoutStopMs 4120). Worst 4.12, median 0, total 14.47 s; under the 5.4 s benchmark (10:30: 9.80 / 0 / 22.12; Wednesday 12:30: 2.58 / 0.58 / 19.1).
+- Leftovers: none by the brief's wording (22 moves whole before W 05.612; U last at 05.447 Alpaca). **BHF, 7 shares, outside the move phase:** capped entry BHF-5 stored 12:29:59.689 (database), submitted 12:29:59.747, filled 12:30:02.098 (Alpaca), after the first positions read (00.189), so no move; protected by its bracket stop until the cancel-all, then one market sale. For Michael (facts only): an entry sent about 0.3 s before the pause can fill inside the close-out and miss the move phase.
+- Market sales below the stop: none (BHF 32.12 against 31.81).
+- Session 2 safety cases (item d): none. No fresh_stop, capped_partial, exit pair, unprotected_position, sale_blocked, sell_refused, sell_failed, lost_exit, sale_recheck, missing_exit, bare_remainder, late_notice, warn or error row. 26 position ends by stop (22 first stop, 4 raised), none with withoutStopMs above 0.
+
+**Lead 2. Time to last sale and time to confirmed flat.**
+- **Time to last sale 10.97 s** (5.45 s without BHF; Wednesday 12:30 6.30; today 10:30 14.56). **Time to confirmed flat 11.64 s** (liquidation_result flat true 18:30:11.637 database; Wednesday 12:30 12.67; today 10:30 14.74).
+- Timeline: positions 00.189 (81 ms, no BHF); open orders 00.270 (206 ms); move phase 00.476; replaces 00.691 to 02.612 (22, span 1,921 ms, maxInFlight 4); BHF fill 02.098 (Alpaca); last move fill 05.447 (Alpaca), the fill wait ended on it (05.495); positions **753 ms** at 05.565 (shows BHF 7); open orders 400 ms; cancel-all 06.719 (BHF legs cancelled 06.848, 06.873 Alpaca); blind look 06.922 (still listed BHF's take-profit as "new": Alpaca's list lagging); look 08.217 found free; step 09.165; gate reads 09.397, 09.661; market sell 10.142 (Alpaca), filled 10.968; liquidation_result 11.637; closeout_result 11.642; phase 11.658; Discord 11.943.
+- The 753 ms positions read overlapped the sync that ended 12:30:06.028 (3,338 ms, one older lookup of 1,324 ms); competition inferred. Later positions reads (551, 669 ms) came after that sync; cause not shown.
+- Scoring (b), BHF: 3.29 s from Alpaca's cancel to the sale sent (both Alpaca's clock); under 5 s.
+
+**Lead 3. Option F.**
+- **sync_slow today: 39** (29 by 10:30, 10 in session 2; Wednesday 7 in session 2, 28 for the day).
+- olderLookupTimes, session 2: 65 lookups in 10 rows, one at a time; min 70, median 252, p90 749, max 1,335 ms; total 22.6 s; 15 at 500 ms or more, 3 at 1 s or more, 14 under 100 ms. Day: 225 lookups, median 325, max 1,618. For part B: the 11:50:58 row mixes 71 ms with 1,068 and 1,335 ms; all 6 lookups at 11:51:11 were 70 to 79 ms; orderListAndPositions 2,245, 2,535 and 1,977 ms in those rows and at 12:30:06.
+- missingLookupTimes: 0 in every row today. Stale view: 0 walk records with listAgeMs since `go` (21 all day, all morning); staleView true 0 all day.
+
+**For tonight's investigation (facts only).** Piece d cases in session 2: 0 (the day's last capped_partial or fresh_stop row is MWH 09:26:08; session 2 capped: 25 at once, 24 within the limit, 15 expired, none partial). New stops over 5 s in session 2: none.
+
+**Pass rule: HOLDS for session 2 and the 12:30 close-out (measured).** Highest accepted 12 a calendar minute (11:05), 13 in the busiest 60 s; 64 entries (49 filled, 15 cancelled, none rejected); largest 248.60. Rate-limit answers 0. Lowest remaining 179 against reserve 80; requestsLastMinute peak 91; governor refusals 0. No safety sale delayed. Flat 12:30:11.6.
+
+**The rest.** Moves 22 of 22 at the floor (fresh_bid 10, stale_quote 8, under_floor 3, trade 1, no_quote 0), every fill at or above its limit, time to fill 479 to 3,424 ms (median 1,621.5), no refusals, skips, cap or 429. Sells 49 (26 stop, 22 limit, 1 market) for 232 shares = buys 232. Refusals: already holding 82, paused 11. Re-screen 2 at 12:30:20.9: 25 names (in VKTX, PL, TKO, FWONK, POOL, MBX, BCS; out SPCX, AVAV, U, GPN, LULU, ITT, QGEN). Cost: session 2 -62.89; day -153.86 (30.8% of the 500 stop). Discord: 0 alerts since 11:05; trading reconciles (64, 49, 15, stops 26). Healthchecks up. Machine: loop delay at most 101.1 ms, slowest decision 537.5 ms, memory at least 329.1 MB, steal at most 0.4%.
+- Not as designed: BHF filled inside the close-out and missed the move phase (4.12 s without a stop; last sale 5.45 to 10.97 s); positions reads of 551 to 753 ms in the close-out against 81 ms at its start.
+- Analyst's reads: 3 Supabase read-only transactions, 6 Alpaca GETs (lowest 196), 4 Discord GETs, 1 Healthchecks GET. Guard refusals 0; slips 0.
