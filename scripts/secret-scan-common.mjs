@@ -2,7 +2,7 @@
 // identical in how they read .env.local"; 2026-12-02: "the commit and push scans both scan file names, never print a path or name holding a key,
 // compare quoted .env.local values without their quotes, refuse (never skip) a file they cannot read, and refuse past a time limit").
 //
-// 1. readLocalValues: the values of every stacks/*/.env.local, read the same way by both scans.
+// 1. readLocalValues: the values of every stacks/*/.env.local and of strategy/.env.local when it is there (Michael, 2026-12-09), read the same way by both scans.
 // 2. nameTrips: what a name (a file's whole path, a folder's, a branch's) trips. A name that trips is never printed by either scan.
 // 3. guarded: the time limit and the interrupt. Each scan runs its work in a child process; this parent stops it at the limit, or when the scan is
 //    interrupted (Control-C, a hang-up, a stop), and refuses. Only this parent prints the "clean" line, and only after the child has finished and
@@ -58,12 +58,12 @@ export function readLocalValues(roots) {
   const values = new Set();
   for (const root of roots) {
     const stacksDir = join(root, "stacks");
-    let stacks;
+    let stacks = [];
     try {
       stacks = readdirSync(stacksDir, { withFileTypes: true });
     } catch (err) {
-      if (absent(err)) continue;
-      throw new Reason("a stacks folder could not be read");
+      // No stacks folder: nothing to read there, but the strategy key file below is still looked for (item C of 2026-12-09).
+      if (!absent(err)) throw new Reason("a stacks folder could not be read");
     }
     for (const entry of stacks) {
       const file = join(stacksDir, entry.name, ".env.local");
@@ -76,6 +76,25 @@ export function readLocalValues(roots) {
       let text;
       try {
         text = readFileSync(file, "utf8");
+      } catch {
+        throw new Reason("a .env.local file is there but could not be read");
+      }
+      for (const line of text.split("\n")) for (const v of valueForms(line)) values.add(v);
+    }
+    // Michael's item C of 2026-12-09 (evening), the strategy clone's stack side: the strategy folder's key file too, when it is there (stricter
+    // only: more values to refuse, none less). Read exactly like a stack's: not there is fine; there but unreadable refuses the scan.
+    const strategyFile = join(root, "strategy", ".env.local");
+    let strategyThere = true;
+    try {
+      lstatSync(strategyFile);
+    } catch (err) {
+      if (!absent(err)) throw new Reason("the strategy folder could not be read");
+      strategyThere = false;
+    }
+    if (strategyThere) {
+      let text;
+      try {
+        text = readFileSync(strategyFile, "utf8");
       } catch {
         throw new Reason("a .env.local file is there but could not be read");
       }
