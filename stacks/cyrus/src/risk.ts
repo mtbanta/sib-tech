@@ -1349,14 +1349,14 @@ const ask = (ctx: WalkCtx, at: number): void => {
 // for any position with no live exit. Messaging and records only: nothing here sends an order. Never throws.
 // The row and the alert are each once per entry, apart: a first look whose position list missed the symbol writes the row, and a later look
 // that shows it held still posts the alert.
-function noteHeldExitsOfCancelled(d: RiskDeps, mem: SyncMemory, s: OrderRecord, o: Order, nowMs: number, foundBy: "lookup" | "listing", held: boolean): void {
+function noteHeldExitsOfCancelled(d: RiskDeps, mem: SyncMemory, s: OrderRecord, o: Order, nowMs: number, foundBy: "lookup" | "listing", held: boolean, view: ReturnType<typeof viewAge>): void {
   if (!mem.heldExitsTold.has(s.clientOrderId)) {
     mem.heldExitsTold.add(s.clientOrderId);
     if (mem.heldExitsTold.size > 2_000) mem.heldExitsTold.delete(mem.heldExitsTold.values().next().value!);
     const endedAt = o.canceledAt ?? o.updatedAt ?? null;
     const t = endedAt ? Date.parse(endedAt) : NaN;
     try {
-      d.log?.("held_exits_of_cancelled_entry", { symbol: s.symbol, clientOrderId: s.clientOrderId, status: o.status, qty: o.qty, filledQty: o.filledQty, exits: flattenLegs(o).filter((l) => l.side === "sell").map((l) => l.status), msFromEnded: Number.isFinite(t) ? Math.max(0, nowMs - t) : null, foundBy, streamLive: mem.streamLive });
+      d.log?.("held_exits_of_cancelled_entry", { symbol: s.symbol, clientOrderId: s.clientOrderId, status: o.status, qty: o.qty, filledQty: o.filledQty, exits: flattenLegs(o).filter((l) => l.side === "sell").map((l) => l.status), msFromEnded: Number.isFinite(t) ? Math.max(0, nowMs - t) : null, foundBy, ...view, streamLive: mem.streamLive });
       d.onHeldExitsOfCancelled?.({ clientOrderId: s.clientOrderId, symbol: s.symbol, filledQty: o.filledQty, qty: o.qty, status: o.status });
     } catch {
       /* records must never break the sync */
@@ -1380,7 +1380,7 @@ function noteHeldExitsOfCancelled(d: RiskDeps, mem: SyncMemory, s: OrderRecord, 
 // Michael's item d of 2026-12-07 (logging only): the walk's decision for a capped entry whose 5 second cancel this worker sent, found with no
 // protecting exit: the entry's final state as Alpaca's copy shows it (its status, asked and bought counts, each exit's status) and the route
 // taken (the fresh stop or pair, or today's handling and why). Once per entry. Never throws.
-function noteCappedPartialDecision(d: RiskDeps, mem: SyncMemory, s: OrderRecord, o: Order, cp: CappedFinal, route: string, note: string | null, foundBy: "lookup" | "listing", nowMs: number): void {
+function noteCappedPartialDecision(d: RiskDeps, mem: SyncMemory, s: OrderRecord, o: Order, cp: CappedFinal, route: string, note: string | null, foundBy: "lookup" | "listing", nowMs: number, view: ReturnType<typeof viewAge>): void {
   if (mem.cappedPartialTold.has(s.clientOrderId)) return;
   mem.cappedPartialTold.add(s.clientOrderId);
   if (mem.cappedPartialTold.size > CAPPED_PARTIAL_KEPT) mem.cappedPartialTold.delete(mem.cappedPartialTold.values().next().value!);
@@ -1392,7 +1392,7 @@ function noteCappedPartialDecision(d: RiskDeps, mem: SyncMemory, s: OrderRecord,
     // `times.saleStartedAt`) there are also the protection loop starting the try, its request reservation, any wait for a trailing-stop
     // raise of the same stock, and the try's own fresh look of the entry.
     const seen = mem.cappedSettleSeen.get(s.clientOrderId);
-    d.log?.("capped_partial_final", { symbol: s.symbol, clientOrderId: s.clientOrderId, status: o.status, qty: o.qty, filledQty: o.filledQty, exits: cp.exits, route, ...(cp.ok ? {} : { why: cp.why }), ...(note ? { note } : {}), stopPrice: s.stopPrice, msFromEntryCancel: Number.isFinite(t) ? Math.max(0, nowMs - t) : null, settleWaitedMs: seen ? Math.max(0, nowMs - seen.first) : null, decidedAt: d.now().toISOString(), foundBy, streamLive: mem.streamLive });
+    d.log?.("capped_partial_final", { symbol: s.symbol, clientOrderId: s.clientOrderId, status: o.status, qty: o.qty, filledQty: o.filledQty, exits: cp.exits, route, ...(cp.ok ? {} : { why: cp.why }), ...(note ? { note } : {}), stopPrice: s.stopPrice, msFromEntryCancel: Number.isFinite(t) ? Math.max(0, nowMs - t) : null, settleWaitedMs: seen ? Math.max(0, nowMs - seen.first) : null, decidedAt: d.now().toISOString(), foundBy, ...view, streamLive: mem.streamLive });
   } catch {
     /* records must never break the sync */
   }
@@ -1477,7 +1477,7 @@ async function protectEntry(ctx: WalkCtx, s: OrderRecord, o: Order): Promise<voi
     }
     dropFreshStop(d, mem, s.clientOrderId, fresh.pairBroken ? "its exit pair's take-profit filled part (or its stop leg ended)" : held.has(s.symbol) ? "it no longer covers the holding" : "the shares are no longer held", nowMs);
     if (held.has(s.symbol)) {
-      d.log?.("fresh_stop_gone", { symbol: s.symbol, clientOrderId: s.clientOrderId, stopClientOrderId: fresh.stopClientOrderId, status: fresh.status, msFromSent: nowMs - fresh.placedAt });
+      d.log?.("fresh_stop_gone", { symbol: s.symbol, clientOrderId: s.clientOrderId, stopClientOrderId: fresh.stopClientOrderId, status: fresh.status, msFromSent: nowMs - fresh.placedAt, ...viewAge(listAgeMs()) });
       freshEnded = { status: fresh.status, stopClientOrderId: fresh.stopClientOrderId, msFromSent: nowMs - fresh.placedAt, covering };
     }
   }
@@ -1500,7 +1500,7 @@ async function protectEntry(ctx: WalkCtx, s: OrderRecord, o: Order): Promise<voi
         if (mem.cappedSettleSeen.size > CAPPED_PARTIAL_KEPT) mem.cappedSettleSeen.delete(mem.cappedSettleSeen.keys().next().value!);
         // (Round 2, group 2's blocking 2, logging only: written at the first sight, so it carries the longest wait, `maxWaitMs`; the time
         // really waited is `capped_partial_final.settleWaitedMs`.)
-        d.log?.("capped_partial_settle", { symbol: s.symbol, clientOrderId: id, exits: cp.exits, filledQty: o.filledQty, qty: o.qty, maxWaitMs: CAPPED_SETTLE_MS, foundBy: lookedUp.has(id) ? "lookup" : "listing" });
+        d.log?.("capped_partial_settle", { symbol: s.symbol, clientOrderId: id, exits: cp.exits, filledQty: o.filledQty, qty: o.qty, maxWaitMs: CAPPED_SETTLE_MS, foundBy: lookedUp.has(id) ? "lookup" : "listing" , ...viewAge(listAgeMs()) });
       }
       if (nowMs - seen.first < CAPPED_SETTLE_MS) {
         mem.protectFirst?.mark(id, s.symbol, "a capped entry partly filled, its exits not settled");
@@ -1511,7 +1511,7 @@ async function protectEntry(ctx: WalkCtx, s: OrderRecord, o: Order): Promise<voi
       }
     }
     // Michael's approved change of 2026-12-03 (about 6:55 PM CT): the held exits of a cancelled entry are no protection; told once per entry.
-    if (heldExitsOfCancelledEntry(o)) noteHeldExitsOfCancelled(d, mem, s, o, nowMs, lookedUp.has(s.clientOrderId) ? "lookup" : "listing", held.has(s.symbol));
+    if (heldExitsOfCancelledEntry(o)) noteHeldExitsOfCancelled(d, mem, s, o, nowMs, lookedUp.has(s.clientOrderId) ? "lookup" : "listing", held.has(s.symbol), viewAge(listAgeMs()));
     // Item 2 of 2026-11-13: an entry whose timed-out stop is known open with its cancel accepted or pending waits for that stop to end
     // (status checks, no sale tries); one known to have ended is tried at once.
     if (hasTimedOut(mem, s.clientOrderId)) {
@@ -1543,7 +1543,7 @@ async function protectEntry(ctx: WalkCtx, s: OrderRecord, o: Order): Promise<voi
     const remainderStop = pairPart ? null : cappedStop ?? (stRem?.protecting === true && stRem.freshStopRecorded !== true && !hasTimedOut(mem, id) ? (stopLeg(o, mem.trail?.used() === true)?.stopPrice ?? s.stopPrice) : null); // (the trailing stop: cleanupSale puts the raised price in)
     const waiting = mem.trail?.waiting(id) === true && takeWhole(o); // (for the record; nothing branches on it but the protect-first mark)
     mem.protectFirst?.mark(s.clientOrderId, s.symbol, "no live exit");
-    d.log?.("unprotected_position", { symbol: s.symbol, clientOrderId: s.clientOrderId, ...viewAge(listAgeMs()), ...(remainderStop !== null ? { asRemainder: true } : {}), ...(cappedOk ? { cappedPartial: true } : {}),...((mem.trail?.needsCheck(o) ?? unknownStop(o, mem)) !== null ? { stopToCheck: true } : {}), ...(waiting ? { waiting: true } : {}) });
+    d.log?.("unprotected_position", { symbol: s.symbol, clientOrderId: s.clientOrderId, foundBy: lookedUp.has(s.clientOrderId) ? "lookup" : "listing", ...viewAge(listAgeMs()), ...(remainderStop !== null ? { asRemainder: true } : {}), ...(cappedOk ? { cappedPartial: true } : {}),...((mem.trail?.needsCheck(o) ?? unknownStop(o, mem)) !== null ? { stopToCheck: true } : {}), ...(waiting ? { waiting: true } : {}) });
     const endedAt = flattenLegs(o).filter((l) => l.side === "sell" && !OPEN_STATUSES.has(l.status)).map((l) => l.canceledAt ?? l.updatedAt ?? "").filter((x) => Number.isFinite(Date.parse(x))).sort().at(-1) ?? null;
     lateNotice(s, "missing", endedAt, freshEnded ? freshEndedLabel(freshEnded) : {});
     // Ruling B: a timed-out fresh stop of this entry still shown working is cancelled by this sale (which waits for Alpaca's cancel).
@@ -1557,7 +1557,7 @@ async function protectEntry(ctx: WalkCtx, s: OrderRecord, o: Order): Promise<voi
     // Bounded: once Alpaca has answered a cancel of one (`cancelled`), it is not cancelled again; at most the 5 newest per symbol.
     const rememberedBroken = [...mem.brokenPairIds.values()].filter((b) => b.symbol === s.symbol && b.orderId && !b.cancelled).map((b) => b.orderId!).slice(-5);
     const pairIds = [...new Set([...listed.orders.filter((x) => x.symbol === s.symbol && x.clientOrderId.startsWith("cyrus-p-") && isExitPair(x) && OPEN_STATUSES.has(x.status) && (pairBroken(x) || brokenPairs.has(x.clientOrderId))).map((x) => x.id), ...rememberedBroken, ...(brokenPairId ? [brokenPairId] : [])])].filter((x) => !timedOutIds.includes(x));
-    if (pairIds.length > 0) d.log?.("exit_pair_rest_cancel", { symbol: s.symbol, clientOrderId: s.clientOrderId, orderIds: pairIds });
+    if (pairIds.length > 0) d.log?.("exit_pair_rest_cancel", { symbol: s.symbol, clientOrderId: s.clientOrderId, orderIds: pairIds, ...viewAge(listAgeMs()) });
     // Decision 4 of 2026-11-24 (logging only): when the sale of a broken pair's shares starts: how long after the worker learned this entry's
     // pair was broken (`msFromBroken`), and how much of that was this look's own reads (`msFromLookStart`, from the start of the look or sync
     // that reached the entry); the rest is the time before the look reached it.
@@ -1567,7 +1567,7 @@ async function protectEntry(ctx: WalkCtx, s: OrderRecord, o: Order): Promise<voi
     // with both exits cancelled and nothing sold (`cappedOk`), a remainder try (the ordinary route, after a refused stop) is labelled as the
     // capped entry's (`cappedLabel`): its rows and words only; what it cancels, sends, prices or skips is exactly the ordinary route's.
     const asBare = remainderStop !== null && timedOutIds.length === 0 && pairIds.length === 0;
-    if (cp) noteCappedPartialDecision(d, mem, s, o, cp, cappedStop !== null && asBare ? (exitPairOn(day) ? "fresh stop or exit pair" : "fresh stop") : "today's handling", cappedStop !== null && !asBare ? "another order of the symbol must be cancelled first" : cappedOk && cappedStop === null ? "its fresh-stop route is spent" : null, lookedUp.has(id) ? "lookup" : "listing", nowMs);
+    if (cp) noteCappedPartialDecision(d, mem, s, o, cp, cappedStop !== null && asBare ? (exitPairOn(day) ? "fresh stop or exit pair" : "fresh stop") : "today's handling", cappedStop !== null && !asBare ? "another order of the symbol must be cancelled first" : cappedOk && cappedStop === null ? "its fresh-stop route is spent" : null, lookedUp.has(id) ? "lookup" : "listing", nowMs, viewAge(listAgeMs()));
     // Group 2, round 3 (logging only): the cancel's outcome is logged by the sale after it was tried (cleanupSale), not here before it.
     await ctx.loop.act(id, "missing-exit sale", async () => {
       if (pairIds.length > 0) {
@@ -1631,7 +1631,7 @@ async function protectEntry(ctx: WalkCtx, s: OrderRecord, o: Order): Promise<voi
   // syncs that saw it still open (the quick rechecks and any other sync).
   if (liveAt !== undefined && mem.listLagLogged.has(s.clientOrderId) && !mem.listClearLogged.has(s.clientOrderId)) {
     mem.listClearLogged.add(s.clientOrderId);
-    d.log?.("stop_cancel_list_cleared", { symbol: s.symbol, clientOrderId: s.clientOrderId, msFromLiveCancel: nowMs - liveAt, lagAtLeastMs: (mem.liveLagLastOpen.get(s.clientOrderId) ?? liveAt) - liveAt, syncsSawOpen: mem.liveLagTries.get(s.clientOrderId) ?? 0 });
+    d.log?.("stop_cancel_list_cleared", { symbol: s.symbol, clientOrderId: s.clientOrderId, msFromLiveCancel: nowMs - liveAt, lagAtLeastMs: (mem.liveLagLastOpen.get(s.clientOrderId) ?? liveAt) - liveAt, syncsSawOpen: mem.liveLagTries.get(s.clientOrderId) ?? 0, ...viewAge(listAgeMs()) });
   }
   const firstSeen = mem.bareSeen.get(s.clientOrderId) ?? nowMs;
   mem.bareSeen.set(s.clientOrderId, firstSeen);
@@ -1657,7 +1657,7 @@ async function protectEntry(ctx: WalkCtx, s: OrderRecord, o: Order): Promise<voi
   const waiting = mem.trail?.waiting(id) === true && takeWhole(o); // (for the record; nothing branches on it but the protect-first mark)
   if (!waiting) mem.protectFirst?.mark(s.clientOrderId, s.symbol, "a remainder without its stop");
   // (Waiting for its turn at the trail's whole-copy lookups, a wait with its own row: not written again at each look; logging only.)
-  if (!mem.wholeWaiting.has(id)) d.log?.("bare_remainder", { symbol: s.symbol, clientOrderId: s.clientOrderId, shares: bare.shares, stopCancelledAt: cancelTime, ...viewAge(listAgeMs()), ...((mem.trail?.needsCheck(o) ?? unknownStop(o, mem)) !== null ? { stopToCheck: true } : {}), ...(waiting ? { waiting: true } : {}) });
+  if (!mem.wholeWaiting.has(id)) d.log?.("bare_remainder", { symbol: s.symbol, clientOrderId: s.clientOrderId, shares: bare.shares, stopCancelledAt: cancelTime, foundBy: lookedUp.has(s.clientOrderId) ? "lookup" : "listing", ...viewAge(listAgeMs()), ...((mem.trail?.needsCheck(o) ?? unknownStop(o, mem)) !== null ? { stopToCheck: true } : {}), ...(waiting ? { waiting: true } : {}) });
   lateNotice(s, "bare", cancelTime, { firstSeenAgoMs: d.now().getTime() - firstSeen });
   const tp = flattenLegs(o).find((l) => l.side === "sell" && l.type === "limit");
   // Decision 3 of 2026-11-06: the measurement starts the moment Alpaca accepts the sale, so it sees the sale's fill and the prints

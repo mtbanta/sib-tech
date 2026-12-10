@@ -76,6 +76,7 @@ test("ASO's case: a remainder seen from a list older than 2 s is marked staleVie
     assert.ok(b, "the remainder was seen");
     assert.equal(b!.data.staleView === true, stale, JSON.stringify(b!.data));
     assert.ok(typeof b!.data.listAgeMs === "number");
+    assert.equal(b!.data.foundBy, "listing", "group 2 round 1: the record says where its copy came from");
   }
 });
 
@@ -155,6 +156,8 @@ test("records only: the same slow, stale sync makes the same requests, sells and
     await hold(w, "OLDA", 5, 20, 1);
     w.sim.advance(RECENT_WINDOW_MS + 120_000);
     w.sim.partialTakeProfit(bare, 3, 50.01);
+    const hidden = await hold(w, "HIDE", 3, 30, 1); // a recent entry missing from the list: the missing-entries loop runs too
+    w.sim.hiddenFromListing.add(hidden);
     for (const l of w.sim.orders.find((o) => o.clientOrderId === lost)!.legs) await w.sim.cancelOrder(l.id);
     w.sim.advance(10_000);
     slowList(w, 3_000);
@@ -163,5 +166,7 @@ test("records only: the same slow, stale sync makes the same requests, sells and
     const orders = await w.store.listOrders(D);
     return { requests: w.sim.requests - before, sells: JSON.stringify(w.sim.sellLog), ms: w.sim.simMs, orders: JSON.stringify(orders.map((o) => [o.clientOrderId, o.status, o.filledQty])) };
   }
-  assert.deepEqual(await run(true), await run(false));
+  const withLog = await run(true);
+  assert.ok(JSON.parse(withLog.sells).length > 0, "the scenario really sells (the remainder and the missing exit)");
+  assert.deepEqual(withLog, await run(false));
 });
