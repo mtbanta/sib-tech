@@ -38,7 +38,8 @@ function slowList(w: ReturnType<typeof world>, ms: number) {
   const real = w.sim.listOrdersPaged.bind(w.sim);
   w.sim.listOrdersPaged = async (...a: any[]) => {
     const r = await (real as any)(...a);
-    w.sim.advance(ms); // the list's answer arrives this much later than its contents were true
+    w.sim.advance(ms); // a slow list read (group 2 round 3: listAgeMs starts when the read ends, so this time itself is not counted; the age in
+    // the tests below comes from the reads made after the list, such as the first sync's start-up protection check)
     return r;
   };
 }
@@ -174,4 +175,35 @@ test("records only: the same slow, stale sync makes the same requests, sells and
   const withLog = await run(true);
   assert.ok(JSON.parse(withLog.sells).length > 0, "the scenario really sells (the remainder and the missing exit)");
   assert.deepEqual(withLog, await run(false));
+});
+
+test("group 2 round 3: ASO's real cause, slow lookups after the list read, makes a remainder's record staleView", async () => {
+  const w = world();
+  await ensureDay({ store: w.store, broker: w.sim, now: w.now }, D);
+  const day = (await w.store.getDay(D))!;
+  await hold(w, "OLDA", 5, 20, 1);
+  await hold(w, "OLDB", 5, 21, 1);
+  w.sim.advance(RECENT_WINDOW_MS + 120_000); // both older than the window: looked up one at a time after the list read
+  await syncOrders(w.risk, day, { protect: true, streamLive: true }); // a first sync (its start-up check runs once, here)
+  const bare = await hold(w, "ASO", 10, 50, 1);
+  w.sim.advance(1_000);
+  w.sim.partialTakeProfit(bare, 3, 50.01);
+  w.sim.advance(31_000); // the older entries are due for their lookup again
+  const real = w.sim.findOrderByClientId.bind(w.sim);
+  w.sim.findOrderByClientId = async (id: string) => {
+    w.sim.advance(1_500); // Alpaca slow after a 5-minute mark
+    return real(id);
+  };
+  w.events.length = 0;
+  await syncOrders(w.risk, day, { protect: true, streamLive: true });
+  const b = w.events.find((e) => e.event === "bare_remainder" && e.data.symbol === "ASO");
+  assert.ok(b, "the remainder was seen");
+  assert.ok(b!.data.listAgeMs >= 3_000, JSON.stringify(b!.data));
+  assert.equal(b!.data.staleView, true);
+});
+
+test("group 2 round 3: exit_pair_broken_wait carries the view's age when written from the walk", async () => {
+  const src = (await import("node:fs")).readFileSync(new URL("../src/risk.ts", import.meta.url), "utf8");
+  assert.ok(src.includes("const pairWait = (why: string): void => logPairWait(d, mem, s, why, viewAge(listAgeMs()));"), "the walk's pair waits pass the view");
+  assert.ok(src.includes(", ...(view ?? {}) });"), "the row spreads it");
 });

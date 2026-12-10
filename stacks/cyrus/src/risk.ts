@@ -869,7 +869,8 @@ function brokenPairOf(mem: SyncMemory, entryClientOrderId: string): { cid: strin
   for (const [cid, b] of mem.brokenPairIds) if (b.entry === entryClientOrderId && !b.cancelled) return { cid, ...(b.notedAt !== undefined ? { notedAt: b.notedAt } : {}) };
   return null;
 }
-function logPairWait(d: Pick<RiskDeps, "log" | "now">, mem: SyncMemory, s: Pick<OrderRecord, "clientOrderId" | "symbol">, why: string): void {
+// Option F of 2026-12-09 (group 2 round 3): `view` is the walk's list age (viewAge), given when the row is written from the listed view.
+function logPairWait(d: Pick<RiskDeps, "log" | "now">, mem: SyncMemory, s: Pick<OrderRecord, "clientOrderId" | "symbol">, why: string, view?: ReturnType<typeof viewAge>): void {
   try {
     const b = brokenPairOf(mem, s.clientOrderId);
     if (!b) return;
@@ -877,7 +878,7 @@ function logPairWait(d: Pick<RiskDeps, "log" | "now">, mem: SyncMemory, s: Pick<
     if (mem.pairWaitLogged.has(k)) return;
     mem.pairWaitLogged.add(k);
     if (mem.pairWaitLogged.size > BROKEN_PAIRS_KEPT) mem.pairWaitLogged.delete(mem.pairWaitLogged.values().next().value!);
-    d.log?.("exit_pair_broken_wait", { symbol: s.symbol, clientOrderId: s.clientOrderId, pairClientOrderId: b.cid, why, msFromBroken: b.notedAt !== undefined ? d.now().getTime() - b.notedAt : null });
+    d.log?.("exit_pair_broken_wait", { symbol: s.symbol, clientOrderId: s.clientOrderId, pairClientOrderId: b.cid, why, msFromBroken: b.notedAt !== undefined ? d.now().getTime() - b.notedAt : null, ...(view ?? {}) });
   } catch {
     /* logging only */
   }
@@ -1228,7 +1229,7 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
     if (!o) {
       // Decision 4 of 2026-11-24 (logging only): an entry with a broken pair that this look could not see (older than the order list's window
       // and not looked up in this look) is left for a later look.
-      logPairWait(d, mem, s, "not seen in this look (older than the order list and not looked up)");
+      logPairWait(d, mem, s, "not seen in this look (older than the order list and not looked up)", viewAge(listAgeMs()));
       continue;
     }
     mem.lastSeen.set(s.clientOrderId, o);
@@ -1409,7 +1410,7 @@ async function protectEntry(ctx: WalkCtx, s: OrderRecord, o: Order): Promise<voi
   const id = s.clientOrderId;
   // Michael's decision 4 of 2026-11-24 (logging only): each reason this look leaves an entry with a broken pair alone is stored once per pair
   // (`exit_pair_broken_wait`, module helper logPairWait); the sale's own start is stored as `exit_pair_sale_start` below.
-  const pairWait = (why: string): void => logPairWait(d, mem, s, why);
+  const pairWait = (why: string): void => logPairWait(d, mem, s, why, viewAge(listAgeMs()));
   const brokenMine = brokenPairOf(mem, id);
   // The redesign of 2026-11-14, part 2: an entry whose action is running is decided again when it ends (the loop keeps its wake).
   if (ctx.loop.busy(id)) {
