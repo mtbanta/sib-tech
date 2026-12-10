@@ -164,6 +164,11 @@ test("records only: the same slow, stale sync makes the same requests, sells and
     const before = w.sim.requests;
     await syncOrders(w.risk, day, { protect: true, streamLive: true });
     const orders = await w.store.listOrders(D);
+    if (log) {
+      const slow = w.events.find((e) => e.event === "sync_slow");
+      assert.ok(slow && slow.data.missingLookupTimes.count >= 1, "the hidden entry was looked up (the missing-entries loop ran)");
+      assert.ok(slow.data.olderLookupTimes.count >= 1, "the older entry was looked up");
+    }
     return { requests: w.sim.requests - before, sells: JSON.stringify(w.sim.sellLog), ms: w.sim.simMs, orders: JSON.stringify(orders.map((o) => [o.clientOrderId, o.status, o.filledQty])) };
   }
   const withLog = await run(true);

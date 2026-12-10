@@ -1500,7 +1500,7 @@ async function protectEntry(ctx: WalkCtx, s: OrderRecord, o: Order): Promise<voi
         if (mem.cappedSettleSeen.size > CAPPED_PARTIAL_KEPT) mem.cappedSettleSeen.delete(mem.cappedSettleSeen.keys().next().value!);
         // (Round 2, group 2's blocking 2, logging only: written at the first sight, so it carries the longest wait, `maxWaitMs`; the time
         // really waited is `capped_partial_final.settleWaitedMs`.)
-        d.log?.("capped_partial_settle", { symbol: s.symbol, clientOrderId: id, exits: cp.exits, filledQty: o.filledQty, qty: o.qty, maxWaitMs: CAPPED_SETTLE_MS, foundBy: lookedUp.has(id) ? "lookup" : "listing" , ...viewAge(listAgeMs()) });
+        d.log?.("capped_partial_settle", { symbol: s.symbol, clientOrderId: id, exits: cp.exits, filledQty: o.filledQty, qty: o.qty, maxWaitMs: CAPPED_SETTLE_MS, foundBy: lookedUp.has(id) ? "lookup" : "listing", ...viewAge(listAgeMs()) });
       }
       if (nowMs - seen.first < CAPPED_SETTLE_MS) {
         mem.protectFirst?.mark(id, s.symbol, "a capped entry partly filled, its exits not settled");
