@@ -2200,3 +2200,9 @@ Paper trading only. Research input for a human decision, never an instruction to
 - Worktrees: only the main checkout (`git worktree list`). Tonight's review copies, builder and reviewer folders, and the deploy clone are deleted; every branch they held is merged into `main` and pushed. The dated scratch folder keeps only CC's small edit scripts and outputs (none needed by pending work).
 - Processes: every subagent and background command of this session has ended; nothing of CC's is running (checked before "safe to restart").
 - Fly's build left three temporary certificate and key files in the scratch folder at the deploy; deleted unopened.
+
+## Correction: the literal "git pull --rebase" flattened tonight's last merge (written 9:27 PM CT by `date`)
+
+- Before the 9:25 PM push CC ran the literal `git pull --rebase` (CLAUDE.md's line). Nothing on GitHub was ahead, but git still replayed the unpushed local commits since `origin/main` (`268abe0`) and dropped the merge commit: the risk the bundle review named. Content unchanged, checked with `git diff` (empty both ways): the merge `eed32c7` is gone from `main`; the guard-test commits are now `b6f4671` (was `e44fb5e`) and `9e33fb1` (was `999b6e8`); the handoff commit is `6b72edb` (was `6ee76d5`). `7e87c83` and `266d829` were kept. The old hashes cited in the entries above stay on the local branch `guard-tests-2026-12-09` only.
+- No release is affected: v62's `100eda9` and the rollback branches were pushed hours earlier and are unchanged on GitHub.
+- For Michael (the handoff's open choice 1, now measured): the literal line rewrites any unpushed merge even when nothing is behind. Until he chooses, CC pushes each merge at once (so nothing local is left to rewrite), or uses `git pull --rebase=merges`, which keeps merges.
