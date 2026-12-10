@@ -2559,3 +2559,24 @@ After "PASS (the new guard is staged; CC commits and pushes it)", CC commits ("G
 
 - **CC slip:** the push of `b583547` was read through `tail -2`, which cut the "SECRET SCAN (push): clean" line from view; the pre-push hook refuses any push it does not pass, and the push went through, so the scan passed, but the line was not seen. Every later push shows the full output. Also tonight: `git pull --rebase=false` was typed once instead of the new "git pull --rebase" (nothing was behind, so it did nothing).
 - **Fly build leftovers:** the deploy's build step wrote three temporary certificate and key files (`depot-*`) into tonight's scratch folder (the time-limit script points temporary files there); deleted unopened.
+
+## Michael's report and instructions after applying the guard (Wednesday 2026-12-09, about 8:50 PM CT), saved verbatim
+
+````text
+apply-guard.mjs printed: "PASS (the new guard is staged; CC commits and pushes it)". The old guard is backed up at ~/folder-guard-backup-2026-12-10.mjs.
+
+1. Commit the staged guard (pieces D and g) from the main checkout. Commit scan clean, then push, one attempt, auto mode on, "SECRET SCAN (push): clean" required. If refused, stop and tell me.
+2. Log it in the C2 log: applied by me at about 8:50 PM CT with the script, PASS, the backup path, the commit.
+3. Finish tonight in today's dated folder. Then change the handoff and the resume note so the next session uses its own harness scratch folder (the new layout), with no dated-folder workaround, and drop piece g from "waiting for Michael".
+4. Carry on with the rest of tonight's work and the deploy before 8:00 AM CT.
+````
+
+## The guard change applied: pieces D and g live (written 8:52 PM CT by `date`)
+
+- **Applied by Michael at about 8:50 PM CT** with `node ~/Projects/sib-tech/builds/guard-change-2026-12-06/apply-guard.mjs`: it printed "PASS (the new guard is staged; CC commits and pushes it)". The old guard is backed up at `~/folder-guard-backup-2026-12-10.mjs` (Michael's words).
+- **CC's checks before the commit:** `git diff --cached --name-only` showed only `.claude/hooks/folder-guard.mjs` (round 3's note 2); `git status --porcelain` showed only "M  .claude/hooks/folder-guard.mjs"; the live guard's sha256 is `6fd96041af816a07d87e95cb0578a7f7420a68e8015beb615aac9c7408b41ce8`, the reviewed hash.
+- **The commit:** `268abe0` "Guard: pieces D and g (copied in by Michael)", commit scan "SECRET SCAN: clean (1 files, 16 local secret values checked)". One push from the main checkout: "SECRET SCAN (push): clean (1 commits, 1 file versions, 16 local secret values checked)", `4d9b6b7..268abe0  main -> main`.
+- **Checked after it:** a plain `ls -la` of this session's own harness folder, `/private/tmp/claude-501/s/474501042510/scratchpad`, is now allowed (it was refused by rule d this morning in the layout's first session).
+- **Undo, if ever needed:** `builds/guard-change-2026-12-06/INSTRUCTIONS.md`, section 7 (the backup, or the git fallback `7182b5b`); since the guard still refuses CC's own `git add` of it, CC gives Michael the line that stages the old guard, then commits and pushes.
+- **Still to do (the instructions' last section, not done tonight):** move piece D's and piece g's cases from `folder-guard-proposed.test.ts` into the project's own test, `stacks/cyrus/test/folder-guard.test.ts`, as its own group 2 piece, so the suite tests the live guard on every run.
+- **Michael's item 3:** tonight finishes in the dated folder `wed-2026-12-09-night`; from the next session on, the session's own harness scratch folder is used (see the handoff).
