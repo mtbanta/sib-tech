@@ -138,7 +138,7 @@ It does each step below in order and prints a line for each. If a step fails, it
 2. It checks the live guard's fingerprint (sha256) is the old one, `865517ad513b139dc82de31b91e2230ef897a9e6793fd271637d35561fc17a80`, and the new copy's is the reviewed one, `6fd96041af816a07d87e95cb0578a7f7420a68e8015beb615aac9c7408b41ce8`.
 3. It copies the live guard to `~/folder-guard-backup-2026-12-10.mjs` in your home folder, outside the project, and checks the copy's fingerprint. If that file already exists it stops: it never overwrites a backup.
 4. It copies the new guard in (`.claude/hooks/folder-guard.mjs`) and checks its fingerprint.
-5. It runs the three tests, each with a time limit of 10 minutes, and 2 minutes for each test case inside them (together they usually take about a minute and a half), and checks each one's totals:
+5. It runs the three tests, with a time limit of 10 minutes for each run (together they usually take about a minute and a half), and checks each one's totals:
    - the proposed test against the proposed copy: tests 89, pass 89, fail 0;
    - the same test against the guard that is now live: tests 89, pass 89, fail 0;
    - the project's own guard test, now testing the new live guard: tests 33, pass 33, fail 0. No old case changes its result: every one of them is also inside the proposed test and passes there.

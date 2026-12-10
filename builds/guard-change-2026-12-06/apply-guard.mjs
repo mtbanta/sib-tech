@@ -11,8 +11,8 @@
 //   3. backs up the live guard to ~/folder-guard-backup-2026-12-10.mjs (never overwriting an existing file) and
 //      checks the backup's sha256;
 //   4. copies the new guard in and checks its sha256;
-//   5. runs the three guard tests, each with a time limit (10 minutes for the run, 2 minutes for each test inside it),
-//      and checks each one's totals;
+//   5. runs the three guard tests, each with a time limit of 10 minutes for each run, and checks each
+//      one's totals;
 //   6. prints PASS; or, if anything in 4 or 5 failed (Control-C included, see main), copies the backup back, checks
 //      the old sha256 again and prints ROLLED BACK with the reason. A failure in 1 to 3 changes nothing in the project and prints NOT APPLIED.
 //   7. after the tests pass, stages the guard file only (git add, Michael's decision of 2026-12-09, evening: "Script
@@ -40,7 +40,6 @@ const BACKUP_NAME = "folder-guard-backup-2026-12-10.mjs";
 // copy, and the project's own guard test.
 const EXPECTED_COUNTS = [89, 89, 33];
 const TEST_TIME_LIMIT_MS = 600_000;
-const PER_TEST_TIME_LIMIT_MS = 120_000;
 const GUARD_REL = ".claude/hooks/folder-guard.mjs";
 const NEW_REL = "builds/guard-change-2026-12-06/folder-guard.mjs";
 const SELF_REL = "builds/guard-change-2026-12-06/apply-guard.mjs";
@@ -166,9 +165,12 @@ function runChild(args, extraEnv, limitMs) {
 
 // Runs one test file with a time limit and checks its totals.
 async function runTest(label, rel, expected, extraEnv) {
-  // --test-timeout: Node's own limit for each test, so a hung test ends inside the runner too (the time limit below
-  // kills only the runner). Present in Node 24.16 (checked with node --help on 2026-12-09).
-  const r = await runChild(["--test", "--test-reporter=spec", `--test-timeout=${PER_TEST_TIME_LIMIT_MS}`, rel], extraEnv, TEST_TIME_LIMIT_MS);
+  // --test-isolation=none: the test file runs inside the runner's own process, so the SIGKILL at the 10-minute limit
+  // leaves no test process behind (group 2 round 2 measured that --test-timeout limited nothing here, and that with
+  // isolation the per-file process was left running after the kill). A program a test itself starts (here a guard
+  // call, which ends within its own 10 s limit) could still outlive the kill. The option is in Node 24.16 (checked
+  // with node --help on 2026-12-09).
+  const r = await runChild(["--test", "--test-reporter=spec", "--test-isolation=none", rel], extraEnv, TEST_TIME_LIMIT_MS);
   const out = `${r.stdout ?? ""}\n${r.stderr ?? ""}`;
   const num = (name) => {
     const m = new RegExp(`^\\S*\\s*${name} (\\d+)\\s*$`, "m").exec(out.replace(/ℹ/g, ""));
