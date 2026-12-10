@@ -2206,3 +2206,11 @@ Paper trading only. Research input for a human decision, never an instruction to
 - Before the push of about 9:20 PM CC ran the literal `git pull --rebase` (CLAUDE.md's line). Nothing on GitHub was ahead, but git still replayed the unpushed local commits since `origin/main` (`268abe0`) and dropped the merge commit: the risk the bundle review named. Content unchanged, checked with `git diff` (empty both ways): the merge `eed32c7` is gone from `main`; the guard-test commits are now `b6f4671` (was `e44fb5e`) and `9e33fb1` (was `999b6e8`); the handoff commit is `6b72edb` (was `6ee76d5`). `7e87c83` and `266d829` were kept. The old hashes cited in the entries above stay on the local branch `guard-tests-2026-12-09` only.
 - No release is affected: v62's `100eda9` and the rollback branches were pushed hours earlier and are unchanged on GitHub.
 - For Michael (the handoff's open choice 1, now measured): the literal line rewrites any unpushed merge even when nothing is behind. Until he chooses, CC pushes each merge at once (so nothing local is left to rewrite), or uses `git pull --rebase=merges`, which keeps merges.
+
+## Michael's pull-before-push rule (Wednesday 2026-12-09, night), saved verbatim
+
+````text
+Switch the rule. Before every push: git fetch; if origin/main has commits main lacks, git pull --rebase=merges; otherwise push without pulling. Never rewrite a commit that is deployed, on GitHub or cited in the log; if a pull would, stop and tell me. Update the CLAUDE.md line to say exactly this (text only, group 2 review in the next session is fine), commit and push. Keep the correction entry for tonight's rewritten IDs as it is.
+````
+
+- CLAUDE.md's Credentials paragraph now carries the rule in his words (replacing "git pull --rebase before every push"). **Open for the next session:** the group 2 review of that CLAUDE.md text (Michael: "group 2 review in the next session is fine"). The correction entry above is kept as it is. This push followed the new rule (fetch; origin/main had nothing main lacked; pushed without pulling).
