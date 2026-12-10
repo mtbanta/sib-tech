@@ -2336,3 +2336,13 @@ Addition to tonight's investigation: RXO and DNTH were both piece d cases (cappe
 **The rest.** Moves 22 of 22 at the floor (fresh_bid 10, stale_quote 8, under_floor 3, trade 1, no_quote 0), every fill at or above its limit, time to fill 479 to 3,424 ms (median 1,621.5), no refusals, skips, cap or 429. Sells 49 (26 stop, 22 limit, 1 market) for 232 shares = buys 232. Refusals: already holding 82, paused 11. Re-screen 2 at 12:30:20.9: 25 names (in VKTX, PL, TKO, FWONK, POOL, MBX, BCS; out SPCX, AVAV, U, GPN, LULU, ITT, QGEN). Cost: session 2 -62.89; day -153.86 (30.8% of the 500 stop). Discord: 0 alerts since 11:05; trading reconciles (64, 49, 15, stops 26). Healthchecks up. Machine: loop delay at most 101.1 ms, slowest decision 537.5 ms, memory at least 329.1 MB, steal at most 0.4%.
 - Not as designed: BHF filled inside the close-out and missed the move phase (4.12 s without a stop; last sale 5.45 to 10.97 s); positions reads of 551 to 753 ms in the close-out against 81 ms at its start.
 - Analyst's reads: 3 Supabase read-only transactions, 6 Alpaca GETs (lowest 196), 4 Discord GETs, 1 Healthchecks GET. Guard refusals 0; slips 0.
+
+## Michael's notes on the 12:30 review (Thursday 2026-12-10, afternoon), saved verbatim
+
+````text
+On the 12:30 review: no action on any point. Two notes for the end-of-day review and tonight's investigation:
+1. BHF (an entry filled after the close-out read the positions): count any repeat at the 2:45 close-out and in future reviews as its own line, with its time to last sale impact. No change unless it recurs.
+2. The clue about mixed lookup times (one check all 70 to 79 ms, the one before it mixing 71 ms with over 1 s) goes into part B as planned: say whether it points to Alpaca or to the stack's own queue.
+````
+
+- Builder's note: note 1 rides in the end-of-day review's instructions (its own line, with time to last sale with and without the late fill) and in every later review's instructions until Michael asks for a brief change; note 2 goes into part B of tonight's investigation.
