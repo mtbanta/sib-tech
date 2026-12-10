@@ -2214,3 +2214,60 @@ Switch the rule. Before every push: git fetch; if origin/main has commits main l
 ````
 
 - CLAUDE.md's Credentials paragraph now carries the rule in his words (replacing "git pull --rebase before every push"). **Open for the next session:** the group 2 review of that CLAUDE.md text (Michael: "group 2 review in the next session is fine"). The correction entry above is kept as it is. This push followed the new rule (fetch; origin/main had nothing main lacked; pushed without pulling).
+
+## Michael's instructions (Thursday 2026-12-10, about 10:50 AM CT), saved verbatim
+
+````text
+I forgot to have you set today's waits. Do this now:
+
+1. Run the 10:30 mid-day review now, per builds/midday-review-brief.md, read only. Lead with time without a stop, leftovers and market sales below the stop, then time to last sale and time to confirmed flat. Include option F's new lookup timings and stale-view flags, and the day's slow-sync count so far.
+
+2. Set the two remaining waits with phase-wait.mjs, copied into this session's own scratch folder and run there:
+- 12:30 review: node phase-wait.mjs thu-midday2 2026-12-10 midday2 2026-12-10T18:30:30Z 30 300 2026-12-10T20:30:00Z 2026-12-10T20:32:00Z (fires on midday2 flat or midday2Skipped; if skipped, just note it).
+- End-of-day review: node phase-wait.mjs thu-eod 2026-12-10 summary 2026-12-10T21:05:30Z 30 300 2026-12-11T03:00:00Z 2026-12-11T03:02:00Z, then the daily review per builds/daily-review-brief.md.
+
+Skip the 30-minute wait checks today (my choice; I'm at the Mac all day). Still check each wait's log after any compaction. Confirm the two waits with their process ids, then send the review.
+````
+
+- **Waits set (10:54 AM CT by `date`)**, from a copy of `builds/session-tools/phase-wait.mjs` in the session's scratch folder (`.../scratchpad/waits/`): `thu-midday2` **pid 1278** (first look 12:30:30 PM CT, gives up 2:30 PM, hard exit 2:32 PM); `thu-eod` **pid 1279** (first look 3:05:30 PM CT, gives up 9:00 PM, hard exit 9:02 PM). 30-minute checks skipped by Michael's choice; logs checked after any compaction. Free space 80 GB.
+- **Mid-day review:** analyst ag-midday-thu (fresh read-only agent), about 10:55 to 11:05 AM CT; its report follows in full.
+
+## Thursday 2026-12-10 mid-day session review (100eda9, v62; normal day; capped entries on at 0.2%; exit pairs on; trail on, uncapped; bracket stop 1%, take-profit 2%; R1 off)
+
+Run by analyst ag-midday-thu from about 10:55 to 11:05 AM CT, following `builds/midday-review-brief.md` and Michael's ordering; written here by CC from its report. Close-out times are seconds after 10:30:00 CT on the worker's clock unless marked "Alpaca" or "database"; the gap between those clocks is not measured. Research input for a human decision, never an instruction to act. Paper trading only.
+
+- **Release (measured):** worker_started 01:55:22Z (Wednesday 7:55 PM CT); control.start_history names "7M4QVNCE" (v62's image suffix); commit 100eda9 from the deploy log. No start today. R1 off (no r1_switch since 2026-12-09).
+- **Close-out flat (measured):** phases midday 16:30:14.754Z, middayFlat yes. Alpaca at 10:58:07 CT: 0 positions, 0 open orders, equity 15,602.50.
+
+**Lead 1. Time without a stop, leftovers, market sales below the stop.**
+- 10:30 close-out, 24 positions: 0 s for 13 (ADBE, ALK, AVAV, B, DRI, DTE, FHN, LULU, MWH, OC, QGEN, RIVN, VKTX); TXG 0.40, WRB 0.41, ARXS 0.83, DNTH 0.86, NAVN 1.15, IVZ 1.17, ORA 1.19, LUV 1.62, CHWY 1.94, RXO 2.76; **SAIL 9.80 s** (stop cancelled 04.760 Alpaca, last share 14.558 Alpaca). Worst 9.80, median 0, total 22.12 s (Wednesday 2.24, 0.74, 14.1). Above the 5.4 s benchmark.
+- Leftovers: none by Michael's reading. By the brief's: 1, SAIL (move filled 9 of 10 in 3 pieces; cancelled by the cancel-all, sent 07.270, Alpaca 07.893; last share sold at market, sent 12.863, filled 14.558 at 23.91).
+- Market sales below the stop: none (SAIL 23.91 against 23.76).
+- Morning safety cases (item d score): CHWY-1 2.70, SAIL-1 3.00, VKTX-1 2.45, ALK-3 1.01, LULU-2 1.07, NAVN-2 2.54, **RXO-2 6.94 to 7.13**, **DNTH-12 7.62**, MWH-3 1.85; AVAV-5 fast sale 2.60 s without a stop, msFromFill 1,869. None over 10 s; no market sale below a stop (AVAV 141.47 against 140.56).
+
+**Lead 2. Time to last sale and time to confirmed flat (10:30).**
+- **Time to last sale 14.56 s** (Wednesday 5.39). **Time to confirmed flat 14.74 s** (closeout_result flat true at 14.737 database clock; liquidation_result at the same moment said working SAIL, not used). Wednesday 7.8.
+- Timeline: 24 replaces sent 00.858 to 03.285, all accepted; fill wait to about 06.284; cancel-all 07.270; looks with **open orders 1,992 ms** (from 09.043) and the sell gate's **open orders 1,031 ms** (from 11.399); SAIL sale sent 12.863; flat 14.737; Discord 14.927.
+- Why longer (measured): one partly filled move; two slow open-orders reads, 3.0 s in all, each overlapping an order sync's own Alpaca calls (syncs at 16:30:09.946, 11 lookups incl. one of 1,618 ms; and 16:30:12.417). Inferred, not measured: the syncs slowed the reads.
+- Scoring (b) for SAIL: 4.97 s from Alpaca's cancel to the sale across two clocks; stack's own part 1.83 to 3.82 s. Under 5 s, close whole. No retries, no NOT FLAT, no entry after the pause. MBX capped entry working at the pause bought nothing (inferred).
+
+**Lead 3. Option F.**
+- **sync_slow today: 29 rows** (14:50:05 to 16:30:12Z; Wednesday 21 by 10:35).
+- **olderLookupTimes:** 160 lookups in 27 rows; min 71, median 354.5, p90 689, max 1,618 ms; total 63.5 s; 42 at 500 ms or more, 6 at 1 s or more; sequential; 2 to 11 per row, no steady growth. The median is about 5 times the stack's other single reads (67 to 80 ms): slow one by one, cause not shown.
+- **missingLookupTimes:** 0 in all rows.
+- orderListAndPositions 2.0 to 2.4 s in the 9:00 cluster, 4.3 s at 9:15:16.
+- **Stale-view:** 21 walk records with listAgeMs (2 to 31 ms); **staleView true: 0**. No false walk record after flat (Wednesday's ASO case did not recur).
+
+**Pass rule.** Holds on: rate-limit answers 0 (122 governor rows); lowest remaining 170 against reserve 80; flat at 10:30:14.7; highest accepted 24 a minute (8:40); governor refusals 0. **Does not hold as the brief scores item d**: RXO-2 and DNTH-12 over 5 s, inside the 9:00 slow-sync cluster (cause inferred). For Michael: those were protections (exit pairs), not sales; he rules whether they fail the morning. Every sale was within 5 s.
+
+**The rest.**
+1. Morning: limits 250 dollars, 100 a minute, loss stop 500, cap 1; `trail on uncapped` 6:42 AM. 157 entries (94 filled, 63 cancelled), 8:40:00 to 10:29:58. Capped: expired 65, within limit 53, at once 29, partial 10, crossed 2. Largest filled 249.04. Trail: 95 raises, 8 dropped. Cost -90.97 (Wednesday -33.77).
+2. Safety: sale_blocked LULU 8:48:55.579 (protective stop not confirmed; its pair's stop was filling); the pair-parent "canceled" naming quirk set off a false unprotected_position, late_notice and missing-exit try that sold nothing. Same quirk on VKTX, CHWY, NAVN, DNTH, SAIL rows (stop legs filled). sale_recheck 2 (same as before). Fast sale 1 (1,869 ms). Alerts 10, accurate. Zeros on sell_refused, sell_failed, invalid_free_count, replace_refused, not_flat, closeout_not_flat, awaiting_fill_dropped.
+3. Close-out: 24 of 24 moves at the floor (fresh_bid 14, stale_quote 7, trade 2, under_floor 1, no_quote 0); every fill at or above its limit; no move_replace_refused, no 429; sends span 2.427 s, maxInFlight 4; no move_wait_cap_reached; time to fill 1.01 to 3.97 s, median 2.42; requests 134 in the minute; lowest remaining 176. 569 shares bought and sold; nothing after flat.
+4. Pause: no deploy, go or hold; re-screen 10:30:26, 18 in, 18 out.
+5. Loss stop: low 15,602.50 at 10:31, -90.97 (18.2% of 500); shadow gap 0.71.
+6. Machine (self_monitor): loop delay at most 136.1 ms; **slowest decision 1,043.4 ms** (8:45:33; Wednesday 529.7); memory at least 337.4 MB; steal at most 0.7%.
+7. Discord: alerts 10; trading posts reconcile with Alpaca (stops 69, entries 157, cancelled 63; filled 86 against 94, the 8 partials, inferred); Healthchecks up.
+8. Not as designed: (1) RXO-2 and DNTH-12 protections 7.1 and 7.6 s; (2) due-to-flat doubled to 14.7 s; (3) lookups slow one by one; (4) LULU's false missing-exit try from the naming quirk; (5) a 1,043 ms decision.
+- **For Michael's decision, nothing built:** whether item d protections count under "no safety sale is delayed"; whether to look into the per-lookup slowness option F shows; the pair-parent label.
+- Analyst's reads: 7 read-only Supabase transactions, 10 paper Alpaca GETs, 4 Discord GETs, 1 Healthchecks GET; nothing changed. Guard refusals 0. Slips 1: one `sed` printed too much and the harness saved it under the home folder; not opened.
