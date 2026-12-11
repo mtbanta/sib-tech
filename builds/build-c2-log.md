@@ -2895,3 +2895,44 @@ Then update the handoff and PROJECT_STATE.md (live is still v63; the new session
 ## Michael's decision for live trading: capped entries (recorded by his item 5 of 2026-12-10, night; no code)
 
 Michael's words: "For live trading, capped entries will use a 3 s wait to fill instead of 5 s, with the cushion and cap tuned to help fills (for example signal plus 0.1%, at most 0.5%). Paper stays at 5 s for now." Nothing built or changed; paper keeps the 5 second limit. (Tonight's measurement, for reference: 551 of 890 capped entries, 61.9%, filled whole within 3 s of Alpaca's acceptance; 621, 69.8%, within 5 s.)
+
+## Michael's items 1 to 4 of tonight's answers: done (written 9:08 PM CT by `date`)
+
+- **Item 1 and item 3 (documents, branch `docs-2026-12-10-night`, merged `152adb9`):** both briefs quote his confirmation in place of the "for Michael to confirm" marks on piece d (the one on tonight's decision, and the heading's older mark on the scored span, which his "the current measure ... decides the 5-second rule" also settles; reviewer's finding); CLAUDE.md carries his addition to the pull-before-push rule word for word, followed by a builder's note marked "Builder's reading, for Michael to confirm" (for a branch pushed by name, the fetch check compares `origin/<branch>` with it; before any pull, list the unpushed commits and check each against every deployed release, the live one and those kept for rollback, and the hashes cited in the log; if any matches, `git pull --no-rebase`, otherwise `git pull --rebase=merges`; the existing stop still covers anything else that would rewrite such a commit). Rounds: round 1 (rv-docs-r1, `a4f466b`) CHANGES REQUIRED (the heading's older mark; a double period; a builder's note needed), fixed in `f2522b0`; round 2 (same reviewer) PASS, two notes applied in `e9aabf5`; round 3 (rv-docs-r3, fresh) **PASS**. Round 3's notes for a later wording, if Michael confirms the reading: how to pull a branch pushed by name while `main` is checked out, and a new branch with no `origin/<branch>` yet (nothing to compare: push without pulling).
+- **Item 2:** B1's reading confirmed; nothing to change.
+- **Item 4 (tests only, branch `b1-wait-test`, `56675fa`, merged `0a89f4e`; no deploy, live stays v63):** a test that a note leaves the read's retry wait unchanged (40 ms then 80 ms, with and without a note). The builder's break (a note skipping the wait) fails it; suite 2,552 of 2,552. Michael's extra round 4 (rv-b1-r4) **PASS**: its breaks skipping, halving or not doubling the wait fail the test; one making the wait longer passes (the test's 400 ms upper bounds check "not shorter", the dangerous direction; a longer wait keeps its limit and backoff). Tighter upper bounds (about 70 and 150 ms) are an option for Michael, not shown safe under the full suite's load. Timing: 390 samples, gaps 39.98 to 46.53 ms and 79.72 to 85.24 ms, none outside the bounds; the file passed 10 runs and the full suite.
+- **Item 5:** recorded above ("Michael's decision for live trading: capped entries").
+
+## Handoff for the new session, updated (Friday 2026-12-11; written 9:08 PM CT Thursday by `date`; supersedes "Handoff for the new session (Friday 2026-12-11; written 8:01 PM CT Thursday by `date`)")
+
+Paper trading only. Research input for a human decision, never an instruction to act.
+
+**Live now.** Fly runs **`4d2635b`, v63** (measured with the approved Fly script; deployed 8:00 PM CT Thursday) = v62 plus B1 (`sync_lookups`, records only). Rollback: `rollback-v62` (`100eda9`), then `rollback-v61` (`f54bda9`); `rollback-v63` marks `4d2635b`. Since v63, `main` has only documents, the log and one test (no worker change; nothing to deploy).
+
+**Done Thursday evening (all reviewed, at least 3 rounds per group):** B1 deployed as v63; the briefs score each piece d case two ways and read `sync_lookups`; the capped fill measurement ("The capped fill measurement" above: of 890 capped entries over 12-07 to 12-10, filled whole within 2 / 3 / 5 s of Alpaca's acceptance 449 (50.4%) / 551 (61.9%) / 621 (69.8%); 10 piece d cases; per day 12-07 42% / 59% / 72%, 12-08 61% / 71% / 74%, 12-09 64% / 72% / 76%, 12-10 37% / 48% / 60%); then Michael's answers of the night: his confirmations in the briefs, his pull-before-push addition in CLAUDE.md, the retry-wait test (round 4 PASS), his live-trading decision on capped entries recorded (3 s wait to fill for live; paper stays 5 s).
+
+**Waiting for Michael:**
+- The builder's note after his pull-before-push addition in CLAUDE.md, marked "Builder's reading, for Michael to confirm" (above).
+- Optional: tighter upper bounds in the retry-wait test (above).
+- His earlier open choices (his guard backup; the screen move; position size 500 after "one or two more days") are in the Wednesday handoff.
+
+**Backlog (carried):** entries filled after the close-out read the positions (a short entry cutoff before each pause); option Q; the daily summary's two wording points.
+
+**For Friday's reviews:** the briefs on `main` score piece d two ways (measure (1), from Alpaca's cancel of the exits, decides the 5 second rule; measure (2), from the first bought share, is scored beside it and never fails a session on its own, Michael confirmed) and read `sync_lookups` (count its rows a minute against the inferred 6, and any retried lookups). Standing: any entry filled after the close-out read the positions, as its own line. Capped entries stay on; position size stays 250 dollars on Friday.
+
+**Waits for Friday 2026-12-11 (the new session sets them):** copy `builds/session-tools/phase-wait.mjs` into the session's own scratch folder and run the copy there, each as a background command of the session (`run_in_background`), so the harness reports its end:
+- 10:30 review: `node phase-wait.mjs fri-midday 2026-12-11 midday 2026-12-11T16:30:30Z 30 300 2026-12-11T19:30:00Z 2026-12-11T19:32:00Z` (first look 10:30:30 AM CT, gives up 1:30 PM, hard exit 1:32 PM), then `builds/midday-review-brief.md`.
+- 12:30 review: `node phase-wait.mjs fri-midday2 2026-12-11 midday2 2026-12-11T18:30:30Z 30 300 2026-12-11T20:30:00Z 2026-12-11T20:32:00Z` (fires on midday2 flat or midday2Skipped; if skipped, just note it).
+- End-of-day review: `node phase-wait.mjs fri-eod 2026-12-11 summary 2026-12-11T21:05:30Z 30 300 2026-12-12T03:00:00Z 2026-12-12T03:02:00Z`, then `builds/daily-review-brief.md`.
+
+**Free space:** 78 GB (startup disk, `df`, 9:08 PM CT).
+
+**Scratch folder:** the session's own harness scratch folder; one subfolder per subagent.
+
+## Session close-out, updated (Thursday 2026-12-10, night; written 9:08 PM CT by `date`)
+
+- Subagents since the 8:01 close-out: rv-docs-r1 (rounds 1 and 2), rv-docs-r3, rv-b1-r4, all finished. CC's background full suite ended on its own. No waits were started.
+- Disk hygiene (done 9:08 PM CT): merged branches `docs-2026-12-10-night` and `b1-wait-test` deleted locally (both in `main`); the review folders and clones (rv-b1-r4 with its `node_modules`, rv-docs-r1, r2, r3) deleted (results in this log). `git worktree list`: only the main checkout.
+- Processes: a saved process list searched for `node --test`, `timelimit` and `phase-wait` finds none.
+- Guard refusals since 8:01: 0. Slips: none.
+- Free space: 78 GB.
