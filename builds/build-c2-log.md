@@ -1592,3 +1592,54 @@ Started when the `fri-eod` wait fired (3:05:30.416 PM CT: summary 21:05:11.818Z)
 **7. For Michael (nothing built):** whether the 2:45 pattern needs anything (two days running the last close-out's leftover market sale was held about 3.3 to 3.6 s by Alpaca and the moves were submitted slowly, making 2:45 the slowest close-out of the day both times, while the stack's own part stayed under 2.2 s); whether the 8:25 order_stream warning matters; whether the sync_lookups readings matter (5 rows in one minute; the first 3 protection-look rows).
 
 **8. Reads and slips.** 8 read-only Supabase transactions; 29 paper Alpaca GETs (lowest remaining 186); 4 Discord GETs; 1 Healthchecks GET; 0 Fly reads; nothing changed. Guard refusals 0. Slips 3: two early `cut` outputs of the brief too large, saved by the harness under the home folder, not opened; one `cp -R` of the 12:30 analyst's folder instead of one `cp` per file (first probe a compound `cp ... 2>&1 | head -1`); several piped local reads not through the time-limit script.
+
+## Michael's decisions of 2026-12-11 (evening), saved verbatim
+
+````text
+1. Keep the 2:45 close-out and keep measuring it. 2. Lost-exit cases: no change now; backlog: send missing-exit cases to the fast sale. 3. The 8:25 'authenticating' warning: not a concern; all messages came through on time. 4. Piece d, slow syncs and lookups: monitor only. 5. Position size stays 250 dollars. 6. Tonight's work: trail on uncapped stored the day before; the daily summary's two wording fixes; a read-only design proposal for running the screen after the open.
+````
+
+- Nothing built in this session. Item 6's three pieces wait for the new session.
+
+## Backlog (recorded at Michael's request, Friday 2026-12-11, evening)
+
+- **Option Q** (carried; see the Wednesday and Thursday handoffs in the archives).
+- **Missing-exit cases to the fast sale** (Michael's decision 2 of tonight): today both missing-exit cases (RH-5 2.77 s, VKTX-14 5.20 s) ended in a market sale by the slower route; the fast sale (RH-8 3.77 s) is the shorter route.
+- **The entry cutoff before each pause** (carried): entries filled after a close-out read the positions (Thursday's BHF); a short entry cutoff before each pause. None recurred on Friday.
+- **The B1 test note** (carried): optional tighter upper bounds in the retry-wait test of B1 (`b1-wait-test`, merged `0a89f4e`).
+
+## Handoff for the new session (Monday 2026-12-14; written 5:24 PM CT Friday by `date`)
+
+Paper trading only. Research input for a human decision, never an instruction to act.
+
+**Live now.** Fly runs **`4d2635b`, v63** (measured with the approved Fly script at 11:18 AM CT Friday; no worker start Friday). Rollback: `rollback-v62` (`100eda9`), then `rollback-v61` (`f54bda9`); `rollback-v63` marks `4d2635b`. Since v63, `main` has only documents and the log (nothing to deploy).
+
+**Friday's results (reviews above, all read only).** Pass rule held all day: rate-limit answers 0; lowest remaining 169 against 80; flat at all three close-outs; highest accepted 18 a minute; governor refusals 0. Close-outs: 10:30 time to last sale 7.90 s, to confirmed flat 11.86 s (worst without a stop ONON 4.26); 12:30 6.25 / 10.75 (HBAN 2.21); 2:45 16.88 / 17.03 (VG 11.62, a leftover sold at market above its stop; Alpaca held the sale 3.59 s; stack's own part 1.78 s). Piece d: 9 cases, worst 2.52 s on measure (1) without ORA-4 (5.33 s, ruled an outlier). Lost-exit cases: RH-5 missing-exit 2.77 s, RH-8 fast sale 3.77 s, VKTX-14 missing-exit 5.20 s. No late fills. P and L -76.09 (15.2% of the loss stop). sync_lookups: 0 retries; slow syncs 39 (Thursday 54). Michael's rulings of the day (saved verbatim above): ORA-4 outlier; RH-5 no action; no lookup investigation; VKTX-14 record only; BHF stale-view flag no action; and his evening decisions 1 to 6.
+
+**Tonight's work, waiting for the new session (Michael's decision 6 of 2026-12-11, evening):**
+1. `trail on uncapped` stored the day before (so it need not be sent each morning).
+2. The daily summary's two wording fixes (the two points carried in the backlog since Thursday; see the Thursday handoffs in the archives).
+3. A read-only design proposal for running the screen after the open (no code).
+Each goes through its review group (at least 3 rounds); item 1 touches the trail switch, so check with Michael whether it is group 1 or group 2 before building.
+
+**Backlog:** see "Backlog (recorded at Michael's request, Friday 2026-12-11, evening)" above.
+
+**For Monday's reviews (standing lines):** any entry filled after a close-out read the positions, as its own line; each lost-exit case with its route (fast sale or missing-exit) and its time without a stop; piece d scored two ways (measure (1) decides the 5 second rule; measure (2) never fails a session on its own); keep measuring the 2:45 close-out (Alpaca's created-to-submitted time and any held market sale); piece d, slow syncs and lookups are monitor only. Position size stays 250 dollars.
+
+**Waits for Monday 2026-12-14 (the new session sets them):** copy `builds/session-tools/phase-wait.mjs` into the session's own scratch folder and run the copy there, each as a background command of the session (`run_in_background`), so the harness reports its end:
+- 10:30 review: `node phase-wait.mjs mon-midday 2026-12-14 midday 2026-12-14T16:30:30Z 30 300 2026-12-14T19:30:00Z 2026-12-14T19:32:00Z`, then `builds/midday-review-brief.md`.
+- 12:30 review: `node phase-wait.mjs mon-midday2 2026-12-14 midday2 2026-12-14T18:30:30Z 30 300 2026-12-14T20:30:00Z 2026-12-14T20:32:00Z` (fires on midday2 flat or midday2Skipped; if skipped, just note it).
+- End-of-day review: `node phase-wait.mjs mon-eod 2026-12-14 summary 2026-12-14T21:05:30Z 30 300 2026-12-15T03:00:00Z 2026-12-15T03:02:00Z`, then `builds/daily-review-brief.md`.
+
+**Free space:** 77 GB (startup disk, `df`, 5:22 PM CT).
+
+**Scratch folder:** the session's own harness scratch folder; one subfolder per subagent.
+
+## Session close-out (Friday 2026-12-11; written 5:24 PM CT by `date`)
+
+- Nothing built or deployed in this session. Work: the 10:30 review (late), the 12:30 and end-of-day reviews, C2 log split 13 and PROJECT_STATE.md split 9 (proven byte for byte), Michael's rulings saved verbatim.
+- Waits: `fri-midday2` (pid 78647) fired 12:30:30 PM; `fri-eod` (pid 78649) fired 3:05:30 PM; both ended on their own. Analysts ag-midday-fri, ag-midday2-fri and ag-eod-fri finished.
+- Slip: the push of `cfde3b5` was shown through `tail -2`, which cut off the "SECRET SCAN (push)" line. The commit's own scan was clean, the commit changed only the log, and a scan by hand afterwards checked 0 commits (already on GitHub). Later pushes keep the full output.
+- Disk hygiene: the analysts' scratch folders and the split's large working copies deleted (results and proofs in this log); no worktree but the main checkout; no branch made in this session.
+- Processes: a process list searched for `phase-wait`, `node --test` and `timelimit` finds none.
+- Free space: 77 GB.
