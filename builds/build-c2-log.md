@@ -2936,3 +2936,11 @@ Paper trading only. Research input for a human decision, never an instruction to
 - Processes: a saved process list searched for `node --test`, `timelimit` and `phase-wait` finds none.
 - Guard refusals since 8:01: 0. Slips: none.
 - Free space: 78 GB.
+
+## Michael's confirmation of the builder's note under his pull-before-push rule (Thursday 2026-12-10, night), saved verbatim
+
+````text
+Your note under my pull-before-push rule in CLAUDE.md is confirmed as written: before any pull, check each unpushed commit against every deployed release and the commit IDs cited in the log; if any matches, merge (git pull --no-rebase), otherwise git pull --rebase=merges; a branch pushed by name is checked against its own GitHub copy the same way. Replace the "for you to confirm" mark with my confirmation (2026-12-10), commit and push (fetch first), then send "safe to restart".
+````
+
+- Done: in CLAUDE.md the note now opens "Builder's reading, confirmed by Michael as written (2026-12-10):"; its text is otherwise unchanged. Live still v63; nothing else changed. The handoff above ("Handoff for the new session, updated (Friday 2026-12-11; written 9:08 PM CT Thursday by `date`)") stands, except that its first "Waiting for Michael" item is now settled.
