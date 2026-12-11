@@ -273,3 +273,61 @@ test("records only: the same sync makes the same requests, sells and stored orde
   assert.ok(JSON.parse(withLog.sells).length > 0, "the scenario really sells");
   assert.deepEqual(withLog, await run(false));
 });
+
+test("group 2 round 1: missing-entry lookups record the client's tries too (retried, extra tries, failed answers, none unknown)", async () => {
+  const w = world();
+  await ensureDay({ store: w.store, broker: w.sim, now: w.now }, D);
+  const day = (await w.store.getDay(D))!;
+  const a = await hold(w, "MISA", 5, 20, 1);
+  const b = await hold(w, "MISB", 5, 21, 1);
+  w.sim.hiddenFromListing.add(a);
+  w.sim.hiddenFromListing.add(b);
+  retryingLookups(w, 50); // the first lookup retried once after a 503, the second one try
+  await syncOrders(w.risk, day, { protect: true });
+  const r = w.events.find((e) => e.event === "sync_lookups")!.data;
+  assert.equal(r.older.count, 0);
+  assert.equal(r.missing.count, 2);
+  assert.equal(r.missing.retried, 1);
+  assert.equal(r.missing.extraTries, 1);
+  assert.equal(r.missing.unknown, 0);
+  assert.deepEqual(r.missing.failedEach, [[0, 2, [503]]]);
+});
+
+test("group 2 round 1: listMs is that sync's list read, streamLive false when the live updates are down, msToLookupsEnd covers the lookups", async () => {
+  const w = world();
+  await ensureDay({ store: w.store, broker: w.sim, now: w.now }, D);
+  const day = (await w.store.getDay(D))!;
+  const a = await hold(w, "MISA", 5, 20, 1);
+  w.sim.hiddenFromListing.add(a);
+  const realList = w.sim.listOrdersPaged.bind(w.sim);
+  w.sim.listOrdersPaged = async (...args: any[]) => {
+    const res = await (realList as any)(...args);
+    w.sim.advance(300);
+    return res;
+  };
+  retryingLookups(w, 120);
+  const start = w.sim.simMs;
+  await syncOrders(w.risk, day, { protect: true });
+  const r = w.events.find((e) => e.event === "sync_lookups")!.data;
+  assert.equal(r.streamLive, false);
+  assert.equal(r.listMs, 300);
+  assert.ok(r.msToLookupsEnd >= r.listMs + r.older.totalMs + r.missing.totalMs, JSON.stringify(r));
+  assert.ok(r.msToLookupsEnd <= w.sim.simMs - start);
+});
+
+test("group 2 round 1: the row is written before the walk, so a walk that fails still leaves it", async () => {
+  const w = world();
+  await ensureDay({ store: w.store, broker: w.sim, now: w.now }, D);
+  const day = (await w.store.getDay(D))!;
+  const a = await hold(w, "MISA", 5, 20, 1);
+  w.sim.hiddenFromListing.add(a);
+  await w.store.updateOrder(a, { status: "submitted", filledQty: 0, filledAvgPrice: null }); // stored behind Alpaca: the walk must update it
+  retryingLookups(w, 40);
+  w.store.updateOrder = async () => {
+    throw new Error("store down");
+  };
+  await assert.rejects(syncOrders(w.risk, day, { protect: true }), /store down/);
+  const r = w.events.find((e) => e.event === "sync_lookups");
+  assert.ok(r, "the lookups were recorded before the walk failed");
+  assert.equal(r!.data.missing.count, 1);
+});
