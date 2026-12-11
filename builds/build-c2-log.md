@@ -3080,3 +3080,59 @@ Analyst's reads and requests:
 - Files: /private/tmp/claude-501/s/685030906230/scratchpad/ag-inv-b-thu/report.txt; the test results are in /private/tmp/claude-501/s/685030906230/scratchpad/ag-inv-b-thu/test-results-main.json.
 
 Research input for a human decision, never an instruction to act. Paper trading only.
+
+## Michael's decisions of 2026-12-10 (evening), saved verbatim
+
+````text
+RXO and DNTH: outliers, no fix. Lookups: Alpaca is slow to answer; no further digging. SAIL, VRNS, AVAV: no action. Entries filled after the close-out read the positions: backlog (the fix would be a short entry cutoff before each pause). Option Q: backlog. Build B1 now (lookup times for every order check, records only, group 2). Reviews score piece d time from each entry's first bought share. Measure, read only, how many capped entries filled whole within 2, 3 and 5 s. Capped entries stay. Position size stays 250 dollars on Friday.
+````
+
+His handoff instruction of the same evening, saved verbatim except its "Save my decisions of 2026-12-10 evening in the C2 log, word for word:" paragraph, whose quoted decisions are above:
+
+````text
+Write the handoff now so I can restart; nothing is built tonight in this session.
+
+Also add to the backlog: the daily summary's two wording points (the refusal list leaves out "market is closed"; the "fresh stops" line counts piece d cases).
+
+Then the handoff entry and PROJECT_STATE.md resume note: live v62 (100eda9; rollback-v61), tonight's work waiting for the new session (B1, the scoring change, the capped fill measurement), and Friday 2026-12-11's three wait commands (same form as Thursday's, dates moved). Push (fetch first, per CLAUDE.md), disk hygiene, stop every process, then send "safe to restart".
+````
+
+**Backlog (added 2026-12-10, evening; not built):**
+- Entries filled after the close-out read the positions (BHF at 12:30, 1 case in 6 close-outs): Michael's note, "the fix would be a short entry cutoff before each pause". Reviews keep counting it as its own line (his note of the afternoon).
+- Option Q: start the exit pair from Alpaca's live update for a partly filled capped entry (part A's report above).
+- The daily summary's two wording points: the refusal list leaves out "market is closed"; the "fresh stops" line counts piece d cases (today 10 = the 9 piece d pairs plus CHWY's bare-remainder pair).
+
+## Handoff for the new session (Friday 2026-12-11; written about 7:20 PM CT Thursday by `date`)
+
+Paper trading only. Research input for a human decision, never an instruction to act. Nothing was built or deployed on Thursday.
+
+**Live now.** Fly runs **`100eda9`, v62** (unchanged since Wednesday 7:55 PM CT; no worker start on Thursday, per the reviews' worker_started read). Rollback: `rollback-v61` (`f54bda9`), then `rollback-v60` (`3db3d64`); `rollback-v62` marks `100eda9`.
+
+**Thursday in brief (all in this log above):** three close-outs flat (time to last sale 14.56, 10.97, 15.63 s; time to confirmed flat 14.74, 11.64, 16.06 s); worst time without a stop SAIL 9.80 (10:30), BHF 4.12 (12:30), VRNS 10.78 (2:45); leftovers SAIL 1 share and VRNS 1 share; no market sale below a stop; 0 rate-limit answers; lowest remaining 170; 54 slow syncs; staleView true 0; P and L -178.84. The after-close investigation (parts A and B) is in "After-close investigation (Thursday 2026-12-10)".
+
+**Work waiting for the new session (Michael's decisions above):**
+1. **B1, build now** (records only, group 2, up to 3 rounds): lookup times recorded for every order check, not only syncs of 2 s or more (`SLOW_SYNC_MS`), plus whether the Alpaca client retried inside `read()`; part B's option B ("an unbiased record of lookup times": per sync, or a per-minute summary in `governor_stats` with count, median, 90th percentile, maximum and client retries; optionally time to first byte apart from body time). It deploys only through the off-hours checker from a clean clone after a full suite, never in market hours.
+2. **The scoring change:** the review briefs (`builds/midday-review-brief.md`, `builds/daily-review-brief.md`) score piece d time without a stop from each entry's first bought share (part A's "from first" column), not only from Alpaca's cancel of the exits. A brief change goes through group 2. Until it is merged, each review's instructions carry it.
+3. **The capped fill measurement (read only):** how many capped entries filled whole within 2, 3 and 5 s (from submission, Alpaca's clock; say which start is used), over the days with capped entries on; report counts and shares.
+- Standing for every review (Michael's note of 2026-12-10, afternoon): any entry filled after the close-out read the positions, as its own line, with its time to last sale impact.
+- Capped entries stay on. Position size stays 250 dollars on Friday.
+
+**Waits for Friday 2026-12-11 (only if Michael asks for them; same form as Thursday's):** copy `builds/session-tools/phase-wait.mjs` into the session's own scratch folder and run the copy there:
+- 10:30 review: `node phase-wait.mjs fri-midday 2026-12-11 midday 2026-12-11T16:30:30Z 30 300 2026-12-11T19:30:00Z 2026-12-11T19:32:00Z` (first look 10:30:30 AM CT, gives up 1:30 PM, hard exit 1:32 PM), then `builds/midday-review-brief.md`.
+- 12:30 review: `node phase-wait.mjs fri-midday2 2026-12-11 midday2 2026-12-11T18:30:30Z 30 300 2026-12-11T20:30:00Z 2026-12-11T20:32:00Z` (fires on midday2 flat or midday2Skipped; if skipped, just note it).
+- End-of-day review: `node phase-wait.mjs fri-eod 2026-12-11 summary 2026-12-11T21:05:30Z 30 300 2026-12-12T03:00:00Z 2026-12-12T03:02:00Z`, then `builds/daily-review-brief.md`.
+- **Lesson of Thursday:** start each wait so the harness reports its end (a background command of the session, `run_in_background`), or pair a detached wait with a time-limited watcher that checks its `.result` file. On Thursday the waits were first started detached (`nohup ... &`), which the harness does not report; CC added watchers at 12:08 PM (`watch-result.sh`, checks a file, never a process name) and both fired.
+
+**Open for the new session (carried):** the group 2 review of the CLAUDE.md pull-before-push text (Michael: "group 2 review in the next session is fine"). **The C2 log is 3,100 lines or more, past the standing rule's 2,500:** split 12 is due as the new session's first job (the restart is also a trigger), with the byte-for-byte proof; PROJECT_STATE.md (about 235 lines) is checked at the same time.
+
+**Waiting for Michael:** nothing from tonight beyond the work above. His earlier open choices (his guard backup; the screen move; position size 500 after "one or two more days") are in the Wednesday handoff.
+
+**Scratch folder:** the session's own harness scratch folder, as on Thursday; one subfolder per subagent.
+
+## Session close-out (Thursday 2026-12-10; written about 7:20 PM CT by `date`)
+
+- Worktrees: only the main checkout (`git worktree list`); `main` clean before this entry.
+- Processes: both waits (`thu-midday2` pid 1278, `thu-eod` pid 1279) and both watchers ended on their own after firing; the five analysts (ag-midday-thu, ag-midday2-thu, ag-eod-thu, ag-inv-a-thu, ag-inv-b-thu) finished; a process search for the wait, watcher and time-limit scripts finds none.
+- Disk hygiene: the finished analysts' scratch folders deleted (their reports are in this log); kept only `ag-inv-b-thu` (the controlled test's results file the report names) and CC's small scripts and wait logs. No review copies or clones were made today.
+- Free space: 78 GB (startup disk, `df`, 7:20 PM CT).
+- Slips today: (1) the waits were first started detached, so the harness would not have reported them (watchers added at 12:08 PM; told to Michael); (2) one push's output was cut to its last two lines, hiding "SECRET SCAN (push): clean" (the commit scan was clean and the push hook ran; told to Michael); every later push showed the line.
