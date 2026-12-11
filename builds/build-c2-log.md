@@ -2814,3 +2814,60 @@ The 2, 3 and 5 s columns are cumulative; each row adds up to the entries sent.
 - **Rounds:** round 1 (rv-briefs-r1, `4b927fd`) CHANGES REQUIRED: the end point of a case ended by a sale was circular; which measure decides was unsaid (both fixed in `0806561`, with 6 wording notes). Round 2 (same reviewer, `0806561`) PASS, two notes applied in `c39856d`. Round 3 (rv-briefs-r3, fresh, `c39856d`) **PASS**.
 - **The carried CLAUDE.md pull-before-push text (group 2, findings only; it is in force):** matches Michael's words of 2026-12-09 night; no file still carries the old line. Two gaps for Michael (not edited: his rule text): (1) it says to stop "if a pull would" rewrite a deployed, pushed or log-cited commit but gives no way to check beforehand (reviewer's suggestion: before pulling, list `git log origin/main..main` and check each commit against the deployed release, `git branch -r --contains`, `git tag --contains` and the hashes cited in the log); (2) it names only `origin/main`, while CLAUDE.md allows pushing another branch by name (suggestion: compare such a branch with its own origin branch the same way).
 - **Slips (reviewers):** rv-briefs-r1's first command and one rv-briefs-r3 grep printed more than the harness keeps, so the harness saved the output in a file under the home folder; neither reviewer opened it; later outputs went through the time-limit script. Guard refusals: 0 in the brief reviews.
+
+## B1 (item 1): group 2 PASS in round 3 (written 8:01 PM CT by `date`)
+
+- **What** (branch `b1-lookup-times-2026-12-10`, `9d1891b` then `08b7df4`, tests only): `stacks/cyrus/src/alpaca-trading.ts`: `ReadNote`; `read()` takes an optional note and fills in the tries sent and each failed try's answer (HTTP status, 0, or "network"); `findOrderByClientId` passes it on. No note means exactly the old read (same tries, waits, answers, errors), so every other caller, the order and sell paths included, is unchanged. `stacks/cyrus/src/risk.ts`: `syncOrders` gives each lookup of its two lookup loops (older entries, entries missing from the list) a note, and right after those loops stores one `sync_lookups` row when it sent at least one lookup (fields in the briefs' bullet "Every order sync's lookups: `sync_lookups`"); `sync_slow` unchanged. `run-log.ts`: stored. No extra request, no new wait, no change to decisions or timing; no new retry loop (the read's loop is unchanged: at most 3 tries, waits of 500 ms then 1,000 ms).
+- **The builder's reading, for Michael to confirm:** "every order check" read as every order sync and protection look that sends a lookup (Michael's "slow order checks" meant slow syncs). The other lookups by client id (fresh stop checks, sale re-checks, the fast sale's lookup, postOrder's own) are money paths outside the ask and stay unrecorded. No time-to-first-byte split (it would touch `once()`, which every order send uses).
+- **Rows:** about 6 a minute from the 10 s syncs, plus protection looks that send a lookup (inferred; Friday's reviews count them, turning it into a measurement). A timed-out lookup is recorded as "network", like a lost connection.
+- **Rounds:** round 1 (rv-b1-r1, `9d1891b`) CHANGES REQUIRED: no test proved the missing-entry loop's tries were recorded (a deliberate break survived); three fields unchecked; nothing pinned the row before the walk. Fixed by tests only in `08b7df4`. Round 2 (same reviewer) PASS: all 13 breaks caught. Round 3 (rv-b1-r3, fresh) **PASS**: 5 of its 6 own breaks caught; the one that survived (a note skipping the retry wait) is a test gap, not a defect (the wait line is untouched), carried to the backlog rather than a fourth round. Suites: builder 2,548 then 2,551 of 2,551; reviewers 2,551 of 2,551.
+
+## Release 4d2635b deployed at 8:00 PM CT through the off-hours checker (v63, measured) (written 8:01 PM CT by `date`)
+
+- **What:** `main` at `4d2635b` = the briefs merge `25d61b7` and the log entry, plus B1 (merge of `b1-lookup-times-2026-12-10` at `08b7df4`; `git diff 08b7df4 4d2635b -- stacks/` empty). Pushed first: "SECRET SCAN (push): clean (8 commits, 12 file versions, 16 local secret values checked)", `92a0703..4d2635b`.
+- **Rollback branch first:** `rollback-v62` already on GitHub at `100eda9` (checked by `git ls-remote`), then `rollback-v61` at `f54bda9`. After the deploy `rollback-v63` was pushed marking `4d2635b` (scan line "SECRET SCAN (push): clean (0 commits, ...)").
+- **Full suite in the clean clone** (`deploy-4d2635b` in the session's scratch folder, `node_modules` linked for the run and removed before the deploy): 2,551 of 2,551.
+- **Checker:** `offhours-deploy.mjs` blob `4fbd02c12f64` (committed at HEAD), check-only then the deploy: positions 0, open orders 0, market closed, next open 2026-12-11 9:30 ET; Friday's limits "pending" (suggested largest position 250, loss stop 500, 100 a minute, borrowing cap 1); stop flag off. "all checks passed (outside market hours)". Fly: image `deployment-01M9HD24R9HCWV3BQQQA18C25G`, machine 847319a2d79518 updated, good state; exit 0 at 2026-12-11T02:00:50.198Z.
+- **Release number, measured with the approved Fly script** (`stacks/cyrus/tools/fly-releases.mjs`, read only): "v63 complete 2026-12-11T02:00:31Z deployment-01M9HD24R9HCWV3BQQQA18C25G"; v62 as before. Machine 847319a2d79518 started in sjc. The worker's own start-up record was not read (no database read).
+- **Rollback for v63:** `rollback-v62` (`100eda9`), then `rollback-v61` (`f54bda9`), through the reviewed off-hours checker from a clean clone.
+- CLAUDE.md's state line now names v63; the v62 line moved to `builds/claude-md-archive-1.md`, word for word.
+
+## Handoff for the new session (Friday 2026-12-11; written 8:01 PM CT Thursday by `date`)
+
+Paper trading only. Research input for a human decision, never an instruction to act.
+
+**Live now.** Fly runs **`4d2635b`, v63** (measured with the approved Fly script; deployed 8:00 PM CT Thursday) = v62 plus B1 (`sync_lookups`, records only). Rollback: `rollback-v62` (`100eda9`), then `rollback-v61` (`f54bda9`); `rollback-v63` marks `4d2635b`.
+
+**Done tonight (Michael's three items, all reviewed at least 3 rounds):**
+1. **B1** built, group 2 PASS in round 3, deployed as v63 (above).
+2. **The review briefs** score each piece d case two ways (from Alpaca's cancel of the exits, as before, and from the entry's first bought share), and read `sync_lookups`; group 2 PASS in round 3, merged `25d61b7`.
+3. **The capped fill measurement:** in "The capped fill measurement" above. In total, of 890 capped entries over 4 days (12-07 to 12-10): filled whole within 2 s of Alpaca's acceptance 449 (50.4%), within 3 s 551 (61.9%), within 5 s 621 (69.8%); 10 piece d cases (1 on 12-09, 9 on 12-10); 238 filled nothing; 0 refused. Per day: 12-07 42% / 59% / 72%; 12-08 61% / 71% / 74%; 12-09 64% / 72% / 76%; 12-10 37% / 48% / 60%.
+- Restart archiving: C2 log split 12 and PROJECT_STATE.md split 8, proven byte for byte. The carried group 2 review of the CLAUDE.md pull-before-push text: done (two gaps below).
+
+**Waiting for Michael (decisions):**
+- **Which piece d measure decides the 5 second rule.** The briefs now say, as the builder's reading for him to confirm: measure (1) (from Alpaca's cancel of the exits) still decides; measure (2) (from the first bought share) is scored beside it and does not by itself fail the session, since it includes the entry's working time at Alpaca before its 5 s cancel (Thursday: 5.45 to 8.56 s on all 9). If he wants measure (2) to decide, most piece d cases fail as built.
+- **B1's reading of "every order check"** (order syncs and protection looks; the other money-path lookups not recorded).
+- **The CLAUDE.md pull-before-push text, two gaps** (his rule text; not edited): no way to check beforehand whether a pull would rewrite a pushed, deployed or log-cited commit; and nothing for another branch pushed by name. The reviewer's suggested wording is in "The review briefs (item 2)" above.
+- His earlier open choices (his guard backup; the screen move; position size 500 after "one or two more days") are in the Wednesday handoff.
+
+**Backlog (added tonight; not built):** a test that a note leaves the read's retry wait unchanged (B1 round 3, note 1). Carried: entries filled after the close-out read the positions (a short entry cutoff before each pause); option Q; the daily summary's two wording points.
+
+**For Friday's reviews:** the briefs on `main` already carry the scoring change and the `sync_lookups` reading (from v63). Also count `sync_lookups` rows a minute (the inferred 6) and whether any lookup was retried. Standing: any entry filled after the close-out read the positions, as its own line. Capped entries stay on; position size stays 250 dollars on Friday.
+
+**Waits for Friday 2026-12-11 (start them only if Michael asks; as Thursday's):** copy `builds/session-tools/phase-wait.mjs` into the session's own scratch folder and run the copy there, each as a background command of the session (`run_in_background`), so the harness reports its end:
+- 10:30 review: `node phase-wait.mjs fri-midday 2026-12-11 midday 2026-12-11T16:30:30Z 30 300 2026-12-11T19:30:00Z 2026-12-11T19:32:00Z` (first look 10:30:30 AM CT, gives up 1:30 PM, hard exit 1:32 PM), then `builds/midday-review-brief.md`.
+- 12:30 review: `node phase-wait.mjs fri-midday2 2026-12-11 midday2 2026-12-11T18:30:30Z 30 300 2026-12-11T20:30:00Z 2026-12-11T20:32:00Z` (fires on midday2 flat or midday2Skipped; if skipped, just note it).
+- End-of-day review: `node phase-wait.mjs fri-eod 2026-12-11 summary 2026-12-11T21:05:30Z 30 300 2026-12-12T03:00:00Z 2026-12-12T03:02:00Z`, then `builds/daily-review-brief.md`.
+
+**Free space:** 78 GB (startup disk, `df`, 8:03 PM CT).
+
+**Scratch folder:** the session's own harness scratch folder; one subfolder per subagent.
+
+## Session close-out (Thursday 2026-12-10, evening; written 8:01 PM CT by `date`)
+
+- Subagents: ag-capfill-thu, rv-briefs-r1 (rounds 1 and 2), rv-briefs-r3, rv-b1-r1 (rounds 1 and 2), rv-b1-r3, all finished. CC's background commands (three full suites) ended on their own. No waits were started tonight.
+- Guard refusals tonight: 1 of CC's own, word for word "folder-guard: refused by rule b (a word that starts with a variable or command output the guard cannot know): *" (a git command with a command-output word; rerun without it), and 1 of the analyst's (in the measurement entry above).
+- Slips: two reviewer commands printed more than the harness keeps, so the harness saved them under the home folder; not opened (in the briefs entry). CC used `node -e` once early on to edit CLAUDE.md's file list (inline code, which the subagents' rules forbid; later edits went through script files).
+- Disk hygiene (done before this entry was finished, 8:03 PM CT by `date`): the brief worktree removed (`git worktree remove`); the merged branches `briefs-2026-12-10` and `b1-lookup-times-2026-12-10` deleted locally (both in `main`, pushed); the review clones and folders (rv-b1-r1 with its `node_modules`, rv-b1-r3, rv-briefs-r1, r2, r3), the analyst's folder and the deploy clone deleted (every result is in this log). `git worktree list`: only the main checkout. Kept: CC's small scripts and the split proofs' saved copies in the scratch folder.
+- Processes: a saved process list searched for `node --test`, `timelimit` and `phase-wait` finds none (only the searching shell's own command line).
+- Free space: 78 GB (startup disk, `df`, 8:03 PM CT).
