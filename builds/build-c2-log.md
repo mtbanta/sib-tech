@@ -2871,3 +2871,27 @@ Paper trading only. Research input for a human decision, never an instruction to
 - Disk hygiene (done before this entry was finished, 8:03 PM CT by `date`): the brief worktree removed (`git worktree remove`); the merged branches `briefs-2026-12-10` and `b1-lookup-times-2026-12-10` deleted locally (both in `main`, pushed); the review clones and folders (rv-b1-r1 with its `node_modules`, rv-b1-r3, rv-briefs-r1, r2, r3), the analyst's folder and the deploy clone deleted (every result is in this log). `git worktree list`: only the main checkout. Kept: CC's small scripts and the split proofs' saved copies in the scratch folder.
 - Processes: a saved process list searched for `node --test`, `timelimit` and `phase-wait` finds none (only the searching shell's own command line).
 - Free space: 78 GB (startup disk, `df`, 8:03 PM CT).
+
+## Michael's answers to tonight's three decisions and the test gap (Thursday 2026-12-10, night), saved verbatim
+
+````text
+My answers to tonight's three decisions and the test gap:
+
+1. Piece d measure: confirmed. The current measure decides the 5-second rule; the from-first-share time is scored beside it and never fails a session on its own. Remove the "for Michael to confirm" mark in both briefs.
+
+2. B1 scope: confirmed. Every order sync and protection look; the money-path lookups stay unrecorded.
+
+3. CLAUDE.md, add to my pull-before-push rule, word for word:
+"Push before every deploy, so a deployed commit is always on GitHub. If a pull is needed while the branch holds unpushed commits that are deployed or cited in the log, merge (git pull --no-rebase) instead of rebasing. The same applies to any branch pushed by name."
+Text only; group 2 review.
+
+4. The B1 test gap (no test checks that recording tries leaves the retry wait unchanged): approved. Add the test and run the extra group 2 round. Tests only, so no deploy.
+
+5. Record in the C2 log, no code: "For live trading, capped entries will use a 3 s wait to fill instead of 5 s, with the cushion and cap tuned to help fills (for example signal plus 0.1%, at most 0.5%). Paper stays at 5 s for now."
+
+Then update the handoff and PROJECT_STATE.md (live is still v63; the new session sets Friday's three waits), push (fetch first, per CLAUDE.md), disk hygiene, stop every process, and send "safe to restart".
+````
+
+## Michael's decision for live trading: capped entries (recorded by his item 5 of 2026-12-10, night; no code)
+
+Michael's words: "For live trading, capped entries will use a 3 s wait to fill instead of 5 s, with the cushion and cap tuned to help fills (for example signal plus 0.1%, at most 0.5%). Paper stays at 5 s for now." Nothing built or changed; paper keeps the 5 second limit. (Tonight's measurement, for reference: 551 of 890 capped entries, 61.9%, filled whole within 3 s of Alpaca's acceptance; 621, 69.8%, within 5 s.)
