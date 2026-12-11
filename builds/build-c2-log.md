@@ -1543,3 +1543,12 @@ Started when the `fri-midday2` wait fired (12:30:30.671 PM CT: midday2 18:30:10.
 - Not as designed: (1) VKTX-14 5.20 s without a stop (stack's span 2.37 s); (2) the 11.96 s sync across the close-out; (3) the first staleView true (BHF); (4) four moves past the fill wait; (5) the "already holding" row inside the pause.
 - **For Michael (nothing built):** whether VKTX-14 needs anything beyond a record, against RH-8's 3.77 s fast sale; whether the BHF stale-view flag matters.
 - Reads: 4 read-only Supabase transactions, 10 paper Alpaca GETs (lowest remaining 193), 8 Discord GETs, 2 Healthchecks GETs; nothing changed. Guard refusals 0. Slips 3: three local node runs not through the time-limit script; it listed and read the morning analyst's scripts in their folder before copying (nothing edited); one `sed -i` on its own copy instead of the Write tool.
+
+## Michael's answers to the 12:30 review (Friday 2026-12-11, afternoon), saved verbatim
+
+````text
+1. VKTX-14: record only. Note in future reviews which route each lost-exit case takes (fast sale or missing-exit) and its time, so a pattern would show.
+2. BHF's stale-view flag: no action; that's option F working.
+````
+
+- Builder's note: nothing built. Item 1 rides in the instructions of every later review (today's end-of-day review first): for each lost-exit case, its route (the fast sale or the missing-exit handling) and its time without a stop, as its own line, until Michael asks for a brief change. It goes in the handoff as a standing review line.
