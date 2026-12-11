@@ -331,3 +331,26 @@ test("group 2 round 1: the row is written before the walk, so a walk that fails 
   assert.ok(r, "the lookups were recorded before the walk failed");
   assert.equal(r!.data.missing.count, 1);
 });
+
+test("B1 round 3 gap (Michael's approval of 2026-12-10, night): recording tries leaves the read's retry wait unchanged", async () => {
+  // A real (small) retry wait: 40 ms, then 80 ms. The gaps between tries are measured with and without a note.
+  async function gaps(withNote: boolean) {
+    const times: number[] = [];
+    const replies = [json({}, 503), json({}, 503), json(orderJson)];
+    const impl = (async () => {
+      times.push(performance.now());
+      return replies.shift()!;
+    }) as unknown as typeof fetch;
+    const c = new AlpacaTrading(settings, { fetchImpl: impl, retryDelayMs: 40 });
+    const note: ReadNote = { tries: 0, failed: [] };
+    assert.ok(await c.findOrderByClientId("x", withNote ? note : undefined));
+    if (withNote) assert.deepEqual(note, { tries: 3, failed: [503, 503] });
+    assert.equal(times.length, 3);
+    return [times[1]! - times[0]!, times[2]! - times[1]!];
+  }
+  for (const withNote of [false, true]) {
+    const [g1, g2] = await gaps(withNote);
+    assert.ok(g1! >= 38 && g1! < 400, `first wait about 40 ms (note ${withNote}): ${g1}`);
+    assert.ok(g2! >= 78 && g2! < 400, `second wait about 80 ms (note ${withNote}): ${g2}`);
+  }
+});
