@@ -1488,3 +1488,22 @@ Research input for a human decision, never an instruction to act. Paper trading 
 - Split 13 proof (`split13.mjs`, check by `split13-check.mjs`, in the session's scratch folder; "old" is `git show 28b2e79:builds/build-c2-log.md`): "archive body vs committed log IDENTICAL 394615 e5c1054a337777e69be9c81390071df46481ab8bfd036baeded26d8f34421e0c"; "copies checked 96 mismatches 0"; "old+today 408744 ddb1e0b56e6b42a36069b9578f13f6ba7713eb7cfda4347a36e789e1ccbbf84d"; "joined 408744 ddb1e0b56e6b42a36069b9578f13f6ba7713eb7cfda4347a36e789e1ccbbf84d"; "EQUAL byte for byte" (the joined text is the committed log plus this session's first three entries, up to the line before this one). Sections were found outside fenced blocks only.
 - **PROJECT_STATE.md split 9** (the restart rule of 2026-12-03): the two earlier resume notes (2026-12-10, 8:01 PM and about 7:20 PM) and the two earlier Current Stage entries of the same times moved to `PROJECT_STATE-archive-9.md`, with an index, each block replaced by one pointer line. Proof (`ps-split9.mjs`): "old 51001 b695f8c2cc0164f09d2eee190f2e35d34eb7f1545e57c4f090a87eb7d6d41710", "rebuilt 51001 b695f8c2cc0164f09d2eee190f2e35d34eb7f1545e57c4f090a87eb7d6d41710", "EQUAL byte for byte".
 - CLAUDE.md's list of C2 log files updated (fourteen files). Free space 78 GB.
+
+## Correction: three wordings in today's first entries (written 11:33 AM CT by `date`)
+
+- "Session start and the waits (written 11:18 AM CT by `date`)": 11:18 is when the waits were set; the entry was written after the review came back, before 11:30:43 CT by `date`.
+- "about 11:19 to 11:35 AM CT" (in that entry and the review's first line) was ahead of the clock: the analyst ran about 651 s from about 11:19, ending before 11:30:43 CT by `date`.
+- "written here by CC as received": CC regrouped some bullets, folded the timeline into one line and added its own Fly check to the release line; "written here by CC from its report" is the accurate form. No figure was changed.
+- Both wait logs read after the session's compaction (11:32 AM CT): both waiting (node pids 78647, 78649), no result yet.
+- The lines are left as they are because the split 13 proof's hash covers them.
+
+## Michael's answers to the mid-day review (Friday 2026-12-11, late morning), saved verbatim
+
+````text
+1. ORA-4: an outlier like RXO and DNTH; it doesn't count against the morning.
+2. RH-5: no action.
+3. No investigation. The 6 was the sync's maximum (every 10 s); 4 a minute only means some syncs had nothing to look up. The slowdown after 5-minute marks is the known Alpaca pattern, now measured (117 ms against 73 ms). B1 stays as a record.
+The 33 sections moved to archives are fine where they are.
+````
+
+- Recorded; nothing built. The morning's pass rule holds with ORA-4 ruled an outlier.
