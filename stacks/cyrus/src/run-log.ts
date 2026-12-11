@@ -183,6 +183,9 @@ export const STORED_INFO_EVENTS = new Set([
   "order_lookup_failed",
   // Michael's item 4 of 2026-11-13 (afternoon): a sync of 2 seconds or more, with the time of each step.
   "sync_slow",
+  // B1 of 2026-12-10 (Michael's decision, records only): every order sync or look that sent a lookup, with each lookup's time and tries
+  // (about 6 rows a minute in a session, inferred from part B's 5 to 8 lookups a sync every 10 s).
+  "sync_lookups",
   // Michael's item 1 of 2026-11-13 (afternoon): the order list still showing a stop open that the live update reported cancelled.
   "stop_cancel_list_lag",
   "stop_cancel_list_cleared",

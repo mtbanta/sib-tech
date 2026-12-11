@@ -1,6 +1,6 @@
 // Watching what the gate set in motion: bring the stored entries up to date from Alpaca, check that every open
 // entry still has a live exit resting at Alpaca, and stop the day if the daily loss limit is reached.
-import { AlpacaError, type Order } from "./alpaca-trading.ts";
+import { AlpacaError, type Order, type ReadNote } from "./alpaca-trading.ts";
 import { activeOrdersOldestFirst } from "./order-index.ts";
 import { FIRST_TRY_MOST, Reservation, RequestBudget, withReservation, type Refusal } from "./request-budget.ts";
 import { inRequestScope, requestScope, type ScopeReservation } from "./request-scope.ts";
@@ -163,6 +163,23 @@ export function viewAge(ageMs: number): { listAgeMs: number; staleView?: true } 
 export function lookupTimes(times: readonly (readonly [number, number])[]): { count: number; minMs: number | null; maxMs: number | null; totalMs: number; each: (readonly [number, number])[]; eachCut: boolean } {
   const ms = times.map((t) => t[1]);
   return { count: times.length, minMs: ms.length ? Math.min(...ms) : null, maxMs: ms.length ? Math.max(...ms) : null, totalMs: ms.reduce((a, b) => a + b, 0), each: times.slice(0, SYNC_SLOW_LOOKUPS_LISTED), eachCut: times.length > SYNC_SLOW_LOOKUPS_LISTED };
+}
+// B1 of 2026-12-10 (Michael's decision, records only): one lookup loop's tries for `sync_lookups`, from the notes the Alpaca client filled
+// in, in the same order as that loop's times. `retried` counts the lookups sent more than once, `extraTries` the retries in all; `failedEach`
+// lists only the lookups with a failed try, as [their place in the loop, tries sent, each failed try's answer]. A note still at 0 tries (a
+// test's fake broker that ignores it) counts in `unknown`.
+export function lookupTries(notes: readonly ReadNote[]): { retried: number; extraTries: number; unknown: number; failedEach: [number, number, (number | "network")[]][]; failedCut: boolean } {
+  const failedAll: [number, number, (number | "network")[]][] = [];
+  notes.forEach((n, i) => {
+    if (n.failed.length > 0) failedAll.push([i, n.tries, [...n.failed]]);
+  });
+  return {
+    retried: notes.filter((n) => n.tries > 1).length,
+    extraTries: notes.reduce((a, n) => a + Math.max(0, n.tries - 1), 0),
+    unknown: notes.filter((n) => n.tries === 0).length,
+    failedEach: failedAll.slice(0, SYNC_SLOW_LOOKUPS_LISTED),
+    failedCut: failedAll.length > SYNC_SLOW_LOOKUPS_LISTED,
+  };
 }
 // Group 2, round 4 of the weekend build: how long after a live report of a completed stop cancel the sync keeps rechecking quickly while the
 // list still shows that stop open.
@@ -1005,6 +1022,9 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
   // Option F of 2026-12-09, records only: each lookup's start (ms after the sync began) and length, for `sync_slow`. Reads the clock only.
   const olderTimes: [number, number][] = [];
   const missingTimes: [number, number][] = [];
+  // B1 of 2026-12-10, records only: each lookup's note (tries sent, failed answers), filled in by the Alpaca client, for `sync_lookups`.
+  const olderNotes: ReadNote[] = [];
+  const missingNotes: ReadNote[] = [];
   let cleanupsThisSync = 0;
   let cleanupMsThisSync = 0;
   // Michael's approval C of 2026-11-12: the index's still-working set, oldest first as before (the walk keeps that order).
@@ -1073,8 +1093,9 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
       mem.oldLookedAt.set(s.clientOrderId, nowMs);
       mem.mustLook.delete(s.clientOrderId);
       const lookAt = d.now().getTime();
+      const note: ReadNote = { tries: 0, failed: [] };
       try {
-        const found = await d.broker.findOrderByClientId(s.clientOrderId);
+        const found = await d.broker.findOrderByClientId(s.clientOrderId, note);
         if (found) {
           byClientId.set(s.clientOrderId, found);
           lookedUp.add(s.clientOrderId);
@@ -1083,6 +1104,7 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
         d.log?.("order_lookup_failed", { clientOrderId: s.clientOrderId, error: (err as Error).message.slice(0, 120) });
       } finally {
         olderTimes.push([lookAt - syncStartMs, d.now().getTime() - lookAt]);
+        olderNotes.push(note);
       }
     }
   }
@@ -1106,8 +1128,9 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
     lookups++;
     mem.mustLook.delete(s.clientOrderId);
     const lookAt = d.now().getTime();
+    const note: ReadNote = { tries: 0, failed: [] };
     try {
-      const found = await d.broker.findOrderByClientId(s.clientOrderId);
+      const found = await d.broker.findOrderByClientId(s.clientOrderId, note);
       if (found) {
         byClientId.set(s.clientOrderId, found);
         lookedUp.add(s.clientOrderId);
@@ -1122,9 +1145,24 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
       d.log?.("order_lookup_failed", { clientOrderId: s.clientOrderId, error: (err as Error).message.slice(0, 120), retryInMs: delay });
     } finally {
       missingTimes.push([lookAt - syncStartMs, d.now().getTime() - lookAt]);
+      missingNotes.push(note);
     }
   }
   mark("missingLookups");
+  // B1 of 2026-12-10 (Michael's decision, records only): every sync (or look) that sent a lookup records each lookup's time and tries here,
+  // not only a sync of SLOW_SYNC_MS or more (`sync_slow`, unchanged). Written as soon as the lookups end, so a walk that fails still leaves
+  // it; logging only, never waited on. `syncStartedAt` (the worker's clock) joins it to that sync's `sync_slow` row, when there is one.
+  if (olderTimes.length + missingTimes.length > 0) {
+    d.log?.("sync_lookups", {
+      syncStartedAt: new Date(syncStartMs).toISOString(),
+      look: opts.only !== undefined,
+      streamLive: opts.streamLive === true,
+      listMs: steps.orderListAndPositions ?? null,
+      msToLookupsEnd: d.now().getTime() - syncStartMs,
+      older: { ...lookupTimes(olderTimes), ...lookupTries(olderNotes) },
+      missing: { ...lookupTimes(missingTimes), ...lookupTries(missingNotes) },
+    });
+  }
   const held = new Set(positions.map((p) => p.symbol));
   let recheckAt: number | undefined;
   // Logging only (Michael's approval of 2026-11-10): an entry whose stop (or both exits) Alpaca cancelled more than LATE_NOTICE_MS ago.

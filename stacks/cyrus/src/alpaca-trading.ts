@@ -188,6 +188,14 @@ export function parseOrder(raw: Json): Order {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// B1 of 2026-12-10 (Michael's decision, records only): what one read did, for the order sync's lookup record (`sync_lookups`). `tries` is
+// the number of tries sent (1 when no retry), `failed` each failed try's answer in order (its HTTP status, 0 for a request this client
+// refused to send, or "network" for no answer). A 404 counts as a failed try: the lookup then returns null, not found, as before.
+export interface ReadNote {
+  tries: number;
+  failed: (number | "network")[];
+}
+
 export interface TradingClientOptions {
   fetchImpl?: typeof fetch;
   // Pause between retries of a read. Tests set this to 0.
@@ -268,13 +276,17 @@ export class AlpacaTrading {
   }
 
   // Reads retry on network errors, 429 and 5xx. Writes never retry here.
-  private async read(path: string, query?: Record<string, string>): Promise<unknown> {
+  // B1 of 2026-12-10 (Michael's decision, records only): a caller may hand in a note, which this fills in with the number of tries sent
+  // and each failed try's answer. The note changes nothing about the read: the same tries, the same waits, the same answer or error.
+  private async read(path: string, query?: Record<string, string>, note?: ReadNote): Promise<unknown> {
     let last: unknown;
     for (let attempt = 0; attempt < 3; attempt++) {
+      if (note) note.tries = attempt + 1;
       try {
         return await this.once("GET", path, query);
       } catch (err) {
         last = err;
+        if (note) note.failed.push(err instanceof AlpacaError ? err.status : "network");
         const retryable = !(err instanceof AlpacaError) || err.status === 429 || err.status >= 500;
         // Item 2 of 2026-11-13 and the redesign of 2026-11-14: inside a budgeted try, a retry is sent only while its reservation has room.
         if (!retryable || attempt === 2 || !retryAllowedInScope()) break;
@@ -427,9 +439,10 @@ export class AlpacaTrading {
     return { orders: [...seen.values()], complete, pages };
   }
 
-  async findOrderByClientId(clientOrderId: string): Promise<Order | null> {
+  // B1 of 2026-12-10, records only: `note` (optional) is filled in by `read()` (tries sent, each failed try's answer); see ReadNote.
+  async findOrderByClientId(clientOrderId: string, note?: ReadNote): Promise<Order | null> {
     try {
-      const raw = (await this.read("/v2/orders:by_client_order_id", { client_order_id: clientOrderId })) as Json;
+      const raw = (await this.read("/v2/orders:by_client_order_id", { client_order_id: clientOrderId }, note)) as Json;
       return parseOrder(raw);
     } catch (err) {
       if (err instanceof AlpacaError && err.status === 404) return null;
