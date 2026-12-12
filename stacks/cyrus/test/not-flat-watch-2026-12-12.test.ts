@@ -85,6 +85,7 @@ test("item 3 (unit): a try at exactly 60 minutes before Armed, then at most 5 mi
   assert.equal(preArm.length, 1);
   assert.match(preArm[0]!, /^\*\*Michael: the not-flat check is still failing 60 minutes before Armed for Monday 2026-12-14\*\* \(failing since Sunday 4:00 PM CT/);
   assert.match(preArm[0]!, /Arming at 8:25 AM CT also needs Alpaca/);
+  assert.match(preArm[0]!, /no entry is sent until arming works/);
   const after = tries.filter((x) => x >= checkpoint);
   for (let i = 1; i < after.length; i++) assert.ok(after[i]! - after[i - 1]! <= NOT_FLAT_PREARM_MAX_WAIT_MS);
   assert.ok(openAtMs - 5 * M - after.filter((x) => x < openAtMs - 5 * M).at(-1)! <= NOT_FLAT_PREARM_MAX_WAIT_MS, "a try within 5 minutes before Armed");
@@ -206,4 +207,62 @@ test("the worker, after the close on a trading day: a failing check alerts once 
   assert.equal(alerts.length, 2);
   assert.match(alerts[0]!.text, /outside market hours failed/);
   assert.match(alerts[1]!.text, /works again: the try at Monday 6:[3-5]\d PM CT worked \(failing since Monday 4:00 PM CT/);
+});
+
+test("group 2 round 1: a streak that runs into the open is dropped without a post (the session is unchanged), and the alerts say so; no clear alert at the open or after the close", async () => {
+  const failFrom = Date.UTC(2026, 11, 14, 11, 0); // Monday 5:00 AM CT
+  const failTo = Date.UTC(2026, 11, 14, 14, 40); // Monday 8:40 AM CT, in the session
+  const w = weekendRig({ failFrom, failTo });
+  let t = failFrom - 1 * M;
+  while (t < Date.UTC(2026, 11, 14, 23, 0)) { // to Monday 5:00 PM CT, after the close
+    await w.at(t);
+    t += t < failFrom + 20 * M ? 5 * S : 1 * M;
+  }
+  const alerts = checkAlerts(w.bot);
+  const start = alerts.filter((a) => /outside market hours failed/.test(a.text));
+  assert.equal(start.length, 1);
+  assert.match(start[0]!.text, /from the open the in-session checks take over and nothing more is posted about this failure/);
+  assert.equal(alerts.filter((a) => /works again: the try at/.test(a.text)).length, 0, "no clear alert at the open or after the close");
+  const preArm = alerts.filter((a) => a.mention);
+  assert.equal(preArm.length, 1);
+  assert.match(preArm[0]!.text, /from the open the in-session checks take over/);
+});
+
+test("group 1 round 1, item 4: a check failing before the open does not carry its wait into the session; the first session pass runs the in-session carried-position scan", async () => {
+  const open = Date.UTC(2026, 11, 14, 14, 30); // Monday 8:30 AM CT
+  const failFrom = Date.UTC(2026, 11, 14, 12, 0); // Monday 6:00 AM CT
+  const w = weekendRig({ failFrom, failTo: open });
+  // A position this worker did not enter, never seen before the open (every try failed) and no saved flag: only the check's
+  // in-session scan (scanForCarried) can find it.
+  w.r.broker.positions = [{ symbol: "XYZ", qty: 5, marketValue: 500, avgEntryPrice: 100, unrealizedPl: 0 }];
+  // Passes every minute, 37 s past the minute, so the tries before the open fall at 8:25:37 and the next one would be due at 8:30:37.
+  let t = failFrom + 37 * S;
+  while (t < open) {
+    await w.at(t);
+    t += 1 * M;
+  }
+  const worker = w.r.worker as unknown as { notFlatWatch: NotFlatWatch };
+  assert.ok(worker.notFlatWatch.failedTries > 0, "failing at the open");
+  assert.equal(w.bot.posts.filter((p) => /did not enter today/.test(p.text)).length, 0);
+  for (let x = open + 2 * S; x <= open + 12 * S; x += 5 * S) await w.at(x);
+  assert.equal(worker.notFlatWatch.failedTries, 0, "the session clears the streak silently");
+  assert.equal(w.bot.posts.filter((p) => /positions are held that this worker did not enter today \(XYZ\)/.test(p.text)).length, 1, "the carried position is found in the first seconds of the session");
+});
+
+test("group 1 round 1: a pass that skips the check (a close-out or carried sale running) is neither a success nor a failure: no clear alert, the failed tries unchanged, the next real try on schedule", async () => {
+  const failFrom = Date.UTC(2026, 11, 12, 19, 10); // Saturday 1:10 PM CT
+  const w = weekendRig({ failFrom, failTo: Date.UTC(2026, 11, 13, 19, 10) });
+  const worker = w.r.worker as unknown as { closingOut: boolean; notFlatWatch: NotFlatWatch };
+  for (let t = failFrom; t < failFrom + 20 * M; t += 5 * S) await w.at(t);
+  const tries = worker.notFlatWatch.failedTries;
+  assert.equal(tries, 5, "5 s, 30 s, 2 min and 10 min waits: 5 tries in 20 minutes");
+  worker.closingOut = true;
+  for (let t = failFrom + 20 * M; t < failFrom + 90 * M; t += 1 * M) await w.at(t);
+  assert.equal(worker.notFlatWatch.failedTries, tries, "skipped passes count as nothing");
+  assert.equal(checkAlerts(w.bot).filter((a) => /works again: the try at/.test(a.text)).length, 0, "no clear alert from a skipped pass");
+  worker.closingOut = false;
+  await w.at(failFrom + 90 * M);
+  assert.equal(worker.notFlatWatch.failedTries, tries + 1, "the next real try runs (it was due) and fails");
+  const next = worker.notFlatWatch.dueAt(null) - (failFrom + 90 * M);
+  assert.equal(next, 30 * M, "and the schedule goes on at 30 minutes");
 });

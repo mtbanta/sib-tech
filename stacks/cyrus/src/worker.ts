@@ -1179,7 +1179,8 @@ export class Worker {
       });
   }
 
-  // Runs on every pass, on any day. Loads the remembered state after a restart. Outside the session (before the
+  // Runs on every pass, on any day (outside market hours, after a failure, only when not-flat-watch.ts says the next try is due; see
+  // pass()). Loads the remembered state after a restart. Outside the session (before the
   // open, after the close, a weekend) any position that is held counts as not flat, even if no flag was ever
   // saved (the worker was down across the close, or the database was down when a close-out failed): it sets the
   // flag, saves it, and alerts. Clears the flag as soon as the account is seen flat, and then puts the borrowing

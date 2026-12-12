@@ -88,7 +88,7 @@ export class NotFlatWatch {
       this.lastAlertAt = nowMs;
       out.push({
         mention: false,
-        text: `The not-flat check outside market hours failed (${short(error)}). I try again after 5 s, 30 s, 2 min and 10 min, then every 30 minutes while it keeps failing; on a trading day also at 60 minutes before Armed and then at least every 5 minutes until the open. I will post when it works again, and at most once every 6 hours while it lasts. Paper trading only.`,
+        text: `The not-flat check outside market hours failed (${short(error)}). I try again after 5 s, 30 s, 2 min and 10 min, then every 30 minutes while it keeps failing; on a trading day also at 60 minutes before Armed and then at least every 5 minutes until the open. I will post when it works again before the next open, and at most once every 6 hours while it lasts; from the open the in-session checks take over and nothing more is posted about this failure. Paper trading only.`,
       });
     }
     if (beforeOpen) {
@@ -99,7 +99,7 @@ export class NotFlatWatch {
         const armedAt = centralDayClock(beforeOpen.openAtMs - 5 * 60_000).replace(/^\S+ /, "");
         out.push({
           mention: true,
-          text: `**Michael: the not-flat check is still failing 60 minutes before Armed for ${beforeOpen.dayLabel}** (failing since ${since}, ${this.failures} failed tries, last: ${short(error)}). I cannot confirm from here that the account is flat. I keep trying at least every 5 minutes until the open. Arming at ${armedAt} also needs Alpaca: if it does not answer then, the day is not armed and no entry is sent. Paper trading only.`,
+          text: `**Michael: the not-flat check is still failing 60 minutes before Armed for ${beforeOpen.dayLabel}** (failing since ${since}, ${this.failures} failed tries, last: ${short(error)}). I cannot confirm from here that the account is flat. I keep trying at least every 5 minutes until the open; from the open the in-session checks take over. Arming at ${armedAt} also needs Alpaca: if it does not answer, the day is not armed and no entry is sent until arming works. Paper trading only.`,
         });
         return out;
       }
@@ -108,7 +108,7 @@ export class NotFlatWatch {
       this.lastAlertAt = nowMs;
       out.push({
         mention: false,
-        text: `The not-flat check outside market hours is still failing (since ${since}, ${this.failures} failed tries, last: ${short(error)}). I keep trying every 30 minutes and will post when it works again. Paper trading only.`,
+        text: `The not-flat check outside market hours is still failing (since ${since}, ${this.failures} failed tries, last: ${short(error)}). I keep trying every 30 minutes and will post when it works again before the next open; from the open the in-session checks take over. Paper trading only.`,
       });
     }
     return out;
