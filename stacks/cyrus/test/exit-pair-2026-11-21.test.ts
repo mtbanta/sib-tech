@@ -136,7 +136,7 @@ test("on: the remainder gets one exit pair, its limit at the bracket's original 
     assert.equal(ev.data.pair, true);
     assert.equal(r2(ev.data.takeProfitPrice), 13.58);
     assert.equal(w.memory.freshStops.get(id)!.takeProfitPrice, 13.58);
-    assert.deepEqual(w.fresh, [{ symbol: "QXO", shares: 7 }], "counted with the fresh stops for the summary");
+    assert.deepEqual(w.fresh, [{ symbol: "QXO", shares: 7, cappedPartial: false }], "counted with the fresh stops for the summary");
     for (let i = 0; i < 4; i++) {
       w.sim.advance(10_000);
       await syncOrders(w.risk, dd, { protect: true, streamLive: true });

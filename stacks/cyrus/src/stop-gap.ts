@@ -109,10 +109,15 @@ export class StopGapMeter {
 
   // A4 of 2026-11-12: a remainder given a fresh stop instead of a sale (counted for the summary's line; nothing to measure).
   private freshDirty = false;
-  onFreshStop(x: { shares: number }): void {
+  // Michael's item 2 of 2026-12-11 (evening): `cappedPartial` marks a piece d case, also counted apart for the summary's line.
+  onFreshStop(x: { shares: number; cappedPartial?: boolean }): void {
     if (!(x.shares > 0)) return;
     this.day.freshStops = (this.day.freshStops ?? 0) + 1;
     this.day.freshStopShares = (this.day.freshStopShares ?? 0) + x.shares;
+    if (x.cappedPartial === true) {
+      this.day.cappedPartialStops = (this.day.cappedPartialStops ?? 0) + 1;
+      this.day.cappedPartialStopShares = (this.day.cappedPartialStopShares ?? 0) + x.shares;
+    }
     this.freshDirty = true;
   }
 

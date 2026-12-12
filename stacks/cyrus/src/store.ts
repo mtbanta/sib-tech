@@ -114,6 +114,21 @@ export function setPhase(store: Store, tradeDate: string, name: string, iso: str
   return run;
 }
 
+// Removes steps from the day's record, in the same one-at-a-time queue as setPhase (Michael's item 1 of 2026-12-11, evening: `trail off`
+// after the close clears the `trail on` stored for the next trading day, so that day reads as if trailing was never on).
+export function clearPhases(store: Store, tradeDate: string, names: readonly string[]): Promise<DayRecord> {
+  const previous = phaseQueues.get(tradeDate) ?? Promise.resolve();
+  const run = previous.catch(() => undefined).then(async () => {
+    const fresh = await store.getDay(tradeDate);
+    if (!fresh) throw new Error(`no such day ${tradeDate}`);
+    const phases = { ...fresh.phases };
+    for (const n of names) delete phases[n];
+    return store.updateDay(tradeDate, { phases });
+  });
+  phaseQueues.set(tradeDate, run.catch(() => undefined));
+  return run;
+}
+
 export const CONTROL_STOP = "stop_flag";
 export const CONTROL_COMMAND_CURSOR = "discord_command_cursor";
 // Set when a close-out ended with positions still held. It survives a restart, and it is cleared only when the

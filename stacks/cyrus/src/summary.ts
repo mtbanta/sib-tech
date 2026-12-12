@@ -79,23 +79,33 @@ export interface StopGapDay {
   // A4 of 2026-11-12: remainders given a fresh stop instead of a sale, and their shares. Optional so older saved days still read.
   freshStops?: number;
   freshStopShares?: number;
+  // Michael's item 2 of 2026-12-11 (evening), counting only: of freshStops and freshStopShares, those placed for a capped entry partly filled at
+  // the 5-second limit and kept (piece d, Michael's item d of 2026-12-07). Optional so older saved days still read (counted as none).
+  cappedPartialStops?: number;
+  cappedPartialStopShares?: number;
 }
 
 // Group 2 review of 2026-11-12, rounds 1 and 2: the line names only what it counts, the fresh-stop step after a partial take-profit and that
 // step's own market sales (a remainder sold later by the missing-exit check, or after its fresh stop ended, is not counted here), so it
 // never claims "none" about remainders in general.
+// Michael's item 2 of 2026-12-11 (evening): the piece d cases (a capped entry partly filled at the 5-second limit, kept with a fresh stop or exit
+// pair) are counted in their own sentence, apart from the fresh stops after a partial take-profit.
 export function stopGapLine(g: StopGapDay): string {
   const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
-  const fresh = g.freshStops ?? 0;
-  if (fresh === 0 && g.sales === 0) return "Fresh stops after a partial take-profit: none placed today, and no remainder sold at market at that step.";
-  const placed = fresh > 0 ? `${fresh} placed (${n(g.freshStopShares ?? 0, "share")})` : "none placed";
+  const capped = Math.max(0, g.cappedPartialStops ?? 0);
+  const cappedShares = Math.max(0, g.cappedPartialStopShares ?? 0);
+  const fresh = Math.max(0, (g.freshStops ?? 0) - capped);
+  const freshShares = Math.max(0, (g.freshStopShares ?? 0) - cappedShares);
+  const cappedLine = ` Capped entries partly filled at the 5-second limit and kept with a fresh stop or exit pair: ${capped > 0 ? `${capped} (${n(cappedShares, "share")})` : "none"}.`;
+  if (fresh === 0 && g.sales === 0) return `Fresh stops after a partial take-profit: none placed today, and no remainder sold at market at that step.${cappedLine}`;
+  const placed = fresh > 0 ? `${fresh} placed (${n(freshShares, "share")})` : "none placed";
   const sold = g.sales > 0 ? `${n(g.sales, "remainder")} sold at market at that step instead (${n(g.shares, "share")}; Alpaca refused the fresh stop, or another position shared the symbol)` : "no remainder sold at market at that step";
   let line = `Fresh stops after a partial take-profit: ${placed}; ${sold}.`;
   if (g.sales > 0) {
     const sign = g.dollarsVsWaiting >= 0 ? "+" : "-";
     line += ` Of the sales, ${g.wouldHaveFilled} would have filled at their take-profit within the next 5 seconds; selling came out ${sign}${Math.abs(g.dollarsVsWaiting).toFixed(2)} dollars against waiting 5 seconds${g.unmeasured ? ` (${g.unmeasured} not measured)` : ""}. Estimate from the free feed's prints.`;
   }
-  return line;
+  return `${line}${cappedLine}`;
 }
 
 const money = (x: number) => `${x >= 0 ? "+" : "-"}${Math.abs(x).toFixed(2)}`;
@@ -298,6 +308,16 @@ export function windowLimitCounts(rows: OrderRecord[], alpacaOrders: Order[]): {
   return { sent, filled, cancelledUnfilled };
 }
 
+// The refusal reasons the summary lists: the five most frequent, as before, and (Michael's item 2 of 2026-12-11, evening) "market is closed"
+// whenever there were any, after them if it is not among the five.
+export const MARKET_CLOSED_REASON = "market is closed";
+export function refusalsShown(reasons: ReadonlyMap<string, number>): Array<[string, number]> {
+  const top = [...reasons].sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const closed = reasons.get(MARKET_CLOSED_REASON);
+  if (closed !== undefined && !top.some(([r]) => r === MARKET_CLOSED_REASON)) top.push([MARKET_CLOSED_REASON, closed]);
+  return top;
+}
+
 // An entry that reached Alpaca: not refused by Alpaca, and not one cancelled before it was sent. The summary's "entry orders sent"
 // and the mid-day morning line count the same way.
 export const isSentEntry = (r: OrderRecord): boolean => r.status !== "failed" && !(r.status === "canceled" && !r.alpacaOrderId);
@@ -346,7 +366,7 @@ export function formatSummary(i: SummaryInput): string {
           ...(i.afternoonOnLoadDay ? [`- afternoon load window ${centralClock(i.afternoonOnLoadDay.start)} to ${centralClock(i.afternoonOnLoadDay.end)} (by \`load afternoon\`, ${exitsInWords(afternoonLoadExits(i.day))}): its entries are counted in the rest of the day`] : []),
         ]
       : []),
-    `Refused entries: ${refusedTotal}${refusedTotal ? ` (${[...reasons].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([r, n]) => `${r.slice(0, 70)}: ${n}`).join("; ")})` : ""}`,
+    `Refused entries: ${refusedTotal}${refusedTotal ? ` (${refusalsShown(reasons).map(([r, n]) => `${r.slice(0, 70)}: ${n}`).join("; ")})` : ""}`,
     i.listComplete === false ? "**Warning: the day's order list was longer than I could read, so the totals above may be incomplete.**" : "",
     i.fillsCheck === null || (i.fillsCheck && (!i.fillsCheck.complete || i.fillsCheck.stillMissing > 0)) ? "**Warning: I could not check every order against Alpaca's list of today's fills, so orders Alpaca's order list left out may be missing from the totals above.**" : "",
     ...(i.middayLines ?? []),
