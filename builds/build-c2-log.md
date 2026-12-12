@@ -1554,3 +1554,52 @@ Paper trading only. Research input for a human decision, never an instruction to
 - `main` pushed (scan line kept below in the session); `night-2026-12-11` pushed by name at `9748737` (merged into `main`, `370b4b3`); `rollback-v64` on GitHub.
 - Disk hygiene: the review worktrees and the build worktree removed (`git worktree list` shows only the main checkout); the deploy clone and every review folder deleted; the scratch folder keeps only `build` (edit scripts and test outputs). Free space 77 GB.
 - Processes: no test, wait or review process of this session left running (`ps`); every subagent finished. No waits started (Monday's are text only, above).
+
+## New session: Michael's instructions (Saturday 2026-12-12, evening), saved verbatim
+
+````text
+New session, Saturday 2026-12-12. Paper trading only. Builder Opus 5.5 at medium effort, Advisor Opus 5.5.
+
+Start: read CLAUDE.md, PROJECT_STATE.md's resume note and the handoff at the end of builds/build-c2-log.md. Live should be v64 (370b4b3); confirm it with the approved Fly script. If main is ahead of GitHub, push first (fetch first; one attempt; keep the full scan output; if refused, stop and tell me). Use this session's own scratch folder.
+
+Tonight's only build: the not-flat check outside market hours. It failed all Saturday afternoon (from 1:10 PM CT: Alpaca 503, then "operation was aborted due to timeout") and posted every 30 minutes, retrying every few seconds. Read the check's code and its logs first, and say whether the failures are still going on. Then fix it, worker code:
+1. Its retries follow the standing rule: a limit and a growing wait (for example 5 s, 30 s, 2 min, 10 min, then every 30 min while failures continue). Say what bounds it.
+2. On days with no session (weekends, holidays): one alert when failures start, one when they clear, and at most one reminder every 6 hours in between.
+3. If it is still failing 60 minutes before Armed on a trading day, one clear alert saying so.
+4. Trading days and market hours: unchanged.
+Say whether this touches money code (group 1) or only checks and messages (group 2); at least 3 review rounds per group.
+
+Deploy: full suite, rollback branch for v64 first, then deploy through the off-hours checker from a clean copy, before 8:00 AM CT Monday. The checker reads Alpaca: if Alpaca is still failing, it will refuse. Never bypass it; wait and retry later (with a limit and a growing wait), and tell me if it can't deploy by Sunday evening.
+
+Not tonight: the 8 open questions in builds/c2-proposal-2026-12-11-screen-after-open.md. My answers come in a later session.
+
+When done: log the outage and the fix in the C2 log; handoff and PROJECT_STATE.md with the new release, its rollback branch and Monday 2026-12-14's three wait commands (already in Friday's handoff; carry them forward). Push, disk hygiene, stop every process, then send "safe to restart". Subagents get the folder rule word for word.
+````
+
+## Session start (written 5:25 PM CT by `date`; the first `date` of the session read 5:01 PM)
+
+- `git fetch`: `main` and `origin/main` equal (nothing to push). Live **v64** measured with the approved Fly script at 5:01 PM CT: "v64 complete 2026-12-12T01:15:52Z deployment-01M9KX2MQP29X1K4ES1Y5PBTGV", machine 847319a2d79518 started in sjc. Free space 77 GB.
+- `flyctl logs` could not be read: "your flyctl session has expired" (not worked around; deploys use the checker, which needs a Fly sign-in: see the deploy entry).
+
+## Saturday's outage: what the logs show (written 5:25 PM CT by `date`)
+
+Paper trading only. Research input for a human decision, never an instruction to act.
+
+- **Run log** (read only, `events` since 6:00 AM CT): 329 rows `not_flat_check_failed`, the first at 1:10:20 PM CT ("Alpaca GET /v2/positions answered 503: service temporary unavailable."), then "The operation was aborted due to timeout" from about 1:30 PM; the last at **3:26:40 PM CT**. By half hour (UTC): 19:00 128 rows, 19:30 52, 20:00 51, 20:30 52, 21:00 46 (to 21:26:40). No other event stored since 6:00 AM.
+- **Why so many:** the worker's pass runs every 5 s and the check ran on every pass outside the session. Each failed try was one positions read, which the trading client tries 3 times (10 s timeout each, waits 0.5 s and 1 s), so during the timeouts each try held the pass for about 31.5 s (rows about every 35 s); during the 503s each try failed fast (rows about every 9 s). The alert's text "I keep checking every few seconds" was not right during the timeouts. The alert repeated every 30 minutes (decision 5 of 2026-11-24).
+- **Still going on? No.** At 5:02 PM CT, read only from the Mac: Alpaca paper `/v2/clock` 200 in 279 ms (market closed, next open Monday 9:30 ET), `/v2/positions` 200 in 57 ms (0 positions), `/v2/account` 200 in 193 ms. Healthchecks: the worker's check "up", last ping 5:05:29 PM CT. The saved not-flat flag is off (set off 2026-12-11 2:45 PM CT). No failure row after 3:26:40 PM, so the check has worked on every pass since (only failures are stored; the heartbeat shows the passes run).
+
+## Michael's answers on scope and alerts (Saturday 2026-12-12, evening), saved verbatim
+
+The builder asked two questions. First: "Not-flat check fix: your item 4 says trading days are unchanged, but today on a trading day before the open or after the close the check retries on every pass with no growing wait (each failed try blocks the worker's pass for about 31 s), which breaks the standing retry rule your item 1 asks for. Where should the growing wait (5 s, 30 s, 2 min, 10 min, then every 30 min) apply?", options "All outside hours (Recommended)" ("Every time outside market hours, on any day. On a trading day a try is always made at 60 minutes before Armed (for item 3) and the waits after that stay short enough that the check runs before Armed. Market hours unchanged.") and "No-session days only". Second: "Not-flat check alerts on a trading day outside market hours (after the close, and before the open, which starts at 11 PM CT the evening before, e.g. Sunday 11 PM for Monday): which pattern?", options "Unchanged, every 30 min" and "Same as no-session days" ("One alert when failures start, one when they clear, at most one reminder every 6 hours, plus item 3's alert 60 minutes before Armed."). His answers, word for word:
+
+````text
+All outside hours (Recommended)
+Same as no-session days
+````
+
+And his message after them, word for word:
+
+````text
+regarding the alert cadence question: Option 2. This covers only alerts about the check failing. An alert that the account is not flat (positions held outside market hours) stays as today.
+````
