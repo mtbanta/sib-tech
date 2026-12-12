@@ -743,7 +743,7 @@ export class Worker {
       governor: this.d.governor,
       log: (e: string, data?: Record<string, unknown>) => this.d.log?.("info", e, data),
       onBareSale: (sale: { symbol: string; shares: number; takeProfit: number | null; atMs: number; clientOrderId?: string }) => this.stopGap.onSale(sale),
-      onFreshStop: (x: { symbol: string; shares: number }) => this.stopGap.onFreshStop(x),
+      onFreshStop: (x: { symbol: string; shares: number; cappedPartial?: boolean }) => this.stopGap.onFreshStop(x),
       // Capped entries (log only): the `capped_entry` row saying shares were bought after the cancel (entry-expiry.ts). Never throws.
       onHeldExitsOfCancelled: (x: { clientOrderId: string; filledQty: number; status: string }) => {
         try {

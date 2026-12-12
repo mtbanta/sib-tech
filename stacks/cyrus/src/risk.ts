@@ -55,7 +55,7 @@ export interface RiskDeps {
   // update reported the stop's cancel, the timed sync it set, syncs put off because one was running). Must not throw.
   lateNoticeContext?: (symbol: string) => Record<string, unknown>;
   // A4 (counting only): told about each fresh stop placed for a remainder, for the summary's stop-gap line. Must not throw.
-  onFreshStop?: (x: { symbol: string; shares: number }) => void;
+  onFreshStop?: (x: { symbol: string; shares: number; cappedPartial?: boolean }) => void;
   // Logging only (capped entries, 2026-12-03): told once per entry when the missing-exit check finds the held exits of a cancelled entry
   // (heldExitsOfCancelledEntry), so the worker can store that entry's `capped_entry` row with the shares it bought. Must not throw.
   onHeldExitsOfCancelled?: (x: { clientOrderId: string; symbol: string; filledQty: number; qty: number; status: string }) => void;
@@ -2611,7 +2611,7 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
     // a plain stop placed after a refused pair says so, with the time the extra step took (`afterPairRefusedMs`).
     d.log?.("fresh_stop", { symbol: s.symbol, clientOrderId: s.clientOrderId, stopClientOrderId: f.clientOrderId, qty: f.qty, stopPrice: f.stopPrice, msFromStopCancel: Number.isFinite(cancelled) ? now - cancelled : null, msToConfirm: f.answerMs, confirmedBy: "answer", ...(f.pair ? { pair: true, takeProfitPrice: f.pair.takeProfitPrice } : {}), ...(r.pairRefused ? { afterPairRefused: true, afterPairRefusedReason: r.pairRefused, afterPairRefusedMs: f.afterPairRefusedMs ?? null } : {}), ...(pairRefusedEarlier ? { pairRefusedEarlier: true } : pairTriedEarlier ? { pairTriedEarlier: true } : {}), ...(cappedTag ? { cappedPartial: true } : {}), times: f.times ?? null });
     try {
-      d.onFreshStop?.({ symbol: s.symbol, shares: f.qty });
+      d.onFreshStop?.({ symbol: s.symbol, shares: f.qty, cappedPartial: Boolean(cappedTag) }); // the summary's count only (item 2 of 2026-12-11)
     } catch {
       /* a count must never break the sync */
     }

@@ -14,7 +14,7 @@ import { TRAIL_CAPPED, TRAIL_PHASE, TRAIL_UNCAPPED_PHASE, UNCAPPED_TAKE_PCT, for
 import { BRACKET_PHASE, DEFAULT_BRACKET_IN_WORDS, bracketInWords, bracketLine, decideBracket, decideBracketDefault, storedBracket } from "./bracket.ts";
 import { CAPPED_PHASE, cappedNextReply, cappedNotStoredReply, cappedOnRefusal, cappedReply, cappedStatusLine, cappedSwitchedOffWords, cappedTakeRoom, cappedWillApply, formatCapped, pctWords, storedCapped } from "./capped.ts";
 import { R1_PHASE, r1NextReply, r1NotStoredReply, r1On, r1Reply, r1StatusLine, r1StatusReply } from "./r1.ts";
-import { CONTROL_COMMAND_CURSOR, CONTROL_NOT_FLAT, CONTROL_STOP, setPhase, type DayRecord, type NotFlatState, type OrderRecord, type StopFlag, type Store } from "./store.ts";
+import { CONTROL_COMMAND_CURSOR, CONTROL_NOT_FLAT, CONTROL_STOP, clearPhases, setPhase, type DayRecord, type NotFlatState, type OrderRecord, type StopFlag, type Store } from "./store.ts";
 import { MAX_TRADES_PER_MINUTE, MAX_TRADES_PER_MINUTE_LOAD_DAY, MIN_MINUTES_BEFORE_CLOSE, describeLimits } from "./limits.ts";
 import { firstEntryClock, firstEntryMinutes } from "./first-entry.ts";
 import { addMinutes, centralClock, dayWord, etDate, sessionPhase } from "./time.ts";
@@ -102,6 +102,50 @@ export function pairNextReply(on: boolean, nextDate: string, openAt: Date | null
 // records, or the calendar could not be read (`nextDate` null).
 export function pairNotStoredReply(on: boolean, nextDate: string | null, why: string, reason: "no_record" | "not_trading_day" | "calendar"): string {
   const word = `pair ${on ? "on" : "off"}`;
+  const lead = `Nothing was stored: ${why ? `${why}, so ` : ""}\`${word}\` is for the next trading day`;
+  if (reason === "calendar" || nextDate === null) return `${lead}, and I cannot read that day from Alpaca's calendar. Send \`${word}\` again in a few minutes, or on the morning of the trading day.`;
+  if (reason === "not_trading_day") return `${lead}, ${dayWord(nextDate)}, and my record of that day says it is not a trading day. Send \`${word}\` on the morning of the trading day.`;
+  return `${lead}, ${dayWord(nextDate)}, and there is no limits request for that day yet. I post it after the market closes; send \`${word}\` again after that post.`;
+}
+
+// Why `trail on` cannot be switched on for a day, in words (empty: it can). The rules of 2026-11-30, judged on the record it would be written to
+// (Michael's item 1 of 2026-12-11, evening: "Its existing rules carry over to the stored day"). `which` names the day in the bracket reason
+// ("today" keeps the day path's words as they were).
+export function trailOnRefusals(day: DayRecord, s: TrailSettings, which: string): string[] {
+  const b = storedBracket(day);
+  const why: string[] = [];
+  if (isLoadDay(day)) why.push("it is a load day, and trailing is for normal days only");
+  if (!s.uncapped && !TRAIL_CAPPED.on) why.push("only `trail on uncapped` can be switched on until a real partial fill of a take-profit has been seen after a raise");
+  if (!b) why.push(`no \`bracket stop X% take Y%\` is set for ${which}, and trailing needs it (its stop percent is the default distance, and with the default take-profit of 0.25% the price never gains enough); a bracket is set before \`Armed\``);
+  const take = s.uncapped ? UNCAPPED_TAKE_PCT : (b?.takePct ?? Infinity);
+  if (!(take > s.startPct)) why.push(`the take-profit (${take}%) is not above the start (${s.startPct}%), so no stop would ever be raised`);
+  return why;
+}
+
+const nextDayHead = (nextDate: string, openAt: Date | null, why: string): string => `${dayWord(nextDate)}, the next trading day${openAt ? ` (its session opens at ${centralClock(openAt)})` : ""}${why ? `, because ${why}` : ""}`;
+
+// The day named before its session opens (Michael's answer of 2026-12-11, evening, on group 2's round 3 finding).
+const dayHead = (date: string, openAt: Date | null): string => `${dayWord(date)}${openAt ? ` (its session opens at ${centralClock(openAt)})` : ""}`;
+
+// The reply to `trail on uncapped` stored for a day whose session has not opened (Michael's item 1 of 2026-12-11, evening): the next trading
+// day after the close (`head` from nextDayHead), or the day itself before its open (`head` from dayHead).
+export function trailOnStoredReply(s: TrailSettings, b: { stopPct: number; takePct: number }, head: string, was: boolean): string {
+  return `Trailing on stored for ${head}${was ? " (it was already stored for that day)" : ""}: ${trailInWords(s, b.stopPct)}.${s.uncapped ? ` That day, entries get a take-profit ${UNCAPPED_TAKE_PCT}% away instead of ${b.takePct}%; only uncapped entries are trailed.` : ""} ${trailExplained(s, b.stopPct)} ${RAISES_PAUSE} Not in a load window, and not used if that day becomes a load day. For that day only: off again at the start of the trading day after it, or with \`trail off\` at any time before that day's close.`;
+}
+
+// The reply to `trail off` that cleared the switch stored for a day whose session has not opened.
+export function trailOffClearedReply(head: string): string {
+  return `Trailing cleared for ${head}: the \`trail on\` stored for that day is removed, so that day starts with trailing off and entries get the bracket's own take-profit.`;
+}
+
+// `trail off` with nothing stored for a day whose session has not opened: nothing is written.
+export function trailOffNothingReply(head: string): string {
+  return `Nothing was stored for ${head}: trailing was not on for that day, so \`trail off\` changes nothing.`;
+}
+
+// Nothing stored for the next trading day (the cases of pairNotStoredReply, in the same words).
+// `word` is the command as sent (`trail on uncapped`, `trail on` or `trail off`; group 2, round 1: never a command that would be refused).
+export function trailNotStoredReply(word: string, nextDate: string | null, why: string, reason: "no_record" | "not_trading_day" | "calendar"): string {
   const lead = `Nothing was stored: ${why ? `${why}, so ` : ""}\`${word}\` is for the next trading day`;
   if (reason === "calendar" || nextDate === null) return `${lead}, and I cannot read that day from Alpaca's calendar. Send \`${word}\` again in a few minutes, or on the morning of the trading day.`;
   if (reason === "not_trading_day") return `${lead}, ${dayWord(nextDate)}, and my record of that day says it is not a trading day. Send \`${word}\` on the morning of the trading day.`;
@@ -1224,9 +1268,13 @@ export class CommandProcessor {
     const day = await this.d.store.getDay(date);
     const word = `trail ${cmd.on ? "on" : "off"}`;
     const later = "Send it on the morning of the trading day (it is for that day only)";
-    if (!day?.isTradingDay) return void (await this.say(`Today is not a trading day, so \`${word}\` changes nothing now. ${later}.`));
+    // Michael's item 1 of 2026-12-11 (evening): after today's close, or on a day with no session, stored for the next trading day, found as
+    // `pair on` and `capped on` find it (pairGoesToToday). Before the close of a trading day, everything below is as before.
+    if (!pairGoesToToday(day, now)) return void (await this.trailForNextDay(cmd, date, day, now));
     if (day.status === "lapsed") return void (await this.say(`Today opened with limits undecided, so there is no trading and \`${word}\` changes nothing now. ${later}.`));
-    if (day.closeAt && now >= day.closeAt) return void (await this.say(`Today's trading is over, so \`${word}\` changes nothing now. ${later}${cmd.on ? `, after the bracket has been set for it` : ""}.`));
+    // Michael's answer of 2026-12-11 (evening), on group 2's round 3 finding: before the day's session opens (the morning, and from 11:00 PM
+    // Central the evening before, when the date in New York is already that day) the replies name the day and `trail off` clears the switch.
+    if (sessionPhase(day, now) === "before_open") return void (await this.trailBeforeOpen(cmd, date, day, now));
     const was = storedTrail(day);
     if (!cmd.on) {
       if (!trailUsed(day)) return void (await this.say("Trailing has not been on today, so `trail off` changes nothing."));
@@ -1241,12 +1289,7 @@ export class CommandProcessor {
     }
     const s = cmd.settings;
     const b = storedBracket(day);
-    const why: string[] = [];
-    if (isLoadDay(day)) why.push("it is a load day, and trailing is for normal days only");
-    if (!s.uncapped && !TRAIL_CAPPED.on) why.push("only `trail on uncapped` can be switched on until a real partial fill of a take-profit has been seen after a raise");
-    if (!b) why.push("no `bracket stop X% take Y%` is set for today, and trailing needs it (its stop percent is the default distance, and with the default take-profit of 0.25% the price never gains enough); a bracket is set before `Armed`");
-    const take = s.uncapped ? UNCAPPED_TAKE_PCT : (b?.takePct ?? Infinity);
-    if (!(take > s.startPct)) why.push(`the take-profit (${take}%) is not above the start (${s.startPct}%), so no stop would ever be raised`);
+    const why = trailOnRefusals(day, s, "today");
     if (why.length > 0 || !b) return void (await this.say(`Trailing not switched on: ${why.join("; and ")}.`));
     // What an earlier `trail on uncapped` of the day left, trailed again (TRAIL_AGAIN_AFTER_OFF).
     const again = !was && s.uncapped ? uncappedLeft(day, await this.d.store.listOrders(date)) : null;
@@ -1258,6 +1301,98 @@ export class CommandProcessor {
     await this.say(
       `Trailing on for today${was ? " (it was already on)" : ""}: ${trailInWords(s, b.stopPct)}.${noEntries ? ` No entries are left today (last entry ${centralClock(lastEntryAt!)}), so no new position will be trailed.` : s.uncapped ? ` Entries sent from now on get a take-profit ${UNCAPPED_TAKE_PCT}% away instead of ${b.takePct}%; only uncapped entries are trailed.` : ""}${again ? ` Trailed again from where their stops stand: ${again}.` : ""} ${trailExplained(s, b.stopPct)} ${RAISES_PAUSE} Not in a load window. Off again at the start of the next trading day, or with \`trail off\`.`,
     );
+  }
+
+  // `trail on uncapped` / `trail off` on a trading day before its session opens (Michael's answer of 2026-12-11, evening, on group 2's round 3
+  // finding: "Outside the open session, the replies name the day (as `pair on` does), and `trail off` on a day trailing has not run yet clears
+  // the setting instead of writing "off"."). The day's own record, as the day path writes it (the worker's copy replaced at once, `dayWritten`),
+  // and the day path's rules judged on it; the replies are those of the next-day route, naming the day. Trailing cannot have run before the
+  // open (no entry is sent before it), so `trail off` removes the switch and its span (`clearPhases`): the day reads as if trailing was never on.
+  private async trailBeforeOpen(cmd: { on: false } | { on: true; settings: TrailSettings }, date: string, day: DayRecord, now: Date): Promise<void> {
+    const head = dayHead(date, day.openAt);
+    const was = storedTrail(day);
+    if (!cmd.on) {
+      if (!trailUsed(day)) {
+        this.d.log?.("trail_not_stored", { date, on: false, reason: "nothing_stored", beforeOpen: true });
+        await this.say(trailOffNothingReply(head));
+        return;
+      }
+      const written = await clearPhases(this.d.store, date, [TRAIL_PHASE, TRAIL_UNCAPPED_PHASE]);
+      this.d.dayWritten?.(written);
+      this.d.log?.("trail_switch", { date, on: false, was: was !== null, cleared: true, beforeOpen: true });
+      await this.say(trailOffClearedReply(head));
+      return;
+    }
+    const s = cmd.settings;
+    const b = storedBracket(day);
+    const refusals = trailOnRefusals(day, s, "that day");
+    if (refusals.length > 0 || !b) {
+      this.d.log?.("trail_not_stored", { date, on: true, reason: "refused", why: refusals.join("; "), beforeOpen: true });
+      await this.say(`Nothing was stored: \`trail on${s.uncapped ? " uncapped" : ""}\` is for ${head}, and ${refusals.join("; and ")}.`);
+      return;
+    }
+    const written = await setPhase(this.d.store, date, TRAIL_PHASE, formatTrail(s), { [TRAIL_UNCAPPED_PHASE]: nextSpans(day, s.uncapped, now) });
+    this.d.dayWritten?.(written);
+    this.d.log?.("trail_switch", { date, on: true, was: was !== null, uncapped: s.uncapped, distancePct: s.distancePct, startPct: s.startPct, stepPct: s.stepPct, beforeOpen: true });
+    await this.say(trailOnStoredReply(s, b, head, was !== null));
+  }
+
+  // `trail on uncapped` / `trail off` after today's close, or on a day with no session (Michael's item 1 of 2026-12-11, evening): stored in the
+  // next trading day's record exactly as `pair on` and `capped on` are (the same day-finding and the same "nothing stored" cases). The rules of
+  // the day path apply to the record it would be written to: refused on a load day, without a bracket set for that day (a stored one counts),
+  // and `trail on` without `uncapped` as today; `uncapped` takes no percent (the parser). `trail off` removes the stored switch and its span, so
+  // that day reads as if trailing was never on; with nothing stored it writes nothing. One `trail_switch` row (`sentOn`, `nextTradingDay`), or
+  // one `trail_not_stored` row with the reason.
+  private async trailForNextDay(cmd: { on: false } | { on: true; settings: TrailSettings }, date: string, today: DayRecord | null, now: Date): Promise<void> {
+    const on = cmd.on;
+    const word = cmd.on ? (cmd.settings.uncapped ? "trail on uncapped" : "trail on") : "trail off";
+    const why = pairNextWhy(date, today);
+    let next: Awaited<ReturnType<NextSessionFinder["next"]>> = null;
+    try {
+      next = await this.d.sessions.next(now);
+    } catch (err) {
+      this.d.log?.("trail_not_stored", { sentOn: date, on, reason: "calendar", error: (err as Error).message });
+      await this.say(trailNotStoredReply(word, null, why, "calendar"));
+      return;
+    }
+    if (!next) {
+      this.d.log?.("trail_not_stored", { sentOn: date, on, reason: "calendar" });
+      await this.say(trailNotStoredReply(word, null, why, "calendar"));
+      return;
+    }
+    const nextWhy = next.date === date ? "" : why;
+    // Read just before writing, as `pair on` does.
+    const target = await this.d.store.getDay(next.date);
+    if (!target || !target.isTradingDay) {
+      const reason = target ? "not_trading_day" : "no_record";
+      this.d.log?.("trail_not_stored", { sentOn: date, on, reason, date: next.date });
+      await this.say(trailNotStoredReply(word, next.date, nextWhy, reason));
+      return;
+    }
+    const openAt = target.openAt ?? next.openAt;
+    if (!cmd.on) {
+      if (!trailUsed(target)) {
+        this.d.log?.("trail_not_stored", { sentOn: date, on, reason: "nothing_stored", date: next.date });
+        await this.say(trailOffNothingReply(nextDayHead(next.date, openAt, nextWhy)));
+        return;
+      }
+      await clearPhases(this.d.store, next.date, [TRAIL_PHASE, TRAIL_UNCAPPED_PHASE]);
+      this.d.log?.("trail_switch", { date: next.date, on: false, was: storedTrail(target) !== null, cleared: true, sentOn: date, nextTradingDay: true });
+      await this.say(trailOffClearedReply(nextDayHead(next.date, openAt, nextWhy)));
+      return;
+    }
+    const s = cmd.settings;
+    const b = storedBracket(target);
+    const refusals = trailOnRefusals(target, s, "that day");
+    if (refusals.length > 0 || !b) {
+      this.d.log?.("trail_not_stored", { sentOn: date, on, reason: "refused", why: refusals.join("; "), date: next.date });
+      await this.say(`Nothing was stored: \`trail on${s.uncapped ? " uncapped" : ""}\` is for ${dayWord(next.date)}, the next trading day${nextWhy ? ` (${nextWhy})` : ""}, and ${refusals.join("; and ")}.`);
+      return;
+    }
+    const was = storedTrail(target);
+    await setPhase(this.d.store, next.date, TRAIL_PHASE, formatTrail(s), { [TRAIL_UNCAPPED_PHASE]: nextSpans(target, s.uncapped, now) });
+    this.d.log?.("trail_switch", { date: next.date, on: true, was: was !== null, uncapped: s.uncapped, distancePct: s.distancePct, startPct: s.startPct, stepPct: s.stepPct, sentOn: date, nextTradingDay: true });
+    await this.say(trailOnStoredReply(s, b, nextDayHead(next.date, openAt, nextWhy), was !== null));
   }
 
   // The status line: on (its settings), or off with what it left over; nothing on a day it was never on.
@@ -1326,7 +1461,7 @@ export class CommandProcessor {
       `Stop flag: ${flag?.on ? `ON (${flag.reason})` : "off"}`,
       `Market: ${clock.isOpen ? "open" : "closed"} by Alpaca's clock; ${phaseText}${disagree}`,
       // Michael's yes of 2026-12-03 (about 7:15 AM, item 4): an exit pair switch stored for the next session (an evening `pair on`) shows here.
-      next ? `Next session: ${dayWord(next.date)}, opens ${centralClock(next.openAt)}${nextDay ? `, limits ${nextDay.status}` : ", limits request not posted yet"}${nextDay && exitPairOn(nextDay) ? ", exit pairs on" : ""}${nextDay && cappedWillApply(nextDay) !== null ? `, capped entries on (cushion ${pctWords(cappedWillApply(nextDay)!)})` : ""}` : "",
+      next ? `Next session: ${dayWord(next.date)}, opens ${centralClock(next.openAt)}${nextDay ? `, limits ${nextDay.status}` : ", limits request not posted yet"}${nextDay && exitPairOn(nextDay) ? ", exit pairs on" : ""}${nextDay && cappedWillApply(nextDay) !== null ? `, capped entries on (cushion ${pctWords(cappedWillApply(nextDay)!)})` : ""}${nextDay && storedTrail(nextDay) ? `, trail on (${storedTrail(nextDay)!.uncapped ? "uncapped" : "capped"}${isLoadDay(nextDay) ? ", NOT used: a load day" : ""})` : ""}` : "",
       day ? `Today (${day.tradeDate}): ${day.status}${day.isTradingDay ? `, limits: ${describeLimits(day.limits)}` : ""}` : "Today: not set up yet",
       day && day.isTradingDay ? loadLine(day).replace(/^5\. mode: /, "Mode today: ") : "",
       day && day.isTradingDay && day.status === "approved" ? firstEntryStatus(day, this.d.settings.firstEntryMinutesAfterOpen) : "",

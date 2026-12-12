@@ -276,7 +276,7 @@ export function trailLine(day: Pick<DayRecord, "phases">): string | null {
   if (!s) return null;
   if (isLoadDay(day)) return "7. trail: on but NOT used: it is a load day, and it applies on normal days only";
   const b = storedBracket(day);
-  return `7. trail: on, ${trailInWords(s, b?.stopPct ?? null)}; today only, not in a load window${s.uncapped && b ? `. Entries sent while it is on get that take-profit instead of the bracket's ${b.takePct}%` : ""}`;
+  return `7. trail: on, ${trailInWords(s, b?.stopPct ?? null)}; that day only, not in a load window${s.uncapped && b ? `. Entries sent while it is on get that take-profit instead of the bracket's ${b.takePct}%` : ""}`;
 }
 // For the one-line posts (Armed, the morning line): nothing when off or on a load day.
 export function trailSuffix(day: DayRecord): string {

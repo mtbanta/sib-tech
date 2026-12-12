@@ -342,6 +342,9 @@ test("through the worker, item d (was answer 3): partly filled (4 of 9) at the t
   assert.deepEqual(w.sim.stopLog.map((x) => [x.qty, x.stopPrice]), [[4, 98.9]], "one fresh stop for the 4");
   assert.equal(w.sim.heldQty("AAA"), 4);
   assert.equal(w.mentioned().length, 0, "no alert to Michael");
+  // Michael's item 2 of 2026-12-11 (evening): the summary's count of this piece d case, apart from the fresh stops after a partial take-profit.
+  const gap = await w.r.store.getControl<any>(`stop_gap:${D}`);
+  assert.deepEqual([gap?.freshStops, gap?.freshStopShares, gap?.cappedPartialStops, gap?.cappedPartialStopShares], [1, 4, 1, 4], JSON.stringify(gap));
   assert.ok(!w.logged.some((x) => x.level === "error"), w.logged.filter((x) => x.level === "error").map((x) => x.event).join(","));
 });
 

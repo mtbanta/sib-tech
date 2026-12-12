@@ -75,7 +75,7 @@ test("A4, Tuesday's QXO shape: a partial take-profit leaves 9 shares; the take-p
   assert.equal(ev.data.symbol, "QXO");
   assert.equal(ev.data.qty, 9);
   assert.equal(typeof ev.data.msFromStopCancel, "number");
-  assert.deepEqual(w.fresh, [{ symbol: "QXO", shares: 9 }], "counted for the summary's stop-gap line");
+  assert.deepEqual(w.fresh, [{ symbol: "QXO", shares: 9, cappedPartial: false }], "counted for the summary's stop-gap line");
   assert.ok(w.memory.freshStops.has(id));
   assert.equal(w.sim.oversellAttempts, 0);
   assert.equal(w.sim.heldQty("QXO"), 9, "the shares are still held, now protected");
@@ -306,7 +306,7 @@ test("A4: the summary's stop-gap line counts the fresh stops beside the sales; a
   m.onFreshStop({ shares: 3 });
   assert.equal(m.settle(MID), true, "a fresh stop counts as a change to save");
   const line = stopGapLine(m.totals());
-  assert.equal(line, "Fresh stops after a partial take-profit: 2 placed (12 shares); no remainder sold at market at that step.");
+  assert.equal(line, "Fresh stops after a partial take-profit: 2 placed (12 shares); no remainder sold at market at that step. Capped entries partly filled at the 5-second limit and kept with a fresh stop or exit pair: none.");
   const old = stopGapLine({ sales: 1, shares: 7, wouldHaveFilled: 0, unmeasured: 0, dollarsVsWaiting: 0.5 });
   assert.ok(old.startsWith("Fresh stops after a partial take-profit: none placed; 1 remainder sold at market at that step instead (7 shares; "), old);
 });
@@ -314,7 +314,7 @@ test("A4: the summary's stop-gap line counts the fresh stops beside the sales; a
 // ------------------------------------------- group 2 review, rounds 1 and 2 (messaging only) ------------------------------------------
 
 test("group 2, finding 1 (round 2 wording): the stop-gap line names only the fresh-stop step and its own market sales; zero case; singular and plural right", () => {
-  assert.equal(stopGapLine({ sales: 0, shares: 0, wouldHaveFilled: 0, unmeasured: 0, dollarsVsWaiting: 0 }), "Fresh stops after a partial take-profit: none placed today, and no remainder sold at market at that step.");
+  assert.equal(stopGapLine({ sales: 0, shares: 0, wouldHaveFilled: 0, unmeasured: 0, dollarsVsWaiting: 0 }), "Fresh stops after a partial take-profit: none placed today, and no remainder sold at market at that step. Capped entries partly filled at the 5-second limit and kept with a fresh stop or exit pair: none.");
   const one = stopGapLine({ sales: 1, shares: 1, wouldHaveFilled: 0, unmeasured: 0, dollarsVsWaiting: -0.01, freshStops: 1, freshStopShares: 1 });
   assert.ok(one.startsWith("Fresh stops after a partial take-profit: 1 placed (1 share); 1 remainder sold at market at that step instead (1 share; Alpaca refused the fresh stop, or another position shared the symbol). Of the sales, 0 would have filled"), one);
   const salesOnly = stopGapLine({ sales: 2, shares: 9, wouldHaveFilled: 1, unmeasured: 0, dollarsVsWaiting: 0.12 });
@@ -350,8 +350,8 @@ test("group 2, round 2 (probe 2): a stuck remainder later protected by its fresh
     if (shape === "stuck") assert.ok(freshStopOrder(w, "LUNR") && !w.sim.sellLog.some((x) => x.symbol === "LUNR"), `${shape}: the remainder got its fresh stop`);
     else assert.ok(w.sim.sellLog.some((x) => x.symbol === "LUNR"), `${shape}: the remainder was sold (outside the fresh-stop step)`);
     assert.ok(!/none today|no remainder(s)? (was )?sold\b(?! at market at that step)/.test(line), `${shape}: no general claim: ${line}`);
-    if (shape === "stuck") assert.equal(line, "Fresh stops after a partial take-profit: 1 placed (3 shares); no remainder sold at market at that step.");
-    else assert.equal(line, "Fresh stops after a partial take-profit: 1 placed (3 shares); no remainder sold at market at that step.");
+    if (shape === "stuck") assert.equal(line, "Fresh stops after a partial take-profit: 1 placed (3 shares); no remainder sold at market at that step. Capped entries partly filled at the 5-second limit and kept with a fresh stop or exit pair: none.");
+    else assert.equal(line, "Fresh stops after a partial take-profit: 1 placed (3 shares); no remainder sold at market at that step. Capped entries partly filled at the 5-second limit and kept with a fresh stop or exit pair: none.");
   }
 });
 
