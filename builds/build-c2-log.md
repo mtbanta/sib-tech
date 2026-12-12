@@ -1499,3 +1499,11 @@ Paper trading only. Research input for a human decision, never an instruction to
   - Under the standing rules the builder stops here and asks Michael; nothing merged or deployed. Live stays v63 (`4d2635b`); `rollback-v63` already marks it.
 - **Item 3, the proposal** (document, three rounds): `builds/c2-proposal-2026-12-11-screen-after-open.md`. Round 1 CHANGES REQUIRED (2 blocking: a percent-of-session error; a false claim that the switch-while-flat steps work after the open without a pause, so a new guard is needed, G2 a "list pending" hold; 11 notes), fixed in `5f70a4c`; round 2 PASS (2 notes, applied in `80e392c`); round 3 (fresh reviewer) notes only, none blocking (G2's scope and retries, a MOD price range, one citation), applied in `b467a41`.
 - Free space 77 GB.
+
+## Michael's answer on the group 2 round 3 finding (Friday 2026-12-11, evening), saved verbatim
+
+The builder asked (one question, three options): "Item 1 (`trail on uncapped` stored the day before) stopped in group 2's last review round. ... What should I do?", with the options "Fix, 3 new rounds (Recommended)" ("Outside the open session, the replies name the day (as `pair on` does), and `trail off` on a day trailing has not run yet clears the setting instead of writing "off". Then 3 fresh rounds for groups 1 and 2, and deploy tonight or this weekend if all pass. In session, behaviour stays exactly as today."), "Deploy as reviewed" and "Hold all of it". His answer, word for word:
+
+````text
+Fix, 3 new rounds (Recommended)
+````
