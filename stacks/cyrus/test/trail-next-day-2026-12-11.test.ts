@@ -44,7 +44,7 @@ test("after the close: `trail on uncapped` is stored for the next trading day (i
   const reply = await w.send("trail on uncapped");
   assert.equal(
     reply,
-    "Trailing on stored for Tuesday 2026-11-03, the next trading day (its session opens at 8:30 AM CT), because Monday 2026-11-02's session has closed: uncapped (take-profit 20%), distance 1% (the bracket's stop), start 0.5%, step 0.25%. That day, entries get a take-profit 20% away instead of 2%; only uncapped entries are trailed. Start: the stop is first raised once the price is 0.5% above the buy price. Distance: it is set 1% below the price. Step: each raise is at least 0.25% of the buy price. No stop is raised while a stop flag is on; raises come back after `resume` (the first may be up to 60 seconds later). Not in a load window, and not used if that day becomes a load day. For that day only: off again at the start of the trading day after it, or with `trail off` (sent before that day's close; sent after this close, it clears what is stored).",
+    "Trailing on stored for Tuesday 2026-11-03, the next trading day (its session opens at 8:30 AM CT), because Monday 2026-11-02's session has closed: uncapped (take-profit 20%), distance 1% (the bracket's stop), start 0.5%, step 0.25%. That day, entries get a take-profit 20% away instead of 2%; only uncapped entries are trailed. Start: the stop is first raised once the price is 0.5% above the buy price. Distance: it is set 1% below the price. Step: each raise is at least 0.25% of the buy price. No stop is raised while a stop flag is on; raises come back after `resume` (the first may be up to 60 seconds later). Not in a load window, and not used if that day becomes a load day. For that day only: off again at the start of the trading day after it, or with `trail off` at any time before that day's close.",
   );
   assert.ok(reply.length < 2000);
   const p = await phasesOf(w.store, T);
@@ -99,8 +99,17 @@ test("after the close: `trail off` clears what is stored (both keys removed, so 
 
 test("after the close, before the evening post (no record for the next day) and on a weekend: the same day-finding and \"nothing stored\" cases as `pair on`", async () => {
   const w = await cmdWorld("2026-11-02T21:05:00Z", [full(D), full(T)], [D]); // 3:05 PM CT, before the evening post
-  assert.equal(await w.send("trail on uncapped"), "Nothing was stored: Monday 2026-11-02's session has closed, so `trail on` is for the next trading day, Tuesday 2026-11-03, and there is no limits request for that day yet. I post it after the market closes; send `trail on` again after that post.");
-  assert.deepEqual(w.events.at(-1), { event: "trail_not_stored", data: { sentOn: D, on: true, reason: "no_record", date: T } });
+  assert.equal(await w.send("trail on uncapped"), "Nothing was stored: Monday 2026-11-02's session has closed, so `trail on uncapped` is for the next trading day, Tuesday 2026-11-03, and there is no limits request for that day yet. I post it after the market closes; send `trail on uncapped` again after that post.");
+  assert.equal(await w.send("trail off"), "Nothing was stored: Monday 2026-11-02's session has closed, so `trail off` is for the next trading day, Tuesday 2026-11-03, and there is no limits request for that day yet. I post it after the market closes; send `trail off` again after that post.");
+  assert.deepEqual(w.events.at(-1), { event: "trail_not_stored", data: { sentOn: D, on: false, reason: "no_record", date: T } });
+  // The record says the next day is not a trading day, and the calendar cannot be read: the command as sent is named.
+  const n = await cmdWorld("2026-11-02T22:00:00Z", [full(D), full(T)], [D, T]);
+  await n.store.updateDay(T, { isTradingDay: false });
+  assert.match(await n.send("trail on uncapped"), /my record of that day says it is not a trading day\. Send `trail on uncapped` on the morning of the trading day\.$/);
+  const c = await cmdWorld("2026-11-02T22:00:00Z", [full(D)], [D]); // no next session in the calendar
+  assert.match(await c.send("trail on uncapped"), /^Nothing was stored: .*`trail on uncapped` is for the next trading day, and I cannot read that day from Alpaca's calendar\. Send `trail on uncapped` again in a few minutes/);
+  assert.equal(c.events.at(-1)!.event, "trail_not_stored");
+  assert.equal(c.events.at(-1)!.data.reason, "calendar");
   // A Saturday: the next trading day is Monday, whose record exists.
   const s = await cmdWorld("2026-11-07T18:00:00Z", [full("2026-11-09")], ["2026-11-09"]);
   await setPhase(s.store, "2026-11-09", BRACKET_PHASE, BRACKET);

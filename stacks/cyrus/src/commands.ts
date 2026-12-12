@@ -126,7 +126,7 @@ const nextDayHead = (nextDate: string, openAt: Date | null, why: string): string
 
 // The reply to `trail on uncapped` stored for the next trading day (Michael's item 1 of 2026-12-11, evening).
 export function trailOnNextReply(s: TrailSettings, b: { stopPct: number; takePct: number }, nextDate: string, openAt: Date | null, why: string, was: boolean): string {
-  return `Trailing on stored for ${nextDayHead(nextDate, openAt, why)}${was ? " (it was already stored for that day)" : ""}: ${trailInWords(s, b.stopPct)}.${s.uncapped ? ` That day, entries get a take-profit ${UNCAPPED_TAKE_PCT}% away instead of ${b.takePct}%; only uncapped entries are trailed.` : ""} ${trailExplained(s, b.stopPct)} ${RAISES_PAUSE} Not in a load window, and not used if that day becomes a load day. For that day only: off again at the start of the trading day after it, or with \`trail off\` (sent before that day's close; sent after this close, it clears what is stored).`;
+  return `Trailing on stored for ${nextDayHead(nextDate, openAt, why)}${was ? " (it was already stored for that day)" : ""}: ${trailInWords(s, b.stopPct)}.${s.uncapped ? ` That day, entries get a take-profit ${UNCAPPED_TAKE_PCT}% away instead of ${b.takePct}%; only uncapped entries are trailed.` : ""} ${trailExplained(s, b.stopPct)} ${RAISES_PAUSE} Not in a load window, and not used if that day becomes a load day. For that day only: off again at the start of the trading day after it, or with \`trail off\` at any time before that day's close.`;
 }
 
 // The reply to `trail off` after the close that cleared the switch stored for the next trading day.
@@ -140,8 +140,8 @@ export function trailOffNothingReply(nextDate: string, openAt: Date | null, why:
 }
 
 // Nothing stored for the next trading day (the cases of pairNotStoredReply, in the same words).
-export function trailNotStoredReply(on: boolean, nextDate: string | null, why: string, reason: "no_record" | "not_trading_day" | "calendar"): string {
-  const word = `trail ${on ? "on" : "off"}`;
+// `word` is the command as sent (`trail on uncapped`, `trail on` or `trail off`; group 2, round 1: never a command that would be refused).
+export function trailNotStoredReply(word: string, nextDate: string | null, why: string, reason: "no_record" | "not_trading_day" | "calendar"): string {
   const lead = `Nothing was stored: ${why ? `${why}, so ` : ""}\`${word}\` is for the next trading day`;
   if (reason === "calendar" || nextDate === null) return `${lead}, and I cannot read that day from Alpaca's calendar. Send \`${word}\` again in a few minutes, or on the morning of the trading day.`;
   if (reason === "not_trading_day") return `${lead}, ${dayWord(nextDate)}, and my record of that day says it is not a trading day. Send \`${word}\` on the morning of the trading day.`;
@@ -1304,18 +1304,19 @@ export class CommandProcessor {
   // one `trail_not_stored` row with the reason.
   private async trailForNextDay(cmd: { on: false } | { on: true; settings: TrailSettings }, date: string, today: DayRecord | null, now: Date): Promise<void> {
     const on = cmd.on;
+    const word = cmd.on ? (cmd.settings.uncapped ? "trail on uncapped" : "trail on") : "trail off";
     const why = pairNextWhy(date, today);
     let next: Awaited<ReturnType<NextSessionFinder["next"]>> = null;
     try {
       next = await this.d.sessions.next(now);
     } catch (err) {
       this.d.log?.("trail_not_stored", { sentOn: date, on, reason: "calendar", error: (err as Error).message });
-      await this.say(trailNotStoredReply(on, null, why, "calendar"));
+      await this.say(trailNotStoredReply(word, null, why, "calendar"));
       return;
     }
     if (!next) {
       this.d.log?.("trail_not_stored", { sentOn: date, on, reason: "calendar" });
-      await this.say(trailNotStoredReply(on, null, why, "calendar"));
+      await this.say(trailNotStoredReply(word, null, why, "calendar"));
       return;
     }
     const nextWhy = next.date === date ? "" : why;
@@ -1324,7 +1325,7 @@ export class CommandProcessor {
     if (!target || !target.isTradingDay) {
       const reason = target ? "not_trading_day" : "no_record";
       this.d.log?.("trail_not_stored", { sentOn: date, on, reason, date: next.date });
-      await this.say(trailNotStoredReply(on, next.date, nextWhy, reason));
+      await this.say(trailNotStoredReply(word, next.date, nextWhy, reason));
       return;
     }
     const openAt = target.openAt ?? next.openAt;
