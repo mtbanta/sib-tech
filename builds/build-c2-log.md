@@ -1643,3 +1643,40 @@ Each goes through its review group (at least 3 rounds); item 1 touches the trail
 - Disk hygiene: the analysts' scratch folders and the split's large working copies deleted (results and proofs in this log); no worktree but the main checkout; no branch made in this session.
 - Processes: a process list searched for `phase-wait`, `node --test` and `timelimit` finds none.
 - Free space: 77 GB.
+
+## New session: Michael's instructions (Friday 2026-12-11, evening), saved verbatim
+
+````text
+New session, Friday 2026-12-11 evening. Paper trading only. Builder Opus 5.5 at medium effort, Advisor Opus 5.5.
+
+Start: read CLAUDE.md, PROJECT_STATE.md's resume note and the handoff at the end of builds/build-c2-log.md. If main is ahead of GitHub, push first (fetch first; one attempt; keep the full scan output; if refused, stop and tell me). Use this session's own scratch folder.
+
+Tonight's work (my decisions of 2026-12-11 evening, in the C2 log). No change to money code beyond what's asked:
+
+1. trail on uncapped stored the day before, groups 1 and 2. Sent after the close, it's stored for the next trading day, exactly like pair on, bracket and capped on: same day-finding, same reply naming the day, shown in status. Its existing rules carry over to the stored day: refused without a bracket set for that day (a stored bracket counts), normal days only, takes no percent. trail off after the close clears the stored setting. Sent during a session, it behaves exactly as today.
+
+2. Daily summary wording, group 2: the refusal list includes "market is closed" refusals, and the "fresh stops" line says what it counts (piece d cases apart from other new stops).
+
+3. Read-only design proposal, no code: run the screen after the open and build the live list from it. Requirements:
+- A setting for when the live list is sent: track names and prices from the open, then build and send the list at a set time. Say what range of times makes sense and what each costs in trading time; first entries are 8:40 today.
+- A setting for the live list's size (for example 15, 30 or 50 names). On paper the free IEX stream allows 30 symbols: say how sizes over 30 would work on paper (polling, several streams, or not at all) and what changes with full market data live.
+- The price ceiling, checked against live prices (MOD's case).
+- The effect on the 10:30 and 12:30 re-screens and on load days; request and data budget; how the settings are changed (deploy-time or a Discord command, and until when).
+- A paper test plan.
+Options with costs; I decide.
+
+Reviews and deploy:
+- Every group gets at least 3 review rounds; use the time the reviews need.
+- Items 1 and 2 are worker code: full suite, rollback branch for v63 (4d2635b) first, then deploy through the off-hours checker from a clean copy, tonight or over the weekend. The market is closed until Monday 8:30 AM CT.
+- Release number from the checker's output, the start-up record or the approved Fly script.
+- Subagents get the folder rule word for word.
+
+When done: handoff in the C2 log and PROJECT_STATE.md with the new release and its rollback branch, the proposal's location and summary, and Monday 2026-12-14's three wait commands. Then push, disk hygiene, stop every process, and send "safe to restart".
+````
+
+## Session start (written 6:12 PM CT by `date`)
+
+- `git fetch`: `main` and `origin/main` equal (nothing to push). Live still `4d2635b`, v63 per the handoff (measured Friday 11:18 AM CT; to be measured again before the deploy).
+- `rollback-v63` already exists on GitHub and marks `4d2635b` (`git ls-remote origin rollback-v63`: `4d2635b900caf23b4cfae36313641370abce00f0`), so the rollback branch Michael asked for first is in place; not created again.
+- Item 1 is group 1 and group 2 (Michael's instruction above settles the handoff's open question); item 2 group 2; item 3 a document, reviewed as its own group. At least 3 rounds each.
+- Free space 78 GB. Scratch folder: this session's own harness scratch folder, one subfolder per subagent.
