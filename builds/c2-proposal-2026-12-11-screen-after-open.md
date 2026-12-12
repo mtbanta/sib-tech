@@ -78,7 +78,7 @@ Session 1 runs from 8:40 to the 10:30 pause, 110 minutes. Costs use the measured
 | Today (the baseline, not an option) | 8:15 | yesterday's bars, no live price | none | none |
 | L1, just after the open | 8:33 to 8:38 | the opening print on IEX, live IEX prices; no SIP of the session | none for names that stay from the provisional stream (T3, section 5) if their 12 prints are kept; a name swapped in at 8:35 has about 5 minutes to warm (guess) | 0 to 2 |
 | L2, first entry time or a little after | 8:40 to 8:55 | as L1, plus SIP minute bars up to 8:39 at most | 0 to 15 minutes plus warm-up, up to 14 percent of session 1; the gate holds the first entry to the later of 8:40 and the list time (section 4.1) | 0 to about 17 |
-| L3, first SIP quarter hour | 9:01 to 9:15 | SIP minute bars of 8:30 to 8:44 (to 8:59 at 9:15) | 21 to 35 minutes plus warm-up, 19 to 32 percent of session 1 | about 24 (9:01) to 40 (9:15) |
+| L3, first SIP quarter hour | 9:01 to 9:15 | SIP minute bars of 8:30 to 8:44 (to 8:59 at 9:15) | 21 to 35 minutes plus warm-up, 19 to 32 percent of session 1 | about 24 (9:01) to 39 (9:15) |
 
 Why the range stops at 9:15: later times give only more delayed SIP, cost over 35 minutes (a third of session 1 and more) and close in on the 10:30 pause, where the re-screen already builds a list on the session's data.
 
@@ -95,7 +95,7 @@ Costs common to all after-open options: the list post moves to the list time; th
 Michael asked to "track names and prices from the open". On paper the stream carries only 30 names, so tracking more needs REST reads.
 
 - **T1, one snapshot read at the list time.** At 8:15 the screen keeps a ranked, tradable-checked bench (for example the top 60). At the list time one snapshot read of the bench gives each name's live IEX price and IEX bar so far. Cost: about 1 market data request for 60 names (guess: a request of 20 names is measured; the most names one request takes is not, one request of 100 and of 200 would measure it). Simple. Sees one moment.
-- **T2, snapshot polling from the open.** As T1, but read the bench every 30 to 60 seconds from 8:30 to the list time, keeping each name's opening price, high, low and IEX volume. Cost: at 30 s polling to 8:35, about 10 requests; to 9:15, about 90 (guess on batch size). Lets the list use the opening move (for example skip names that gapped hard or stopped trading). More code; IEX volume stays thin. Bounds (Michael's rule: every retry loop has a limit and a backoff): a failed poll is not retried at once; the next poll waits twice as long after each failure (30, 60, then 120 seconds at most), and after 3 failures in a row polling stops for the day and the list falls back to T1's single read at the list time.
+- **T2, snapshot polling from the open.** As T1, but read the bench every 30 to 60 seconds from 8:30 to the list time, keeping each name's opening price, high, low and IEX volume. Cost: at 30 s polling to 8:35, about 10 requests; to 9:15, about 90 (guess on batch size). Lets the list use the opening move (for example skip names that gapped hard or stopped trading). More code; IEX volume stays thin. Bounds (Michael's rule: every retry loop has a limit and a backoff): a failed poll is not retried at once; the next poll waits twice as long after each failure, starting from the polling interval (with 30 s polling: 30, 60, then 120 seconds at most; never more than 120), and after 3 failures in a row polling stops for the day and the list falls back to T1's single read at the list time.
 - **T3, a provisional stream (recommended with T1).** The top 30 or fewer bench names stream from Armed, as today, so they are warm. At the list time names that fail the live checks are swapped for the next bench names while still flat. This is option 3 of the MOD investigation ("A re-check at the open, while flat"), generalised to any list time. Cost: the switch steps exist only for a paused account, so this needs the new guard of section 4.1 (G1 or G2, new group 1 code); keeping warm windows for names that stay needs the small strategy change in section 4.2.
 - **T4, SIP delayed minute bars of the bench** (from about 8:47). Adds consolidated activity, 16 minutes late. Cost: 1 to a few requests per read (guess). Only useful with L3 or later.
 
@@ -224,7 +224,7 @@ Each step has its pass criteria written here, before any test. Every step keeps 
 ## 13. Open questions for Michael
 
 1. Fork A (wait for the list) or Fork B (trade the 8:15 list from 8:40 and swap later, with open positions)?
-2. The list time default: 8:35 (live prices, little else), or about 9:01 (the first quarter hour of consolidated data, about 24 fewer entries in session 1 at 1.127 a minute (21 minutes), about 40 at 9:15 (35 minutes), one day's rate)?
+2. The list time default: 8:35 (live prices, little else), or about 9:01 (the first quarter hour of consolidated data, about 24 fewer entries in session 1 at 1.127 a minute (21 minutes), about 39 at 9:15 (35 minutes), one day's rate)?
 3. Is the goal of the move only the price ceiling (MOD), or also a different rank built on the session's activity? The second needs R2 or R3 and is a strategy change.
 4. A name with no recent IEX trade at the list time: keep it on yesterday's close, check it against a SIP bar, or skip it?
 5. Bench size (60 proposed) and whether its tradable checks may all run at 8:15.
