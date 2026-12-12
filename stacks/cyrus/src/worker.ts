@@ -30,6 +30,7 @@ import { closeOut, type CloseoutOptions } from "./closeout.ts";
 import { OrderGate, peakKey } from "./gate.ts";
 import { resetOldShapeFutureDays, armDay, calendarNote, ensureDay, lapseIfUndecided, NextSessionFinder, NudgeTries, postLimitsRequest, postMorningReview, postReminderIfNeeded, postUndecidedNudges, suggestedFromHistory, type MorningSteps } from "./morning.ts";
 import { ProgressGap, RetryBackoff } from "./retry-backoff.ts";
+import { NotFlatWatch, type BeforeOpen } from "./not-flat-watch.ts";
 import { BARE_GRACE_MS, enforceDailyLoss, fastLostExitSale, LossStopMemory, notePairBroken, notePairPartFilled, noteTimedOutStopEnded, settleFreshStop, SyncMemory, sweepEntriesWhileStopped, syncOrders } from "./risk.ts";
 import { isExitPair } from "./exit-pair.ts";
 import { bracketAt } from "./bracket.ts";
@@ -201,8 +202,6 @@ export function notSwitchedWhy(pause: { on: boolean } | null, stop: StopFlag | n
   return stop?.on ? "the stop flag is on" : "trading is no longer paused for the mid-day cycle";
 }
 
-// Michael's decision 5 of 2026-11-24: at most one alert per this long for a not-flat check that keeps failing outside the session.
-export const NOT_FLAT_FAIL_ALERT_MS = 30 * 60_000;
 
 // Michael's request of 2026-12-02 (logging only): who cancelled a bracket's stop that Alpaca's live updates reported cancelled while its
 // take-profit had partly filled. Alpaca cancels a bracket's stop itself at the take-profit's first piece, 1 to 4 ms after it on every case
@@ -313,8 +312,9 @@ export class Worker {
   // Review round 5 (finding 3): the last day record read for today, used when the database cannot be read.
   private lastDay: DayRecord | null = null;
   private lastDayFallbackAlert = 0;
-  // Michael's decision 5 of 2026-11-24: when a failed not-flat check outside the session last posted its alert.
-  private lastNotFlatFailAlert = 0;
+  // Michael's instructions of 2026-12-12: outside market hours, when the not-flat check is tried again after a failure and which alerts
+  // about the failure are posted (not-flat-watch.ts). Replaces the 30-minute alert of decision 5 of 2026-11-24.
+  private readonly notFlatWatch = new NotFlatWatch();
   private passDegraded = false;
   private lastMigrateAlert = 0;
   // The loss stop's own schedule and memory, and the date its first check after this start (with today's equity history) worked.
@@ -1179,12 +1179,15 @@ export class Worker {
       });
   }
 
-  // Runs on every pass, on any day. Loads the remembered state after a restart. Outside the session (before the
+  // Runs on every pass, on any day (outside market hours, after a failure, only when not-flat-watch.ts says the next try is due; see
+  // pass()). Loads the remembered state after a restart. Outside the session (before the
   // open, after the close, a weekend) any position that is held counts as not flat, even if no flag was ever
   // saved (the worker was down across the close, or the database was down when a close-out failed): it sets the
   // flag, saves it, and alerts. Clears the flag as soon as the account is seen flat, and then puts the borrowing
   // cap back to 1 if that happens outside the session.
-  private async notFlatCheck(today: DayRecord, now: Date): Promise<void> {
+  // Returns "skipped" when a close-out or carried sale was running, so nothing was read (2026-12-12: such a pass is neither a success nor
+  // a failure for the retry schedule outside market hours); otherwise "checked".
+  private async notFlatCheck(today: DayRecord, now: Date): Promise<"checked" | "skipped"> {
     if (!this.notFlatLoaded) {
       const saved = await this.d.store.getControl<NotFlatState>(CONTROL_NOT_FLAT);
       this.notFlatLoaded = true;
@@ -1196,18 +1199,18 @@ export class Worker {
     }
     const idle = !this.closingOut && !this.inflight.has("closeout") && !this.inflight.has("carried");
     const outside = sessionPhase(today, now) !== "open";
-    if (!idle) return;
+    if (!idle) return "skipped";
     // During the session a held position is normal, but one this worker did not enter today is a carried one (the
     // worker was down across the close, or came back after the open): flag it like any other carried position.
     if (!outside && !this.notFlat) {
       await this.scanForCarried(today, now);
-      return;
+      return "checked";
     }
-    if (!(this.notFlat || outside)) return;
+    if (!(this.notFlat || outside)) return "checked";
     const held = (await this.d.broker.listPositions()).map((p) => p.symbol);
     const date = etDate(now);
     if (held.length === 0) {
-      if (!this.notFlat) return;
+      if (!this.notFlat) return "checked";
       await this.setNotFlat(false, [], date);
       await this.say("commands", "The account is flat now, so the not-flat flag is cleared.");
       if (outside) {
@@ -1217,7 +1220,7 @@ export class Worker {
           await this.say("commands", "The account is flat, but I could not set the borrowing cap back to 1. Check it before the next open.");
         }
       }
-      return;
+      return "checked";
     }
     if (!this.notFlat) {
       await this.setNotFlat(true, held, date);
@@ -1225,6 +1228,7 @@ export class Worker {
     } else if (!this.notFlatSaved && this.notFlatSaveRetry.due(now.getTime())) {
       await this.setNotFlat(true, held, date); // the earlier save failed (database down): save it again, on the backoff
     }
+    return "checked";
   }
 
   // In-session check, every 30 seconds while nothing is flagged: any held symbol with no stored order from today
@@ -1329,21 +1333,35 @@ export class Worker {
         void this.say("alerts", `**Michael: I cannot read today's record from the database** (${(err as Error).message.slice(0, 100)}). I keep running the daily loss stop, the missing-exit check and the close-out from the copy in memory. The order gate refuses any entry it cannot write down first. I keep trying.`, { mentionOwner: true }).catch(() => undefined);
       }
     }
-    try {
-      await this.notFlatCheck(today, now);
-    } catch (err) {
-      // A failed check must not stop the limits flow, arming or the close-out below; the gate reads the saved flag itself.
-      this.lastTickError = `not-flat check: ${(err as Error).message.slice(0, 120)}`;
-      this.d.log?.("error", "not_flat_check_failed", { error: (err as Error).message.slice(0, 200) });
-      // Michael's decision 5 of 2026-11-24 (with his answer "Not-flat, no mention"): a failed check outside the session posts an alert, without a
-      // mention, at most once per NOT_FLAT_FAIL_ALERT_MS (the check runs every pass). Never waited on (Discord is not in the pass's path).
+    // Michael's instructions of 2026-12-12: in the session the check runs on every pass exactly as before (item 4); outside market hours a
+    // failed check is tried again on the growing waits of not-flat-watch.ts (5 s, 30 s, 2 min, 10 min, then 30 min; on a trading day also
+    // at 60 minutes before Armed and then at least every 5 minutes until the open), and the alerts about the failure follow its pattern
+    // (start, clear, at most one reminder every 6 hours, and the one alert 60 minutes before Armed). Alerts are never waited on.
+    const nfPhase = sessionPhase(today, now);
+    const beforeOpen: BeforeOpen | null = nfPhase === "before_open" && today.openAt ? { tradeDate: today.tradeDate, dayLabel: dayWord(today.tradeDate), openAtMs: today.openAt.getTime() } : null;
+    const postNotFlatAlerts = (alerts: Array<{ text: string; mention: boolean }>): void => {
+      for (const a of alerts) void this.say("alerts", a.text.slice(0, 1800), { mentionOwner: a.mention }).catch(() => undefined);
+    };
+    if (nfPhase === "open") this.notFlatWatch.reset();
+    if (nfPhase === "open" || this.notFlatWatch.due(now.getTime(), beforeOpen)) {
       try {
-        if (sessionPhase(today, now) !== "open" && now.getTime() - this.lastNotFlatFailAlert >= NOT_FLAT_FAIL_ALERT_MS) {
-          this.lastNotFlatFailAlert = now.getTime();
-          void this.say("alerts", `The not-flat check outside market hours failed (${(err as Error).message.slice(0, 100)}). I keep checking every few seconds; while it keeps failing this message repeats at most every 30 minutes. Paper trading only.`).catch(() => undefined);
+        const result = await this.notFlatCheck(today, now);
+        if (nfPhase !== "open" && result === "checked") postNotFlatAlerts(this.notFlatWatch.succeeded(this.d.now().getTime()));
+      } catch (err) {
+        // A failed check must not stop the limits flow, arming or the close-out below; the gate reads the saved flag itself.
+        this.lastTickError = `not-flat check: ${(err as Error).message.slice(0, 120)}`;
+        const outsideTry = nfPhase !== "open";
+        let alerts: Array<{ text: string; mention: boolean }> = [];
+        try {
+          if (outsideTry) alerts = this.notFlatWatch.failed(this.d.now().getTime(), (err as Error).message, beforeOpen);
+        } catch {
+          /* the schedule must never break the pass */
         }
-      } catch {
-        /* an alert must never break the pass */
+        this.d.log?.("error", "not_flat_check_failed", {
+          error: (err as Error).message.slice(0, 200),
+          ...(outsideTry ? { failedTries: this.notFlatWatch.failedTries, nextTryAt: new Date(this.notFlatWatch.dueAt(beforeOpen)).toISOString() } : {}),
+        });
+        postNotFlatAlerts(alerts);
       }
     }
     const steps: MorningSteps = { store: this.d.store, broker: this.d.broker, say: (c, t, o) => this.say(c, t, o), now: this.d.now, feed: this.d.settings.alpaca.dataFeed, firstEntryMinutes: this.d.settings.firstEntryMinutesAfterOpen };
