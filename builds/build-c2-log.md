@@ -1548,3 +1548,9 @@ Paper trading only. Research input for a human decision, never an instruction to
 **Free space:** 76 GB (startup disk, `df`, 7:16 PM CT).
 
 **Scratch folder:** the session's own harness scratch folder; one subfolder per subagent.
+
+## Session close-out (Friday 2026-12-11; written 7:19 PM CT by `date`)
+
+- `main` pushed (scan line kept below in the session); `night-2026-12-11` pushed by name at `9748737` (merged into `main`, `370b4b3`); `rollback-v64` on GitHub.
+- Disk hygiene: the review worktrees and the build worktree removed (`git worktree list` shows only the main checkout); the deploy clone and every review folder deleted; the scratch folder keeps only `build` (edit scripts and test outputs). Free space 77 GB.
+- Processes: no test, wait or review process of this session left running (`ps`); every subagent finished. No waits started (Monday's are text only, above).
