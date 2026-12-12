@@ -224,7 +224,8 @@ test("worker: trailing on for the same day (the trading morning before Armed): r
   const { r } = await evening("position 500\napprove\nbracket stop 1% take 2%");
   r.ownerSays("trail on uncapped", "13:00:00");
   await r.at("13:00:10");
-  assert.ok(last(r).startsWith("Trailing on for today"), last(r));
+  // Michael's answer of 2026-12-11 (evening): before the open the reply names the day.
+  assert.ok(last(r).startsWith("Trailing on stored for Monday 2026-11-02 (its session opens at 8:30 AM CT)"), last(r));
   r.ownerSays("bracket default", "13:01:00");
   await r.at("13:01:10");
   assert.ok(last(r).startsWith("Not changed: trailing is on for that day, and it needs a bracket set. Send `trail off` first, then `bracket default`."), last(r));
@@ -235,14 +236,16 @@ test("worker: trailing on for the same day (the trading morning before Armed): r
   await r.at("13:03:10");
   assert.ok(last(r).startsWith(DEFAULT_REPLY), last(r));
   assert.equal((await r.store.getDay(RD))!.phases[BRACKET_PHASE], BRACKET_DEFAULT_VALUE);
-  assert.equal((await r.store.getDay(RD))!.phases[TRAIL_PHASE], "off");
+  assert.equal((await r.store.getDay(RD))!.phases[TRAIL_PHASE], undefined, "before the open `trail off` clears the switch (Michael's answer of 2026-12-11, evening)");
 });
 
 test("worker: trailing on, then `bracket default` in the same message: refused", async () => {
   const { r } = await evening("position 500\napprove\nbracket stop 1% take 2%");
   r.ownerSays("trail on uncapped\nbracket default", "13:00:00");
   await r.at("13:00:10");
-  assert.ok(last(r).includes("**bracket default**: Not changed: trailing is on for that day"), last(r));
+  // The longer `trail on` reply of 2026-12-11 makes the several-command reply two posts; the refusal is in one of them.
+  const posts = r.said("commands").slice(-3).join("\n");
+  assert.ok(posts.includes("**bracket default**: Not changed: trailing is on for that day"), posts);
   assert.equal((await r.store.getDay(RD))!.phases[BRACKET_PHASE], "stop 1.00 take 2.00");
 });
 

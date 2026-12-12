@@ -162,3 +162,48 @@ test("through the worker: `bracket` and `trail on uncapped` sent on the Sunday b
   for (const o of sent) assert.equal(o.takeProfitPrice, Math.max(Math.round(o.referencePrice * 1.2 * 100) / 100, Math.round((o.referencePrice + 0.02) * 100) / 100), JSON.stringify(o));
   assert.ok(sent.every((o) => isUncappedEntry(r.store.days.get(D)!, o)));
 });
+
+// Michael's answer of 2026-12-11 (evening), on group 2's round 3 finding: outside the open session the replies name the day, and `trail off`
+// on a day trailing has not run yet clears the setting instead of writing "off". From 11:00 PM Central the date in New York is already the
+// next trading day, so that hour takes the day's own record before its open; so does the morning before the open.
+test("from 11:00 PM Central after the close (the date in New York is already the next day): replies name the day, never \"today\"; `trail off` clears exactly as at 10:55 PM; refusals and \"nothing stored\" name the day", async () => {
+  const w = await cmdWorld("2026-11-03T05:15:00Z", [full(D), full(T)], [D, T]); // 11:15 PM CT Monday = Tuesday in New York
+  assert.match(await w.send("trail on uncapped"), /^Nothing was stored: `trail on uncapped` is for Tuesday 2026-11-03 \(its session opens at 8:30 AM CT\), and no `bracket stop X% take Y%` is set for that day, and trailing needs it/);
+  assert.equal(w.events.at(-1)!.event, "trail_not_stored");
+  assert.equal(w.events.at(-1)!.data.reason, "refused");
+  assert.equal(await w.send("trail off"), "Nothing was stored for Tuesday 2026-11-03 (its session opens at 8:30 AM CT): trailing was not on for that day, so `trail off` changes nothing.");
+  await setPhase(w.store, T, BRACKET_PHASE, BRACKET);
+  const before = JSON.stringify(await phasesOf(w.store, T));
+  const on = await w.send("trail on uncapped");
+  assert.ok(on.startsWith("Trailing on stored for Tuesday 2026-11-03 (its session opens at 8:30 AM CT): uncapped (take-profit 20%)"), on);
+  assert.ok(!/today/.test(on), on);
+  assert.equal((await phasesOf(w.store, T))[TRAIL_PHASE], "on uncapped distance day start 0.50 step 0.25");
+  assert.equal(w.written.at(-1)!.phases[TRAIL_PHASE], "on uncapped distance day start 0.50 step 0.25", "the day's own record: the worker's copy is replaced at once");
+  assert.equal(w.events.at(-1)!.data.beforeOpen, true);
+  w.setNow("2026-11-03T05:20:00Z");
+  assert.equal(await w.send("trail off"), "Trailing cleared for Tuesday 2026-11-03 (its session opens at 8:30 AM CT): the `trail on` stored for that day is removed, so that day starts with trailing off and entries get the bracket's own take-profit.");
+  assert.equal(JSON.stringify(await phasesOf(w.store, T)), before, "cleared: the record is as before, as `trail off` at 10:55 PM leaves it");
+  assert.equal(trailUsed(await w.store.getDay(T)), false);
+  assert.equal(w.written.at(-1)!.phases[TRAIL_PHASE], undefined);
+  assert.deepEqual(w.events.at(-1), { event: "trail_switch", data: { date: T, on: false, was: true, cleared: true, beforeOpen: true } });
+  // The same pair of commands at 10:55 PM gives the same record.
+  const e = await cmdWorld("2026-11-03T04:55:00Z", [full(D), full(T)], [D, T]);
+  await setPhase(e.store, T, BRACKET_PHASE, BRACKET);
+  await e.send("trail on uncapped");
+  await e.send("trail off");
+  assert.equal(JSON.stringify(await phasesOf(e.store, T)), before);
+});
+
+test("the morning before the open: the reply names the day; `trail off` clears; from the open on, the day path is as before (\"today\", and `trail off` writes \"off\")", async () => {
+  const w = await cmdWorld(`${D}T13:00:00Z`, [full(D), full(T)], [D, T]); // 7:00 AM CT Monday
+  await setPhase(w.store, D, BRACKET_PHASE, BRACKET);
+  assert.match(await w.send("trail on uncapped"), /^Trailing on stored for Monday 2026-11-02 \(its session opens at 8:30 AM CT\): /);
+  assert.match(await w.send("trail off"), /^Trailing cleared for Monday 2026-11-02 /);
+  assert.equal((await phasesOf(w.store, D))[TRAIL_PHASE], undefined);
+  await w.send("trail on uncapped");
+  w.setNow(`${D}T14:31:00Z`); // 8:31 AM CT, in session
+  assert.match(await w.send("trail on uncapped"), /^Trailing on for today \(it was already on\): /);
+  assert.match(await w.send("trail off"), /^Trailing off for today: /);
+  assert.equal((await phasesOf(w.store, D))[TRAIL_PHASE], "off");
+  assert.deepEqual(w.events.at(-1), { event: "trail_switch", data: { date: D, on: false, was: true } });
+});
