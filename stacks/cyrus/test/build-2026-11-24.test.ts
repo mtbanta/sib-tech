@@ -141,7 +141,7 @@ test("item 2, in a close-out, since option P: the move is sent at the floor and 
 // ---------------- item 5: a failed overnight not-flat check posts an alert ----------------
 import { FakeBot, FakeBroker } from "./helpers.ts";
 import { rig } from "./rig.ts";
-import { NOT_FLAT_FAIL_ALERT_MS } from "../src/worker.ts";
+import { NOT_FLAT_REMINDER_MS } from "../src/not-flat-watch.ts";
 
 function overnightRig() {
   const b = new FakeBroker();
@@ -159,8 +159,10 @@ function overnightRig() {
 }
 const failAlerts = (bot: FakeBot) => bot.posts.filter((p) => p.channel === "alerts" && p.text.includes("not-flat check outside market hours failed"));
 
-test("item 5 of 2026-11-24: a not-flat check that fails outside the session (Monday's 2:11 AM timeout) posts an alert in alerts, without a mention; again only after 30 minutes while it keeps failing", async () => {
-  assert.equal(NOT_FLAT_FAIL_ALERT_MS, 30 * 60_000);
+// Changed on purpose by Michael's instructions of 2026-12-12 (items 1 and 2, and his answer "Same as no-session days" for trading days outside
+// market hours): the alert no longer repeats every 30 minutes; one when failures start, then at most one reminder every 6 hours.
+test("item 5 of 2026-11-24, as changed on 2026-12-12: a not-flat check that fails outside the session (Monday's 2:11 AM timeout) posts one alert in alerts, without a mention; no repeat after 30 minutes", async () => {
+  assert.equal(NOT_FLAT_REMINDER_MS, 6 * 60 * 60_000);
   const { r, bot } = overnightRig();
   await r.at("2026-11-03T08:11:00Z"); // 2:11 AM Central
   const first = failAlerts(bot);
@@ -172,7 +174,7 @@ test("item 5 of 2026-11-24: a not-flat check that fails outside the session (Mon
   await r.at("2026-11-03T08:40:00Z");
   assert.equal(failAlerts(bot).length, 1, "not again within 30 minutes");
   await r.at("2026-11-03T08:41:05Z");
-  assert.equal(failAlerts(bot).length, 2, "again after 30 minutes");
+  assert.equal(failAlerts(bot).length, 1, "no repeat after 30 minutes (2026-12-12)");
 });
 
 test("item 5: a check that succeeds posts nothing; a failure during the session posts no such alert (the decision is for overnight checks)", async () => {
