@@ -95,7 +95,7 @@ test("floorPass: sessions, price band and the dollar-volume floor; ranked by ave
 });
 
 // A fake stream server: each connection follows a script.
-type Script = "accept" | "refuse406" | "noconnect" | "throw" | "acceptThenClosed" | "authFail" | "closeAfterAuth";
+type Script = "accept" | "refuse406" | "refuse406First" | "noconnect" | "throw" | "acceptThenClosed" | "authFail" | "closeAfterAuth";
 function fakeStream(scripts: Script[]) {
   const sockets: Array<{ sent: string[]; closed: boolean; url: string; close406?: () => void }> = [];
   let n = 0;
@@ -115,7 +115,7 @@ function fakeStream(scripts: Script[]) {
         rec.sent.push(data);
         const m = JSON.parse(data);
         if (m.action === "auth") {
-          if (script === "refuse406") emit([{ T: "error", code: 406, msg: "connection limit exceeded" }]);
+          if (script === "refuse406" || script === "refuse406First") emit([{ T: "error", code: 406, msg: "connection limit exceeded" }]);
           else if (script === "authFail") emit([{ T: "error", code: 402, msg: "auth failed" }]);
           else if (script === "closeAfterAuth") setTimeout(() => s.onclose?.({ code: 1008, reason: "limit" }), 0);
           else {
@@ -132,7 +132,8 @@ function fakeStream(scripts: Script[]) {
       },
     };
     all.push({ s });
-    if (script !== "noconnect") emit([{ T: "success", msg: "connected" }]);
+    if (script === "refuse406First") emit([{ T: "error", code: 406, msg: "connection limit exceeded" }]); // refused before "connected"
+    else if (script !== "noconnect") emit([{ T: "success", msg: "connected" }]);
     else setTimeout(() => s.onclose?.({ code: 1006, reason: "" }), 0);
     return s;
   };
@@ -168,6 +169,16 @@ test("second-stream test: a FIRST connection refused for the connection limit st
   assert.equal(f.sockets.length, 1);
   assert.match(r.verdict, /FIRST connection was refused/);
   assert.equal(r.second, null);
+  assert.ok(f.sockets[0]!.closed);
+});
+
+test("second-stream test: a 406 sent before \"connected\" (or without it) also stops at once, one try (round 3, note 1)", async () => {
+  const f = fakeStream(["refuse406First", "accept"]);
+  const r = await runStreamTest({ makeSocket: f.makeSocket, sleep: f.sleep, keyId: KEY, secretKey: SECRET, symbol: "SPY", holdMs: 2_000 });
+  assert.equal(r.tries, 1);
+  assert.equal(f.sockets.length, 1);
+  assert.match(r.verdict, /FIRST connection was refused/);
+  assert.deepEqual(f.waits.filter((w) => w >= 5_000), []);
   assert.ok(f.sockets[0]!.closed);
 });
 
@@ -239,10 +250,10 @@ test("etDateOf, easternOffsetHours and easternToUtcMs: New York dates and the op
   assert.equal(new Date(easternToUtcMs("2026-11-27", "13:00")).toISOString(), "2026-11-27T18:00:00.000Z");
 });
 
-test("outPathAllowed: the project or a Claude scratch folder only; never a key file or a path with ..", () => {
+test("outPathAllowed: a session scratch folder only; never the project, a harness folder, a key file or a path with ..", () => {
   assert.equal(outPathAllowed("/private/tmp/claude-501/s/1/scratchpad/out.json"), true);
-  assert.equal(outPathAllowed("/Users/mtbanta/Projects/sib-tech/builds/x.json"), true);
-  for (const bad of ["/tmp/x.json", "/Users/mtbanta/Downloads/x", "/Users/mtbanta/Projects/sib-tech/stacks/cyrus/.env.local", "/private/tmp/claude-501/../x", "relative.json", null]) assert.equal(outPathAllowed(bad), false, String(bad));
+  assert.equal(outPathAllowed("/private/tmp/claude-501/s/155250461374/scratchpad/arch/s0.json"), true);
+  for (const bad of ["/Users/mtbanta/Projects/sib-tech/builds/x.json", "/Users/mtbanta/Projects/sib-tech/.githooks/pre-push", "/private/tmp/claude-501/-Users-mtbanta-Projects-sib-tech/x/tasks/y", "/private/tmp/claude-501/s/1/scratchpad/a b", "/tmp/x.json", "/Users/mtbanta/Downloads/x", "/Users/mtbanta/Projects/sib-tech/stacks/cyrus/.env.local", "/private/tmp/claude-501/../x", "relative.json", null]) assert.equal(outPathAllowed(bad), false, String(bad));
 });
 
 test("pageProgress: names seen and names with 12 prints so far", () => {

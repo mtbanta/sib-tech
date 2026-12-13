@@ -3,7 +3,8 @@
 //   2. the approval (no approved limits today means no entry), the arming (the borrowing cap and long only are
 //      set at Alpaca at 5 minutes before the open; an unarmed day does not trade), and no carried position
 //   3. a broker snapshot no older than a few seconds (account, positions, settings, clock): too old means refused
-//   4. the fixed limit checks in limits.ts, including the trades-a-minute cap
+//   4. the fixed limit checks in limits.ts, including the trades-a-minute cap; then, when switched on, the position cap (piece 2 of the
+//      screen-after-open proposal, MAX_OPEN_POSITIONS); the list check (piece 2b, LIST_CHECK) runs earlier, before any request
 //   5. the governor: a slot under the per-minute cap and under Alpaca's request headroom
 //   6. the broker's own switches (long only, borrowing cap no higher than approved)
 //   7. a record of the intent in the database, with a unique id (date, symbol and a running number, because a name
@@ -19,7 +20,7 @@ import type { GateBroker } from "./broker.ts";
 import type { Governor } from "./governor.ts";
 import { MAX_TRADES_PER_MINUTE_LOAD_DAY, checkEntry, tradesCeiling, type EntryContext } from "./limits.ts";
 import { firstEntryMinutes } from "./first-entry.ts";
-import { LOAD_ENTRY_ABOVE_CENTS, LOAD_MAX_POSITION_USD, LOAD_WINDOW_SHARES, afternoonCloseoutPending, beforeLoadWindow, hasLoadEntries, inAfternoonLoad, loadCeilingOn, loadRulesApply, loadWindow } from "./load-mode.ts";
+import { LOAD_ENTRY_ABOVE_CENTS, LOAD_MAX_POSITION_USD, LOAD_WINDOW_SHARES, afternoonCloseoutPending, beforeLoadWindow, hasLoadEntries, inAfternoonLoad, isLoadDay, loadCeilingOn, loadRulesApply, loadWindow } from "./load-mode.ts";
 import { CONTROL_NOT_FLAT, CONTROL_STOP, type NotFlatState, type OrderRecord, type StopFlag, type Store } from "./store.ts";
 import { readPause, readPause2, type MiddayPause } from "./midday.ts";
 import { dayOrderIndex, isActiveOrder } from "./order-index.ts";
@@ -33,6 +34,24 @@ export const MIDDAY_PAUSED = "paused for the mid-day cycle";
 // The refusal while the second mid-day pause (2026-12-06) has entries paused.
 export const MIDDAY_PAUSED_2 = "paused for the second mid-day pause";
 export const AFTERNOON_WINDOW_ENDED = "the afternoon load window has ended (its close-out sells to flat)";
+// The position cap (Michael's answers 10 and 11 of 2026-12-13; piece 2 of builds/c2-proposal-2026-12-13-screen-after-open-revised.md, section 5).
+export const OPEN_CAP_REACHED = "open positions cap reached";
+// The list check (Michael's answer 13 of 2026-12-13: "Add the gate check that refuses any name not on the current list."; piece 2b).
+export const NOT_ON_LIST = "not on the current list";
+
+// Whether the position cap applies now: on a normal day only, for now (section 5: "the cap does not apply there for now" on load days and in the
+// afternoon load window; Michael's answers 8 and 14 move them later, piece 7, after his reading R1).
+export function openCapApplies(day: Parameters<typeof isLoadDay>[0] & Parameters<typeof inAfternoonLoad>[0], now: Date): boolean {
+  return !isLoadDay(day) && !inAfternoonLoad(day, now);
+}
+
+// The position cap's count: symbols held (the account view) or with an entry still working (the day's index: intent, submitted, or filled and not
+// yet closed, so an entry the gate has just recorded counts at once, before the view shows it), not counting the signal's own symbol.
+export function openSymbolCount(held: ReadonlySet<string>, working: ReadonlyArray<{ symbol: string }>, symbol: string): number {
+  const open = new Set([...held, ...working.map((o) => o.symbol)]);
+  open.delete(symbol);
+  return open.size;
+}
 
 export type GateResult =
   | { status: "sent"; clientOrderId: string; qty: number; acceptMs: number }
@@ -65,6 +84,10 @@ export interface GateDeps {
   // Michael's decision of 2026-12-02: the first entry on a normal day, in minutes after the open (the FIRST_ENTRY_MINUTES_AFTER_OPEN setting;
   // first-entry.ts). Not given: the gate's old floor of 5 minutes.
   firstEntryMinutesAfterOpen?: number;
+  // The position cap (MAX_OPEN_POSITIONS): a whole number, or null or not given for off (the shipped value).
+  maxOpenPositions?: number | null;
+  // The list check (LIST_CHECK): true is on; false or not given is off (the shipped value).
+  listCheck?: boolean;
 }
 
 // The speed release (Michael's decision 5, 2026-11-05), on a load day: after Alpaca refuses an entry, that symbol waits a few seconds before the next
@@ -96,7 +119,7 @@ export function clientOrderIdFor(date: string, symbol: string, n: number): strin
 
 // Refusals that are normal flow control at volume (a full minute, a held name). They are counted and written down
 // as one line per reason per minute, not one row each.
-const FLOW_REASONS = [/^load day: entries start/, /^my commands /, /^trades-per-minute/, /^holding back for safety/, /^already holding/, /^an entry for this symbol is still working/, /^the signal waited/, /^Alpaca refused this symbol a moment ago/, /^too close to the close for a new entry/, /^protecting positions first/];
+const FLOW_REASONS = [/^open positions cap reached$/, /^not on the current list$/, /^load day: entries start/, /^my commands /, /^trades-per-minute/, /^holding back for safety/, /^already holding/, /^an entry for this symbol is still working/, /^the signal waited/, /^Alpaca refused this symbol a moment ago/, /^too close to the close for a new entry/, /^protecting positions first/];
 
 const isActive = isActiveOrder;
 
@@ -235,6 +258,9 @@ export class OrderGate {
     // Michael, 2026-11-12 (afternoon): once the afternoon load window's 30 minutes are up, no entry until its close-out has finished
     // flat, by the clock alone, so entries stop even before the worker's pass writes the pause back on (group 1, round 1).
     if (afternoonCloseoutPending(day, now)) return this.refuse(date, symbol, AFTERNOON_WINDOW_ENDED);
+    // The list check (piece 2b), when switched on: the name must be on the day record's current list (the 8:15 list, a load day's list, a
+    // re-screen's or the afternoon load window's, whichever was written last). No list, or a list that is not an array, refuses (fails closed).
+    if (this.d.listCheck === true && !(Array.isArray(day.liveList) && day.liveList.includes(symbol))) return this.refuse(date, symbol, NOT_ON_LIST);
     const blocked = this.d.entryBlock?.();
     if (blocked) return this.refuse(date, symbol, blocked);
     // Protect-first: before any request.
@@ -333,6 +359,14 @@ export class OrderGate {
     // partly fill, so it never leaves a remainder without its stop.
     const qty = signal.load && hasLoadEntries(day) ? Math.min(checked.qty, LOAD_WINDOW_SHARES) : checked.qty;
     const decision = { ok: true as const, qty, notional: qty * signal.price };
+    // The position cap (piece 2), when switched on and on a normal day: no new symbol while the count is at the cap. When a slot frees, the
+    // first signal to reach the gate takes it; calls are handled one at a time, and an entry is recorded (as "intent") before the next call
+    // runs, so two signals cannot both take the last slot. Counted, one row a minute (FLOW_REASONS), not one row each.
+    const openCap = this.d.maxOpenPositions;
+    if (typeof openCap === "number" && openCapApplies(day, now)) {
+      const open = openSymbolCount(held, working, symbol);
+      if (!(open < openCap)) return this.refuse(date, symbol, OPEN_CAP_REACHED, { open, cap: openCap });
+    }
 
     // The broker's own switches must match what Michael approved: long only, cap no higher than approved.
     if (account.status !== "ACTIVE" || account.tradingBlocked || account.accountBlocked || config.suspendTrade) {

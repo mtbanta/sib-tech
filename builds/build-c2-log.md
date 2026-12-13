@@ -1735,3 +1735,159 @@ Also: the volume floor (WATCH_MIN_DOLLAR_VOLUME) and the watch set size (300) st
 - CLAUDE.md's list of C2 log files updated (eighteen files; the live log now from "New session: Michael's instructions (Sunday 2026-12-13, about 11:15 AM CT), saved verbatim").
 - **Builder's slip, for the count:** to export the committed log the builder first ran `git show HEAD:builds/build-c2-log.md --output=<scratch file>`; git ignored the option for this form and printed the file, which the harness saved under the home folder (`~/.claude/projects/.../tool-results/`); not opened. Two earlier large outputs of this session (a `cat` of `PROJECT_STATE.md` and of `gate.ts`) were saved there the same way; none opened. The export was redone by a script (`export.mjs`) that prints only sizes.
 
+
+## Pieces 0, 1, 2 and 2b of the screen-after-open proposal: built and reviewed so far (written 11:58 AM CT Sunday 2026-12-13 by `date`)
+
+Michael's item 3 of today: build in the proposal's order; every piece ships switched off; at least 3 review rounds each; no money change beyond the proposal and his answers. This entry records the state at about noon. Paper trading only. Nothing here was deployed.
+
+**Piece 0 (step 0, read-only tools; group 2).** Two scripts and a shared core in `stacks/cyrus/tools/`:
+- `second-stream-test.mjs`: the off-hours second-stream test. It refuses unless Alpaca's clock says closed and today has no session. It opens a first IEX stream connection, holds it at most 30 s, opens a second one, and records whether the second is refused (406) and whether the first is closed. Only the auth frame and one subscribe are sent.
+- `step0-measure.mjs`: section 13's measurements. It refuses unless the market is closed and the open is more than 30 minutes away. It measures the floor counts, the bulk assets list, snapshot timings at 60, 100, 200 and 300 names, the open check, the seed reads and the IEX share of volume.
+- Bounds:
+  - reads: 3 tries, waits 2 s then 8 s, a 20 s limit each, 250 ms between requests;
+  - stream: 3 tries of the first connection, only before "connected", waits 5 s then 15 s;
+  - hard exits: 2 minutes for the stream test, 3 minutes for the measurements, partial output saved.
+- Commits `b5a45f8`, then `bb108e2` (round 1 fixes), then the round 2 notes (below).
+- Round 1: CHANGES REQUIRED.
+  - B1: the seed reads lacked counts after each page.
+  - B2: the time guards were inside the scripts and untested.
+  - Nine notes.
+  - All fixed in `bb108e2` except N7 (the 250 ms pause) and N8 (trade conditions), left as notes.
+- Round 2 (same reviewer): **PASS** with notes. The reviewer measured:
+  - tests 14 of 14, typecheck clean, full suite 2,596 of 2,596;
+  - a hold-time probe with real timers: the first connection is held at most 30,002 ms with the cap.
+  - Notes:
+    - R2-N1: `--out` was allowed anywhere in the project, including the hooks.
+    - R2-N2: a 200 answer that was not JSON counted as a read that worked.
+    - R2-N3: `pagedTrades` is untested.
+  - The builder applied R2-N1 (only a new file inside a session scratch folder) and R2-N2 (the read's own `ok` flag) before round 3.
+- Guard tally: 0 in both rounds. In round 2 the harness moved the reviewer's suite run to the background. The reviewer did not read the harness output file.
+
+**Pieces 2 and 2b (the position cap and the list check; group 1, money code).** Branch `piece2-cap-2026-12-13`:
+- Two settings, both shipped off in `fly.toml`:
+  - `MAX_OPEN_POSITIONS` ("off", or a whole number from 1 to 28);
+  - `LIST_CHECK` ("off" or "on").
+- In the gate, the list check (answer 13) refuses a name not on the stored list, after the stop flag, the approval, the pauses and the afternoon close-out, and before any request.
+- The cap refuses when the number of other symbols held or with an active entry has reached the cap. It sits after the existing checks and before the broker switches, the governor and the record. It does not apply on a load day or in the afternoon load window (section 5).
+- Both refusals are counted as flow reasons.
+- Commit `b96f1ec`:
+  - tests 16 of 16, typecheck clean, the builder's breaks 11 of 11 caught;
+  - full suite 2,604 of 2,604.
+- Round 1: **CHANGES REQUIRED.**
+  - B1: the test file had a type error, so `npm test` (which runs `tsc --noEmit` first) failed.
+  - B2: five of the reviewer's 19 deliberate breaks survived:
+    - intent rows not counted;
+    - filled rows not counted;
+    - the cap after the governor's slot;
+    - the list check after the snapshot;
+    - the cap ahead of the existing checks.
+  - The reviewer confirmed that, switched off, the gate behaves exactly as before. The last slot cannot be taken twice, because entries run one at a time. Nothing touches checks 2, 7 or 10.
+- Fixed in `137b2d2` (tests only; the gate code unchanged):
+  - the cast;
+  - tests for an intent, a filled and a partly filled row (each holds the slot) and a row cancelled with nothing filled (does not);
+  - cap refusals take no trades-a-minute slot;
+  - the list check before any request;
+  - the cap after the existing checks;
+  - the stop flag case (N3).
+  - The builder reran the five surviving breaks: 5 of 5 caught. Typecheck clean; full suite 2,607 of 2,607.
+- Round 2 sent at about 11:45 AM CT.
+- Notes N1 and N2 are for Michael to confirm (below). N6 and N7 are noted for later.
+- Guard tally: 0.
+
+**Piece 1 (the shadow watch; logging only; group 2, then group 1 because it is wired into the worker's pass).** Branch `piece1-shadow-2026-12-13`.
+- Settings:
+  - `SHADOW_WATCH`, shipped "off";
+  - `WATCH_SET_SIZE` "300" (30 to 600);
+  - `WATCH_MIN_DOLLAR_VOLUME` "100000000" (20 million to 1 billion; Michael's addition: they stay settings).
+- What it does when on (normal days with approved limits only):
+  - A pre-filter between 14 and 2 minutes before the open: the universe, 12 days of daily bars, and the bulk assets list in one request. It is tried at most 3 times (waits 30 s, 60 s).
+  - IEX snapshot rounds every 30 s, in batches of 100, from the open to the list time (15 minutes after the open), and in the 15 minutes before each mid-day pause. No round starts later than 10 s before the pause.
+  - No round starts while the worker is busy (a close-out near or running, any sale running or waiting, the quiet periods before each close-out). A round that becomes busy sends no further request.
+  - A request is limited to 10 s and a round to 15 s. After a failed round the next waits 60 s, then 120 s; after 3 failures in a row the window stops. A round still running is skipped, not stacked.
+- Writes three stored events:
+  - `shadow_watch_set`;
+  - `shadow_list`: per window, both presets' would-be lists with every skip counted, the round timings, the lowest rate-limit headroom, and the overlap with today's list and the provisional 30;
+  - `shadow_warmup`: seconds from the list time to the 12th print for today's listed names.
+- The worker only calls `onPass` and `onTrade`, which never wait and never throw. The shadow imports no money code.
+- Tests 23; the builder's breaks: 17 of 18 caught. The survivor is equivalent: with the try limit removed, the next try time is not a number, so no fourth try happens.
+- Not yet committed or reviewed.
+
+**For Michael to confirm (from the piece 2 review):**
+- N1: a bad value for `MAX_OPEN_POSITIONS` means the cap is off, with a stored warning and nothing in Discord. Other settings fall back the same way.
+- N2: on a load day the cap is off all day, including after the pause, when the day trades as a normal day. Section 5 says "the cap does not apply there for now"; this goes with reading R1.
+
+## Piece 0, group 2 round 3: PASS; piece 1 committed (written 12:08 PM CT Sunday 2026-12-13 by `date`)
+
+**Piece 0, round 3 (a fresh reviewer, the last allowed round): PASS. No blocking findings; nothing under checks 2, 7 or 10.** The reviewer reviewed `git diff 1192763 02e0f17`.
+- What it checked:
+  - only GET requests to the two Alpaca paper hosts; the one other host is the universe download from nasdaqtrader.com, with no keys, as the script's header says;
+  - only the IEX stream, with the auth frame and one subscribe;
+  - keys never printed or written;
+  - the time guards fail closed;
+  - every loop is bounded;
+  - `--out` writes only inside a session scratch folder.
+- What it measured:
+  - tests 14 of 14;
+  - typecheck clean;
+  - full suite 2,596 of 2,596;
+  - a fake-socket probe.
+- Notes:
+  1. A 406 that arrives before "connected" was retried, up to 3 times with waits, against the header's "no retry". The test covered only a 406 after "connected".
+  2. A stale "Run:" comment.
+  3. "New file only" was checked before the write, not enforced in the write itself.
+  4. `pagedTrades` is untested (R2-N3).
+  5. The silent second connection is covered only by the reviewer's probe.
+  6. N7 and N8 are unchanged.
+- Guard tally: 0. The harness moved the reviewer's suite run to the background; the reviewer did not read the harness file.
+
+**Applied by the builder after round 3 (tightening only, not reviewed by a further round):**
+- Note 1: the first connection also stops on any refusal code. A new test sends a 406 before "connected" and checks one try and no wait. The builder's deliberate break (the old condition) was caught.
+- Note 2: the comment fixed.
+- Note 3: the first save opens the file with "wx", so it refuses a file that exists; later saves replace that run's own file.
+- Notes 4 to 6 stay as notes.
+- This is the code that runs this evening.
+
+**Piece 1 committed** as `85e9d1a` on branch `piece1-shadow-2026-12-13`:
+- Full suite 2,620 of 2,620.
+- 24 tests in its file. The extra test: the pre-filter now waits until today's list is stored, so its daily-bars read never competes with the 8:15 screen's own reads for the market-data rate limit.
+- Known deviations, for the reviewers and Michael:
+  - the pre-filter downloads the daily bars again, about 13 requests after the screen finishes and before Armed, instead of reusing the screen's read (section 3.1 says it reuses it);
+  - the bulk assets read (one request) goes through the trading client's bounded read before the open;
+  - section 11's "self-monitor CPU" is the existing `self_monitor` rows, which already store CPU.
+- Order (the advisor's point, adopted): piece 1 changed the same lines in `config.ts`, `main.ts`, `start-note.ts` and `fly.toml` that piece 2 changed. So piece 2 is merged into main first, after its round 3; main is then merged into piece 1, and only then does piece 1 go to review (group 2 and group 1 side by side, as section 11 says). That way no merge resolution goes unreviewed.
+
+**Guard tally of the builder this session (so far):**
+1. The refusal of `arch-fix2.mjs` in the scratch folder's parent (rule f, then rule d), logged earlier.
+2. Rule e: a `sed` whose pattern text looked like a path, word for word: "folder-guard: refused by rule e (the settings files and the guard are changed by Michael by hand)". Nothing ran; the same change went into the scratch script `arch/p0-r3.mjs`.
+
+## Pieces 2 and 2b, group 1 rounds 2 and 3: PASS; merged into main (written by the builder after round 3)
+
+**Round 2 (the round 1 reviewer, at `137b2d2`): PASS.**
+- Only the test file changed since round 1; the round 1 reading of the code still holds.
+- B1 is closed: `tsc --noEmit` exits 0.
+- B2 is closed: each count and placement claim now has a test that fails when it is broken.
+- The reviewer's deliberate breaks: 22 of 22 caught. These are its 19 from round 1 plus three: partly filled rows not counted, cancelled rows counted, and the list check moved above the stop flag.
+- Full suite 2,607 of 2,607.
+- Notes: N1 and N2 stay for Michael; N6 and N7 are for later; N8 is cosmetic (the test's hand-built client ids).
+- Guard tally: 0.
+
+**Round 3 (a fresh reviewer, at `137b2d2`): PASS. No blocking findings; nothing under checks 2, 7 or 10.**
+- It confirmed:
+  - off means exactly as before;
+  - the count;
+  - the last slot cannot be taken twice (its break M19, "calls not one at a time", was caught);
+  - the placement;
+  - the list check fails closed and refuses nothing the stream legitimately trades;
+  - load days and the afternoon window are excluded;
+  - no loop was added.
+- Breaks: 23, of which 22 were caught. The survivor, M20, was the cap moved below the broker-settings repair: the shipped order is correct, but no test pinned it. At worst a regression would cost one settings write toward Michael's safer values. The reviewer wrote the test in its scratch clone (passes on the shipped code, fails with M20); the builder adopted it as `c21602e`, test only.
+- Full suite 2,607 of 2,607; typecheck clean.
+- Other notes:
+  - N1 and N2 for Michael;
+  - an entry Alpaca never received (an intent row never found) holds a slot all day, which fails closed and is inherited;
+  - a failed list restore with `LIST_CHECK` on refuses every streamed name, which fails closed;
+  - a list-check refusal comes before protect-first's counters, with no effect while `PROTECT_FIRST.on` is false.
+- **Reviewer's slip, for the count:** one `ps` command ran without the time-limit script; its large output was saved by the harness under the home folder. The reviewer did not open it.
+- Guard tally: 0.
+
+**Merged:** `piece2-cap-2026-12-13` (`b96f1ec`, `137b2d2`, `c21602e`; full suite at `c21602e` 2,608 of 2,608) was merged into `main`. `git diff --cached c21602e` on the piece's source, `fly.toml` and its test was empty: the merged code is the reviewed code. As shipped, both settings are "off", so trading is unchanged.

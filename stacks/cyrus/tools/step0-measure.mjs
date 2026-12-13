@@ -11,7 +11,7 @@
 // The keys are read from stacks/cyrus/.env.local by Node's own reader (never by sourcing it), sent only to Alpaca, never printed; every printed
 // text has every value of the key file replaced by "<redacted>".
 // Run: node stacks/cyrus/tools/step0-measure.mjs [--ceiling 250] [--out <file in the scratch folder>]
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { keyFileSecrets, makeScrub, printable } from "./fly-logs-core.mjs";
 import { DATA, PAPER_TRADING, boundedGet, easternToUtcMs, firstTrades, floorPass, measureAllowed, outPathAllowed, pageProgress, spread, tradableSet } from "./step0-core.mjs";
 import { fetchUniverse } from "../src/universe.ts";
@@ -20,8 +20,8 @@ const KEY_FILE = "/Users/mtbanta/Projects/sib-tech/stacks/cyrus/.env.local";
 const args = process.argv.slice(2);
 const value = (n) => { const i = args.indexOf(n); return i >= 0 && args[i + 1] !== undefined && !args[i + 1].startsWith("--") ? args[i + 1] : null; };
 const outFile = value("--out");
-if (outFile !== null && !outPathAllowed(outFile)) {
-  console.log("error: --out must be a file inside the project or a Claude scratch folder");
+if (outFile !== null && (!outPathAllowed(outFile) || existsSync(outFile))) {
+  console.log("error: --out must be a new file inside a session scratch folder");
   process.exit(2);
 }
 let secrets;
@@ -34,14 +34,15 @@ try {
 }
 const scrub = makeScrub(secrets);
 const say = (s, max = 1500) => console.log(scrub(printable(String(s))).slice(0, max));
-const save = () => { if (outFile) writeFileSync(outFile, scrub(JSON.stringify(out, null, 1))); };
+let saved = false; // the first save creates the file and refuses one that exists ("wx"); later saves replace this run's own file
+const save = () => { if (outFile) { writeFileSync(outFile, scrub(JSON.stringify(out, null, 1)), { flag: saved ? "w" : "wx" }); saved = true; } };
 // The hard exit still writes what was measured so far (round 1, N4).
 const timer = setTimeout(() => { out.error = "hard exit at 3 minutes"; try { save(); } catch { /* nothing more to do */ } console.log("hard exit"); process.exit(4); }, 180_000);
 const keyId = process.env.ALPACA_PAPER_API_KEY_ID;
 const secretKey = process.env.ALPACA_PAPER_API_SECRET_KEY;
 const pause = () => new Promise((r) => setTimeout(r, 250));
 const get = async (url) => { const r = await boundedGet(url, { keyId, secretKey }); await pause(); return r; };
-const brief = (r) => ({ status: r.status, ms: r.ms, bytes: r.bytes, tries: r.tries, rate: r.rate, error: r.error });
+const brief = (r) => ({ ok: r.ok, status: r.status, ms: r.ms, bytes: r.bytes, tries: r.tries, rate: r.rate, error: r.error });
 const MAX_PAGES = 20;
 // Multi-symbol trades between two times, paged (at most 10 pages): each name's count and first trade.
 async function pagedTrades(names, startIso, endIso) {
@@ -64,7 +65,7 @@ async function pagedTrades(names, startIso, endIso) {
     token = r.body.next_page_token ?? null;
     progress.push({ page: reads.length, ...pageProgress(counts, names) }); // round 1, B1: names seen and with 12 prints after each page
   } while (token && ++pages < 10);
-  const lastOk = reads.at(-1)?.status === 200;
+  const lastOk = reads.at(-1)?.ok === true; // round 2, R2-N2: a 200 that was not JSON is a failed read
   return { counts, firsts: firstTrades(all), reads, progress, stoppedAtPageLimit: lastOk && Boolean(token), failedRead: !lastOk };
 }
 const out = { ranAt: new Date().toISOString() };
