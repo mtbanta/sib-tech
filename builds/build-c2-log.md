@@ -1859,3 +1859,35 @@ Michael's item 3 of today: build in the proposal's order; every piece ships swit
 **Guard tally of the builder this session (so far):**
 1. The refusal of `arch-fix2.mjs` in the scratch folder's parent (rule f, then rule d), logged earlier.
 2. Rule e: a `sed` whose pattern text looked like a path, word for word: "folder-guard: refused by rule e (the settings files and the guard are changed by Michael by hand)". Nothing ran; the same change went into the scratch script `arch/p0-r3.mjs`.
+
+## Pieces 2 and 2b, group 1 rounds 2 and 3: PASS; merged into main (written by the builder after round 3)
+
+**Round 2 (the round 1 reviewer, at `137b2d2`): PASS.**
+- Only the test file changed since round 1; the round 1 reading of the code still holds.
+- B1 is closed: `tsc --noEmit` exits 0.
+- B2 is closed: each count and placement claim now has a test that fails when it is broken.
+- The reviewer's deliberate breaks: 22 of 22 caught. These are its 19 from round 1 plus three: partly filled rows not counted, cancelled rows counted, and the list check moved above the stop flag.
+- Full suite 2,607 of 2,607.
+- Notes: N1 and N2 stay for Michael; N6 and N7 are for later; N8 is cosmetic (the test's hand-built client ids).
+- Guard tally: 0.
+
+**Round 3 (a fresh reviewer, at `137b2d2`): PASS. No blocking findings; nothing under checks 2, 7 or 10.**
+- It confirmed:
+  - off means exactly as before;
+  - the count;
+  - the last slot cannot be taken twice (its break M19, "calls not one at a time", was caught);
+  - the placement;
+  - the list check fails closed and refuses nothing the stream legitimately trades;
+  - load days and the afternoon window are excluded;
+  - no loop was added.
+- Breaks: 23, of which 22 were caught. The survivor, M20, was the cap moved below the broker-settings repair: the shipped order is correct, but no test pinned it. At worst a regression would cost one settings write toward Michael's safer values. The reviewer wrote the test in its scratch clone (passes on the shipped code, fails with M20); the builder adopted it as `c21602e`, test only.
+- Full suite 2,607 of 2,607; typecheck clean.
+- Other notes:
+  - N1 and N2 for Michael;
+  - an entry Alpaca never received (an intent row never found) holds a slot all day, which fails closed and is inherited;
+  - a failed list restore with `LIST_CHECK` on refuses every streamed name, which fails closed;
+  - a list-check refusal comes before protect-first's counters, with no effect while `PROTECT_FIRST.on` is false.
+- **Reviewer's slip, for the count:** one `ps` command ran without the time-limit script; its large output was saved by the harness under the home folder. The reviewer did not open it.
+- Guard tally: 0.
+
+**Merged:** `piece2-cap-2026-12-13` (`b96f1ec`, `137b2d2`, `c21602e`; full suite at `c21602e` 2,608 of 2,608) was merged into `main`. `git diff --cached c21602e` on the piece's source, `fly.toml` and its test was empty: the merged code is the reviewed code. As shipped, both settings are "off", so trading is unchanged.

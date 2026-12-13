@@ -42,6 +42,10 @@ export interface Settings {
   middayPause2Minutes: number | null;
   // Michael's request A of 2026-12-06: the live list size on a normal day (LIVE_LIST_SIZE, default 25, 1 to 30). Load days keep 30 (LOAD_SCREEN).
   liveListSize: number;
+  // The position cap (MAX_OPEN_POSITIONS; parseMaxOpenPositions): null is off, the default and the shipped value.
+  maxOpenPositions: number | null;
+  // The list check (LIST_CHECK; parseListCheck): false is off, the default and the shipped value.
+  listCheck: boolean;
   // Settings that were not valid and fell back to their defaults (main.ts logs each one as a warning). Never holds a secret.
   warnings: string[];
 }
@@ -156,6 +160,30 @@ export function parseLiveListSize(raw: string | undefined): { size: number; warn
   return { size: DEFAULT_LIVE_LIST_SIZE, warning: `Setting LIVE_LIST_SIZE is "${shownValue(value)}", not a whole number from ${MIN_LIVE_LIST_SIZE} to ${MAX_LIVE_LIST_SIZE}: using the default, ${DEFAULT_LIVE_LIST_SIZE}` };
 }
 
+// The position cap (Michael's answers 10 and 11 of 2026-12-13 to the screen-after-open proposal, builds/c2-proposal-2026-12-13-screen-after-open-revised.md,
+// section 5, piece 2): the most symbols held or with an entry still working at once, on a normal day. "off" (the default, and the shipped value: his
+// rule "every piece ships switched off ... the position cap off until I say") or a whole number from 1 to 28 (28 is the most open symbols the fixed
+// reserve of 80 covers, governor.ts; section 9.3). His value for when it is switched on: 20. A bad value is "off" with a warning, as the other settings fall
+// back to their defaults.
+export const MIN_MAX_OPEN_POSITIONS = 1;
+export const MAX_MAX_OPEN_POSITIONS = 28;
+export function parseMaxOpenPositions(raw: string | undefined): { cap: number | null; warning: string | null } {
+  const value = raw?.trim() ?? "";
+  if (value === "" || value.toLowerCase() === "off") return { cap: null, warning: null };
+  const n = /^\d{1,3}$/.test(value) ? Number(value) : NaN;
+  if (Number.isInteger(n) && n >= MIN_MAX_OPEN_POSITIONS && n <= MAX_MAX_OPEN_POSITIONS) return { cap: n, warning: null };
+  return { cap: null, warning: `Setting MAX_OPEN_POSITIONS is "${shownValue(value)}", not "off" or a whole number from ${MIN_MAX_OPEN_POSITIONS} to ${MAX_MAX_OPEN_POSITIONS}: using the default, off` };
+}
+
+// The list check (Michael's answer 13 of 2026-12-13: "Add the gate check that refuses any name not on the current list."; piece 2b): the gate refuses an
+// entry whose name is not on the day record's current list. "off" (the default and the shipped value) or "on". A bad value is "off" with a warning.
+export function parseListCheck(raw: string | undefined): { on: boolean; warning: string | null } {
+  const value = raw?.trim().toLowerCase() ?? "";
+  if (value === "" || value === "off") return { on: false, warning: null };
+  if (value === "on") return { on: true, warning: null };
+  return { on: false, warning: `Setting LIST_CHECK is "${shownValue(raw?.trim() ?? "")}", not "on" or "off": using the default, off` };
+}
+
 export class ConfigError extends Error {}
 
 type Env = Record<string, string | undefined>;
@@ -221,6 +249,8 @@ export function loadSettings(env: Env = process.env, options: { requireDatabase?
   const firstEntry = parseFirstEntryMinutes(env.FIRST_ENTRY_MINUTES_AFTER_OPEN);
   const pauses = parseMiddayPauses(env.MIDDAY_PAUSE_1, env.MIDDAY_PAUSE_2);
   const listSize = parseLiveListSize(env.LIVE_LIST_SIZE);
+  const openCap = parseMaxOpenPositions(env.MAX_OPEN_POSITIONS);
+  const listCheck = parseListCheck(env.LIST_CHECK);
 
   return {
     alpaca: {
@@ -244,7 +274,9 @@ export function loadSettings(env: Env = process.env, options: { requireDatabase?
     middayPause1Minutes: pauses.first,
     middayPause2Minutes: pauses.second,
     liveListSize: listSize.size,
-    warnings: [closeout.warning, firstEntry.warning, ...pauses.warnings, listSize.warning].filter((w): w is string => w !== null),
+    maxOpenPositions: openCap.cap,
+    listCheck: listCheck.on,
+    warnings: [closeout.warning, firstEntry.warning, ...pauses.warnings, listSize.warning, openCap.warning, listCheck.warning].filter((w): w is string => w !== null),
   };
 }
 
