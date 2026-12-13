@@ -24,7 +24,7 @@ function rounds(up: Record<string, number>, flat: string[], untilMs = OPEN + 15 
   const out: Round[] = [];
   for (let t = OPEN; t <= untilMs; t += 30_000) {
     const reads = new Map<string, NameRead>();
-    for (const [s, open] of Object.entries(up)) reads.set(s, read({ p: open * 1.02, dayO: open, tt: t, dayV: 100_000 * open, dayVW: open }));
+    for (const [s, open] of Object.entries(up)) reads.set(s, read({ p: open * 1.02, dayO: open, tt: t, dayV: 100_000 * open, dayVW: open, mT: t - 30_000, mL: open * 1.01 }));
     for (const s of flat) reads.set(s, read({ p: 50, dayO: 50, tt: t }));
     out.push({ at: t, ok: true, reads });
   }

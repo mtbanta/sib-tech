@@ -35,7 +35,7 @@ import { BARE_GRACE_MS, enforceDailyLoss, fastLostExitSale, LossStopMemory, note
 import { isExitPair } from "./exit-pair.ts";
 import { bracketAt } from "./bracket.ts";
 import { CAPPED_WAIT_MS, cappedAt, cappedEntryAt } from "./capped.ts";
-import { PRESETS, wouldBeList, type ShadowWatch } from "./shadow-watch.ts";
+import { PRESETS, shadowCushion, wouldBeList, type ShadowWatch } from "./shadow-watch.ts";
 import { LIST_HOLD_PHASE, LIST_WRITTEN_PHASE, listHoldOn, listWrittenValue, type ListWriter } from "./list-hold.ts";
 import { LIST_STEP_WAITS_MS, LIST_TIME_PHASE, PROVISIONAL_STREAM_SIZE, SWITCH_SETTLE_MS, WATCH_SET_CONTROL, listSkipsLine, type OpenWatch } from "./after-open.ts";
 import { r1On } from "./r1.ts";
@@ -695,10 +695,11 @@ export class Worker {
     const endMs = okRounds[okRounds.length - 1]!.at;
     const preset = PRESETS.find((p) => p.name === this.d.settings.trendPreset) ?? PRESETS[0]!;
     const ceiling = priceCeilingFor(day);
-    const cushion = cappedAt(day, this.d.now());
-    const built = wouldBeList(set, res.rounds, { kind: "open", openAtMs: day.openAt.getTime(), windowStartMs: day.openAt.getTime(), endMs, tradeDate: date, preset, ceilingUsd: ceiling.ceilingUsd, cushionPct: cushion, size: Math.min(this.d.settings.liveListSize, PROVISIONAL_STREAM_SIZE) });
+    // The capped-entry cushion as a fraction (0.002 for "on 0.20"; piece 1's round 1 finding 1).
+    const cushion = shadowCushion(day, this.d.now());
+    const built = wouldBeList(set, res.rounds, { kind: "open", openAtMs: day.openAt.getTime(), windowStartMs: day.openAt.getTime(), endMs, tradeDate: date, preset, ceilingUsd: ceiling.ceilingUsd, cushionFraction: cushion, size: Math.min(this.d.settings.liveListSize, PROVISIONAL_STREAM_SIZE) });
     const list = built.list.map((x) => x.symbol);
-    this.d.log?.("info", "list_time_built", { date, preset: preset.name, qualified: built.qualified, listed: list.length, skips: built.skips, ceilingUsd: ceiling.ceilingUsd, cushionPct: cushion, rounds: res.rounds.length, roundsOk: okRounds.length, list: built.list.map((x) => `${x.symbol} ${x.chgPct}%`) });
+    this.d.log?.("info", "list_time_built", { date, preset: preset.name, qualified: built.qualified, listed: list.length, skips: built.skips, ceilingUsd: ceiling.ceilingUsd, cushionFraction: cushion, rounds: res.rounds.length, roundsOk: okRounds.length, list: built.list.map((x) => `${x.symbol} ${x.chgPct}%`) });
     if (list.length === 0) {
       await this.endListStep(date, "none", "0");
       const skipLine = listSkipsLine(built.skips);
@@ -778,7 +779,7 @@ export class Worker {
         approved: day.status === "approved",
         pauses: [mt?.pauseAt, at2].filter((d): d is Date => d instanceof Date),
         ceilingUsd: ceiling.ceilingUsd,
-        cushionPct: cappedAt(day, now),
+        cushionFraction: shadowCushion(day, now),
         liveList: day.liveList ?? [],
       });
     } catch {
@@ -2964,7 +2965,13 @@ export class Worker {
 
   private onTrade(t: Trade): void {
     this.lastTradeAt = new Date(t.time);
-    if (this.d.shadow) this.d.shadow.onTrade(t.symbol, t.time); // logging only; never throws
+    if (this.d.shadow) {
+      try {
+        this.d.shadow.onTrade(t.symbol, t.time); // logging only; its own guard too
+      } catch {
+        /* logging only */
+      }
+    }
     if (t.price > 0) {
       this.lastPrices.set(t.symbol, t.price);
       this.stopGap.onPrint(t.symbol, t.price, this.lastTradeAt.getTime());

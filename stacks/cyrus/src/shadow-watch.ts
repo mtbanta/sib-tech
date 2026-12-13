@@ -17,6 +17,8 @@
 //    retried: the next round waits twice the interval after each failure (60 s, then 120 s, never more), and after 3 failed rounds in a row the
 //    window stops. A round still running when the next is due is skipped, not stacked.
 import type { Bar } from "./screen.ts";
+import { cappedAt } from "./capped.ts";
+import type { DayRecord } from "./store.ts";
 
 export const WATCH_POLL_MS = 30_000;
 export const WATCH_LIST_MINUTES = 15; // the list time on paper: 15 minutes after the open (Michael's answer 2 of 2026-12-12)
@@ -83,6 +85,8 @@ export interface ShadowDeps {
   // True while a close-out or a sale is near or running (the worker's own view); read before each round and each request.
   busy: () => boolean;
   sleep?: (ms: number) => Promise<void>;
+  // The elapsed-time clock for a round's 15 s limit and the request time limits (Date.now unless a test gives its own).
+  clock?: () => number;
 }
 
 // What the worker gives each pass.
@@ -94,7 +98,7 @@ export interface PassContext {
   approved: boolean;
   pauses: Date[]; // today's mid-day pauses (the second only when it is scheduled)
   ceilingUsd: number | null; // the decided largest position, or null
-  cushionPct: number | null; // the capped-entry cushion as a fraction (0.002), or null when capped entries are off
+  cushionFraction: number | null; // the capped-entry cushion as a fraction (0.002 for "on 0.20"), or null when capped entries are off
   liveList: readonly string[];
 }
 
@@ -142,11 +146,12 @@ export interface ListOptions {
   kind: "open" | "pause";
   openAtMs: number;
   windowStartMs: number; // the open for "open"; the window's first round for "pause"
-  endMs: number; // the list time (the last round's time)
+  endMs: number; // the latest round counted (the list-time round may start up to a pass after the list time)
+  listAtMs?: number; // the list time: the window's last round must be good and start at or after it, or there is no list (section 3.2)
   tradeDate: string; // Eastern date, to check the day bar is today's
   preset: Preset;
   ceilingUsd: number | null;
-  cushionPct: number | null;
+  cushionFraction: number | null;
   size: number;
 }
 
@@ -163,26 +168,43 @@ export function wouldBeList(watchSet: readonly string[], rounds: readonly Round[
   const start = o.kind === "pause" ? Math.max(o.windowStartMs, o.endMs - o.preset.windowMinutes * 60_000) : o.windowStartMs;
   const inWin = rounds.filter((r) => r.at >= start && r.at <= o.endMs);
   const okRounds = inWin.filter((r) => r.ok);
-  const last = okRounds[okRounds.length - 1];
-  const firstOk = okRounds[0];
-  const ceiling = o.ceilingUsd !== null && o.ceilingUsd > 0 ? o.ceilingUsd / (1 + (o.cushionPct ?? 0)) : null;
-  // The hold rule's span: the smaller of N and the window's minutes less 1.
+  // No usable watch data at the list time means no list (section 3.2): the window's last round must be good, and (when the list time is given)
+  // must have started at or after it. A failed or missing list-time round, or a window stopped after failures, skips every name.
+  const lastAny = inWin[inWin.length - 1];
+  const last = lastAny && lastAny.ok && (o.listAtMs === undefined || lastAny.at >= o.listAtMs) ? lastAny : undefined;
+  // The pause reference is the window's first round (section 3.3); a failed first round is no start price, not a later round's price.
+  const first = inWin[0];
+  const ceiling = o.ceilingUsd !== null && o.ceilingUsd > 0 ? o.ceilingUsd / (1 + (o.cushionFraction ?? 0)) : null;
+  // The hold rule's span: the smaller of N and the window's minutes less 1, on the 30 s grid from the window's start. Every grid time in the
+  // span needs a good round started within its 30 s, and any failed round in the span fails it: a round that failed or was skipped (busy, a
+  // round still running, a failure's longer wait) counts as not held (section 3.3, fails closed).
   const windowMin = (o.endMs - start) / 60_000;
   const holdMin = o.preset.holdMinutes > 0 ? Math.min(o.preset.holdMinutes, Math.max(0, Math.floor(windowMin) - 1)) : 0;
-  const holdRounds = holdMin > 0 ? inWin.filter((r) => r.at >= o.endMs - holdMin * 60_000) : [];
+  const gridEnd = o.windowStartMs + Math.floor((o.endMs - o.windowStartMs) / WATCH_POLL_MS) * WATCH_POLL_MS;
+  const holdFrom = gridEnd - holdMin * 60_000;
+  const gridTimes: number[] = [];
+  if (holdMin > 0) for (let g = holdFrom; g <= gridEnd; g += WATCH_POLL_MS) if (g >= start) gridTimes.push(g);
+  const holdRounds = holdMin > 0 ? inWin.filter((r) => r.at >= holdFrom) : [];
+  const gridCovered = gridTimes.length > 0 && gridTimes.every((g) => holdRounds.some((r) => r.ok && r.at >= g && r.at < g + WATCH_POLL_MS));
   const out: ListResult["list"] = [];
+  if (!last) {
+    for (let i = 0; i < watchSet.length; i++) skip("no usable watch data at the list time");
+    return { list: [], skips, qualified: 0 };
+  }
   for (const sym of watchSet) {
-    const now = last?.reads.get(sym);
-    if (!last || !now || now.p === null || now.tt === null) { skip("no read"); continue; }
+    const now = last.reads.get(sym);
+    if (!now || now.p === null || now.tt === null) { skip("no read"); continue; }
     if (now.tt < start) { skip(o.kind === "open" ? "no trade since the open" : "no trade in the window"); continue; }
     let ref: number | null;
     if (o.kind === "open") ref = now.dayO !== null && now.dayT !== null && dayIsToday(now.dayT, o.tradeDate) ? now.dayO : null;
-    else ref = firstOk?.reads.get(sym)?.p ?? null;
+    else ref = first && first.ok ? (first.reads.get(sym)?.p ?? null) : null;
     if (ref === null || !(ref > 0)) { skip(o.kind === "open" ? "no opening price" : "no start price"); continue; }
     const chg = ((now.p - ref) / ref) * 100;
     if (!(chg > o.preset.upPct)) { skip("not up enough"); continue; }
     if (holdMin > 0) {
-      const held = holdRounds.length > 0 && holdRounds.every((r) => r.ok && (r.reads.get(sym)?.p ?? -1) >= ref!) && (now.mL === null || now.mT === null || now.mT < start || now.mL >= ref);
+      // The latest minute bar's low at or above the reference (a bar from before the window does not count); no minute bar fails closed.
+      if (now.mL === null || now.mT === null) { skip("no minute bar"); continue; }
+      const held = gridCovered && holdRounds.every((r) => r.ok && (r.reads.get(sym)?.p ?? -1) >= ref!) && (now.mT < start || now.mL >= ref);
       if (!held) { skip("not held above the reference"); continue; }
     }
     if (ceiling === null) { skip("no decided ceiling"); continue; }
@@ -190,15 +212,23 @@ export function wouldBeList(watchSet: readonly string[], rounds: readonly Round[
     let dv: number | null;
     if (o.kind === "open") dv = now.dayV !== null && now.dayVW !== null ? now.dayV * now.dayVW : null;
     else {
-      const v0 = firstOk?.reads.get(sym)?.dayV ?? null;
+      // The volume in the window from today's day bar at both ends (a day bar from another day is no volume).
+      const r0 = first && first.ok ? first.reads.get(sym) : undefined;
+      const today = (x: NameRead | undefined) => x !== undefined && x.dayV !== null && x.dayT !== null && dayIsToday(x.dayT, o.tradeDate);
       const prices = okRounds.map((r) => r.reads.get(sym)?.p).filter((p): p is number => typeof p === "number");
-      dv = v0 !== null && now.dayV !== null && prices.length > 0 ? Math.max(0, now.dayV - v0) * (prices.reduce((a, b) => a + b, 0) / prices.length) : null;
+      dv = today(r0) && today(now) && prices.length > 0 ? Math.max(0, now.dayV! - r0!.dayV!) * (prices.reduce((a, b) => a + b, 0) / prices.length) : null;
     }
     if (dv === null) { skip("no volume"); continue; }
     out.push({ symbol: sym, chgPct: Math.round(chg * 100) / 100, dollarVolume: Math.round(dv), price: now.p });
   }
   out.sort((a, b) => b.dollarVolume - a.dollarVolume || a.symbol.localeCompare(b.symbol));
   return { list: out.slice(0, o.size), skips, qualified: out.length };
+}
+
+// The capped-entry cushion for the would-be list, as a fraction: cappedAt gives percent (0.2 for a stored "on 0.20"), so 0.002.
+export function shadowCushion(day: Pick<DayRecord, "phases" | "openAt" | "closeAt" | "isTradingDay"> | null | undefined, now: Date): number | null {
+  const pct = cappedAt(day, now);
+  return pct === null ? null : pct / 100;
 }
 
 // The day bar is today's: its time falls on the trading date in New York.
@@ -228,6 +258,7 @@ interface WindowState {
   skippedBusy: number;
   minRate: number | null;
   roundMs: number[];
+  failCauses: Record<string, number>; // failed rounds by cause: "busy", "time limit", "http 429" and the like, "error"
 }
 
 export class ShadowWatch {
@@ -237,10 +268,14 @@ export class ShadowWatch {
   private prefilterState: { tries: number; nextAt: number; running: boolean; done: boolean } = { tries: 0, nextAt: 0, running: false, done: false };
   private windows = new Map<string, WindowState>();
   private roundRunning = false;
+  private lastCtx: PassContext | null = null;
+  private passErrors = 0;
+  private readonly clock: () => number;
   private warm: { since: number; counts: Map<string, number>; at: Map<string, number>; reportAt: number; reported: boolean } | null = null;
 
   constructor(deps: ShadowDeps) {
     this.d = deps;
+    this.clock = deps.clock ?? (() => Date.now());
   }
 
   // Called by the worker on every pass. Never throws, never waits.
@@ -248,7 +283,9 @@ export class ShadowWatch {
     try {
       this.step(ctx);
     } catch (err) {
-      this.d.log("warn", "shadow_error", { where: "pass", error: String((err as Error)?.message ?? err).slice(0, 200) });
+      // At most 5 stored warnings a day from the pass (a fault that repeats every pass would otherwise write about 720 rows an hour).
+      this.passErrors++;
+      if (this.passErrors <= 5) this.d.log("warn", "shadow_error", { where: "pass", error: String((err as Error)?.message ?? err).slice(0, 200), count: this.passErrors, ...(this.passErrors === 5 ? { furtherSuppressedToday: true } : {}) });
     }
   }
 
@@ -271,6 +308,7 @@ export class ShadowWatch {
     if (!this.d.enabled) return;
     if (ctx.date !== this.date) this.reset(ctx.date);
     if (ctx.loadDay || !ctx.approved) return;
+    this.lastCtx = ctx;
     const now = this.d.now().getTime();
     const open = ctx.openAt.getTime();
     // The pre-filter, from 14 minutes before the open until 2 minutes before it, and only once today's list is stored: the 8:15 screen has
@@ -285,7 +323,9 @@ export class ShadowWatch {
     ctx.pauses.forEach((p, i) => this.ensureWindow(`pause${i + 1}`, p.getTime() - WATCH_WINDOW_MINUTES * 60_000, p.getTime() - WATCH_PAUSE_GAP_MS - WATCH_PASS_SLACK_MS, p.getTime() - WATCH_PAUSE_GAP_MS));
     for (const w of this.windows.values()) {
       if (w.done) continue;
-      if (now > w.deadlineMs + WATCH_PASS_SLACK_MS && !this.roundRunning) {
+      // The row as soon as the list-time round has finished (runRound writes it then); this is the fallback: by the deadline, when the
+      // list-time round failed or never ran (no round starts at or after the deadline).
+      if (!this.roundRunning && (w.nextAt === Infinity || now >= w.deadlineMs)) {
         this.finishWindow(w, ctx);
         continue;
       }
@@ -296,7 +336,7 @@ export class ShadowWatch {
         w.nextAt = now + WATCH_POLL_MS;
         continue;
       }
-      void this.runRound(w);
+      this.runRound(w).catch(() => undefined); // never an unhandled rejection (main.ts exits on one)
     }
     // The warm-up row.
     const wu = this.warm;
@@ -310,6 +350,7 @@ export class ShadowWatch {
 
   private reset(date: string): void {
     this.date = date;
+    this.passErrors = 0;
     this.watchSet = null;
     this.prefilterState = { tries: 0, nextAt: 0, running: false, done: false };
     this.windows = new Map();
@@ -318,7 +359,7 @@ export class ShadowWatch {
 
   private ensureWindow(key: string, startMs: number, endMs: number, deadlineMs: number): void {
     if (this.windows.has(key) || !(endMs > startMs) || !(deadlineMs >= endMs)) return;
-    this.windows.set(key, { key, startMs, endMs, deadlineMs, rounds: [], nextAt: startMs, failures: 0, stopped: false, done: false, skippedBusy: 0, minRate: null, roundMs: [] });
+    this.windows.set(key, { key, startMs, endMs, deadlineMs, rounds: [], nextAt: startMs, failures: 0, stopped: false, done: false, skippedBusy: 0, minRate: null, roundMs: [], failCauses: {} });
   }
 
   private startPrefilter(ctx: PassContext): void {
@@ -326,7 +367,7 @@ export class ShadowWatch {
     pf.running = true;
     pf.tries++;
     const date = ctx.date;
-    const t0 = Date.now();
+    const t0 = this.clock();
     void (async () => {
       try {
         const universe = await this.d.universe();
@@ -335,11 +376,14 @@ export class ShadowWatch {
         const bars = await this.d.dailyBars(universe, start, end);
         const tradable = await this.d.tradableSymbols();
         if (this.date !== date) return;
+        // The newest daily bar's date, as the 8:15 screen logs it (a partial bar for today would show here).
+        let newest: string | null = null;
+        for (const list of bars.values()) for (const b of list) if (newest === null || b.t > newest) newest = b.t;
         const maxPrice = ctx.ceilingUsd !== null && ctx.ceilingUsd > 0 ? ctx.ceilingUsd : WATCH_DEFAULT_MAX_PRICE;
         const r = prefilter(bars, tradable, { maxPrice, minDollarVolume: this.d.minDollarVolume, size: this.d.watchSetSize });
         this.watchSet = r.set;
         pf.done = true;
-        this.d.log("info", "shadow_watch_set", { date, size: r.set.length, passFloor: r.passFloor, passTradable: r.passTradable, smallestAvgDollarVolume: r.smallestAvg === null ? null : Math.round(r.smallestAvg), maxPrice, floor: this.d.minDollarVolume, universe: universe.length, tradable: tradable.size, tries: pf.tries, ms: Date.now() - t0 });
+        this.d.log("info", "shadow_watch_set", { date, size: r.set.length, passFloor: r.passFloor, passTradable: r.passTradable, smallestAvgDollarVolume: r.smallestAvg === null ? null : Math.round(r.smallestAvg), maxPrice, floor: this.d.minDollarVolume, universe: universe.length, tradable: tradable.size, newestBarDate: newest === null ? null : newest.slice(0, 10), tries: pf.tries, ms: this.clock() - t0, fixedInCode: { minPrice: WATCH_MIN_PRICE, pollMs: WATCH_POLL_MS, presets: PRESETS.map((p) => p.name) } });
       } catch (err) {
         const last = pf.tries >= 1 + WATCH_PREFILTER_WAITS_MS.length;
         if (last) pf.done = true;
@@ -348,44 +392,63 @@ export class ShadowWatch {
       } finally {
         pf.running = false;
       }
-    })();
+    })().catch(() => undefined); // never an unhandled rejection (main.ts exits on one)
   }
 
   private async runRound(w: WindowState): Promise<void> {
     this.roundRunning = true;
     const started = this.d.now().getTime();
-    const t0 = Date.now();
+    const t0 = this.clock();
     const reads = new Map<string, NameRead>();
     let ok = true;
+    let cause: string | null = null;
     const set = this.watchSet ?? [];
     try {
       for (let i = 0; i < set.length; i += WATCH_BATCH) {
-        if (this.d.busy()) { ok = false; break; } // a close-out started: no further request
-        if (Date.now() - t0 > WATCH_ROUND_LIMIT_MS) { ok = false; break; }
-        const left = Math.max(1_000, Math.min(WATCH_REQUEST_TIMEOUT_MS, WATCH_ROUND_LIMIT_MS - (Date.now() - t0)));
+        if (this.d.busy()) { ok = false; cause = "busy"; break; } // a close-out started: no further request
+        if (this.clock() - t0 > WATCH_ROUND_LIMIT_MS) { ok = false; cause = "time limit"; break; }
+        const left = Math.max(1_000, Math.min(WATCH_REQUEST_TIMEOUT_MS, WATCH_ROUND_LIMIT_MS - (this.clock() - t0)));
         const a = await this.d.snapshots(set.slice(i, i + WATCH_BATCH), left);
         for (const [s, r] of parseSnapshots(a.body)) reads.set(s, r);
         if (a.rateRemaining !== null) w.minRate = w.minRate === null ? a.rateRemaining : Math.min(w.minRate, a.rateRemaining);
       }
-      if (Date.now() - t0 > WATCH_ROUND_LIMIT_MS) ok = false;
+      if (ok && this.clock() - t0 > WATCH_ROUND_LIMIT_MS) { ok = false; cause = "time limit"; }
     } catch (err) {
       ok = false;
+      const code = /answered (\d{3})/.exec(String((err as Error)?.message ?? ""));
+      cause = code ? `http ${code[1]}` : "error";
       if (w.failures === 0) this.d.log("warn", "shadow_error", { where: "round", window: w.key, error: String((err as Error)?.message ?? err).slice(0, 200) });
     } finally {
       w.rounds.push({ at: started, ok, reads });
-      w.roundMs.push(Date.now() - t0);
+      w.roundMs.push(this.clock() - t0);
       if (ok) {
         w.failures = 0;
         // The next round on the 30 s grid from the window's start (a slow round never stacks the next).
         const k = Math.floor((started - w.startMs) / WATCH_POLL_MS) + 1;
         w.nextAt = Math.min(w.startMs + k * WATCH_POLL_MS, w.endMs);
         if (started >= w.endMs) w.nextAt = Infinity;
+      } else if (cause === "busy") {
+        // Abandoned because a close-out or a sale started: counted, kept as not good (the hold rule fails on it), but not a failure, so it
+        // never stops the window; the next round on the grid as usual.
+        w.failCauses.busy = (w.failCauses.busy ?? 0) + 1;
+        const k = Math.floor((started - w.startMs) / WATCH_POLL_MS) + 1;
+        w.nextAt = started >= w.endMs ? started + WATCH_POLL_MS : Math.min(w.startMs + k * WATCH_POLL_MS, w.endMs);
       } else {
         w.failures++;
+        const c = cause ?? "error";
+        w.failCauses[c] = (w.failCauses[c] ?? 0) + 1;
         if (w.failures >= WATCH_MAX_FAILED_ROUNDS) w.stopped = true;
         w.nextAt = started + failureWaitMs(w.failures);
       }
       this.roundRunning = false;
+      // The list-time round has finished: the window's row now (not at the next pass), so it lands within seconds of the list time.
+      if (w.nextAt === Infinity && !w.done && this.lastCtx && this.lastCtx.date === this.date) {
+        try {
+          this.finishWindow(w, this.lastCtx);
+        } catch (err) {
+          this.d.log("warn", "shadow_error", { where: "finish", window: w.key, error: String((err as Error)?.message ?? err).slice(0, 200) });
+        }
+      }
     }
   }
 
@@ -393,11 +456,12 @@ export class ShadowWatch {
     w.done = true;
     const set = this.watchSet ?? [];
     const okRounds = w.rounds.filter((r) => r.ok);
-    const endMs = okRounds.length > 0 ? okRounds[okRounds.length - 1]!.at : w.endMs;
+    // At the list time: the list-time round (started from the list time up to the deadline) must be good, or both presets list nothing.
+    const endMs = w.deadlineMs;
     const presets: Record<string, unknown> = {};
     let conservative: ListResult | null = null;
     for (const p of PRESETS) {
-      const r = wouldBeList(set, w.rounds, { kind: w.key === "open" ? "open" : "pause", openAtMs: ctx.openAt.getTime(), windowStartMs: w.key === "open" ? ctx.openAt.getTime() : w.startMs, endMs, tradeDate: ctx.date, preset: p, ceilingUsd: ctx.ceilingUsd, cushionPct: ctx.cushionPct, size: WATCH_LIST_SIZE });
+      const r = wouldBeList(set, w.rounds, { kind: w.key === "open" ? "open" : "pause", openAtMs: ctx.openAt.getTime(), windowStartMs: w.key === "open" ? ctx.openAt.getTime() : w.startMs, endMs, listAtMs: w.endMs, tradeDate: ctx.date, preset: p, ceilingUsd: ctx.ceilingUsd, cushionFraction: ctx.cushionFraction, size: WATCH_LIST_SIZE });
       if (p.name === "conservative") conservative = r;
       presets[p.name] = { qualified: r.qualified, listed: r.list.length, list: r.list.map((x) => `${x.symbol} ${x.chgPct}% ${x.price}`), skips: r.skips };
     }
@@ -414,18 +478,21 @@ export class ShadowWatch {
       roundsOk: okRounds.length,
       stoppedAfterFailures: w.stopped,
       skippedBusy: w.skippedBusy,
+      failedRounds: w.failCauses,
+      // Each round's start, in seconds from the window's start ("x" marks a failed round), to check no round ran during a close-out.
+      roundTimes: w.rounds.map((r) => `${Math.round((r.at - w.startMs) / 1000)}${r.ok ? "" : "x"}`).join(","),
       medianRoundMs: sorted.length ? sorted[Math.floor((sorted.length - 1) / 2)] : null,
       maxRoundMs: sorted.length ? sorted[sorted.length - 1] : null,
       minRateRemaining: w.minRate,
       watchSet: set.length,
       ceilingUsd: ctx.ceilingUsd,
-      cushionPct: ctx.cushionPct,
+      cushionFraction: ctx.cushionFraction,
       presets,
       overlapWithLiveList: [...listed].filter((s) => live.has(s)).length,
       overlapWithProvisional30: w.key === "open" ? provisional.filter((s) => listed.has(s)).length : null,
     });
     // The warm-up count starts at the list time, for today's listed names (the stream carries them).
-    if (w.key === "open" && !this.warm) this.warm = { since: endMs, counts: new Map(ctx.liveList.map((s) => [s, 0])), at: new Map(), reportAt: endMs + WARMUP_REPORT_MINUTES * 60_000, reported: false };
+    if (w.key === "open" && !this.warm) this.warm = { since: w.endMs, counts: new Map(ctx.liveList.map((s) => [s, 0])), at: new Map(), reportAt: w.endMs + WARMUP_REPORT_MINUTES * 60_000, reported: false };
     w.rounds = []; // the window's reads are not kept after its row
   }
 }
