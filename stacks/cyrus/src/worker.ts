@@ -35,7 +35,9 @@ import { BARE_GRACE_MS, enforceDailyLoss, fastLostExitSale, LossStopMemory, note
 import { isExitPair } from "./exit-pair.ts";
 import { bracketAt } from "./bracket.ts";
 import { CAPPED_WAIT_MS, cappedAt, cappedEntryAt } from "./capped.ts";
-import type { ShadowWatch } from "./shadow-watch.ts";
+import { PRESETS, wouldBeList, type ShadowWatch } from "./shadow-watch.ts";
+import { LIST_HOLD_PHASE, LIST_WRITTEN_PHASE, listHoldOn, listWrittenValue, type ListWriter } from "./list-hold.ts";
+import { LIST_STEP_WAITS_MS, LIST_TIME_PHASE, PROVISIONAL_STREAM_SIZE, SWITCH_SETTLE_MS, WATCH_SET_CONTROL, listSkipsLine, type OpenWatch } from "./after-open.ts";
 import { r1On } from "./r1.ts";
 import { CLOSEOUT_QUIET_MS, TRAIL_CAPPED, isUncappedEntry, stopInForce, Trail, trailStateKey, trailUsed, uncappedTakeAt } from "./trail.ts";
 import type { SelfMonitor } from "./self-monitor.ts";
@@ -114,6 +116,10 @@ export interface WorkerDeps {
   middayCycle?: boolean;
   // The shadow watch (piece 1 of the screen-after-open proposal; logging only). Unset, or switched off inside: nothing.
   shadow?: Pick<ShadowWatch, "onPass" | "onTrade">;
+  // The after-open list (piece 3; LIVE_LIST_TIME, shipped "off"): the 8:15 watch set and the morning rounds. Both unset, or the setting off: today's
+  // 8:15 list, exactly as before.
+  buildWatchSet?: (opts?: { priceCeilingUsd?: number }) => Promise<{ symbols: string[]; names: Record<string, string>; passFloor: number }>;
+  openWatch?: Pick<OpenWatch, "begin" | "onPass" | "result" | "freshRound" | "dayOf">;
   // The redesign of 2026-11-14, part 1: the shared request budget (main.ts makes it, so the Alpaca client's `onSend` counts into it).
   // Without one, the worker makes its own on its clock and the governor's estimate of Alpaca's remaining requests.
   budget?: RequestBudget;
@@ -610,6 +616,153 @@ export class Worker {
     void symbol;
     return null;
   }
+// ---------------- piece 3: the after-open list ----------------
+
+  private readonly holdRetry = new RetryBackoff(5_000, 60_000);
+  private watchSetCache: { date: string; symbols: string[]; names: Record<string, string> } | null = null;
+  private listTry: { date: string; tries: number; nextAt: number } | null = null;
+
+  // True on a normal day with LIVE_LIST_TIME on and both parts given. False on a load day and with the setting "off" (as shipped).
+  private listMode(day: DayRecord): boolean {
+    return typeof this.d.settings.liveListTime === "number" && Boolean(this.d.buildWatchSet && this.d.openWatch) && !isLoadDay(day);
+  }
+
+  // The 8:15 step with the after-open list on: the watch set (section 3.1), stored with the names, then one line to `trading`.
+  private async watchSetPhase(date: string): Promise<void> {
+    const startedMs = this.d.now().getTime();
+    const { opts, ceiling } = await this.screenOptions(date, false);
+    const r = await this.d.buildWatchSet!(opts?.priceCeilingUsd !== undefined ? { priceCeilingUsd: opts.priceCeilingUsd } : {});
+    await this.d.store.setControl(WATCH_SET_CONTROL(date), { symbols: r.symbols, names: r.names });
+    this.watchSetCache = { date, symbols: r.symbols, names: r.names };
+    await setPhase(this.d.store, date, "screen", this.d.now().toISOString(), { watchSet: String(r.symbols.length) });
+    this.d.log?.("info", "watch_set_done", { date, size: r.symbols.length, passFloor: r.passFloor, ceilingUsd: ceiling.ceilingUsd, durationMs: this.d.now().getTime() - startedMs });
+    const t = this.d.settings.liveListTime!;
+    const line = r.symbols.length > 0
+      ? `Today's watch set: ${r.symbols.length} names (heavily traded, under the price ceiling). The live list is built ${t} minutes after the open from how they trade; no entries until then. Streaming the top ${Math.min(PROVISIONAL_STREAM_SIZE, r.symbols.length)} from 5 minutes before the open.`
+      : "Today's watch set is empty (no name passed the 8:15 filter), so there will be no list at the open and no entries until the first pause.";
+    await this.say("trading", `${line}\n${PAPER_ONLY}`);
+  }
+
+  private async watchSetFor(date: string): Promise<{ symbols: string[]; names: Record<string, string> } | null> {
+    if (this.watchSetCache?.date === date) return this.watchSetCache;
+    const v = await this.d.store.getControl<{ symbols?: unknown; names?: unknown }>(WATCH_SET_CONTROL(date)).catch(() => null);
+    if (!v || !Array.isArray(v.symbols)) return null;
+    const symbols = v.symbols.filter((s): s is string => typeof s === "string");
+    const names = v.names && typeof v.names === "object" ? (v.names as Record<string, string>) : {};
+    this.watchSetCache = { date, symbols, names };
+    return this.watchSetCache;
+  }
+
+  // Each pass with the after-open list on: the open watch's rounds, and the list step once the list time has come.
+  private async listTimePass(day: DayRecord, now: Date): Promise<void> {
+    if (!day.openAt || !day.closeAt || !day.phases.screen || day.phases[LIST_TIME_PHASE]) return;
+    const set = await this.watchSetFor(day.tradeDate);
+    if (!set) return;
+    const listAt = new Date(day.openAt.getTime() + this.d.settings.liveListTime! * 60_000);
+    this.d.openWatch!.begin(day.tradeDate, set.symbols, day.openAt, listAt);
+    this.d.openWatch!.onPass();
+    if (now < listAt || now >= day.closeAt || !day.phases[LIST_HOLD_PHASE]) return;
+    if (this.listTry?.date !== day.tradeDate) this.listTry = { date: day.tradeDate, tries: 0, nextAt: 0 };
+    if (now.getTime() < this.listTry.nextAt || this.inflight.has("listtime")) return;
+    if (this.d.openWatch!.result().state === "pending") return;
+    this.background("listtime", () => this.listTimePhase(day.tradeDate));
+  }
+
+  // The list step (section 4.1 steps 2 and 3, section 4.3). At most 3 tries (the second 30 s and the third 60 s after the one before), each a
+  // fresh round after the first. No qualifying name: the hold stays, the stream ends, one line to `trading`. No usable watch data after the
+  // last try: the hold stays, the stream ends, one alert. A list: the strategy and the stream switch to it first (no wait), the list is written,
+  // and the hold is cleared at least 6 s after the switch, so no signal from a name that is not on the list can still be waiting in the gate.
+  private async listTimePhase(date: string): Promise<void> {
+    const st = this.listTry!;
+    if (st.tries > 0) await this.d.openWatch!.freshRound();
+    st.tries++;
+    const res = this.d.openWatch!.result();
+    const day = await this.d.store.getDay(date);
+    if (!day || !day.openAt) throw new Error("no day record for today");
+    if (res.state !== "ready") {
+      const why = res.state === "failed" ? res.why : "the watch was still running";
+      if (st.tries < 1 + LIST_STEP_WAITS_MS.length) {
+        st.nextAt = this.d.now().getTime() + LIST_STEP_WAITS_MS[st.tries - 1]!;
+        this.d.log?.("warn", "list_time_retry", { date, tries: st.tries, why });
+        return;
+      }
+      await this.endListStep(date, "failed", why);
+      await this.say("alerts", `**The live list could not be built at the list time** (${why}; ${st.tries} tries). No entries until the first pause's re-screen writes a list. The stop flag is not touched.\n${PAPER_ONLY}`, { mentionOwner: true });
+      return;
+    }
+    const set = (await this.watchSetFor(date))?.symbols ?? [];
+    const okRounds = res.rounds.filter((r) => r.ok);
+    const endMs = okRounds[okRounds.length - 1]!.at;
+    const preset = PRESETS.find((p) => p.name === this.d.settings.trendPreset) ?? PRESETS[0]!;
+    const ceiling = priceCeilingFor(day);
+    const cushion = cappedAt(day, this.d.now());
+    const built = wouldBeList(set, res.rounds, { kind: "open", openAtMs: day.openAt.getTime(), windowStartMs: day.openAt.getTime(), endMs, tradeDate: date, preset, ceilingUsd: ceiling.ceilingUsd, cushionPct: cushion, size: Math.min(this.d.settings.liveListSize, PROVISIONAL_STREAM_SIZE) });
+    const list = built.list.map((x) => x.symbol);
+    this.d.log?.("info", "list_time_built", { date, preset: preset.name, qualified: built.qualified, listed: list.length, skips: built.skips, ceilingUsd: ceiling.ceilingUsd, cushionPct: cushion, rounds: res.rounds.length, roundsOk: okRounds.length, list: built.list.map((x) => `${x.symbol} ${x.chgPct}%`) });
+    if (list.length === 0) {
+      await this.endListStep(date, "none", "0");
+      const skipLine = listSkipsLine(built.skips);
+      await this.say("trading", `No names qualify for the live list at the list time (up more than ${preset.upPct}% from the open${preset.holdMinutes > 0 ? `, held ${preset.holdMinutes} minutes` : ""}). No entries until the first pause's re-screen.${skipLine ? `\n${skipLine}` : ""}\n${PAPER_ONLY}`);
+      return;
+    }
+    // The switch first, with no wait: from here no signal comes from a name that is not on the list.
+    const latest = this.lastDay?.tradeDate === date ? this.lastDay : day;
+    const previous = this.strategy;
+    if (this.stream && this.streamDate === date) {
+      this.strategy = this.makeStrategy(latest, list);
+      if (previous) this.strategy.carryPricesFrom(previous);
+      if (this.stream.setSymbols) this.stream.setSymbols(list);
+      else {
+        const s = this.strategy;
+        this.endStream();
+        this.startStream(latest, list);
+        if (s && this.strategy) this.strategy.carryPricesFrom(s);
+      }
+    } else {
+      this.startStream(latest, list);
+    }
+    const switchedMs = Date.now();
+    const names = (await this.watchSetFor(date))?.names ?? {};
+    const updated = await this.d.store.updateDay(date, { liveList: list });
+    this.lastDay = updated;
+    await this.d.store.setControl(`live_names:${date}`, Object.fromEntries(list.filter((s) => names[s]).map((s) => [s, names[s]!]))).catch(() => undefined);
+    const wait = SWITCH_SETTLE_MS - (Date.now() - switchedMs);
+    if (wait > 0) await (this.d.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms))))(wait);
+    await this.clearListHold(date, "list_time", list.length);
+    const done = await setPhase(this.d.store, date, LIST_TIME_PHASE, `${this.d.now().toISOString()}|done|${list.length}`);
+    this.lastDay = done;
+    this.listTry = null;
+    const skipLine = listSkipsLine(built.skips);
+    await this.say("trading", `Today's live list (${list.length}), built ${this.d.settings.liveListTime} minutes after the open: up more than ${preset.upPct}% from the open${preset.holdMinutes > 0 ? `, held ${preset.holdMinutes} minutes` : ""}, under the price ceiling, ranked by IEX dollar volume since the open:\n${built.list.map((x) => `${x.symbol} +${x.chgPct}%`).join(", ")}${skipLine ? `\n${skipLine}` : ""}\n${PAPER_ONLY}`);
+  }
+
+  // No list at the list time: the outcome is stored (so the step never runs again), the provisional stream ends, and the hold stays. A list
+  // written later (the pause's re-screen) starts the stream again from the pass (streamDate is cleared).
+  private async endListStep(date: string, outcome: "none" | "failed", detail: string): Promise<void> {
+    if (this.streamDate === date) {
+      this.endStream();
+      this.streamDate = null;
+    }
+    this.listTry = null;
+    this.d.log?.("info", outcome === "none" ? "list_time_none" : "list_time_failed", { date, detail });
+    const w = await setPhase(this.d.store, date, LIST_TIME_PHASE, `${this.d.now().toISOString()}|${outcome}|${detail.slice(0, 120)}`);
+    if (this.lastDay?.tradeDate === date) this.lastDay = w;
+  }
+
+  // A written list clears the hold (list-hold.ts). Only when it is on; a failed write is logged and leaves it on (fails closed).
+  private async clearListHold(date: string, by: ListWriter, names: number): Promise<void> {
+    try {
+      const day = this.lastDay?.tradeDate === date ? this.lastDay : await this.d.store.getDay(date);
+      if (!listHoldOn(day)) return;
+      const w = await setPhase(this.d.store, date, LIST_WRITTEN_PHASE, listWrittenValue(this.d.now(), by, names));
+      if (this.lastDay?.tradeDate === date) this.lastDay = w;
+      this.d.log?.("info", "list_hold_cleared", { date, by, names });
+    } catch (err) {
+      this.d.log?.("error", "list_hold_clear_failed", { date, by, error: (err as Error).message.slice(0, 160) });
+      await this.say("alerts", `The live list was written (${by}), but I could not clear the "list pending" hold (${(err as Error).message.slice(0, 100)}). Entries stay refused until a later list clears it.\n${PAPER_ONLY}`).catch(() => undefined);
+    }
+  }
+
   // The shadow watch (piece 1; logging only): what it needs from this pass. Never throws (a failure is the shadow's, not the pass's).
   private shadowPass(day: DayRecord, now: Date): void {
     try {
@@ -1433,7 +1586,9 @@ export class Worker {
     const alivePending = current.status === "approved" || current.status === "pending";
 
     // Michael's item 4 of 2026-11-13: the morning screen at 8:15 AM Central (15 minutes before the open), after `load on` closes.
-    if (at(-SCREEN_MINUTES_BEFORE_OPEN) && now < day.closeAt && alivePending && !current.phases.screen) this.background("screen", () => this.screenPhase(date, isLoadDay(current)));
+    // Piece 3: with the after-open list on (a normal day), 8:15 builds the watch set instead of today's list (the same step and retry).
+    const listMode = this.listMode(current);
+    if (at(-SCREEN_MINUTES_BEFORE_OPEN) && now < day.closeAt && alivePending && !current.phases.screen) this.background("screen", () => (listMode ? this.watchSetPhase(date) : this.screenPhase(date, isLoadDay(current))));
 
     // Arming: set long only and the approved cap at Alpaca. Until it works the gate refuses every entry.
     if (at(-5) && now < day.closeAt && current.status === "approved" && !current.phases.armed && now.getTime() - this.lastArmAttempt >= 10_000 && this.armRetry.due(now.getTime())) {
@@ -1468,9 +1623,30 @@ export class Worker {
     const lossReady = now < day.openAt || this.lossRederivedDate === date;
     // Review round 6: no live prices (so no signals and no entries) until the start-up check has worked, because until then
     // Michael's commands are not read, and the stack must never trade while a `stop` could go unread.
-    if (at(-5) && now < day.closeAt && alive && lossReady && this.migrated && current.liveList && current.liveList.length > 0 && this.streamDate !== date) {
-      this.startStream(current, current.liveList);
+    // Piece 3 (G2): the "list pending" hold, written at Armed before the stream starts; tried again on a backoff (5 s, doubling, at most 60 s).
+    if (listMode && at(-5) && now < day.closeAt && alive && !current.phases[LIST_HOLD_PHASE] && this.holdRetry.due(now.getTime())) {
+      try {
+        current = await setPhase(this.d.store, date, LIST_HOLD_PHASE, now.toISOString());
+        this.lastDay = current;
+        this.holdRetry.succeeded();
+        this.d.log?.("info", "list_hold_on", { date });
+      } catch (err) {
+        this.holdRetry.failed(now.getTime());
+        this.d.log?.("error", "list_hold_write_failed", { date, error: (err as Error).message.slice(0, 160) });
+      }
     }
+    if (at(-5) && now < day.closeAt && alive && lossReady && this.migrated && this.streamDate !== date) {
+      if (listMode && !current.phases[LIST_TIME_PHASE]) {
+        // S1: before the list step has ended, only on the top 30 of the watch set, and only once the hold is written.
+        const set = current.phases[LIST_HOLD_PHASE] ? await this.watchSetFor(date) : null;
+        const provisional = set ? set.symbols.slice(0, PROVISIONAL_STREAM_SIZE) : [];
+        if (provisional.length > 0) this.startStream(current, provisional);
+      } else if (current.liveList && current.liveList.length > 0) {
+        this.startStream(current, current.liveList);
+      }
+    }
+    // Piece 3: the morning rounds (never waited on), then the list step at the list time.
+    if (listMode) await this.listTimePass(current, now);
     if (this.stream && (!alive || now >= day.closeAt)) this.endStream();
     // The shadow watch (piece 1; logging only): told about this pass; it starts its own reads in the background and returns at once.
     if (this.d.shadow) this.shadowPass(current, now);
@@ -2321,6 +2497,7 @@ export class Worker {
       }
     }
     onSwitched();
+    await this.clearListHold(date, "load_afternoon", list.length);
     this.d.log?.("info", "afternoon_load_list", { symbols: list.length });
     // Group 1, round 1 of 2026-11-12 (wording): the post does not promise the window, since a `stop`, `flatten` or `go` before the
     // decision cancels it and leaves these names live.
@@ -2474,6 +2651,7 @@ export class Worker {
         }
       }
       this.rescreenTry = null;
+      await this.clearListHold(date, "rescreen", list.length);
       const change = listChange(oldList, list);
       this.d.log?.("info", "rescreen_done", { date, pause: n, size: list.length, in: change.in, out: change.out, screenAt: screenAt.toISOString(), durationMs: this.d.now().getTime() - screenAt.getTime(), newestBarDate: r.newestBarDate ?? null, ceilingUsd: ceiling.ceilingUsd, ...(ceiling.ceilingUsd === null ? { why: ceiling.why } : {}), skipped: r.skippedForPrice ?? [], tries: state.tries });
       await this.markRescreen(date, n, rescreenValue("done", this.d.now(), String(list.length)));

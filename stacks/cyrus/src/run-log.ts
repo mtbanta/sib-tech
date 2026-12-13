@@ -13,6 +13,13 @@ import type { Store } from "./store.ts";
 export const STORED_INFO_EVENTS = new Set([
   // The shadow watch (piece 1 of the screen-after-open proposal; logging only): the would-be watch set, each window's would-be list, the warm-up.
   "shadow_watch_set",
+  // The after-open list (piece 3): the watch set, the hold, the list step's outcome and the list it built.
+  "watch_set_done",
+  "list_hold_on",
+  "list_hold_cleared",
+  "list_time_built",
+  "list_time_none",
+  "list_time_failed",
   "shadow_list",
   "shadow_warmup",
   "command",

@@ -46,6 +46,9 @@ export interface Settings {
   maxOpenPositions: number | null;
   // The list check (LIST_CHECK; parseListCheck): false is off, the default and the shipped value.
   listCheck: boolean;
+  // The after-open list (piece 3): LIVE_LIST_TIME in minutes after the open, null is off (the default and the shipped value); TREND_PRESET.
+  liveListTime: number | null;
+  trendPreset: "conservative" | "aggressive";
   // The shadow watch (piece 1): SHADOW_WATCH (false is off, the default and the shipped value), WATCH_SET_SIZE and WATCH_MIN_DOLLAR_VOLUME.
   shadowWatch: boolean;
   watchSetSize: number;
@@ -181,6 +184,28 @@ export function parseMaxOpenPositions(raw: string | undefined): { cap: number | 
 
 // The list check (Michael's answer 13 of 2026-12-13: "Add the gate check that refuses any name not on the current list."; piece 2b): the gate refuses an
 // entry whose name is not on the day record's current list. "off" (the default and the shipped value) or "on". A bad value is "off" with a warning.
+// The after-open list (piece 3 of builds/c2-proposal-2026-12-13-screen-after-open-revised.md, sections 2 and 4): LIVE_LIST_TIME, minutes after the open
+// when the list is built and sent, or "off" (today's 8:15 behaviour: the default and the shipped value, by Michael's rule of 2026-12-13 "Every piece
+// ships switched off"; his value for when it is on: 15, 8:45). Range 5 to 45 (8:35 to 9:15). A bad value is "off" with a warning.
+export const MIN_LIVE_LIST_TIME = 5;
+export const MAX_LIVE_LIST_TIME = 45;
+export function parseLiveListTime(raw: string | undefined): { minutes: number | null; warning: string | null } {
+  const value = raw?.trim() ?? "";
+  if (value === "" || value.toLowerCase() === "off") return { minutes: null, warning: null };
+  const n = /^\d{1,2}$/.test(value) ? Number(value) : NaN;
+  if (Number.isInteger(n) && n >= MIN_LIVE_LIST_TIME && n <= MAX_LIVE_LIST_TIME) return { minutes: n, warning: null };
+  return { minutes: null, warning: `Setting LIVE_LIST_TIME is "${shownValue(value)}", not "off" or a whole number of minutes from ${MIN_LIVE_LIST_TIME} to ${MAX_LIVE_LIST_TIME}: using the default, off` };
+}
+
+// The trend preset (section 2, TREND_PRESET): "conservative" (the default: up more than 1.0 percent, held 5 minutes) or "aggressive" (up more than
+// 0.3 percent, no hold). A bad value is "conservative" with a warning.
+export function parseTrendPreset(raw: string | undefined): { preset: "conservative" | "aggressive"; warning: string | null } {
+  const value = raw?.trim().toLowerCase() ?? "";
+  if (value === "" || value === "conservative") return { preset: "conservative", warning: null };
+  if (value === "aggressive") return { preset: "aggressive", warning: null };
+  return { preset: "conservative", warning: `Setting TREND_PRESET is "${shownValue(raw?.trim() ?? "")}", not "conservative" or "aggressive": using the default, conservative` };
+}
+
 export function parseListCheck(raw: string | undefined): { on: boolean; warning: string | null } {
   const value = raw?.trim().toLowerCase() ?? "";
   if (value === "" || value === "off") return { on: false, warning: null };
@@ -287,6 +312,8 @@ export function loadSettings(env: Env = process.env, options: { requireDatabase?
   const listSize = parseLiveListSize(env.LIVE_LIST_SIZE);
   const openCap = parseMaxOpenPositions(env.MAX_OPEN_POSITIONS);
   const listCheck = parseListCheck(env.LIST_CHECK);
+  const listTime = parseLiveListTime(env.LIVE_LIST_TIME);
+  const trendPreset = parseTrendPreset(env.TREND_PRESET);
   const shadow = parseShadowWatch(env.SHADOW_WATCH);
   const watchSize = parseWatchSetSize(env.WATCH_SET_SIZE);
   const watchFloor = parseWatchMinDollarVolume(env.WATCH_MIN_DOLLAR_VOLUME);
@@ -315,10 +342,12 @@ export function loadSettings(env: Env = process.env, options: { requireDatabase?
     liveListSize: listSize.size,
     maxOpenPositions: openCap.cap,
     listCheck: listCheck.on,
+    liveListTime: listTime.minutes,
+    trendPreset: trendPreset.preset,
     shadowWatch: shadow.on,
     watchSetSize: watchSize.size,
     watchMinDollarVolume: watchFloor.dollars,
-    warnings: [closeout.warning, firstEntry.warning, ...pauses.warnings, listSize.warning, openCap.warning, listCheck.warning, shadow.warning, watchSize.warning, watchFloor.warning].filter((w): w is string => w !== null),
+    warnings: [closeout.warning, firstEntry.warning, ...pauses.warnings, listSize.warning, openCap.warning, listCheck.warning, listTime.warning, trendPreset.warning, shadow.warning, watchSize.warning, watchFloor.warning].filter((w): w is string => w !== null),
   };
 }
 

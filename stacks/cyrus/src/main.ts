@@ -21,7 +21,8 @@ import { RequestBudget } from "./request-budget.ts";
 import { makeLogAndStore, type LogAndStore } from "./run-log.ts";
 import { FeedAlerter } from "./feed-alert.ts";
 import { Worker } from "./worker.ts";
-import { ShadowWatch } from "./shadow-watch.ts";
+import { ShadowWatch, WATCH_DEFAULT_MAX_PRICE, prefilter } from "./shadow-watch.ts";
+import { OpenWatch } from "./after-open.ts";
 import { logSettingWarnings, logWorkerStarted, recordStart, releaseLabel } from "./start-note.ts";
 
 loadLocalEnv();
@@ -63,6 +64,18 @@ async function buildLiveList(opts: { load?: boolean; priceCeilingUsd?: number } 
   return { symbols, skippedForPrice, newestBarDate, names: Object.fromEntries(symbols.filter((s) => names.has(s)).map((s) => [s, names.get(s)!])) };
 }
 
+// The after-open list (piece 3; LIVE_LIST_TIME, shipped "off"): the 8:15 watch set (section 3.1 of the screen-after-open proposal), from the same
+// universe and daily bars as today's screen, the bulk tradable list (one request) and the floor and size settings.
+async function buildWatchSet(opts: { priceCeilingUsd?: number } = {}): Promise<{ symbols: string[]; names: Record<string, string>; passFloor: number }> {
+  const { symbols: universe, names } = await fetchUniverseWithNames();
+  const end = new Date(Date.now() - 16 * 60_000).toISOString();
+  const start = new Date(Date.now() - 12 * 86_400_000).toISOString();
+  const bars = await data.dailyBars(universe, start, end, "sip");
+  const tradable = await broker.activeTradableSymbols();
+  const r = prefilter(bars, tradable, { maxPrice: opts.priceCeilingUsd ?? WATCH_DEFAULT_MAX_PRICE, minDollarVolume: settings.watchMinDollarVolume, size: settings.watchSetSize });
+  return { symbols: r.set, passFloor: r.passFloor, names: Object.fromEntries(r.set.filter((s) => names.has(s)).map((s) => [s, names.get(s)!])) };
+}
+
 try {
   await store.getControl("startup_check"); // the database must answer before anything else
   await bot.start();
@@ -90,8 +103,12 @@ const shadow = new ShadowWatch({
   busy: () => shadowBusy(),
 });
 
+const listOn = settings.liveListTime !== null;
+const openWatch = new OpenWatch({ now: () => new Date(), log: (level, event, fields) => logAndStore(level, event, fields), snapshots: (symbols, timeoutMs) => data.snapshotsRaw(symbols, timeoutMs), busy: () => shadowBusy() });
+
 const worker = new Worker({
   shadow: settings.shadowWatch ? shadow : undefined,
+  ...(listOn ? { buildWatchSet, openWatch } : {}),
   settings,
   // The moved take-profit (Michael's decision of 2026-11-18): one market-data read of the latest bid and ask (1 s limit; 68 ms median on paper).
   latestQuotes: (symbols) => data.latestQuotes(symbols),
@@ -136,7 +153,7 @@ await ping(settings.healthchecksPingUrl, "start");
 const started = await recordStart(store, new Date(), releaseLabel(process.env));
 await bot.post("commands", started.text);
 if (started.repeated) await bot.post("alerts", `The worker has started ${started.recentStarts} times in the last hour. If you did not deploy or stop it, it may be crashing: check the Fly logs.`);
-logWorkerStarted(logAndStore, { feed: settings.alpaca.dataFeed, closeoutMinutesBeforeClose: settings.closeoutMinutesBeforeClose, firstEntryMinutesAfterOpen: settings.firstEntryMinutesAfterOpen, recentStarts: started.recentStarts, deploy: started.deploy, middayPause1: clockWords(settings.middayPause1Minutes), middayPause2: settings.middayPause2Minutes === null ? "off" : clockWords(settings.middayPause2Minutes), liveListSize: settings.liveListSize, shadowWatch: settings.shadowWatch ? "on" : "off", watchSetSize: settings.watchSetSize, watchMinDollarVolume: settings.watchMinDollarVolume, maxOpenPositions: settings.maxOpenPositions === null ? "off" : settings.maxOpenPositions, listCheck: settings.listCheck ? "on" : "off" });
+logWorkerStarted(logAndStore, { feed: settings.alpaca.dataFeed, closeoutMinutesBeforeClose: settings.closeoutMinutesBeforeClose, firstEntryMinutesAfterOpen: settings.firstEntryMinutesAfterOpen, recentStarts: started.recentStarts, deploy: started.deploy, middayPause1: clockWords(settings.middayPause1Minutes), middayPause2: settings.middayPause2Minutes === null ? "off" : clockWords(settings.middayPause2Minutes), liveListSize: settings.liveListSize, liveListTime: settings.liveListTime === null ? "off" : settings.liveListTime, trendPreset: settings.trendPreset, shadowWatch: settings.shadowWatch ? "on" : "off", watchSetSize: settings.watchSetSize, watchMinDollarVolume: settings.watchMinDollarVolume, maxOpenPositions: settings.maxOpenPositions === null ? "off" : settings.maxOpenPositions, listCheck: settings.listCheck ? "on" : "off" });
 // The mid-day cycle: a new release started while flat and paused resumes on its own (unless `hold`); the same release stays paused.
 worker.setStartInfo({ deploy: started.deploy, release: started.release });
 shadowBusy = () => worker.shadowBusy();

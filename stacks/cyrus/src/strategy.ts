@@ -62,6 +62,19 @@ export class BusyPlaceholder {
     this.cappedEntry = opts.cappedEntry ?? (() => null);
   }
 
+  // S1 of the after-open list (piece 3, section 4.2; Michael's answer 3 of 2026-12-13): when the stream switches from the provisional names to the
+  // list, a name on both keeps the prices it has seen, so its 12-print warm-up is not started again. Only the prices are carried; no signal
+  // time is (a refused signal during the hold never delays the first entry after the list).
+  carryPricesFrom(previous: BusyPlaceholder): number {
+    let carried = 0;
+    for (const [symbol, ring] of previous.prices) {
+      if (!this.watch.has(symbol) || this.prices.has(symbol)) continue;
+      this.prices.set(symbol, ring.slice(-WINDOW));
+      carried++;
+    }
+    return carried;
+  }
+
   onTrade(t: Trade): Signal | null {
     if (!this.watch.has(t.symbol) || !(t.price > 0)) return null;
     const time = new Date(t.time);

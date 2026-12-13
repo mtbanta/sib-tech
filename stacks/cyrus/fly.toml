@@ -30,6 +30,11 @@ primary_region = "sjc"
   # The list check (Michael's answer 13 of 2026-12-13: "Add the gate check that refuses any name not on the current list."; piece 2b): "on" or "off".
   # Shipped "off" by the same rule.
   LIST_CHECK = "off"
+  # The after-open list (piece 3 of builds/c2-proposal-2026-12-13-screen-after-open-revised.md; Michael's answers of 2026-12-13): minutes after the open
+  # when the list is built from how the watch set trades, "off" or 5 to 45. Shipped "off" (today's 8:15 list) by his rule "Every piece ships switched
+  # off"; his value when on: 15 (8:45), with LIVE_LIST_SIZE 30 (answer 11). TREND_PRESET: "conservative" (up more than 1.0%, held 5 minutes) or "aggressive".
+  LIVE_LIST_TIME = "off"
+  TREND_PRESET = "conservative"
   # The shadow watch (piece 1 of builds/c2-proposal-2026-12-13-screen-after-open-revised.md; logging only, it changes nothing traded): "on" or "off".
   # Shipped "off" by Michael's rule of 2026-12-13, "Every piece ships switched off". On: a would-be watch set before the open, IEX snapshot rounds
   # from the open to 8:45 and in the 15 minutes before each pause, and the would-be list written to the run log.

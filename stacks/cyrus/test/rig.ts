@@ -12,7 +12,7 @@ export const D = "2026-11-02";
 export const z = (t: string) => new Date(t.includes("T") ? t : `${D}T${t}Z`);
 export const settle = async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setImmediate(r)); };
 
-export function rig<B extends FullBroker = FakeBroker, S extends Store = MemoryStore>(opts: { store?: S; bot?: FakeBot; broker?: B; sleep?: (ms: number) => Promise<void>; governor?: Governor; liveList?: string[]; log?: (level: string, event: string, data?: Record<string, unknown>) => void; simClock?: { simMs: number; advanceTo(ms: number): void }; orderStream?: boolean; midday?: boolean; loadAfternoon?: boolean; closeoutMinutes?: number; firstEntryMinutes?: number; latestQuotes?: (symbols: string[]) => Promise<ReadonlyMap<string, { bid: number; ask: number; atMs: number }>>; screenSkips?: Array<{ symbol: string; lastClose: number }>; middayPause1?: number; middayPause2?: number | null; liveListSize?: number; screen?: (o?: { load?: boolean; priceCeilingUsd?: number }) => Promise<{ symbols: string[]; names: Record<string, string>; skippedForPrice?: Array<{ symbol: string; lastClose: number }>; newestBarDate?: string | null }> } = {}) {
+export function rig<B extends FullBroker = FakeBroker, S extends Store = MemoryStore>(opts: { store?: S; bot?: FakeBot; broker?: B; sleep?: (ms: number) => Promise<void>; governor?: Governor; liveList?: string[]; log?: (level: string, event: string, data?: Record<string, unknown>) => void; simClock?: { simMs: number; advanceTo(ms: number): void }; orderStream?: boolean; midday?: boolean; loadAfternoon?: boolean; closeoutMinutes?: number; firstEntryMinutes?: number; latestQuotes?: (symbols: string[]) => Promise<ReadonlyMap<string, { bid: number; ask: number; atMs: number }>>; screenSkips?: Array<{ symbol: string; lastClose: number }>; middayPause1?: number; middayPause2?: number | null; liveListSize?: number; liveListTime?: number; trendPreset?: "conservative" | "aggressive"; watchSet?: (o?: { priceCeilingUsd?: number }) => Promise<{ symbols: string[]; names: Record<string, string>; passFloor: number }>; openWatch?: any; streamSetSymbols?: boolean; screen?: (o?: { load?: boolean; priceCeilingUsd?: number }) => Promise<{ symbols: string[]; names: Record<string, string>; skippedForPrice?: Array<{ symbol: string; lastClose: number }>; newestBarDate?: string | null }> } = {}) {
   const store = (opts.store ?? new MemoryStore()) as S;
   const broker = (opts.broker ?? new FakeBroker()) as B;
   const bot = opts.bot ?? new FakeBot();
@@ -45,18 +45,24 @@ export function rig<B extends FullBroker = FakeBroker, S extends Store = MemoryS
   let streamStarts = 0;
   let streamStops = 0;
   let screens = 0;
+  const streamSymbols: string[][] = [];
+  const setSymbolsCalls: string[][] = [];
   const screenOpts: Array<{ load?: boolean; priceCeilingUsd?: number } | undefined> = [];
   const worker = new Worker({
     // Michael's night build request of 2026-11-16, item 4: `closeoutMinutes` sets the close-out setting (default 5).
-    settings: { ...settings, ...(opts.closeoutMinutes === undefined ? {} : { closeoutMinutesBeforeClose: opts.closeoutMinutes }), ...(opts.firstEntryMinutes === undefined ? {} : { firstEntryMinutesAfterOpen: opts.firstEntryMinutes }), ...(opts.middayPause1 === undefined ? {} : { middayPause1Minutes: opts.middayPause1 }), ...(opts.middayPause2 === undefined ? {} : { middayPause2Minutes: opts.middayPause2 }), ...(opts.liveListSize === undefined ? {} : { liveListSize: opts.liveListSize }) }, broker, store, bot, governor,
+    settings: { ...settings, ...(opts.closeoutMinutes === undefined ? {} : { closeoutMinutesBeforeClose: opts.closeoutMinutes }), ...(opts.firstEntryMinutes === undefined ? {} : { firstEntryMinutesAfterOpen: opts.firstEntryMinutes }), ...(opts.middayPause1 === undefined ? {} : { middayPause1Minutes: opts.middayPause1 }), ...(opts.middayPause2 === undefined ? {} : { middayPause2Minutes: opts.middayPause2 }), ...(opts.liveListSize === undefined ? {} : { liveListSize: opts.liveListSize }), ...(opts.liveListTime === undefined ? {} : { liveListTime: opts.liveListTime }), ...(opts.trendPreset === undefined ? {} : { trendPreset: opts.trendPreset }) }, broker, store, bot, governor,
     now: getNow,
     ping: async (k) => (pings.push(k), true),
     // Request A of 2026-12-06: `screen` replaces the fixed answer (the re-screen tests give each screen its own list).
     buildLiveList: async (o?: { load?: boolean; priceCeilingUsd?: number }) => opts.screen ? (screens++, screenOpts.push(o), opts.screen(o)) : (screens++, screenOpts.push(o), { ...(opts.liveList ? { symbols: opts.liveList, names: {} as Record<string, string> } : { symbols: ["AAA", "BBB"], names: { AAA: "Alpha Corp", BBB: "Beta" } as Record<string, string> }), ...(opts.screenSkips ? { skippedForPrice: opts.screenSkips } : {}) }),
-    makeStream: (_symbols, cb): StreamLike => {
+    makeStream: (symbols, cb): StreamLike => {
       onTrade = cb;
-      return { start: () => void streamStarts++, stop: () => void streamStops++, status: () => "live" };
+      streamSymbols.push([...symbols]);
+      // Piece 3: with `streamSetSymbols`, the fake stream switches its names in place (as TradeStream does).
+      return { start: () => void streamStarts++, stop: () => void streamStops++, status: () => "live", ...(opts.streamSetSymbols ? { setSymbols: (s: readonly string[]) => void setSymbolsCalls.push([...s]) } : {}) };
     },
+    ...(opts.watchSet ? { buildWatchSet: opts.watchSet } : {}),
+    ...(opts.openWatch ? { openWatch: opts.openWatch } : {}),
     sleep: opts.sleep ?? (async () => undefined),
     setTimer: (fn: () => void, ms: number) => { const h = { due: getNow().getTime() + ms, fn }; timers.push(h); return h; },
     clearTimer: (h: unknown) => { const i = timers.indexOf(h as { due: number; fn: () => void }); if (i >= 0) timers.splice(i, 1); },
@@ -76,6 +82,8 @@ export function rig<B extends FullBroker = FakeBroker, S extends Store = MemoryS
     // Feeds a run of trades for one symbol, one per second from a start time: enough for the busy placeholder to signal.
     ramp: async (symbol: string, prices: number[], startT: string) => { for (let i = 0; i < prices.length; i++) { setNow(new Date(z(startT).getTime() + i * 1000)); onTrade({ symbol, price: prices[i]!, size: 100, time: getNow().toISOString() }); await settle(); } },
     counts: () => ({ streamStarts, streamStops, screens, orderStreamStarts, orderStreamStops }),
+    streamSymbols,
+    setSymbolsCalls,
     timers: () => timers.map((t) => t.due),
     // Sets the fake order stream's status and tells the worker (a drop is "reconnecting", then "live" again).
     orderStreamStatus: async (status: string) => { orderStatus = status; onOrderStatus?.(status); await settle(); },
