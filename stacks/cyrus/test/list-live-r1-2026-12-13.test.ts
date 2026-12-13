@@ -31,13 +31,14 @@ function fakeWatch(result: () => OpenWatchResult) {
 }
 const WATCH = ["WAA", "WAB", "WAC"];
 
-async function morning(o: { result?: () => OpenWatchResult; set?: string[]; store?: MemoryStore; watchSet?: (opts?: { priceCeilingUsd?: number }) => Promise<{ symbols: string[]; names: Record<string, string>; passFloor: number }>; commands?: string; until?: string } = {}) {
+async function morning(o: { result?: () => OpenWatchResult; set?: string[]; store?: MemoryStore; watchSet?: (opts?: { priceCeilingUsd?: number }) => Promise<{ symbols: string[]; names: Record<string, string>; passFloor: number }>; commands?: string; until?: string; listTime?: number; pause1?: number } = {}) {
   const logs: Array<{ level: string; event: string; data?: Record<string, unknown> }> = [];
   const fw = fakeWatch(o.result ?? (() => ({ state: "pending" })));
   const r = rig<FakeBroker, MemoryStore>({
     liveList: ["BBB", "CCC"],
     log: (level, event, data) => logs.push({ level, event, ...(data ? { data } : {}) }),
-    liveListTime: 15,
+    liveListTime: o.listTime ?? 15,
+    ...(o.pause1 === undefined ? {} : { middayPause1: o.pause1 }),
     watchSet: o.watchSet ?? (async () => ({ symbols: o.set ?? WATCH, names: {}, passFloor: 700 })),
     openWatch: fw.watch,
     ...(o.store ? { store: o.store } : {}),
@@ -59,7 +60,15 @@ test("the 8:15 watch set: at most 3 tries (at once, 30 s, 60 s later), one alert
   let calls = 0;
   const at: string[] = [];
   const m = await morning({ watchSet: async () => { calls++; at.push(new Date(Date.now()).toISOString()); throw new Error("bars down"); }, result: () => ({ state: "ready", rounds: rounds({ WAA: 50 }) }) });
-  await run(m.r, "2026-11-02T14:15:05Z", "2026-11-02T14:20:00Z");
+  // Group 1 round 2, B2: the waits. The first try at 8:15:00; the second not before 30 s after it, the third not before 60 s after the second.
+  assert.equal(calls, 1);
+  await run(m.r, "2026-11-02T14:15:05Z", "2026-11-02T14:15:25Z");
+  assert.equal(calls, 1, "no second try within 30 s");
+  await run(m.r, "2026-11-02T14:15:30Z", "2026-11-02T14:15:30Z");
+  assert.equal(calls, 2, "the second try 30 s after the first");
+  await run(m.r, "2026-11-02T14:15:35Z", "2026-11-02T14:16:25Z");
+  assert.equal(calls, 2, "no third try within 60 s of the second");
+  await run(m.r, "2026-11-02T14:16:30Z", "2026-11-02T14:20:00Z");
   assert.equal(calls, 3);
   assert.equal(m.ev("watch_set_retry").length, 2);
   assert.equal(m.ev("watch_set_failed").length, 1);
@@ -284,10 +293,36 @@ test("a restart after the hold was cleared but the outcome not recorded: the str
   const m = await morning({ store, result: () => ({ state: "ready", rounds: rounds({ WAA: 50 }) }) });
   await run(m.r, "2026-11-02T14:25:00Z", "2026-11-02T14:48:00Z");
   assert.ok(!listHoldOn(await m.day()));
-  assert.equal(m.r.said("alerts").filter((t) => /in force, but I could not record/.test(t)).length, 1);
+  assert.equal(m.r.said("alerts").filter((t) => /in force \(posted in trading\), but I could not record/.test(t)).length, 1);
   store.failPhase = null;
   const { r2 } = await restart(store, "14:52:00");
   assert.deepEqual(r2.streamSymbols.at(-1), ["WAA"]);
   assert.equal((await store.getDay(D))!.phases[LIST_TIME_PHASE], undefined, "no 'failed' written over a list in force");
   assert.equal(r2.said("alerts").filter((t) => /live list/.test(t)).length, 0);
+});
+
+test("round 2 (group 2 note 1): a list time after the first pause (9:15 against 9:00): the step ends failed once at the pause, with one alert; no list step, the hold stays until the pause's list", async () => {
+  const m = await morning({ listTime: 45, pause1: 9 * 60, result: () => ({ state: "ready", rounds: rounds({ WAA: 50 }) }) });
+  await run(m.r, "2026-11-02T14:25:00Z", "2026-11-02T15:05:00Z", 15_000);
+  assert.match((await m.day())!.phases[LIST_TIME_PHASE]!, /\|failed\|the first pause \(9:00 AM CT\) began before the list time \(9:15 AM CT\)$/);
+  assert.equal(m.r.said("alerts").filter((x) => /could not be built at the list time.*the first pause \(9:00 AM CT\) began before the list time.*before any try/.test(x)).length, 1);
+  assert.equal(m.ev("list_time_built").length, 0);
+  // The hold stays until a later list: here the 9:00 pause's re-screen, once flat and paused.
+  assert.deepEqual(m.ev("list_hold_cleared").map((l) => l.data?.by), ["rescreen"]);
+  await run(m.r, "2026-11-02T15:05:15Z", "2026-11-02T15:20:00Z", 15_000);
+  assert.equal(m.r.said("alerts").filter((x) => /could not be built at the list time/.test(x)).length, 1, "once");
+});
+
+test("round 2 (group 2 notes 2 and 3): the outcome write fails: the list is posted anyway; the hold clear fails: the alert carries the database error", async () => {
+  const store = new FailPhase();
+  store.failPhase = LIST_TIME_PHASE;
+  const m = await morning({ store, result: () => ({ state: "ready", rounds: rounds({ WAA: 50 }) }) });
+  await run(m.r, "2026-11-02T14:25:00Z", "2026-11-02T14:48:00Z");
+  assert.equal(m.r.said("trading").filter((x) => /Today's live list \(1\)/.test(x)).length, 1);
+  assert.equal(m.r.said("alerts").filter((x) => /in force \(posted in trading\), but I could not record/.test(x)).length, 1);
+  const s2 = new FailPhase();
+  s2.failPhase = "listWritten";
+  const m2 = await morning({ store: s2, result: () => ({ state: "ready", rounds: rounds({ WAA: 50 }) }) });
+  await run(m2.r, "2026-11-02T14:25:00Z", "2026-11-02T14:48:00Z");
+  assert.equal(m2.r.said("alerts").filter((x) => /could not clear the "list pending" hold\*\* \(the list pending hold could not be cleared: database down; 3 tries\)/.test(x)).length, 1);
 });
