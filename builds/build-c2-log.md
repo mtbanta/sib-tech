@@ -1891,3 +1891,30 @@ Michael's item 3 of today: build in the proposal's order; every piece ships swit
 - Guard tally: 0.
 
 **Merged:** `piece2-cap-2026-12-13` (`b96f1ec`, `137b2d2`, `c21602e`; full suite at `c21602e` 2,608 of 2,608) was merged into `main`. `git diff --cached c21602e` on the piece's source, `fly.toml` and its test was empty: the merged code is the reviewed code. As shipped, both settings are "off", so trading is unchanged.
+
+## Release cbd5102 deployed at 12:38 PM CT through the off-hours checker (v66, measured; pieces 2 and 2b, both switched off)
+
+- **What:** `main` at `cbd5102`, the merge of `piece2-cap-2026-12-13` (`b96f1ec`, `137b2d2`, `c21602e`); the merged source equals the reviewed branch. Also on `main`, but tools on the Mac only, not in the worker: piece 0's scripts. Pushed first: "SECRET SCAN (push): clean (2 commits, 13 file versions, 16 local secret values checked)", `40bb456..cbd5102`.
+- **Rollback branch first:** `rollback-v65` was already on GitHub at `6533283` and `rollback-v64` at `370b4b3` (`git ls-remote`). After the deploy, `rollback-v66` was pushed marking `cbd5102`.
+- **Builder's slip, for the count:** the builder cut that push's output with `tail -3` and so did not see its scan line. The push sent no new commit: `cbd5102` had been scanned clean in the `main` push above.
+- **Full suite in the clean clone** (`deploy-cbd5102` in the session's scratch folder; `node_modules` linked for the run and removed before the deploy; `git status` clean): 2,616 of 2,616.
+- **Checker:** `offhours-deploy.mjs` blob `4fbd02c12f64` (committed at HEAD), check-only, then the deploy. Results:
+  - market closed, next open 2026-12-14 9:30 ET;
+  - positions 0, open orders 0;
+  - today not a trading day; Monday's limits "pending" (suggested largest position 250, loss stop 500, 100 a minute, borrowing cap 1);
+  - stop flag off;
+  - "all checks passed (outside market hours)".
+  - Fly: image `deployment-01M9RB3JHK1TRAHNF14A052BDV`, machine 847319a2d79518 "now in a good state"; exit 0 at 2026-12-13T18:37:59.963Z.
+- **Release number, measured with the approved Fly script:** "v66 complete 2026-12-13T18:37:42Z deployment-01M9RB3JHK1TRAHNF14A052BDV".
+- **Start record**, from the approved Fly log reader, read only: `worker_started` at 18:37:51Z with `deploy: true`, `liveListSize: 25`, `maxOpenPositions: "off"`, `listCheck: "off"`. So trading is unchanged until Michael switches either on.
+- **Rollback for v66:** `rollback-v65` (`6533283`), then `rollback-v64` (`370b4b3`), through the reviewed off-hours checker from a clean clone.
+- CLAUDE.md's state line now names v66. The v65 line moved to `builds/claude-md-archive-1.md` word for word; the script checked the archived copy against the old line, byte for byte.
+
+**Piece 1 merged with main (for its review):** `main` was merged into `piece1-shadow-2026-12-13`.
+- Conflicts were only "both sides added" lines in `config.ts`, `main.ts`, `start-note.ts` and `fly.toml`, resolved by keeping both sides (script `arch/p1-resolve.mjs`). One closing brace that both sides shared was restored (`arch/p1-resolve2.mjs`).
+- Checks:
+  - the merge differs from `main` only by piece 1's files, and from `85e9d1a` only by main's changes;
+  - `gate.ts` equals main's;
+  - typecheck clean;
+  - both pieces' test files pass.
+- The full suite is running; then the merge is committed and piece 1 goes to group 1 and group 2 review.
