@@ -2,7 +2,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { PRESETS, ShadowWatch, WATCH_MAX_FAILED_ROUNDS, WATCH_PAUSE_GAP_MS, dayIsToday, failureWaitMs, parseSnapshots, prefilter, wouldBeList, type NameRead, type PassContext, type Round, type ShadowDeps } from "../src/shadow-watch.ts";
+import { AlpacaData } from "../src/alpaca-data.ts";
+import { AlpacaTrading, ASSETS_TIMEOUT_MS } from "../src/alpaca-trading.ts";
+import { settings as testSettings } from "./helpers.ts";
+import { PRESETS, ShadowWatch, WATCH_MAX_FAILED_ROUNDS, WATCH_PAUSE_GAP_MS, dayIsToday, shadowCushion, failureWaitMs, parseSnapshots, prefilter, wouldBeList, type NameRead, type PassContext, type Round, type ShadowDeps } from "../src/shadow-watch.ts";
 import { parseShadowWatch, parseWatchMinDollarVolume, parseWatchSetSize, loadSettings } from "../src/config.ts";
 import { STORED_INFO_EVENTS } from "../src/run-log.ts";
 import type { Bar } from "../src/screen.ts";
@@ -48,6 +51,12 @@ test("loadSettings carries the three settings and their warnings", () => {
   assert.deepEqual([d.shadowWatch, d.watchSetSize, d.watchMinDollarVolume], [false, 300, 100_000_000]);
 });
 
+test("the bulk asset list has its own 30 s limit (measured 13.1 s off hours), one try inside; the pre-filter's own tries bound it", () => {
+  const t = src("src/alpaca-trading.ts");
+  assert.match(t, /export const ASSETS_TIMEOUT_MS = 30_000;/);
+  assert.match(t, /this\.once\("GET", "\/v2\/assets", \{ status: "active", asset_class: "us_equity" \}, undefined, ASSETS_TIMEOUT_MS\)/);
+});
+
 test("the three shadow events are stored (the run log keeps them)", () => {
   for (const e of ["shadow_watch_set", "shadow_list", "shadow_warmup"]) assert.ok(STORED_INFO_EVENTS.has(e), e);
 });
@@ -55,7 +64,7 @@ test("the three shadow events are stored (the run log keeps them)", () => {
 test("structure: the worker only calls onPass and onTrade, inside try or the shadow's own guard; main passes the shadow only when switched on", () => {
   const w = src("src/worker.ts");
   assert.match(w, /if \(this\.d\.shadow\) this\.shadowPass\(current, now\);/);
-  assert.match(w, /if \(this\.d\.shadow\) this\.d\.shadow\.onTrade\(t\.symbol, t\.time\);/);
+  assert.match(w, /if \(this\.d\.shadow\) \{\n {6}try \{\n {8}this\.d\.shadow\.onTrade\(t\.symbol, t\.time\);/);
   assert.equal((w.match(/this\.d\.shadow/g) ?? []).length, 4, "only the pass, the print and shadowPass's own call");
   assert.doesNotMatch(w, /await this\.d\.shadow/);
   const m = src("src/main.ts");
@@ -101,27 +110,29 @@ test("dayIsToday and failureWaitMs", () => {
   assert.deepEqual([1, 2, 3, 9].map(failureWaitMs), [60_000, 120_000, 120_000, 120_000]);
 });
 
-const openOpts = (preset = conservative) => ({ kind: "open" as const, openAtMs: OPEN, windowStartMs: OPEN, endMs: OPEN + 15 * 60_000, tradeDate: "2026-12-14", preset, ceilingUsd: 200, cushionPct: null, size: 30 });
+const openOpts = (preset = conservative) => ({ kind: "open" as const, openAtMs: OPEN, windowStartMs: OPEN, endMs: OPEN + 15 * 60_000, tradeDate: "2026-12-14", preset, ceilingUsd: 200, cushionFraction: null, size: 30 });
 
 test("the would-be open list: up more than X from today's open, held for the last N minutes, under the ceiling, ranked by dollar volume; each skip counted", () => {
   const end = OPEN + 15 * 60_000;
   const rounds: Round[] = [];
   for (let t = OPEN; t <= end; t += 30_000) {
     rounds.push(round(t, {
-      UP: { p: 51, dayO: 50, dayV: 1_000_000, dayVW: 50.5, tt: t },
-      UP2: { p: 102, dayO: 100, dayV: 10_000, dayVW: 100.2, tt: t },
+      UP: { p: 51, dayO: 50, dayV: 1_000_000, dayVW: 50.5, tt: t, mT: t - 30_000, mL: 50.5 },
+      UP2: { p: 102, dayO: 100, dayV: 10_000, dayVW: 100.2, tt: t, mT: t - 30_000, mL: 101 },
+      NOBAR: { p: 51, dayO: 50, tt: t },
+      LOWBAR: { p: 51, dayO: 50, tt: t, mT: t - 30_000, mL: 49.9 },
       FLAT: { p: 50.2, dayO: 50, tt: t },
       EXACT: { p: 101, dayO: 100, tt: t }, // exactly 1 percent: not more than X
-      DIP: { p: t >= end - 3 * 60_000 && t < end - 60_000 ? 49 : 51, dayO: 50, tt: t }, // below the open inside the hold span
+      DIP: { p: t >= end - 3 * 60_000 && t < end - 60_000 ? 49 : 51, dayO: 50, tt: t, mT: t - 30_000, mL: 50.5 }, // below the open inside the hold span
       OLD: { p: 51, dayO: 50, dayT: "2026-12-11T05:00:00Z", tt: t },
-      DEAR: { p: 250, dayO: 240, tt: t },
+      DEAR: { p: 250, dayO: 240, tt: t, mT: t - 30_000, mL: 245 },
       QUIET: { p: 51, dayO: 50, tt: OPEN - 60_000 },
     }));
   }
-  const r = wouldBeList(["UP", "UP2", "FLAT", "EXACT", "DIP", "OLD", "DEAR", "QUIET", "GONE"], rounds, openOpts());
+  const r = wouldBeList(["UP", "UP2", "FLAT", "EXACT", "DIP", "OLD", "DEAR", "QUIET", "GONE", "NOBAR", "LOWBAR"], rounds, openOpts());
   assert.deepEqual(r.list.map((x) => x.symbol), ["UP", "UP2"]); // 50.5 M before 1 M
   assert.equal(r.list[0]!.chgPct, 2);
-  assert.deepEqual(r.skips, { "not up enough": 2, "not held above the reference": 1, "no opening price": 1, "above the ceiling": 1, "no trade since the open": 1, "no read": 1 });
+  assert.deepEqual(r.skips, { "not up enough": 2, "not held above the reference": 2, "no opening price": 1, "above the ceiling": 1, "no trade since the open": 1, "no read": 1, "no minute bar": 1 });
   // The aggressive preset has no hold rule: DIP passes.
   assert.ok(wouldBeList(["DIP"], rounds, openOpts(aggressive)).list.some((x) => x.symbol === "DIP"));
 });
@@ -131,11 +142,13 @@ test("the would-be list fails closed: no ceiling decided, a failed last round, t
   const rounds = [round(end - 30_000, { A: { p: 51, dayO: 50, tt: end - 30_000 } }), round(end, { A: { p: 99.9, dayO: 90, tt: end } })];
   assert.deepEqual(wouldBeList(["A"], rounds, { ...openOpts(aggressive), ceilingUsd: null }).skips, { "no decided ceiling": 1 });
   assert.equal(wouldBeList(["A"], rounds, { ...openOpts(aggressive), ceilingUsd: 100 }).list.length, 1);
-  assert.deepEqual(wouldBeList(["A"], rounds, { ...openOpts(aggressive), ceilingUsd: 100, cushionPct: 0.002 }).skips, { "above the ceiling": 1 }); // 100 / 1.002 = 99.8
-  // The last good round is what counts: a failed round after it is ignored.
+  assert.deepEqual(wouldBeList(["A"], rounds, { ...openOpts(aggressive), ceilingUsd: 100, cushionFraction: 0.002 }).skips, { "above the ceiling": 1 }); // 100 / 1.002 = 99.8
+  // No usable watch data at the list time means no list (section 3.2): a failed last round, or a last good round before the list time.
   const withFail = [...rounds, { at: end + 1, ok: false, reads: new Map() }];
-  assert.equal(wouldBeList(["A"], withFail, { ...openOpts(aggressive), ceilingUsd: 200, endMs: end + 1 }).list.length, 1);
-  assert.deepEqual(wouldBeList(["A"], [], openOpts()).skips, { "no read": 1 });
+  assert.deepEqual(wouldBeList(["A", "B"], withFail, { ...openOpts(aggressive), ceilingUsd: 200, endMs: end + 1 }), { list: [], skips: { "no usable watch data at the list time": 2 }, qualified: 0 });
+  assert.deepEqual(wouldBeList(["A"], rounds.slice(0, 1), { ...openOpts(aggressive), ceilingUsd: 200, listAtMs: end }).skips, { "no usable watch data at the list time": 1 });
+  assert.equal(wouldBeList(["A"], rounds, { ...openOpts(aggressive), ceilingUsd: 200, listAtMs: end, endMs: end + 5_000 }).list.length, 1);
+  assert.deepEqual(wouldBeList(["A"], [], openOpts()).skips, { "no usable watch data at the list time": 1 });
 });
 
 test("the would-be pause list: change from the window's first price, volume in the window times the average price, the window per preset", () => {
@@ -145,9 +158,9 @@ test("the would-be pause list: change from the window's first price, volume in t
   const rounds: Round[] = [];
   for (let t = start; t <= end; t += 30_000) {
     const k = (t - start) / (end - start);
-    rounds.push(round(t, { R: { p: 100 + 2 * k, dayV: 1_000_000 + 10_000 * k, tt: t }, S: { p: 100 + 0.5 * k, tt: t }, LATE: { p: t >= pause - 10 * 60_000 ? 100 + 2 * k : 90, tt: t } }));
+    rounds.push(round(t, { R: { p: 100 + 2 * k, dayV: 1_000_000 + 10_000 * k, tt: t, mT: t - 30_000, mL: 100.5 }, S: { p: 100 + 0.5 * k, tt: t }, LATE: { p: t >= pause - 10 * 60_000 ? 100 + 2 * k : 90, tt: t } }));
   }
-  const o = { kind: "pause" as const, openAtMs: OPEN, windowStartMs: start, endMs: end, tradeDate: "2026-12-14", ceilingUsd: 200, cushionPct: null, size: 30 };
+  const o = { kind: "pause" as const, openAtMs: OPEN, windowStartMs: start, endMs: end, tradeDate: "2026-12-14", ceilingUsd: 200, cushionFraction: null, size: 30 };
   const c = wouldBeList(["R", "S"], rounds, { ...o, preset: conservative });
   assert.deepEqual(c.list.map((x) => x.symbol), ["R"]);
   assert.ok(c.list[0]!.dollarVolume > 950_000 && c.list[0]!.dollarVolume < 1_010_000, String(c.list[0]!.dollarVolume)); // about 10,000 shares in the window at about 101
@@ -162,7 +175,7 @@ test("the would-be pause list: change from the window's first price, volume in t
 
 function harness(over: Partial<ShadowDeps> = {}, opts: { failSnapshots?: number; failPrefilter?: number; slowMs?: number } = {}) {
   let now = OPEN - 14 * 60_000;
-  const logs: Array<{ level: string; event: string; data?: Record<string, unknown> }> = [];
+  const logs: Array<{ level: string; event: string; at: number; data?: Record<string, unknown> }> = [];
   const calls = { universe: 0, bars: 0, tradable: 0, snapshots: [] as Array<{ at: number; n: number }> };
   let busy = false;
   let snapFails = opts.failSnapshots ?? 0;
@@ -174,7 +187,7 @@ function harness(over: Partial<ShadowDeps> = {}, opts: { failSnapshots?: number;
     watchSetSize: 300,
     minDollarVolume: 100_000_000,
     now: () => new Date(now),
-    log: (level, event, data) => void logs.push({ level, event, ...(data ? { data } : {}) }),
+    log: (level, event, data) => void logs.push({ level, event, at: now, ...(data ? { data } : {}) }),
     universe: async () => {
       calls.universe++;
       if (pfFails > 0) { pfFails--; throw new Error("universe failed"); }
@@ -185,13 +198,13 @@ function harness(over: Partial<ShadowDeps> = {}, opts: { failSnapshots?: number;
     snapshots: async (s) => {
       calls.snapshots.push({ at: now, n: s.length });
       if (snapFails > 0) { snapFails--; throw new Error("snapshot failed"); }
-      return { body: Object.fromEntries(s.map((x) => [x, { latestTrade: { p: 51, t: new Date(now).toISOString() }, dailyBar: { o: 50, t: "2026-12-14T05:00:00Z", v: 1000, vw: 50.5 } }])), rateRemaining: 150 };
+      return { body: Object.fromEntries(s.map((x) => [x, { latestTrade: { p: 51, t: new Date(now).toISOString() }, dailyBar: { o: 50, t: "2026-12-14T05:00:00Z", v: 1000, vw: 50.5 }, minuteBar: { t: new Date(now - (now % 60_000)).toISOString(), l: 50.5 } }])), rateRemaining: 150 };
     },
     busy: () => busy,
     ...over,
   };
   const sw = new ShadowWatch(deps);
-  const ctx = (o: Partial<PassContext> = {}): PassContext => ({ date: "2026-12-14", openAt: new Date(OPEN), closeAt: new Date(OPEN + 390 * 60_000), loadDay: false, approved: true, pauses: [new Date(Date.parse("2026-12-14T16:30:00Z"))], ceilingUsd: 200, cushionPct: null, liveList: ["SAAA", "SAAB"], ...o });
+  const ctx = (o: Partial<PassContext> = {}): PassContext => ({ date: "2026-12-14", openAt: new Date(OPEN), closeAt: new Date(OPEN + 390 * 60_000), loadDay: false, approved: true, pauses: [new Date(Date.parse("2026-12-14T16:30:00Z"))], ceilingUsd: 200, cushionFraction: null, liveList: ["SAAA", "SAAB"], ...o });
   const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
   // Passes every 5 s from `now` to `until`.
   const run = async (until: number, c: Partial<PassContext> = {}) => {
@@ -314,7 +327,7 @@ test("a hung read never holds up the pass, and a round still running is never st
 
 test("errors inside the shadow never reach the worker", () => {
   const sw = new ShadowWatch({ enabled: true, watchSetSize: 300, minDollarVolume: 1e8, now: () => { throw new Error("boom"); }, log: () => undefined, universe: async () => [], dailyBars: async () => new Map(), tradableSymbols: async () => new Set(), snapshots: async () => ({ body: {}, rateRemaining: null }), busy: () => false });
-  assert.doesNotThrow(() => sw.onPass({ date: "2026-12-14", openAt: new Date(OPEN), closeAt: new Date(OPEN + 1), loadDay: false, approved: true, pauses: [], ceilingUsd: 1, cushionPct: null, liveList: [] }));
+  assert.doesNotThrow(() => sw.onPass({ date: "2026-12-14", openAt: new Date(OPEN), closeAt: new Date(OPEN + 1), loadDay: false, approved: true, pauses: [], ceilingUsd: 1, cushionFraction: null, liveList: [] }));
   assert.doesNotThrow(() => sw.onTrade("A", "bad"));
 });
 
@@ -358,4 +371,244 @@ test("busy just before the pause: once it clears, no round starts later than 10 
   const late = h.calls.snapshots.slice(before);
   assert.ok(late.length > 0);
   assert.ok(late.every((s) => s.at <= pause - WATCH_PAUSE_GAP_MS), JSON.stringify(late.map((s) => (pause - s.at) / 1000)));
+});
+
+// ---------------- group 2 round 1 findings ----------------
+
+test("R1-1: the cushion from a stored \"on 0.20\" is 0.002: with a 250 dollar ceiling a 249 dollar name is listed and a 250 dollar name is not", () => {
+  const day = { isTradingDay: true, openAt: new Date(OPEN), closeAt: new Date(OPEN + 390 * 60_000), phases: { capped: "on 0.20", bracket: "stop 1.00 take 2.00" } } as any;
+  const c = shadowCushion(day, new Date(OPEN + 60 * 60_000));
+  assert.equal(c, 0.002);
+  assert.equal(shadowCushion({ ...day, phases: { bracket: "stop 1.00 take 2.00" } }, new Date(OPEN + 60 * 60_000)), null);
+  const end = OPEN + 15 * 60_000;
+  const rounds = [round(end, { A: { p: 249, dayO: 240, tt: end }, B: { p: 250, dayO: 240, tt: end } })];
+  const r = wouldBeList(["A", "B"], rounds, { ...openOpts(aggressive), ceilingUsd: 250, cushionFraction: c });
+  assert.deepEqual(r.list.map((x) => x.symbol), ["A"]);
+  assert.deepEqual(r.skips, { "above the ceiling": 1 });
+  assert.match(src("src/worker.ts"), /cushionFraction: shadowCushion\(day, now\),/);
+});
+
+test("R1-2: the open row lands within 10 s of the list time whatever the passes' offset", async () => {
+  for (const offset of [0, 1_000, 2_500, 4_999]) {
+    const h = harness();
+    h.setNow(OPEN - 14 * 60_000 + offset);
+    await h.run(OPEN + 16 * 60_000);
+    const row = h.logs.find((l) => l.event === "shadow_list" && l.data!.window === "open")!;
+    const late = row.at - (OPEN + 15 * 60_000);
+    // Written when the list-time round finishes (the fake round is instant): no later than the first pass after the list time.
+    assert.ok(late >= 0 && late < 5_000, `offset ${offset}: ${late} ms after the list time`);
+    assert.equal((row.data!.presets as any).conservative.listed, 30);
+  }
+});
+
+test("R1-3: a round skipped inside the hold span (busy, a round still running, a failure's wait) counts as not held", () => {
+  const end = OPEN + 15 * 60_000;
+  const all = (skipFrom: number, skipTo: number, failAt: number | null = null) => {
+    const rs: Round[] = [];
+    for (let t = OPEN; t <= end; t += 30_000) {
+      if (t >= skipFrom && t < skipTo) continue;
+      rs.push(round(t, { A: { p: 51, dayO: 50, tt: t, mT: t - 30_000, mL: 50.5 } }, t !== failAt));
+    }
+    return rs;
+  };
+  assert.equal(wouldBeList(["A"], all(0, 0), openOpts()).list.length, 1, "every grid time: held");
+  // Nothing from 8:39 until the 8:45 round (the reviewer's probe).
+  assert.deepEqual(wouldBeList(["A"], all(OPEN + 9 * 60_000 + 30_000, end), openOpts()).skips, { "not held above the reference": 1 });
+  // One grid time skipped (busy, or a round still running).
+  assert.deepEqual(wouldBeList(["A"], all(end - 120_000, end - 90_000), openOpts()).skips, { "not held above the reference": 1 });
+  // A failed round in the span (and the grid times its longer wait jumps over).
+  assert.deepEqual(wouldBeList(["A"], all(end - 150_000, end - 60_000, end - 180_000), openOpts()).skips, { "not held above the reference": 1 });
+  // A skip before the span does not count; the aggressive preset has no hold rule.
+  assert.equal(wouldBeList(["A"], all(OPEN + 60_000, OPEN + 120_000), openOpts()).list.length, 1);
+  assert.equal(wouldBeList(["A"], all(end - 120_000, end - 90_000), openOpts(aggressive)).list.length, 1);
+});
+
+test("R1-3: busy inside the hold span in the watch: the conservative preset lists nothing, the aggressive one lists 30", async () => {
+  const h = harness();
+  await h.run(OPEN + 13 * 60_000);
+  h.setBusy(true);
+  await h.run(OPEN + 13 * 60_000 + 40_000);
+  h.setBusy(false);
+  await h.run(OPEN + 16 * 60_000);
+  const row = h.logs.find((l) => l.event === "shadow_list" && l.data!.window === "open")!;
+  const p = row.data!.presets as any;
+  assert.equal(p.conservative.listed, 0);
+  assert.equal(p.conservative.skips["not held above the reference"], 150);
+  assert.equal(p.aggressive.listed, 30);
+  assert.ok(Number(row.data!.skippedBusy) >= 1);
+});
+
+test("R1-4: a window stopped after failures writes its row with no list for both presets, and the failed rounds by cause", async () => {
+  const h = harness({ snapshots: async (s) => { if (h.now >= OPEN + 3 * 60_000) throw new Error("Alpaca data /v2/stocks/snapshots answered 429"); return { body: Object.fromEntries(s.map((x) => [x, { latestTrade: { p: 51, t: new Date(h.now).toISOString() }, dailyBar: { o: 50, t: "2026-12-14T05:00:00Z", v: 1000, vw: 50.5 }, minuteBar: { t: new Date(h.now).toISOString(), l: 50.5 } }])), rateRemaining: 150 }; } });
+  await h.run(OPEN + 16 * 60_000);
+  const row = h.logs.find((l) => l.event === "shadow_list" && l.data!.window === "open")!;
+  const p = row.data!.presets as any;
+  for (const k of ["conservative", "aggressive"]) {
+    assert.equal(p[k].listed, 0, k);
+    assert.deepEqual(p[k].skips, { "no usable watch data at the list time": 150 }, k);
+  }
+  assert.equal(row.data!.stoppedAfterFailures, true);
+  assert.deepEqual(row.data!.failedRounds, { "http 429": WATCH_MAX_FAILED_ROUNDS });
+  assert.match(String(row.data!.roundTimes), /^0,30,.*,180x,240x,360x$/);
+});
+
+test("R1-4: a failed list-time round: no list, the row by the deadline (the fallback)", async () => {
+  const listAt = OPEN + 15 * 60_000;
+  const h = harness({ snapshots: async (s) => { if (h.now >= listAt) throw new Error("timeout"); return { body: Object.fromEntries(s.map((x) => [x, { latestTrade: { p: 51, t: new Date(h.now).toISOString() }, dailyBar: { o: 50, t: "2026-12-14T05:00:00Z", v: 1000, vw: 50.5 }, minuteBar: { t: new Date(h.now).toISOString(), l: 50.5 } }])), rateRemaining: 150 }; } });
+  await h.run(OPEN + 16 * 60_000);
+  const row = h.logs.find((l) => l.event === "shadow_list" && l.data!.window === "open")!;
+  assert.equal((row.data!.presets as any).conservative.skips["no usable watch data at the list time"], 150);
+  assert.ok(row.at - listAt <= 10_000, String(row.at - listAt));
+  assert.deepEqual(row.data!.failedRounds, { error: 1 });
+});
+
+test("R1 notes 1 and 2: a pause window whose first round failed has no start price; a day bar from another day is no volume", () => {
+  const pause = Date.parse("2026-12-14T16:30:00Z");
+  const start = pause - 15 * 60_000;
+  const end = pause - 15_000;
+  const rs: Round[] = [];
+  for (let t = start; t <= end; t += 30_000) rs.push(round(t, { R: { p: 100 + (t - start) / 100_000, dayV: 1_000_000 + (t - start) / 100, tt: t } }, t !== start));
+  const o = { kind: "pause" as const, openAtMs: OPEN, windowStartMs: start, endMs: end, tradeDate: "2026-12-14", ceilingUsd: 200, cushionFraction: null, size: 30, preset: { ...aggressive, windowMinutes: 15 } };
+  assert.deepEqual(wouldBeList(["R"], rs, o).skips, { "no start price": 1 });
+  const ok = rs.map((r) => ({ ...r, ok: true }));
+  assert.equal(wouldBeList(["R"], ok, o).list.length, 1);
+  const old = ok.map((r) => round(r.at, { R: { ...r.reads.get("R")!, dayT: "2026-12-11T05:00:00Z" } }));
+  assert.deepEqual(wouldBeList(["R"], old, o).skips, { "no volume": 1 });
+});
+
+test("R1 notes 7 and 9: the watch-set row names the newest daily bar and what is fixed in code", async () => {
+  const h = harness();
+  await h.run(OPEN - 5 * 60_000);
+  const set = h.logs.find((l) => l.event === "shadow_watch_set")!;
+  assert.equal(set.data!.newestBarDate, "2026-12-05");
+  assert.deepEqual(set.data!.fixedInCode, { minPrice: 10, pollMs: 30_000, presets: ["conservative", "aggressive"] });
+});
+
+// ---------------- group 1 round 1 findings ----------------
+
+// Records the time limit of every request (AbortSignal.timeout's argument) while fn runs.
+async function timeouts<T>(fn: () => Promise<T>): Promise<{ ms: number[]; result: T | Error }> {
+  const orig = AbortSignal.timeout;
+  const ms: number[] = [];
+  (AbortSignal as any).timeout = (n: number) => (ms.push(n), orig.call(AbortSignal, n));
+  try {
+    return { ms, result: await fn().catch((e: Error) => e) };
+  } finally {
+    (AbortSignal as any).timeout = orig;
+  }
+}
+const answer = (status: number, body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers });
+
+test("B1: the bulk asset read has its own 30 s limit and one try; every other trading read keeps 10 s and 3 tries", async () => {
+  assert.equal(ASSETS_TIMEOUT_MS, 30_000);
+  const urls: string[] = [];
+  const ok = new AlpacaTrading(testSettings, { retryDelayMs: 0, fetchImpl: (async (u: URL) => (urls.push(String(u)), answer(200, [{ symbol: "AAA", tradable: true, status: "active" }, { symbol: "BBB", tradable: false, status: "active" }]))) as any });
+  const a = await timeouts(() => ok.activeTradableSymbols());
+  assert.deepEqual(a.ms, [30_000]);
+  assert.deepEqual([...(a.result as Set<string>)], ["AAA"]);
+  assert.match(urls[0]!, /\/v2\/assets\?status=active&asset_class=us_equity$/);
+  let n = 0;
+  const bad = new AlpacaTrading(testSettings, { retryDelayMs: 0, fetchImpl: (async () => (n++, answer(500, { message: "down" }))) as any });
+  const b = await timeouts(() => bad.activeTradableSymbols());
+  assert.ok(b.result instanceof Error);
+  assert.equal(n, 1, "one try (the pre-filter's own 3 tries bound it)");
+  n = 0;
+  const p = await timeouts(() => bad.listPositions());
+  assert.ok(p.result instanceof Error);
+  assert.deepEqual(p.ms, [10_000, 10_000, 10_000], "other reads unchanged: 10 s, 3 tries");
+});
+
+test("B2 part 3: snapshotsRaw passes its time limit, uses the configured feed, reads the rate header and throws on a 429", async () => {
+  const urls: string[] = [];
+  const s = { alpaca: { dataBaseUrl: "https://data.example", keyId: "k", secretKey: "s", dataFeed: "iex" } } as never;
+  const d = new AlpacaData(s, (async (u: URL) => (urls.push(String(u)), answer(200, { AAA: { latestTrade: { p: 1 } } }, { "x-ratelimit-remaining": "187" }))) as any);
+  const r = await timeouts(() => d.snapshotsRaw(["AAA", "BBB", "AAA", "bad!"], 7_500));
+  assert.deepEqual(r.ms, [7_500]);
+  assert.equal((r.result as any).rateRemaining, 187);
+  assert.match(urls[0]!, /^https:\/\/data\.example\/v2\/stocks\/snapshots\?feed=iex&symbols=AAA%2CBBB$/);
+  const d429 = new AlpacaData(s, (async () => answer(429, { message: "too many" })) as any);
+  const e = await timeouts(() => d429.snapshotsRaw(["AAA"], 5_000));
+  assert.match(String((e.result as Error).message), /^Alpaca data \/v2\/stocks\/snapshots answered 429$/);
+});
+
+test("B2 part 2: each request's time limit is at most 10 s and shrinks to the round's 15 s; past 15 s the round fails ('time limit')", async () => {
+  let clockMs = 0;
+  const limits: number[] = [];
+  const h = harness({
+    clock: () => clockMs,
+    snapshots: async (s, timeoutMs) => {
+      limits.push(timeoutMs);
+      clockMs += 8_000; // each request takes 8 s on the round clock
+      return { body: Object.fromEntries(s.map((x) => [x, { latestTrade: { p: 51, t: new Date(h.now).toISOString() }, dailyBar: { o: 50, t: "2026-12-14T05:00:00Z", v: 1000, vw: 50.5 }, minuteBar: { t: new Date(h.now).toISOString(), l: 50.5 } }])), rateRemaining: 150 };
+    },
+  });
+  await h.run(OPEN + 5_000);
+  assert.deepEqual(limits.slice(0, 2), [10_000, 7_000], "150 names: 2 requests; the second gets what is left of 15 s");
+  await h.run(OPEN + 16 * 60_000);
+  const row = h.logs.find((l) => l.event === "shadow_list" && l.data!.window === "open")!;
+  assert.equal((row.data!.failedRounds as any)["time limit"], WATCH_MAX_FAILED_ROUNDS);
+  assert.ok(limits.every((x) => x <= 10_000 && x >= 1_000));
+});
+
+test("B2 part 4: the pre-filter never starts at or after 2 minutes before the open", async () => {
+  const late = harness();
+  late.setNow(OPEN - 2 * 60_000);
+  await late.run(OPEN + 20 * 60_000);
+  assert.equal(late.calls.universe, 0);
+  assert.equal(late.calls.snapshots.length, 0);
+  const just = harness();
+  just.setNow(OPEN - 2 * 60_000 - 5_000);
+  await just.run(OPEN - 2 * 60_000 + 5_000);
+  assert.equal(just.calls.universe, 1);
+});
+
+test("notes 2 and 5: a round abandoned because busy came on is not a failure (the window goes on); a repeating pass fault logs at most 5 rows", async () => {
+  let b = false;
+  // Busy comes on during the 8:31 round (after its first request) and goes off by the clock at 8:34.
+  const h = harness({ busy: () => b && h.now < OPEN + 4 * 60_000, snapshots: async (s) => { if (h.now >= OPEN + 60_000 && h.now < OPEN + 65_000) b = true; return { body: Object.fromEntries(s.map((x) => [x, { latestTrade: { p: 51, t: new Date(h.now).toISOString() }, dailyBar: { o: 50, t: "2026-12-14T05:00:00Z", v: 1000, vw: 50.5 }, minuteBar: { t: new Date(h.now).toISOString(), l: 50.5 } }])), rateRemaining: 150 }; } });
+  await h.run(OPEN + 16 * 60_000);
+  const row = h.logs.find((l) => l.event === "shadow_list" && l.data!.window === "open")!;
+  assert.equal(row.data!.stoppedAfterFailures, false);
+  assert.ok(Number((row.data!.failedRounds as any).busy) >= 1);
+  assert.equal((row.data!.presets as any).aggressive.listed, 30);
+  const f = harness({ now: () => { throw new Error("clock broke"); } });
+  for (let i = 0; i < 40; i++) f.sw.onPass(f.ctx());
+  assert.equal(f.logs.filter((l) => l.event === "shadow_error").length, 5);
+});
+
+test("notes 1 and 6: the rounds and the pre-filter cannot raise an unhandled rejection; the worker guards onTrade at its call site", () => {
+  const s = src("src/shadow-watch.ts");
+  assert.match(s, /this\.runRound\(w\)\.catch\(\(\) => undefined\);/);
+  assert.match(s, /\}\)\(\)\.catch\(\(\) => undefined\);/);
+  assert.match(src("src/worker.ts"), /try \{\n {8}this\.d\.shadow\.onTrade\(t\.symbol, t\.time\);/);
+});
+
+test("R1-4: the list-time round skipped (busy from just before the list time): no list from the round before it", async () => {
+  const listAt = OPEN + 15 * 60_000;
+  const h = harness();
+  await h.run(listAt - 10_000);
+  h.setBusy(true);
+  await h.run(OPEN + 16 * 60_000);
+  const row = h.logs.find((l) => l.event === "shadow_list" && l.data!.window === "open")!;
+  const p = row.data!.presets as any;
+  assert.deepEqual(p.aggressive.skips, { "no usable watch data at the list time": 150 });
+  assert.equal(p.conservative.listed, 0);
+});
+
+test("note 2: three rounds in a row abandoned because busy came on do not stop the window; the rounds stay on the 30 s grid", async () => {
+  // Busy comes on after each round's first request from 8:31 to 8:34 (read once, then cleared), so each of those rounds is abandoned.
+  let flag = false;
+  const h = harness({
+    busy: () => { const v = flag; flag = false; return v; },
+    snapshots: async (s) => {
+      if (h.now >= OPEN + 60_000 && h.now < OPEN + 4 * 60_000) flag = true;
+      return { body: Object.fromEntries(s.map((x) => [x, { latestTrade: { p: 51, t: new Date(h.now).toISOString() }, dailyBar: { o: 50, t: "2026-12-14T05:00:00Z", v: 1000, vw: 50.5 }, minuteBar: { t: new Date(h.now).toISOString(), l: 50.5 } }])), rateRemaining: 150 };
+    },
+  });
+  await h.run(OPEN + 16 * 60_000);
+  const row = h.logs.find((l) => l.event === "shadow_list" && l.data!.window === "open")!;
+  assert.equal(row.data!.stoppedAfterFailures, false);
+  assert.ok(Number((row.data!.failedRounds as any).busy) >= 3);
+  assert.match(String(row.data!.roundTimes), /,60x,90x,120x,150x,180x,210x,240,/);
+  assert.equal((row.data!.presets as any).conservative.listed, 30);
 });

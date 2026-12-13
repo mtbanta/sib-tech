@@ -35,7 +35,7 @@ import { BARE_GRACE_MS, enforceDailyLoss, fastLostExitSale, LossStopMemory, note
 import { isExitPair } from "./exit-pair.ts";
 import { bracketAt } from "./bracket.ts";
 import { CAPPED_WAIT_MS, cappedAt, cappedEntryAt } from "./capped.ts";
-import type { ShadowWatch } from "./shadow-watch.ts";
+import { shadowCushion, type ShadowWatch } from "./shadow-watch.ts";
 import { r1On } from "./r1.ts";
 import { CLOSEOUT_QUIET_MS, TRAIL_CAPPED, isUncappedEntry, stopInForce, Trail, trailStateKey, trailUsed, uncappedTakeAt } from "./trail.ts";
 import type { SelfMonitor } from "./self-monitor.ts";
@@ -625,7 +625,7 @@ export class Worker {
         approved: day.status === "approved",
         pauses: [mt?.pauseAt, at2].filter((d): d is Date => d instanceof Date),
         ceilingUsd: ceiling.ceilingUsd,
-        cushionPct: cappedAt(day, now),
+        cushionFraction: shadowCushion(day, now),
         liveList: day.liveList ?? [],
       });
     } catch {
@@ -2786,7 +2786,13 @@ export class Worker {
 
   private onTrade(t: Trade): void {
     this.lastTradeAt = new Date(t.time);
-    if (this.d.shadow) this.d.shadow.onTrade(t.symbol, t.time); // logging only; never throws
+    if (this.d.shadow) {
+      try {
+        this.d.shadow.onTrade(t.symbol, t.time); // logging only; its own guard too
+      } catch {
+        /* logging only */
+      }
+    }
     if (t.price > 0) {
       this.lastPrices.set(t.symbol, t.price);
       this.stopGap.onPrint(t.symbol, t.price, this.lastTradeAt.getTime());
