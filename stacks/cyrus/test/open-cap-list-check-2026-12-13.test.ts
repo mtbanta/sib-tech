@@ -10,7 +10,7 @@ import { MAX_MAX_OPEN_POSITIONS, MIN_MAX_OPEN_POSITIONS, loadSettings, parseList
 import { NOT_ON_LIST, OPEN_CAP_REACHED, OrderGate, openCapApplies, openSymbolCount } from "../src/gate.ts";
 import type { Signal } from "../src/strategy.ts";
 import { ensureDay } from "../src/morning.ts";
-import { MemoryStore, type DayRecord } from "../src/store.ts";
+import { CONTROL_STOP, MemoryStore, type DayRecord, type OrderRecord } from "../src/store.ts";
 import { BrokerView } from "../src/broker-view.ts";
 import { Governor } from "../src/governor.ts";
 import { Liquidator, SellGate } from "../src/sells.ts";
@@ -30,11 +30,11 @@ async function setup(opts: { maxOpenPositions?: number | null; listCheck?: boole
   const governor = new Governor(() => now.getTime());
   const view = new BrokerView(broker, () => now.getTime());
   const liquidator = new Liquidator({ broker, gate: new SellGate({ broker, say: say as any }), now: () => now, sleep: async () => undefined });
-  await ensureDay({ broker, store, now: () => now, say: say as any, liquidator }, D);
+  await ensureDay({ broker, store, now: () => now, say: say as any, liquidator } as any, D);
   await store.updateDay(D, { status: "approved", decided: { position: true, loss: true, trades: true, cap: true }, phases: { request: "2026-11-01T22:10:00.000Z", armed: "2026-11-02T14:25:00.000Z" }, ...(opts.liveList !== undefined ? { liveList: opts.liveList } : {}) });
   const gate = new OrderGate({ broker, store, view, governor, now: () => now, say: say as any, note: () => undefined, ...(opts.maxOpenPositions !== undefined ? { maxOpenPositions: opts.maxOpenPositions } : {}), ...(opts.listCheck !== undefined ? { listCheck: opts.listCheck } : {}) });
-  const signal = (symbol: string, price = 50): Signal => ({ symbol, price, tradeTime: new Date(now.getTime() - 5_000), stopPrice: Math.round(price * 0.985 * 100) / 100, takeProfitPrice: Math.round(price * 1.0025 * 100) / 100 });
-  return { store, broker, gate, signal, view };
+  const signal = (symbol: string, price = 50, ageSeconds = 5): Signal => ({ symbol, price, tradeTime: new Date(now.getTime() - ageSeconds * 1000), stopPrice: Math.round(price * 0.985 * 100) / 100, takeProfitPrice: Math.round(price * 1.0025 * 100) / 100 });
+  return { store, broker, gate, signal, view, governor };
 }
 
 // ---------------- the settings ----------------
@@ -170,6 +170,7 @@ test("cap 1 on a load day: not applied (for now; section 5)", async () => {
 test("list check on: a name on the current list passes; one not on it is refused before any request to Alpaca; no list refuses (fails closed)", async () => {
   const s = await setup({ listCheck: true, liveList: ["AAA", "BBB"] });
   assert.equal((await s.gate.enter(s.signal("AAA"))).status, "sent");
+  s.view.invalidate(); // a stale view: a check placed after the snapshot would make a request here
   const before = s.broker.calls.length;
   assert.deepEqual(await s.gate.enter(s.signal("ZZZ")), { status: "refused", reason: NOT_ON_LIST });
   assert.equal(s.broker.calls.length, before, "no request for a refused name");
@@ -195,6 +196,44 @@ test("list check off (not given, or false): a name not on the list is not refuse
 
 test("the stop flag and the approval still come first with both switched on", async () => {
   const s = await setup({ listCheck: true, maxOpenPositions: 1, liveList: [] });
+  await s.store.setControl(CONTROL_STOP, { on: true, at: "t", reason: "test" });
+  assert.deepEqual(await s.gate.enter(s.signal("ZZZ")), { status: "refused", reason: "stop flag is set" });
+  await s.store.setControl(CONTROL_STOP, { on: false, at: "t", reason: "test" });
   await s.store.updateDay(D, { status: "pending" });
   assert.deepEqual(await s.gate.enter(s.signal("ZZZ")), { status: "refused", reason: "no limits approved for today" });
+});
+
+// ---------------- round 1 of group 1 (B2, N4): the count's rows and the cap's place ----------------
+
+const row = (symbol: string, over: Partial<OrderRecord>): OrderRecord => ({ clientOrderId: `cyrus-20261102-${symbol}-1`, tradeDate: D, symbol, qty: 10, referencePrice: 50, stopPrice: 49, takeProfitPrice: 51, status: "intent", alpacaOrderId: null, filledQty: null, filledAvgPrice: null, note: null, createdAt: NOW.toISOString(), ...over });
+
+test("cap 1: an intent row (recorded, the order not yet confirmed), a filled row not yet in the view and a partly filled row each hold the slot; a row cancelled with nothing filled does not", async () => {
+  for (const [label, over, counts] of [
+    ["intent", { status: "intent" }, true],
+    ["filled, not closed, not in the view", { status: "filled", filledQty: 10, filledAvgPrice: 50 }, true],
+    ["partly filled", { status: "submitted", alpacaOrderId: "x1", filledQty: 4, filledAvgPrice: 50 }, true],
+    ["cancelled with nothing filled", { status: "canceled", alpacaOrderId: "x2", filledQty: 0 }, false],
+  ] as Array<[string, Partial<OrderRecord>, boolean]>) {
+    const s = await setup({ maxOpenPositions: 1 });
+    await s.store.insertOrder(row("B", over));
+    assert.deepEqual(s.broker.positions, [], label);
+    const r = await s.gate.enter(s.signal("C"));
+    if (counts) assert.deepEqual(r, { status: "refused", reason: OPEN_CAP_REACHED }, label);
+    else assert.equal(r.status, "sent", label);
+  }
+});
+
+test("cap refusals take no trades-a-minute slot (the cap is checked before the governor)", async () => {
+  const s = await setup({ maxOpenPositions: 2 });
+  await s.gate.enter(s.signal("A"));
+  await s.gate.enter(s.signal("B"));
+  for (const sym of ["C", "D", "E", "F"]) assert.deepEqual(await s.gate.enter(s.signal(sym)), { status: "refused", reason: OPEN_CAP_REACHED });
+  assert.equal(s.governor.tradesInLastMinute(), 2, "only the two entries sent");
+});
+
+test("the cap comes after the existing checks: a stale price is reported as such even at the cap", async () => {
+  const s = await setup({ maxOpenPositions: 1 });
+  await s.gate.enter(s.signal("A"));
+  const r = await s.gate.enter(s.signal("B", 50, 600));
+  assert.deepEqual(r, { status: "refused", reason: "price is missing or stale" });
 });
