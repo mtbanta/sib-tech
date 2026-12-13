@@ -1918,3 +1918,56 @@ Michael's item 3 of today: build in the proposal's order; every piece ships swit
   - typecheck clean;
   - both pieces' test files pass.
 - The full suite is running; then the merge is committed and piece 1 goes to group 1 and group 2 review.
+
+## Step 0 measurements, off hours (run 12:40 PM CT Sunday 2026-12-13; `tools/step0-measure.mjs` at `40bb456`, read only)
+
+Run through the time-limit script; exit 0; output `step0-measure-2026-12-13.json` in the session's scratch folder. All reads worked first try; no wait was used. Paper trading only. These are measurements of the last session (Friday 2026-12-11).
+
+- **Universe and daily bars:** 5,123 names; the 12-day SIP daily bars took 13 requests, 5.5 s, for 5,117 names (not cut at the page limit).
+- **How many pass the 100 million dollar floor** (section 13's guess was "a few hundred"):
+  - 713 with the 250 dollar ceiling (all 713 tradable);
+  - 856 up to 500 dollars;
+  - 904 with no ceiling.
+  - With W = 300, the watch set's smallest average dollar volume is about 276 million dollars.
+  - The top 10 by average dollar volume: NVDA, ANT, SPCX, SNDK, INTC, MRVL, ORCL, CRWD, CSCO, MSTR.
+- **The bulk asset list** (`/v2/assets?status=active&asset_class=us_equity`): one request, 13.1 s, 6.5 MB; 14,491 assets, of which 13,552 tradable.
+  - **This is longer than the trading client's 10 s limit for each try,** so piece 1's pre-filter would have timed out every try.
+  - Fixed in piece 1 (not yet committed): this one read has its own 30 s limit (`ASSETS_TIMEOUT_MS`) and one try inside; the pre-filter's own 3 tries bound it. A test pins the limit.
+- **IEX snapshots:** 60 names in 274 ms (36 KB), 100 in 153 ms (60 KB), 200 in 159 ms (121 KB), 300 in 148 ms (181 KB). So one request of 300 works; the shadow's batch of 100 is well inside.
+  - Market-data rate headers: limit 200 a minute; remaining read 199 after each single request (requests were 250 ms apart).
+  - Each snapshot carries the day bar fields c, h, l, n, o, t, v, vw.
+- **The opening price on paper (section 3.2's guess):** for 20 names on 2026-12-11:
+  - the IEX day bar's open equals the open of the first IEX minute bar at or after the open for **20 of 20**: exactly section 3.2's fallback, and a regular-session price;
+  - it equals the first IEX trade at or after the open in the trades history for 11 of 20;
+  - the 9 that differ are off by -0.04% to +0.48% (INTC, MRVL, CSCO, BE, WMT, NBIS, CRWV, NFLX, CRM). Three of them had pre-market trades, none equal to the day open, so the day bar holds no pre-market trade.
+  - Guess at why: Alpaca's bars leave out some trade types that the trades history carries. What would measure it: the trade condition codes of those first trades.
+  - Conclusion: the day bar open is usable as the reference; the shadow uses it.
+- **Seeding 30 names after the list time** (12 prints each): one trades request each time.
+  - Over 1 minute: 24 of 30 names reached 12 prints (median 29.5 prints, at least 7).
+  - Over 5 minutes: 30 of 30 (median 147).
+- **The IEX share of SIP volume, 300 names:** median 4.4%, range 0.8% to 11.6% (section 3.2 guessed about 2.5% overall).
+- The second-stream test is not part of this run; it runs after 5 PM CT as Michael asked.
+
+## Piece 1, round 1 (group 1 and group 2): CHANGES REQUIRED; fixes committed as `14111d8` (written 1:02 PM CT Sunday 2026-12-13 by `date`)
+
+Both reviews read `9d2e5d3` (piece 1 with main merged in), in parallel, each from its own scratch clone. Neither raised anything under checks 2, 7 or 10. Guard tally 0 for both reviewers.
+
+**Group 2 (design), round 1: CHANGES REQUIRED, five blocking findings.**
+1. The capped-entry cushion went to the would-be list in percent (0.2) where it expects a fraction (0.002), so on a day with capped entries on the ceiling would be about 208 dollars instead of 249.50. Fixed: `shadowCushion(day, now)` in `shadow-watch.ts` divides `cappedAt` by 100; the field is renamed `cushionFraction`; a test starts from a stored "on 0.20" (a 249 dollar name listed, 250 not) and pins the worker's call.
+2. The open row landed 11 to 15 s after the list time, so section 12's "within 10 s" could never pass. Fixed: the row is written as soon as the list-time round finishes; the deadline is only the fallback. The test now requires under 5 s for pass offsets 0, 1, 2.5 and 4.999 s.
+3. Skipped rounds (busy, a round still running, a failure's longer wait) did not count against the hold rule (fails open). Fixed: the hold rule needs a good round in every 30 s grid time of its span, and any failed round in the span fails it. Tests for each kind of skip, and one through the watch.
+4. A window with no usable data at the list time still built a list from its last good round. Fixed: the list is computed at the list time; the window's last round must be good and start at or after the list time, else both presets list nothing ("no usable watch data at the list time"). The old test that asserted the opposite is rewritten to the design.
+5. A missing minute bar passed the hold rule. Fixed: its own skip, "no minute bar" (a bar from before the window still does not count against the name).
+- Notes applied: the pause reference is the window's first round (a failed first round is "no start price"); pause volume only from today's day bar; failed rounds by cause (`failedRounds`, for example "http 429", "time limit", "busy") and each round's start (`roundTimes`) in `shadow_list`; `newestBarDate` and the values fixed in code in `shadow_watch_set`; the warm-up count starts at the list time.
+- Note 3 (the day bar's time stamp), now measured: step 0's file records the snapshot day bar stamped `2026-12-11T05:00:00Z`, midnight New York time, so `dayIsToday` reads it correctly.
+- Notes left as they are: the 500 dollar pre-filter band with no decided ceiling (it cannot happen, the pass needs approved limits); the round limit's 1 s floor (not material); CPU measured only through round times and the existing `self_monitor` rows (the stated deviation).
+
+**Group 1 (money path), round 1: CHANGES REQUIRED, two blocking findings.** Its answers to (a) to (g): `shadowBusy` is correct and matches the trailing stop's quiet periods; the pause deadline holds; nothing in the shadow can delay the pass; the asset read is counted in the request budget; every loop is bounded with growing waits; switched off, the worker is unchanged; the shadow touches no money code.
+- B1: at `9d2e5d3` the bulk asset read still had the 10 s limit with 3 tries, so (by step 0's 13.1 s measurement) the pre-filter could never finish. Fixed: `ASSETS_TIMEOUT_MS` (30 s) and one try for `activeTradableSymbols` only, with a test that every other trading read keeps 10 s and 3 tries. This changes the trading client, so round 2 reviews it.
+- B2: none of the group 1 guards had a test that failed when broken (11 of its breaks survived). Fixed: the reviewer's `shadowBusy` probe adopted as written (`test/shadow-busy-2026-12-13.test.ts`); tests of each request's time limit (at most 10 s, shrinking to the round's 15 s) and the round limit, through a round clock the tests can drive (`ShadowDeps.clock`, `Date.now` otherwise); `snapshotsRaw` (its time limit, the feed, the rate header, a 429 throws); the pre-filter never starting at or after 2 minutes before the open.
+- Notes applied: `.catch(() => undefined)` on the round and pre-filter promises (`main.ts` exits on an unhandled rejection); a round abandoned because a sale or close-out started is kept as not good but is not a failure, so it never stops the window; at most 5 stored pass warnings a day; the worker guards `onTrade` at its call site. Note 4: the pre-filter may start until 2 minutes before the open (8:28), after Armed, not "before Armed" as an earlier entry here said; the code is right and harmless before the open.
+
+**The builder's deliberate breaks on the fixes:** 20 of 20 caught after two tighter tests were added (the first pass had 16 of 20: the row written a pass late, the list time not passed and three busy-abandoned rounds in a row all survived, and one break matched in four places and was made specific).
+**Checks:** piece tests 43 of 43 (both files); typecheck exit 0; full suite **2,659 of 2,659** at `14111d8`. The branch push printed "SECRET SCAN (push): clean (1 commits, 5 file versions, ...)", `9d2e5d3..14111d8`.
+
+**Piece 3, so far (branch `piece3-list-live-2026-12-13`, uncommitted in its worktree):** the worker wiring (the 8:15 watch set, the hold at Armed, the stream on the top 30 of the watch set, the open watch, the list step with its 2 retries, the no-list paths, the hold cleared by the re-screen and the `load afternoon` list), `main.ts`, `fly.toml` (`LIVE_LIST_TIME = "off"`, `TREND_PRESET = "conservative"`) and its own tests (21 of 21). It reuses `wouldBeList`, so it takes the fixes above when piece 1's final version is merged into it.
