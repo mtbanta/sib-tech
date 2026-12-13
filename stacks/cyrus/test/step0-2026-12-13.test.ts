@@ -95,7 +95,7 @@ test("floorPass: sessions, price band and the dollar-volume floor; ranked by ave
 });
 
 // A fake stream server: each connection follows a script.
-type Script = "accept" | "refuse406" | "noconnect" | "throw" | "acceptThenClosed" | "authFail" | "closeAfterAuth";
+type Script = "accept" | "refuse406" | "refuse406First" | "noconnect" | "throw" | "acceptThenClosed" | "authFail" | "closeAfterAuth";
 function fakeStream(scripts: Script[]) {
   const sockets: Array<{ sent: string[]; closed: boolean; url: string; close406?: () => void }> = [];
   let n = 0;
@@ -115,7 +115,7 @@ function fakeStream(scripts: Script[]) {
         rec.sent.push(data);
         const m = JSON.parse(data);
         if (m.action === "auth") {
-          if (script === "refuse406") emit([{ T: "error", code: 406, msg: "connection limit exceeded" }]);
+          if (script === "refuse406" || script === "refuse406First") emit([{ T: "error", code: 406, msg: "connection limit exceeded" }]);
           else if (script === "authFail") emit([{ T: "error", code: 402, msg: "auth failed" }]);
           else if (script === "closeAfterAuth") setTimeout(() => s.onclose?.({ code: 1008, reason: "limit" }), 0);
           else {
@@ -132,7 +132,8 @@ function fakeStream(scripts: Script[]) {
       },
     };
     all.push({ s });
-    if (script !== "noconnect") emit([{ T: "success", msg: "connected" }]);
+    if (script === "refuse406First") emit([{ T: "error", code: 406, msg: "connection limit exceeded" }]); // refused before "connected"
+    else if (script !== "noconnect") emit([{ T: "success", msg: "connected" }]);
     else setTimeout(() => s.onclose?.({ code: 1006, reason: "" }), 0);
     return s;
   };
@@ -168,6 +169,16 @@ test("second-stream test: a FIRST connection refused for the connection limit st
   assert.equal(f.sockets.length, 1);
   assert.match(r.verdict, /FIRST connection was refused/);
   assert.equal(r.second, null);
+  assert.ok(f.sockets[0]!.closed);
+});
+
+test("second-stream test: a 406 sent before \"connected\" (or without it) also stops at once, one try (round 3, note 1)", async () => {
+  const f = fakeStream(["refuse406First", "accept"]);
+  const r = await runStreamTest({ makeSocket: f.makeSocket, sleep: f.sleep, keyId: KEY, secretKey: SECRET, symbol: "SPY", holdMs: 2_000 });
+  assert.equal(r.tries, 1);
+  assert.equal(f.sockets.length, 1);
+  assert.match(r.verdict, /FIRST connection was refused/);
+  assert.deepEqual(f.waits.filter((w) => w >= 5_000), []);
   assert.ok(f.sockets[0]!.closed);
 });
 

@@ -265,7 +265,7 @@ export async function runStreamTest(opts) {
     result.firstTries.push(r.rec);
     if (r.rec.subscribed) break;
     closeQuietly(r.sock);
-    if (r.rec.connected) break; // answered: never retried
+    if (r.rec.connected || r.rec.refusedCode !== null) break; // answered, or refused (a 406 even before "connected"): never retried
     failures++;
   }
   result.first = first?.rec ?? null;

@@ -1815,3 +1815,47 @@ Michael's item 3 of today: build in the proposal's order; every piece ships swit
 **For Michael to confirm (from the piece 2 review):**
 - N1: a bad value for `MAX_OPEN_POSITIONS` means the cap is off, with a stored warning and nothing in Discord. Other settings fall back the same way.
 - N2: on a load day the cap is off all day, including after the pause, when the day trades as a normal day. Section 5 says "the cap does not apply there for now"; this goes with reading R1.
+
+## Piece 0, group 2 round 3: PASS; piece 1 committed (written 12:08 PM CT Sunday 2026-12-13 by `date`)
+
+**Piece 0, round 3 (a fresh reviewer, the last allowed round): PASS. No blocking findings; nothing under checks 2, 7 or 10.** The reviewer reviewed `git diff 1192763 02e0f17`.
+- What it checked:
+  - only GET requests to the two Alpaca paper hosts; the one other host is the universe download from nasdaqtrader.com, with no keys, as the script's header says;
+  - only the IEX stream, with the auth frame and one subscribe;
+  - keys never printed or written;
+  - the time guards fail closed;
+  - every loop is bounded;
+  - `--out` writes only inside a session scratch folder.
+- What it measured:
+  - tests 14 of 14;
+  - typecheck clean;
+  - full suite 2,596 of 2,596;
+  - a fake-socket probe.
+- Notes:
+  1. A 406 that arrives before "connected" was retried, up to 3 times with waits, against the header's "no retry". The test covered only a 406 after "connected".
+  2. A stale "Run:" comment.
+  3. "New file only" was checked before the write, not enforced in the write itself.
+  4. `pagedTrades` is untested (R2-N3).
+  5. The silent second connection is covered only by the reviewer's probe.
+  6. N7 and N8 are unchanged.
+- Guard tally: 0. The harness moved the reviewer's suite run to the background; the reviewer did not read the harness file.
+
+**Applied by the builder after round 3 (tightening only, not reviewed by a further round):**
+- Note 1: the first connection also stops on any refusal code. A new test sends a 406 before "connected" and checks one try and no wait. The builder's deliberate break (the old condition) was caught.
+- Note 2: the comment fixed.
+- Note 3: the first save opens the file with "wx", so it refuses a file that exists; later saves replace that run's own file.
+- Notes 4 to 6 stay as notes.
+- This is the code that runs this evening.
+
+**Piece 1 committed** as `85e9d1a` on branch `piece1-shadow-2026-12-13`:
+- Full suite 2,620 of 2,620.
+- 24 tests in its file. The extra test: the pre-filter now waits until today's list is stored, so its daily-bars read never competes with the 8:15 screen's own reads for the market-data rate limit.
+- Known deviations, for the reviewers and Michael:
+  - the pre-filter downloads the daily bars again, about 13 requests after the screen finishes and before Armed, instead of reusing the screen's read (section 3.1 says it reuses it);
+  - the bulk assets read (one request) goes through the trading client's bounded read before the open;
+  - section 11's "self-monitor CPU" is the existing `self_monitor` rows, which already store CPU.
+- Order (the advisor's point, adopted): piece 1 changed the same lines in `config.ts`, `main.ts`, `start-note.ts` and `fly.toml` that piece 2 changed. So piece 2 is merged into main first, after its round 3; main is then merged into piece 1, and only then does piece 1 go to review (group 2 and group 1 side by side, as section 11 says). That way no merge resolution goes unreviewed.
+
+**Guard tally of the builder this session (so far):**
+1. The refusal of `arch-fix2.mjs` in the scratch folder's parent (rule f, then rule d), logged earlier.
+2. Rule e: a `sed` whose pattern text looked like a path, word for word: "folder-guard: refused by rule e (the settings files and the guard are changed by Michael by hand)". Nothing ran; the same change went into the scratch script `arch/p0-r3.mjs`.

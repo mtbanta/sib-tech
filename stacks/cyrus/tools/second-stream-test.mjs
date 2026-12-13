@@ -9,7 +9,7 @@
 // writes what it has.
 // The keys are read from stacks/cyrus/.env.local by Node's own reader (never by sourcing it), sent only to Alpaca, never printed; every printed
 // or written text has every value of the key file replaced by "<redacted>".
-// Run: node stacks/cyrus/tools/second-stream-test.mjs [--symbol SPY] [--out <file in the project or the scratch folder>]
+// Run: node stacks/cyrus/tools/second-stream-test.mjs [--symbol SPY] [--out <a new file in a session scratch folder>]
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { keyFileSecrets, makeScrub, printable } from "./fly-logs-core.mjs";
 import { PAPER_TRADING, boundedGet, etDateOf, outPathAllowed, runStreamTest, streamTestAllowed } from "./step0-core.mjs";
@@ -33,7 +33,8 @@ try {
 const scrub = makeScrub(secrets);
 const say = (s) => console.log(scrub(printable(String(s))).slice(0, 4000));
 const out = { ranAt: new Date().toISOString() };
-const save = () => { if (outFile) writeFileSync(outFile, scrub(JSON.stringify(out, null, 1))); };
+let saved = false; // the first save creates the file and refuses one that exists ("wx"); later saves replace this run's own file
+const save = () => { if (outFile) { writeFileSync(outFile, scrub(JSON.stringify(out, null, 1)), { flag: saved ? "w" : "wx" }); saved = true; } };
 const timer = setTimeout(() => { out.error = "hard exit at 2 minutes"; try { save(); } catch { /* nothing more to do */ } console.log("hard exit"); process.exit(4); }, 120_000);
 const keyId = process.env.ALPACA_PAPER_API_KEY_ID;
 const secretKey = process.env.ALPACA_PAPER_API_SECRET_KEY;

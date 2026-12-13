@@ -34,7 +34,8 @@ try {
 }
 const scrub = makeScrub(secrets);
 const say = (s, max = 1500) => console.log(scrub(printable(String(s))).slice(0, max));
-const save = () => { if (outFile) writeFileSync(outFile, scrub(JSON.stringify(out, null, 1))); };
+let saved = false; // the first save creates the file and refuses one that exists ("wx"); later saves replace this run's own file
+const save = () => { if (outFile) { writeFileSync(outFile, scrub(JSON.stringify(out, null, 1)), { flag: saved ? "w" : "wx" }); saved = true; } };
 // The hard exit still writes what was measured so far (round 1, N4).
 const timer = setTimeout(() => { out.error = "hard exit at 3 minutes"; try { save(); } catch { /* nothing more to do */ } console.log("hard exit"); process.exit(4); }, 180_000);
 const keyId = process.env.ALPACA_PAPER_API_KEY_ID;
