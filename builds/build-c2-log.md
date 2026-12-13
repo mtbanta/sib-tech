@@ -1644,3 +1644,10 @@ Paper trading only. Research input for a human decision, never an instruction to
 - `main` pushed with this entry (scan line in the session); `night-2026-12-12` on GitHub; `rollback-v65` on GitHub; the local `archive-split-15` branch deleted (merged into `main`).
 - Disk hygiene: the review worktrees, the archiving worktree and the deploy clone removed (`git worktree list` shows only the main checkout); every review and helper folder deleted; the scratch folder keeps only `build` (scripts and test outputs). Free space 77 GB.
 - Processes: no test, wait or review process of this session left running; every subagent finished. No waits started (Monday's are text only, above).
+
+## Two slips of the session, for the count (written 6:06 PM CT by `date`)
+
+- **A stray `rm /dev/null`** began one disk-hygiene command (outside both allowed folders). It had no effect (the system owns it; `ls -ld /dev/null` afterwards showed it intact). It should not have been there.
+- **The push of `night-2026-12-12` by name** was piped through `tail -4`, which cut off its output, so the line "SECRET SCAN (push): clean" was not seen for that push. Every commit on that branch was already in `main`'s scanned push just before it ("clean (8 commits, 15 file versions, ...)"), so nothing unscanned reached GitHub.
+- The "Rounds 2 and 3 of both groups" entry was written at about 5:59 PM CT (between round 3's reports and the merge; no `date` was read for it).
+- Processes checked after the close-out (`ps`, node and perl under the scratch folder or the project): none running.
