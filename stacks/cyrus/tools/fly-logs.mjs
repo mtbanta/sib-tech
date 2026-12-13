@@ -35,7 +35,7 @@ try {
   const match = value("--match") ?? undefined;
   const r = await readFlyLogs({ token: process.env.FLY_API_TOKEN, app: APP, secrets, ...(sinceMs !== undefined ? { sinceMs } : {}), ...(untilMs !== undefined ? { untilMs } : {}), ...(match ? { match } : {}), ...(maxPages !== undefined ? { maxPages } : {}) });
   for (const l of r.lines) console.log(scrub(printable(`${l.timestamp} ${l.region} ${l.instance} ${l.level} ${l.message}`)).slice(0, 460)); // scrubbed again after printable joins any split text
-  console.log(`pages ${r.pages}, requests ${r.requests}, lines ${r.lines.length}, stopped: ${r.stoppedBy}`);
+  console.log(scrub(printable(`pages ${r.pages}, requests ${r.requests}, lines ${r.lines.length}, stopped: ${r.stoppedBy}`)));
 } catch (e) {
   code = 3;
   console.log("error", scrub(printable(e?.message ?? e)).slice(0, 200));

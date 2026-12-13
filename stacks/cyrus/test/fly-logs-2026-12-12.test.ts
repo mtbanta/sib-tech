@@ -115,6 +115,7 @@ test("the script reads the key file only through Node's reader, never prints the
   assert.match(cli, /secrets = keyFileSecrets\(readFileSync\(KEY_FILE, "utf8"\)\)/);
   assert.match(cli, /const scrub = makeScrub\(secrets\)/);
   assert.match(cli, /console\.log\(scrub\(printable\(/);
+  assert.match(cli, /console\.log\(scrub\(printable\(`pages /, "the summary line too (round 2 note)");
   assert.match(cli, /console\.log\("error", scrub\(printable\(e\?\.message \?\? e\)\)/);
   assert.doesNotMatch(cli, /TOKEN\|KEY\|SECRET/, "no name pattern decides what is scrubbed");
   assert.match(cli, /setTimeout\(\(\) => \{ console\.log\("hard exit"\); process\.exit\(4\); \}, 180_000\)/);
@@ -132,3 +133,11 @@ test("group 2 round 1: every value of the key file is scrubbed whatever its name
   assert.equal(scrub(printable("split made up\ttwo quoted")), "split <redacted>");
 });
 
+
+test("group 2 round 2: the core scrubs each part of a macaroon token on its own, with no secrets list given; a whole value goes before its parts", async () => {
+  const tok = "FlyV1 x.y,part.one.long,part.two.long.enough";
+  const f = fakeFly([{ data: [line("2026-12-13T00:02:26Z", "lone part.two.long.enough here")] }, { data: [] }]);
+  const r = await readFlyLogs({ token: tok, app: "sib-tech-cyrus", fetchImpl: f.fetchImpl, sleep: f.sleep });
+  assert.equal(r.lines[0]!.message, "lone <redacted> here");
+  assert.equal(makeScrub(["part.one.long", "x.y,part.one.long,part.two.long.enough"])("v=x.y,part.one.long,part.two.long.enough"), "v=<redacted>", "longest first: no fragment left");
+});
