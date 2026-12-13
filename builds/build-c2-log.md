@@ -2245,3 +2245,32 @@ Pause-list tests 25 of 25. Builder's breaks 40 of 40: the first run caught 39; t
 **Builder's guard refusal at about 3:01 PM CT (tally now 7):** a `sed` range built from `$(grep ...)`, refused by rule b (command output in a word). The same lines were read with the Read tool.
 
 **The 5 PM timer:** the first try passed 9,000 s to the time-limit script, whose limit is 7,200, so it refused to start (exit 255, no process left). It was started again as a bounded wait to 4:59:30 PM CT that writes `scratchpad/marker-5pm.txt` and exits; the second-stream test runs after 5:00 PM.
+
+## The off-hours second-stream test, step 0 (run 5:00 PM CT Sunday 2026-12-13, by `date`; Michael's item 2 and answers 8 and 9)
+
+**Result: Alpaca refuses a second stream connection on the same key and leaves the first one open.**
+
+How it ran:
+- `node stacks/cyrus/tools/second-stream-test.mjs --out <scratch>/second-stream-result-2026-12-13.json` from the main checkout at `5b789f7`, through the time-limit script (180 s); exit 0.
+- Read only. The keys were read by Node's own reader and never printed.
+- Its bounds: at most 3 connection tries, waits of 5 s then 15 s, each connection held at most 30 s, one name (SPY), and a hard exit at 2 minutes.
+- Its guard read Alpaca's clock and calendar: market closed, next open 2026-12-14 9:30 AM ET, 0 sessions today, so it was allowed.
+
+What happened:
+- **First connection** (23:00:06.582Z): connected, authenticated, subscribed to SPY trades.
+- **Second connection, same key** (23:00:06.926Z): connected, then `error 406, "connection limit exceeded"` at 23:00:07.197Z. It was never authenticated.
+- **The first connection afterwards:** not closed, and no message arrived in the hold. "The first stayed open."
+- 2 tries in all (one per connection); no retry was needed.
+
+**The worker's own stream was untouched:**
+- The worker holds no stream on a day with no session, since its streams run only from Armed to the close.
+- `fly-logs.mjs` from 22:30Z before the test, and from 22:59Z after it, showed no lines.
+- `fly-releases.mjs` after the test showed v66 complete and machine `847319a2d79518` started in San Jose.
+
+**What it means for the proposal (builder's reading, for Michael):**
+- A second IEX stream next to the worker's own is not possible on one key; Alpaca refuses it with 406.
+- A refused second stream does not knock out the first. That is good: a stray second connection could not drop the worker's stream.
+- So the watch from 8:30 stays on snapshot reads, and the live stream stays one connection whose names are switched in place, as the proposal already plans (S1).
+- This was measured on a closed Sunday, one name, IEX. During market hours the limit is expected to be the same, but that is a guess until measured.
+
+Both result files (this one and the 12:40 PM `step0-measure` output) are saved in `builds/step0-2026-12-13/`; they hold market data only, no account or key text.

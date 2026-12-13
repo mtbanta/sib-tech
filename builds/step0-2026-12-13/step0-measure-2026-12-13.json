@@ -1,0 +1,488 @@
+{
+ "ranAt": "2026-12-13T18:40:41.779Z",
+ "clock": {
+  "is_open": false,
+  "next_open": "2026-12-14T09:30:00-05:00"
+ },
+ "universe": 5123,
+ "dailyBars": {
+  "truncatedAtPageLimit": false,
+  "requests": 13,
+  "names": 5117,
+  "msTotal": 5530,
+  "lastRate": {
+   "limit": "200",
+   "remaining": "199",
+   "reset": "1797187251"
+  }
+ },
+ "lastSession": "2026-12-11",
+ "floor": {
+  "ceiling": 250,
+  "passWithCeiling": 713,
+  "passUpTo500": 856,
+  "passNoCeiling": 904,
+  "passAndTradable": 713
+ },
+ "assets": {
+  "ok": true,
+  "status": 200,
+  "ms": 13137,
+  "bytes": 6541821,
+  "tries": 1,
+  "rate": {
+   "limit": "200",
+   "remaining": "199",
+   "reset": "1797187252"
+  },
+  "error": null,
+  "count": 14491,
+  "tradable": 13552
+ },
+ "watchSet": {
+  "size": 300,
+  "smallestAvgDollarVolume": 276349829.69124997,
+  "first10": [
+   "NVDA",
+   "ANT",
+   "SPCX",
+   "SNDK",
+   "INTC",
+   "MRVL",
+   "ORCL",
+   "CRWD",
+   "CSCO",
+   "MSTR"
+  ]
+ },
+ "snapshots": [
+  {
+   "n": 60,
+   "ok": true,
+   "status": 200,
+   "ms": 274,
+   "bytes": 36289,
+   "tries": 1,
+   "rate": {
+    "limit": "200",
+    "remaining": "199",
+    "reset": "1797187265"
+   },
+   "error": null,
+   "returned": 60,
+   "dailyBarFields": [
+    "c",
+    "h",
+    "l",
+    "n",
+    "o",
+    "t",
+    "v",
+    "vw"
+   ],
+   "minuteBarTime": "2026-12-11T20:59:00Z",
+   "dailyBarTime": "2026-12-11T05:00:00Z"
+  },
+  {
+   "n": 100,
+   "ok": true,
+   "status": 200,
+   "ms": 153,
+   "bytes": 60491,
+   "tries": 1,
+   "rate": {
+    "limit": "200",
+    "remaining": "199",
+    "reset": "1797187266"
+   },
+   "error": null,
+   "returned": 100,
+   "dailyBarFields": [
+    "c",
+    "h",
+    "l",
+    "n",
+    "o",
+    "t",
+    "v",
+    "vw"
+   ],
+   "minuteBarTime": "2026-12-11T21:24:00Z",
+   "dailyBarTime": "2026-12-11T05:00:00Z"
+  },
+  {
+   "n": 200,
+   "ok": true,
+   "status": 200,
+   "ms": 159,
+   "bytes": 120935,
+   "tries": 1,
+   "rate": {
+    "limit": "200",
+    "remaining": "199",
+    "reset": "1797187266"
+   },
+   "error": null,
+   "returned": 200,
+   "dailyBarFields": [
+    "c",
+    "h",
+    "l",
+    "n",
+    "o",
+    "t",
+    "v",
+    "vw"
+   ],
+   "minuteBarTime": "2026-12-11T20:59:00Z",
+   "dailyBarTime": "2026-12-11T05:00:00Z"
+  },
+  {
+   "n": 300,
+   "ok": true,
+   "status": 200,
+   "ms": 148,
+   "bytes": 181058,
+   "tries": 1,
+   "rate": {
+    "limit": "200",
+    "remaining": "199",
+    "reset": "1797187266"
+   },
+   "error": null,
+   "returned": 300,
+   "dailyBarFields": [
+    "c",
+    "h",
+    "l",
+    "n",
+    "o",
+    "t",
+    "v",
+    "vw"
+   ],
+   "minuteBarTime": "2026-12-11T20:59:00Z",
+   "dailyBarTime": "2026-12-11T05:00:00Z"
+  }
+ ],
+ "openCheck": {
+  "session": "2026-12-11",
+  "openIso": "2026-12-11T14:30:00.000Z",
+  "reads": [
+   {
+    "ok": true,
+    "status": 200,
+    "ms": 76,
+    "bytes": 2370,
+    "tries": 1,
+    "rate": {
+     "limit": "200",
+     "remaining": "199",
+     "reset": "1797187267"
+    },
+    "error": null
+   },
+   {
+    "ok": true,
+    "status": 200,
+    "ms": 74,
+    "bytes": 4245,
+    "tries": 1,
+    "rate": {
+     "limit": "200",
+     "remaining": "199",
+     "reset": "1797187268"
+    },
+    "error": null
+   },
+   {
+    "ok": true,
+    "status": 200,
+    "ms": 256,
+    "bytes": 338901,
+    "tries": 1,
+    "rate": {
+     "limit": "200",
+     "remaining": "199",
+     "reset": "1797187268"
+    },
+    "error": null
+   }
+  ],
+  "tradesProgress": [
+   {
+    "page": 1,
+    "seen": 20,
+    "with12": 20
+   }
+  ],
+  "tradesStoppedAtPageLimit": false,
+  "tradesFailedRead": false,
+  "equal": 11,
+  "differ": 9,
+  "unknown": 0,
+  "rows": [
+   {
+    "s": "NVDA",
+    "dayOpen": 125.345,
+    "firstTradeAtOpen": 125.345,
+    "firstTradeTime": "2026-12-11T14:30:00.033497313Z",
+    "firstMinuteOpen": 125.345,
+    "equalDayVsTrade": true
+   },
+   {
+    "s": "ANT",
+    "dayOpen": 117.51,
+    "firstTradeAtOpen": 117.51,
+    "firstTradeTime": "2026-12-11T14:30:00.143331198Z",
+    "firstMinuteOpen": 117.51,
+    "equalDayVsTrade": true
+   },
+   {
+    "s": "SPCX",
+    "dayOpen": 138.665,
+    "firstTradeAtOpen": 138.665,
+    "firstTradeTime": "2026-12-11T14:30:00.138749941Z",
+    "firstMinuteOpen": 138.665,
+    "equalDayVsTrade": true
+   },
+   {
+    "s": "SNDK",
+    "dayOpen": 86.595,
+    "firstTradeAtOpen": 86.595,
+    "firstTradeTime": "2026-12-11T14:30:00.118740774Z",
+    "firstMinuteOpen": 86.595,
+    "equalDayVsTrade": true
+   },
+   {
+    "s": "INTC",
+    "dayOpen": 53.715,
+    "firstTradeAtOpen": 53.695,
+    "firstTradeTime": "2026-12-11T14:30:00.124291309Z",
+    "firstMinuteOpen": 53.715,
+    "equalDayVsTrade": false,
+    "firstPreMarketTrade": null
+   },
+   {
+    "s": "MRVL",
+    "dayOpen": 144.58,
+    "firstTradeAtOpen": 144.78,
+    "firstTradeTime": "2026-12-11T14:30:00.818156844Z",
+    "firstMinuteOpen": 144.58,
+    "equalDayVsTrade": false,
+    "firstPreMarketTrade": null
+   },
+   {
+    "s": "ORCL",
+    "dayOpen": 95.85,
+    "firstTradeAtOpen": 95.85,
+    "firstTradeTime": "2026-12-11T14:30:01.340040858Z",
+    "firstMinuteOpen": 95.85,
+    "equalDayVsTrade": true
+   },
+   {
+    "s": "CRWD",
+    "dayOpen": 233.585,
+    "firstTradeAtOpen": 233.585,
+    "firstTradeTime": "2026-12-11T14:30:00.166172994Z",
+    "firstMinuteOpen": 233.585,
+    "equalDayVsTrade": true
+   },
+   {
+    "s": "CSCO",
+    "dayOpen": 115.135,
+    "firstTradeAtOpen": 115.25,
+    "firstTradeTime": "2026-12-11T14:30:00.524048543Z",
+    "firstMinuteOpen": 115.135,
+    "equalDayVsTrade": false,
+    "firstPreMarketTrade": null
+   },
+   {
+    "s": "MSTR",
+    "dayOpen": 63.805,
+    "firstTradeAtOpen": 63.805,
+    "firstTradeTime": "2026-12-11T14:30:00.392554539Z",
+    "firstMinuteOpen": 63.805,
+    "equalDayVsTrade": true
+   },
+   {
+    "s": "PLTR",
+    "dayOpen": 178.015,
+    "firstTradeAtOpen": 178.015,
+    "firstTradeTime": "2026-12-11T14:30:00.331248649Z",
+    "firstMinuteOpen": 178.015,
+    "equalDayVsTrade": true
+   },
+   {
+    "s": "SHOP",
+    "dayOpen": 146.74,
+    "firstTradeAtOpen": 146.74,
+    "firstTradeTime": "2026-12-11T14:30:00.08090995Z",
+    "firstMinuteOpen": 146.74,
+    "equalDayVsTrade": true
+   },
+   {
+    "s": "BE",
+    "dayOpen": 178.65,
+    "firstTradeAtOpen": 179.51,
+    "firstTradeTime": "2026-12-11T14:30:01.17035838Z",
+    "firstMinuteOpen": 178.65,
+    "equalDayVsTrade": false,
+    "firstPreMarketTrade": {
+     "p": 182.7,
+     "t": "2026-12-11T13:33:49.158991595Z",
+     "equalsDayOpen": false
+    }
+   },
+   {
+    "s": "WMT",
+    "dayOpen": 124.84,
+    "firstTradeAtOpen": 124.81,
+    "firstTradeTime": "2026-12-11T14:30:00.070014515Z",
+    "firstMinuteOpen": 124.84,
+    "equalDayVsTrade": false,
+    "firstPreMarketTrade": null
+   },
+   {
+    "s": "NBIS",
+    "dayOpen": 90.63,
+    "firstTradeAtOpen": 91.035,
+    "firstTradeTime": "2026-12-11T14:30:00.197110698Z",
+    "firstMinuteOpen": 90.63,
+    "equalDayVsTrade": false,
+    "firstPreMarketTrade": {
+     "p": 91.01,
+     "t": "2026-12-11T13:03:40.733830514Z",
+     "equalsDayOpen": false
+    }
+   },
+   {
+    "s": "CRWV",
+    "dayOpen": 44.5,
+    "firstTradeAtOpen": 44.57,
+    "firstTradeTime": "2026-12-11T14:30:00.078735159Z",
+    "firstMinuteOpen": 44.5,
+    "equalDayVsTrade": false,
+    "firstPreMarketTrade": {
+     "p": 44.69,
+     "t": "2026-12-11T13:42:29.237665127Z",
+     "equalsDayOpen": false
+    }
+   },
+   {
+    "s": "LRCX",
+    "dayOpen": 179.775,
+    "firstTradeAtOpen": 179.775,
+    "firstTradeTime": "2026-12-11T14:30:00.185188598Z",
+    "firstMinuteOpen": 179.775,
+    "equalDayVsTrade": true
+   },
+   {
+    "s": "NFLX",
+    "dayOpen": 59.27,
+    "firstTradeAtOpen": 59.31,
+    "firstTradeTime": "2026-12-11T14:30:00.289222382Z",
+    "firstMinuteOpen": 59.27,
+    "equalDayVsTrade": false,
+    "firstPreMarketTrade": null
+   },
+   {
+    "s": "BAC",
+    "dayOpen": 45.1,
+    "firstTradeAtOpen": 45.1,
+    "firstTradeTime": "2026-12-11T14:30:00.924129293Z",
+    "firstMinuteOpen": 45.1,
+    "equalDayVsTrade": true
+   },
+   {
+    "s": "CRM",
+    "dayOpen": 167,
+    "firstTradeAtOpen": 167.19,
+    "firstTradeTime": "2026-12-11T14:30:01.102335318Z",
+    "firstMinuteOpen": 167,
+    "equalDayVsTrade": false,
+    "firstPreMarketTrade": null
+   }
+  ]
+ },
+ "seed": [
+  {
+   "minutes": 1,
+   "requests": 1,
+   "ms": 182,
+   "progress": [
+    {
+     "page": 1,
+     "seen": 30,
+     "with12": 24
+    }
+   ],
+   "stoppedAtPageLimit": false,
+   "failedRead": false,
+   "namesWith12": 24,
+   "namesWithNone": 0,
+   "prints": {
+    "n": 30,
+    "median": 29.5,
+    "min": 7,
+    "max": 235
+   }
+  },
+  {
+   "minutes": 5,
+   "requests": 1,
+   "ms": 241,
+   "progress": [
+    {
+     "page": 1,
+     "seen": 30,
+     "with12": 30
+    }
+   ],
+   "stoppedAtPageLimit": false,
+   "failedRead": false,
+   "namesWith12": 30,
+   "namesWithNone": 0,
+   "prints": {
+    "n": 30,
+    "median": 147,
+    "min": 40,
+    "max": 992
+   }
+  }
+ ],
+ "iexShare": {
+  "reads": [
+   {
+    "ok": true,
+    "status": 200,
+    "ms": 97,
+    "bytes": 23160,
+    "tries": 1,
+    "rate": {
+     "limit": "200",
+     "remaining": "199",
+     "reset": "1797187272"
+    },
+    "error": null
+   },
+   {
+    "ok": true,
+    "status": 200,
+    "ms": 65,
+    "bytes": 11469,
+    "tries": 1,
+    "rate": {
+     "limit": "200",
+     "remaining": "199",
+     "reset": "1797187273"
+    },
+    "error": null
+   }
+  ],
+  "n": 300,
+  "median": 0.04382795805689496,
+  "min": 0.007861103785584392,
+  "max": 0.115575475436816
+ }
+}

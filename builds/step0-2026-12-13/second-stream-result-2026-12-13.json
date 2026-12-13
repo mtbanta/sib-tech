@@ -1,0 +1,117 @@
+{
+ "ranAt": "2026-12-13T23:00:06.124Z",
+ "guard": {
+  "etDate": "2026-12-13",
+  "clockStatus": 200,
+  "is_open": false,
+  "next_open": "2026-12-14T09:30:00-05:00",
+  "calendarStatus": 200,
+  "sessionsToday": 0,
+  "allowed": true
+ },
+ "symbol": "SPY",
+ "result": {
+  "holdMs": 30000,
+  "tries": 2,
+  "firstTries": [
+   {
+    "label": "first",
+    "openedAt": "2026-12-13T23:00:06.582Z",
+    "connected": true,
+    "messages": [
+     {
+      "at": "2026-12-13T23:00:06.799Z",
+      "T": "success",
+      "msg": "connected",
+      "code": null
+     },
+     {
+      "at": "2026-12-13T23:00:06.866Z",
+      "T": "success",
+      "msg": "authenticated",
+      "code": null
+     },
+     {
+      "at": "2026-12-13T23:00:06.925Z",
+      "T": "subscription",
+      "msg": null,
+      "code": null,
+      "trades": [
+       "SPY"
+      ]
+     }
+    ],
+    "authenticated": true,
+    "subscribed": true,
+    "refusedCode": null,
+    "closed": null,
+    "error": null,
+    "outcome": "subscribed"
+   }
+  ],
+  "first": {
+   "label": "first",
+   "openedAt": "2026-12-13T23:00:06.582Z",
+   "connected": true,
+   "messages": [
+    {
+     "at": "2026-12-13T23:00:06.799Z",
+     "T": "success",
+     "msg": "connected",
+     "code": null
+    },
+    {
+     "at": "2026-12-13T23:00:06.866Z",
+     "T": "success",
+     "msg": "authenticated",
+     "code": null
+    },
+    {
+     "at": "2026-12-13T23:00:06.925Z",
+     "T": "subscription",
+     "msg": null,
+     "code": null,
+     "trades": [
+      "SPY"
+     ]
+    }
+   ],
+   "authenticated": true,
+   "subscribed": true,
+   "refusedCode": null,
+   "closed": null,
+   "error": null,
+   "outcome": "subscribed"
+  },
+  "second": {
+   "label": "second",
+   "openedAt": "2026-12-13T23:00:06.926Z",
+   "connected": true,
+   "messages": [
+    {
+     "at": "2026-12-13T23:00:07.128Z",
+     "T": "success",
+     "msg": "connected",
+     "code": null
+    },
+    {
+     "at": "2026-12-13T23:00:07.197Z",
+     "T": "error",
+     "msg": "connection limit exceeded",
+     "code": 406
+    }
+   ],
+   "authenticated": false,
+   "subscribed": false,
+   "refusedCode": 406,
+   "closed": null,
+   "error": null,
+   "outcome": "error 406 connection limit exceeded"
+  },
+  "firstAfterSecond": {
+   "closed": null,
+   "messages": []
+  },
+  "verdict": "the second connection was refused (406); the first stayed open"
+ }
+}
