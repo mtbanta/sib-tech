@@ -13,12 +13,17 @@
 // Run: node stacks/cyrus/tools/step0-measure.mjs [--ceiling 250] [--out <file in the scratch folder>]
 import { readFileSync, writeFileSync } from "node:fs";
 import { keyFileSecrets, makeScrub, printable } from "./fly-logs-core.mjs";
-import { DATA, PAPER_TRADING, boundedGet, firstTrades, floorPass, spread, tradableSet } from "./step0-core.mjs";
+import { DATA, PAPER_TRADING, boundedGet, easternToUtcMs, firstTrades, floorPass, measureAllowed, outPathAllowed, pageProgress, spread, tradableSet } from "./step0-core.mjs";
 import { fetchUniverse } from "../src/universe.ts";
 
 const KEY_FILE = "/Users/mtbanta/Projects/sib-tech/stacks/cyrus/.env.local";
 const args = process.argv.slice(2);
 const value = (n) => { const i = args.indexOf(n); return i >= 0 && args[i + 1] !== undefined && !args[i + 1].startsWith("--") ? args[i + 1] : null; };
+const outFile = value("--out");
+if (outFile !== null && !outPathAllowed(outFile)) {
+  console.log("error: --out must be a file inside the project or a Claude scratch folder");
+  process.exit(2);
+}
 let secrets;
 try {
   process.loadEnvFile(KEY_FILE);
@@ -29,7 +34,9 @@ try {
 }
 const scrub = makeScrub(secrets);
 const say = (s, max = 1500) => console.log(scrub(printable(String(s))).slice(0, max));
-const timer = setTimeout(() => { console.log("hard exit"); process.exit(4); }, 180_000);
+const save = () => { if (outFile) writeFileSync(outFile, scrub(JSON.stringify(out, null, 1))); };
+// The hard exit still writes what was measured so far (round 1, N4).
+const timer = setTimeout(() => { out.error = "hard exit at 3 minutes"; try { save(); } catch { /* nothing more to do */ } console.log("hard exit"); process.exit(4); }, 180_000);
 const keyId = process.env.ALPACA_PAPER_API_KEY_ID;
 const secretKey = process.env.ALPACA_PAPER_API_SECRET_KEY;
 const pause = () => new Promise((r) => setTimeout(r, 250));
@@ -43,6 +50,7 @@ async function pagedTrades(names, startIso, endIso) {
   const counts = {};
   const all = {};
   const reads = [];
+  const progress = [];
   do {
     const q = new URLSearchParams({ symbols: names.join(","), start: startIso, end: endIso, limit: "10000", feed: "iex" });
     if (token) q.set("page_token", token);
@@ -54,8 +62,10 @@ async function pagedTrades(names, startIso, endIso) {
       if (!all[s]) all[s] = list.slice(0, 1);
     }
     token = r.body.next_page_token ?? null;
+    progress.push({ page: reads.length, ...pageProgress(counts, names) }); // round 1, B1: names seen and with 12 prints after each page
   } while (token && ++pages < 10);
-  return { counts, firsts: firstTrades(all), reads, stoppedAtPageLimit: Boolean(token) };
+  const lastOk = reads.at(-1)?.status === 200;
+  return { counts, firsts: firstTrades(all), reads, progress, stoppedAtPageLimit: lastOk && Boolean(token), failedRead: !lastOk };
 }
 const out = { ranAt: new Date().toISOString() };
 let code = 0;
@@ -64,9 +74,8 @@ try {
   const ceiling = Number(value("--ceiling") ?? "250");
   if (!(ceiling >= 10 && ceiling <= 1000)) throw new Error("--ceiling must be from 10 to 1000");
   const clock = await get(`${PAPER_TRADING}/v2/clock`);
-  if (!clock.ok) throw new Error("refused: the clock could not be read");
-  const toOpen = Date.parse(clock.body.next_open) - Date.now();
-  if (clock.body.is_open !== false || !(toOpen > 30 * 60_000)) throw new Error("refused: the market is open or opens within 30 minutes");
+  const allowed = measureAllowed(clock, Date.now());
+  if (!allowed.ok) throw new Error(allowed.why);
   out.clock = { is_open: clock.body.is_open, next_open: clock.body.next_open };
 
   // 1. The universe and 12 calendar days of SIP daily bars, as the 8:15 screen reads them.
@@ -76,6 +85,7 @@ try {
   const start = new Date(Date.now() - 12 * 86_400_000).toISOString();
   const bars = new Map();
   const barReads = [];
+  let barsTruncated = false;
   for (let i = 0; i < universe.length; i += 400) {
     const chunk = universe.slice(i, i + 400);
     let token = null;
@@ -89,9 +99,10 @@ try {
       for (const [s, list] of Object.entries(r.body.bars ?? {})) bars.set(s, [...(bars.get(s) ?? []), ...list]);
       token = r.body.next_page_token ?? null;
     } while (token && ++pages < MAX_PAGES);
+    if (token) barsTruncated = true;
   }
   const msList = barReads.map((b) => b.ms);
-  out.dailyBars = { requests: barReads.length, names: bars.size, msTotal: msList.reduce((a, b) => a + b, 0), lastRate: barReads.at(-1)?.rate ?? null };
+  out.dailyBars = { truncatedAtPageLimit: barsTruncated, requests: barReads.length, names: bars.size, msTotal: msList.reduce((a, b) => a + b, 0), lastRate: barReads.at(-1)?.rate ?? null };
   const newest = [...bars.values()].flat().reduce((m, b) => (b.t > m ? b.t : m), "");
   const lastSession = newest.slice(0, 10);
   out.lastSession = lastSession;
@@ -127,10 +138,8 @@ try {
   const calR = await get(`${PAPER_TRADING}/v2/calendar?start=${lastSession}&end=${lastSession}`);
   const sess = Array.isArray(calR.body) ? calR.body.find((d) => d.date === lastSession) : null;
   if (sess) {
-    // The session's open in UTC: the calendar gives Eastern wall time; Eastern is UTC-5 in winter, UTC-4 in summer.
-    const offset = (() => { const p = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", timeZoneName: "shortOffset" }).formatToParts(new Date(`${lastSession}T12:00:00Z`)).find((x) => x.type === "timeZoneName")?.value ?? "GMT-5"; return Number(p.replace("GMT", "")) || -5; })();
-    const [hh, mm] = sess.open.split(":").map(Number);
-    const openMs = Date.UTC(...lastSession.split("-").map((x, i) => (i === 1 ? Number(x) - 1 : Number(x))), hh - offset, mm);
+    // The session's open in UTC (the calendar gives Eastern wall time; easternToUtcMs is tested).
+    const openMs = easternToUtcMs(lastSession, sess.open);
     const openIso = new Date(openMs).toISOString();
     const dayEnd = new Date(openMs + 12 * 3600_000).toISOString();
     const iexDay = await get(`${DATA}/v2/stocks/bars?${new URLSearchParams({ symbols: names20.join(","), timeframe: "1Day", start: `${lastSession}T00:00:00Z`, end: dayEnd, feed: "iex", adjustment: "raw" })}`);
@@ -150,25 +159,28 @@ try {
       const t = pre.body?.trades?.[0];
       r.firstPreMarketTrade = t ? { p: t.p, t: t.t, equalsDayOpen: t.p === r.dayOpen } : null;
     }
-    out.openCheck = { session: lastSession, openIso, reads: [brief(iexDay), brief(min1), ...tr.reads], tradesStoppedAtPageLimit: tr.stoppedAtPageLimit, equal: rows.filter((r) => r.equalDayVsTrade === true).length, differ: rows.filter((r) => r.equalDayVsTrade === false).length, unknown: rows.filter((r) => r.equalDayVsTrade === null).length, rows };
+    out.openCheck = { session: lastSession, openIso, reads: [brief(iexDay), brief(min1), ...tr.reads], tradesProgress: tr.progress, tradesStoppedAtPageLimit: tr.stoppedAtPageLimit, tradesFailedRead: tr.failedRead, equal: rows.filter((r) => r.equalDayVsTrade === true).length, differ: rows.filter((r) => r.equalDayVsTrade === false).length, unknown: rows.filter((r) => r.equalDayVsTrade === null).length, rows };
 
     // 5. One multi-symbol trades read for 30 names, the minute ending 15 minutes after the open, and the 5 minutes ending there.
     const names30 = watchSet.slice(0, 30);
     out.seed = [];
     for (const span of [1, 5]) {
       const endMs = openMs + 15 * 60_000;
-      const { counts, reads, stoppedAtPageLimit } = await pagedTrades(names30, new Date(endMs - span * 60_000).toISOString(), new Date(endMs).toISOString());
-      out.seed.push({ minutes: span, requests: reads.length, ms: reads.reduce((a, b) => a + b.ms, 0), stoppedAtPageLimit, namesWith12: names30.filter((s) => (counts[s] ?? 0) >= 12).length, namesWithNone: names30.filter((s) => !counts[s]).length, prints: spread(names30.map((s) => counts[s] ?? 0)) });
+      const { counts, reads, progress, stoppedAtPageLimit, failedRead } = await pagedTrades(names30, new Date(endMs - span * 60_000).toISOString(), new Date(endMs).toISOString());
+      out.seed.push({ minutes: span, requests: reads.length, ms: reads.reduce((a, b) => a + b.ms, 0), progress, stoppedAtPageLimit, failedRead, namesWith12: names30.filter((s) => (counts[s] ?? 0) >= 12).length, namesWithNone: names30.filter((s) => !counts[s]).length, prints: spread(names30.map((s) => counts[s] ?? 0)) });
     }
 
     // 6. IEX against SIP daily volume of the watch set, the last session.
     const iexVol = new Map();
+    const shareReads = [];
     for (let i = 0; i < watchSet.length; i += 200) {
       const r = await get(`${DATA}/v2/stocks/bars?${new URLSearchParams({ symbols: watchSet.slice(i, i + 200).join(","), timeframe: "1Day", start: `${lastSession}T00:00:00Z`, end: dayEnd, feed: "iex", adjustment: "raw", limit: "10000" })}`);
+      shareReads.push(brief(r)); // round 1, N6: every read recorded; a failed chunk shows here
+      if (!r.ok) continue;
       for (const [s, list] of Object.entries(r.body?.bars ?? {})) if (list?.[0]) iexVol.set(s, list[0].v);
     }
     const ratios = watchSet.map((s) => { const sip = (bars.get(s) ?? []).find((b) => b.t.slice(0, 10) === lastSession)?.v; const iex = iexVol.get(s); return sip > 0 && iex >= 0 ? iex / sip : NaN; });
-    out.iexShare = spread(ratios);
+    out.iexShare = { reads: shareReads, ...spread(ratios) };
   } else out.openCheck = { skipped: "no calendar session found for the last bar day" };
   const { rows: _rows, ...openBrief } = out.openCheck ?? {};
   say(JSON.stringify({ ...out, openCheck: openBrief }, null, 1), 12_000);
@@ -178,7 +190,6 @@ try {
   say(`error ${out.error}`);
 } finally {
   clearTimeout(timer);
-  const file = value("--out");
-  if (file) writeFileSync(file, scrub(JSON.stringify(out, null, 1)));
+  save();
 }
 process.exitCode = code;

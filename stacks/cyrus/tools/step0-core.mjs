@@ -127,23 +127,74 @@ export function firstTrades(tradesBySymbol) {
   return out;
 }
 
+// The guards and helpers the two scripts use (round 1 of group 2, B2: pure functions, tested).
+
+// The date in New York (Alpaca's calendar dates are Eastern), as YYYY-MM-DD.
+export function etDateOf(d) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+}
+
+// New York's offset from UTC in hours on a date (-5 in winter, -4 in summer), read at noon UTC of that date.
+export function easternOffsetHours(dateStr) {
+  const p = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", timeZoneName: "shortOffset" }).formatToParts(new Date(`${dateStr}T12:00:00Z`)).find((x) => x.type === "timeZoneName")?.value;
+  const n = Number(String(p ?? "").replace("GMT", ""));
+  if (!Number.isInteger(n) || n > -4 || n < -5) throw new Error(`unexpected New York offset ${p}`);
+  return n;
+}
+
+// A session's Eastern wall time ("09:30") on a date, in UTC milliseconds.
+export function easternToUtcMs(dateStr, hhmm) {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const [hh, mm] = hhmm.split(":").map(Number);
+  return Date.UTC(y, m - 1, d, hh - easternOffsetHours(dateStr), mm);
+}
+
+// The second-stream test runs only when the clock says closed and the calendar has no session today (Eastern date). Either unreadable refuses.
+export function streamTestAllowed(clock, cal, now) {
+  const etDate = etDateOf(now);
+  if (!clock?.ok || clock.body?.is_open !== false) return { ok: false, why: "refused: the clock could not be read or the market is open", etDate };
+  if (!cal?.ok || !Array.isArray(cal.body)) return { ok: false, why: "refused: the calendar could not be read", etDate };
+  if (cal.body.some((d) => d?.date === etDate)) return { ok: false, why: "refused: today has a session; this test runs only on a day with no session", etDate };
+  return { ok: true, why: null, etDate };
+}
+
+// The step 0 reads run only while the market is closed and more than 30 minutes before the next open (so never beside the 8:15 screen or Armed).
+export function measureAllowed(clock, nowMs) {
+  if (!clock?.ok || clock.body?.is_open !== false) return { ok: false, why: "refused: the clock could not be read or the market is open" };
+  const toOpen = Date.parse(clock.body.next_open) - nowMs;
+  if (!(toOpen > 30 * 60_000)) return { ok: false, why: "refused: the market opens within 30 minutes (or the next open is unreadable)" };
+  return { ok: true, why: null };
+}
+
+// Where --out may write: inside the project or a Claude scratch folder of this Mac (Michael's folder rule).
+export function outPathAllowed(p) {
+  return typeof p === "string" && !p.includes("..") && (p.startsWith("/Users/mtbanta/Projects/sib-tech/") || p.startsWith("/private/tmp/claude-501/")) && !/\.env/.test(p);
+}
+
+// Running counts of a paged multi-symbol trades read: after each page, how many names were seen and how many had at least 12 prints.
+export function pageProgress(counts, names) {
+  return { seen: names.filter((s) => (counts[s] ?? 0) > 0).length, with12: names.filter((s) => (counts[s] ?? 0) >= 12).length };
+}
+
 // The second-stream test. `makeSocket(url)` gives an object with send, close and the four on- handlers (Node's WebSocket, or a fake in the
 // tests). It never sends anything but the auth frame (with the keys, never recorded), one subscribe of one name, and nothing else.
+// A first connection is tried again only when the server never said "connected" (round 1, N1): any answer after that (an error frame, a close
+// after the auth, silence until the hold time) ends the test without a second connection.
 export async function runStreamTest(opts) {
   const sleep = opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   const now = opts.now ?? (() => Date.now());
   const holdMs = Math.min(opts.holdMs ?? STREAM_HOLD_MS, STREAM_HOLD_MS);
   const symbol = opts.symbol;
   if (!/^[A-Z]{1,5}$/.test(symbol ?? "")) throw new Error("one plain symbol is needed");
-  const result = { tries: 0, first: null, second: null, firstAfterSecond: null, verdict: null };
+  const result = { holdMs, tries: 0, firstTries: [], first: null, second: null, firstAfterSecond: null, verdict: null };
   let triesLeft = STREAM_TRIES;
   let failures = 0;
 
   // One connection: resolves when it is authenticated (and, for the first, subscribed), refused, closed, or its hold time is up.
-  const open = (label, subscribe, hold = holdMs) => new Promise((resolve) => {
+  const open = (label, subscribe, hold) => new Promise((resolve) => {
     triesLeft--;
     result.tries++;
-    const rec = { label, openedAt: new Date(now()).toISOString(), messages: [], authenticated: false, subscribed: false, refusedCode: null, closed: null, error: null };
+    const rec = { label, openedAt: new Date(now()).toISOString(), connected: false, messages: [], authenticated: false, subscribed: false, refusedCode: null, closed: null, error: null, outcome: null };
     let done = false;
     let sock;
     const finish = (why) => {
@@ -153,9 +204,7 @@ export async function runStreamTest(opts) {
       rec.outcome = why;
       resolve({ rec, sock });
     };
-    const holdTimer = setTimeout(() => {
-      finish("hold time up");
-    }, hold);
+    const holdTimer = setTimeout(() => finish("hold time up"), hold);
     try {
       sock = opts.makeSocket(STREAM_URL);
     } catch (e) {
@@ -173,8 +222,10 @@ export async function runStreamTest(opts) {
       }
       for (const m of Array.isArray(msgs) ? msgs : [msgs]) {
         rec.messages.push({ at: new Date(now()).toISOString(), T: m?.T ?? null, msg: m?.msg ?? null, code: m?.code ?? null, ...(m?.T === "subscription" ? { trades: m.trades ?? null } : {}) });
-        if (m?.T === "success" && m.msg === "connected") sock.send(JSON.stringify({ action: "auth", key: opts.keyId, secret: opts.secretKey }));
-        else if (m?.T === "success" && m.msg === "authenticated") {
+        if (m?.T === "success" && m.msg === "connected") {
+          rec.connected = true;
+          sock.send(JSON.stringify({ action: "auth", key: opts.keyId, secret: opts.secretKey }));
+        } else if (m?.T === "success" && m.msg === "authenticated") {
           rec.authenticated = true;
           if (subscribe) sock.send(JSON.stringify({ action: "subscribe", trades: [symbol] }));
           else finish("authenticated");
@@ -204,15 +255,16 @@ export async function runStreamTest(opts) {
     }
   };
 
-  // The first connection, with retries only when it could not connect at all (never after a refusal).
+  // The first connection, tried again only when it never connected.
   let first = null;
   while (triesLeft > 0) {
     if (failures > 0) await sleep(STREAM_WAITS_MS[Math.min(failures - 1, STREAM_WAITS_MS.length - 1)]);
-    const r = await open("first", true);
+    const r = await open("first", true, holdMs);
     first = r;
+    result.firstTries.push(r.rec);
     if (r.rec.subscribed) break;
     closeQuietly(r.sock);
-    if (r.rec.refusedCode !== null || r.rec.authenticated) break; // refused or answered: not a failure to connect, so no retry
+    if (r.rec.connected) break; // answered: never retried
     failures++;
   }
   result.first = first?.rec ?? null;
@@ -229,21 +281,23 @@ export async function runStreamTest(opts) {
   first.sock.onclose = (ev) => {
     firstClosed = { at: new Date(now()).toISOString(), code: ev?.code ?? null, reason: ev?.reason ? String(ev.reason).slice(0, 120) : null };
   };
+  // The second connection is not a retry, so no wait. Its hold ends inside the first one's hold, leaving time for the look below; with under
+  // 1 s left it is not opened (round 1, N3: the first connection is never held past its bound).
+  // The look after the second connection's outcome: at most STREAM_WATCH_AFTER_MS, and at most a quarter of the hold.
+  const watchMs = Math.min(STREAM_WATCH_AFTER_MS, Math.floor(holdMs / 4));
+  const firstOpenedMs = Date.parse(first.rec.openedAt);
+  const secondHold = Math.min(holdMs, firstOpenedMs + holdMs - now() - watchMs);
   let second = null;
-  if (triesLeft > 0) {
-    // The second connection is not a retry, so no wait; its hold ends inside the first one's hold, leaving time for the look below.
-    const firstLeft = Date.parse(first.rec.openedAt) + holdMs - now();
-    second = await open("second", false, Math.max(1_000, Math.min(holdMs, firstLeft - STREAM_WATCH_AFTER_MS)));
+  if (triesLeft > 0 && secondHold >= 1_000) {
+    second = await open("second", false, secondHold);
     result.second = second.rec;
   }
-  // A short look at the first connection after the second one's outcome, within the first one's own hold time.
-  const firstOpenedMs = Date.parse(first.rec.openedAt);
   const left = Math.max(0, firstOpenedMs + holdMs - now());
-  await sleep(Math.min(STREAM_WATCH_AFTER_MS, left));
+  await sleep(Math.min(watchMs, left));
   result.firstAfterSecond = { closed: firstClosed, messages: firstEvents.slice(0, 20) };
   closeQuietly(second?.sock);
   closeQuietly(first.sock);
-  if (!second) result.verdict = "no try was left for the second connection";
+  if (!second) result.verdict = triesLeft > 0 ? "too little of the first connection's hold time was left for a second connection" : "no try was left for the second connection";
   else if (second.rec.refusedCode === 406) result.verdict = firstClosed ? "the second connection was refused (406) AND the first was closed" : "the second connection was refused (406); the first stayed open";
   else if (second.rec.authenticated) result.verdict = firstClosed ? "the second connection was accepted and the first was closed" : "the second connection was accepted and the first stayed open";
   else result.verdict = `the second connection ended without authentication (${second.rec.outcome})${firstClosed ? "; the first was closed" : ""}`;

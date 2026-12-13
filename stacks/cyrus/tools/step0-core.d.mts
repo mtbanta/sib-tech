@@ -19,4 +19,11 @@ export function tradableSet(assets: unknown): Set<string>;
 export function spread(xs: number[]): { n: number; median: number; min: number; max: number } | null;
 export function firstTrades(tradesBySymbol: Record<string, Array<{ p: number; t: string }>> | undefined): Map<string, { p: number; t: string }>;
 export interface SocketLike { send(data: string): void; close(): void; onopen: ((e: unknown) => void) | null; onmessage: ((e: { data: unknown }) => void) | null; onclose: ((e: unknown) => void) | null; onerror: ((e: unknown) => void) | null }
-export function runStreamTest(opts: { makeSocket: (url: string) => SocketLike; sleep?: (ms: number) => Promise<void>; now?: () => number; keyId: string; secretKey: string; symbol: string; holdMs?: number }): Promise<{ tries: number; first: any; second: any; firstAfterSecond: any; verdict: string }>;
+export function runStreamTest(opts: { makeSocket: (url: string) => SocketLike; sleep?: (ms: number) => Promise<void>; now?: () => number; keyId: string; secretKey: string; symbol: string; holdMs?: number }): Promise<{ holdMs: number; tries: number; firstTries: any[]; first: any; second: any; firstAfterSecond: any; verdict: string }>;
+export function etDateOf(d: Date): string;
+export function easternOffsetHours(dateStr: string): number;
+export function easternToUtcMs(dateStr: string, hhmm: string): number;
+export function streamTestAllowed(clock: { ok: boolean; body: any } | null | undefined, cal: { ok: boolean; body: any } | null | undefined, now: Date): { ok: boolean; why: string | null; etDate: string };
+export function measureAllowed(clock: { ok: boolean; body: any } | null | undefined, nowMs: number): { ok: boolean; why: string | null };
+export function outPathAllowed(p: unknown): boolean;
+export function pageProgress(counts: Record<string, number>, names: string[]): { seen: number; with12: number };

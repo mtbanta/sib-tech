@@ -3,7 +3,7 @@
 // Paper trading only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { READ_TRIES, READ_WAITS_MS, STREAM_TRIES, STREAM_WAITS_MS, STREAM_URL, boundedGet, firstTrades, floorPass, rateHeaders, redactUrl, runStreamTest, spread, tradableSet } from "../tools/step0-core.mjs";
+import { READ_TRIES, READ_WAITS_MS, STREAM_HOLD_MS, STREAM_TRIES, STREAM_WAITS_MS, STREAM_URL, boundedGet, easternOffsetHours, easternToUtcMs, etDateOf, firstTrades, floorPass, measureAllowed, outPathAllowed, pageProgress, rateHeaders, redactUrl, runStreamTest, spread, streamTestAllowed, tradableSet } from "../tools/step0-core.mjs";
 
 // Made up, and written so they do not look like real keys.
 const KEY = "test-key-id-not-real";
@@ -95,7 +95,7 @@ test("floorPass: sessions, price band and the dollar-volume floor; ranked by ave
 });
 
 // A fake stream server: each connection follows a script.
-type Script = "accept" | "refuse406" | "noconnect" | "throw" | "acceptThenClosed" | "authFail";
+type Script = "accept" | "refuse406" | "noconnect" | "throw" | "acceptThenClosed" | "authFail" | "closeAfterAuth";
 function fakeStream(scripts: Script[]) {
   const sockets: Array<{ sent: string[]; closed: boolean; url: string; close406?: () => void }> = [];
   let n = 0;
@@ -117,6 +117,7 @@ function fakeStream(scripts: Script[]) {
         if (m.action === "auth") {
           if (script === "refuse406") emit([{ T: "error", code: 406, msg: "connection limit exceeded" }]);
           else if (script === "authFail") emit([{ T: "error", code: 402, msg: "auth failed" }]);
+          else if (script === "closeAfterAuth") setTimeout(() => s.onclose?.({ code: 1008, reason: "limit" }), 0);
           else {
             emit([{ T: "success", msg: "authenticated" }]);
             if (script === "acceptThenClosed") {
@@ -196,4 +197,74 @@ test("second-stream test: a second connection that is accepted and closes the fi
   assert.ok(Date.now() - t0 < 1_500);
   assert.equal(rs.first.outcome, "hold time up");
   await assert.rejects(runStreamTest({ ...silent, keyId: KEY, secretKey: SECRET, symbol: "SPY,QQQ", holdMs: 50 }), /one plain symbol/);
+});
+
+// ---------------- round 1 of group 2: the guards as tested functions (B2), and the stream test's notes N1 to N3 ----------------
+
+test("streamTestAllowed: only a closed market on a day with no session (Eastern date); an unreadable clock or calendar refuses", () => {
+  const sun = new Date("2026-12-13T23:30:00Z"); // 6:30 PM New York, Sunday 2026-12-13
+  const closed = { ok: true, body: { is_open: false, next_open: "2026-12-14T09:30:00-05:00" } };
+  assert.deepEqual(streamTestAllowed(closed, { ok: true, body: [] }, sun), { ok: true, why: null, etDate: "2026-12-13" });
+  assert.equal(streamTestAllowed(closed, { ok: true, body: [{ date: "2026-12-14", open: "09:30", close: "16:00" }] }, sun).ok, true, "tomorrow's session does not count");
+  assert.match(streamTestAllowed(closed, { ok: true, body: [{ date: "2026-12-13", open: "09:30", close: "16:00" }] }, sun).why ?? "", /today has a session/);
+  assert.match(streamTestAllowed({ ok: true, body: { is_open: true } }, { ok: true, body: [] }, sun).why ?? "", /market is open/);
+  assert.match(streamTestAllowed({ ok: false, body: null }, { ok: true, body: [] }, sun).why ?? "", /clock could not be read/);
+  assert.match(streamTestAllowed({ ok: true, body: {} }, { ok: true, body: [] }, sun).why ?? "", /clock could not be read/, "is_open missing refuses");
+  assert.match(streamTestAllowed(closed, { ok: false, body: [] }, sun).why ?? "", /calendar could not be read/);
+  assert.match(streamTestAllowed(closed, { ok: true, body: { date: "x" } }, sun).why ?? "", /calendar could not be read/);
+  // A weekday evening after the close: today had a session, so refused.
+  const mon = new Date("2026-12-14T23:30:00Z");
+  assert.equal(streamTestAllowed(closed, { ok: true, body: [{ date: "2026-12-14" }] }, mon).ok, false);
+});
+
+test("measureAllowed: closed and more than 30 minutes before the next open; otherwise refused", () => {
+  const now = Date.parse("2026-12-13T23:00:00Z");
+  const at = (iso: string, open = false) => ({ ok: true, body: { is_open: open, next_open: iso } });
+  assert.deepEqual(measureAllowed(at("2026-12-14T14:30:00Z"), now), { ok: true, why: null });
+  assert.equal(measureAllowed(at("2026-12-13T23:29:00Z"), now).ok, false, "29 minutes to the open");
+  assert.equal(measureAllowed(at("2026-12-13T23:30:00Z"), now).ok, false, "exactly 30 minutes");
+  assert.equal(measureAllowed(at("2026-12-13T23:31:00Z"), now).ok, true);
+  assert.equal(measureAllowed(at("2026-12-14T14:30:00Z", true), now).ok, false, "open");
+  assert.equal(measureAllowed({ ok: false, body: null }, now).ok, false);
+  assert.equal(measureAllowed(at("not a time"), now).ok, false);
+});
+
+test("etDateOf, easternOffsetHours and easternToUtcMs: New York dates and the open in UTC, winter and summer", () => {
+  assert.equal(etDateOf(new Date("2026-12-14T04:59:00Z")), "2026-12-13");
+  assert.equal(etDateOf(new Date("2026-12-14T05:00:00Z")), "2026-12-14");
+  assert.equal(easternOffsetHours("2026-12-11"), -5);
+  assert.equal(easternOffsetHours("2026-07-10"), -4);
+  assert.equal(new Date(easternToUtcMs("2026-12-11", "09:30")).toISOString(), "2026-12-11T14:30:00.000Z");
+  assert.equal(new Date(easternToUtcMs("2026-07-10", "09:30")).toISOString(), "2026-07-10T13:30:00.000Z");
+  assert.equal(new Date(easternToUtcMs("2026-11-27", "13:00")).toISOString(), "2026-11-27T18:00:00.000Z");
+});
+
+test("outPathAllowed: the project or a Claude scratch folder only; never a key file or a path with ..", () => {
+  assert.equal(outPathAllowed("/private/tmp/claude-501/s/1/scratchpad/out.json"), true);
+  assert.equal(outPathAllowed("/Users/mtbanta/Projects/sib-tech/builds/x.json"), true);
+  for (const bad of ["/tmp/x.json", "/Users/mtbanta/Downloads/x", "/Users/mtbanta/Projects/sib-tech/stacks/cyrus/.env.local", "/private/tmp/claude-501/../x", "relative.json", null]) assert.equal(outPathAllowed(bad), false, String(bad));
+});
+
+test("pageProgress: names seen and names with 12 prints so far", () => {
+  assert.deepEqual(pageProgress({ A: 12, B: 3 }, ["A", "B", "C"]), { seen: 2, with12: 1 });
+});
+
+test("second-stream test, N1: a first connection that connected and then closed after the auth is not retried (one try, no second connection)", async () => {
+  const f = fakeStream(["closeAfterAuth", "accept"]);
+  const r = await runStreamTest({ makeSocket: f.makeSocket, sleep: f.sleep, keyId: KEY, secretKey: SECRET, symbol: "SPY", holdMs: 2_000 });
+  assert.equal(r.tries, 1);
+  assert.equal(f.sockets.length, 1);
+  assert.equal(r.first.closed.code, 1008);
+  assert.match(r.verdict, /did not reach a subscription/);
+});
+
+test("second-stream test, N2 and N3: every try of the first connection is kept; the hold is never above 30 s", async () => {
+  const f = fakeStream(["noconnect", "noconnect", "noconnect"]);
+  const r = await runStreamTest({ makeSocket: f.makeSocket, sleep: f.sleep, keyId: KEY, secretKey: SECRET, symbol: "SPY", holdMs: 2_000 });
+  assert.equal(r.firstTries.length, 3);
+  assert.equal(STREAM_HOLD_MS, 30_000);
+  const g = fakeStream(["accept", "refuse406"]);
+  const rg = await runStreamTest({ makeSocket: g.makeSocket, sleep: g.sleep, keyId: KEY, secretKey: SECRET, symbol: "SPY", holdMs: 999_999 });
+  assert.equal(rg.holdMs, 30_000);
+  assert.equal(rg.second.refusedCode, 406);
 });
