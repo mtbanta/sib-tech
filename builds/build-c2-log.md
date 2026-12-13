@@ -2151,3 +2151,82 @@ Its notes:
 5. A cosmetic `turn_down_ended` row.
 
 **Piece 4 is stopped here for Michael.** No change is made to it. The reviewer's probes are kept in `scratchpad/arch/p4-r3-probes/` and its review copy is deleted.
+
+## Piece 3 group 1 round 3: STOP AND FLAG MICHAEL (a test-only finding; the code found correct) (written 2:52 PM CT Sunday 2026-12-13, by `date`)
+
+**Group 1, round 3 (the last allowed; a fresh reviewer; diff `f108f09..d3a1214`): STOP AND FLAG MICHAEL**, on one blocking finding, a missing test. The code itself was found correct. Nothing under checks 2, 7 or 10; with "off" (as shipped) trading is unchanged.
+
+**B1, no test checks the strategy switch on the in-place stream path, the path production runs** (`TradeStream` has `setSymbols`). Its break V8 removed only `this.strategy = this.makeStrategy(updated, b.list)` in `listTimePhase` and kept `setSymbols`; the full suite still passed, 2,723 of 2,723. The existing in-place test trades only a name on both lists. Its probe I warms WAB (in the provisional 30, not on the list); with V8, a WAB trade after the switch sends an entry. On `d3a1214` the probe passes. **Fix proposed (tests only):** adopt probe I, plus one assertion that a list name outside the provisional 30 trades after the in-place switch. It is the same kind of finding as piece 1's round 3, for the same decision by Michael.
+
+Checked and sound, each against the code:
+- shipped off;
+- the hold (fails closed in the gate before any broker request, survives a restart, cleared only by a written list);
+- the round 2 marker fix holds (its break V33 caught; V34 equivalent);
+- the switch order;
+- every bound;
+- load days untouched;
+- no money change beyond the proposal and Michael's answers.
+
+Its breaks: 21 of 34 caught. V8 is blocking. The others are equivalent, bounded or fail closed: V10 and V12 fail closed but cost a try; V5 and V11 are cosmetic or only after a restart.
+
+Notes (not blocking):
+- N1: after "none" or "failed", `streamDate` is cleared before the outcome write lands, so a pass in that gap restarts the provisional 30 until the pause. The hold stays on and there are no entries, but this goes against section 4.3's "the stream is emptied or ended". Suggested fix: the provisional branch also refuses once the step has ended. Its probe is kept.
+- N2: set the marker on every list write before piece 5.
+- N3: a pre-existing limits path rewrites the whole phases object outside the `setPhase` queue; it fails closed or is rewritten.
+- N4: the round's 15 s limit is not tested in `OpenWatch`.
+- N5: `watchSetFor` re-reads its control after a miss (a database read, capped at the pass rate).
+- N6: a rollback to "off" mid-session leaves a stored hold in force (fails closed).
+- No money risk in any of Michael's readings.
+
+Full suite 2,723 of 2,723; typecheck clean. Guard tally 0.
+
+Slips it reported:
+- a large `sed` whose output the harness saved to a file under the home folder (it did not open it);
+- a second wait script started while the first ran (both ended on their own);
+- a few short reads without the time-limit script.
+
+**Builder's note:** pieces 1, 3 and 4 are now each stopped at round 3 for Michael. Piece 1 and piece 3 have test-only findings with the code found correct; piece 4 has the crash-rebuild finding, whose root cause is in piece 3's list step. Piece 3's group 2 round 3 is still running. Probes kept in `scratchpad/arch/p3-r3-probes/`; the review copy is deleted.
+
+## Piece 3 group 2 round 3: STOP AND FLAG MICHAEL (a message that is not true; fails closed) (written 2:54 PM CT Sunday 2026-12-13, by `date`)
+
+**Group 2, round 3 (the last allowed; a fresh reviewer; diff `f108f09..d3a1214`): STOP AND FLAG MICHAEL**, on one blocking finding about a message's truth. It fails closed: the gate refuses every entry while the hold is on. Nothing under checks 2, 7 or 10.
+
+**B1, the `resume` reply and `status` say entries are on while the "list pending" hold refuses them all.**
+- **Where:** `CommandProcessor.resumeReply` follows the gate's early checks but never reads the new hold. `beforeFirstEntry` still compares with the first-entry time, not the list time.
+- **Its probe:** after a "none" step, `stop` then `resume` at 9:00 replies "Stop cleared. Entries resume now under today's approved limits." That stays false until the 10:30 re-screen. The same happens at 8:42 with the list still pending, and by reading on the failed and hold-clear-failed paths.
+- **`status`** after "none" says "Entries from 8:45 AM CT today, once the live list is built" and "Live list: not built yet", with no hold line. This is round 2's note 6, now shown with the real wording.
+- **Fix proposed (wording only, no money code):**
+  - the resume reply follows the hold (with "no list until the first pause's re-screen" after "none" or "failed");
+  - `beforeFirstEntry` uses the list time;
+  - `status` gets a hold line and the step's outcome;
+  - a test for each.
+
+Notes:
+1. W8: no test pins the watch-set step's restart guard.
+2. The 8:15 line still promises a 9:15 list against a 9:00 pause; a start-up warning would be better.
+3. With both settings on, the shadow watch does nothing that morning and nothing says so.
+4. The skip label "no recent minute of prices" is wrong for "no bar at all" (a stale bar passes; see the reading).
+5. When the hold clear fails 3 times, the list is not posted.
+6. The footer reading is acceptable; no dashes.
+
+Readings: all four should stay readings. The stale minute bar is mainly for group 1: piece 3 did not take piece 1's round 3 advice to treat a bar from before the window as no bar.
+
+Its breaks: 33 of 50 caught. The 17 survivors are equivalent, differ only at unusual settings, or are message wording no test pins, including F3 (the resume reply without the list minutes) and W8. Full suite 2,723 of 2,723; typecheck clean. Guard tally 0 (one harness refusal of a `sleep`).
+
+Slips it reported:
+- a second wait started while the first ran (both bounded);
+- one read-only `ps` with `$( )` whose `pgrep -f` matched itself;
+- read the project's log read only.
+
+**Builder's summary for Michael: every round 3 for pieces 1, 3 and 4 has stopped**, and nothing will be merged or deployed without his decision:
+- **Piece 1:** a test gap only (the reviewers' pins adopted on the branch, ba1c274).
+- **Piece 3:** group 1 a test gap only (probe I, kept); group 2 the resume and status wording above.
+- **Piece 4:** the crash rebuild of the 8:45 list losing turned names. The root cause is in piece 3's list step (a restart should finish the written list, not rebuild it).
+
+Each fix is small, and the builder proposes making them all with one more review round per piece, which is Michael's to allow. Probes kept in `scratchpad/arch/p3-r3-probes/`; review copy deleted.
+
+**Builder's guard refusal at 2:56 PM CT (tally now 6):** a read of a harness task output file for piece 5's suite, which the harness had moved to the background. Refused by rule d ("task outputs only this session's own, never from a subagent"). Nothing was read; the same totals were read from the builder's own output file in scratch.
+
+**Piece 5 committed, unreviewed** (`piece5-pause-lists-2026-12-13`, pushed; built on unmerged pieces 3 and 4). Pause-list tests 18 of 18; builder's breaks 29 of 29 (a first run left 5 survivors, each closed with a test, and one exposed a real flaw that was fixed: the second window's skip mark is written only at 12:30, so the window is now read only once trading resumed after the first pause, by the second pause's own rule); full suite 2,758 of 2,758, read before the commit. Its reviews wait until pieces 3 and 4 settle, because it reuses their code. The advisor's points for it before review: (a) the posts' "until a later list" is false after an empty 10:30 list (the second pause never starts while the first stays on), (b) a `go` before the pause list is written gets a false "Resumed" reply, (c) the pause-ended branch acts only if the pause hold was written, (d) a restart after the pause list's write rebuilds it, (e) warm-up prices are carried across the pause switch where today's re-screen starts fresh.
+
+**Michael's decisions asked for in the session (2:56 PM CT):** accept piece 1 with the pins; allow piece 3's fixes (a test for the in-place switch, the resume and status wording, a restart finishing a written list) and piece 4's (keeping turned names) with one more round each; piece 5's two questions (a 12:30 list while the first pause stays on after an empty 10:30 list; refuse a `go` before the pause list is written).
