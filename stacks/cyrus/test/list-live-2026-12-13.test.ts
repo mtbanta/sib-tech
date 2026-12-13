@@ -477,3 +477,50 @@ test("the list is cut to the list size (at most 30, the IEX stream's limit), ran
   // The highest dollar volume first: the most expensive names (volume 100,000 times the price, times the price).
   assert.deepEqual(day!.liveList!.slice(0, 2), [WATCH[34], WATCH[33]]);
 });
+
+// ---------------- the real open watch with the list step's retries (pinned for the reviewers and Michael) ----------------
+
+async function realWatchMorning(preset: "conservative" | "aggressive", failFrom: number, failTo: number) {
+  let worker: any = null;
+  const listAt = OPEN + 15 * 60_000;
+  const ow = new OpenWatch({
+    now: () => worker.d.now(),
+    log: () => undefined,
+    busy: () => false,
+    snapshots: async (s) => {
+      const now = worker.d.now().getTime();
+      if (now >= failFrom && now < failTo) throw new Error("Alpaca data /v2/stocks/snapshots answered 500");
+      return { body: Object.fromEntries(s.map((x) => [x, x === "WAA" ? { latestTrade: { p: 51, t: new Date(now).toISOString() }, dailyBar: { o: 50, t: `${D}T05:00:00Z`, v: 5_000_000, vw: 50.5 }, minuteBar: { t: new Date(now - 30_000).toISOString(), l: 50.6 } } : null])), rateRemaining: 190 };
+    },
+  });
+  const r = rig<FakeBroker, MemoryStore>({ liveListTime: 15, trendPreset: preset, openWatch: ow, watchSet: async () => ({ symbols: ["WAA", "WAB"], names: {}, passFloor: 1 }) });
+  worker = r.worker;
+  await r.at("2026-11-01T22:10:00Z");
+  r.ownerSays("position 250\napprove", "2026-11-01T22:20:00Z");
+  await r.at("2026-11-01T22:20:10Z");
+  r.broker.clock = { isOpen: false, timestamp: "", nextOpen: "", nextClose: "2026-11-02T21:00:00Z" };
+  await r.at("14:15:00");
+  await r.at("14:25:00");
+  for (let t = OPEN; t <= listAt + 120_000; t += 5_000) await r.at(new Date(t).toISOString());
+  await settle();
+  return { r, day: await r.store.getDay(D) };
+}
+
+test("pinned: the list-time round fails, the retry's fresh round is good: aggressive lists from it; conservative lists nothing (the failed round is in its hold span) and the hold stays", async () => {
+  const listAt = OPEN + 15 * 60_000;
+  const a = await realWatchMorning("aggressive", listAt, listAt + 5_000);
+  assert.deepEqual(a.day!.liveList, ["WAA"]);
+  assert.ok(!listHoldOn(a.day));
+  const c = await realWatchMorning("conservative", listAt, listAt + 5_000);
+  assert.ok(listHoldOn(c.day));
+  assert.match(c.day!.phases[LIST_TIME_PHASE]!, /\|none\|/);
+});
+
+test("pinned: the watch stopped after 3 failed rounds: the retries' fresh rounds, even when good, do not make a list (failed, one alert, the hold stays)", async () => {
+  const listAt = OPEN + 15 * 60_000;
+  // Rounds fail from 8:40 until just after the list time: the watch stops at the third failure (8:40, 8:41, 8:43).
+  const a = await realWatchMorning("aggressive", OPEN + 10 * 60_000, listAt + 10_000);
+  assert.ok(listHoldOn(a.day));
+  assert.match(a.day!.phases[LIST_TIME_PHASE]!, /\|failed\|the watch stopped after 3 failed rounds in a row/);
+  assert.equal(a.r.said("alerts").filter((t) => /could not be built at the list time/.test(t)).length, 1);
+});
