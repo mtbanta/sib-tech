@@ -19,6 +19,8 @@ import { MAX_TRADES_PER_MINUTE, MAX_TRADES_PER_MINUTE_LOAD_DAY, MIN_MINUTES_BEFO
 import { firstEntryAt, firstEntryMinutes } from "./first-entry.ts";
 import { addMinutes, centralClock, dayWord, etDate, sessionPhase } from "./time.ts";
 import { blockedNext, goRefusal, lossPast, middayFlat, middayTimes, readHold, readPause, resumedByText, setHold, updatePause, type MiddayPause } from "./midday.ts";
+import { goRefusedForNoList } from "./pause-list.ts";
+import { rescreenPhase } from "./rescreen.ts";
 import { MIDDAY2_SKIPPED_PHASE, closeoutName, currentPause, holdTarget, middayPauseTimes, midday2Flat, pauseFlat, readPause2, secondCloseoutPending, secondPauseAt, type PauseNo } from "./midday.ts";
 import { clockWords } from "./config.ts";
 
@@ -594,6 +596,14 @@ export class CommandProcessor {
         if (why) {
           await this.say(`Not resumed: ${why}.`);
           if (screenCancelled) await this.say(screenCancelledLine(screenCancelled, "go-refused", { lossStop: Boolean(stop?.on && stop.reason.startsWith("daily loss stop")), why, tooLate: await this.afternoonTooLate(now), ownStop: plainStop(stop) }));
+          return;
+        }
+        // Piece 5, Michael's answer 12 ("A go after an empty pause list is refused, with a Discord line saying why"): after this pause's list
+        // found no names or could not be built (only with the after-open list on), the pause stays on.
+        const noList = goRefusedForNoList(day?.phases[rescreenPhase(cur.n)]);
+        if (noList) {
+          await this.say(`Not resumed: ${noList}.`);
+          if (screenCancelled) await this.say(screenCancelledLine(screenCancelled, "go-refused", { lossStop: false, why: noList, tooLate: await this.afternoonTooLate(now), ownStop: plainStop(stop) }));
           return;
         }
         await updatePause(this.d.store, date, { on: false, resumedAt: now.toISOString(), resumedBy: "go" }, cur.n);

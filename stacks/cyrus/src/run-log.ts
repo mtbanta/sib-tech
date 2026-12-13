@@ -23,6 +23,10 @@ export const STORED_INFO_EVENTS = new Set([
   // "Turns down" (piece 4): one row when a listed name turns down.
   "turned_down",
   "turn_down_ended",
+  // The pause lists from the window (piece 5).
+  "pause_list_built",
+  "pause_list_none",
+  "pause_list_failed",
   "shadow_list",
   "shadow_warmup",
   "command",

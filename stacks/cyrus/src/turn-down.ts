@@ -18,8 +18,8 @@ import { rescreenPhase } from "./rescreen.ts";
 export const TURN_DOWN_CONTROL = (date: string) => `turn_down:${date}`;
 
 export interface TurnDownState {
-  // The step that wrote it (only the list step does, today).
-  by: "list_time";
+  // The step that wrote it: the list step, or (piece 5) the first or second pause's list from its window.
+  by: "list_time" | "pause1" | "pause2";
   list: string[];
   refs: Record<string, number>;
   turned: Record<string, string>;
@@ -43,8 +43,8 @@ export function parseTurnDownState(v: unknown): TurnDownState | null {
   for (const [s, p] of Object.entries((o.refs && typeof o.refs === "object" ? o.refs : {}) as Record<string, unknown>)) if (typeof p === "number" && p > 0 && Number.isFinite(p)) refs[s] = p;
   const turned: Record<string, string> = {};
   for (const [s, t] of Object.entries((o.turned && typeof o.turned === "object" ? o.turned : {}) as Record<string, unknown>)) if (typeof t === "string") turned[s] = t;
-  if (o.by !== "list_time") return null;
-  return { by: "list_time", list: o.list as string[], refs, turned, pct: o.pct, writtenAt: o.writtenAt };
+  if (o.by !== "list_time" && o.by !== "pause1" && o.by !== "pause2") return null;
+  return { by: o.by, list: o.list as string[], refs, turned, pct: o.pct, writtenAt: o.writtenAt };
 }
 
 // Written over the state when a later list (the pause re-screen, the afternoon load window) is switched in: the next list ends the
@@ -64,6 +64,14 @@ export function sameList(a: readonly string[], b: readonly string[]): boolean {
 
 // After a restart: true when the day shows a list switched in after the list step (a pause re-screen that switched, or an afternoon load
 // window started), so a stored morning state no longer applies even if its superseded mark was never written.
+// Piece 5: which list the day shows in force, for a restart: none after an afternoon load window (its own list has no turn-down), else the
+// latest pause whose list switched in, else the list step's. A stored state applies only if it was written by that list.
+export function latestListBy(day: Pick<DayRecord, "phases">, afternoonStarted: boolean): TurnDownState["by"] | null {
+  if (afternoonStarted) return null;
+  for (const n of [2, 1] as const) if (String(day.phases[rescreenPhase(n)] ?? "").startsWith("done|")) return n === 1 ? "pause1" : "pause2";
+  return "list_time";
+}
+
 export function laterListOn(day: Pick<DayRecord, "phases">, afternoonStarted: boolean): boolean {
   return afternoonStarted || ([1, 2] as const).some((n) => String(day.phases[rescreenPhase(n)] ?? "").startsWith("done|"));
 }

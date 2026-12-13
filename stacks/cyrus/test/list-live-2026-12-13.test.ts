@@ -92,7 +92,7 @@ test("settings: LIVE_LIST_TIME off by default and as shipped, 5 to 45; TREND_PRE
 });
 
 test("main.ts gives the worker the watch set and the open watch only with the list time on; the new events are stored", () => {
-  assert.match(src("src/main.ts"), /\.\.\.\(listOn \? \{ buildWatchSet, openWatch \} : \{\}\),/);
+  assert.match(src("src/main.ts"), /\.\.\.\(listOn \? \{ buildWatchSet, openWatch, pauseWatch: \(n: 1 \| 2\) => pauseWatches\[n - 1\]! \} : \{\}\),/);
   for (const e of ["watch_set_done", "list_hold_on", "list_hold_cleared", "list_time_built", "list_time_none", "list_time_failed"]) assert.ok(STORED_INFO_EVENTS.has(e), e);
 });
 

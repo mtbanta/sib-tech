@@ -106,9 +106,12 @@ const shadow = new ShadowWatch({
 const listOn = settings.liveListTime !== null;
 const openWatch = new OpenWatch({ now: () => new Date(), log: (level, event, fields) => logAndStore(level, event, fields), snapshots: (symbols, timeoutMs) => data.snapshotsRaw(symbols, timeoutMs), busy: () => shadowBusy() });
 
+// Piece 5: one watch per pause window, the same reads and "not now" rules as the open watch.
+const pauseWatches = [1, 2].map(() => new OpenWatch({ now: () => new Date(), log: (level, event, fields) => logAndStore(level, event, fields), snapshots: (symbols, timeoutMs) => data.snapshotsRaw(symbols, timeoutMs), busy: () => shadowBusy() }));
+
 const worker = new Worker({
   shadow: settings.shadowWatch ? shadow : undefined,
-  ...(listOn ? { buildWatchSet, openWatch } : {}),
+  ...(listOn ? { buildWatchSet, openWatch, pauseWatch: (n: 1 | 2) => pauseWatches[n - 1]! } : {}),
   settings,
   // The moved take-profit (Michael's decision of 2026-11-18): one market-data read of the latest bid and ask (1 s limit; 68 ms median on paper).
   latestQuotes: (symbols) => data.latestQuotes(symbols),
