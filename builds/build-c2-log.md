@@ -2077,3 +2077,41 @@ Its new notes: R2-1 a spurious warn row after a restart when the superseded mark
 **Round 2 sent** to the same two reviewers (group 1 and group 2) on fresh clones at e235fbc. Round 3 is the last allowed.
 
 **Disk:** finished review copies deleted (piece 1 round 3 both groups, piece 4 round 1); 74 GB free. Piece 3's round 1 copies are kept for the reviewers' scripts until round 2 ends.
+
+## Piece 3 group 2 round 2: PASS; piece 3 merged into piece 4 (b51a129) (written 2:15 PM CT Sunday 2026-12-13, by `date`)
+
+**Group 2, round 2 (the same reviewer, `842dcda..e235fbc`): PASS.** All five round 1 blocking findings are closed, each checked against the code and with probes (B1 the watch set's 3 tries and the late-start guard; B2 one limit of 3 tries, built once; B3 the hold gap is an alert, never "No names qualify", with no false gap on a healthy morning; B4 a stopped watch sends nothing; B5 wording and first-entry times). Nothing under checks 2, 7 or 10. Its breaks: 9 of 10 caught; the survivor is the first-pause guard in `listTimePass` (no test). Full suite 2,720 of 2,720. Guard tally 0.
+
+Its notes, to apply before round 3:
+1. A test for the first-pause guard. The case only arises when `LIVE_LIST_TIME` is at or after the first pause. Then the step never runs and nothing is posted after the 8:15 line promised a list. A start-up warning or a refusal is a reading for Michael.
+2. When only the outcome write fails, the list is never posted.
+3. When the hold clear fails 3 times, the alert's reason is circular; pass the error up.
+4. The hold-write alert's "at most once a minute" should say "with growing waits, up to a minute apart".
+5. "; 0 tries" should read "before any try".
+6. Carried from round 1: `status` has no hold line, and says "not built yet" after "none" or failed; nothing says the shadow watch stands aside with both settings on; a stranded comment in `config.ts`.
+
+**Piece 3 merged into piece 4** (b51a129, pushed). The worker.ts conflict was resolved by putting the turn-down state into piece 3's list step. It is built with the list, with references from the round the list was built from, then put in force and written, awaited, before the list is written and switched. Turn-down tests 17 of 17; builder's breaks 25 of 25; full suite 2,737 of 2,737. Piece 4's round 3 waits until piece 3's round 2 settles, so that it reviews a stable merge.
+
+**Piece 5 started** on a branch from b51a129 (`piece5-pause-lists-2026-12-13`).
+
+## Piece 3 group 1 round 2: CHANGES REQUIRED; fixes for both groups' round 2 items (written 2:19 PM CT Sunday 2026-12-13, by `date`)
+
+**Group 1, round 2 (the same reviewer, `842dcda..e235fbc`): CHANGES REQUIRED.** Every round 1 item is closed with evidence: B2 bounds; B1 ordering, with `queueDrained` meeting a run already past its stale check; B3 the step never starts a stream; B4 late lists and the 8:15 tries; B5 all six survivors caught. Nothing under checks 2, 7 or 10. Its breaks: 39 of 41 caught. Full suite 2,720 of 2,720. Guard tally 1: a sed on its own probe file whose pattern looked like a path; redone with a script, nothing ran.
+
+Blocking:
+1. **The provisional names after an in-session restart.** The tick's new guard reads the pass's own copy of the day. If the list step's list write lands during that pass's I/O (the carried scan), and that pass is the first with the loss check ready and no stream, it starts the top 30 provisional names. The list step saw no live stream, so it switched nothing. Once the hold clears, a name not on the list trades for the session. Proved by its probe R2-A (a WAB entry). The trigger is narrow, but with `LIST_CHECK` off the hold is the only guard.
+2. **The watch set's retry waits are untested** (its break R29 survived).
+
+Notes: break R33 survives (the first-pause guard; it matters only with a late list time against an early pause); "0 tries" wording; `queueDrained` waits only on bounded runs and fails closed. It sees no money risk in the builder's readings for Michael.
+
+**Builder's fixes (both groups' round 2 items, in wt-p3, not yet committed):**
+- B1: an in-memory marker, set with no wait once the list step's list write returns. The provisional branch refuses when the marker is set, both at its condition and again after its own watch-set read, with no wait before the stream start. A list written meanwhile is streamed by the next pass; the hold stays on until at least 6 s after the switch. The reviewer's probe is adopted as `list-live-r2-probe-2026-12-13.test.ts`.
+- B2: the "at most 3 tries" test now checks no second try within 30 s and no third within 60 s of the second.
+- Group 2 note 1 (and group 1's R33): a list time at or after the first pause makes the list step end as failed once, at the pause, with one alert ("the first pause (9:00 AM CT) began before the list time (9:15 AM CT); before any try"). The hold stays until the pause re-screen writes a list. Before, the step stayed silent. This is a test-pinned change of the list step's own outcome, not a new trading rule; it fails closed.
+- Group 2 notes 2 to 5: the list is posted when only the outcome write failed; the hold clear's database error is carried to the alert; "before any try"; the hold-write alert says "with growing waits up to a minute apart".
+- Group 2 note 6 (status lines, the shadow watch standing aside, a stranded comment) is not done in this piece: wording and status only, carried for round 3's judgement.
+- Tests: 60 of 60 in the piece's files. Breaks running.
+
+**Committed as d3a1214** (pushed, both scans clean). Builder's breaks 50 of 50: the first run caught 46, 3 had stale anchors (redone and caught), and the two single checks of the marker each survived alone because the other check covered for it (they are deliberate duplicates, before and after the read), so they were replaced by one break removing both, which was caught. Full suite 2,723 of 2,723, read before the commit; typecheck clean.
+
+**Round 3 (the last allowed) started for both groups** with two fresh reviewers, on fresh clones at d3a1214, diff `f108f09..d3a1214`. Rounds 1 and 2 copies deleted (verdicts recorded). Free space 74 GB.
