@@ -4,17 +4,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { authHeader, LOG_MAX_PAGES, LOG_MAX_PAGES_CEILING, LOG_RETRY_WAITS_MS, LOG_TRIES, makeScrub, pageWaitMs, printable, readFlyLogs } from "../tools/fly-logs-core.mjs";
+import { authHeader, keyFileSecrets, tokenPieces, LOG_MAX_PAGES, LOG_MAX_PAGES_CEILING, LOG_RETRY_WAITS_MS, LOG_TRIES, makeScrub, pageWaitMs, printable, readFlyLogs } from "../tools/fly-logs-core.mjs";
 
 // Made up, and written so it does not look like a real token (the secret scan refused the first version on 2026-12-12; Michael chose to
 // change the test data).
 const TOKEN = "FlyV1 x.not.a.token.test.only.1234";
-type Call = { url: string; method: string; auth: string };
+type Call = { url: string; method: string; auth: string; redirect?: string; hasSignal?: boolean };
 function fakeFly(pages: Array<{ status?: number; data?: unknown[]; next?: string | null; throws?: string }>) {
   const calls: Call[] = [];
   let i = 0;
-  const fetchImpl = (async (url: string, init: { method?: string; headers?: Record<string, string> }) => {
-    calls.push({ url: String(url), method: init?.method ?? "GET", auth: init?.headers?.authorization ?? "" });
+  const fetchImpl = (async (url: string, init: { method?: string; headers?: Record<string, string>; redirect?: string; signal?: AbortSignal }) => {
+    calls.push({ url: String(url), method: init?.method ?? "GET", auth: init?.headers?.authorization ?? "", redirect: init?.redirect, hasSignal: init?.signal instanceof AbortSignal });
     const p = pages[Math.min(i++, pages.length - 1)]!;
     if (p.throws) throw new Error(p.throws);
     const status = p.status ?? 200;
@@ -35,6 +35,8 @@ test("GET only, to Fly's logs endpoint for the app; a Fly macaroon (the FlyV1 sc
   assert.equal(f.calls[0]!.url, "https://api.fly.io/api/v1/apps/sib-tech-cyrus/logs");
   assert.equal(f.calls[1]!.url, "https://api.fly.io/api/v1/apps/sib-tech-cyrus/logs?next_token=abc");
   assert.ok(f.calls.every((c) => c.auth === TOKEN));
+  assert.ok(f.calls.every((c) => c.redirect === "error"), "redirects refused: the token never goes to another host");
+  assert.ok(f.calls.every((c) => c.hasSignal), "every request has a timeout signal");
   assert.equal(r.lines.length, 1);
   assert.equal(r.stoppedBy, "empty page");
   assert.equal(r.pages, 2);
@@ -108,4 +110,25 @@ test("the script reads the key file only through Node's reader, never prints the
   assert.doesNotMatch(cli + core, /child_process|execSync|spawn|source /);
   assert.doesNotMatch(core, /method: "(POST|PUT|PATCH|DELETE)"/);
   assert.doesNotMatch(cli, /console\.log\([^)]*FLY_API_TOKEN/);
+  // Group 2 round 1: the scrub list is every value of the key file (keyFileSecrets), used for every printed line and the error path; the
+  // 3-minute exit is there.
+  assert.match(cli, /secrets = keyFileSecrets\(readFileSync\(KEY_FILE, "utf8"\)\)/);
+  assert.match(cli, /const scrub = makeScrub\(secrets\)/);
+  assert.match(cli, /console\.log\(scrub\(printable\(/);
+  assert.match(cli, /console\.log\("error", scrub\(printable\(e\?\.message \?\? e\)\)/);
+  assert.doesNotMatch(cli, /TOKEN\|KEY\|SECRET/, "no name pattern decides what is scrubbed");
+  assert.match(cli, /setTimeout\(\(\) => \{ console\.log\("hard exit"\); process\.exit\(4\); \}, 180_000\)/);
 });
+
+test("group 2 round 1: every value of the key file is scrubbed whatever its name, with a macaroon's parts; a value split by a control character is caught after printable", () => {
+  // Made-up key file text, no real value (written so the secret scan's patterns do not match).
+  const text = ["# made up", "PLAIN_REF=madeup.value.one", "OTHER_PASS=\"made up two quoted\"", "SHORT=abc", "FLY_API_TOKEN=FlyV1 x.y,part.one.long,part.two.long.enough"].join("\n");
+  const list = keyFileSecrets(text);
+  for (const v of ["madeup.value.one", "made up two quoted", "part.one.long", "part.two.long.enough", "x.y,part.one.long,part.two.long.enough"]) assert.ok(list.includes(v), v);
+  assert.ok(!list.includes("abc"), "values under 8 characters are left out");
+  assert.deepEqual(tokenPieces("FlyV1 x.y,part.one.long"), ["FlyV1 x.y,part.one.long", "x.y,part.one.long", "part.one.long"]);
+  const scrub = makeScrub(list);
+  assert.equal(scrub("a madeup.value.one and part.two.long.enough here"), "a <redacted> and <redacted> here");
+  assert.equal(scrub(printable("split made up\ttwo quoted")), "split <redacted>");
+});
+

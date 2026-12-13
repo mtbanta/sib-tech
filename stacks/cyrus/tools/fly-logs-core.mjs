@@ -9,7 +9,10 @@
 //   4 s between tries; any other answer (401, 403, 404) is not retried.
 // - Paging: at most `maxPages` pages (default LOG_MAX_PAGES, never more than LOG_MAX_PAGES_CEILING) per run, with a wait between pages that
 //   grows from 250 ms, doubling, to at most 2 s. Paging also stops at an empty page, a missing or repeated next_token, or a line past `untilMs`.
-// - Each request has a 15 s timeout.
+// - Each request has a 15 s timeout, and redirects are refused (the token never goes to another host). One page can take at most about
+//   67 s (4 tries of 15 s plus 7 s of waits); the script's own 3-minute exit bounds a whole run.
+
+import { parseEnv } from "node:util";
 
 export const FLY_API = "https://api.fly.io";
 export const LOG_TRIES = 4;
@@ -20,9 +23,24 @@ export const LOG_PAGE_WAIT_FIRST_MS = 250;
 export const LOG_PAGE_WAIT_MAX_MS = 2_000;
 export const LOG_REQUEST_TIMEOUT_MS = 15_000;
 
-// Replaces every secret value (8 characters or more) in a text by "<redacted>".
+// The pieces of a token worth scrubbing on their own: the whole token, the part after a "FlyV1 " scheme, and each comma-separated part of a
+// Fly macaroon (group 2 round 1 of 2026-12-12).
+export function tokenPieces(token) {
+  const t = String(token ?? "").trim();
+  const body = t.replace(/^FlyV1\s+/, "");
+  return [t, body, ...body.split(/[\s,]+/)].filter((s) => s.length >= 8);
+}
+
+// Every value of the key file (Node's own parser, util.parseEnv, on the file's text), whatever its name, with each value's token pieces: the
+// list the script scrubs (group 2 round 1 of 2026-12-12: not only names that look secret).
+export function keyFileSecrets(text) {
+  const vals = Object.values(parseEnv(String(text ?? ""))).map((v) => String(v ?? "").trim());
+  return [...new Set(vals.flatMap((v) => [v, ...tokenPieces(v)]).filter((s) => s.length >= 8))];
+}
+
+// Replaces every secret value (8 characters or more) in a text by "<redacted>" (longest first, so a whole value goes before its pieces).
 export function makeScrub(secrets) {
-  const list = (secrets ?? []).map((s) => String(s ?? "").trim()).filter((s) => s.length >= 8);
+  const list = [...new Set((secrets ?? []).map((s) => String(s ?? "").trim()).filter((s) => s.length >= 8))].sort((a, b) => b.length - a.length);
   return (text) => list.reduce((t, s) => t.split(s).join("<redacted>"), String(text ?? ""));
 }
 
@@ -69,7 +87,7 @@ async function getPage(o, url, note) {
 // Returns { lines: [{ timestamp, region, instance, level, message }], pages, requests, stoppedBy }. Throws (with a scrubbed message) when
 // the first page cannot be read; a later page that fails ends the paging with stoppedBy "error: ...".
 export async function readFlyLogs(opts) {
-  const scrub = makeScrub([opts.token, ...(opts.secrets ?? [])]);
+  const scrub = makeScrub([...tokenPieces(opts.token), ...(opts.secrets ?? [])]);
   if (!opts.token || !String(opts.token).trim()) throw new Error("no FLY_API_TOKEN in the key file");
   if (!/^[a-z0-9-]+$/.test(opts.app ?? "")) throw new Error("bad app name");
   const o = { token: String(opts.token).trim(), fetchImpl: opts.fetchImpl ?? fetch, sleep: opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))) };
