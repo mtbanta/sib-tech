@@ -83,7 +83,9 @@ test("the stored state: parsed field by field; applied only to the same list in 
 const read = (over: Partial<NameRead>): NameRead => ({ p: 50, tt: OPEN + 60_000, dayO: 50, dayT: `${D}T05:00:00Z`, dayV: 100_000, dayVW: 50, mT: null, mL: null, ...over });
 function rounds(): Round[] {
   const out: Round[] = [];
-  for (let t = OPEN; t <= OPEN + 15 * 60_000; t += 30_000) out.push({ at: t, ok: true, reads: new Map([["WAA", read({ p: 51, dayO: 50, tt: t, dayV: 5_000_000, dayVW: 50.5, mT: t - 30_000, mL: 50.5 })], ["WAB", read({ p: 102, dayO: 100, tt: t, dayV: 1_000, dayVW: 101, mT: t - 30_000, mL: 101 })]]) });
+  // The earlier rounds carry other day bar opens (round 1, N4/R7): the stored reference must be the last good round's, as the list used.
+  const last = OPEN + 15 * 60_000;
+  for (let t = OPEN; t <= last; t += 30_000) out.push({ at: t, ok: true, reads: new Map([["WAA", read({ p: 51, dayO: t === last ? 50 : 49.6, tt: t, dayV: 5_000_000, dayVW: 50.5, mT: t - 30_000, mL: 50.5 })], ["WAB", read({ p: 102, dayO: t === last ? 100 : 99.2, tt: t, dayV: 1_000, dayVW: 101, mT: t - 30_000, mL: 101 })]]) });
   return out;
 }
 const watch = () => ({ begin: () => undefined, onPass: () => undefined, result: () => ({ state: "ready" as const, rounds: rounds() }), freshRound: async () => undefined, dayOf: () => D, causes: () => ({}) });
@@ -155,15 +157,22 @@ test("a restart keeps the names turned down for the same list", async () => {
 test("switched off (no list time): no turn-down state, no rows; the strategy is built without the option", async () => {
   const { r, logs, store } = await listedMorning({ listTime: null });
   assert.equal(await store.getControl(TURN_DOWN_CONTROL(D)), null);
-  await r.trade("BBB", 1, "14:47:00");
+  assert.deepEqual(r.streamSymbols.at(-1), ["WAA", "WAB"], "today's 8:15 list streams");
+  await r.trade("WAA", 40, "14:47:00"); // far below any reference: no turn-down when switched off
   assert.equal(logs.filter((l) => l.event === "turned_down").length, 0);
+  await r.ramp("WAA", ramp2, "14:48:00");
+  assert.ok(logs.some((l) => l.event === "signal" && l.data?.symbol === "WAA"), "WAA still signals");
   assert.match(src("src/worker.ts"), /if \(!this\.listMode\(day\)\) return null;/);
 });
 
 test("a later list (another list than the stored one) has no turn-down; structure: the list step stores before the switch", () => {
   const w = src("src/worker.ts");
   assert.match(w, /if \(!c \|\| c\.date !== day\.tradeDate \|\| !c\.state \|\| !sameList\(c\.state\.list, symbols\)\) return null;/);
-  assert.ok(w.indexOf("this.turnDownState = { date, state: td };") < w.indexOf("    // The switch first, with no wait: from here no signal comes from a name that is not on the list."));
+  const sw = w.indexOf("    // The switch, with no wait from here");
+  assert.ok(sw > 0);
+  assert.ok(w.indexOf("this.turnDownState = { date, state: td };") < sw);
+  const wr = w.indexOf("    await this.writeTurnDown(date, td);");
+  assert.ok(wr > 0 && wr < sw, "the stored state is written, awaited, before the switch (round 1, N4/R17)");
 });
 
 test("the first print on the list that is below the band never signals, even an uptick on prices carried from the provisional stream", () => {
@@ -251,4 +260,34 @@ test("the writes of the turned names are chained: a slow older write never lands
   assert.equal(store.calls, 3);
   const st = parseTurnDownState(await store.getControl(TURN_DOWN_CONTROL(D)))!;
   assert.deepEqual(Object.keys(st.turned).sort(), ["WAA", "WAB"]);
+});
+
+test("never inside a load window: a turned name in a load window still signals, and nothing turns down there (round 1, its probe P5)", () => {
+  let load = true;
+  const told: string[] = [];
+  const s = new BusyPlaceholder(["AAA"], { loadActive: () => load, turnDown: { refs: new Map([["AAA", 100]]), pct: 0.5, already: ["AAA"], onTurn: (x) => void told.push(x) } });
+  assert.ok(s.onTrade(tr("AAA", 99, OPEN)), "an already turned name signals in the load window");
+  const u = new BusyPlaceholder(["BBB"], { loadActive: () => load, turnDown: { refs: new Map([["BBB", 100]]), pct: 0.5, onTurn: (x) => void told.push(x) } });
+  assert.ok(u.onTrade(tr("BBB", 90, OPEN)));
+  assert.deepEqual(told, [], "nothing turns down in a load window");
+  load = false;
+  assert.equal(u.onTrade(tr("BBB", 90, OPEN + 20_000)), null, "outside the window the rule applies");
+  assert.deepEqual(told, ["BBB"]);
+});
+
+test("after a restart with the list step's state lost: one warn row, turn-down off for that list (round 1, N2)", async () => {
+  class LosesState extends MemoryStore {
+    override async setControl<T>(key: string, value: T): Promise<void> {
+      if (key === TURN_DOWN_CONTROL(D)) throw new Error("write lost");
+      return super.setControl(key, value);
+    }
+  }
+  const store = new LosesState();
+  await listedMorning({ store });
+  const logs2: Array<{ event: string; data?: Record<string, unknown> }> = [];
+  const r2 = rig<FakeBroker, MemoryStore>({ store, liveList: ["WAA", "WAB"], liveListTime: 15, log: (_l, event, data) => logs2.push({ event, ...(data ? { data } : {}) }), watchSet: async () => { throw new Error("not again"); }, openWatch: watch() });
+  r2.broker.clock = { isOpen: true, timestamp: "", nextOpen: "", nextClose: "2026-11-02T21:00:00Z" };
+  await r2.at("14:50:00");
+  await r2.at("14:50:05");
+  assert.equal(logs2.filter((l) => l.event === "turn_down_state_missing").length, 1);
 });

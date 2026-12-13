@@ -718,7 +718,8 @@ export class Worker {
     const td: TurnDownState = { by: "list_time", list, refs, turned: {}, pct: preset.downPct, writtenAt: this.d.now().toISOString() };
     this.turnDownState = { date, state: td };
     await this.writeTurnDown(date, td);
-    // The switch first, with no wait: from here no signal comes from a name that is not on the list.
+    // The switch, with no wait from here (the turn-down write above is awaited first, bounded by the store's time limit, with the hold still on):
+    // from here no signal comes from a name that is not on the list.
     const latest = this.lastDay?.tradeDate === date ? this.lastDay : day;
     const previous = this.strategy;
     if (this.stream && this.streamDate === date) {
@@ -2435,7 +2436,11 @@ export class Worker {
     try {
       const v = await this.d.store.getControl<unknown>(TURN_DOWN_CONTROL(date));
       const day = this.lastDay?.tradeDate === date ? this.lastDay : await this.d.store.getDay(date);
-      this.turnDownState = { date, state: day && laterListOn(day, afternoonLoadStart(day) !== null) ? null : parseTurnDownState(v) };
+      const later = Boolean(day && laterListOn(day, afternoonLoadStart(day) !== null));
+      const state = later ? null : parseTurnDownState(v);
+      this.turnDownState = { date, state };
+      // Round 1, N2: the list step wrote a list but no usable state is stored (its write failed, or the row is malformed): turn-down is off for it.
+      if (!later && !state && String(day?.phases[LIST_TIME_PHASE] ?? "").includes("|done|")) this.d.log?.("warn", "turn_down_state_missing", { date });
     } catch (err) {
       this.d.log?.("warn", "turn_down_read_failed", { date, error: String((err as Error)?.message ?? err).slice(0, 160) });
     }

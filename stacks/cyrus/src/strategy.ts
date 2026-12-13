@@ -102,8 +102,10 @@ export class BusyPlaceholder {
     ring.push(t.price);
     if (ring.length > WINDOW) ring.shift();
     this.prices.set(t.symbol, ring);
-    // Piece 4: a name that turned down gets no new signal until the next list (a new strategy); its prices are still kept above.
-    if (this.turnDown) {
+    const load = this.loadActive(time);
+    // Piece 4: a name that turned down gets no new signal until the next list (a new strategy); its prices are still kept above. Never in a
+    // load window (load periods are unchanged; round 1, its probe P5).
+    if (this.turnDown && !load) {
       if (this.turned.has(t.symbol)) return null;
       const ref = this.turnDown.refs.get(t.symbol);
       if (ref !== undefined && isTurnedDown(t.price, ref, this.turnDown.pct)) {
@@ -116,7 +118,6 @@ export class BusyPlaceholder {
         return null;
       }
     }
-    const load = this.loadActive(time);
     // Release B: in the load window any new print is a signal (once the cooldown has passed); outside it, the uptick rule.
     if (!load) {
       if (ring.length < WINDOW || previous === undefined || !(t.price > previous)) return null;
