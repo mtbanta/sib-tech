@@ -1,0 +1,8 @@
+Reviewer probe (group 2 round 3), run from stacks/cyrus/test/ in a copy at d3a1214. It builds a normal day with liveListTime 15 through the rig,
+a fake open watch whose result is "ready" with only flat names (so the list step ends "none"), then at 9:00 CT sends status, stop then resume,
+then go, and prints each reply. A second case sends stop then resume at 8:42 CT while the list is still pending.
+Observed:
+ - after "none" at 8:45 (hold still on): resume -> "Stop cleared. Entries resume now under today's approved limits."
+ - status at 9:00 -> "Entries from 8:45 AM CT today, once the live list is built (15 minutes after the open)" and "Live list: not built yet"
+ - go at 9:03 -> "Not resumed: trading is not paused for the mid-day cycle." (true)
+ - at 8:42, list pending -> resume -> "Stop cleared. Entries resume now under today's approved limits."
