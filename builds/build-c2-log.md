@@ -1676,3 +1676,32 @@ Paper trading only. Research input for a human decision, never an instruction to
 - **CLAUDE.md:** the Fly script exception now records Michael's approval of 2026-12-12 word for word and says it covers release and machine status and log lines, with the bounds.
 - No worker deploy (tools only; the worker image does not run them).
 - **Secret scan refusal (about 6:32 PM CT; no `date` was read for it):** the first commit was refused: "SECRET SCAN: "stacks/cyrus/test/fly-logs-2026-12-12.test.ts":9 matches rule "fly.io token"" and ":27 ..." (a made-up token in the test, and a test title with the word after "FlyV1" running on; the rule is "FlyV1" plus 20 or more token-like characters). Nothing was committed; the scan was not bypassed. The builder stopped and asked Michael, who chose "Change the test data (Recommended)". The made-up value is now "FlyV1 x.not.a.token.test.only.1234" (dots are outside the rule's characters) and the title reworded; tests 5 of 5. Committed with the scan running as normal.
+
+## The Fly log reader: group 2, three rounds (written 6:57 PM CT by `date`)
+
+- **Round 1** (at `cc7ffb0`): CHANGES REQUIRED. Blocking: the script scrubbed only key-file values whose variable names matched a pattern, while its header and this log promised every value; nothing tested the script's own scrub. Notes: scrub again after `printable`; no test caught following redirects, a missing request timeout, a missing scrub in the error path or a missing 3-minute exit. Fixed in `48a664d`: `keyFileSecrets` (every value of the key file through Node's `util.parseEnv` on the file text, plus each value's pieces: the part after "FlyV1 " and each comma part); the script reads the token with `process.loadEnvFile` and the list with `keyFileSecrets(readFileSync(...))` (both Node readers; the file is never sourced or printed); every printed line and the error scrubbed again after `printable`; tests for each gap.
+- **Round 2** (the same reviewer, at `48a664d`): PASS (22 break checks, 19 caught; the five round 1 gaps all caught). Notes applied in `f085690`: the summary line scrubbed too; tests for a macaroon's parts scrubbed with no list given and for the longest-first order (the three uncaught breaks).
+- **Round 3** (a fresh reviewer, at `f085690`): PASS, nothing under checks 2, 7 or 10. Notes: `process.loadEnvFile` does not overwrite a FLY_API_TOKEN already set in the shell (the core still scrubs whatever token it sends); a 200 answer that is not JSON is retried within the 4 tries; the 3-minute exit is the true bound on a worst-case run.
+- Full suite 2,582 of 2,582 at `f085690`; tsc clean; the new test file 7 of 7.
+- **Live reads of Fly's logs** (each a read-only Fly check, 00:02:20Z to 00:03:30Z windows): the builder's first (401, fixed), the builder's test Michael asked for (21 lines), the builder's check after changing the key-file reading (19 lines), and one by each reviewer in rounds 1, 2 and 3 (19 lines each). Every output checked by counting without printing: no token or key found.
+- Guard tally: none.
+
+## Handoff for the new session, updated (Monday 2026-12-14; written 6:57 PM CT Saturday by `date`; supersedes "Handoff for the new session (Monday 2026-12-14; written 6:03 PM CT Saturday by `date`)" only where they differ)
+
+Paper trading only. Research input for a human decision, never an instruction to act.
+
+- **Live:** unchanged, **`6533283`, v65** (no deploy since; the log reader is a tool on the Mac, not worker code). Rollback `rollback-v64` (`370b4b3`), then `rollback-v63` (`4d2635b`); `rollback-v65` marks `6533283`.
+- **Michael's answers on the wrap-up:** the 7:25 AM alert keeps its mention; Fly logs without his sign-in approved (saved verbatim above).
+- **New tool:** `stacks/cyrus/tools/fly-logs.mjs` reads the worker's recent log lines from Fly's API with the token in the key file, read only. Example: `node stacks/cyrus/tools/fly-logs.mjs --since 2026-12-14T14:25:00Z --until 2026-12-14T14:35:00Z [--match worker_started]`. Fly keeps only recent lines. CLAUDE.md's Fly exception now covers release and machine status and log lines. The "Also" line of the 6:03 PM handoff (Fly's log lines needing Michael's sign-in) is replaced by this.
+- **Everything else** (the outage, the fix, the review notes for Michael, what is waiting for him, the backlog, Monday's reviews and the three wait commands) is as in the 6:03 PM handoff, which stays the reference for those; the three wait commands, carried forward word for word:
+  - 10:30 review: `node phase-wait.mjs mon-midday 2026-12-14 midday 2026-12-14T16:30:30Z 30 300 2026-12-14T19:30:00Z 2026-12-14T19:32:00Z` (first look 10:30:30 AM CT, gives up 1:30 PM, hard exit 1:32 PM), then `builds/midday-review-brief.md`.
+  - 12:30 review: `node phase-wait.mjs mon-midday2 2026-12-14 midday2 2026-12-14T18:30:30Z 30 300 2026-12-14T20:30:00Z 2026-12-14T20:32:00Z` (fires on midday2 flat or midday2Skipped; if skipped, just note it).
+  - End-of-day review: `node phase-wait.mjs mon-eod 2026-12-14 summary 2026-12-14T21:05:30Z 30 300 2026-12-15T03:00:00Z 2026-12-15T03:02:00Z`, then `builds/daily-review-brief.md`.
+  (Copy `builds/session-tools/phase-wait.mjs` into the session's own scratch folder, run each as a background command of the session, and only if Michael asks.)
+- **Free space:** 76 GB (`df`, 6:57 PM CT).
+
+## Session close-out, updated (Saturday 2026-12-12; written 6:57 PM CT by `date`)
+
+- `main` pushed with this entry (the merge of `fly-logs-2026-12-12`; scan line in the session); `fly-logs-2026-12-12` pushed by name.
+- Disk hygiene: every review copy and review folder of the log reader deleted (`git worktree list` shows only the main checkout); the scratch folder keeps only `build`. Free space 76 GB.
+- Processes: checked with `ps` before "safe to restart" (see the session's last message).
