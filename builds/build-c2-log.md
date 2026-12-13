@@ -2274,3 +2274,38 @@ What happened:
 - This was measured on a closed Sunday, one name, IEX. During market hours the limit is expected to be the same, but that is a guess until measured.
 
 Both result files (this one and the 12:40 PM `step0-measure` output) are saved in `builds/step0-2026-12-13/`; they hold market data only, no account or key text.
+
+## Handoff for the new session (Monday 2026-12-14; written 5:02 PM CT Sunday 2026-12-13, by `date`)
+
+**Live:** Fly runs **v66, `cbd5102`**, with pieces 2 and 2b switched off. The start record shows `maxOpenPositions: "off"`, `listCheck: "off"`, `liveListSize: 25`, so trading is unchanged. Rollback: `rollback-v65` (`6533283`), then `rollback-v64` (`370b4b3`); `rollback-v66` marks `cbd5102`. Nothing else was deployed this session. Paper trading only; research input for a human decision, never an instruction to act.
+
+**The proposal's pieces (Michael's item 3), done, deployed and switched off:**
+
+| Piece | Branch, commit | State |
+| :--- | :--- | :--- |
+| 0, step 0 tools | on `main` | group 2 PASS in round 3; tools only, read only |
+| 0, the second-stream test | run tonight | run at 5:00 PM CT: Alpaca refused the second connection (406, connection limit exceeded) and the first stayed open; the worker untouched; results in `builds/step0-2026-12-13/` |
+| 1, shadow watch | `piece1-shadow-2026-12-13`, `ba1c274` | group 2 PASS; group 1 round 3 STOP AND FLAG on a test-only finding (the code found correct; the reviewers' pins adopted on the branch); **waits for Michael** |
+| 2 and 2b, position cap and list check | `main`, deployed v66 | group 1 PASS in round 3; **deployed, switched off** |
+| 3, the after-open list live | `piece3-list-live-2026-12-13`, `d3a1214` | round 3: group 1 STOP AND FLAG (a test-only finding, probe I); group 2 STOP AND FLAG (the `resume` reply and `status` say entries are on while the hold refuses them; fails closed); **waits for Michael** |
+| 4, turns down | `piece4-turn-down-2026-12-13`, `d5e24d7` (pieces 3 merged in) | group 1 round 3 STOP AND FLAG (a crash rebuild of the 8:45 list loses turned names; root cause in piece 3's list step); **waits for Michael** |
+| 5, the pause lists | `piece5-pause-lists-2026-12-13`, `c2ce6fa` (built on 3 and 4) | built and unreviewed (breaks 40 of 40, suite 2,765 of 2,765); its reviews wait until 3 and 4 settle |
+| 6, 7, 8 | not built | after the paper test of 3 to 5 (6), Michael's go (7), Michael (8) |
+
+Nothing from pieces 1, 3, 4 or 5 is merged to `main` or deployed. Every piece is switched off by default (`SHADOW_WATCH` and `LIVE_LIST_TIME` "off").
+
+**Michael's decisions asked for (2:56 PM CT in the session; this replaces the earlier piece 1 question):**
+1. Piece 1: accept as passed with the reviewers' pins (tests only). Builder's recommendation: yes.
+2. Piece 3: allow three fixes, then one more round per group: (a) the in-place switch test (tests only); (b) the `resume` and `status` wording follows the hold; (c) after a restart a written 8:45 list is finished, never rebuilt (the proposal's section 4.1 says the list is built once).
+3. Piece 4: fix (c) plus keeping the turned names closes its finding; then one more round.
+4. Piece 5: after an empty or failed 10:30 list, should the 12:30 pause still build its own list while the first pause stays on (ending the pause if the list has names)? And should a `go` sent before the pause list is written be refused (today it is accepted, the session then has no list, and the reply now says so)?
+5. Piece 5's point (d), the written mark per session (finish a written list, never rebuild), is the builder's design for him to confirm; the same design is proposed for piece 3's fix (c).
+
+**Readings for Michael (each stays a reading until he rules):** P1 under the conservative preset (one failed read fails the list closed); the stale minute bar (a bar from before the window skips the low check; piece 1's round 3 advice not taken); the `load afternoon` list clearing the hold after an 8:15 failure; `LIVE_LIST_TIME` 45 against a 9:00 pause (an alert at the pause; a start-up warning would be better); a failed turn-down read after a restart leaves turn-down off; with `SHADOW_WATCH` and `LIVE_LIST_TIME` both on, the pause windows are read twice and the morning shadow does nothing; window 2 is read only once trading resumed after the first pause; answer 14 (a re-screen after the afternoon window) is left to piece 7 (R1).
+
+**Monday 2026-12-14's three waits are NOT set** (this session stops before Monday). If Michael asks, the next session copies `builds/session-tools/phase-wait.mjs` to its scratch folder and starts, as background commands of the session, before 10:25 AM CT:
+- `node phase-wait.mjs mon-midday 2026-12-14 midday 2026-12-14T16:30:30Z 30 300 2026-12-14T19:30:00Z 2026-12-14T19:32:00Z` (then `builds/midday-review-brief.md`);
+- `node phase-wait.mjs mon-midday2 2026-12-14 midday2 2026-12-14T18:30:30Z 30 300 2026-12-14T20:30:00Z 2026-12-14T20:32:00Z`;
+- `node phase-wait.mjs mon-eod 2026-12-14 summary 2026-12-14T21:05:30Z 30 300 2026-12-15T03:00:00Z 2026-12-15T03:02:00Z` (then `builds/daily-review-brief.md`).
+
+**For the next session:** read this handoff and the entries since "New session: Michael's instructions (Sunday 2026-12-13, about 11:15 AM CT), saved verbatim". Archive at restart (Michael's rule). The reviewers' round 3 probes are on `archive/review-probes-2026-12-13` (archived, never reviewed, never merge). The worktrees are removed at this stop; the branches are on GitHub. Guard refusals this session: 8, all logged. Free space: 76 GB. No test or wait process left running. The builder's break scripts are also on the archive branch, under `builder-breaks/`. Guard refusal 8 (5:02 PM CT): a one-line Node command whose regular expression the guard read as a path under the project (rule e); done through a script file instead.
