@@ -173,7 +173,8 @@ export function wouldBeList(watchSet: readonly string[], rounds: readonly Round[
   const lastAny = inWin[inWin.length - 1];
   const last = lastAny && lastAny.ok && (o.listAtMs === undefined || lastAny.at >= o.listAtMs) ? lastAny : undefined;
   // The pause reference is the window's first round (section 3.3); a failed first round is no start price, not a later round's price.
-  const first = inWin[0];
+  const firstGrid = o.windowStartMs + Math.ceil((start - o.windowStartMs) / WATCH_POLL_MS) * WATCH_POLL_MS;
+  const first = inWin[0] && inWin[0].at < firstGrid + WATCH_POLL_MS ? inWin[0] : undefined;
   const ceiling = o.ceilingUsd !== null && o.ceilingUsd > 0 ? o.ceilingUsd / (1 + (o.cushionFraction ?? 0)) : null;
   // The hold rule's span: the smaller of N and the window's minutes less 1, on the 30 s grid from the window's start. Every grid time in the
   // span needs a good round started within its 30 s, and any failed round in the span fails it: a round that failed or was skipped (busy, a
@@ -184,8 +185,9 @@ export function wouldBeList(watchSet: readonly string[], rounds: readonly Round[
   const holdFrom = gridEnd - holdMin * 60_000;
   const gridTimes: number[] = [];
   if (holdMin > 0) for (let g = holdFrom; g <= gridEnd; g += WATCH_POLL_MS) if (g >= start) gridTimes.push(g);
+  if (holdMin > 0 && o.listAtMs !== undefined && o.listAtMs > gridEnd && o.listAtMs <= o.endMs) gridTimes.push(o.listAtMs);
   const holdRounds = holdMin > 0 ? inWin.filter((r) => r.at >= holdFrom) : [];
-  const gridCovered = gridTimes.length > 0 && gridTimes.every((g) => holdRounds.some((r) => r.ok && r.at >= g && r.at < g + WATCH_POLL_MS));
+  const gridCovered = gridTimes.length > 0 && gridTimes.every((g, i) => holdRounds.some((r) => r.ok && r.at >= g && r.at < (gridTimes[i + 1] ?? g + WATCH_POLL_MS)));
   const out: ListResult["list"] = [];
   if (!last) {
     for (let i = 0; i < watchSet.length; i++) skip("no usable watch data at the list time");
@@ -319,6 +321,7 @@ export class ShadowWatch {
     // The windows.
     const listAt = open + WATCH_LIST_MINUTES * 60_000;
     this.ensureWindow("open", open, listAt, listAt + WATCH_PASS_SLACK_MS);
+    if (!this.warm) this.warm = { since: listAt, counts: new Map(ctx.liveList.map((s) => [s, 0])), at: new Map(), reportAt: listAt + WARMUP_REPORT_MINUTES * 60_000, reported: false };
     // A pause window's last round is due 15 s before the pause and none starts later than 10 s before it.
     ctx.pauses.forEach((p, i) => this.ensureWindow(`pause${i + 1}`, p.getTime() - WATCH_WINDOW_MINUTES * 60_000, p.getTime() - WATCH_PAUSE_GAP_MS - WATCH_PASS_SLACK_MS, p.getTime() - WATCH_PAUSE_GAP_MS));
     for (const w of this.windows.values()) {
@@ -491,8 +494,7 @@ export class ShadowWatch {
       overlapWithLiveList: [...listed].filter((s) => live.has(s)).length,
       overlapWithProvisional30: w.key === "open" ? provisional.filter((s) => listed.has(s)).length : null,
     });
-    // The warm-up count starts at the list time, for today's listed names (the stream carries them).
-    if (w.key === "open" && !this.warm) this.warm = { since: w.endMs, counts: new Map(ctx.liveList.map((s) => [s, 0])), at: new Map(), reportAt: w.endMs + WARMUP_REPORT_MINUTES * 60_000, reported: false };
+    // (The warm-up count, for today's listed names, was set up with the open window and counts from the list time.)
     w.rounds = []; // the window's reads are not kept after its row
   }
 }
