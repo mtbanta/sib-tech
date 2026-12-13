@@ -2230,3 +2230,18 @@ Each fix is small, and the builder proposes making them all with one more review
 **Piece 5 committed, unreviewed** (`piece5-pause-lists-2026-12-13`, pushed; built on unmerged pieces 3 and 4). Pause-list tests 18 of 18; builder's breaks 29 of 29 (a first run left 5 survivors, each closed with a test, and one exposed a real flaw that was fixed: the second window's skip mark is written only at 12:30, so the window is now read only once trading resumed after the first pause, by the second pause's own rule); full suite 2,758 of 2,758, read before the commit. Its reviews wait until pieces 3 and 4 settle, because it reuses their code. The advisor's points for it before review: (a) the posts' "until a later list" is false after an empty 10:30 list (the second pause never starts while the first stays on), (b) a `go` before the pause list is written gets a false "Resumed" reply, (c) the pause-ended branch acts only if the pause hold was written, (d) a restart after the pause list's write rebuilds it, (e) warm-up prices are carried across the pause switch where today's re-screen starts fresh.
 
 **Michael's decisions asked for in the session (2:56 PM CT):** accept piece 1 with the pins; allow piece 3's fixes (a test for the in-place switch, the resume and status wording, a restart finishing a written list) and piece 4's (keeping turned names) with one more round each; piece 5's two questions (a 12:30 list while the first pause stays on after an empty 10:30 list; refuse a `go` before the pause list is written).
+
+## Piece 5 points (a) to (e), committed unreviewed as c2ce6fa; guard refusal 7; the 5 PM timer (written 3:12 PM CT Sunday 2026-12-13, by `date`)
+
+**Committed `c2ce6fa`** on `piece5-pause-lists-2026-12-13` (pushed; still unreviewed, built on unmerged pieces 3 and 4):
+- **(a)** After an empty or failed pause list, the posts say what follows: `go` is refused, so no entries and, after the first pause, no later pause list today (the second pause runs only once trading has resumed). The afternoon load window's last time (1:30 PM CT) is named. The old wording "no entries until a later list" was not true.
+- **(b)** A `go` accepted before the pause list is written now says the session has no list (wording only; whether to refuse it is Michael's question).
+- **(c)** If the pause hold was not written at the flat mark, a `go` then writes it and ends the morning list, so that list never trades into the next session.
+- **(d)** The pause list's own written mark, a day phase `pauseList1` or `pauseList2` holding the list, written right before the list. A later try, after a restart or a failed step, finishes the written list (writes it if needed, switches it, clears the hold, posts it), keeps its stored turned names, and never builds another. Builder's design for Michael to confirm; it is the same design proposed for the 8:45 step (piece 4's round 3 finding).
+- **(e)** The pause switch starts a fresh strategy, as today's re-screen does (no prices carried across the pause).
+
+Pause-list tests 25 of 25. Builder's breaks 40 of 40: the first run caught 39; the one survivor (a crash between the mark and the list write) was closed with a test and rerun alone. Full suite 2,765 of 2,765, read before the commit; typecheck clean.
+
+**Builder's guard refusal at about 3:01 PM CT (tally now 7):** a `sed` range built from `$(grep ...)`, refused by rule b (command output in a word). The same lines were read with the Read tool.
+
+**The 5 PM timer:** the first try passed 9,000 s to the time-limit script, whose limit is 7,200, so it refused to start (exit 255, no process left). It was started again as a bounded wait to 4:59:30 PM CT that writes `scratchpad/marker-5pm.txt` and exits; the second-stream test runs after 5:00 PM.
