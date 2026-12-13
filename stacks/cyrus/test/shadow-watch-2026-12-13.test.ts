@@ -612,3 +612,69 @@ test("note 2: three rounds in a row abandoned because busy came on do not stop t
   assert.match(String(row.data!.roundTimes), /,60x,90x,120x,150x,180x,210x,240,/);
   assert.equal((row.data!.presets as any).conservative.listed, 30);
 });
+
+// ---------------- round 2 notes ----------------
+
+test("R2 note 1: prints in the seconds after the list time, before the row, count toward the warm-up", async () => {
+  const h = harness();
+  h.setNow(OPEN - 14 * 60_000 + 4_999);
+  await h.run(OPEN + 15 * 60_000 - 1);
+  const listAt = OPEN + 15 * 60_000;
+  for (let i = 0; i < 12; i++) h.sw.onTrade("SAAA", new Date(listAt + 500 + i * 400).toISOString());
+  h.sw.onTrade("SAAB", new Date(listAt - 1_000).toISOString()); // before the list time: not counted
+  await h.run(OPEN + 26 * 60_000);
+  const wu = h.logs.find((l) => l.event === "shadow_warmup")!;
+  assert.equal((wu.data!.seconds as any).SAAA, 5);
+  assert.equal((wu.data!.seconds as any).SAAB, null);
+});
+
+test("R2 note 2: a pause window whose first grid time was skipped (busy) has no start price, not a later round's", () => {
+  const pause = Date.parse("2026-12-14T16:30:00Z");
+  const start = pause - 15 * 60_000;
+  const end = pause - 10_000;
+  const rs: Round[] = [];
+  const grid = (): number[] => { const g: number[] = []; for (let t = start; t <= pause - 30_000; t += 30_000) g.push(t); g.push(pause - 15_000); return g; };
+  for (const t of grid()) if (t !== pause - 10 * 60_000) rs.push(round(t, { R: { p: 100 + (t - start) / 100_000, dayV: 1_000_000 + (t - start) / 100, tt: t } }));
+  const o = { kind: "pause" as const, openAtMs: OPEN, windowStartMs: start, endMs: end, listAtMs: pause - 15_000, tradeDate: "2026-12-14", ceilingUsd: 200, cushionFraction: null, size: 30, preset: aggressive };
+  assert.deepEqual(wouldBeList(["R"], rs, o).skips, { "no start price": 1 });
+  const all: Round[] = [];
+  for (const t of grid()) all.push(round(t, { R: { p: 100 + (t - start) / 100_000, dayV: 1_000_000 + (t - start) / 100, tt: t } }));
+  assert.equal(wouldBeList(["R"], all, o).list.length, 1);
+});
+
+test("R2 note 3: at a pause, a skipped round at the pause minus 30 s fails the hold rule (the list-time round is its own grid point)", () => {
+  const pause = Date.parse("2026-12-14T16:30:00Z");
+  const start = pause - 15 * 60_000;
+  const make = (skip: number | null) => {
+    const rs: Round[] = [];
+    const times: number[] = [];
+    for (let t = start; t <= pause - 30_000; t += 30_000) times.push(t);
+    times.push(pause - 15_000);
+    for (const t of times) if (t !== skip) rs.push(round(t, { R: { p: 102, dayV: 1_000_000 + (t - start) / 100, tt: t, mT: t - 30_000, mL: 101 } }));
+    rs[0] = round(start, { R: { p: 100, dayV: 1_000_000, tt: start } });
+    return rs;
+  };
+  const o = { kind: "pause" as const, openAtMs: OPEN, windowStartMs: start, endMs: pause - 10_000, listAtMs: pause - 15_000, tradeDate: "2026-12-14", ceilingUsd: 200, cushionFraction: null, size: 30, preset: conservative };
+  assert.equal(wouldBeList(["R"], make(null), o).list.length, 1, "every round: held");
+  assert.deepEqual(wouldBeList(["R"], make(pause - 30_000), o).skips, { "not held above the reference": 1 });
+  assert.deepEqual(wouldBeList(["R"], make(pause - 60_000), o).skips, { "not held above the reference": 1 });
+});
+
+test("group 1 R2 note 1: with 3 batches, the round's 15 s limit stops the third request (the check inside the loop)", async () => {
+  let clockMs = 0;
+  const limits: number[] = [];
+  const syms = Array.from({ length: 250 }, (_, i) => `T${String.fromCharCode(65 + Math.floor(i / 26) % 26)}${String.fromCharCode(65 + (i % 26))}`);
+  const h = harness({
+    clock: () => clockMs,
+    universe: async () => syms,
+    dailyBars: async (s) => new Map(s.map((x) => [x, Array.from({ length: 5 }, (_, i) => ({ t: `2026-12-0${i + 1}T05:00:00Z`, o: 50, h: 50, l: 50, c: 50, v: 5_000_000 }))])),
+    tradableSymbols: async () => new Set(syms),
+    snapshots: async (s, timeoutMs) => {
+      limits.push(timeoutMs);
+      clockMs += 8_000;
+      return { body: {}, rateRemaining: 150 };
+    },
+  });
+  await h.run(OPEN + 5_000);
+  assert.deepEqual(limits, [10_000, 7_000], "no third request after 16 s");
+});
