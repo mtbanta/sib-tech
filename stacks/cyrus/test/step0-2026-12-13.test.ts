@@ -239,10 +239,10 @@ test("etDateOf, easternOffsetHours and easternToUtcMs: New York dates and the op
   assert.equal(new Date(easternToUtcMs("2026-11-27", "13:00")).toISOString(), "2026-11-27T18:00:00.000Z");
 });
 
-test("outPathAllowed: the project or a Claude scratch folder only; never a key file or a path with ..", () => {
+test("outPathAllowed: a session scratch folder only; never the project, a harness folder, a key file or a path with ..", () => {
   assert.equal(outPathAllowed("/private/tmp/claude-501/s/1/scratchpad/out.json"), true);
-  assert.equal(outPathAllowed("/Users/mtbanta/Projects/sib-tech/builds/x.json"), true);
-  for (const bad of ["/tmp/x.json", "/Users/mtbanta/Downloads/x", "/Users/mtbanta/Projects/sib-tech/stacks/cyrus/.env.local", "/private/tmp/claude-501/../x", "relative.json", null]) assert.equal(outPathAllowed(bad), false, String(bad));
+  assert.equal(outPathAllowed("/private/tmp/claude-501/s/155250461374/scratchpad/arch/s0.json"), true);
+  for (const bad of ["/Users/mtbanta/Projects/sib-tech/builds/x.json", "/Users/mtbanta/Projects/sib-tech/.githooks/pre-push", "/private/tmp/claude-501/-Users-mtbanta-Projects-sib-tech/x/tasks/y", "/private/tmp/claude-501/s/1/scratchpad/a b", "/tmp/x.json", "/Users/mtbanta/Downloads/x", "/Users/mtbanta/Projects/sib-tech/stacks/cyrus/.env.local", "/private/tmp/claude-501/../x", "relative.json", null]) assert.equal(outPathAllowed(bad), false, String(bad));
 });
 
 test("pageProgress: names seen and names with 12 prints so far", () => {

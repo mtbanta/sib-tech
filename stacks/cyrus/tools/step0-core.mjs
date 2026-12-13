@@ -166,9 +166,10 @@ export function measureAllowed(clock, nowMs) {
   return { ok: true, why: null };
 }
 
-// Where --out may write: inside the project or a Claude scratch folder of this Mac (Michael's folder rule).
+// Where --out may write (round 2, R2-N1): only a new file inside a session scratch folder (/private/tmp/claude-501/s/<session>/scratchpad/),
+// never inside the project (its hooks, settings or logs), never a harness folder, never a key file, never over a file that exists (the caller checks).
 export function outPathAllowed(p) {
-  return typeof p === "string" && !p.includes("..") && (p.startsWith("/Users/mtbanta/Projects/sib-tech/") || p.startsWith("/private/tmp/claude-501/")) && !/\.env/.test(p);
+  return typeof p === "string" && !p.includes("..") && /^\/private\/tmp\/claude-501\/s\/[A-Za-z0-9_-]+\/scratchpad\/[A-Za-z0-9_.\/-]+$/.test(p) && !/\.env/.test(p);
 }
 
 // Running counts of a paged multi-symbol trades read: after each page, how many names were seen and how many had at least 12 prints.

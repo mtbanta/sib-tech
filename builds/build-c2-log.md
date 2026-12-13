@@ -1735,3 +1735,83 @@ Also: the volume floor (WATCH_MIN_DOLLAR_VOLUME) and the watch set size (300) st
 - CLAUDE.md's list of C2 log files updated (eighteen files; the live log now from "New session: Michael's instructions (Sunday 2026-12-13, about 11:15 AM CT), saved verbatim").
 - **Builder's slip, for the count:** to export the committed log the builder first ran `git show HEAD:builds/build-c2-log.md --output=<scratch file>`; git ignored the option for this form and printed the file, which the harness saved under the home folder (`~/.claude/projects/.../tool-results/`); not opened. Two earlier large outputs of this session (a `cat` of `PROJECT_STATE.md` and of `gate.ts`) were saved there the same way; none opened. The export was redone by a script (`export.mjs`) that prints only sizes.
 
+
+## Pieces 0, 1, 2 and 2b of the screen-after-open proposal: built and reviewed so far (written 11:58 AM CT Sunday 2026-12-13 by `date`)
+
+Michael's item 3 of today: build in the proposal's order; every piece ships switched off; at least 3 review rounds each; no money change beyond the proposal and his answers. This entry records the state at about noon. Paper trading only. Nothing here was deployed.
+
+**Piece 0 (step 0, read-only tools; group 2).** Two scripts and a shared core in `stacks/cyrus/tools/`:
+- `second-stream-test.mjs`: the off-hours second-stream test. It refuses unless Alpaca's clock says closed and today has no session. It opens a first IEX stream connection, holds it at most 30 s, opens a second one, and records whether the second is refused (406) and whether the first is closed. Only the auth frame and one subscribe are sent.
+- `step0-measure.mjs`: section 13's measurements. It refuses unless the market is closed and the open is more than 30 minutes away. It measures the floor counts, the bulk assets list, snapshot timings at 60, 100, 200 and 300 names, the open check, the seed reads and the IEX share of volume.
+- Bounds:
+  - reads: 3 tries, waits 2 s then 8 s, a 20 s limit each, 250 ms between requests;
+  - stream: 3 tries of the first connection, only before "connected", waits 5 s then 15 s;
+  - hard exits: 2 minutes for the stream test, 3 minutes for the measurements, partial output saved.
+- Commits `b5a45f8`, then `bb108e2` (round 1 fixes), then the round 2 notes (below).
+- Round 1: CHANGES REQUIRED.
+  - B1: the seed reads lacked counts after each page.
+  - B2: the time guards were inside the scripts and untested.
+  - Nine notes.
+  - All fixed in `bb108e2` except N7 (the 250 ms pause) and N8 (trade conditions), left as notes.
+- Round 2 (same reviewer): **PASS** with notes. The reviewer measured:
+  - tests 14 of 14, typecheck clean, full suite 2,596 of 2,596;
+  - a hold-time probe with real timers: the first connection is held at most 30,002 ms with the cap.
+  - Notes:
+    - R2-N1: `--out` was allowed anywhere in the project, including the hooks.
+    - R2-N2: a 200 answer that was not JSON counted as a read that worked.
+    - R2-N3: `pagedTrades` is untested.
+  - The builder applied R2-N1 (only a new file inside a session scratch folder) and R2-N2 (the read's own `ok` flag) before round 3.
+- Guard tally: 0 in both rounds. In round 2 the harness moved the reviewer's suite run to the background. The reviewer did not read the harness output file.
+
+**Pieces 2 and 2b (the position cap and the list check; group 1, money code).** Branch `piece2-cap-2026-12-13`:
+- Two settings, both shipped off in `fly.toml`:
+  - `MAX_OPEN_POSITIONS` ("off", or a whole number from 1 to 28);
+  - `LIST_CHECK` ("off" or "on").
+- In the gate, the list check (answer 13) refuses a name not on the stored list, after the stop flag, the approval, the pauses and the afternoon close-out, and before any request.
+- The cap refuses when the number of other symbols held or with an active entry has reached the cap. It sits after the existing checks and before the broker switches, the governor and the record. It does not apply on a load day or in the afternoon load window (section 5).
+- Both refusals are counted as flow reasons.
+- Commit `b96f1ec`:
+  - tests 16 of 16, typecheck clean, the builder's breaks 11 of 11 caught;
+  - full suite 2,604 of 2,604.
+- Round 1: **CHANGES REQUIRED.**
+  - B1: the test file had a type error, so `npm test` (which runs `tsc --noEmit` first) failed.
+  - B2: five of the reviewer's 19 deliberate breaks survived:
+    - intent rows not counted;
+    - filled rows not counted;
+    - the cap after the governor's slot;
+    - the list check after the snapshot;
+    - the cap ahead of the existing checks.
+  - The reviewer confirmed that, switched off, the gate behaves exactly as before. The last slot cannot be taken twice, because entries run one at a time. Nothing touches checks 2, 7 or 10.
+- Fixed in `137b2d2` (tests only; the gate code unchanged):
+  - the cast;
+  - tests for an intent, a filled and a partly filled row (each holds the slot) and a row cancelled with nothing filled (does not);
+  - cap refusals take no trades-a-minute slot;
+  - the list check before any request;
+  - the cap after the existing checks;
+  - the stop flag case (N3).
+  - The builder reran the five surviving breaks: 5 of 5 caught. Typecheck clean; full suite 2,607 of 2,607.
+- Round 2 sent at about 11:45 AM CT.
+- Notes N1 and N2 are for Michael to confirm (below). N6 and N7 are noted for later.
+- Guard tally: 0.
+
+**Piece 1 (the shadow watch; logging only; group 2, then group 1 because it is wired into the worker's pass).** Branch `piece1-shadow-2026-12-13`.
+- Settings:
+  - `SHADOW_WATCH`, shipped "off";
+  - `WATCH_SET_SIZE` "300" (30 to 600);
+  - `WATCH_MIN_DOLLAR_VOLUME` "100000000" (20 million to 1 billion; Michael's addition: they stay settings).
+- What it does when on (normal days with approved limits only):
+  - A pre-filter between 14 and 2 minutes before the open: the universe, 12 days of daily bars, and the bulk assets list in one request. It is tried at most 3 times (waits 30 s, 60 s).
+  - IEX snapshot rounds every 30 s, in batches of 100, from the open to the list time (15 minutes after the open), and in the 15 minutes before each mid-day pause. No round starts later than 10 s before the pause.
+  - No round starts while the worker is busy (a close-out near or running, any sale running or waiting, the quiet periods before each close-out). A round that becomes busy sends no further request.
+  - A request is limited to 10 s and a round to 15 s. After a failed round the next waits 60 s, then 120 s; after 3 failures in a row the window stops. A round still running is skipped, not stacked.
+- Writes three stored events:
+  - `shadow_watch_set`;
+  - `shadow_list`: per window, both presets' would-be lists with every skip counted, the round timings, the lowest rate-limit headroom, and the overlap with today's list and the provisional 30;
+  - `shadow_warmup`: seconds from the list time to the 12th print for today's listed names.
+- The worker only calls `onPass` and `onTrade`, which never wait and never throw. The shadow imports no money code.
+- Tests 23; the builder's breaks: 17 of 18 caught. The survivor is equivalent: with the try limit removed, the next try time is not a number, so no fourth try happens.
+- Not yet committed or reviewed.
+
+**For Michael to confirm (from the piece 2 review):**
+- N1: a bad value for `MAX_OPEN_POSITIONS` means the cap is off, with a stored warning and nothing in Discord. Other settings fall back the same way.
+- N2: on a load day the cap is off all day, including after the pause, when the day trades as a normal day. Section 5 says "the cap does not apply there for now"; this goes with reading R1.

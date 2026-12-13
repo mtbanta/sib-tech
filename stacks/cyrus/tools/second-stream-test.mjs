@@ -10,7 +10,7 @@
 // The keys are read from stacks/cyrus/.env.local by Node's own reader (never by sourcing it), sent only to Alpaca, never printed; every printed
 // or written text has every value of the key file replaced by "<redacted>".
 // Run: node stacks/cyrus/tools/second-stream-test.mjs [--symbol SPY] [--out <file in the project or the scratch folder>]
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { keyFileSecrets, makeScrub, printable } from "./fly-logs-core.mjs";
 import { PAPER_TRADING, boundedGet, etDateOf, outPathAllowed, runStreamTest, streamTestAllowed } from "./step0-core.mjs";
 
@@ -18,8 +18,8 @@ const KEY_FILE = "/Users/mtbanta/Projects/sib-tech/stacks/cyrus/.env.local";
 const args = process.argv.slice(2);
 const value = (n) => { const i = args.indexOf(n); return i >= 0 && args[i + 1] !== undefined && !args[i + 1].startsWith("--") ? args[i + 1] : null; };
 const outFile = value("--out");
-if (outFile !== null && !outPathAllowed(outFile)) {
-  console.log("error: --out must be a file inside the project or a Claude scratch folder");
+if (outFile !== null && (!outPathAllowed(outFile) || existsSync(outFile))) {
+  console.log("error: --out must be a new file inside a session scratch folder");
   process.exit(2);
 }
 let secrets;
