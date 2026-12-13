@@ -4,6 +4,44 @@ This revises `builds/c2-proposal-2026-12-11-screen-after-open.md` (the original,
 
 **Where this sits.** Michael's decision of 2026-11-17 freezes the stack except for bug fixes and what the paper tests show is needed; this belongs to the strategy phase. Every piece that changes which names are traded, when, or how many positions may be open is money-touching: under the standing rule of 2026-11-03 nothing is built until Michael approves it, and each such piece gets a group 1 review (Discord wording group 2), at least three rounds.
 
+## Final decisions (Michael, Sunday 2026-12-13)
+
+Michael answered the 14 questions of section 14 on 2026-12-13; his answers are saved word for word in the C2 log under "Michael's answers to the revised proposal's 14 questions (Sunday 2026-12-13), saved verbatim". They are this proposal's final decisions and rule wherever the body below says otherwise. Each answer, word for word, then what it settles:
+
+1. "G2." The stored "list pending" hold (section 4.1, step 1).
+2. "If the 8:45 list fails, no entries until the first pause." No fallback list (section 4.3).
+3. "Your recommendation (stream the top 30 from 8:25)." S1 (section 4.2).
+4. "Yes, a watch set of 300 with the 100 million dollar floor, by dollar volume, not share count." `WATCH_SET_SIZE` 300, `WATCH_MIN_DOLLAR_VOLUME` 100 million dollars, ranked by average daily dollar volume (sections 2 and 3.1). His addition: "the volume floor (WATCH_MIN_DOLLAR_VOLUME) and the watch set size (300) stay as settings; keep 300 until the paper test measures how many names qualify."
+5. "Yes, rank by IEX dollar volume on paper." The rank of section 2.
+6. "No." No upper limit on the upswing.
+7. "Blocked until the next list." "Turns down" is sticky (section 4.4).
+8. "Load trading periods follow the rules of normal trading periods." Piece 7 is in scope (section 8); see reading R1 below.
+9. "Run the second-stream test this evening." Step 0's second-stream test runs the evening of Sunday 2026-12-13, after 5 PM CT.
+10. "Position cap 20." `MAX_OPEN_POSITIONS` 20 when Michael switches it on (section 5); see reading R3.
+11. "On paper, a list of 30 with a cap of 20." `LIVE_LIST_SIZE` 30 and the cap 20 once the after-open list is switched on.
+12. "A go after an empty pause list is refused, with a Discord line saying why." Replaces section 4.3's "ends the pause but nothing is entered": the `go` is refused, the pause stays on, and the reply says there is no list and nothing can be entered until the next one (piece 5; group 1, since `go` resumes trading).
+13. "Add the gate check that refuses any name not on the current list." A new gate refusal, "not on the current list", against the day record's list (`liveList`), built with piece 2 as piece 2b, behind its own switch (`LIST_CHECK`), group 1. Section 4.3's "a second guard (an option, not proposed in a piece)" is replaced by this.
+14. "A re-screen still occurs after a load window, and the load period follows the same parameters (for example a list of 50, a cap of 20)." After a `load afternoon` window at the 10:30 pause, the 12:30 pause builds its list from its window as on a normal day (this replaces section 4.3's "today's re-screen stands aside for the rest of the day" and section 8's "unchanged" for the afternoon window); load periods use the same list size and cap as normal periods. Piece 7; see readings R1 and R2.
+
+**Michael's build rules for this proposal (2026-12-13, saved in the C2 log with his instructions):** every piece ships switched off, so a deploy changes nothing about trading until he turns it on; each piece gets its group 1 or group 2 reviews, at least three rounds each; deploys only through the off-hours checker from a clean copy, with a rollback branch first, outside market hours and never after 8:00 AM CT on a trading day; no change to money code beyond this proposal and these answers without asking him first.
+
+**What "ships switched off" means for each setting (the builder's reading):**
+- `LIVE_LIST_TIME` ships "off" in the code default and in `fly.toml`: today's 8:15 list, today's re-screens, no hold, no watch.
+- `LIVE_LIST_SIZE` stays 25 in `fly.toml` until Michael switches the after-open list on, because today's 8:15 list uses it; answer 11's 30 is set with that switch.
+- `MAX_OPEN_POSITIONS` gets an "off" value, the shipped default; 20 is Michael's value for when he switches it on.
+- `LIST_CHECK` (answer 13) ships "off".
+- The shadow watch of piece 1 gets its own switch, `SHADOW_WATCH`, shipped "off", because its snapshot reads from 8:40 overlap live entries and its pause windows share the endpoint the close-out reads.
+
+**Readings for Michael to confirm (they do not block pieces 0 to 2):**
+- **R1.** Answers 8 and 14 ("follow the rules of normal trading periods", "the same parameters"): the builder reads them as the list rules only (watch set, trend, list at the list time, position cap, re-screens, turn-down). Michael's standing load-day money rulings (the 75 dollar cap, the 150 a minute ceiling until the pause, the load window's start, the 1-share load entries and their exits) stay as they are unless he says otherwise. This blocks piece 7 and the after-window part of answer 14.
+- **R2.** Answer 14's "a list of 50": the free IEX stream carries at most 30 names, so on paper the list is 30; 50 needs SIP (piece 8, a hard stop).
+- **R3.** Answer 10: the cap's range stays 1 to 28 until a reserve review (section 9.3).
+- **R4.** Answer 7: "sticky" is the rule in both presets; the "while below" mode is not built and `TURN_DOWN_MODE` is not a setting.
+- **R5.** Answer 12 applies only with `LIVE_LIST_TIME` not "off"; with "off", `go` works as today.
+- **Still open from the review record:** the builder's choice that a `load afternoon` list clears the hold also after an 8:15 failure (section 4.3).
+
+**Build order with the answers:** piece 0 (measurements and the second-stream test), then piece 1 (shadow watch) and piece 2 with 2b (the position cap and the list check) side by side, then 3, 4, 5 (with answer 12), the paper test, then 6 and 7 (after R1).
+
 ## What changed from the original
 
 1. **Fork A, decided** (answer 1): no entries until the list is sent. The new gate hold (G2 in the original) stays the recommendation; G1 against G2 is still open (question 1).
@@ -40,21 +78,23 @@ This is research input for a human decision, never an instruction to act.
 
 All are deploy-time Fly settings (in `fly.toml`, changed only with a worker restart, so off hours) until the paper test passes; then the ones marked "command later" become Discord commands (section 7). Each bad value falls back to its default with a warning in the run log, as the existing settings do (`config.ts`, by reading). Names are working names for the build to confirm.
 
-| Setting | What it does | Default (conservative) | Aggressive preset | Range | Command later |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| `LIVE_LIST_TIME` | when the list is built and sent, minutes after the open | 15 (8:45) | the same | "off" (today's 8:15 behaviour) or 5 to 45 (8:35 to 9:15) | yes |
-| `LIVE_LIST_SIZE` | most names on the list | 25 today; 30 proposed on paper (question 11) | the same | 1 to 30 on IEX; 1 to 50 with SIP (a code ceiling of 50, added in piece 8) | yes |
-| `MAX_OPEN_POSITIONS` | the position cap (held names plus entries still working) | 25, whatever the list size | the same | 1 to 28 (section 9.3 says why 28); a cap at or above the list size changes nothing | yes |
-| `WATCH_MIN_DOLLAR_VOLUME` | the 8:15 volume floor: average daily dollar volume over the sessions in today's read (12 calendar days, about 8 sessions; at least 4 needed) | 100 million dollars | the same | 20 million to 1 billion | no (deploy) |
-| `WATCH_MIN_PRICE` | lowest price on yesterday's close | 10 dollars | the same | 1 to 50 | no |
-| `WATCH_SET_SIZE` | W, most names watched (top by average dollar volume) | 300 | the same | 30 to 600 (upper end set by step 0's batch measurement) | no |
-| `WATCH_POLL_SECONDS` | time between snapshot rounds | 30 | the same | 15 to 60 | no |
-| `TREND_UP_PCT` (preset) | X: up means the latest price is more than X percent above the reference | 1.0 | 0.3 | 0.1 to 5 | yes |
-| `TREND_DOWN_PCT` (preset) | Y: down means more than Y percent below the reference; flat is between | 0.5 | 1.0 | 0.1 to 5 | yes |
-| `TREND_HOLD_MINUTES` (preset) | N: the price was at or above the reference at every read of the last N minutes; 0 is off | 5 | 0 (off) | 0 to 44; used as the smaller of N and the minutes from the open to the list time less 1 (14 at an 8:45 list, 4 at 8:35), and at a pause the smaller of N and the window less 1 | yes |
-| `RESCREEN_WINDOW_MINUTES` (preset) | the window before each pause whose trend builds the pause list | 15 | 10 | 5 to 30 | yes |
-| `TURN_DOWN_MODE` (preset) | "sticky": a name that turned down stays blocked until the next list; "while below": blocked only while in the down band | sticky | while below | sticky or while below | yes |
-| `TREND_PRESET` | sets the five values marked (preset) at once; a single setting overrides it (Michael named X, Y and N; the window and the turn-down mode in the presets are my proposal) | conservative | aggressive | conservative or aggressive | yes |
+| Setting | What it does | Default (conservative) | Aggressive preset | Range | Command later | Shipped (switched off) |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `LIVE_LIST_TIME` | when the list is built and sent, minutes after the open | 15 (8:45) | the same | "off" (today's 8:15 behaviour) or 5 to 45 (8:35 to 9:15) | yes | off (on: 15, Michael's answer of 2026-12-12) |
+| `LIVE_LIST_SIZE` | most names on the list | 30 on paper with the list time on (answer 11); 25 today | the same | 1 to 30 on IEX; 1 to 50 with SIP (a code ceiling of 50, added in piece 8) | yes | 25, as today (30 when the list time is switched on, answer 11) |
+| `MAX_OPEN_POSITIONS` | the position cap (held names plus entries still working) | 20 (answer 10; 25 before the answers) | the same | "off", or 1 to 28 (section 9.3 says why 28; reading R3); a cap at or above the list size changes nothing | yes | off, a new value (20 when switched on, answers 10 and 11) |
+| `WATCH_MIN_DOLLAR_VOLUME` | the 8:15 volume floor: average daily dollar volume over the sessions in today's read (12 calendar days, about 8 sessions; at least 4 needed) | 100 million dollars | the same | 20 million to 1 billion | no (deploy) | 100 million dollars (answer 4) |
+| `WATCH_MIN_PRICE` | lowest price on yesterday's close | 10 dollars | the same | 1 to 50 | no | 10 dollars |
+| `WATCH_SET_SIZE` | W, most names watched (top by average dollar volume) | 300 | the same | 30 to 600 (upper end set by step 0's batch measurement) | no | 300 (answer 4) |
+| `WATCH_POLL_SECONDS` | time between snapshot rounds | 30 | the same | 15 to 60 | no | 30 |
+| `TREND_UP_PCT` (preset) | X: up means the latest price is more than X percent above the reference | 1.0 | 0.3 | 0.1 to 5 | yes | 1.0 |
+| `TREND_DOWN_PCT` (preset) | Y: down means more than Y percent below the reference; flat is between | 0.5 | 1.0 | 0.1 to 5 | yes | 0.5 |
+| `TREND_HOLD_MINUTES` (preset) | N: the price was at or above the reference at every read of the last N minutes; 0 is off | 5 | 0 (off) | 0 to 44; used as the smaller of N and the minutes from the open to the list time less 1 (14 at an 8:45 list, 4 at 8:35), and at a pause the smaller of N and the window less 1 | yes | 5 |
+| `RESCREEN_WINDOW_MINUTES` (preset) | the window before each pause whose trend builds the pause list | 15 | 10 | 5 to 30 | yes | 15 |
+| `TURN_DOWN_MODE` (preset) | "sticky": a name that turned down stays blocked until the next list; "while below": blocked only while in the down band | sticky | while below | sticky or while below | yes | sticky; not a setting (answer 7, reading R4) |
+| `TREND_PRESET` | sets the five values marked (preset) at once; a single setting overrides it (Michael named X, Y and N; the window and the turn-down mode in the presets are my proposal) | conservative | aggressive | conservative or aggressive | yes | conservative |
+| `LIST_CHECK` | answer 13: the gate refuses an entry for a name not on the day record's current list (`liveList`) | on | the same | on or off | no | off |
+| `SHADOW_WATCH` | piece 1: the shadow watch (logging only) runs | on | the same | on or off | no | off |
 
 **Fixed rules, not settings** (Michael's answers or his design): watching starts at the open (8:30 on a regular day); a name with no trade since the open is skipped (at a pause, a name with no trade in the window is skipped too: my extension of answer 4, a proposal); the list stays fixed until the next pause; the price ceiling is checked at 8:15 on yesterday's close and at the list time on the live price; short list, no filling; no qualifying name, no entries that session; when the cap is full, the first signal gets the slot.
 
