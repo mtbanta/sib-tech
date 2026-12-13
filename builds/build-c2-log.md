@@ -1651,3 +1651,28 @@ Paper trading only. Research input for a human decision, never an instruction to
 - **The push of `night-2026-12-12` by name** was piped through `tail -4`, which cut off its output, so the line "SECRET SCAN (push): clean" was not seen for that push. Every commit on that branch was already in `main`'s scanned push just before it ("clean (8 commits, 15 file versions, ...)"), so nothing unscanned reached GitHub.
 - The "Rounds 2 and 3 of both groups" entry was written at about 5:59 PM CT (between round 3's reports and the merge; no `date` was read for it).
 - Processes checked after the close-out (`ps`, node and perl under the scratch folder or the project): none running.
+
+## Michael's answers on the wrap-up (Saturday 2026-12-12, evening), saved verbatim
+
+````text
+Two answers on tonight's wrap-up:
+
+1. The 7:25 AM alert's @-mention: accepted, keep it.
+
+2. Fly logs without my sign-in: approved. Extend the approved Fly script (stacks/cyrus/tools/fly-releases.mjs, or a sibling script in the same folder) to also read the worker's recent log lines from Fly's API, using FLY_API_TOKEN from stacks/cyrus/.env.local through a Node parser. Rules unchanged: read only, never print, copy or log the token, never source the key file, use it only for deploys and Fly checks; it changes nothing at Fly. Bound any retry or paging with a limit and a growing wait. Test it once by reading tonight's start-up lines (6:02 PM CT). Update the CLAUDE.md Fly script exception to say it covers release and machine status and log lines, recording my approval of 2026-12-12 word for word: "Fly logs without my sign-in: approved, read only, same rules as the Fly script." Group 2 review, at least 3 rounds; no worker deploy needed.
+
+Then update the docs and handoff, follow the operational rules (push, disk hygiene, stop every process), and send "safe to restart".
+````
+
+## The Fly log reader built and tested once (written 6:31 PM CT by `date`)
+
+Paper trading only. Research input for a human decision, never an instruction to act.
+
+- **Branch `fly-logs-2026-12-12`** (from `0e14c07`): a sibling script `stacks/cyrus/tools/fly-logs.mjs` (key file read by `process.loadEnvFile`, never sourced; prints each line's time, region, machine, level and message, control characters removed, every secret value of the key file replaced by "<redacted>"; options `--since`, `--until`, `--match`, `--max-pages`; hard exit at 3 minutes) and its core `tools/fly-logs-core.mjs` with types `fly-logs-core.d.mts`: GET `https://api.fly.io/api/v1/apps/sib-tech-cyrus/logs`, paging by Fly's `next_token`. `fly-releases.mjs` unchanged. The 7:25 AM mention stays (Michael's answer 1).
+- **Bounds:** a page that fails with a network error, a timeout, 429 or 5xx is tried at most 4 times (waits 1 s, 2 s, 4 s); 401, 403 and 404 are not retried; at most 30 pages a run by default, never over 100; waits between pages 250 ms, 500 ms, 1 s, 2 s, then 2 s; paging stops at an empty page, a missing or repeated `next_token`, or a line past `--until`; 15 s timeout per request.
+- **First live run: 401.** The token is a Fly macaroon ("FlyV1 ..."; only its form was checked, by a script printing true or false, never its value). Fly's own tool sends such a token as the whole Authorization header; the GraphQL endpoint accepts it after "Bearer ", the logs endpoint does not. Fixed (`authHeader`).
+- **The test Michael asked for** (one read, `--since 2026-12-13T00:01:30Z --until 2026-12-13T00:03:30Z`): exit 0, "pages 2, requests 2, lines 21, stopped: empty page"; the lines run from 6:02:19 PM CT ("Pulling container image ...", the old worker's `worker_stopping` "SIGINT", "Machine created and started in 2.589s") to the new worker's `worker_started` at 6:02:26 PM CT (`deploy: true`, matching the run log). A script checked the output file against all 38 secret values of the key file (and the token's parts): 0 found.
+- **Tests:** `test/fly-logs-2026-12-12.test.ts` (5 tests, a fake fetch, no request leaves the test): GET only to the right URL and header; the retry bound and waits, 401 not retried, the token never in an error; the page limit, the ceiling and the growing waits; since, until, match, scrubbing and control characters; the script reads the key file only through Node's reader and runs no shell. Full suite 2,580 of 2,580; tsc clean.
+- **CLAUDE.md:** the Fly script exception now records Michael's approval of 2026-12-12 word for word and says it covers release and machine status and log lines, with the bounds.
+- No worker deploy (tools only; the worker image does not run them).
+- **Secret scan refusal (6:33 PM CT):** the first commit was refused: "SECRET SCAN: "stacks/cyrus/test/fly-logs-2026-12-12.test.ts":9 matches rule "fly.io token"" and ":27 ..." (a made-up token in the test, and a test title with the word after "FlyV1" running on; the rule is "FlyV1" plus 20 or more token-like characters). Nothing was committed; the scan was not bypassed. The builder stopped and asked Michael, who chose "Change the test data (Recommended)". The made-up value is now "FlyV1 x.not.a.token.test.only.1234" (dots are outside the rule's characters) and the title reworded; tests 5 of 5. Committed with the scan running as normal.
