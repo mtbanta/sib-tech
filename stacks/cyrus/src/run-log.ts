@@ -20,6 +20,8 @@ export const STORED_INFO_EVENTS = new Set([
   "list_time_built",
   "list_time_none",
   "list_time_failed",
+  // "Turns down" (piece 4): one row when a listed name turns down.
+  "turned_down",
   "shadow_list",
   "shadow_warmup",
   "command",

@@ -37,6 +37,7 @@ import { bracketAt } from "./bracket.ts";
 import { CAPPED_WAIT_MS, cappedAt, cappedEntryAt } from "./capped.ts";
 import { PRESETS, shadowCushion, wouldBeList, type ShadowWatch } from "./shadow-watch.ts";
 import { LIST_HOLD_PHASE, LIST_WRITTEN_PHASE, listHoldOn, listWrittenValue, type ListWriter } from "./list-hold.ts";
+import { TURN_DOWN_CONTROL, TURN_DOWN_PCT, parseTurnDownState, sameList, type TurnDownState } from "./turn-down.ts";
 import { LIST_STEP_WAITS_MS, LIST_TIME_PHASE, PROVISIONAL_STREAM_SIZE, SWITCH_SETTLE_MS, WATCH_SET_CONTROL, listSkipsLine, type OpenWatch } from "./after-open.ts";
 import { r1On } from "./r1.ts";
 import { CLOSEOUT_QUIET_MS, TRAIL_CAPPED, isUncappedEntry, stopInForce, Trail, trailStateKey, trailUsed, uncappedTakeAt } from "./trail.ts";
@@ -707,6 +708,16 @@ export class Worker {
       await this.say("trading", `No names qualify for the live list at the list time (up more than ${preset.upPct}% from the open${preset.holdMinutes > 0 ? `, held ${preset.holdMinutes} minutes` : ""}). No entries until the first pause's re-screen.${skipLine ? `\n${skipLine}` : ""}\n${PAPER_ONLY}`);
       return;
     }
+    // Piece 4: the list's reference prices (each name's opening price, from the round the list was built from), kept with the list.
+    const lastRound = okRounds[okRounds.length - 1]!;
+    const refs: Record<string, number> = {};
+    for (const s of list) {
+      const o = lastRound.reads.get(s)?.dayO;
+      if (typeof o === "number" && o > 0) refs[s] = o;
+    }
+    const td: TurnDownState = { list, refs, turned: {}, pct: TURN_DOWN_PCT[preset.name as "conservative" | "aggressive"] ?? TURN_DOWN_PCT.conservative, writtenAt: this.d.now().toISOString() };
+    this.turnDownState = { date, state: td };
+    await this.d.store.setControl(TURN_DOWN_CONTROL(date), td).catch((err: Error) => this.d.log?.("error", "turn_down_write_failed", { date, error: String(err?.message ?? err).slice(0, 160) }));
     // The switch first, with no wait: from here no signal comes from a name that is not on the list.
     const latest = this.lastDay?.tradeDate === date ? this.lastDay : day;
     const previous = this.strategy;
@@ -1645,6 +1656,7 @@ export class Worker {
         const provisional = set ? set.symbols.slice(0, PROVISIONAL_STREAM_SIZE) : [];
         if (provisional.length > 0) this.startStream(current, provisional);
       } else if (current.liveList && current.liveList.length > 0) {
+        if (listMode) await this.ensureTurnDown(date);
         this.startStream(current, current.liveList);
       }
     }
@@ -2364,7 +2376,43 @@ export class Worker {
   private makeStrategy(day: DayRecord, symbols: string[]): BusyPlaceholder {
     // Michael's request of 2026-11-18: the afternoon load window's own stop and take-profit, read from the same latest copy of the day.
     const latest = () => (this.lastDay?.tradeDate === day.tradeDate ? this.lastDay : day);
-    return new BusyPlaceholder(symbols, { loadActive: (t) => inLoadWindow(latest(), t), loadExits: (t) => loadExitsAt(latest(), t), normalExits: (t) => bracketAt(latest(), t), uncappedTake: (t) => uncappedTakeAt(latest(), t), cappedEntry: (t, price) => cappedEntryAt(latest(), t, price) });
+    const td = this.turnDownFor(day, symbols);
+    return new BusyPlaceholder(symbols, { loadActive: (t) => inLoadWindow(latest(), t), loadExits: (t) => loadExitsAt(latest(), t), normalExits: (t) => bracketAt(latest(), t), uncappedTake: (t) => uncappedTakeAt(latest(), t), cappedEntry: (t, price) => cappedEntryAt(latest(), t, price), ...(td ? { turnDown: td } : {}) });
+  }
+
+  // ---------------- piece 4: "turns down" ----------------
+
+  private turnDownState: { date: string; state: TurnDownState | null } | null = null;
+
+  // The strategy's turn-down option: only with the after-open list on, on a normal day, for the very list the stored state was written for.
+  private turnDownFor(day: DayRecord, symbols: string[]): { refs: Map<string, number>; pct: number; already: string[]; onTurn: (symbol: string, price: number, ref: number, at: Date) => void } | null {
+    if (!this.listMode(day)) return null;
+    const c = this.turnDownState;
+    if (!c || c.date !== day.tradeDate || !c.state || !sameList(c.state.list, symbols)) return null;
+    const st = c.state;
+    return {
+      refs: new Map(Object.entries(st.refs)),
+      pct: st.pct,
+      already: Object.keys(st.turned),
+      onTurn: (symbol, price, ref, at) => {
+        st.turned[symbol] = at.toISOString();
+        this.d.log?.("info", "turned_down", { date: day.tradeDate, symbol, price, ref, pct: st.pct, downPct: Math.round(((ref - price) / ref) * 10_000) / 100, at: at.toISOString() });
+        // Kept for a restart; never waited on (the stream's path), a failed write only logged.
+        void this.d.store.setControl(TURN_DOWN_CONTROL(day.tradeDate), st).catch((err: Error) => this.d.log?.("error", "turn_down_write_failed", { date: day.tradeDate, symbol, error: String(err?.message ?? err).slice(0, 160) }));
+      },
+    };
+  }
+
+  // After a restart: the stored turn-down state for today, read once before the stream starts. A failed read leaves turn-down off for that
+  // list (logged); entries are still checked by every other rule.
+  private async ensureTurnDown(date: string): Promise<void> {
+    if (this.turnDownState?.date === date) return;
+    try {
+      const v = await this.d.store.getControl<unknown>(TURN_DOWN_CONTROL(date));
+      this.turnDownState = { date, state: parseTurnDownState(v) };
+    } catch (err) {
+      this.d.log?.("warn", "turn_down_read_failed", { date, error: String((err as Error)?.message ?? err).slice(0, 160) });
+    }
   }
 
   // `load afternoon` on a normal morning (Michael's standing requirement of 2026-11-11): the command has checked every condition and

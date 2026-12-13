@@ -16,6 +16,15 @@
 // `loadExits` gives the values in force at a trade's time (the defaults, 2 and 1 cents, everywhere else).
 import type { Trade } from "./stream.ts";
 import { DEFAULT_LOAD_EXITS, LOAD_COOLDOWN_SECONDS, limitEntryPrice, type LoadExits } from "./load-mode.ts";
+import { isTurnedDown } from "./turn-down.ts";
+
+// "Turns down" (piece 4, turn-down.ts): the listed names' reference prices and Y; the names already turned down (a restart); told once per name.
+export interface TurnDownOptions {
+  refs: ReadonlyMap<string, number>;
+  pct: number;
+  already?: Iterable<string>;
+  onTurn?: (symbol: string, price: number, ref: number, at: Date) => void;
+}
 
 export const WINDOW = 12;
 export const COOLDOWN_SECONDS = 15;
@@ -49,17 +58,26 @@ export class BusyPlaceholder {
   private readonly uncappedTake: (t: Date) => number | null;
   private readonly normalExits: (t: Date) => { stopPct: number; takePct: number } | null;
   private readonly cappedEntry: (t: Date, price: number) => { pct: number; limitPrice: number | null } | null;
+  private readonly turnDown: TurnDownOptions | null;
+  private readonly turned = new Set<string>();
 
   // `loadActive` says whether the load window is on at a trade's time (the worker passes it on a load day only). `loadExits` gives that
   // window's stop and take-profit distances at the trade's time (the defaults when not given). `cappedEntry` (capped entries, Michael's
   // answers of 2026-12-03): the cushion and the limit price for a normal entry at a trade's time and price, or null (a market buy, as before).
-  constructor(symbols: readonly string[], opts: { loadActive?: (t: Date) => boolean; loadExits?: (t: Date) => LoadExits; normalExits?: (t: Date) => { stopPct: number; takePct: number } | null; uncappedTake?: (t: Date) => number | null; cappedEntry?: (t: Date, price: number) => { pct: number; limitPrice: number | null } | null } = {}) {
+  constructor(symbols: readonly string[], opts: { loadActive?: (t: Date) => boolean; loadExits?: (t: Date) => LoadExits; normalExits?: (t: Date) => { stopPct: number; takePct: number } | null; uncappedTake?: (t: Date) => number | null; cappedEntry?: (t: Date, price: number) => { pct: number; limitPrice: number | null } | null; turnDown?: TurnDownOptions } = {}) {
     this.watch = new Set(symbols);
     this.loadActive = opts.loadActive ?? (() => false);
     this.loadExits = opts.loadExits ?? (() => DEFAULT_LOAD_EXITS);
     this.normalExits = opts.normalExits ?? (() => null);
     this.uncappedTake = opts.uncappedTake ?? (() => null);
     this.cappedEntry = opts.cappedEntry ?? (() => null);
+    this.turnDown = opts.turnDown ?? null;
+    for (const s of opts.turnDown?.already ?? []) this.turned.add(s);
+  }
+
+  // The names turned down on this list (piece 4).
+  turnedDown(): string[] {
+    return [...this.turned];
   }
 
   // S1 of the after-open list (piece 3, section 4.2; Michael's answer 3 of 2026-12-13): when the stream switches from the provisional names to the
@@ -84,6 +102,20 @@ export class BusyPlaceholder {
     ring.push(t.price);
     if (ring.length > WINDOW) ring.shift();
     this.prices.set(t.symbol, ring);
+    // Piece 4: a name that turned down gets no new signal until the next list (a new strategy); its prices are still kept above.
+    if (this.turnDown) {
+      if (this.turned.has(t.symbol)) return null;
+      const ref = this.turnDown.refs.get(t.symbol);
+      if (ref !== undefined && isTurnedDown(t.price, ref, this.turnDown.pct)) {
+        this.turned.add(t.symbol);
+        try {
+          this.turnDown.onTurn?.(t.symbol, t.price, ref, time);
+        } catch {
+          /* a listener must never break the stream */
+        }
+        return null;
+      }
+    }
     const load = this.loadActive(time);
     // Release B: in the load window any new print is a signal (once the cooldown has passed); outside it, the uptick rule.
     if (!load) {
