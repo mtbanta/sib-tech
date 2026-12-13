@@ -237,3 +237,14 @@ test("the cap comes after the existing checks: a stale price is reported as such
   const r = await s.gate.enter(s.signal("B", 50, 600));
   assert.deepEqual(r, { status: "refused", reason: "price is missing or stale" });
 });
+
+// Round 3 of group 1, note 1 (the reviewer's measurement M20, adopted): the cap is checked before the broker-settings repair.
+test("cap 1: at the cap with the broker settings needing repair, the refusal sends no setAccountConfig", async () => {
+  const s = await setup({ maxOpenPositions: 1 });
+  assert.equal((await s.gate.enter(s.signal("A"))).status, "sent");
+  s.broker.config = { maxMarginMultiplier: 4, noShorting: false, suspendTrade: false };
+  s.view.invalidate();
+  const before = s.broker.count("setAccountConfig");
+  assert.deepEqual(await s.gate.enter(s.signal("B")), { status: "refused", reason: OPEN_CAP_REACHED });
+  assert.equal(s.broker.count("setAccountConfig"), before, "no repair request for a refused entry");
+});
