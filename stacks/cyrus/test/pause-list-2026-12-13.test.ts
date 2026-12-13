@@ -9,7 +9,7 @@ import { FakeBroker } from "./helpers.ts";
 import { MemoryStore } from "../src/store.ts";
 import { LIST_HOLD_PHASE, LIST_WRITTEN_PHASE, holdPhase, holdSession, listHoldOn, writtenPhase } from "../src/list-hold.ts";
 import { OpenWatch, type OpenWatchResult } from "../src/after-open.ts";
-import { PAUSE_LIST_LAST_READ_BEFORE_MS, goRefusedForNoList, pauseWindow } from "../src/pause-list.ts";
+import { PAUSE_LIST_LAST_READ_BEFORE_MS, goRefusedForNoList, pauseListMarkPhase, pauseListMarked, pauseWindow } from "../src/pause-list.ts";
 import { rescreenPhase, rescreenValue, rescreenWords } from "../src/rescreen.ts";
 import { TURN_DOWN_CONTROL, latestListBy, parseTurnDownState } from "../src/turn-down.ts";
 import { readPause } from "../src/midday.ts";
@@ -126,7 +126,7 @@ test("no names qualify in the window: the hold stays, the stream ends and the da
   assert.deepEqual(d.liveList, []);
   assert.ok(listHoldOn(d), "the pause's hold stays on");
   assert.match(String(d.phases[rescreenPhase(1)]), /^none\|/);
-  assert.equal(m.r.said("trading").filter((t) => /^No names qualify for the live list for session 2 at the mid-day pause \(10:30 AM CT\) \(up more than 1% over the last 15 minutes, held 5 minutes\)\. The "list pending" hold stays, so no entries until a later list, and `go` is refused meanwhile\.\nSkipped: not up enough 3\./.test(t)).length, 1);
+  assert.equal(m.r.said("trading").filter((t) => /^No names qualify for the live list for session 2 at the mid-day pause \(10:30 AM CT\) \(up more than 1% over the last 15 minutes, held 5 minutes\)\. The "list pending" hold stays and `go` is refused for this pause, so no entries, and no later pause list today \(the second pause runs only once trading has resumed\); `load afternoon` is still accepted until 1:30 PM CT\.\nSkipped: not up enough 3\./.test(t)).length, 1);
   assert.equal(m.r.said("alerts").filter((t) => /No live list for session 2/.test(t)).length, 0, "none is not an alert");
   await m.r.at("16:31:20");
   await settle();
@@ -145,7 +145,7 @@ test("the window's reads stopped: no list at once (no retry can change them), on
   assert.match(String(d.phases[rescreenPhase(1)]), /^nolist\|.*\|the price reads stopped after 3 failed in a row$/);
   assert.deepEqual(d.liveList, []);
   assert.ok(listHoldOn(d));
-  assert.equal(m.r.said("alerts").filter((t) => /^\*\*No live list for session 2\*\* \(the list at the mid-day pause \(10:30 AM CT\)\): the price reads stopped after 3 failed in a row\. The "list pending" hold stays, so no entries until a later list, and `go` is refused meanwhile\. The stop flag is not touched\./.test(t)).length, 1);
+  assert.equal(m.r.said("alerts").filter((t) => /^\*\*No live list for session 2\*\* \(the list at the mid-day pause \(10:30 AM CT\)\): the price reads stopped after 3 failed in a row\. The "list pending" hold stays and `go` is refused for this pause, so no entries, and no later pause list today \(the second pause runs only once trading has resumed\); `load afternoon` is still accepted until 1:30 PM CT\. The stop flag is not touched\./.test(t)).length, 1);
   m.r.ownerSays("go", "16:32:00");
   await m.r.at("16:32:05");
   await settle();
@@ -370,4 +370,129 @@ test("after an afternoon load window started: no window reads and no pause hold 
   const w = m.r.worker as unknown as { writePauseHold: (d: string, n: 1 | 2) => Promise<boolean> };
   assert.equal(await w.writePauseHold(D, 2), true);
   assert.equal((await m.get())!.phases[holdPhase(2)], undefined);
+});
+
+// Points (a) to (e), before review.
+test("(a) no list at the second pause: no entries for the rest of the day, the afternoon window still named; never 'a later list'", async () => {
+  const W2 = z("18:15:00").getTime();
+  const L2 = z("18:29:45").getTime();
+  const m = await day({ pause2: () => ({ state: "ready", rounds: windowRounds({}, WATCH, { start: W2, last: L2 }) }) });
+  await pause(m.r);
+  m.r.ownerSays("go", "16:32:00");
+  await m.r.at("16:32:05");
+  await settle();
+  for (const x of ["18:30:00", "18:30:30", "18:31:05", "18:31:10", "18:31:15"]) await m.r.at(x);
+  await settle();
+  assert.equal(m.r.said("trading").filter((x) => /^No names qualify for the live list for session 3 at the second mid-day pause \(12:30 PM CT\) .*The "list pending" hold stays and `go` is refused for this pause, so no entries for the rest of the day; `load afternoon` is still accepted until 1:30 PM CT\./s.test(x)).length, 1);
+  assert.ok(!m.r.said("trading").some((x) => /a later list/.test(x)));
+});
+
+async function flatAtPause(m: Awaited<ReturnType<typeof day>>) {
+  for (let x = z("16:30:00").getTime(); x <= z("16:30:20").getTime(); x += 5_000) {
+    await m.r.at(new Date(x).toISOString());
+    await settle();
+  }
+  assert.ok((await m.get())!.phases.midday, "flat at the pause");
+}
+
+test("(b) a `go` before the pause list is written: accepted, and its reply says the session has no list; the list is emptied and the hold stays", async () => {
+  const m = await day({ pause1: () => ({ state: "pending" }) });
+  await flatAtPause(m);
+  m.r.ownerSays("go", "16:30:25");
+  await m.r.at("16:30:30");
+  await settle();
+  await pause(m.r, ["16:30:35", "16:30:40", "16:31:10"]);
+  assert.ok(m.r.said("commands").some((x) => /^Resumed: the mid-day pause is over, but the live list for session 2 was not built yet, so this session has no list: the "list pending" hold refuses every entry until a later list is written\./.test(x)));
+  const d = (await m.get())!;
+  assert.deepEqual(d.liveList, []);
+  assert.ok(listHoldOn(d));
+  assert.equal(m.ev("pause_list_built").length, 0);
+});
+
+test("(c) the pause hold not written at the flat mark, then `go`: the hold is written then and the morning list ends (never trades into session 2)", async () => {
+  const m = await day({ pause1: () => ({ state: "pending" }) });
+  await flatAtPause(m);
+  const d0 = (await m.get())!;
+  const ph = { ...d0.phases };
+  delete ph[holdPhase(1)];
+  await m.r.store.updateDay(D, { phases: ph });
+  assert.ok(!listHoldOn(await m.get()), "the morning hold was cleared at 8:45");
+  m.r.ownerSays("go", "16:30:25");
+  await pause(m.r, ["16:30:30", "16:30:35", "16:30:40", "16:31:10"]);
+  const d = (await m.get())!;
+  assert.ok(d.phases[holdPhase(1)], "the pause hold written after the go");
+  assert.ok(listHoldOn(d));
+  assert.deepEqual(d.liveList, []);
+});
+
+test("(d) the pause list written, then a restart before its outcome: the written list is finished (switched in, hold cleared, its turned names kept), never rebuilt", async () => {
+  const m = await day();
+  await pause(m.r);
+  const store = m.r.store;
+  const d0 = (await store.getDay(D))!;
+  assert.deepEqual(pauseListMarked(d0, 1), ["WAB"], "the mark holds the written list");
+  // The state at the crash: the list and its mark written, WAB turned, the hold still on, no outcome.
+  const ph = { ...d0.phases };
+  delete ph[writtenPhase(1)];
+  delete ph[rescreenPhase(1)];
+  await store.updateDay(D, { phases: ph });
+  const td = parseTurnDownState(await store.getControl(TURN_DOWN_CONTROL(D)))!;
+  await store.setControl(TURN_DOWN_CONTROL(D), { ...td, turned: { WAB: "2026-11-02T16:30:50.000Z" } });
+  assert.ok(listHoldOn(await store.getDay(D)));
+  const logs: string[] = [];
+  const r2 = rig<FakeBroker, MemoryStore>({ store, liveList: ["BBB"], liveListTime: 15, log: (_l, e) => void logs.push(e), watchSet: async () => ({ symbols: WATCH, names: { WAB: "Wab Inc" }, passFloor: 700 }), openWatch: fakeWatch(() => ({ state: "pending" })), pauseWatch: () => ({ ...fakeWatch(() => ({ state: "pending" })), dayOf: () => null }) });
+  r2.broker.clock = { isOpen: true, timestamp: "", nextOpen: "", nextClose: "2026-11-02T21:00:00Z" };
+  for (const x of ["16:31:30", "16:31:35", "16:31:40", "16:32:10"]) await r2.at(x);
+  await settle();
+  const d = (await store.getDay(D))!;
+  assert.deepEqual(d.liveList, ["WAB"], "the written list kept");
+  assert.match(String(d.phases[rescreenPhase(1)]), /^done\|/);
+  assert.ok(!listHoldOn(d));
+  assert.ok(!logs.includes("pause_list_built") && !logs.includes("pause_list_failed"), "never built again, never 'no list'");
+  const w = r2.worker as unknown as { turnDownState: { state: { by: string; turned: Record<string, unknown> } | null } | null };
+  assert.equal(w.turnDownState?.state?.by, "pause1");
+  assert.ok(w.turnDownState?.state?.turned.WAB, "its turned name kept");
+  assert.ok(r2.said("trading").some((x) => /^Live list for session 2 \(1\), built at the mid-day pause \(10:30 AM CT\); its switch was interrupted/.test(x)));
+});
+
+test("(d) the mark: written before the list; parsed only when every name is well formed", () => {
+  const w = src("src/worker.ts");
+  const i = w.indexOf("await setPhase(this.d.store, date, pauseListMarkPhase(n)");
+  const j = w.indexOf("const updated = await this.d.store.updateDay(date, { liveList: list });", i);
+  assert.ok(i > 0 && j > i, "the mark before the list write");
+  assert.equal(pauseListMarkPhase(2), "pauseList2");
+  assert.deepEqual(pauseListMarked({ phases: { pauseList1: "2026-11-02T16:30:05.000Z|WAB,BRK.B" } }, 1), ["WAB", "BRK.B"]);
+  assert.equal(pauseListMarked({ phases: { pauseList1: "2026-11-02T16:30:05.000Z|WAB,bad name" } }, 1), null);
+  assert.equal(pauseListMarked({ phases: { pauseList1: "2026-11-02T16:30:05.000Z|" } }, 1), null);
+  assert.equal(pauseListMarked({ phases: {} }, 1), null);
+});
+
+test("(e) the pause switch starts a fresh strategy, as today's re-screen (no prices carried across the pause)", () => {
+  const w = src("src/worker.ts");
+  const a = w.indexOf("  private switchPauseList(");
+  const b = w.indexOf("  private endStream(): void {", a);
+  assert.ok(a > 0 && b > a);
+  assert.ok(!w.slice(a, b).includes("carryPricesFrom"));
+  const p = w.indexOf("  private async pauseListPhase(");
+  const q = w.indexOf("  private switchPauseList(", p);
+  assert.ok(!w.slice(p, q).includes("carryPricesFrom"));
+});
+
+test("(d) a crash between the mark and the list write: the marked list is written on the later try, then switched in", async () => {
+  const m = await day();
+  await pause(m.r);
+  const store = m.r.store;
+  const d0 = (await store.getDay(D))!;
+  const ph = { ...d0.phases };
+  delete ph[writtenPhase(1)];
+  delete ph[rescreenPhase(1)];
+  await store.updateDay(D, { phases: ph, liveList: ["WAA"] });
+  const r2 = rig<FakeBroker, MemoryStore>({ store, liveList: ["BBB"], liveListTime: 15, watchSet: async () => ({ symbols: WATCH, names: {}, passFloor: 700 }), openWatch: fakeWatch(() => ({ state: "pending" })), pauseWatch: () => ({ ...fakeWatch(() => ({ state: "pending" })), dayOf: () => null }) });
+  r2.broker.clock = { isOpen: true, timestamp: "", nextOpen: "", nextClose: "2026-11-02T21:00:00Z" };
+  for (const x of ["16:31:30", "16:31:35", "16:31:40", "16:32:10"]) await r2.at(x);
+  await settle();
+  const d = (await store.getDay(D))!;
+  assert.deepEqual(d.liveList, ["WAB"]);
+  assert.match(String(d.phases[rescreenPhase(1)]), /^done\|/);
+  assert.ok(!listHoldOn(d));
 });

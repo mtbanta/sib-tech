@@ -29,6 +29,24 @@ export function pauseWindow(pauseAt: Date, preset: Pick<Preset, "windowMinutes">
   return { pauseMs, startMs: pauseMs - preset.windowMinutes * 60_000, listAtMs: pauseMs - PAUSE_LIST_LAST_READ_BEFORE_MS };
 }
 
+// Point (d), builder's design for Michael to confirm (the same design proposed for the 8:45 step): the pause list's own "written" mark, a day
+// phase written right before the list itself, holding the list. A later try (after a restart, or after a step that failed once the mark
+// was written) finishes that list (writes it if needed, switches it in, clears the hold, posts it) and never builds another, so a restart
+// cannot replace a written list or lose its turned names (the stored turn-down state is put back for it).
+export const pauseListMarkPhase = (n: 1 | 2): string => `pauseList${n}`;
+export function pauseListMarkValue(at: Date, list: readonly string[]): string {
+  return `${at.toISOString()}|${list.join(",")}`;
+}
+export function pauseListMarked(day: { phases: Record<string, string> } | null | undefined, n: 1 | 2): string[] | null {
+  const v = day?.phases?.[pauseListMarkPhase(n)];
+  if (typeof v !== "string") return null;
+  const i = v.indexOf("|");
+  if (i < 0) return null;
+  const parts = v.slice(i + 1).split(",");
+  const list = parts.filter((s) => /^[A-Z][A-Z0-9.]{0,9}$/.test(s));
+  return list.length > 0 && list.length === parts.length ? list : null;
+}
+
 // The reply to a `go` refused after an empty or failed pause list (answer 12), from the pause's stored outcome (rescreen.ts): "none" (no name
 // qualified) or "nolist" (it could not be built, or was not switched in). Null for any other outcome, so `go` works as today.
 export function goRefusedForNoList(outcome: string | undefined | null): string | null {

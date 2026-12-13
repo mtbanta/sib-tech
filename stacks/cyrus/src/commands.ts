@@ -21,6 +21,7 @@ import { addMinutes, centralClock, dayWord, etDate, sessionPhase } from "./time.
 import { blockedNext, goRefusal, lossPast, middayFlat, middayTimes, readHold, readPause, resumedByText, setHold, updatePause, type MiddayPause } from "./midday.ts";
 import { goRefusedForNoList } from "./pause-list.ts";
 import { rescreenPhase } from "./rescreen.ts";
+import { holdPhase, writtenPhase } from "./list-hold.ts";
 import { MIDDAY2_SKIPPED_PHASE, closeoutName, currentPause, holdTarget, middayPauseTimes, midday2Flat, pauseFlat, readPause2, secondCloseoutPending, secondPauseAt, type PauseNo } from "./midday.ts";
 import { clockWords } from "./config.ts";
 
@@ -606,10 +607,13 @@ export class CommandProcessor {
           if (screenCancelled) await this.say(screenCancelledLine(screenCancelled, "go-refused", { lossStop: false, why: noList, tooLate: await this.afternoonTooLate(now), ownStop: plainStop(stop) }));
           return;
         }
+        // Piece 5, point (b): with the after-open list on, this pause's "list pending" hold is written and its list not yet: the session then
+        // has no list (the worker ends the stream), so the reply says so. Wording only; `go` is accepted as before (Michael's question).
+        const listPending = Boolean(day?.phases[holdPhase(cur.n)]) && !day?.phases[writtenPhase(cur.n)] && !day?.phases[rescreenPhase(cur.n)];
         await updatePause(this.d.store, date, { on: false, resumedAt: now.toISOString(), resumedBy: "go" }, cur.n);
         const lastEntryAt = middayTimes(day!)!.lastEntryAt;
         const which = cur.n === 2 ? "the second mid-day pause" : "the mid-day pause";
-        await this.say(now >= lastEntryAt ? `${cur.n === 2 ? "The second mid-day pause" : "The mid-day pause"} is over, but no entries are left today (last entry ${centralClock(lastEntryAt)}).` : `Resumed: ${which} is over. Same limits as this morning; the loss stop counts from the open.`);
+        await this.say(now >= lastEntryAt ? `${cur.n === 2 ? "The second mid-day pause" : "The mid-day pause"} is over, but no entries are left today (last entry ${centralClock(lastEntryAt)}).` : listPending ? `Resumed: ${which} is over, but the live list for session ${cur.n + 1} was not built yet, so this session has no list: the "list pending" hold refuses every entry until a later list is written. Same limits as this morning; the loss stop counts from the open.` : `Resumed: ${which} is over. Same limits as this morning; the loss stop counts from the open.`);
         if (screenCancelled) await this.say(screenCancelledLine(screenCancelled, "go-resumed", { lossStop: false, tooLate: await this.afternoonTooLate(now), lastEntryPassed: now >= lastEntryAt }));
         return;
       }
