@@ -2115,3 +2115,39 @@ Notes: break R33 survives (the first-pause guard; it matters only with a late li
 **Committed as d3a1214** (pushed, both scans clean). Builder's breaks 50 of 50: the first run caught 46, 3 had stale anchors (redone and caught), and the two single checks of the marker each survived alone because the other check covered for it (they are deliberate duplicates, before and after the read), so they were replaced by one break removing both, which was caught. Full suite 2,723 of 2,723, read before the commit; typecheck clean.
 
 **Round 3 (the last allowed) started for both groups** with two fresh reviewers, on fresh clones at d3a1214, diff `f108f09..d3a1214`. Rounds 1 and 2 copies deleted (verdicts recorded). Free space 74 GB.
+
+## Piece 4 group 1 round 3: STOP AND FLAG MICHAEL (written 2:47 PM CT Sunday 2026-12-13, by `date`)
+
+**Group 1, round 3 (the last allowed; a fresh reviewer; diff `d3a1214..d5e24d7`): STOP AND FLAG MICHAEL**, on one blocking finding, not under checks 2, 7 or 10.
+
+**B1, a crash restart inside the list step's switch window loses the turned names.**
+- **The window:** about 6 to 10 s at the list time, after the list write and before the hold clear lands (the 6 s settle plus `queueDrained`). The list and the turn-down state are stored and the hold is still on.
+- **After the restart:** the pass streams the written list, and `ensureTurnDown` restores the turned names. But `listTimePass` sees neither the outcome nor the hold-cleared phase, so it runs the list step again. Try 1 fails, because the real `OpenWatch` keeps its rounds in memory only. Try 2's fresh round lets the step rebuild the list.
+- **The result:** the rebuilt state has an empty turned set and overwrites the stored one. If a turned name is on the rebuilt list, it can signal and enter on the same 8:45 list.
+- **Measured** by its probe A2 on its own copy. Aggressive preset: the turned set went from {WAA} to {}, then 1 signal and 1 entry. Conservative preset: fails closed (the hold gap ends the step "failed", the turned set is kept, no entries).
+- **How narrow:** a crash (no deploy is allowed then) in a window of seconds, the aggressive preset, and a name more than 1% down in those seconds then back up and on the rebuilt list. Paper only, shipped off, and every gate rule still applies.
+- **The reviewer's reading:** answer 7 read with answer 2 means a crash rebuild redoes the 8:45 list; it is not "the next list". Round 1's B1 fix treated any newly built list as the next one.
+- **The reviewer's suggested fixes (money code, so Michael's yes first):**
+  - (a) piece 4: seed the rebuilt state's turned set from the state in force for the same list;
+  - (b) piece 3: after a restart, the list step reuses the written list instead of rebuilding it, finishing only the hold clear and the outcome.
+
+The builder's view: (b) is the root cause and sits in piece 3. The proposal's section 4.1 already says "a restart between Armed and the list time must still build the list once (the day phase is set only when the list is written)". With the aggressive preset, the same rebuild can also swap the streaming list for a different one after a crash. The reviewer passed that to piece 3's round 3, which is running now.
+
+Everything else in piece 4 holds up:
+- shipped off (its probe C: no read, write or row with the list time off);
+- sticky until the next list;
+- never in a load window, and never touching an exit;
+- the write order and the chain survive both merges;
+- nothing waits in the stream's path;
+- no unbounded loop.
+
+Builder's breaks 25 of 25; its own 16 of 22 (four equivalent, two test gaps for a second stream start the same day). Full suite 2,740 of 2,740; typecheck clean. Guard tally 0.
+
+Its notes:
+1. A failed or missing read after a restart leaves turn-down off (known reading); a failed state write is only logged.
+2. A turned name whose write never landed before a crash can trade again (same family).
+3. `ensureTurnDown`'s reads widen an existing gap between the pass's day copy and the stream start. It fails safe.
+4. Two test gaps (E5, E20); its probe C is suggested as the shipped-off pin.
+5. A cosmetic `turn_down_ended` row.
+
+**Piece 4 is stopped here for Michael.** No change is made to it. The reviewer's probes are kept in `scratchpad/arch/p4-r3-probes/` and its review copy is deleted.
