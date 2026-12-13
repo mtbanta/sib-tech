@@ -10,14 +10,15 @@
 // prices with the list). Today's pause re-screen writes no reference prices, so it has no turn-down until piece 5 builds the pause lists.
 import type { DayRecord } from "./store.ts";
 
-// Y, per preset (section 2: conservative 0.5, aggressive 1.0). Fixed in code, like the presets' other values.
-export const TURN_DOWN_PCT: Readonly<Record<"conservative" | "aggressive", number>> = { conservative: 0.5, aggressive: 1.0 };
+// Y is the preset's `downPct` (shadow-watch.ts PRESETS, section 2: conservative 0.5, aggressive 1.0), one source for the shadow and the list.
 
 // The stored state of the current list's turn-down: the list it belongs to, the reference prices, and the names turned down so far (with the
 // time). Kept in one control row per day, so a restart keeps it; applied only to the very list it was written for.
 export const TURN_DOWN_CONTROL = (date: string) => `turn_down:${date}`;
 
 export interface TurnDownState {
+  // The step that wrote it (only the list step does, today).
+  by: "list_time";
   list: string[];
   refs: Record<string, number>;
   turned: Record<string, string>;
@@ -41,7 +42,15 @@ export function parseTurnDownState(v: unknown): TurnDownState | null {
   for (const [s, p] of Object.entries((o.refs && typeof o.refs === "object" ? o.refs : {}) as Record<string, unknown>)) if (typeof p === "number" && p > 0 && Number.isFinite(p)) refs[s] = p;
   const turned: Record<string, string> = {};
   for (const [s, t] of Object.entries((o.turned && typeof o.turned === "object" ? o.turned : {}) as Record<string, unknown>)) if (typeof t === "string") turned[s] = t;
-  return { list: o.list as string[], refs, turned, pct: o.pct, writtenAt: o.writtenAt };
+  if (o.by !== "list_time") return null;
+  return { by: "list_time", list: o.list as string[], refs, turned, pct: o.pct, writtenAt: o.writtenAt };
+}
+
+// Written over the state when a later list (the pause re-screen, the afternoon load window) is switched in: the next list ends the
+// morning's turn-down (answer 7, "until the next list"), even when the later list has the same names.
+export interface TurnDownSuperseded {
+  superseded: string;
+  at: string;
 }
 
 // The state applies to a strategy only for the same list, in the same order, on the same day.
@@ -49,4 +58,8 @@ export function sameList(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((s, i) => s === b[i]);
 }
 
-export type TurnDownDay = Pick<DayRecord, "tradeDate">;
+// After a restart: true when the day shows a list switched in after the list step (a pause re-screen that switched, or an afternoon load
+// window started), so a stored morning state no longer applies even if its superseded mark was never written.
+export function laterListOn(day: Pick<DayRecord, "phases">, afternoonStarted: boolean): boolean {
+  return afternoonStarted || [1, 2].some((n) => String(day.phases[`rescreen${n}`] ?? "").startsWith("done|"));
+}

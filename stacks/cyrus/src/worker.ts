@@ -37,7 +37,7 @@ import { bracketAt } from "./bracket.ts";
 import { CAPPED_WAIT_MS, cappedAt, cappedEntryAt } from "./capped.ts";
 import { PRESETS, shadowCushion, wouldBeList, type ShadowWatch } from "./shadow-watch.ts";
 import { LIST_HOLD_PHASE, LIST_WRITTEN_PHASE, listHoldOn, listWrittenValue, type ListWriter } from "./list-hold.ts";
-import { TURN_DOWN_CONTROL, TURN_DOWN_PCT, parseTurnDownState, sameList, type TurnDownState } from "./turn-down.ts";
+import { TURN_DOWN_CONTROL, laterListOn, parseTurnDownState, sameList, type TurnDownState } from "./turn-down.ts";
 import { LIST_STEP_WAITS_MS, LIST_TIME_PHASE, PROVISIONAL_STREAM_SIZE, SWITCH_SETTLE_MS, WATCH_SET_CONTROL, listSkipsLine, type OpenWatch } from "./after-open.ts";
 import { r1On } from "./r1.ts";
 import { CLOSEOUT_QUIET_MS, TRAIL_CAPPED, isUncappedEntry, stopInForce, Trail, trailStateKey, trailUsed, uncappedTakeAt } from "./trail.ts";
@@ -715,9 +715,9 @@ export class Worker {
       const o = lastRound.reads.get(s)?.dayO;
       if (typeof o === "number" && o > 0) refs[s] = o;
     }
-    const td: TurnDownState = { list, refs, turned: {}, pct: TURN_DOWN_PCT[preset.name as "conservative" | "aggressive"] ?? TURN_DOWN_PCT.conservative, writtenAt: this.d.now().toISOString() };
+    const td: TurnDownState = { by: "list_time", list, refs, turned: {}, pct: preset.downPct, writtenAt: this.d.now().toISOString() };
     this.turnDownState = { date, state: td };
-    await this.d.store.setControl(TURN_DOWN_CONTROL(date), td).catch((err: Error) => this.d.log?.("error", "turn_down_write_failed", { date, error: String(err?.message ?? err).slice(0, 160) }));
+    await this.writeTurnDown(date, td);
     // The switch first, with no wait: from here no signal comes from a name that is not on the list.
     const latest = this.lastDay?.tradeDate === date ? this.lastDay : day;
     const previous = this.strategy;
@@ -2398,9 +2398,34 @@ export class Worker {
         st.turned[symbol] = at.toISOString();
         this.d.log?.("info", "turned_down", { date: day.tradeDate, symbol, price, ref, pct: st.pct, downPct: Math.round(((ref - price) / ref) * 10_000) / 100, at: at.toISOString() });
         // Kept for a restart; never waited on (the stream's path), a failed write only logged.
-        void this.d.store.setControl(TURN_DOWN_CONTROL(day.tradeDate), st).catch((err: Error) => this.d.log?.("error", "turn_down_write_failed", { date: day.tradeDate, symbol, error: String(err?.message ?? err).slice(0, 160) }));
+        void this.writeTurnDown(day.tradeDate, st);
       },
     };
+  }
+
+  // One write chain per day: each write runs after the one before has finished and writes the state as it is then, so a later write can
+  // never be overtaken by an older copy. No retry (a failed write is logged; the next turn or switch writes the whole state again).
+  private turnDownChain: { date: string; tail: Promise<void> } | null = null;
+  private writeTurnDown(date: string, value: unknown): Promise<void> {
+    const prev = this.turnDownChain?.date === date ? this.turnDownChain.tail : Promise.resolve();
+    const tail = prev.then(() => this.d.store.setControl(TURN_DOWN_CONTROL(date), this.turnDownState?.date === date && this.turnDownState.state ? this.turnDownState.state : value)).then(
+      () => undefined,
+      (err: Error) => this.d.log?.("error", "turn_down_write_failed", { date, error: String(err?.message ?? err).slice(0, 160) }),
+    );
+    this.turnDownChain = { date, tail };
+    return tail;
+  }
+
+  // A later list (the pause re-screen, the afternoon load window) ends the list step's turn-down: at once in memory (no wait, called in the
+  // switch), and the stored state marked superseded on the chain, so a restart does not bring it back.
+  private dropTurnDown(date: string, by: "rescreen" | "load_afternoon"): void {
+    if (this.turnDownState?.date !== date || !this.turnDownState.state) {
+      if (this.turnDownState?.date !== date) this.turnDownState = { date, state: null };
+      return;
+    }
+    this.turnDownState = { date, state: null };
+    this.d.log?.("info", "turn_down_ended", { date, by });
+    void this.writeTurnDown(date, { superseded: by, at: this.d.now().toISOString() });
   }
 
   // After a restart: the stored turn-down state for today, read once before the stream starts. A failed read leaves turn-down off for that
@@ -2409,7 +2434,8 @@ export class Worker {
     if (this.turnDownState?.date === date) return;
     try {
       const v = await this.d.store.getControl<unknown>(TURN_DOWN_CONTROL(date));
-      this.turnDownState = { date, state: parseTurnDownState(v) };
+      const day = this.lastDay?.tradeDate === date ? this.lastDay : await this.d.store.getDay(date);
+      this.turnDownState = { date, state: day && laterListOn(day, afternoonLoadStart(day) !== null) ? null : parseTurnDownState(v) };
     } catch (err) {
       this.d.log?.("warn", "turn_down_read_failed", { date, error: String((err as Error)?.message ?? err).slice(0, 160) });
     }
@@ -2539,6 +2565,7 @@ export class Worker {
     }
     // No await from here to the end of the switch.
     this.lastDay = updated;
+    this.dropTurnDown(date, "load_afternoon");
     if (this.stream && this.streamDate === date) {
       this.strategy = this.makeStrategy(updated, list);
       if (this.stream.setSymbols) this.stream.setSymbols(list);
@@ -2693,6 +2720,7 @@ export class Worker {
       }
       // No await from here to the end of the switch.
       this.lastDay = updated;
+      this.dropTurnDown(date, "rescreen");
       if (this.stream && this.streamDate === date) {
         this.strategy = this.makeStrategy(updated, list);
         if (this.stream.setSymbols) this.stream.setSymbols(list);

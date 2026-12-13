@@ -6,7 +6,8 @@ import { rig, settle, z } from "./rig.ts";
 import { FakeBroker } from "./helpers.ts";
 import { MemoryStore } from "../src/store.ts";
 import { BusyPlaceholder } from "../src/strategy.ts";
-import { TURN_DOWN_CONTROL, TURN_DOWN_PCT, isTurnedDown, parseTurnDownState, sameList } from "../src/turn-down.ts";
+import { TURN_DOWN_CONTROL, isTurnedDown, laterListOn, parseTurnDownState, sameList } from "../src/turn-down.ts";
+import { PRESETS } from "../src/shadow-watch.ts";
 import { STORED_INFO_EVENTS } from "../src/run-log.ts";
 import type { NameRead, Round } from "../src/shadow-watch.ts";
 
@@ -23,7 +24,7 @@ test("the band: more than Y percent below the reference (the edge itself is not 
   assert.equal(isTurnedDown(101, 100, 0.5), false);
   assert.equal(isTurnedDown(0, 100, 0.5), false);
   assert.equal(isTurnedDown(99, 0, 0.5), false);
-  assert.deepEqual(TURN_DOWN_PCT, { conservative: 0.5, aggressive: 1.0 });
+  assert.deepEqual(PRESETS.map((p) => [p.name, p.downPct]), [["conservative", 0.5], ["aggressive", 1.0]], "Y is the preset's downPct, one source");
 });
 
 test("the strategy: a name that turns down gets no signal until a new strategy (sticky, even after it recovers); others are unchanged; told once", () => {
@@ -62,8 +63,15 @@ test("without the option the strategy is exactly as before", () => {
 
 test("the stored state: parsed field by field; applied only to the same list in the same order", () => {
   assert.equal(parseTurnDownState(null), null);
-  assert.equal(parseTurnDownState({ list: ["A"], pct: 0, writtenAt: "x" }), null);
-  assert.deepEqual(parseTurnDownState({ list: ["A", "B"], refs: { A: 10, B: -1, C: "x" }, turned: { A: "t", B: 3 }, pct: 0.5, writtenAt: "w" }), { list: ["A", "B"], refs: { A: 10 }, turned: { A: "t" }, pct: 0.5, writtenAt: "w" });
+  assert.equal(parseTurnDownState({ by: "list_time", list: ["A"], pct: 0, writtenAt: "x" }), null);
+  assert.equal(parseTurnDownState({ list: ["A"], pct: 0.5, writtenAt: "x" }), null, "no writer: not applied");
+  assert.equal(parseTurnDownState({ superseded: "rescreen", at: "x" }), null, "a superseded mark: not applied");
+  assert.deepEqual(parseTurnDownState({ by: "list_time", list: ["A", "B"], refs: { A: 10, B: -1, C: "x" }, turned: { A: "t", B: 3 }, pct: 0.5, writtenAt: "w" }), { by: "list_time", list: ["A", "B"], refs: { A: 10 }, turned: { A: "t" }, pct: 0.5, writtenAt: "w" });
+  assert.equal(laterListOn({ phases: {} }, false), false);
+  assert.equal(laterListOn({ phases: { rescreen1: "failed|x|y" } }, false), false);
+  assert.equal(laterListOn({ phases: { rescreen1: "done|x|2" } }, false), true);
+  assert.equal(laterListOn({ phases: { rescreen2: "done|x|2" } }, false), true);
+  assert.equal(laterListOn({ phases: {} }, true), true);
   assert.equal(sameList(["A", "B"], ["A", "B"]), true);
   assert.equal(sameList(["A", "B"], ["B", "A"]), false);
   assert.equal(sameList(["A"], ["A", "B"]), false);
@@ -170,4 +178,77 @@ test("the first print on the list that is below the band never signals, even an 
   const plain = new BusyPlaceholder(["AAA"]);
   plain.carryPricesFrom(old);
   assert.ok(plain.onTrade(tr("AAA", 98.5, OPEN + 13_000)));
+});
+
+// The advisor's item 1: answer 7 is "until the next list". The first pause's re-screen here returns the very same names in the same order
+// (the rig's screen is the morning list), and still the morning's turned name trades again, in this process and after a restart.
+async function toPauseList(r: Awaited<ReturnType<typeof listedMorning>>["r"]) {
+  await r.at("16:30:00");
+  await r.at("16:30:30");
+  await r.at("16:31:05");
+  await r.at("16:31:10");
+  await settle();
+}
+const ramp2 = [51.2, 51.21, 51.22, 51.23, 51.24, 51.25, 51.26, 51.27, 51.28, 51.29, 51.3, 51.31, 51.32, 51.33];
+
+test("the next list ends the turn-down even with the same names: after the pause re-screen a turned name trades again (in this process)", async () => {
+  const { r, logs, store } = await listedMorning();
+  await r.trade("WAA", 49.0, "14:47:00");
+  await settle();
+  await toPauseList(r);
+  const day = await store.getDay(D);
+  assert.match(String(day!.phases.rescreen1), /^done\|/);
+  assert.deepEqual(day!.liveList, ["WAA", "WAB"]);
+  assert.equal(logs.filter((l) => l.event === "turn_down_ended").length, 1);
+  assert.equal(parseTurnDownState(await store.getControl(TURN_DOWN_CONTROL(D))), null, "the stored state is marked superseded");
+  // The strategy signals WAA again (the gate then decides; here the pause is still on).
+  const n = logs.filter((l) => l.event === "signal" && l.data?.symbol === "WAA").length;
+  await r.ramp("WAA", ramp2, "16:33:00");
+  assert.ok(logs.filter((l) => l.event === "signal" && l.data?.symbol === "WAA").length > n, "WAA signals again on the next list");
+});
+
+test("the next list ends the turn-down after a restart too, even if the superseded mark was never written (the day shows the re-screen)", async () => {
+  class LosesMark extends MemoryStore {
+    override async setControl<T>(key: string, value: T): Promise<void> {
+      if (key === TURN_DOWN_CONTROL(D) && (value as { superseded?: string }).superseded) throw new Error("write lost");
+      return super.setControl(key, value);
+    }
+  }
+  const store = new LosesMark();
+  const { r } = await listedMorning({ store });
+  await r.trade("WAA", 49.0, "14:47:00");
+  await settle();
+  await toPauseList(r);
+  assert.ok(parseTurnDownState(await store.getControl(TURN_DOWN_CONTROL(D))), "the morning state is still stored");
+  const logs2: Array<{ event: string; data?: Record<string, unknown> }> = [];
+  const r2 = rig<FakeBroker, MemoryStore>({ store, liveList: ["WAA", "WAB"], liveListTime: 15, log: (_l, event, data) => logs2.push({ event, ...(data ? { data } : {}) }), watchSet: async () => { throw new Error("not again"); }, openWatch: watch() });
+  r2.broker.clock = { isOpen: true, timestamp: "", nextOpen: "", nextClose: "2026-11-02T21:00:00Z" };
+  await r2.at("16:40:00");
+  await r2.at("16:40:05");
+  assert.deepEqual(r2.streamSymbols.at(-1), ["WAA", "WAB"]);
+  await r2.ramp("WAA", ramp2, "16:41:00");
+  assert.ok(logs2.some((l) => l.event === "signal" && l.data?.symbol === "WAA"), "WAA signals after the restart on the re-screen's list");
+});
+
+test("the writes of the turned names are chained: a slow older write never lands after a newer one", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((res) => { release = res; });
+  class Slow extends MemoryStore {
+    calls = 0;
+    override async setControl<T>(key: string, value: T): Promise<void> {
+      if (key !== TURN_DOWN_CONTROL(D)) return super.setControl(key, value);
+      const copy = JSON.parse(JSON.stringify(value)) as T; // the state as it was when the write was sent
+      if (this.calls++ === 1) await gate; // the first turned name's write is held until the test releases it
+      return super.setControl(key, copy);
+    }
+  }
+  const store = new Slow();
+  const { r } = await listedMorning({ store });
+  await r.trade("WAA", 49.0, "14:47:00");
+  await r.trade("WAB", 98.0, "14:47:01");
+  release();
+  for (let i = 0; i < 10; i++) await settle();
+  assert.equal(store.calls, 3);
+  const st = parseTurnDownState(await store.getControl(TURN_DOWN_CONTROL(D)))!;
+  assert.deepEqual(Object.keys(st.turned).sort(), ["WAA", "WAB"]);
 });
