@@ -1590,3 +1590,57 @@ Paper trading only. Research input for a human decision, never an instruction to
 - **Group 1 round 3** (a fresh reviewer, at `6d146eb`): PASS. Session path the same as v64; with the check working, nothing changes outside the session either (`dueAt` 0); "checked" outside the session always follows a positions answer. Four break checks caught (no before-open window; waits not growing; skipped counted as success; the 6-hour limit removed). Notes: if the database fails on the first pass after a restart, the reload of the saved flag outside market hours now waits on the backoff (up to 30 minutes) instead of every 5 s; no gap, since the order gate reads the saved flag from the database itself and nothing trades outside the session; no test covers a streak that clears while the flag is on and then resets the cap (unchanged code). Full suite 2,575 of 2,575; tsc clean.
 - **Group 2 round 3** (a fresh reviewer, at `6d146eb`): PASS. Probes across the fall-back weekend (2026-11-01 into 2026-11-02; 79 tries) and a 6:00 AM Monday streak (try times 5 s, 30 s, 2 min, 10 min, 30 min, then 7:25 and every 5 minutes to the open, 20 tries); a holiday Monday gets no pre-Armed alert (no session), Tuesday does; longest message 522 characters. Notes: a reminder can land shortly before 7:25 and then the pre-Armed alert (two alerts in about an hour, both allowed); the reminder's "I keep trying every 30 minutes" leaves out the 7:25 and 5-minute tries (the start alert states them); "failing since" names the weekday only. Full suite 2,575 passing.
 - Guard tally rounds 2 and 3: none.
+
+## Release 6533283 deployed at 6:02 PM CT through the off-hours checker (v65, measured) (written 6:03 PM CT by `date`)
+
+- **What:** `main` at `6533283`, the merge of `night-2026-12-12` (`ae106ac`, `6d146eb`, the log commits and the archiving merge `012e145`); `git diff 6d146eb 6533283 -- stacks/` empty (the reviewed code). Pushed first: "SECRET SCAN (push): clean (8 commits, 15 file versions, 16 local secret values checked)", `909f178..6533283`. `night-2026-12-12` pushed by name after it (all its commits already in that scanned push).
+- **Rollback branch first:** `rollback-v64` already on GitHub at `370b4b3` (`git ls-remote`), `rollback-v63` at `4d2635b`. After the deploy `rollback-v65` was pushed marking `6533283` ("SECRET SCAN (push): clean (0 commits, 0 file versions, 16 local secret values checked)").
+- **Full suite in the clean clone** (`deploy-6533283` in the session's scratch folder, `node_modules` linked for the run and removed before the deploy; `git status` clean): 2,575 of 2,575.
+- **Checker:** `offhours-deploy.mjs` blob `4fbd02c12f64` (committed at HEAD), check-only then the deploy: Alpaca answered (the outage was over); positions 0, open orders 0, market closed, next open 2026-12-14 9:30 ET; Monday's limits "pending" (suggested largest position 250, loss stop 500, 100 a minute, borrowing cap 1); stop flag off. "all checks passed (outside market hours)". Fly: image `deployment-01M9PB9C5E5ZW0R64PYR6EKDH3`, machine 847319a2d79518 in a good state; exit 0 at 2026-12-13T00:02:33.426Z. No retry of the deploy was needed.
+- **Release number, measured with the approved Fly script** (read only): "v65 complete 2026-12-13T00:02:17Z deployment-01M9PB9C5E5ZW0R64PYR6EKDH3"; v64 and v63 as before.
+- **Start record** (read only): `worker_started` at 6:02:26 PM CT with `deploy: true`; no `not_flat_check_failed` row since.
+- **Rollback for v65:** `rollback-v64` (`370b4b3`), then `rollback-v63` (`4d2635b`), through the reviewed off-hours checker from a clean clone.
+- CLAUDE.md's state line now names v65; the v64 line moved to `builds/claude-md-archive-1.md`, word for word.
+
+## Handoff for the new session (Monday 2026-12-14; written 6:03 PM CT Saturday by `date`)
+
+Paper trading only. Research input for a human decision, never an instruction to act.
+
+**Live now.** Fly runs **`6533283`, v65** (measured with the approved Fly script; deployed 6:02 PM CT Saturday). Rollback: `rollback-v64` (`370b4b3`), then `rollback-v63` (`4d2635b`); `rollback-v65` marks `6533283`.
+
+**Saturday's outage:** the not-flat check outside market hours failed from 1:10:20 PM to 3:26:40 PM CT (Alpaca 503, then timeouts; 329 failure rows; the check ran on every 5 s pass and each timeout try held the pass about 31.5 s; the alert repeated every 30 minutes). Over by 5:02 PM (Alpaca answered in under 300 ms; the worker's heartbeat up). See "Saturday's outage: what the logs show".
+
+**Done tonight (v65):** the fix of Michael's instructions of 2026-12-12 and his answers. Outside market hours a failed check is tried again after 5 s, 30 s, 2 min, 10 min, then every 30 min; on a trading day also at 7:25 AM CT (60 minutes before Armed) and then at most 5 minutes apart until the open. Alerts about the check failing, on any day outside market hours: one at the start, one when it works again, at most one reminder every 6 hours, and one alert with a mention if still failing 60 minutes before Armed; a streak that reaches the open is dropped silently; market hours unchanged; the positions-held alert unchanged. Group 1 and group 2, three rounds each, PASS in rounds 2 and 3.
+
+**Notes for Michael from the reviews (no code; decide if wanted):**
+- The borrowing cap can be put back to 1 between Armed (8:25) and the open if the not-flat flag clears then (older behaviour, now a little more likely in a morning outage; the safe direction).
+- A restart during an outage (a deploy included) resets the in-memory state: a second start alert can appear, "failing since" moves to the restart, and a restart after 7:25 AM skips the pre-Armed alert.
+- Failures that start after 7:25 AM CT get the plain start alert only (no mention).
+- The pre-Armed alert also fires on a day without approved limits.
+- A single brief failure posts two alerts seconds apart (start, then works again), as the pattern says.
+- With real timeouts, "at most 5 minutes apart" can stretch to about 5 min 36 s start to start.
+- If the database fails on the first pass after a restart, the reload of the saved flag outside market hours waits on the backoff (up to 30 minutes); the order gate reads the saved flag itself, so no gap.
+- The reminder says "every 30 minutes" without repeating the 7:25 and 5-minute tries (the start alert states them).
+
+**Waiting for Michael:** the 8 open questions in `builds/c2-proposal-2026-12-11-screen-after-open.md` (section 13; his answers come in a later session). Carried: which piece d measure decides the 5 second rule; B1's reading of "every order check"; the two gaps in the pull-before-push text; his guard backup; position size 500 after "one or two more days".
+
+**Backlog (not built):** as in Friday's handoff: option Q; missing-exit cases to the fast sale; a short entry cutoff before each pause; the B1 test note; the notes from Friday's reviews.
+
+**For Monday's reviews:** v65's first trading day, and v64's first too (Friday's items: a `trail on uncapped` sent Sunday evening or Monday morning shows "stored for Monday" and Monday's entries carry the 20% take-profit while it is on; the summary's refusal list and the new piece d sentence; standing lines as in the 5:24 PM Friday handoff copy). New: no `not_flat_check_failed` rows expected; if any, check the try times against the schedule and that only the alerts above were posted.
+
+**Waits for Monday 2026-12-14 (start them only if Michael asks):** copy `builds/session-tools/phase-wait.mjs` into the session's own scratch folder and run the copy there, each as a background command of the session (`run_in_background`), so the harness reports its end:
+- 10:30 review: `node phase-wait.mjs mon-midday 2026-12-14 midday 2026-12-14T16:30:30Z 30 300 2026-12-14T19:30:00Z 2026-12-14T19:32:00Z` (first look 10:30:30 AM CT, gives up 1:30 PM, hard exit 1:32 PM), then `builds/midday-review-brief.md`.
+- 12:30 review: `node phase-wait.mjs mon-midday2 2026-12-14 midday2 2026-12-14T18:30:30Z 30 300 2026-12-14T20:30:00Z 2026-12-14T20:32:00Z` (fires on midday2 flat or midday2Skipped; if skipped, just note it).
+- End-of-day review: `node phase-wait.mjs mon-eod 2026-12-14 summary 2026-12-14T21:05:30Z 30 300 2026-12-15T03:00:00Z 2026-12-15T03:02:00Z`, then `builds/daily-review-brief.md`.
+
+**Also:** `flyctl logs` said "your flyctl session has expired" (the deploy uses the token in the key file and was not affected; reading Fly's log lines would need Michael's sign-in).
+
+**Free space:** 77 GB (startup disk, `df`, 6:03 PM CT).
+
+**Scratch folder:** the session's own harness scratch folder.
+
+## Session close-out (Saturday 2026-12-12; written 6:03 PM CT by `date`)
+
+- `main` pushed with this entry (scan line in the session); `night-2026-12-12` on GitHub; `rollback-v65` on GitHub; the local `archive-split-15` branch deleted (merged into `main`).
+- Disk hygiene: the review worktrees, the archiving worktree and the deploy clone removed (`git worktree list` shows only the main checkout); every review and helper folder deleted; the scratch folder keeps only `build` (scripts and test outputs). Free space 77 GB.
+- Processes: no test, wait or review process of this session left running; every subagent finished. No waits started (Monday's are text only, above).
