@@ -159,6 +159,10 @@ export interface ListResult {
   list: Array<{ symbol: string; chgPct: number; dollarVolume: number; price: number }>;
   skips: Record<string, number>;
   qualified: number;
+  // Piece 3 (group 2 round 1, B3): the hold rule is on and its span lacks a good round in some grid slot, or holds a failed round, so "not
+  // held" there is a gap in the data, not the market. The hold minutes in force (the smaller of N and the window less 1).
+  holdGap?: boolean;
+  holdMinutes?: number;
 }
 
 // The would-be list from a window's rounds (sections 3.3, 4.1 step 2 and 6). Fails closed: a name with any missing piece is skipped, with why.
@@ -189,9 +193,10 @@ export function wouldBeList(watchSet: readonly string[], rounds: readonly Round[
   const holdRounds = holdMin > 0 ? inWin.filter((r) => r.at >= holdFrom) : [];
   const gridCovered = gridTimes.length > 0 && gridTimes.every((g, i) => holdRounds.some((r) => r.ok && r.at >= g && r.at < (gridTimes[i + 1] ?? g + WATCH_POLL_MS)));
   const out: ListResult["list"] = [];
+  const holdGap = holdMin > 0 && !(gridCovered && holdRounds.every((r) => r.ok));
   if (!last) {
     for (let i = 0; i < watchSet.length; i++) skip("no usable watch data at the list time");
-    return { list: [], skips, qualified: 0 };
+    return { list: [], skips, qualified: 0, holdGap, holdMinutes: holdMin };
   }
   for (const sym of watchSet) {
     const now = last.reads.get(sym);
@@ -224,7 +229,7 @@ export function wouldBeList(watchSet: readonly string[], rounds: readonly Round[
     out.push({ symbol: sym, chgPct: Math.round(chg * 100) / 100, dollarVolume: Math.round(dv), price: now.p });
   }
   out.sort((a, b) => b.dollarVolume - a.dollarVolume || a.symbol.localeCompare(b.symbol));
-  return { list: out.slice(0, o.size), skips, qualified: out.length };
+  return { list: out.slice(0, o.size), skips, qualified: out.length, holdGap, holdMinutes: holdMin };
 }
 
 // The capped-entry cushion for the would-be list, as a fraction: cappedAt gives percent (0.2 for a stored "on 0.20"), so 0.002.

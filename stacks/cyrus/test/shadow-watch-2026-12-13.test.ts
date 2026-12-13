@@ -145,7 +145,7 @@ test("the would-be list fails closed: no ceiling decided, a failed last round, t
   assert.deepEqual(wouldBeList(["A"], rounds, { ...openOpts(aggressive), ceilingUsd: 100, cushionFraction: 0.002 }).skips, { "above the ceiling": 1 }); // 100 / 1.002 = 99.8
   // No usable watch data at the list time means no list (section 3.2): a failed last round, or a last good round before the list time.
   const withFail = [...rounds, { at: end + 1, ok: false, reads: new Map() }];
-  assert.deepEqual(wouldBeList(["A", "B"], withFail, { ...openOpts(aggressive), ceilingUsd: 200, endMs: end + 1 }), { list: [], skips: { "no usable watch data at the list time": 2 }, qualified: 0 });
+  assert.deepEqual(wouldBeList(["A", "B"], withFail, { ...openOpts(aggressive), ceilingUsd: 200, endMs: end + 1 }), { list: [], skips: { "no usable watch data at the list time": 2 }, qualified: 0, holdGap: false, holdMinutes: 0 });
   assert.deepEqual(wouldBeList(["A"], rounds.slice(0, 1), { ...openOpts(aggressive), ceilingUsd: 200, listAtMs: end }).skips, { "no usable watch data at the list time": 1 });
   assert.equal(wouldBeList(["A"], rounds, { ...openOpts(aggressive), ceilingUsd: 200, listAtMs: end, endMs: end + 5_000 }).list.length, 1);
   assert.deepEqual(wouldBeList(["A"], [], openOpts()).skips, { "no usable watch data at the list time": 1 });

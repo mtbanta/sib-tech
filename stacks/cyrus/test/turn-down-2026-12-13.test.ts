@@ -170,9 +170,12 @@ test("a later list (another list than the stored one) has no turn-down; structur
   assert.match(w, /if \(!c \|\| c\.date !== day\.tradeDate \|\| !c\.state \|\| !sameList\(c\.state\.list, symbols\)\) return null;/);
   const sw = w.indexOf("    // The switch, with no wait from here");
   assert.ok(sw > 0);
-  assert.ok(w.indexOf("this.turnDownState = { date, state: td };") < sw);
-  const wr = w.indexOf("    await this.writeTurnDown(date, td);");
-  assert.ok(wr > 0 && wr < sw, "the stored state is written, awaited, before the switch (round 1, N4/R17)");
+  // After the merge with piece 3's round 1 fixes: the state is put in force and written, awaited, before the list is written and switched.
+  const inForce = w.indexOf("this.turnDownState = { date, state: b.td };");
+  const wr = w.indexOf("        await this.writeTurnDown(date, b.td);");
+  const listWrite = w.indexOf("const updated = await this.d.store.updateDay(date, { liveList: b.list });");
+  assert.ok(inForce > 0 && inForce < wr, "put in force before it is written");
+  assert.ok(wr > 0 && wr < listWrite && listWrite < sw, "the stored state is written, awaited, before the list and the switch (round 1, N4/R17)");
 });
 
 test("the first print on the list that is below the band never signals, even an uptick on prices carried from the provisional stream", () => {

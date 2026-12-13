@@ -197,7 +197,7 @@ test("group 2, round 1: status names it only on an approved day (a pending or la
   assert.ok(statuses.length >= 2, String(statuses.length));
   for (const s of statuses) assert.ok(!s.includes("Entries from"), s);
   const src = readFileSync(new URL("../src/commands.ts", import.meta.url), "utf8");
-  assert.ok(src.includes('day && day.isTradingDay && day.status === "approved" ? firstEntryStatus(day, this.d.settings.firstEntryMinutesAfterOpen) : "",'));
+  assert.ok(src.includes('day && day.isTradingDay && day.status === "approved" ? firstEntryStatus(day, this.d.settings.firstEntryMinutesAfterOpen, liveListMinutes(this.d.settings)) : "",'));
 });
 
 test("group 1, round 1: the resume reply names the first entry time on a normal day (before the open, and between the open and it)", async () => {
@@ -229,7 +229,7 @@ test("group 1, round 1: on a load day the resume reply is unchanged", async () =
 test("structure: the worker gives the gate and the morning steps the setting", () => {
   const w = readFileSync(new URL("../src/worker.ts", import.meta.url), "utf8");
   assert.ok(w.includes("firstEntryMinutesAfterOpen: deps.settings.firstEntryMinutesAfterOpen,"));
-  assert.ok(w.includes("firstEntryMinutes: this.d.settings.firstEntryMinutesAfterOpen };"));
+  assert.ok(w.includes("firstEntryMinutes: this.d.settings.firstEntryMinutesAfterOpen, ...(typeof this.d.settings.liveListTime === \"number\" && this.d.buildWatchSet && this.d.openWatch ? { liveListMinutes: this.d.settings.liveListTime } : {}) };"));
   const g = readFileSync(new URL("../src/gate.ts", import.meta.url), "utf8");
   assert.ok(g.includes("firstEntryMinutes: firstEntryMinutes(day, this.d.firstEntryMinutesAfterOpen),"));
 });

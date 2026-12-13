@@ -11,6 +11,8 @@
 // changes.
 import type { DayRecord } from "./store.ts";
 
+// The writer in plain words, for the alerts (round 1 note: no raw codes to Michael).
+export const LIST_WRITER_WORDS: Readonly<Record<ListWriter, string>> = { list_time: "the list step at the list time", rescreen: "the pause re-screen", load_afternoon: "the afternoon load list" };
 export const LIST_HOLD_PHASE = "listHold";
 export const LIST_WRITTEN_PHASE = "listWritten";
 export const LIST_PENDING = "the list for this session is not built yet (list pending)";

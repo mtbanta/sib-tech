@@ -250,7 +250,7 @@ export function formatLimitsRequest(day: DayRecord, kind: RequestKind = "evening
 // The Armed message, one line (the speed release, decision 6). On a day whose load window Michael switched off (`ended`), it says
 // the window is off and the 75 dollar cap stays until the mid-day pause, rather than describing a window that will not run.
 // Michael's decision of 2026-12-02: on a normal day it names the first entry time (first-entry.ts); not on a load day, whose own rules apply.
-export function armedLine(day: DayRecord, cap: number, start: number, firstEntryMinutes?: number): string {
+export function armedLine(day: DayRecord, cap: number, start: number, firstEntryMinutes?: number, listMinutes?: number): string {
   const s = loadState(day);
   const w = loadWindow(day);
   const span = w ? `${centralClock(w.start)} to ${centralClock(w.end)}` : "the load window";
@@ -260,7 +260,7 @@ export function armedLine(day: DayRecord, cap: number, start: number, firstEntry
       : s === "ended"
         ? ` Load window switched off: the normal placeholder, still at most ${LOAD_MAX_POSITION_USD} dollars a position until the mid-day pause, then a normal day.`
         : "";
-  const first = firstEntryClock(day, firstEntryMinutes);
+  const first = firstEntryClock(day, firstEntryMinutes, listMinutes);
   return `Armed for ${dayWord(day.tradeDate)}: cap ${cap}, long only, the day starts at ${start.toFixed(2)} dollars${bracketSuffix(day)}${trailSuffix(day)}${cappedSuffix(day)}${first ? `; first entry ${first}` : ""}.${load}`;
 }
 
@@ -276,9 +276,9 @@ const bracketSuffix = (day: DayRecord): string => {
 // The speed release (decision 6, "one limits post"): the morning review of a day whose four limits are all decided is ONE line,
 // with the values, the mode and the Armed time. Any checklist line that needs attention (the stop flag on, positions held,
 // shorting on, something unreadable) follows it, one line each. A day with anything undecided still gets the full post.
-export function formatMorningLine(day: DayRecord, checklist: string[] = [], firstEntryMinutes?: number): string {
+export function formatMorningLine(day: DayRecord, checklist: string[] = [], firstEntryMinutes?: number, listMinutes?: number): string {
   const open = day.openAt ? centralClock(day.openAt) : "?";
-  const first = firstEntryClock(day, firstEntryMinutes);
+  const first = firstEntryClock(day, firstEntryMinutes, listMinutes);
   const armedAt = day.openAt ? centralClock(addMinutes(day.openAt, -5)) : "?";
   const warnings = checklist.filter((l) => !routineCheck(l));
   return [`**Good morning: ${dayWord(day.tradeDate)}**, all four limits decided (${describeLimits(day.limits)}); ${loadLine(day).replace(/^5\. mode: /, "mode: ")}${bracketSuffix(day)}${trailSuffix(day)}${cappedSuffix(day)}. Armed at ${armedAt}, market opens ${open}${first ? `, first entry ${first}` : ""}. Change a limit before Armed, or type \`limits\` for the list.`, ...warnings].join("\n");
@@ -477,6 +477,8 @@ export interface MorningSteps extends MorningDeps {
   feed: string;
   // The FIRST_ENTRY_MINUTES_AFTER_OPEN setting (Michael's decision of 2026-12-02), for the morning and Armed lines. Not given: they do not name it.
   firstEntryMinutes?: number;
+  // Piece 3 (B5): LIVE_LIST_TIME when the after-open list is on (entries wait for the list); not given when it is "off".
+  liveListMinutes?: number;
   // Michael's request of 2026-12-02 (messaging only): the evening post's calendar line for that day (calendarNote), or null. Not given, or
   // throwing: the post goes out without the line, unchanged otherwise.
   calendarNote?: (day: DayRecord) => string | null;
@@ -509,7 +511,7 @@ export async function postMorningReview(steps: MorningSteps, day: DayRecord): Pr
   // A request that itself went out inside this window (the worker was down overnight) already is the review.
   if (new Date(day.phases.request!) >= addMinutes(day.openAt, -60)) return setPhase(steps.store, day.tradeDate, "morning", "skipped");
   const checklist = await buildChecklist({ store: steps.store, broker: steps.broker, feed: steps.feed });
-  const text = day.status === "approved" ? formatMorningLine(day, checklist, steps.firstEntryMinutes) : formatLimitsRequest(day, "morning", checklist);
+  const text = day.status === "approved" ? formatMorningLine(day, checklist, steps.firstEntryMinutes, steps.liveListMinutes) : formatLimitsRequest(day, "morning", checklist);
   if (!(await steps.say("commands", text))) return day; // not posted: try again next tick
   return setPhase(steps.store, day.tradeDate, "morning", t.toISOString());
 }
@@ -619,6 +621,6 @@ export async function armDay(steps: MorningSteps, day: DayRecord): Promise<DayRe
   const start = account.lastEquity > 0 ? account.lastEquity : account.equity;
   await steps.store.updateDay(day.tradeDate, { dayStartEquity: start });
   const armed = await setPhase(steps.store, day.tradeDate, "armed", t.toISOString());
-  await steps.say("commands", armedLine(armed, cap, start, steps.firstEntryMinutes));
+  await steps.say("commands", armedLine(armed, cap, start, steps.firstEntryMinutes, steps.liveListMinutes));
   return armed;
 }

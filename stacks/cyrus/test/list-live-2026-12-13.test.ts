@@ -148,7 +148,7 @@ test("on: 8:15 builds the watch set (no daily-bar list), stores it with the name
   const day = await m.day();
   assert.ok(day!.phases.screen);
   assert.deepEqual(day!.liveList ?? [], []);
-  assert.ok(m.r.said("trading").some((t) => /Today's watch set: 40 names.*15 minutes after the open/.test(t)));
+  assert.ok(m.r.said("trading").some((t) => /Today's watch set: 40 names.*built at 8:45 AM/.test(t)));
 });
 
 test("on: at Armed the hold is written before the stream starts, and the stream carries only the top 30 of the watch set", async () => {
@@ -197,7 +197,7 @@ test("the list step: the open watch runs from the open; at the list time the lis
   assert.match(day!.phases[LIST_TIME_PHASE]!, /\|done\|2$/);
   assert.match(day!.phases[LIST_WRITTEN_PHASE]!, /\|list_time\|2$/);
   assert.deepEqual(m.r.streamSymbols.at(-1), ["WAB", "WAA"]);
-  assert.ok(m.r.said("trading").some((t) => /Today's live list \(2\), built 15 minutes after the open/.test(t)));
+  assert.ok(m.r.said("trading").some((t) => /Today's live list \(2\), built at 8:45 AM/.test(t)));
   m.r.broker.clock = { isOpen: true, timestamp: "", nextOpen: "", nextClose: "2026-11-02T21:00:00Z" };
   await m.r.ramp("WAA", [51, 51.01, 51.02, 51.03, 51.04, 51.05, 51.06, 51.07, 51.08, 51.09, 51.1, 51.11, 51.12, 51.13], "14:46:00");
   assert.ok(m.r.broker.count("submitEntry") > 0, "an entry once the list is written");
@@ -279,7 +279,7 @@ test("a written list from the re-screen or the load afternoon list clears the ho
 
 test("listSkipsLine", () => {
   assert.equal(listSkipsLine({}), "");
-  assert.equal(listSkipsLine({ "not up enough": 5, "no read": 0, "above the ceiling": 2 }), "Skipped: not up enough 5, above the ceiling 2.");
+  assert.equal(listSkipsLine({ "not up enough": 5, "no read": 0, "above the ceiling": 2 }), "Skipped: not up enough 5, above the price ceiling 2.");
 });
 
 // ---------------- the open watch (fake snapshots) ----------------
@@ -321,7 +321,8 @@ test("the open watch: after 3 failed rounds in a row it stops (60 s, then 120 s 
   assert.deepEqual([...new Set(h.calls)].map((t) => (t - OPEN) / 1000), [0, 60, 180]);
   const r = h.ow.result();
   assert.equal(r.state, "failed");
-  assert.match((r as { why: string }).why, /3 failed rounds/);
+  assert.match((r as { why: string }).why, /stopped after 3 failed in a row/);
+  assert.equal((r as { final?: boolean }).final, true, "no retry can change a stopped watch (group 2 round 1, B4)");
 });
 
 test("the open watch: busy at the list time (no list-time round) is no usable data; a retry's fresh round makes it usable", async () => {
@@ -331,7 +332,7 @@ test("the open watch: busy at the list time (no list-time round) is no usable da
   await h.run(OPEN + 15 * 60_000 + 5_000);
   const r = h.ow.result();
   assert.equal(r.state, "failed");
-  assert.match((r as { why: string }).why, /no snapshot round at the list time/);
+  assert.match((r as { why: string }).why, /no price read at the list time/);
   h.setBusy(false);
   await h.ow.freshRound();
   assert.equal(h.ow.result().state, "ready", "a fresh round at a retry makes it usable");
@@ -353,7 +354,7 @@ test("the open watch: a failed list-time round is no usable data, even with good
   await h.run(listAt + 5_000);
   const r = h.ow.result();
   assert.equal(r.state, "failed");
-  assert.match((r as { why: string }).why, /the latest snapshot round failed/);
+  assert.match((r as { why: string }).why, /the latest price read failed/);
   assert.deepEqual(h.ow.causes(), { "http 429": 1 });
 });
 
@@ -506,21 +507,31 @@ async function realWatchMorning(preset: "conservative" | "aggressive", failFrom:
   return { r, day: await r.store.getDay(D) };
 }
 
-test("pinned: the list-time round fails, the retry's fresh round is good: aggressive lists from it; conservative lists nothing (the failed round is in its hold span) and the hold stays", async () => {
+test("pinned P1 (round 1, group 2 B3): the list-time round fails, the retry's fresh round is good: aggressive lists from it; conservative ends failed with the true cause (the failed read is in its hold time), one alert, the hold stays", async () => {
   const listAt = OPEN + 15 * 60_000;
   const a = await realWatchMorning("aggressive", listAt, listAt + 5_000);
   assert.deepEqual(a.day!.liveList, ["WAA"]);
   assert.ok(!listHoldOn(a.day));
   const c = await realWatchMorning("conservative", listAt, listAt + 5_000);
   assert.ok(listHoldOn(c.day));
-  assert.match(c.day!.phases[LIST_TIME_PHASE]!, /\|none\|/);
+  assert.match(c.day!.phases[LIST_TIME_PHASE]!, /\|failed\|a price read in the last 5 minutes failed or was skipped, so the 5-minute hold could not be checked/);
+  assert.equal(c.r.said("alerts").filter((t) => /could not be built at the list time.*2 tries/.test(t)).length, 1);
+  assert.equal(c.r.said("trading").filter((t) => /No names qualify/.test(t)).length, 0, "a data gap is never posted as a quiet market");
 });
 
-test("pinned: the watch stopped after 3 failed rounds: the retries' fresh rounds, even when good, do not make a list (failed, one alert, the hold stays)", async () => {
+test("pinned P2 (round 1, group 2 B4): the watch stopped after 3 failed rounds: no retry, no fresh read; failed at once with the true count, one alert, the hold stays", async () => {
   const listAt = OPEN + 15 * 60_000;
   // Rounds fail from 8:40 until just after the list time: the watch stops at the third failure (8:40, 8:41, 8:43).
   const a = await realWatchMorning("aggressive", OPEN + 10 * 60_000, listAt + 10_000);
   assert.ok(listHoldOn(a.day));
-  assert.match(a.day!.phases[LIST_TIME_PHASE]!, /\|failed\|the watch stopped after 3 failed rounds in a row/);
-  assert.equal(a.r.said("alerts").filter((t) => /could not be built at the list time/.test(t)).length, 1);
+  assert.match(a.day!.phases[LIST_TIME_PHASE]!, /\|failed\|the price reads stopped after 3 failed in a row/);
+  assert.equal(a.r.said("alerts").filter((t) => /could not be built at the list time.*; 1 try\)/.test(t)).length, 1);
+});
+
+test("the open watch: once stopped, a fresh read sends nothing (round 1, group 2 B4)", async () => {
+  const h = owHarness(1000);
+  await h.run(OPEN + 15 * 60_000 + 5_000);
+  const n = h.calls.length;
+  await h.ow.freshRound();
+  assert.equal(h.calls.length, n);
 });

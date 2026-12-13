@@ -6,14 +6,16 @@
 //  - Armed: the "list pending" hold (list-hold.ts), then the stream on the top 30 of the watch set (S1, section 4.2).
 //  - From the open to the list time: IEX snapshot rounds of the watch set (OpenWatch, below; the same bounds and "not now" rules as the shadow
 //    watch of piece 1).
-//  - At the list time: the list from the rounds (wouldBeList of shadow-watch.ts, in the order of section 4.1 step 2), written, the stream and
-//    the strategy switched to it, then the hold cleared. No qualifying name, or no usable watch data: the hold stays (Michael's answer 2: "If the
+//  - At the list time: the list from the rounds (wouldBeList of shadow-watch.ts, in the order of section 4.1 step 2), written to the day record,
+//    the stream and the strategy switched to it, then (at least 6 s after the switch) the hold cleared (section 4.1 step 3). No qualifying name, or no usable watch data: the hold stays (Michael's answer 2: "If the
 //    8:45 list fails, no entries until the first pause").
 // Load days are untouched.
 import { WATCH_BATCH, WATCH_MAX_FAILED_ROUNDS, WATCH_POLL_MS, WATCH_REQUEST_TIMEOUT_MS, WATCH_ROUND_LIMIT_MS, failureWaitMs, parseSnapshots, type NameRead, type Round, type SnapshotAnswer } from "./shadow-watch.ts";
 
 export const PROVISIONAL_STREAM_SIZE = 30; // S1: the top 30 of the watch set from Armed (the free IEX stream carries at most 30)
 export const LIST_STEP_WAITS_MS = [30_000, 60_000]; // the list step tries at most 3 times (section 4.3, as the re-screens do)
+export const WATCH_SET_WAITS_MS = [30_000, 60_000]; // the 8:15 watch set: at most 3 tries, 30 s then 60 s apart (section 3.1)
+export const LIST_STEP_LATEST_MS = 3 * 60_000; // the list step's first try must start within this of the list time, or it ends (group 2 round 1, B1)
 export const SWITCH_SETTLE_MS = 6_000; // the hold is cleared at least this long after the switch (the gate refuses a signal queued more than 5 s)
 
 export const LIST_TIME_PHASE = "listTime"; // the list step's outcome: "done|n", "none|0" or "failed|why" (with the time first)
@@ -28,7 +30,8 @@ export interface OpenWatchDeps {
   clock?: () => number;
 }
 
-export type OpenWatchResult = { state: "pending" } | { state: "failed"; why: string; rounds: Round[] } | { state: "ready"; rounds: Round[] };
+// `final`: no retry can change it (the watch stopped, no watch set, an empty one), so the list step ends at once (group 2 round 1, B4).
+export type OpenWatchResult = { state: "pending" } | { state: "failed"; why: string; rounds: Round[]; final?: boolean } | { state: "ready"; rounds: Round[] };
 
 // The morning rounds of one day: from the open to the list time, every 30 s, in batches of 100, never while busy, never stacked; after a failed
 // round the next waits 60 s, then 120 s; after 3 failures in a row the watch stops (no list). Never waited on by the worker; never throws.
@@ -92,7 +95,8 @@ export class OpenWatch {
 
   // One more round at a retry of the list step (bounded by the step's own 3 tries). Resolves when the round has ended; never rejects.
   async freshRound(): Promise<void> {
-    if (!this.date || this.set.length === 0 || this.d.busy()) return;
+    // Group 2 round 1, B4: a stopped watch sends nothing more (its answer would be thrown away).
+    if (!this.date || this.set.length === 0 || this.stopped || this.d.busy()) return;
     if (this.running) {
       await this.extra;
       return;
@@ -102,16 +106,16 @@ export class OpenWatch {
 
   result(): OpenWatchResult {
     const now = this.d.now().getTime();
-    if (!this.date) return { state: "failed", why: "no watch set today", rounds: [] };
-    if (this.set.length === 0) return { state: "failed", why: "the watch set is empty", rounds: [] };
+    if (!this.date) return { state: "failed", why: "no watch set today", rounds: [], final: true };
+    if (this.set.length === 0) return { state: "failed", why: "the watch set is empty", rounds: [], final: true };
     if (this.running || now < this.listMs) return { state: "pending" };
     // No usable watch data at the list time means no list (section 3.2): the latest round must be good and must have started at or after the
     // list time (the list-time round, or a retry's fresh round). A good round before it is not enough.
     const last = this.rounds[this.rounds.length - 1];
-    if (this.stopped) return { state: "failed", why: `the watch stopped after ${WATCH_MAX_FAILED_ROUNDS} failed rounds in a row`, rounds: this.rounds };
-    if (!last) return { state: "failed", why: "no snapshot round ran", rounds: this.rounds };
-    if (!last.ok) return { state: "failed", why: "the latest snapshot round failed", rounds: this.rounds };
-    if (last.at < this.listMs) return { state: "failed", why: "no snapshot round at the list time", rounds: this.rounds };
+    if (this.stopped) return { state: "failed", why: `the price reads stopped after ${WATCH_MAX_FAILED_ROUNDS} failed in a row`, rounds: this.rounds, final: true };
+    if (!last) return { state: "failed", why: "no price read ran", rounds: this.rounds };
+    if (!last.ok) return { state: "failed", why: "the latest price read failed", rounds: this.rounds };
+    if (last.at < this.listMs) return { state: "failed", why: "no price read at the list time", rounds: this.rounds };
     return { state: "ready", rounds: this.rounds };
   }
 
@@ -165,7 +169,20 @@ export class OpenWatch {
 }
 
 // The Discord line for a list built at the list time (section 4.1 step 3), with the skips counted.
+// Plain words for the skip reasons in the posts (group 2 round 1 note); the run log keeps wouldBeList's own words.
+const SKIP_WORDS: Readonly<Record<string, string>> = {
+  "no read": "no price read",
+  "no trade since the open": "no trade since the open",
+  "no opening price": "no opening price",
+  "not up enough": "not up enough",
+  "no minute bar": "no recent minute of prices",
+  "not held above the reference": "dipped below the opening price in the hold time",
+  "no decided ceiling": "no price ceiling decided",
+  "above the ceiling": "above the price ceiling",
+  "no volume": "no volume figure",
+  "no usable watch data at the list time": "no usable price reads at the list time",
+};
 export function listSkipsLine(skips: Record<string, number>): string {
-  const parts = Object.entries(skips).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([why, n]) => `${why} ${n}`);
+  const parts = Object.entries(skips).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([why, n]) => `${SKIP_WORDS[why] ?? why} ${n}`);
   return parts.length ? `Skipped: ${parts.join(", ")}.` : "";
 }
