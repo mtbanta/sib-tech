@@ -291,3 +291,23 @@ test("after a restart with the list step's state lost: one warn row, turn-down o
   await r2.at("14:50:05");
   assert.equal(logs2.filter((l) => l.event === "turn_down_state_missing").length, 1);
 });
+
+test("round 2 notes: both later-list switches drop the turn-down right before their new strategy (R2-3); a superseded mark is not a lost state (R2-1)", async () => {
+  const w = src("src/worker.ts");
+  assert.match(w, /this\.lastDay = updated;\n    this\.dropTurnDown\(date, "load_afternoon"\);\n    if \(this\.stream && this\.streamDate === date\) \{\n      this\.strategy = this\.makeStrategy\(updated, list\);/);
+  assert.match(w, /this\.lastDay = updated;\n      this\.dropTurnDown\(date, "rescreen"\);\n      if \(this\.stream && this\.streamDate === date\) \{\n        this\.strategy = this\.makeStrategy\(updated, list\);/);
+  const { isSuperseded } = await import("../src/turn-down.ts");
+  assert.equal(isSuperseded({ superseded: "rescreen", at: "x" }), true);
+  assert.equal(isSuperseded({ by: "list_time" }), false);
+  assert.equal(isSuperseded(null), false);
+  // A restart with the superseded mark stored but the day phase not yet written: no warn row.
+  const store = new MemoryStore();
+  await listedMorning({ store });
+  await store.setControl(TURN_DOWN_CONTROL(D), { superseded: "rescreen", at: "2026-11-02T16:31:00Z" });
+  const logs2: Array<{ event: string }> = [];
+  const r2 = rig<FakeBroker, MemoryStore>({ store, liveList: ["WAA", "WAB"], liveListTime: 15, log: (_l, event) => logs2.push({ event }), watchSet: async () => { throw new Error("not again"); }, openWatch: watch() });
+  r2.broker.clock = { isOpen: true, timestamp: "", nextOpen: "", nextClose: "2026-11-02T21:00:00Z" };
+  await r2.at("14:50:00");
+  await r2.at("14:50:05");
+  assert.equal(logs2.filter((l) => l.event === "turn_down_state_missing").length, 0);
+});

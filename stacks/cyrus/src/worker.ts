@@ -37,7 +37,7 @@ import { bracketAt } from "./bracket.ts";
 import { CAPPED_WAIT_MS, cappedAt, cappedEntryAt } from "./capped.ts";
 import { PRESETS, shadowCushion, wouldBeList, type ShadowWatch } from "./shadow-watch.ts";
 import { LIST_HOLD_PHASE, LIST_WRITTEN_PHASE, listHoldOn, listWrittenValue, type ListWriter } from "./list-hold.ts";
-import { TURN_DOWN_CONTROL, laterListOn, parseTurnDownState, sameList, type TurnDownState } from "./turn-down.ts";
+import { TURN_DOWN_CONTROL, isSuperseded, laterListOn, parseTurnDownState, sameList, type TurnDownState } from "./turn-down.ts";
 import { LIST_STEP_WAITS_MS, LIST_TIME_PHASE, PROVISIONAL_STREAM_SIZE, SWITCH_SETTLE_MS, WATCH_SET_CONTROL, listSkipsLine, type OpenWatch } from "./after-open.ts";
 import { r1On } from "./r1.ts";
 import { CLOSEOUT_QUIET_MS, TRAIL_CAPPED, isUncappedEntry, stopInForce, Trail, trailStateKey, trailUsed, uncappedTakeAt } from "./trail.ts";
@@ -2440,7 +2440,8 @@ export class Worker {
       const state = later ? null : parseTurnDownState(v);
       this.turnDownState = { date, state };
       // Round 1, N2: the list step wrote a list but no usable state is stored (its write failed, or the row is malformed): turn-down is off for it.
-      if (!later && !state && String(day?.phases[LIST_TIME_PHASE] ?? "").includes("|done|")) this.d.log?.("warn", "turn_down_state_missing", { date });
+      // Round 2 note R2-1: a superseded mark is not a lost state (a later list switched in before its day phase was written).
+      if (!later && !state && !isSuperseded(v) && String(day?.phases[LIST_TIME_PHASE] ?? "").includes("|done|")) this.d.log?.("warn", "turn_down_state_missing", { date });
     } catch (err) {
       this.d.log?.("warn", "turn_down_read_failed", { date, error: String((err as Error)?.message ?? err).slice(0, 160) });
     }

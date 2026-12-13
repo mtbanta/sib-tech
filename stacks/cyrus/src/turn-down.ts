@@ -9,6 +9,7 @@
 // Only with the after-open list on (LIVE_LIST_TIME, shipped "off"), on a normal day, for a list the list step wrote (it stores the reference
 // prices with the list). Today's pause re-screen writes no reference prices, so it has no turn-down until piece 5 builds the pause lists.
 import type { DayRecord } from "./store.ts";
+import { rescreenPhase } from "./rescreen.ts";
 
 // Y is the preset's `downPct` (shadow-watch.ts PRESETS, section 2: conservative 0.5, aggressive 1.0), one source for the shadow and the list.
 
@@ -52,6 +53,9 @@ export interface TurnDownSuperseded {
   superseded: string;
   at: string;
 }
+export function isSuperseded(v: unknown): boolean {
+  return Boolean(v && typeof v === "object" && typeof (v as { superseded?: unknown }).superseded === "string");
+}
 
 // The state applies to a strategy only for the same list, in the same order, on the same day.
 export function sameList(a: readonly string[], b: readonly string[]): boolean {
@@ -61,5 +65,5 @@ export function sameList(a: readonly string[], b: readonly string[]): boolean {
 // After a restart: true when the day shows a list switched in after the list step (a pause re-screen that switched, or an afternoon load
 // window started), so a stored morning state no longer applies even if its superseded mark was never written.
 export function laterListOn(day: Pick<DayRecord, "phases">, afternoonStarted: boolean): boolean {
-  return afternoonStarted || [1, 2].some((n) => String(day.phases[`rescreen${n}`] ?? "").startsWith("done|"));
+  return afternoonStarted || ([1, 2] as const).some((n) => String(day.phases[rescreenPhase(n)] ?? "").startsWith("done|"));
 }
