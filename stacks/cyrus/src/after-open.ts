@@ -14,7 +14,6 @@ import { WATCH_BATCH, WATCH_MAX_FAILED_ROUNDS, WATCH_POLL_MS, WATCH_REQUEST_TIME
 
 export const PROVISIONAL_STREAM_SIZE = 30; // S1: the top 30 of the watch set from Armed (the free IEX stream carries at most 30)
 export const LIST_STEP_WAITS_MS = [30_000, 60_000]; // the list step tries at most 3 times (section 4.3, as the re-screens do)
-export const LIST_USABLE_AGE_MS = 60_000; // the last good round must be at most this long before the list time, else "no usable watch data"
 export const SWITCH_SETTLE_MS = 6_000; // the hold is cleared at least this long after the switch (the gate refuses a signal queued more than 5 s)
 
 export const LIST_TIME_PHASE = "listTime"; // the list step's outcome: "done|n", "none|0" or "failed|why" (with the time first)
@@ -25,6 +24,8 @@ export interface OpenWatchDeps {
   log: (level: "info" | "warn" | "error", event: string, data?: Record<string, unknown>) => void;
   snapshots: (symbols: string[], timeoutMs: number) => Promise<SnapshotAnswer>;
   busy: () => boolean;
+  // The elapsed-time clock for a round's 15 s limit and the request time limits (Date.now unless a test gives its own).
+  clock?: () => number;
 }
 
 export type OpenWatchResult = { state: "pending" } | { state: "failed"; why: string; rounds: Round[] } | { state: "ready"; rounds: Round[] };
@@ -43,9 +44,12 @@ export class OpenWatch {
   private stopped = false;
   private running = false;
   private extra: Promise<void> | null = null;
+  private failCauses: Record<string, number> = {};
+  private readonly clock: () => number;
 
   constructor(deps: OpenWatchDeps) {
     this.d = deps;
+    this.clock = deps.clock ?? (() => Date.now());
   }
 
   // Sets the day (idempotent for the same day and set). A new day forgets the old one.
@@ -59,6 +63,12 @@ export class OpenWatch {
     this.nextAt = this.openMs;
     this.failures = 0;
     this.stopped = false;
+    this.failCauses = {};
+  }
+
+  // Failed rounds today by cause ("busy", "time limit", "http 429" and the like, "error"), for the list step's row.
+  causes(): Record<string, number> {
+    return { ...this.failCauses };
   }
 
   dayOf(): string | null {
@@ -74,7 +84,7 @@ export class OpenWatch {
         this.nextAt = now + WATCH_POLL_MS;
         return;
       }
-      void this.round();
+      this.round().catch(() => undefined); // never an unhandled rejection (main.ts exits on one)
     } catch (err) {
       this.d.log("warn", "list_watch_error", { where: "pass", error: String((err as Error)?.message ?? err).slice(0, 200) });
     }
@@ -95,10 +105,13 @@ export class OpenWatch {
     if (!this.date) return { state: "failed", why: "no watch set today", rounds: [] };
     if (this.set.length === 0) return { state: "failed", why: "the watch set is empty", rounds: [] };
     if (this.running || now < this.listMs) return { state: "pending" };
-    const ok = this.rounds.filter((r) => r.ok);
-    const last = ok[ok.length - 1];
-    if (!last) return { state: "failed", why: this.stopped ? `the watch stopped after ${WATCH_MAX_FAILED_ROUNDS} failed rounds in a row` : "no snapshot round worked", rounds: this.rounds };
-    if (last.at < this.listMs - LIST_USABLE_AGE_MS) return { state: "failed", why: `the last good round was ${Math.round((this.listMs - last.at) / 1000)} s before the list time`, rounds: this.rounds };
+    // No usable watch data at the list time means no list (section 3.2): the latest round must be good and must have started at or after the
+    // list time (the list-time round, or a retry's fresh round). A good round before it is not enough.
+    const last = this.rounds[this.rounds.length - 1];
+    if (this.stopped) return { state: "failed", why: `the watch stopped after ${WATCH_MAX_FAILED_ROUNDS} failed rounds in a row`, rounds: this.rounds };
+    if (!last) return { state: "failed", why: "no snapshot round ran", rounds: this.rounds };
+    if (!last.ok) return { state: "failed", why: "the latest snapshot round failed", rounds: this.rounds };
+    if (last.at < this.listMs) return { state: "failed", why: "no snapshot round at the list time", rounds: this.rounds };
     return { state: "ready", rounds: this.rounds };
   }
 
@@ -106,19 +119,23 @@ export class OpenWatch {
     this.running = true;
     const p = (async () => {
       const started = this.d.now().getTime();
-      const t0 = Date.now();
+      const t0 = this.clock();
       const reads = new Map<string, NameRead>();
       let ok = true;
+      let cause: string | null = null;
       try {
         for (let i = 0; i < this.set.length; i += WATCH_BATCH) {
-          if (this.d.busy() || Date.now() - t0 > WATCH_ROUND_LIMIT_MS) { ok = false; break; }
-          const left = Math.max(1_000, Math.min(WATCH_REQUEST_TIMEOUT_MS, WATCH_ROUND_LIMIT_MS - (Date.now() - t0)));
+          if (this.d.busy()) { ok = false; cause = "busy"; break; } // a close-out or a sale started: no further request
+          if (this.clock() - t0 > WATCH_ROUND_LIMIT_MS) { ok = false; cause = "time limit"; break; }
+          const left = Math.max(1_000, Math.min(WATCH_REQUEST_TIMEOUT_MS, WATCH_ROUND_LIMIT_MS - (this.clock() - t0)));
           const a = await this.d.snapshots(this.set.slice(i, i + WATCH_BATCH), left);
           for (const [s, r] of parseSnapshots(a.body)) reads.set(s, r);
         }
-        if (Date.now() - t0 > WATCH_ROUND_LIMIT_MS) ok = false;
+        if (ok && this.clock() - t0 > WATCH_ROUND_LIMIT_MS) { ok = false; cause = "time limit"; }
       } catch (err) {
         ok = false;
+        const code = /answered (\d{3})/.exec(String((err as Error)?.message ?? ""));
+        cause = code ? `http ${code[1]}` : "error";
         if (this.failures === 0) this.d.log("warn", "list_watch_error", { where: "round", error: String((err as Error)?.message ?? err).slice(0, 200) });
       } finally {
         this.rounds.push({ at: started, ok, reads });
@@ -126,8 +143,15 @@ export class OpenWatch {
           this.failures = 0;
           const k = Math.floor((started - this.openMs) / WATCH_POLL_MS) + 1;
           this.nextAt = started >= this.listMs ? Infinity : Math.min(this.openMs + k * WATCH_POLL_MS, this.listMs);
+        } else if (cause === "busy") {
+          // Abandoned because a close-out or a sale started: not good (no list from it, and the hold rule fails on it), but not a failure.
+          this.failCauses.busy = (this.failCauses.busy ?? 0) + 1;
+          const k = Math.floor((started - this.openMs) / WATCH_POLL_MS) + 1;
+          this.nextAt = started >= this.listMs ? Infinity : Math.min(this.openMs + k * WATCH_POLL_MS, this.listMs);
         } else {
           this.failures++;
+          const c = cause ?? "error";
+          this.failCauses[c] = (this.failCauses[c] ?? 0) + 1;
           if (this.failures >= WATCH_MAX_FAILED_ROUNDS) this.stopped = true;
           this.nextAt = started + failureWaitMs(this.failures);
         }

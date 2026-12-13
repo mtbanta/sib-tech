@@ -119,7 +119,7 @@ export interface WorkerDeps {
   // The after-open list (piece 3; LIVE_LIST_TIME, shipped "off"): the 8:15 watch set and the morning rounds. Both unset, or the setting off: today's
   // 8:15 list, exactly as before.
   buildWatchSet?: (opts?: { priceCeilingUsd?: number }) => Promise<{ symbols: string[]; names: Record<string, string>; passFloor: number }>;
-  openWatch?: Pick<OpenWatch, "begin" | "onPass" | "result" | "freshRound" | "dayOf">;
+  openWatch?: Pick<OpenWatch, "begin" | "onPass" | "result" | "freshRound" | "dayOf" | "causes">;
   // The redesign of 2026-11-14, part 1: the shared request budget (main.ts makes it, so the Alpaca client's `onSend` counts into it).
   // Without one, the worker makes its own on its clock and the governor's estimate of Alpaca's remaining requests.
   budget?: RequestBudget;
@@ -697,9 +697,10 @@ export class Worker {
     const ceiling = priceCeilingFor(day);
     // The capped-entry cushion as a fraction (0.002 for "on 0.20"; piece 1's round 1 finding 1).
     const cushion = shadowCushion(day, this.d.now());
-    const built = wouldBeList(set, res.rounds, { kind: "open", openAtMs: day.openAt.getTime(), windowStartMs: day.openAt.getTime(), endMs, tradeDate: date, preset, ceilingUsd: ceiling.ceilingUsd, cushionFraction: cushion, size: Math.min(this.d.settings.liveListSize, PROVISIONAL_STREAM_SIZE) });
+    const listAtMs = day.openAt.getTime() + this.d.settings.liveListTime! * 60_000;
+    const built = wouldBeList(set, res.rounds, { kind: "open", openAtMs: day.openAt.getTime(), windowStartMs: day.openAt.getTime(), endMs, listAtMs, tradeDate: date, preset, ceilingUsd: ceiling.ceilingUsd, cushionFraction: cushion, size: Math.min(this.d.settings.liveListSize, PROVISIONAL_STREAM_SIZE) });
     const list = built.list.map((x) => x.symbol);
-    this.d.log?.("info", "list_time_built", { date, preset: preset.name, qualified: built.qualified, listed: list.length, skips: built.skips, ceilingUsd: ceiling.ceilingUsd, cushionFraction: cushion, rounds: res.rounds.length, roundsOk: okRounds.length, list: built.list.map((x) => `${x.symbol} ${x.chgPct}%`) });
+    this.d.log?.("info", "list_time_built", { date, preset: preset.name, qualified: built.qualified, listed: list.length, skips: built.skips, ceilingUsd: ceiling.ceilingUsd, cushionFraction: cushion, rounds: res.rounds.length, roundsOk: okRounds.length, failedRounds: this.d.openWatch!.causes(), list: built.list.map((x) => `${x.symbol} ${x.chgPct}%`) });
     if (list.length === 0) {
       await this.endListStep(date, "none", "0");
       const skipLine = listSkipsLine(built.skips);
@@ -1637,8 +1638,9 @@ export class Worker {
       }
     }
     if (at(-5) && now < day.closeAt && alive && lossReady && this.migrated && this.streamDate !== date) {
-      if (listMode && !current.phases[LIST_TIME_PHASE]) {
-        // S1: before the list step has ended, only on the top 30 of the watch set, and only once the hold is written.
+      if (listMode && !current.phases[LIST_TIME_PHASE] && !current.phases[LIST_WRITTEN_PHASE]) {
+        // S1: before the list step has ended, only on the top 30 of the watch set, and only once the hold is written. Once a list is written
+        // (the hold cleared, also when the list step never ran because the 8:15 watch set failed), the stream takes the written list.
         const set = current.phases[LIST_HOLD_PHASE] ? await this.watchSetFor(date) : null;
         const provisional = set ? set.symbols.slice(0, PROVISIONAL_STREAM_SIZE) : [];
         if (provisional.length > 0) this.startStream(current, provisional);

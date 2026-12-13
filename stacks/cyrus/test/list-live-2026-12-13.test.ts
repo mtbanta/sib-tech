@@ -13,6 +13,7 @@ import { BusyPlaceholder } from "../src/strategy.ts";
 import { STORED_INFO_EVENTS } from "../src/run-log.ts";
 import type { Round, NameRead } from "../src/shadow-watch.ts";
 import { FAKE_ENV } from "./fakes.ts";
+import { settings as testSettings } from "./helpers.ts";
 
 const D = "2026-11-02";
 const OPEN = z("14:30:00").getTime();
@@ -42,6 +43,7 @@ function fakeWatch(result: () => OpenWatchResult) {
       result,
       freshRound: async () => void calls.fresh++,
       dayOf: () => D,
+      causes: () => ({}),
     },
   };
 }
@@ -282,7 +284,7 @@ test("listSkipsLine", () => {
 
 // ---------------- the open watch (fake snapshots) ----------------
 
-function owHarness(fail = 0) {
+function owHarness(fail = 0, o: { clock?: () => number; failWhen?: (now: number) => boolean; busyWhen?: (now: number) => boolean; onSnap?: (timeoutMs: number, now: number) => void; set?: string[] } = {}) {
   let now = OPEN - 60_000;
   let fails = fail;
   let busy = false;
@@ -290,14 +292,17 @@ function owHarness(fail = 0) {
   const ow = new OpenWatch({
     now: () => new Date(now),
     log: () => undefined,
-    busy: () => busy,
-    snapshots: async (s) => {
+    busy: () => busy || (o.busyWhen ? o.busyWhen(now) : false),
+    ...(o.clock ? { clock: o.clock } : {}),
+    snapshots: async (s, timeoutMs) => {
       calls.push(now);
+      o.onSnap?.(timeoutMs, now);
       if (fails > 0) { fails--; throw new Error("down"); }
+      if (o.failWhen?.(now)) throw new Error("Alpaca data /v2/stocks/snapshots answered 429");
       return { body: Object.fromEntries(s.map((x) => [x, { latestTrade: { p: 51, t: new Date(now).toISOString() }, dailyBar: { o: 50, t: `${D}T05:00:00Z`, v: 1000, vw: 50 } }])), rateRemaining: 190 };
     },
   });
-  ow.begin(D, WATCH, new Date(OPEN), new Date(OPEN + 15 * 60_000));
+  ow.begin(D, o.set ?? WATCH, new Date(OPEN), new Date(OPEN + 15 * 60_000));
   const run = async (until: number) => { while (now <= until) { ow.onPass(); for (let i = 0; i < 10; i++) await Promise.resolve(); now += 5_000; } };
   return { ow, calls, run, setBusy: (b: boolean) => void (busy = b), setNow: (t: number) => void (now = t) };
 }
@@ -319,14 +324,14 @@ test("the open watch: after 3 failed rounds in a row it stops (60 s, then 120 s 
   assert.match((r as { why: string }).why, /3 failed rounds/);
 });
 
-test("the open watch: a last good round more than 60 s before the list time is no usable data; busy rounds are skipped", async () => {
+test("the open watch: busy at the list time (no list-time round) is no usable data; a retry's fresh round makes it usable", async () => {
   const h = owHarness();
   await h.run(OPEN + 13 * 60_000);
   h.setBusy(true);
   await h.run(OPEN + 15 * 60_000 + 5_000);
   const r = h.ow.result();
   assert.equal(r.state, "failed");
-  assert.match((r as { why: string }).why, /before the list time/);
+  assert.match((r as { why: string }).why, /no snapshot round at the list time/);
   h.setBusy(false);
   await h.ow.freshRound();
   assert.equal(h.ow.result().state, "ready", "a fresh round at a retry makes it usable");
@@ -340,4 +345,135 @@ test("the open watch never throws and a hung read never stacks rounds", async ()
   for (let i = 0; i < 40; i++) { ow.onPass(); await Promise.resolve(); now += 5_000; }
   assert.equal(started, 1);
   assert.doesNotThrow(() => new OpenWatch({ now: () => { throw new Error("x"); }, log: () => undefined, busy: () => false, snapshots: async () => ({ body: {}, rateRemaining: null }) }).onPass());
+});
+
+test("the open watch: a failed list-time round is no usable data, even with good rounds just before it (section 3.2)", async () => {
+  const listAt = OPEN + 15 * 60_000;
+  const h = owHarness(0, { failWhen: (now) => now >= listAt });
+  await h.run(listAt + 5_000);
+  const r = h.ow.result();
+  assert.equal(r.state, "failed");
+  assert.match((r as { why: string }).why, /the latest snapshot round failed/);
+  assert.deepEqual(h.ow.causes(), { "http 429": 1 });
+});
+
+test("the open watch: a round abandoned because busy came on is not a failure; three in a row do not stop the watch", async () => {
+  // From 8:31 to 8:33 busy comes on after each round's first request (250 names: 3 requests a round); read once, then cleared.
+  let flag = false;
+  const h = owHarness(0, { set: Array.from({ length: 250 }, (_, i) => `B${String.fromCharCode(65 + Math.floor(i / 26) % 26)}${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(65 + Math.floor(i / 676))}`), onSnap: (_ms, now) => { if (now >= OPEN + 60_000 && now < OPEN + 3 * 60_000) flag = true; }, busyWhen: () => { const v = flag; flag = false; return v; } });
+  await h.run(OPEN + 15 * 60_000 + 5_000);
+  assert.equal(h.ow.result().state, "ready");
+  assert.ok(Number(h.ow.causes().busy) >= 3, JSON.stringify(h.ow.causes()));
+});
+
+test("the open watch: each request's limit is at most 10 s and shrinks to the round's 15 s; past 15 s the round fails ('time limit')", async () => {
+  let clockMs = 0;
+  const limits: number[] = [];
+  const h = owHarness(0, { set: Array.from({ length: 250 }, (_, i) => `B${String.fromCharCode(65 + Math.floor(i / 26) % 26)}${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(65 + Math.floor(i / 676))}`), clock: () => clockMs, onSnap: (ms) => { limits.push(ms); clockMs += 8_000; } });
+  await h.run(OPEN + 5_000);
+  assert.deepEqual(limits.slice(0, 2), [10_000, 7_000]);
+  assert.equal(h.ow.causes()["time limit"], 1);
+  assert.ok(limits.every((x) => x <= 10_000 && x >= 1_000));
+});
+
+test("structure: the open watch's round cannot raise an unhandled rejection; the list step passes the list time and the failure causes", () => {
+  assert.match(src("src/after-open.ts"), /this\.round\(\)\.catch\(\(\) => undefined\);/);
+  const w = src("src/worker.ts");
+  assert.match(w, /endMs, listAtMs, tradeDate: date,/);
+  assert.match(w, /failedRounds: this\.d\.openWatch!\.causes\(\)/);
+  assert.match(w, /const cushion = shadowCushion\(day, this\.d\.now\(\)\);/);
+});
+
+test("the 8:15 watch set failing all day: the hold stays on and no stream; the pause's re-screen list clears it and the stream takes that list", async () => {
+  const store = new MemoryStore();
+  const fw = fakeWatch(() => ({ state: "pending" }));
+  const r = rig<FakeBroker, MemoryStore>({ store, liveListTime: 15, watchSet: async () => { throw new Error("bars down"); }, openWatch: fw.watch });
+  await r.at("2026-11-01T22:10:00Z");
+  r.ownerSays("position 250\napprove", "2026-11-01T22:20:00Z");
+  await r.at("2026-11-01T22:20:10Z");
+  r.broker.clock = { isOpen: false, timestamp: "", nextOpen: "", nextClose: "2026-11-02T21:00:00Z" };
+  await r.at("14:15:00");
+  await r.at("14:25:00");
+  await r.at("14:25:05");
+  await r.at("14:50:00");
+  let day = await store.getDay(D);
+  assert.ok(listHoldOn(day));
+  assert.equal(day!.phases.screen, undefined);
+  assert.equal(r.streamSymbols.length, 0, "no stream with no watch set");
+  // The first pause: today's re-screen writes its list (the rig's screen: AAA, BBB), which clears the hold; the stream takes that list.
+  await r.at("16:30:00");
+  await r.at("16:30:30");
+  await r.at("16:31:05");
+  await r.at("16:31:10");
+  day = await store.getDay(D);
+  assert.ok(!listHoldOn(day));
+  assert.match(day!.phases[LIST_WRITTEN_PHASE]!, /\|rescreen\|2$/);
+  assert.deepEqual(day!.liveList, ["AAA", "BBB"]);
+  assert.deepEqual(r.streamSymbols.at(-1), ["AAA", "BBB"]);
+});
+
+test("the switch first, the hold cleared at least 6 s later: during the wait the list is written, the stream switched and the hold still on", async () => {
+  const store = new MemoryStore();
+  const waits: Array<{ ms: number; holdOn: boolean; list: string[] | null; stream: string[] | undefined }> = [];
+  let rref: any = null;
+  const fw = fakeWatch(() => ({ state: "ready", rounds: rounds({ WAA: 50 }, []) }));
+  const r = rig<FakeBroker, MemoryStore>({
+    store, liveListTime: 15, openWatch: fw.watch,
+    watchSet: async () => ({ symbols: WATCH, names: {}, passFloor: 1 }),
+    sleep: async (ms: number) => { const d = await store.getDay(D); waits.push({ ms, holdOn: listHoldOn(d), list: d?.liveList ?? null, stream: rref?.streamSymbols.at(-1) }); },
+  });
+  rref = r;
+  await r.at("2026-11-01T22:10:00Z");
+  r.ownerSays("position 250\napprove", "2026-11-01T22:20:00Z");
+  await r.at("2026-11-01T22:20:10Z");
+  r.broker.clock = { isOpen: false, timestamp: "", nextOpen: "", nextClose: "2026-11-02T21:00:00Z" };
+  await r.at("14:15:00");
+  await r.at("14:25:00");
+  waits.length = 0;
+  await r.at("14:45:00");
+  await settle();
+  const w = waits.find((x) => x.ms > 5_000);
+  assert.ok(w, JSON.stringify(waits));
+  assert.ok(w!.ms > 5_000 && w!.ms <= 6_000);
+  assert.equal(w!.holdOn, true, "the hold is still on during the wait");
+  assert.deepEqual(w!.list, ["WAA"]);
+  assert.deepEqual(w!.stream, ["WAA"], "the stream already switched");
+  assert.ok(!listHoldOn(await store.getDay(D)));
+});
+
+// A store whose first writes of the hold fail (the database briefly down at Armed).
+class HoldFails extends MemoryStore {
+  fails = 2;
+  override async updateDay(date: string, patch: any) {
+    if (patch?.phases?.[LIST_HOLD_PHASE] && !(await super.getDay(date))?.phases[LIST_HOLD_PHASE] && this.fails > 0) { this.fails--; throw new Error("database down"); }
+    return super.updateDay(date, patch);
+  }
+}
+
+test("S1: no stream until the hold is written; a failed hold write is tried again on its backoff, then the stream starts", async () => {
+  const store = new HoldFails();
+  const m = await morning({ listTime: 15, store });
+  await m.r.at("14:25:00");
+  assert.equal(m.r.streamSymbols.length, 0, "the hold write failed: no stream");
+  assert.equal(m.ev("list_hold_write_failed").length, 1);
+  await m.r.at("14:25:01");
+  assert.equal(m.r.streamSymbols.length, 0, "not tried again before its wait");
+  await m.r.at("14:25:06");
+  await m.r.at("14:25:20");
+  await m.r.at("14:25:25");
+  assert.ok(listHoldOn(await m.day()));
+  assert.deepEqual(m.r.streamSymbols.at(-1), WATCH.slice(0, 30));
+});
+
+test("the list is cut to the list size (at most 30, the IEX stream's limit), ranked by dollar volume", async () => {
+  const up = Object.fromEntries(WATCH.slice(0, 35).map((s, i) => [s, 20 + i]));
+  const m = await morning({ listTime: 15, result: () => ({ state: "ready", rounds: rounds(up, []) }) });
+  await m.r.at("14:25:00");
+  await m.r.at("14:45:00");
+  await settle();
+  const day = await m.day();
+  const size = Math.min(testSettings.liveListSize, 30);
+  assert.equal(day!.liveList!.length, size);
+  // The highest dollar volume first: the most expensive names (volume 100,000 times the price, times the price).
+  assert.deepEqual(day!.liveList!.slice(0, 2), [WATCH[34], WATCH[33]]);
 });
