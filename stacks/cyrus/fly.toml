@@ -23,6 +23,13 @@ primary_region = "sjc"
   MIDDAY_PAUSE_2 = "12:30"
   # The live list size on a normal day (the same request: "default 25 on normal days (load days stay 30)"): a whole number from 1 to 30 (CC's design).
   LIVE_LIST_SIZE = "25"
+  # The position cap (Michael's answers 10 and 11 of 2026-12-13; piece 2 of builds/c2-proposal-2026-12-13-screen-after-open-revised.md): the most
+  # symbols held or with an entry still working at once, on a normal day (not on a load day or in the afternoon load window, for now). "off" or a whole
+  # number from 1 to 28. Shipped "off" by his rule "every piece ships switched off ... the position cap off until I say"; his value when on: 20.
+  MAX_OPEN_POSITIONS = "off"
+  # The list check (Michael's answer 13 of 2026-12-13: "Add the gate check that refuses any name not on the current list."; piece 2b): "on" or "off".
+  # Shipped "off" by the same rule.
+  LIST_CHECK = "off"
 
 [[vm]]
   size = "shared-cpu-1x"

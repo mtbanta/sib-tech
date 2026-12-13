@@ -535,6 +535,9 @@ export class Worker {
       // Capped entries (Michael's answer 2 of 2026-12-03): their own 5 second limit, of any number of shares (entry-expiry.ts).
       onLimitEntrySent: (e) => this.entryExpiry.schedule(e, e.capped ? CAPPED_WAIT_MS : LOAD_ENTRY_WAIT_MS),
       firstEntryMinutesAfterOpen: deps.settings.firstEntryMinutesAfterOpen,
+      // Piece 2 and 2b of the screen-after-open proposal: both shipped off (MAX_OPEN_POSITIONS "off", LIST_CHECK "off").
+      maxOpenPositions: deps.settings.maxOpenPositions ?? null,
+      listCheck: deps.settings.listCheck === true,
     });
   }
 
