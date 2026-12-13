@@ -16,7 +16,7 @@ import { CAPPED_PHASE, cappedNextReply, cappedNotStoredReply, cappedOnRefusal, c
 import { R1_PHASE, r1NextReply, r1NotStoredReply, r1On, r1Reply, r1StatusLine, r1StatusReply } from "./r1.ts";
 import { CONTROL_COMMAND_CURSOR, CONTROL_NOT_FLAT, CONTROL_STOP, clearPhases, setPhase, type DayRecord, type NotFlatState, type OrderRecord, type StopFlag, type Store } from "./store.ts";
 import { MAX_TRADES_PER_MINUTE, MAX_TRADES_PER_MINUTE_LOAD_DAY, MIN_MINUTES_BEFORE_CLOSE, describeLimits } from "./limits.ts";
-import { firstEntryClock, firstEntryMinutes } from "./first-entry.ts";
+import { firstEntryAt, firstEntryMinutes } from "./first-entry.ts";
 import { addMinutes, centralClock, dayWord, etDate, sessionPhase } from "./time.ts";
 import { blockedNext, goRefusal, lossPast, middayFlat, middayTimes, readHold, readPause, resumedByText, setHold, updatePause, type MiddayPause } from "./midday.ts";
 import { MIDDAY2_SKIPPED_PHASE, closeoutName, currentPause, holdTarget, middayPauseTimes, midday2Flat, pauseFlat, readPause2, secondCloseoutPending, secondPauseAt, type PauseNo } from "./midday.ts";
@@ -327,9 +327,15 @@ function laterId(a: string, b: string): boolean {
 // The first entry time in `status` on an approved normal day (Michael's decision of 2026-12-02; first-entry.ts): when entries may start, not
 // when one went out. Nothing on a load day (its own rules apply), and the caller shows it only on an approved day (group 2, round 1: a
 // lapsed or pending day has no entries to start).
-export function firstEntryStatus(day: DayRecord, setting: number): string {
-  const at = firstEntryClock(day, setting);
-  return at ? `Entries from ${at} today (${setting} minutes after the open)` : "";
+export function firstEntryStatus(day: DayRecord, setting: number, listMinutes?: number): string {
+  const f = firstEntryAt(day, setting, listMinutes);
+  if (!f) return "";
+  return f.afterList ? `Entries from ${f.clock} today, once the live list is built (${listMinutes} minutes after the open)` : `Entries from ${f.clock} today (${setting} minutes after the open)`;
+}
+
+// Piece 3 (B5): LIVE_LIST_TIME in minutes when the after-open list is on ("off", stored as null, gives nothing).
+export function liveListMinutes(s: { liveListTime?: number | null }): number | undefined {
+  return typeof s.liveListTime === "number" ? s.liveListTime : undefined;
 }
 
 export class CommandProcessor {
@@ -1091,10 +1097,10 @@ export class CommandProcessor {
       // Michael's decision of 2026-12-02 (group 1, round 1): on a normal day entries start at the first entry time, not at the open. Group 1,
       // round 2: a load day whose window was switched off (`ended`) trades the normal placeholder from the gate's floor (5 minutes), so its
       // reply names that time, not the window's (wording only; the gate is unchanged). A load day with its window on keeps the window's time.
-      const firstEntry = firstEntryClock(day, this.d.settings.firstEntryMinutesAfterOpen);
+      const f = firstEntryAt(day, this.d.settings.firstEntryMinutesAfterOpen, liveListMinutes(this.d.settings));
       const loadOn = loadState(day) === "on";
       const entryAt = day.openAt ? addMinutes(day.openAt, firstEntryMinutes(day, this.d.settings.firstEntryMinutesAfterOpen)) : null;
-      const entryWords = firstEntry ? `${firstEntry} (the first entry time)` : entryAt ? centralClock(entryAt) : null;
+      const entryWords = f ? (f.afterList ? `${f.clock}, once the live list is built` : `${f.clock} (the first entry time)`) : entryAt ? centralClock(entryAt) : null;
       if (phase === "before_open") {
         const w = loadOn ? loadWindow(day) : null;
         return w ? `Stop cleared. Today's limits are approved; it is a load day, so entries start at ${centralClock(w.start)}.` : entryWords ? `Stop cleared. Today's limits are approved, so entries can start at ${entryWords}.` : "Stop cleared. Today's limits are approved, so entries can start at the open.";
@@ -1464,7 +1470,7 @@ export class CommandProcessor {
       next ? `Next session: ${dayWord(next.date)}, opens ${centralClock(next.openAt)}${nextDay ? `, limits ${nextDay.status}` : ", limits request not posted yet"}${nextDay && exitPairOn(nextDay) ? ", exit pairs on" : ""}${nextDay && cappedWillApply(nextDay) !== null ? `, capped entries on (cushion ${pctWords(cappedWillApply(nextDay)!)})` : ""}${nextDay && storedTrail(nextDay) ? `, trail on (${storedTrail(nextDay)!.uncapped ? "uncapped" : "capped"}${isLoadDay(nextDay) ? ", NOT used: a load day" : ""})` : ""}` : "",
       day ? `Today (${day.tradeDate}): ${day.status}${day.isTradingDay ? `, limits: ${describeLimits(day.limits)}` : ""}` : "Today: not set up yet",
       day && day.isTradingDay ? loadLine(day).replace(/^5\. mode: /, "Mode today: ") : "",
-      day && day.isTradingDay && day.status === "approved" ? firstEntryStatus(day, this.d.settings.firstEntryMinutesAfterOpen) : "",
+      day && day.isTradingDay && day.status === "approved" ? firstEntryStatus(day, this.d.settings.firstEntryMinutesAfterOpen, liveListMinutes(this.d.settings)) : "",
       day && day.isTradingDay && day.status !== "pending" ? (bracketLine(day) ?? "").replace(/^6\. bracket: /, "Bracket today: ") : "",
       day && day.isTradingDay && day.status !== "pending" ? this.trailStatus(day, orders, flag?.on === true) : "",
       // Michael's request of 2026-12-02 (reading only): today's stored exit pair switch, the same record the protection code reads.

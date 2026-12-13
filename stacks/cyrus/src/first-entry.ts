@@ -20,8 +20,15 @@ export function firstEntryMinutes(day: Pick<DayRecord, "phases"> | null | undefi
 }
 
 // "8:40 AM" on a normal day with the setting given; null on a load day, without the setting or without an open time (the lines then say
-// nothing about it).
-export function firstEntryClock(day: Pick<DayRecord, "phases" | "openAt"> | null | undefined, setting: number | undefined): string | null {
+// nothing about it). Piece 3 (group 2 round 1, B5): with the after-open list on (`listMinutes`, LIVE_LIST_TIME), entries wait for the list, so a
+// list time at or after the first entry time is named instead, "8:45 AM, after the live list" (the gate refuses until the list is in force).
+export function firstEntryAt(day: Pick<DayRecord, "phases" | "openAt"> | null | undefined, setting: number | undefined, listMinutes?: number): { clock: string; afterList: boolean } | null {
   if (!day?.openAt || setting === undefined || isLoadDay(day)) return null;
-  return centralClock(addMinutes(day.openAt, firstEntryMinutes(day, setting)));
+  const m = firstEntryMinutes(day, setting);
+  if (typeof listMinutes === "number" && Number.isFinite(listMinutes) && listMinutes >= m) return { clock: centralClock(addMinutes(day.openAt, listMinutes)), afterList: true };
+  return { clock: centralClock(addMinutes(day.openAt, m)), afterList: false };
+}
+export function firstEntryClock(day: Pick<DayRecord, "phases" | "openAt"> | null | undefined, setting: number | undefined, listMinutes?: number): string | null {
+  const f = firstEntryAt(day, setting, listMinutes);
+  return f ? (f.afterList ? `${f.clock}, after the live list` : f.clock) : null;
 }

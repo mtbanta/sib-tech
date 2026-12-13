@@ -127,6 +127,12 @@ const isActive = isActiveOrder;
 export class OrderGate {
   private readonly d: GateDeps;
   private chain: Promise<unknown> = Promise.resolve();
+
+  // Piece 3 (group 1 round 1, B1): resolves once every entry already queued has finished its run; never waits for one queued later. Reads
+  // nothing and decides nothing.
+  queueDrained(): Promise<void> {
+    return this.chain.then(() => undefined);
+  }
   private readonly writes = new Set<Promise<unknown>>();
   private readonly flow = new Map<string, { date: string; reason: string; count: number }>();
   private peak: { date: string; exposureUsd: number; equity: number } | null = null;
