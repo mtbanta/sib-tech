@@ -11,6 +11,10 @@ import type { Redactor } from "./redact.ts";
 import type { Store } from "./store.ts";
 
 export const STORED_INFO_EVENTS = new Set([
+  // The shadow watch (piece 1 of the screen-after-open proposal; logging only): the would-be watch set, each window's would-be list, the warm-up.
+  "shadow_watch_set",
+  "shadow_list",
+  "shadow_warmup",
   "command",
   "limits_decision",
   "stream_started",

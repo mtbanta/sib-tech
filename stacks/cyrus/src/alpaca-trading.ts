@@ -373,6 +373,14 @@ export class AlpacaTrading {
     }
   }
 
+  // The shadow watch (piece 1; logging only): every symbol Alpaca marks active and tradable, in ONE request for the whole asset list (before the open).
+  async activeTradableSymbols(): Promise<Set<string>> {
+    const list = (await this.read("/v2/assets", { status: "active", asset_class: "us_equity" })) as Json;
+    const out = new Set<string>();
+    for (const a of Array.isArray(list) ? list : []) if (a && a.tradable === true && a.status === "active" && typeof a.symbol === "string") out.add(a.symbol);
+    return out;
+  }
+
   async listPositions(): Promise<Position[]> {
     const rows = (await this.read("/v2/positions")) as Json[];
     return rows.map((p) => ({
