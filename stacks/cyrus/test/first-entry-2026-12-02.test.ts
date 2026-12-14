@@ -197,7 +197,8 @@ test("group 2, round 1: status names it only on an approved day (a pending or la
   assert.ok(statuses.length >= 2, String(statuses.length));
   for (const s of statuses) assert.ok(!s.includes("Entries from"), s);
   const src = readFileSync(new URL("../src/commands.ts", import.meta.url), "utf8");
-  assert.ok(src.includes('day && day.isTradingDay && day.status === "approved" ? firstEntryStatus(day, this.d.settings.firstEntryMinutesAfterOpen, liveListMinutes(this.d.settings)) : "",'));
+  // Piece 3 fix (b) of 2026-12-13 (evening): the same approved-day condition; the line gives way to the hold's line while the hold refuses.
+  assert.ok(src.includes('day && day.isTradingDay && day.status === "approved" ? (hold && hold.kind !== "pending" ? "" : firstEntryStatus(day, this.d.settings.firstEntryMinutesAfterOpen, liveListMinutes(this.d.settings))) : "",'));
 });
 
 test("group 1, round 1: the resume reply names the first entry time on a normal day (before the open, and between the open and it)", async () => {
