@@ -175,7 +175,7 @@ test("a failed first read, or too few good reads in the hold time (under 80%): n
   assert.match(String((await b2.get())!.phases[rescreenPhase(1)]), /^done\|.*\|1$/, "10 of 12: exactly the 80%");
   const c = await day({ pause1: () => ({ state: "ready", rounds: windowRounds({ WAB: 50 }, ["WAA", "WAC"], { failAt: [21, 22, 23] }) }) });
   await pause(c.r);
-  assert.match(String((await c.get())!.phases[rescreenPhase(1)]), /^nolist\|.*\|only 9 of 12 price reads in the last 5 minutes of the window were good \(10 needed\), so the 5-minute hold could not be checked$/);
+  assert.match(String((await c.get())!.phases[rescreenPhase(1)]), /^nolist\|.*\|only 9 of 12 price reads due in the last 5 minutes of the window were good \(10 needed\), so the 5-minute hold could not be checked$/);
 });
 
 test("the reads still running at the pause: tried again 30 s, then 60 s later (at most 3 tries); still running: no list, with the tries counted", async () => {

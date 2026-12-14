@@ -525,7 +525,7 @@ test("decision 2 of 2026-12-14: too few good reads in the hold time (under 80%) 
   // Rounds fail at 8:41 and 8:42 (the second failure waits 120 s): good reads in the hold time only at 8:40:00, 8:40:30, 8:44, 8:44:30 and 8:45.
   const c = await realWatchMorning("conservative", OPEN + 11 * 60_000, OPEN + 13 * 60_000 + 59_000);
   assert.ok(listHoldOn(c.day));
-  assert.match(c.day!.phases[LIST_TIME_PHASE]!, /\|failed\|only 5 of 11 price reads in the last 5 minutes were good \(9 needed\), so the 5-minute hold could not be checked$/);
+  assert.match(c.day!.phases[LIST_TIME_PHASE]!, /\|failed\|only 5 of 11 price reads due in the last 5 minutes were good \(9 needed\), so the 5-minute hold could not be checked$/);
   assert.equal(c.r.said("alerts").filter((t) => /could not be built at the list time/.test(t)).length, 1);
   assert.equal(c.r.said("trading").filter((t) => /No names qualify/.test(t)).length, 0, "a data gap is never posted as a quiet market");
 });

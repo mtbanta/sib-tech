@@ -167,8 +167,8 @@ export interface ListResult {
   list: Array<{ symbol: string; chgPct: number; dollarVolume: number; price: number }>;
   skips: Record<string, number>;
   qualified: number;
-  // Piece 3 (group 2 round 1, B3): the hold rule is on and its span lacks a good round in some grid slot, or holds a failed round, so "not
-  // held" there is a gap in the data, not the market. The hold minutes in force (the smaller of N and the window less 1).
+  // Recorded only: the hold rule is on and some grid slot in its span had no good round, or a round in it failed. Since Michael's decision 2
+  // of 2026-12-14 it fails nothing by itself; holdThin does. The hold minutes in force (the smaller of N and the window less 1).
   holdGap?: boolean;
   holdMinutes?: number;
   // Decision 2 of 2026-12-14: the hold span's grid slots, how many had a good round, how many are needed (80%, rounded up), and whether
@@ -197,7 +197,8 @@ export function wouldBeList(watchSet: readonly string[], rounds: readonly Round[
   // The hold rule's span: the smaller of N and the window's minutes less 1, on the rounds' grid (o.pollMs) from the window's start. Decision 2
   // of 2026-12-14: only the reads that exist are judged. A grid slot holds a name's read when a good round started within that slot has a
   // price for it; a failed, busy-abandoned or skipped round is a missing read, not a failure. The name is held when at least 80% of the
-  // span's slots (rounded up) hold its read, every read it has in the span's good rounds is at or above the reference, and the latest
+  // span's slots (rounded up) hold its read from a good round, every read it has in the span (from any round, a cut-short one too: a read that
+  // exists is judged, group 1 round 1 B1) is at or above the reference, and the latest
   // minute bar's low is too; otherwise it fails ("too few reads in the hold time" or "not held above the reference").
   const windowMin = (o.endMs - start) / 60_000;
   const holdMin = o.preset.holdMinutes > 0 ? Math.min(o.preset.holdMinutes, Math.max(0, Math.floor(windowMin) - 1)) : 0;
@@ -236,7 +237,7 @@ export function wouldBeList(watchSet: readonly string[], rounds: readonly Round[
       const has = (r: Round) => typeof r.reads.get(sym)?.p === "number";
       const present = slotRounds.filter((rs) => rs.some(has)).length;
       if (gridTimes.length === 0 || present < slotsNeeded) { skip("too few reads in the hold time"); continue; }
-      const held = holdRounds.every((r) => !r.ok || !has(r) || r.reads.get(sym)!.p! >= ref!) && (now.mT < start || now.mL >= ref);
+      const held = holdRounds.every((r) => !has(r) || r.reads.get(sym)!.p! >= ref!) && (now.mT < start || now.mL >= ref);
       if (!held) { skip("not held above the reference"); continue; }
     }
     if (ceiling === null) { skip("no decided ceiling"); continue; }
@@ -270,7 +271,7 @@ export function dayIsToday(dayT: string, tradeDate: string): boolean {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(t)) === tradeDate;
 }
 
-// The next round's wait after a failure: twice the interval, then four times, never more (60 s, then 120 s at 30 s).
+// The next round's wait after a failure: twice, then four times the list step's 30 s interval, never more (60 s, then 120 s), for both watches.
 export function failureWaitMs(failures: number): number {
   return WATCH_POLL_MS * Math.min(4, 2 ** Math.max(1, failures));
 }

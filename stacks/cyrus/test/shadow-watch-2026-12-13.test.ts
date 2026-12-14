@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { OpenWatch } from "../src/after-open.ts";
 import { AlpacaData } from "../src/alpaca-data.ts";
 import { AlpacaTrading, ASSETS_TIMEOUT_MS } from "../src/alpaca-trading.ts";
 import { settings as testSettings } from "./helpers.ts";
@@ -440,6 +441,70 @@ test("R1-3 (decision 2 of 2026-12-14): rounds skipped or failed inside the hold 
 
 // Changed by Michael's decision 2 of 2026-12-14 ("A skipped round must not empty the list"): a short busy spell in the hold span leaves at least
 // 17 of its 21 reads (15 s grid), so both presets list 30; a long one leaves too few, and the conservative preset lists nothing.
+// Group 1 round 1 B1 (decision 2 of 2026-12-14, "judge only the reads that exist"): a read kept from a round that was cut short (failed, or
+// abandoned because busy came on after its first batch) exists, so it is judged against the reference; it never counts toward presence.
+test("B1: a read below the reference in a failed or abandoned round fails the hold; such a round never counts as present", () => {
+  const end = OPEN + 15 * 60_000;
+  const rounds = (at: number, p: number, ok: boolean) => {
+    const rs: Round[] = [];
+    for (let t = OPEN; t <= end; t += 30_000) rs.push(t === at ? round(t, { A: { p, dayO: 50, tt: t, mT: t - 30_000, mL: 50.5 } }, ok) : round(t, { A: { p: 51, dayO: 50, tt: t, mT: t - 30_000, mL: 50.5 } }));
+    return rs;
+  };
+  // A failed round at 8:42 with a read at 49 (below the open of 50): not held.
+  assert.deepEqual(wouldBeList(["A"], rounds(end - 180_000, 49, false), openOpts()).skips, { "not held above the reference": 1 });
+  // The same round at 51: a missing read only (10 of 11), held.
+  assert.equal(wouldBeList(["A"], rounds(end - 180_000, 51, false), openOpts()).list.length, 1);
+  // A good round and a cut-short one in the same slot, the cut-short one at 49: not held.
+  const both = [...rounds(0, 51, true), round(end - 180_000 + 10_000, { A: { p: 49, dayO: 50, tt: end - 170_000, mT: end - 210_000, mL: 50.5 } }, false)].sort((a, b) => a.at - b.at);
+  assert.deepEqual(wouldBeList(["A"], both, openOpts()).skips, { "not held above the reference": 1 });
+  // Presence still comes from good rounds only: three slots whose only round failed (with good prices) leave 8 of 11, too few.
+  const failed = rounds(0, 51, true).map((x) => (x.at >= end - 150_000 && x.at < end - 60_000 ? { ...x, ok: false } : x));
+  assert.deepEqual(wouldBeList(["A"], failed, openOpts()).skips, { "too few reads in the hold time": 1 });
+});
+
+test("B1 through the real OpenWatch (the list step's watch): a round abandoned after its first batch read below the open lists none of those names", async () => {
+  const LIST = OPEN + 15 * 60_000;
+  const DIP_AT = OPEN + 12 * 60_000;
+  const syms = Array.from({ length: 150 }, (_, i) => "S" + String(i).padStart(3, "0").replace(/\d/g, (d) => "ABCDEFGHIJ"[Number(d)]!));
+  const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
+  let now = OPEN;
+  let flag = false;
+  const snapshots = async (s: string[]) => {
+    const dip = now === DIP_AT;
+    if (dip) flag = true;
+    return { body: Object.fromEntries(s.map((x) => [x, { latestTrade: { p: dip ? 49 : 51, t: new Date(now).toISOString() }, dailyBar: { o: 50, t: "2026-12-14T05:00:00Z", v: 1000, vw: 50.5 }, minuteBar: { t: new Date(now - (now % 60_000)).toISOString(), l: 50.5 } }])), rateRemaining: 150 };
+  };
+  const ow = new OpenWatch({ now: () => new Date(now), log: () => undefined, snapshots: snapshots as any, busy: () => { const v = flag; flag = false; return v; }, clock: () => now } as any);
+  ow.begin("2026-12-14", syms, new Date(OPEN), new Date(LIST));
+  while (now <= LIST + 5_000) { ow.onPass(); await flush(); now += 5_000; }
+  const res = ow.result();
+  assert.equal(res.state, "ready");
+  if (res.state !== "ready") return;
+  const dipRound = res.rounds.find((r) => r.at === DIP_AT)!;
+  assert.equal(dipRound.ok, false, "abandoned when busy came on");
+  const dipped = [...dipRound.reads.entries()].filter(([, r]) => r.p === 49).map(([s]) => s);
+  assert.equal(dipped.length, 100, "its first batch was read");
+  const okRounds = res.rounds.filter((r) => r.ok);
+  const built = wouldBeList(syms, res.rounds, { kind: "open", openAtMs: OPEN, windowStartMs: OPEN, endMs: okRounds[okRounds.length - 1]!.at, listAtMs: LIST, tradeDate: "2026-12-14", preset: conservative, ceilingUsd: 200, cushionFraction: null, size: 30, pollMs: 30_000 });
+  assert.equal(built.list.filter((x) => dipped.includes(x.symbol)).length, 0);
+  assert.equal(built.skips["not held above the reference"], 100);
+  assert.equal(built.qualified, 50, "the 50 names in the batch never read are a missing read only (10 of 11)");
+  assert.equal(built.holdThin, false);
+});
+
+test("M2: the 80% is rounded up (a 4-minute hold: 9 slots, 8 needed, so 7 of 9 is too few)", () => {
+  const end = OPEN + 15 * 60_000;
+  const p4 = { ...conservative, holdMinutes: 4 };
+  const all = (skip: number[]) => {
+    const rs: Round[] = [];
+    for (let t = OPEN; t <= end; t += 30_000) if (!skip.includes(t)) rs.push(round(t, { A: { p: 51, dayO: 50, tt: t, mT: t - 30_000, mL: 50.5 } }));
+    return rs;
+  };
+  const one = wouldBeList(["A"], all([end - 60_000]), openOpts(p4));
+  assert.deepEqual([one.list.length, one.holdSlots, one.holdSlotsGood, one.holdSlotsNeeded], [1, 9, 8, 8]);
+  assert.deepEqual(wouldBeList(["A"], all([end - 60_000, end - 90_000]), openOpts(p4)).skips, { "too few reads in the hold time": 1 });
+});
+
 test("R1-3 (decision 2 of 2026-12-14): a short busy spell inside the hold span: both presets list 30; a long one: the conservative preset lists nothing", async () => {
   const h = harness();
   await h.run(OPEN + 13 * 60_000);

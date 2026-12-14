@@ -771,7 +771,7 @@ export class Worker {
   // The list step (section 4.1 steps 2 and 3, section 4.3). At most 3 tries in all (the second 30 s and the third 60 s after the one before),
   // whatever fails: building (a fresh price read on a retry), writing, clearing the hold or recording the outcome. The list is built once; a
   // later try finishes only what failed. No qualifying name: the hold stays, the stream ends, one line to `trading`. No usable data (the reads
-  // stopped, a gap in the hold time, or the last try): the hold stays, the stream ends, one alert. A list: written to the day record first
+  // stopped, fewer than 80% of the hold time's reads good, or the last try): the hold stays, the stream ends, one alert. A list: written to the day record first
   // (the hold is on, so nothing trades meanwhile), then the strategy and a live stream switched to it with no wait, then every entry queued
   // before the switch finishes its run in the gate, then at least 6 s more, then the hold is cleared (round 1: group 1 B1, B3; group 2 B2).
   private async listTimePhase(date: string): Promise<void> {
@@ -803,7 +803,7 @@ export class Worker {
         const hm = built.holdMinutes ?? 0;
         // Michael's decision 2 of 2026-12-14: a missing read in the hold time is not a failure. Only when fewer than 80% of its reads were good
         // (no name could pass the hold) does the step end at once with the cause; a retry cannot fill the missing reads.
-        if (built.holdThin) return await this.failListStep(date, `only ${built.holdSlotsGood ?? 0} of ${built.holdSlots ?? 0} price reads in the last ${hm} minutes were good (${built.holdSlotsNeeded ?? 0} needed), so the ${hm}-minute hold could not be checked`, st);
+        if (built.holdThin) return await this.failListStep(date, `only ${built.holdSlotsGood ?? 0} of ${built.holdSlots ?? 0} price reads due in the last ${hm} minutes were good (${built.holdSlotsNeeded ?? 0} needed), so the ${hm}-minute hold could not be checked`, st);
         const rule = `up more than ${preset.upPct}% from the open${hm > 0 ? `, held ${hm} minutes` : ""}`;
         const skipLine = listSkipsLine(built.skips);
         if (list.length === 0) {
@@ -3077,8 +3077,8 @@ export class Worker {
 
   // The pause list (sections 4.3 and 6), run by rescreenStep under its bounds (at most RESCREEN_MOST_TRIES tries, 30 s then 60 s apart, only
   // while flat and paused). From the window's reads in memory, no read at the pause. Order: the hold for this pause (written again if its
-  // write at the flat mark failed), the list built (no usable data, or the hold rule's span holding a failed read: no list, at once, since a
-  // retry cannot change reads already taken), the checks (flat, paused, no afternoon window asked for), the turn-down state written, the list
+  // write at the flat mark failed), the list built (no usable data, or fewer than 80% of the hold span's reads good: no list, at once, since
+  // a retry cannot add reads already missed), the checks (flat, paused, no afternoon window asked for), the turn-down state written, the list
   // written, the checks again, then with no wait the strategy and a live stream switched, then every entry queued before the switch finishes
   // its run in the gate, then the hold cleared and the list posted. None qualify or no list: the hold stays, the stream ends, and `go` is
   // refused for this pause (answer 12).
@@ -3175,7 +3175,7 @@ export class Worker {
       const hm = built.holdMinutes ?? 0;
       // Michael's decision 2 of 2026-12-14: only too few good reads in the hold time (under 80%) ends the step; a single gap does not.
       if (built.holdThin) {
-        const why = `only ${built.holdSlotsGood ?? 0} of ${built.holdSlots ?? 0} price reads in the last ${hm} minutes of the window were good (${built.holdSlotsNeeded ?? 0} needed), so the ${hm}-minute hold could not be checked`;
+        const why = `only ${built.holdSlotsGood ?? 0} of ${built.holdSlots ?? 0} price reads due in the last ${hm} minutes of the window were good (${built.holdSlotsNeeded ?? 0} needed), so the ${hm}-minute hold could not be checked`;
         return await noList("nolist", why, { alert: failAlert(why) });
       }
       const rule = `up more than ${preset.upPct}% over the last ${preset.windowMinutes} minutes${hm > 0 ? `, held ${hm} minutes` : ""}`;

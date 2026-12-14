@@ -148,7 +148,8 @@ export class OpenWatch {
           const k = Math.floor((started - this.openMs) / WATCH_POLL_MS) + 1;
           this.nextAt = started >= this.listMs ? Infinity : Math.min(this.openMs + k * WATCH_POLL_MS, this.listMs);
         } else if (cause === "busy") {
-          // Abandoned because a close-out or a sale started: not good (no list from it, and the hold rule fails on it), but not a failure.
+          // Abandoned because a close-out or a sale started: not good (no list from it when it is the list-time round; in the hold time it is a
+          // missing read, Michael's decision 2 of 2026-12-14), but not a failure.
           this.failCauses.busy = (this.failCauses.busy ?? 0) + 1;
           const k = Math.floor((started - this.openMs) / WATCH_POLL_MS) + 1;
           this.nextAt = started >= this.listMs ? Infinity : Math.min(this.openMs + k * WATCH_POLL_MS, this.listMs);
