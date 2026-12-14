@@ -2206,3 +2206,36 @@ At `f5ac091`. B1 closed: S8 and S8x (a deploy after the first pause's flat mark,
 - **Start record**, from the approved Fly log reader, read only: `worker_started` with `deploy: true`, `liveListSize: 25`, `liveListTime: "off"`, `trendPreset: "conservative"`, `shadowWatch: "off"`, `watchSetSize: 300`, `watchMinDollarVolume: 100000000`, `maxOpenPositions: "off"`; the reader cuts that line there, so `listCheck` is not visible in it (the deployed `fly.toml` keeps `LIST_CHECK = "off"`, unchanged from v67, whose record showed `listCheck: "off"`). Trading is unchanged.
 - **Rollback for v68:** `rollback-v67` (`b31981f`), then `rollback-v66` (`cbd5102`), through the reviewed off-hours checker from a clean clone. `rollback-v68` pushed marking `a29a368`.
 - CLAUDE.md's state line now names v68; the v67 line moved to `builds/claude-md-archive-1.md` word for word (the script checked the archived copy against the old line, byte for byte, 1,212 bytes), and the release-history range now reads "to 2026-12-13 at 8:23 PM, releases v10 to v67".
+
+## Handoff for the next session (written 12:22 AM CT Monday 2026-12-14, by `date` 12:21 AM)
+
+Paper trading only; research input for a human decision, never an instruction to act.
+
+**Live: v68, `a29a368`** (deployed 12:18 AM CT through the off-hours checker; `stacks/` byte-identical to the reviewed `f5ac091`). It is v67 plus pieces 3, 4 and 5, all switched off: `LIVE_LIST_TIME = "off"`, and pieces 4 and 5 act only with it on. The start record shows `liveListTime: "off"`, `shadowWatch: "off"` and `maxOpenPositions: "off"`. `LIST_CHECK` stays "off" in `fly.toml`. Trading is unchanged from v67. Rollback: `rollback-v67` (`b31981f`), then `rollback-v66` (`cbd5102`), through the reviewed off-hours checker from a clean clone of the branch. `rollback-v68` marks `a29a368`.
+
+**Which pieces passed, under Michael's decisions 1 to 3 of 2026-12-13 (night):**
+- Piece 3 (the after-open list): PASS in both groups in round 8 of 9, at `cfe5429`.
+- Piece 4 (turns down): reviewed by group 1 only, as the log records. Its group 1 pass stands (decision 3). Its merge reviews passed in round 5 (at `6a2099a`) and round 6 (at `7cd4732`), both of 7. Its messages were also inside `f5ac091` when piece 5's group 2 reviewed it.
+- Piece 5 (the pause lists, with decision 2's addition): PASS in both groups in round 5 of 6, at `f5ac091`.
+
+No rule 4 case arose: every piece passed before its last allowed round, so nothing shipped on a wording failure.
+
+**Known items to fix next.** Each is wording or test only and fails closed. None is built. The list is under "Piece 5 group 2 round 5 (of 6): PASS" above. The wording items in `worker.ts` and `commands.ts` are for Michael under his rule of 2026-11-03.
+
+**Readings:** (a) to (d) in "Pieces 3, 4 and 5 merged forward; piece 5's addition (decision 2) built (`c54b894`)" stand unchanged (no reviewer changed one). Reading (a) is now confirmed by a probe in both groups. A deploy during a pause whose list step has no outcome yet still resumes, and that session gets no list (the hold refuses entries). Since round 5 its line says so. The other readings in the 10:10 PM handoff stay readings (decision 5).
+
+**Superseded branches, never merge:** `piece3-r7-fixes-unreviewed-2026-12-13` and `piece5-r4-fix-unreviewed-2026-12-13`. Their content went in through the reviewed rounds. The piece branches `piece3-list-live-2026-12-13`, `piece4-turn-down-2026-12-13` and `piece5-pause-lists-2026-12-13` are merged into `main`.
+
+**Monday's limits:** at 12:17 AM the checker read Monday 2026-12-14's limits as "pending". Approving them is Michael's step before "Armed". If any limit is undecided at the open, there is no trading that day.
+
+**Monday's three waits are not set.** This session sends "safe to restart" before morning trading, and stopping every process would end them. The next session starts them before 10:25 AM CT: copy `builds/session-tools/phase-wait.mjs` to its scratch folder, then run each as its own background command:
+- `node phase-wait.mjs mon-midday 2026-12-14 midday 2026-12-14T16:30:30Z 30 300 2026-12-14T19:30:00Z 2026-12-14T19:32:00Z`
+- `node phase-wait.mjs mon-midday2 2026-12-14 midday2 2026-12-14T18:30:30Z 30 300 2026-12-14T20:30:00Z 2026-12-14T20:32:00Z`
+- `node phase-wait.mjs mon-eod 2026-12-14 summary 2026-12-14T21:05:30Z 30 300 2026-12-15T03:00:00Z 2026-12-15T03:02:00Z`
+
+**Tallies this session:**
+- Guard refusals: builder 2 (both before the round 7 sends, logged), reviewers 0.
+- Builder slips: `cd ... &&` chains in the first five commands; harness-saved outputs (not opened); guessed header times, corrected.
+- Reviewer slips are listed with each verdict.
+
+**Free space:** 74 GB (12:15 AM).

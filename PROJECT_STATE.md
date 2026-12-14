@@ -5,6 +5,10 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 **HOW TO READ THIS FILE.** It accretes. An entry is true as of its own date and may be superseded further down without either entry saying so. Use it for history and reasoning. **Measure the present value rather than quoting a number from here.** Cite it by its text and heading, never by line number.
 
 
+**Resume note (2026-12-14, Monday, early morning; written 12:22 AM CT). Read "Handoff for the next session (written 12:22 AM CT Monday 2026-12-14, by `date` 12:21 AM)" at the end of builds/build-c2-log.md first.** `main` is pushed. **Live: v68, `a29a368`** (v67 plus pieces 3, 4 and 5, all switched off: `LIVE_LIST_TIME` "off"; the start record shows `liveListTime: "off"`, so trading is unchanged); rollback `rollback-v67` (`b31981f`), then `rollback-v66`; `rollback-v68` marks `a29a368`. Under Michael's decisions of 2026-12-13 (night): piece 3 PASS in both groups in round 8 (of 9); piece 4's group 1 pass stands, merge review PASS in round 6 (of 7); piece 5 PASS in both groups in round 5 (of 6), with decision 2's addition; no rule 4 case arose. Known wording and test items to fix next are listed in the C2 log (none built; each fails closed). **Monday 2026-12-14's three waits are not set** (their commands are in the handoff; start them before 10:25 AM CT). Monday's limits were "pending" at 12:17 AM (Michael's step). Position size stays 250 dollars. Free space 74 GB. Paper trading only; research input for a human decision, never an instruction to act.
+
+The resume note below (2026-12-13, night) is superseded by the one above; it moves to the next archive at the session restart.
+
 **Resume note (2026-12-13, night, Sunday; written 10:10 PM CT, `date` 10:03 PM). Read "Handoff for the next session (written 10:10 PM CT Sunday 2026-12-13, by `date` 10:03 PM)" at the end of builds/build-c2-log.md first.** `main` is pushed. **Live: v67, `b31981f`** (v66 plus piece 1, the shadow watch, accepted by Michael's answer 1; deployed 8:23 PM CT, switched off: the start record shows `shadowWatch: "off"`, `maxOpenPositions: "off"`, `listCheck: "off"`, so trading is unchanged); rollback `rollback-v66` (`cbd5102`), then `rollback-v65`; `rollback-v67` marks `b31981f`. By Michael's answers of this evening: piece 3 stopped at its last approved round (group 2 round 6, STOP AND FLAG, two wording findings; unreviewed fixes on `piece3-r7-fixes-unreviewed-2026-12-13`); piece 4 (group 1 PASS) is blocked behind piece 3; piece 5 ran rounds 1 to 3: group 1 PASS, group 2 round 3 STOP AND FLAG on one wording finding (unreviewed fix on `piece5-r4-fix-unreviewed-2026-12-13`), and is blocked behind piece 3. **Waiting for Michael:** a round 7 for piece 3, a round 4 for piece 5, and the readings listed in the handoff. **Monday 2026-12-14's three waits are not set** (their commands are in the handoff). Position size stays 250 dollars. Free space 74 GB. Paper trading only; research input for a human decision, never an instruction to act.
 
 The earlier resume note of 2026-12-13 (evening, Sunday, 5:05 PM CT) and the line that introduced it are in `PROJECT_STATE-archive-15.md`, word for word (split 15, 2026-12-13, about 11:20 PM CT, at the session restart). No item in them is still open that the entries above and the C2 log do not carry.
@@ -28,6 +32,16 @@ The earlier resume notes of 2026-12-08 (evening, from 5:46 PM CT) and of 2026-12
 The earlier resume note of 2026-12-08 (3:00 AM CT) and the build-night paragraph of 2026-12-08 (about 1:25 AM CT) are in `PROJECT_STATE-archive-6.md`, word for word (split 6, 2026-12-08, evening, at the session restart). No item in them is still open that the entries below and the C2 log do not carry.
 
 ## Current Stage
+
+**Update, 2026-12-14 (Monday, 12:22 AM CT): pieces 3, 4 and 5 passed and deployed switched off (v68, `a29a368`).** By Michael's decisions of 2026-12-13 (night):
+- piece 1, the shadow watch: deployed off since v67;
+- piece 3, the after-open list: PASS in both groups in round 8 (of 9);
+- piece 4, turns down: group 1 PASS stands; merge review PASS in round 6 (of 7);
+- piece 5, the pause lists (answers 4 and 5, plus decision 2: a mid-day deploy after an empty or failed pause list keeps the pause on): PASS in both groups in round 5 (of 6).
+
+All ship off (`LIVE_LIST_TIME` "off"). Known wording and test items to fix next (each fails closed) are in the C2 log under "Piece 5 group 2 round 5 (of 6): PASS". Switching any piece on is Michael's call. Paper trading only; research input for a human decision, never an instruction to act.
+
+The entry below (2026-12-13, night) is superseded by the one above; it moves to the next archive at the session restart.
 
 **Update, 2026-12-13 (night, Sunday; 10:10 PM CT): piece 1 deployed off (v67); pieces 3 and 5 stopped at their last approved rounds.** By Michael's answers to the five decisions (2026-12-13, evening):
 - piece 1, the shadow watch: accepted with the reviewers' tests, merged, deployed as v67, switched off;
