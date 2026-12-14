@@ -2,18 +2,31 @@
 // start, length, decisions delayed and signals refused as stale. Records only, bounded, group 2."). Records only: nothing here changes what
 // the worker does, sends or refuses. Paper trading only; research input for a human decision, never an instruction to act.
 //
-// A stall is seen through the worker's own refresh of its view in its pass (the account, positions and orders, and the settings and clock
-// reads made in the same refresh; the failure behind the 11:34 alert "I could not refresh my view of the account"): it runs from the worker's
-// last good refresh before a failed one to the worker's next good refresh. Other reads of the same view (the gate's re-read before an entry,
-// the carried-position scan) are not seen here: when one of them finds Alpaca answering again first, the worker skips its own refresh while
-// the view is fresh, so endAt comes up to one refresh interval later than Alpaca's recovery (about 5 s, or about 10 s while the order stream
-// is live), and lengthMs and decisions include that tail (group 2 round 2 of 2026-12-14; words only, so nothing outside this record changes).
+// A stall is seen through the worker's own refresh of its view in its pass (the account and positions read from Alpaca, and every 30 s the
+// settings and clock reads made in the same refresh; the failure behind the 11:34 alert "I could not refresh my view of the account"): it
+// runs from the worker's last good account-and-positions read before a failed refresh to the worker's next good account-and-positions read.
+// What the timings mean (group 2 rounds 2 and 3 of 2026-12-14; words only, so nothing outside this record changes):
+//  - A refresh fails only after the Alpaca client's own tries: up to 3 tries a read, each with a 10 s time limit, 0.5 s and then 1 s apart
+//    (a refusal that is not retried, such as a 4xx answer, fails at once). So when every try times out the failure is noted about 31.5 s
+//    after that refresh began, and the pass waits at least that long.
+//  - A stall that the client's tries ride through (answered on a second or third try: about 10.5 s or about 21 s of waiting a read when
+//    the earlier tries timed out, up to about 31.5 s if the third answer comes just inside its limit) leaves no row at all: no refresh
+//    failed. Such a stall can still hold decisions up for 20 s or more. (Michael's answer of 2026-12-14: said here now; a records-only
+//    hook on the client's failed tries is a later piece.)
+//  - endAt is the worker's next good read, which can come well after Alpaca answers again: other reads of the same view (the gate's
+//    re-read before an entry, the carried-position scan) are not seen here, and when one of them finds Alpaca answering first the worker
+//    skips its own read while the view is fresh (and while the request budget has no room). Its next own read comes one refresh interval
+//    after that other read, rounded up to the worker's 5 s pass: up to about 15 s later with the order stream live (14.5 s in group 2's
+//    round 3 probe) and about 10 s without it (9.5 s). A try already in flight when Alpaca recovers can also run to its own 10 s limit
+//    before the next try. lengthMs and decisions include that tail.
+//  - A stall opened by a failed settings or clock read ends at the next good account-and-positions read, although settings and clock are
+//    read again only 30 s later.
 // Its row (`alpaca_stall`, a warn row, so the run log stores it) is written STALL_ROW_DELAY_MS after the stall ends, so that entry decisions
 // held up by it and answered just after it are counted:
-//  - startAt: the worker's last good refresh before the first failure (the first failure's time when no good refresh was seen in the last
-//    STALL_RECENT_OK_MS); endAt: the worker's next good refresh (see above); lengthMs; firstFailureAt (when the worker's failed refresh was
-//    noted: at its time limit when it timed out); failures (the worker's own failed refreshes in it, not the gate's or the scan's); error (the first failure's
-//    message, at most 120 characters);
+//  - startAt: the worker's last good account-and-positions read before the first failure (the first failure's time when none was seen in
+//    the last STALL_RECENT_OK_MS); endAt: the worker's next good one (see above); lengthMs; firstFailureAt (when the worker's failed refresh
+//    was noted, after the client's tries; see above); failures (the worker's own failed refreshes in it, not the gate's or the scan's);
+//    error (the first failure's message, at most 120 characters);
 //  - decisions: entry decisions whose wait overlapped the stall (asked by its end, answered after its start) and answered by the time the row
 //    is written, counted as they are answered (exact, not from a kept list); delayed: those whose answer took more than STALL_DELAYED_MS (a
 //    normal decision takes well under it: per-minute decision medians of 24 to 197 ms, at most 479.5 ms outside the stall, in the 12:30
