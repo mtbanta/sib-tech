@@ -2282,3 +2282,56 @@ Order:
 - `pins-2026-12-14` plus the switch, group 1.
 - The branches that pass are merged and deployed from a clean clone through the off-hours checker, after `rollback-v68` is checked on GitHub.
 - If the wording branch does not pass in time, the pins and the switch can ship alone.
+
+## Pins and the shadow watch switch, group 1 round 1 (of 3): PASS (written 12:55 AM CT Monday 2026-12-14)
+
+Branch `pins-2026-12-14` at `98735d6` (`44673c5`, the two test-only pins; `98735d6`, `SHADOW_WATCH = "on"` in `fly.toml` and its pin). The reviewer's report, in summary:
+
+- **Verdict PASS, round 1.** No blocking finding. Nothing under checks 2, 7 or 10: no endpoint, key, limit or ceiling changed; no hooks path, key file or stack D touched.
+- **The tests:** both pins are real and discriminating. 10 of 10 breaks caught by `test/pins-2026-12-14.test.ts` alone: the builder's two (k, r4) and eight of the reviewer's own:
+  - on `firstEntryClause` (the `rescreen` writer dropped, `later` forced, the wrong field read);
+  - on the resume path (no view, `during` keyed to the first pause, the view a no-op, "failed" in place of "skipped", the deploy staying paused).
+  - They assert only reviewed v68 behaviour and run on the rig's clock (no real time).
+- **The switch:** only `SHADOW_WATCH` changed. `LIVE_LIST_TIME`, `MAX_OPEN_POSITIONS` and `LIST_CHECK` stay "off", and the pin catches each switched (4 of 4).
+  - The shadow watch has no order call, no Discord dependency and no store write except run-log events, which no code reads back. Its calls are inside try/catch and every background promise carries `.catch`.
+  - With `LIVE_LIST_TIME` off, pieces 3 to 5's watches are not wired.
+  - Load: snapshot rounds are in the market-data bucket, at most 9 reads in any minute against 200. One bulk `/v2/assets` read is in the trading bucket (1 request, 8:16 to 8:28, at most 3 tries).
+- **Whole-day rig probe, shadow on against off:**
+  - Orders, sales, trading-bucket count, phases, status, refusals, run-log events and Discord posts were all identical, apart from the summary's wall-clock "Speed" line, which was masked. Both days ended flat.
+  - The shadow ran: the bulk read once at 8:25; a watch set of 300; 93 snapshot reads in each of the three windows; none while trading was busy; 3 `shadow_list` rows.
+  - Snapshots failing with 429: trading identical; 3 tries then stop.
+  - Snapshots never answering: trading identical; the shadow stops for the day.
+- **Non-blocking notes:**
+  - Parsing the 6.5 MB asset list probably pauses Node for about 100 ms and uses tens of MB between 8:16 and 8:28. This is a guess; Monday's `self_monitor` rows and the `ms` field of `shadow_watch_set` would measure it.
+  - A pause window's last round is off the 30 s grid (up to 9 reads in a minute, immaterial).
+  - In the probe a never-settling promise silenced the shadow for the day; in production the fetch time limit cuts it off. This affects logging only.
+- **Ran:** full suite at `98735d6` 2,870 of 2,870; breaks 10 of 10 and 4 of 4; probe 2 of 2; the review copy restored.
+- **Guard refusals:** 0.
+- **Slips:** 1. A `git diff ... --output=` was run without the time-limit script, and the harness saved its output under the home folder. It was not opened, and the command was rerun through the script.
+
+**Builder's plan for the remaining rounds:**
+- Under the standing rule (use the time before 7:30 AM), round 2 of this group runs on the merged tip that is to be deployed: pins and the switch, together with the wording branch if it passes, or alone if not. That round also checks the merge.
+
+## Wording branch built: `wording-2026-12-14` at `d990181` (written 12:55 AM CT Monday 2026-12-14)
+
+One commit on `main` `480b729`, pushed by name (secret scan clean). It covers items A to H of the known-items list, words and messages only:
+- **A:** the failed-check line no longer offers "Send `go` to trade" when `go`'s own refusal could not be read either. It says `go` checks this session's list first and is refused if there is none.
+- **B:** the flat-mark lines in pause-list mode (`flatNextLine`, `pause-list.ts`) say what each outcome of this pause's own list does. With pause lists off, the sentence is word for word as before.
+- **C:** the held list's line (`heldLine`, `heldDeployUntil`) names a mid-day deploy before the resume time while that time is ahead ("unless `hold` is set or a stop is on"); otherwise only `go`.
+- **D:** "send `go` once the list is posted" (not "again").
+- **E:** status drops the 8:45 note once a later list replaced the morning's (`laterListWritten`, `first-entry.ts`).
+- **F:** with no mid-day pause on or still to come, `load afternoon` is named only by the stop route (`ListChances.noPauseLeft`).
+- **G:** while an afternoon load window runs (not ended early), the hold words name the stop route that ends it early (`ListChances.windowRunning`). The "again" words add "and no close-out of that window is still running".
+- **H:** a list that was built but whose write failed: the alert says it "could not be put in force".
+- `ListChances.afternoon`, read by `go`'s refusal and the start-up check, is unchanged.
+
+**Checks:**
+- Tests: 8 old pins updated to the new words, and 10 new pins in `test/wording-2026-12-14.test.ts`.
+- Breaks: 17 of 18 caught.
+  - C's clock check first survived. It was then moved into the pure `heldDeployUntil` and pinned.
+  - F-before-pause survived. Builder's reading: it is equivalent, since before the first pause the hold words always name that pause's re-screen, so `listChances` returns before `noPauseLeft`.
+- Full suite 2,878 of 2,878.
+
+**Reviews started at 12:52 AM CT:**
+- group 2 round 1 (the wording);
+- group 1 round 1 (only the changed lines in `worker.ts` and `commands.ts`, and the helpers they call).
