@@ -1377,3 +1377,41 @@ The reviewer's report, received by message (summarized):
   Guard refusals: 0.
 
 **Next:** merge `tests-comments-2026-12-14` into `main` with `--no-ff` (no worker deploy, by Michael's words). The two notes go to the handoff as wording for a later commit, not built now, because group 1 has passed.
+
+## Item 1: unreviewed fixes for round 3's findings, on their own branch; item 2 merged; item 3 in review (written 5:20 PM CT Monday 2026-12-14, by `date` 5:19 PM)
+
+**Item 2** is merged into `main` as `1a4b6dc` (`--no-ff` from `tests-comments-2026-12-14` at `8f631cd`) and pushed (push scan clean). There is no worker deploy, by Michael's words.
+
+**Item 1's fixes.** These are for Michael's choice, and are not merged. They sit on branch `docs-r3-fixes-2026-12-14` at `8fded2e`, pushed by name with the push scan clean. They are made from new copies of the builder's scratch inputs, so the inputs that built `main`'s file are kept. The three fixes:
+
+1. **Builder's lines named.** The notes of the 9 verbatim-headed entries the reviewer named now say which lines are the builder's:
+   - Michael's rulings of 2026-11-14 (Saturday night);
+   - his decisions of 2026-11-17 (about 9:10 AM); its second block's build lines are named as spent build text;
+   - the moved take-profit of 2026-11-18;
+   - the request of 2026-11-19 (evening);
+   - the decisions of 2026-11-24;
+   - the answer of 2026-12-11 (evening);
+   - the answers of 2026-12-12 (evening);
+   - the two answers on round 3 of 2026-12-14;
+   - the answers on the round 3 flag of 2026-12-14.
+
+   The header now says a verbatim-headed block is his words "except lines the note names as the builder's".
+2. **Three entries superseded in part.** The two release 1 entries and the release 2 round 1 fixes entry of 2026-11-09 now have "Superseded in part" lines:
+   - the stuck-retry allowance (40 a minute and 15 in 5 seconds, each counted at 10) was replaced by the redesign approval of 2026-11-14 (decision 1) and then by the decisions of 2026-11-17 (about 8:25 AM), decision 2 (60 within a shared 75);
+   - "never below the reserve of 80" was replaced by change A (a floor of 20).
+
+   The code agrees: `STUCK_RETRY_MINUTE_CAP = 60` in `risk.ts`, and `P1_FLOOR = 20` in `request-budget.ts`. Their notes keep in force what stays: first sales are never limited, fair turns, the clock alert, the 20 s pace, 60 a minute, and the alerts.
+3. **The missing requirement.** A new entry, 24, copies the bold line "Michael's standing requirement (2026-11-11), recorded in CLAUDE.md: ..." from archive 1's "Wednesday 2026-11-11 slowdown investigation: simulation and Fly metrics (written at about 12:40 PM; local and read only)". Its note says it is the builder's record, refined later by his answers of 2026-11-11, his rulings of 2026-11-12 and his decision E of 2026-11-13. Entries after it are renumbered by one.
+
+**The proof on the draft:** `RESULT: PASS (checks 1 to 4 and 6 to 8)`, with 183 entries, 238 blocks, 8 superseded, 55 in part, 50 spent and 2 recorded only in CLAUDE.md.
+
+**Not reviewed.** Merging it needs Michael's choice, either an extra group 2 round on `8fded2e` or another course. `main` keeps the reviewed-and-flagged file from `7bfa315`.
+
+**Disk hygiene.** Removed:
+- item 1's review copy (`rv/g2-docs`);
+- item 2's review copy (`rv/g1-tc`, left clean by its reviewer);
+- item 2's build copy (`wt/tests-comments`, merged and on GitHub).
+
+The last two needed `--force` only for their untracked `node_modules` link.
+
+**Item 3:** group 2 round 1 on `d2cd7dd` is running (a fresh reviewer).
