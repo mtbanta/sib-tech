@@ -77,7 +77,10 @@ export function listStepOutcome(day: Pick<DayRecord, "phases"> | null | undefine
 // after 3 failed reads) say so, never as if the list time had passed; the list time's own say what happened at it. Wording only.
 export const EMPTY_WATCH_SET_DETAIL = "the watch set is empty";
 export const NO_WATCH_SET_PREFIX = "no watch set: ";
-export function listStepWords(out: { outcome: "none" | "failed"; detail: string }, listClock: string): string {
+// Michael's decision 1 of 2026-12-14 (wording only; group 2 round 1 note 1, the sibling of item H): `built`, the step's mark is there (the
+// list was built and marked before its write), so a "failed" outcome says the list could not be put in force, as the alert does.
+export function listStepWords(out: { outcome: "none" | "failed"; detail: string }, listClock: string, built = false): string {
+  if (out.outcome === "failed" && built && !out.detail.startsWith(NO_WATCH_SET_PREFIX)) return `today's live list was built at ${listClock} but could not be put in force${out.detail ? ` (${out.detail.slice(0, 100)})` : ""}`;
   if (out.outcome === "none") return out.detail === EMPTY_WATCH_SET_DETAIL ? `today's watch set is empty (no name passed the 8:15 filter) and there is no live list at ${listClock}` : `no names qualified for the live list at ${listClock}`;
   if (out.detail.startsWith(NO_WATCH_SET_PREFIX)) return `there is no watch set today (the 8:15 read failed: ${out.detail.slice(NO_WATCH_SET_PREFIX.length, NO_WATCH_SET_PREFIX.length + 100)}) and no live list at ${listClock}`;
   return `the live list could not be built at ${listClock}${out.detail ? ` (${out.detail.slice(0, 100)})` : ""}`;
@@ -113,7 +116,7 @@ export function listHoldState(day: Pick<DayRecord, "phases"> | null | undefined,
   if (!held && !o.listModeOn) return null;
   const out = listStepOutcome(day);
   const later = laterWords(o.chances);
-  if (out?.outcome === "none" || out?.outcome === "failed") return { kind: out.outcome, words: listStepWords({ outcome: out.outcome, detail: out.detail }, o.listClock), until: later };
+  if (out?.outcome === "none" || out?.outcome === "failed") return { kind: out.outcome, words: listStepWords({ outcome: out.outcome, detail: out.detail }, o.listClock, Boolean(day.phases[LIST_TIME_MARK_PHASE])), until: later };
   if (!held) return null;
   if (out === null && o.listAt && o.now < o.listAt) return { kind: "pending", words: `the live list is built at ${o.listClock}`, until: "until then" };
   // Round 4, group 2 note: with the setting off no list step runs, so the words do not say it is running.

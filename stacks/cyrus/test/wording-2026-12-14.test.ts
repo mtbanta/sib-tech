@@ -4,12 +4,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { flatNextLine, heldDeployUntil, heldLine } from "../src/pause-list.ts";
 import { firstEntryStatus } from "../src/commands.ts";
-import { laterListWritten } from "../src/first-entry.ts";
+import { firstEntryClause, laterListWritten } from "../src/first-entry.ts";
 import { rig, settle, z } from "./rig.ts";
 import { FakeBroker } from "./helpers.ts";
 import { MemoryStore, type DayRecord } from "../src/store.ts";
 import { readPause, readPause2 } from "../src/midday.ts";
-import { type OpenWatchResult } from "../src/after-open.ts";
+import { LIST_TIME_PHASE, type OpenWatchResult } from "../src/after-open.ts";
+import { LIST_HOLD_PHASE, LIST_TIME_MARK_PHASE, LIST_WRITTEN_PHASE, listHoldState, listStepWords } from "../src/list-hold.ts";
 import { type Round, type NameRead } from "../src/shadow-watch.ts";
 
 const D = "2026-11-02";
@@ -192,4 +193,141 @@ test("item F: with the second pause on (its own list empty), status still names 
   await steps(r, ["18:33:05"]);
   const status = r.said("commands").at(-1) ?? "";
   assert.match(status, /\(for the rest of today, unless an afternoon load window writes one \(`load afternoon` at a mid-day pause, or after your own `stop` once that pause's close-out is flat, until 1:30 PM CT\)\)/, status);
+});
+
+// Group 1 round 1 notes (m5, m2, w5 and w6): pins for the words only.
+const W2T: number[] = [];
+for (let t = z("18:15:00").getTime(); t < z("18:29:45").getTime(); t += 30_000) W2T.push(t);
+W2T.push(z("18:29:45").getTime());
+const EMPTY2 = () => ({ state: "ready", rounds: W2T.map((t, i) => ({ at: t, ok: true, reads: new Map(WATCH.map((s) => [s, read({ p: 50, tt: t, dayV: 100_000 + i * 1_000 })])) })) }) as OpenWatchResult;
+
+test("item F (group 1 round 1, m5): the first pause still on after an empty 10:30 list and an empty 12:30 list: the pause route is still named", async () => {
+  const r = await morning({ p1: EMPTY1, p2: EMPTY2 });
+  await steps(r, PAUSE);
+  await steps(r, ["18:30:00", "18:30:05", "18:30:10", "18:30:15", "18:30:20", "18:30:40"]);
+  assert.equal((await readPause(r.store, D))?.on, true, "the first pause is still on");
+  r.ownerSays("status", "18:33:00");
+  await steps(r, ["18:33:05"]);
+  const status = r.said("commands").at(-1) ?? "";
+  assert.match(status, /`load afternoon` at a mid-day pause, or after your own `stop` once that pause's close-out is flat, until 1:30 PM CT/, status);
+});
+
+class Pause2ReadFails extends MemoryStore {
+  fail = false;
+  override async getControl<T>(key: string): Promise<T | null> {
+    if (this.fail && key.startsWith("midday_pause2:")) throw new Error("database down");
+    return super.getControl<T>(key);
+  }
+}
+
+test("item F (group 1 round 1, m2): a failed pause read for the new words keeps the old words; status is still answered", async () => {
+  const store = new Pause2ReadFails();
+  const r = mk({ store, p1: FULL1, p2: PENDING });
+  await r.at("2026-11-01T22:10:00Z");
+  r.ownerSays("position 250\napprove", "2026-11-01T22:20:00Z");
+  await r.at("2026-11-01T22:20:10Z");
+  r.broker.clock = { isOpen: false, timestamp: "", nextOpen: "", nextClose: "2026-11-02T21:00:00Z" };
+  await r.at("14:15:00");
+  await settle();
+  for (let t = Date.parse("2026-11-02T14:25:00Z"); t <= Date.parse("2026-11-02T14:48:00Z"); t += 5_000) await r.at(new Date(t).toISOString());
+  await settle();
+  await steps(r, PAUSE);
+  r.ownerSays("go", "16:40:00");
+  await steps(r, ["16:40:05"]);
+  await steps(r, ["18:30:00", "18:30:30", "18:31:05"]);
+  const n = r.bot.posts.length;
+  const r2 = mk({ store, bot: r.bot, broker: r.broker, p1: FULL1, p2: PENDING });
+  r2.worker.setStartInfo({ deploy: true, release: "NEWREL" });
+  await steps(r2, ["18:35:00", "18:35:05", "18:35:10", "18:35:15"]);
+  assert.equal((await readPause2(store, D))?.on, false);
+  store.fail = true;
+  r2.ownerSays("status", "18:40:00");
+  await steps(r2, ["18:40:05"]);
+  const status = said(r2, n, "commands").find((t) => t.startsWith("**Status**")) ?? "";
+  assert.match(status, /`load afternoon` at a mid-day pause, or after your own `stop` once that pause's close-out is flat, until 1:30 PM CT/, status);
+});
+
+test("item B (group 1 round 1, w5 and w6): the second pause's flat-mark line in pause-list mode", async () => {
+  const r = await morning({ p1: FULL1, p2: PENDING });
+  await steps(r, PAUSE);
+  r.ownerSays("go", "16:40:00");
+  await steps(r, ["16:40:05"]);
+  const n = r.bot.posts.length;
+  await steps(r, ["18:30:00", "18:30:30", "18:31:05"]);
+  const lines = said(r, n, "commands").filter((t) => /Next:/.test(t));
+  assert.equal(lines.length, 1, JSON.stringify(said(r, n, "commands")));
+  assert.match(lines[0]!, /Next: this pause's own live list is built from the minutes before it; once it is posted in trading, send `go` to resume; from 1:30 PM CT I stay paused unless you send `go` \(last entry 2:00 PM CT\)\. A deploy before 1:30 PM CT ends the pause on its own, unless you send `hold` or the list ends empty or cannot be built/, lines[0]!);
+  assert.doesNotMatch(lines[0]!, /I resume on my own under today's limits/);
+});
+
+// Group 2 round 1, B1: the daily loss stop during a running afternoon load window whose list could not clear the hold. Adapted from the
+// reviewer's probe. With the loss stop on, `load afternoon` is refused whatever Michael sends, so the words name no route.
+class WrittenFailsW extends MemoryStore {
+  failWritten = false;
+  override async updateDay(date: string, patch: Partial<Omit<DayRecord, "tradeDate">>): Promise<DayRecord> {
+    if (this.failWritten && (patch?.phases as Record<string, string> | undefined)?.[LIST_WRITTEN_PHASE]) throw new Error("database down");
+    return super.updateDay(date, patch);
+  }
+}
+function emptyMorning(): Round[] {
+  const out: Round[] = [];
+  for (let t = OPEN; t <= OPEN + 15 * 60_000; t += 30_000) out.push({ at: t, ok: true, reads: new Map([["WAA", read({ p: 50, dayO: 50, tt: t })]]) });
+  return out;
+}
+const WATCH40 = Array.from({ length: 40 }, (_, i) => `W${String.fromCharCode(65 + Math.floor(i / 26))}${String.fromCharCode(65 + (i % 26))}`);
+
+test("item G (group 2 round 1, B1): with the daily loss stop on during a running window, the hold words name no route; before it they name the stop route", async () => {
+  const store = new WrittenFailsW();
+  const r = rig<FakeBroker, MemoryStore>({
+    store, liveListTime: 15, liveList: ["BBB", "CCC"], loadAfternoon: true,
+    screen: async (o) => { if (o?.load) return { symbols: ["CHA", "CHB"], names: {} }; throw new Error("daily bars unavailable"); },
+    openWatch: fakeWatch(() => ({ state: "ready", rounds: emptyMorning() })),
+    watchSet: async () => ({ symbols: WATCH40, names: { WAA: "Wa A" }, passFloor: 1 }),
+  });
+  await r.at("2026-11-01T22:10:00Z");
+  r.ownerSays("position 250\napprove", "2026-11-01T22:20:00Z");
+  await r.at("2026-11-01T22:20:10Z");
+  r.broker.clock = { isOpen: false, timestamp: "", nextOpen: "", nextClose: "2026-11-02T21:00:00Z" };
+  await r.at("14:15:00");
+  await r.at("14:25:00");
+  r.broker.clock = { isOpen: true, timestamp: "", nextOpen: "", nextClose: "2026-11-02T21:00:00Z" };
+  await r.at("14:45:00");
+  await settle();
+  await steps(r, ["16:30:00", "16:30:05", "16:30:40", "16:31:10", "16:32:30", "16:35:00"]);
+  store.failWritten = true;
+  r.ownerSays("load afternoon", "16:40:00");
+  await steps(r, ["16:40:05", "16:40:10", "16:40:20", "16:41:00"]);
+  store.failWritten = false;
+  r.ownerSays("status", "16:41:30");
+  await steps(r, ["16:41:35"]);
+  const before = r.said("commands").at(-1) ?? "";
+  assert.match(before, /\(for the rest of today, unless you end this afternoon load window early with your own `stop` or `flatten`/, before);
+  r.broker.account = { ...r.broker.account, equity: 19700, cash: 19700 };
+  await steps(r, ["16:42:00", "16:42:05", "16:42:10", "16:42:30"]);
+  r.ownerSays("status", "16:43:00");
+  await steps(r, ["16:43:05"]);
+  const after = r.said("commands").at(-1) ?? "";
+  assert.match(after, /Stop flag: ON \(daily loss stop/, after);
+  assert.match(after, /List hold: on, entries refused: [^\n]*\(for the rest of today\)/, after);
+  assert.doesNotMatch(after, /you end this afternoon load window early/, after);
+});
+
+test("status's step words (group 2 round 1 note 1, the sibling of item H): a failed step whose list was built and marked says it could not be put in force", () => {
+  const failed = { outcome: "failed" as const, detail: "database timeout" };
+  assert.equal(listStepWords(failed, "8:45 AM CT"), "the live list could not be built at 8:45 AM CT (database timeout)");
+  assert.equal(listStepWords(failed, "8:45 AM CT", true), "today's live list was built at 8:45 AM CT but could not be put in force (database timeout)");
+  assert.equal(listStepWords({ outcome: "none", detail: "" }, "8:45 AM CT", true), "no names qualified for the live list at 8:45 AM CT");
+  const day = { phases: { [LIST_HOLD_PHASE]: z("14:00:00").toISOString(), [LIST_TIME_PHASE]: `${z("14:45:30").toISOString()}|failed|database timeout`, [LIST_TIME_MARK_PHASE]: `${z("14:45:01").toISOString()}|WAA` } as Record<string, string> };
+  const s = listHoldState(day, { listModeOn: true, listClock: "8:45 AM CT", listAt: z("14:45:00"), now: z("15:00:00"), chances: { list: null, afternoon: null } });
+  assert.equal(s?.words, "today's live list was built at 8:45 AM CT but could not be put in force (database timeout)");
+  const unmarked = { phases: { [LIST_HOLD_PHASE]: z("14:00:00").toISOString(), [LIST_TIME_PHASE]: `${z("14:45:30").toISOString()}|failed|database timeout` } as Record<string, string> };
+  assert.equal(listHoldState(unmarked, { listModeOn: true, listClock: "8:45 AM CT", listAt: z("14:45:00"), now: z("15:00:00"), chances: { list: null, afternoon: null } })?.words, "the live list could not be built at 8:45 AM CT (database timeout)");
+});
+
+test("the first entry clause's step words (group 2 round 1 note 1): built and marked, then failed", () => {
+  const openAt = z("14:30:00");
+  const phases = { [LIST_TIME_PHASE]: `${z("14:45:30").toISOString()}|failed|database timeout`, [LIST_TIME_MARK_PHASE]: `${z("14:45:01").toISOString()}|WAA` } as Record<string, string>;
+  assert.equal(firstEntryClause({ openAt, phases }, 10, 15), "today's live list was built at 8:45 AM CT but could not be put in force (database timeout), so no entries until the mid-day pause's re-screen writes a list");
+  const unmarked = { [LIST_TIME_PHASE]: `${z("14:45:30").toISOString()}|failed|database timeout` } as Record<string, string>;
+  assert.equal(firstEntryClause({ openAt, phases: unmarked }, 10, 15), "the live list could not be built at 8:45 AM CT (database timeout), so no entries until the mid-day pause's re-screen writes a list");
 });

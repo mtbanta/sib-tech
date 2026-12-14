@@ -1183,6 +1183,16 @@ export class CommandProcessor {
     }
   }
 
+  // True only when the stop flag was read and is off (words only; false on a failed read).
+  private async stopOffForWords(): Promise<boolean> {
+    try {
+      const stop = await this.d.store.getControl<StopFlag>(CONTROL_STOP);
+      return !stop?.on;
+    } catch {
+      return false;
+    }
+  }
+
   private async listChancesFor(day: DayRecord, now: Date): Promise<ListChances> {
     const mt = middayTimes(day);
     if (!mt || isLoadDay(day)) return { list: null, afternoon: null };
@@ -1191,7 +1201,9 @@ export class CommandProcessor {
     if (afternoonLoadStart(day)) {
       const again = this.d.loadAfternoonEnabled === true && afternoonMayStartAgain(day) && now < mt.resumeUntil;
       // Decision 1 of 2026-12-14 (wording only): while the window runs (not ended early), a `stop` or `flatten` during it lets another start.
-      const running = this.d.loadAfternoonEnabled === true && !again && inAfternoonLoad(day, now) && now < mt.resumeUntil;
+      // Group 2 round 1 (B1): only while no stop is on (read here as a value only; a failed read leaves the route out): after the daily
+      // loss stop, `load afternoon` is refused whatever Michael sends.
+      const running = this.d.loadAfternoonEnabled === true && !again && inAfternoonLoad(day, now) && now < mt.resumeUntil && (await this.stopOffForWords());
       return { list: null, afternoon: again ? centralClock(mt.resumeUntil) : null, afternoonAgain: again, ...(running ? { windowRunning: centralClock(mt.resumeUntil) } : {}) };
     }
     const afternoon = this.d.loadAfternoonEnabled && now < mt.resumeUntil ? centralClock(mt.resumeUntil) : null;
