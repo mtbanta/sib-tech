@@ -1415,3 +1415,52 @@ The reviewer's report, received by message (summarized):
 The last two needed `--force` only for their untracked `node_modules` link.
 
 **Item 3:** group 2 round 1 on `d2cd7dd` is running (a fresh reviewer).
+
+## Item 3, group 2 round 1 (of up to 3) on `d2cd7dd`: PASS (written 5:27 PM CT Monday 2026-12-14, by `date` 5:26 PM)
+
+The reviewer's report (a fresh reviewer), received by message (summarized):
+
+- **Verdict:** PASS, with no blocking findings. Group 2 stops here.
+- **Records only, proved two ways:**
+  - **Reading the diff:**
+    - In `read()`, one start-time read, one push of each failed answer, and one `tellRidden` call between the answering try and `return`;
+    - nothing new is awaited;
+    - `tellRidden` is wholly in try/catch and swallows a rejecting promise;
+    - `once()`, `postOrder`, `replaceOrder`, `cancelOrder` and `cancelAllOrders` are unchanged.
+  - **The reviewer's own equivalence test:**
+    - it ran the old client from `8f631cd` beside the new one;
+    - 1,500 seeded random answer scripts across 12 public paths (reads, entries, sells, the exit-pair sell, replace, cancel, cancel all), some in limited retry scopes;
+    - each with no observer and with a recording, a throwing, a rejecting and a slow observer;
+    - every send, scope charge, wait, final value or error and the fake clock matched the old client exactly;
+    - there were no unhandled rejections.
+  - **The order-path lookup** (`findOrderByClientId` after an unclear send): 5 scripted cases, with and without a scope, all matched the old client. A row came only from a lookup that rode through and was answered.
+- **Cost of the observer:** it runs synchronously before the read returns, about 0.04 ms a call once warm, and only for reads that already took 20 s or more. The delay is bounded and negligible.
+- **The row:**
+  - it is raised only for a read answered on try 2 or 3 with 20,000 ms or more from just before the first try;
+  - it is never raised for a first-try answer, a failed read, a write or a cancel;
+  - its date is New York's at the answer, and its path carries no query.
+- **Bounded:**
+  - at most 20 rows a date, the 20th marked `lastRowToday`;
+  - written only by the worker's pass (on a date change and at the close), as warn rows into the existing run log;
+  - no new table or column, and no Discord;
+  - a restart loses only memory.
+- **The words:** the header and comments are true, with no dashes.
+- **Tests:**
+  - the new file passes 10 of 10;
+  - the reviewer's 15 deliberate breaks of the new code were all caught by the builder's tests;
+  - typecheck clean, and the full suite 2,942 of 2,942.
+- **Checks 2, 7 and 10:** clean. Michael's go is **not needed**: nothing changes how the client sends orders or retries, shown against the old client.
+- **Non-blocking notes:**
+  - reads that alternate dates around New York midnight could in theory reset the count (practically unreachable);
+  - a non-finite time counts with no row (harmless);
+  - a stall that began before a read's first try is counted only from that read's start (the header says one stall can leave several rows);
+  - the data client is not watched, which matches "the Alpaca client's own retries".
+- **Slips:**
+  - one `git show --output=` printed to the screen, and the harness saved 35.3 KB under the home folder (not opened);
+  - it left an empty file in the review copy, deleted later.
+  - The review copy was left clean. Guard refusals: none.
+
+**Next, by Michael's item 3:**
+1. Merge into `main` and push.
+2. Deploy through the off-hours checker from a clean clone of the merged commit, after a full suite there. `rollback-v70` (`8ff28be`) is already on GitHub, checked by `git ls-remote`.
+3. Then mark the new release's rollback branch, and update the CLAUDE.md state line.
