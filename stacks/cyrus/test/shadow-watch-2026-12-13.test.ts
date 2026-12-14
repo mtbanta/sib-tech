@@ -439,8 +439,6 @@ test("R1-3 (decision 2 of 2026-12-14): rounds skipped or failed inside the hold 
   assert.equal(wouldBeList(["A"], all(end - 120_000, end - 90_000), openOpts(aggressive)).list.length, 1);
 });
 
-// Changed by Michael's decision 2 of 2026-12-14 ("A skipped round must not empty the list"): a short busy spell in the hold span leaves at least
-// 17 of its 21 reads (15 s grid), so both presets list 30; a long one leaves too few, and the conservative preset lists nothing.
 // Group 1 round 1 B1 (decision 2 of 2026-12-14, "judge only the reads that exist"): a read kept from a round that was cut short (failed, or
 // abandoned because busy came on after its first batch) exists, so it is judged against the reference; it never counts toward presence.
 test("B1: a read below the reference in a failed or abandoned round fails the hold; such a round never counts as present", () => {
@@ -505,6 +503,8 @@ test("M2: the 80% is rounded up (a 4-minute hold: 9 slots, 8 needed, so 7 of 9 i
   assert.deepEqual(wouldBeList(["A"], all([end - 60_000, end - 90_000]), openOpts(p4)).skips, { "too few reads in the hold time": 1 });
 });
 
+// Changed by Michael's decision 2 of 2026-12-14 ("A skipped round must not empty the list"): a short busy spell in the hold span leaves at least
+// 17 of its 21 reads (15 s grid), so both presets list 30; a long one leaves too few, and the conservative preset lists nothing.
 test("R1-3 (decision 2 of 2026-12-14): a short busy spell inside the hold span: both presets list 30; a long one: the conservative preset lists nothing", async () => {
   const h = harness();
   await h.run(OPEN + 13 * 60_000);

@@ -167,8 +167,8 @@ export interface ListResult {
   list: Array<{ symbol: string; chgPct: number; dollarVolume: number; price: number }>;
   skips: Record<string, number>;
   qualified: number;
-  // Recorded only: the hold rule is on and some grid slot in its span had no good round, or a round in it failed. Since Michael's decision 2
-  // of 2026-12-14 it fails nothing by itself; holdThin does. The hold minutes in force (the smaller of N and the window less 1).
+  // Recorded only: the hold rule is on and some grid slot in its span had no good round, or a round in it was not good (failed or abandoned
+  // as busy). Since Michael's decision 2 of 2026-12-14 it fails nothing by itself; holdThin does. The hold minutes in force (the smaller of N and the window less 1).
   holdGap?: boolean;
   holdMinutes?: number;
   // Decision 2 of 2026-12-14: the hold span's grid slots, how many had a good round, how many are needed (80%, rounded up), and whether
@@ -196,10 +196,9 @@ export function wouldBeList(watchSet: readonly string[], rounds: readonly Round[
   const ceiling = o.ceilingUsd !== null && o.ceilingUsd > 0 ? o.ceilingUsd / (1 + (o.cushionFraction ?? 0)) : null;
   // The hold rule's span: the smaller of N and the window's minutes less 1, on the rounds' grid (o.pollMs) from the window's start. Decision 2
   // of 2026-12-14: only the reads that exist are judged. A grid slot holds a name's read when a good round started within that slot has a
-  // price for it; a failed, busy-abandoned or skipped round is a missing read, not a failure. The name is held when at least 80% of the
-  // span's slots (rounded up) hold its read from a good round, every read it has in the span (from any round, a cut-short one too: a read that
-  // exists is judged, group 1 round 1 B1) is at or above the reference, and the latest
-  // minute bar's low is too; otherwise it fails ("too few reads in the hold time" or "not held above the reference").
+  // price for it; a failed, busy-abandoned or skipped round counts as a missing read for presence, not a failure. The name is held when at
+  // least 80% of the span's slots (rounded up) hold its read from a good round, every read it has in the span (from any round, a cut-short
+  // one too: a read that exists is judged, group 1 round 1 B1) is at or above the reference, and the latest minute bar's low is too; otherwise it fails ("too few reads in the hold time" or "not held above the reference").
   const windowMin = (o.endMs - start) / 60_000;
   const holdMin = o.preset.holdMinutes > 0 ? Math.min(o.preset.holdMinutes, Math.max(0, Math.floor(windowMin) - 1)) : 0;
   const gridEnd = o.windowStartMs + Math.floor((o.endMs - o.windowStartMs) / o.pollMs) * o.pollMs;
@@ -462,8 +461,8 @@ export class ShadowWatch {
         w.nextAt = Math.min(w.startMs + k * SHADOW_POLL_MS, w.endMs);
         if (started >= w.endMs) w.nextAt = Infinity;
       } else if (cause === "busy") {
-        // Abandoned because a close-out or a sale started: counted, kept as not good (its reads are missing reads for the hold rule), but not a
-        // failure, so it never stops the window; the next round on the grid as usual.
+        // Abandoned because a close-out or a sale started: counted, kept as not good (it never counts as a read present for the hold rule, but
+        // any price it did read is still judged against the reference, so a dip fails the name; group 1 round 1 B1), and not a failure, so it never stops the window; the next round on the grid as usual.
         w.failCauses.busy = (w.failCauses.busy ?? 0) + 1;
         const k = Math.floor((started - w.startMs) / SHADOW_POLL_MS) + 1;
         w.nextAt = started >= w.endMs ? started + SHADOW_POLL_MS : Math.min(w.startMs + k * SHADOW_POLL_MS, w.endMs);
