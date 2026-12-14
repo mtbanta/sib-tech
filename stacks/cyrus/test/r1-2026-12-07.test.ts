@@ -76,7 +76,7 @@ test("R1-1: `r1 on`, `r1 off` and `r1` are commands; anything else after `r1` is
   assert.equal(r1On({ phases: { [R1_PHASE]: "On" } }), false);
   assert.equal(r1On({ phases: { [R1_PHASE]: "on" } }), true);
   assert.equal(r1StatusLine({ phases: {} } as unknown as DayRecord), "", "nothing in `status` on a day it is off");
-  assert.match(r1StatusLine({ tradeDate: D, phases: { [R1_PHASE]: "on" } } as unknown as DayRecord), /^R1 for Monday 2026-11-02: on \(.*in the regular, first mid-day and afternoon close-outs; under P-all R1 sends nothing\)$/);
+  assert.match(r1StatusLine({ tradeDate: D, phases: { [R1_PHASE]: "on" } } as unknown as DayRecord), /^R1 today: on \(sends nothing under P-all\)$/);
 });
 
 const full = (date: string, close = "16:00") => ({ date, open: "09:30", close });

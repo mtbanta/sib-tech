@@ -335,7 +335,7 @@ test("`trail on uncapped`, `status`, `trail off`, `status`: the reply explains s
   assert.equal(d.phases[TRAIL_PHASE], "on uncapped distance day start 0.50 step 0.25");
   assert.match(d.phases[TRAIL_UNCAPPED_PHASE]!, /^2026-11-02T15:00:0\d\.\d{3}Z>$/);
   assert.deepEqual(logged.filter((l) => l.event === "trail_switch").map((l) => [l.data.on, l.data.uncapped, l.data.distancePct, l.data.startPct, l.data.stepPct, l.data.was]), [[true, true, null, 0.5, 0.25, false]]);
-  assert.ok((await ask(r, "status", "15:01:00")).includes("\nTrail today: on, uncapped (take-profit 20%), distance 1% (the bracket's stop), start 0.5%, step 0.25%; that day only"));
+  assert.ok((await ask(r, "status", "15:01:00")).includes("\nTrail today: on, uncapped (take-profit 20%), distance 1% (the bracket's stop), start 0.5%, step 0.25%; not in a load window"));
   for (const x of [row(1, "BBB", 120), row(2, "AAA", 120), row(3, "CCC", 102), row(4, "DDD", 120, { closedAt: "2026-11-02T15:20:00.000Z" }), row(5, "EEE", 120, { status: "submitted", filledQty: null })]) await r.store.insertOrder(x as any);
   const off = await ask(r, "trail off", "15:30:00");
   assert.ok(off.includes("Left over: open uncapped positions: AAA, BBB; uncapped entries sent and not filled: EEE."), off);

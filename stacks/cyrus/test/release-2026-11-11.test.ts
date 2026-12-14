@@ -586,7 +586,7 @@ test("group 2, round 1: on a half day the reply names the real close-out time; `
   r.ownerSays("status", "16:41:00");
   await r.at("16:41:05");
   const st = r.said("commands").find((t) => t.startsWith("**Status**"))!;
-  assert.match(st, /Afternoon load window: on since 10:40 AM CT, until 11:00 AM CT \(then a close-out to flat, entries paused\)/);
+  assert.match(st, /Afternoon load window: on, 10:40 AM to 11:00 AM CT, then a close-out to flat and entries paused;/);
   assert.match(st, /Mid-day cycle: resumed at 10:40 AM CT \(by `load afternoon`\)/);
 });
 

@@ -10,12 +10,12 @@ import { AFTERNOON_FLAT_PHASE, AFTERNOON_PAUSE_REASON, LOAD_AFTERNOON_ENDED_EARL
 import type { Liquidator, Say } from "./sells.ts";
 import { inRequestScope } from "./request-scope.ts";
 import { EXIT_PAIR_PHASE, exitPairOn } from "./exit-pair.ts";
-import { TRAIL_CAPPED, TRAIL_PHASE, TRAIL_UNCAPPED_PHASE, UNCAPPED_TAKE_PCT, formatTrail, nextSpans, storedTrail, trailExplained, trailInWords, trailLine, trailUsed, uncappedLeft, type TrailSettings } from "./trail.ts";
-import { BRACKET_PHASE, DEFAULT_BRACKET_IN_WORDS, bracketInWords, bracketLine, decideBracket, decideBracketDefault, storedBracket } from "./bracket.ts";
+import { TRAIL_CAPPED, TRAIL_PHASE, TRAIL_UNCAPPED_PHASE, UNCAPPED_TAKE_PCT, formatTrail, nextSpans, storedTrail, trailExplained, trailInWords, trailUsed, uncappedLeft, type TrailSettings } from "./trail.ts";
+import { BRACKET_PHASE, DEFAULT_BRACKET_IN_WORDS, bracketInWords, decideBracket, decideBracketDefault, storedBracket } from "./bracket.ts";
 import { CAPPED_PHASE, cappedNextReply, cappedNotStoredReply, cappedOnRefusal, cappedReply, cappedStatusLine, cappedSwitchedOffWords, cappedTakeRoom, cappedWillApply, formatCapped, pctWords, storedCapped } from "./capped.ts";
 import { R1_PHASE, r1NextReply, r1NotStoredReply, r1On, r1Reply, r1StatusLine, r1StatusReply } from "./r1.ts";
 import { CONTROL_COMMAND_CURSOR, CONTROL_NOT_FLAT, CONTROL_STOP, clearPhases, setPhase, type DayRecord, type NotFlatState, type OrderRecord, type StopFlag, type Store } from "./store.ts";
-import { MAX_TRADES_PER_MINUTE, MAX_TRADES_PER_MINUTE_LOAD_DAY, MIN_MINUTES_BEFORE_CLOSE, describeLimits } from "./limits.ts";
+import { MAX_TRADES_PER_MINUTE, MAX_TRADES_PER_MINUTE_LOAD_DAY, MIN_MINUTES_BEFORE_CLOSE, describeLimits, type LimitName } from "./limits.ts";
 import { firstEntryAt, firstEntryMinutes, laterListWritten } from "./first-entry.ts";
 import { holdPhase, listHoldOn, listHoldState, writtenPhase, type ListChances } from "./list-hold.ts";
 import { rescreenPhase } from "./rescreen.ts";
@@ -267,15 +267,17 @@ export function afternoonStatusLine(day: DayRecord, now: Date, pause: MiddayPaus
   const w = afternoonLoadWindow(day)!;
   // Michael's request of 2026-11-18: the window's own stop and take-profit are shown while it is on and after it.
   const exits = exitsInWords(afternoonLoadExits(day));
-  if (inAfternoonLoad(day, now)) return `Afternoon load window: on since ${centralClock(w.start)}, until ${centralClock(w.end)} (then a close-out to flat, entries paused): 1 share churn, ${exits}, at most ${LOAD_MAX_POSITION_USD} dollars a position, up to ${MAX_TRADES_PER_MINUTE_LOAD_DAY} orders a minute`;
+  // (Michael's answer of 2026-12-14, before 9:03 AM CT, words only: shortened so the longest `status` leaves 200 characters free.)
+  if (inAfternoonLoad(day, now)) return `Afternoon load window: on, ${centralClock(w.start).replace(/ CT$/, "")} to ${centralClock(w.end)}, then a close-out to flat and entries paused; 1 share churn, ${exits}, at most ${LOAD_MAX_POSITION_USD} dollars a position, up to ${MAX_TRADES_PER_MINUTE_LOAD_DAY} orders a minute`;
   if (now < w.start) return "";
   // Group 2, round 1: true in each state after the window: the close-out flat, still selling, or overtaken by the regular close-out;
   // entries paused, or trading resumed by a later `go`.
   const closeoutAt = day.closeAt ? addMinutes(day.closeAt, -closeoutMinutes) : null;
-  const closeTxt = day.phases[AFTERNOON_FLAT_PHASE] ? "its close-out finished flat" : closeoutAt && now >= closeoutAt ? "its close-out did not finish flat before the regular close-out took over" : "its close-out is still selling";
+  // (Michael's answer of 2026-12-14, before 9:03 AM CT, words only: this line shortened too, the same states.)
+  const closeTxt = day.phases[AFTERNOON_FLAT_PHASE] ? "close-out flat" : closeoutAt && now >= closeoutAt ? "close-out not flat when the regular close-out took over" : "close-out still selling";
   const resumedAfter = !pause?.on && pause?.resumedAt && Date.parse(pause.resumedAt) >= w.end.getTime() ? pause : null;
   const state = resumedAfter ? `trading resumed at ${centralClock(new Date(resumedAfter.resumedAt!))} (${resumedByText(resumedAfter.resumedBy)})` : "entries paused";
-  return `Afternoon load window: ran from ${centralClock(w.start)} to ${centralClock(w.end)} (${exits}); ${closeTxt}, ${state}`;
+  return `Afternoon load window: ran ${centralClock(w.start).replace(/ CT$/, "")} to ${centralClock(w.end)} (${exits}); ${closeTxt}, ${state}`;
 }
 
 const RAISES_PAUSE = "No stop is raised while a stop flag is on; raises come back after `resume` (the first may be up to 60 seconds later).";
@@ -344,6 +346,36 @@ export function firstEntryStatus(day: DayRecord, setting: number, listMinutes?: 
 // Piece 3 (B5): LIVE_LIST_TIME in minutes when the after-open list is on ("off", stored as null, gives nothing).
 export function liveListMinutes(s: { liveListTime?: number | null }): number | undefined {
   return typeof s.liveListTime === "number" ? s.liveListTime : undefined;
+}
+
+// Michael's request of 2026-12-14 (about 8:30 AM CT): `status` shows the after-open settings as this worker has them. They are deploy-time
+// settings (fly.toml), read once at the start; a bad value has already fallen back to "off" (config.ts). Words only: nothing here decides
+// anything. Where each applies: the shadow watch, approved normal days (shadow-watch.ts); the list time, normal days (worker.ts); the position
+// cap, normal days outside an afternoon load window (gate.ts openCapApplies); the list check, every entry (gate.ts). Kept short (Michael's answer
+// of 2026-12-14, before 8:47 AM CT: the longest `status` leaves at least 200 characters free): the values only, not where each applies.
+export function afterOpenSettingsLine(s: { shadowWatch?: boolean; liveListTime?: number | null; maxOpenPositions?: number | null; listCheck?: boolean }): string {
+  const shadow = s.shadowWatch === true ? "on (logging only)" : "off";
+  const listTime = typeof s.liveListTime === "number" ? `${s.liveListTime} minutes after the open` : "off";
+  const cap = typeof s.maxOpenPositions === "number" ? `${s.maxOpenPositions} names` : "off";
+  const check = s.listCheck === true ? "on" : "off";
+  return `After-open settings: shadow watch ${shadow}; list time ${listTime}; position cap ${cap}; list check ${check}`;
+}
+
+// The pending view's limits in `status` (Michael's answer of 2026-12-14, before 9:03 AM CT, words only: "in the short pending view, each limit
+// still shows whether it is decided or waiting (for example "position 250 (waiting)"), since an undecided limit at the open means no trading").
+// The evening post (limitLines) is unchanged.
+export function pendingLimitsShort(day: Pick<DayRecord, "limits" | "decided">): string {
+  const l = day.limits;
+  const m = (n: LimitName) => (day.decided[n] ? "decided" : "waiting");
+  return `position ${l.maxPositionUsd} dollars (${m("position")}), loss stop ${l.dailyLossStopUsd} dollars (${m("loss")}), ${l.maxTradesPerMinute} orders a minute (${m("trades")}), borrowing cap ${l.borrowingCap} (${m("cap")})`;
+}
+
+// The bracket's `status` line (Michael's answer of 2026-12-14, before 8:47 AM CT, words only: shorter than the evening post's "6. bracket:" line,
+// bracketLine, which is unchanged). Empty when no bracket is stored (as before: the defaults are not named here).
+export function bracketStatusLine(day: Pick<DayRecord, "phases">): string {
+  const b = storedBracket(day);
+  if (!b) return "";
+  return isLoadDay(day) ? `Bracket today: ${bracketInWords(b)}, stored but NOT used: a load day` : `Bracket today: ${bracketInWords(b)} (not in a load window)`;
 }
 
 export class CommandProcessor {
@@ -1579,9 +1611,15 @@ export class CommandProcessor {
 
   // The status line: on (its settings), or off with what it left over; nothing on a day it was never on.
   private trailStatus(day: DayRecord, orders: OrderRecord[], stopOn: boolean): string {
-    const on = trailLine(day);
+    const s = storedTrail(day);
     const left = uncappedLeft(day, orders);
-    if (on) return `${on.replace(/^7\. trail: /, "Trail today: ")}${isLoadDay(day) && left ? ` (${left})` : ""}${stopOn ? "; no stop is raised while the stop flag is on (raises come back after `resume`, the first up to 60 seconds later)" : ""}`;
+    // (Michael's answer of 2026-12-14, before 8:47 AM CT, words only: shorter than the evening post's "7. trail:" line, trailLine, which is
+    // unchanged; the `trail on` reply keeps the full words.)
+    if (s) {
+      const b = storedBracket(day);
+      const head = isLoadDay(day) ? `Trail today: on but NOT used: a load day${left ? ` (${left})` : ""}` : `Trail today: on, ${trailInWords(s, b?.stopPct ?? null)}; not in a load window`;
+      return `${head}${stopOn ? "; no raises while the stop flag is on" : ""}`;
+    }
     return trailUsed(day) ? `Trail today: off since \`trail off\`${left ? `; ${left} (their stops stay as they are, take-profit ${UNCAPPED_TAKE_PCT}% away)` : ""}` : "";
   }
 
@@ -1645,13 +1683,15 @@ export class CommandProcessor {
       `Market: ${clock.isOpen ? "open" : "closed"} by Alpaca's clock; ${phaseText}${disagree}`,
       // Michael's yes of 2026-12-03 (about 7:15 AM, item 4): an exit pair switch stored for the next session (an evening `pair on`) shows here.
       next ? `Next session: ${dayWord(next.date)}, opens ${centralClock(next.openAt)}${nextDay ? `, limits ${nextDay.status}` : ", limits request not posted yet"}${nextDay && exitPairOn(nextDay) ? ", exit pairs on" : ""}${nextDay && cappedWillApply(nextDay) !== null ? `, capped entries on (cushion ${pctWords(cappedWillApply(nextDay)!)})` : ""}${nextDay && storedTrail(nextDay) ? `, trail on (${storedTrail(nextDay)!.uncapped ? "uncapped" : "capped"}${isLoadDay(nextDay) ? ", NOT used: a load day" : ""})` : ""}` : "",
-      day ? `Today (${day.tradeDate}): ${day.status}${day.isTradingDay ? `, limits: ${describeLimits(day.limits)}` : ""}` : "Today: not set up yet",
+      day ? `Today (${day.tradeDate}): ${day.status}${day.isTradingDay ? `, limits: ${day.status === "pending" ? pendingLimitsShort(day) : describeLimits(day.limits)}` : ""}` : "Today: not set up yet",
       day && day.isTradingDay ? loadLine(day).replace(/^5\. mode: /, "Mode today: ") : "",
       // Piece 3 fix (b): while the "list pending" hold refuses entries (or will from Armed), the line says so and names no entry time.
       day && day.isTradingDay && day.status === "approved" ? (hold && hold.kind !== "pending" ? "" : firstEntryStatus(day, this.d.settings.firstEntryMinutesAfterOpen, liveListMinutes(this.d.settings))) : "",
       hold ? `List hold: ${listHoldOn(day) ? "on" : "goes on at Armed"}, entries refused: ${hold.words} (${hold.until})` : "",
-      day && day.isTradingDay && day.status !== "pending" ? (bracketLine(day) ?? "").replace(/^6\. bracket: /, "Bracket today: ") : "",
-      day && day.isTradingDay && day.status !== "pending" ? this.trailStatus(day, orders, flag?.on === true) : "",
+      // (Michael's answer of 2026-12-14, before 9:03 AM CT: the pending view shows the bracket and trail in these short forms too, not the
+      // evening post's lines.)
+      day && day.isTradingDay ? bracketStatusLine(day) : "",
+      day && day.isTradingDay ? this.trailStatus(day, orders, flag?.on === true) : "",
       // Michael's request of 2026-12-02 (reading only): today's stored exit pair switch, the same record the protection code reads.
       day && day.isTradingDay ? `Exit pairs today: ${exitPairOn(day) ? "on" : "off"}` : "",
       // Capped entries (Michael's answers of 2026-12-03): today's stored switch, the same record the strategy and the gate read.
@@ -1659,13 +1699,13 @@ export class CommandProcessor {
       // R1 (Michael's item b of 2026-12-07, night): only on a day it is on.
       day && day.isTradingDay ? r1StatusLine(day) : "",
       day && afternoonLoadWindow(day) ? afternoonStatusLine(day, now, await readPause(this.d.store, day.tradeDate).catch(() => null), this.d.settings.closeoutMinutesBeforeClose) : "",
-      day && day.status === "pending" ? limitLines(day) : "",
       `Live list: ${day?.liveList ? day.liveList.join(" ") || "(empty)" : "not built yet"}`,
       `Entries today: ${orders.filter((o) => o.status !== "failed" && o.status !== "rejected").length}; positions now: ${positions.length}`,
       `Equity: ${account.equity.toFixed(2)} (day start ${day?.dayStartEquity?.toFixed(2) ?? "?"})`,
       await this.middayStatus(day),
       await this.midday2Status(day),
       this.pauseSettingsLine(),
+      afterOpenSettingsLine(this.d.settings),
       ...((await this.d.extraStatus?.()) ?? []),
     ];
     return lines.filter(Boolean).join("\n");

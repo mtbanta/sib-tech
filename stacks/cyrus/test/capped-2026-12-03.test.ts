@@ -479,10 +479,11 @@ test("shown in status, the morning line and the Armed line, the way trail is; no
   // `capped off` (the stored switch "off"), "off" is said of new entries, with what happens to a capped entry already sent.
   assert.ok(off.includes("\nCapped entries today: off\n") || off.endsWith("\nCapped entries today: off"), off);
   assert.ok(!off.includes("off for new entries"), off);
-  const offLine = "\nCapped entries today: off for new entries (one sent: unfilled at 5 s, cancelled unless its read fails; partly filled at 5 s or across the cancel, rest cancelled, shares kept with a fresh stop or exit pair once its exits are cancelled, else sold; stop flag on or unread: partials keep working, a part fill across is sold; whole fills across are sold; `stop` cancels unfilled ones)";
+  // (Michael's answer of 2026-12-14, before 8:47 AM CT: the status line trimmed; the `capped on` reply keeps the full words.)
+  const offLine = "\nCapped entries today: off for new entries (any already sent follow the capped rules)";
   await w.send("capped on");
   const on = await w.send("status");
-  assert.ok(on.includes("\nCapped entries today: on, cushion 0.2% (rounded up to the cent, at least 1 cent; the limit price rounded down to the cent), 5 second limit, never used in a load window"), on);
+  assert.ok(on.includes("\nCapped entries today: on, cushion 0.2%, 5 second limit, not in a load window"), on);
   assert.ok(!on.includes("off for new entries"), on);
   await w.send("capped off");
   const offAgain = await w.send("status");
@@ -503,7 +504,7 @@ test("shown in status, the morning line and the Armed line, the way trail is; no
   assert.equal(cappedStatusLine({ ...day, phases: noCapped } as DayRecord), "Capped entries today: off", "never set: the plain line");
   const load = { ...day, phases: { ...day.phases, [LOAD_PHASE]: "on" } } as DayRecord;
   assert.equal(cappedSuffix(load), "");
-  assert.match(cappedStatusLine(load), /but NOT used: it is a load day/);
+  assert.match(cappedStatusLine(load), /but NOT used: a load day/);
   const nob = { ...day, phases: { ...day.phases, bracket: "default" } } as DayRecord;
   assert.equal(cappedSuffix(nob), "");
   assert.match(cappedStatusLine(nob), /but NOT used: no bracket is set for today/);

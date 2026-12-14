@@ -250,9 +250,9 @@ test("the `status` line after the afternoon window: the regular close-out takes 
   // The window ran from 11:40 AM CT to 12:10 PM CT and its close-out has not finished flat.
   const day = { tradeDate: D, isTradingDay: true, openAt: z("14:30:00"), closeAt: z("21:00:00"), status: "approved", phases: { armed: "2026-11-02T14:25:00.000Z", [MIDDAY_PHASE]: "2026-11-02T16:31:00.000Z", [LOAD_AFTERNOON_PHASE]: z("16:40:10").toISOString() }, limits: { maxPositionUsd: 300, dailyLossStopUsd: 500, maxTradesPerMinute: 20, borrowingCap: 1 }, decided: { position: true, loss: true, trades: true, cap: true }, dayStartEquity: 20000, liveList: ["AAA"] } as unknown as DayRecord;
   const line = (t: string, minutes: number) => afternoonStatusLine(day, z(t), null, minutes);
-  assert.match(line("20:44:59", 15), /its close-out is still selling/);
-  assert.match(line("20:45:00", 15), /its close-out did not finish flat before the regular close-out took over/);
-  assert.match(line("20:54:59", 5), /its close-out is still selling/, "the default: not before 2:55 PM CT");
+  assert.match(line("20:44:59", 15), /close-out still selling/);
+  assert.match(line("20:45:00", 15), /close-out not flat when the regular close-out took over/);
+  assert.match(line("20:54:59", 5), /close-out still selling/, "the default: not before 2:55 PM CT");
   assert.match(line("20:55:00", 5), /regular close-out took over/);
 });
 
