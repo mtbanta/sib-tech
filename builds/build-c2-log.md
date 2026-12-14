@@ -2502,3 +2502,32 @@ The reviewer's report, in summary:
 - **Slips:** none this round. A correction to round 1: that copy still held the untracked probe test file when it was called restored. That copy has since been deleted.
 
 **Builder:** every item of tonight's decisions has passed. Decision 1 (wording) passed both groups in round 2. Decisions 2 and 3 (pins and the switch) passed in rounds 1 and 2, the second on the merged tip. Next: merge into `main` and deploy v69 through the off-hours checker from a clean clone. `rollback-v68` (`a29a368`) was checked on GitHub at 12:55 AM CT.
+
+## Release 59eb403 deployed (v69; the shadow watch on, everything else off) (written 1:33 AM CT Monday 2026-12-14, by `date` 1:32 AM)
+
+- **The release:**
+  - `main` merged `release-2026-12-14` at `98802be` with `--no-ff` as `59eb403`.
+  - `git diff --stat 98802be main -- stacks` was empty.
+  - Pushed after a fetch; GitHub was not ahead. The tip `d225c62` adds only a log correction after the merge.
+- **The deploy copy:**
+  - A clean clone `--no-local` of `main`, checked out at `59eb403`.
+  - Full suite there: 2,887 of 2,887.
+  - The `node_modules` link was then removed, and `git status` was clean.
+- **The checker:** `offhours-deploy.mjs`, blob `4fbd02c12f64`, the same as in v68.
+  - Check-only output: `checkout 59eb403`, Alpaca clock closed, positions 0, open orders 0, today 2026-12-14 a trading day with status "approved", stop flag off (reason "owner command (resume)"). "all checks passed (outside market hours)".
+  - The deploy exited 0 at 07:31:21Z (1:31 AM CT).
+- **Fly, read with the approved scripts:**
+  - "v69 complete 2026-12-14T07:31:02Z deployment-01M9SQBDX8GX63DQZ0RZDECM6M".
+  - The machine `847319a2d79518` in sjc read "replacing" twice right after the deploy, and "started" at 1:32 AM.
+- **Logs:**
+  - v68's `worker_stopping` (SIGINT, 07:31:08Z), then "Main child exited normally with code: 0".
+  - v69's `worker_started` at 07:31:13Z with `"deploy":true`, `"liveListTime":"off"`, `"trendPreset":"conservative"`, `"shadowWatch":"on"`, `"watchSetSize":300`, `"maxOpenPositions":"off"`, `"liveListSize":25`. The log reader cuts the line before `listCheck`; the deployed `fly.toml` has `LIST_CHECK = "off"`.
+  - No error lines. The two WARN lines (hallpass, checksum offload) are Fly's usual start-up lines, as in every earlier release.
+- **Rollback:**
+  - `rollback-v69` → `59eb403`, pushed.
+  - `rollback-v68` → `a29a368` and `rollback-v67` → `b31981f` stay on GitHub.
+- **CLAUDE.md:**
+  - The state line now names v69.
+  - The v68 line is archived in `builds/claude-md-archive-1.md` after the v67 line. The copy was checked EQUAL by script, 1,891 bytes.
+  - The range now reads "to 2026-12-14 at 12:18 AM, releases v10 to v68".
+- **What runs on Monday:** the shadow watch's paper test runs on its own and is read only. It does one bulk read of the tradable list before the open, keeps a watch set of 300, and reads snapshots in the three windows, writing only run-log rows. Trading is unchanged: the list time, the trend list, the open-position cap and the list check all stay off.
