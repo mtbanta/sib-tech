@@ -161,6 +161,22 @@ test("a restart inside the window (reads from 10:20 only): no start prices, so n
   assert.ok(listHoldOn(d));
 });
 
+// M9 (the tests-and-comments commit, Michael's answer 4 of 2026-12-14; group 1 round 1's note 1, accepted by his answer 1): the window's
+// first read must come within one poll interval (15 s) of the window's start. A first read 15 to 30 s late loses that pause's list (fails
+// toward no list), where with the old 30 s slot it would not have.
+test("M9: the window's first read 15, 20 or 29 s late is no start prices, so no list (the 15 s slot); 5 s late still builds the list", async () => {
+  for (const late of [15_000, 20_000, 29_000]) {
+    const m = await day({ pause1: () => ({ state: "ready", rounds: windowRounds({ WAB: 50 }, ["WAA", "WAC"], { from: W1 + late }) }) });
+    await pause(m.r);
+    const d = (await m.get())!;
+    assert.match(String(d.phases[rescreenPhase(1)]), /^nolist\|.*first price read failed or is missing/, `${late / 1000} s late`);
+    assert.ok(listHoldOn(d));
+  }
+  const ok = await day({ pause1: () => ({ state: "ready", rounds: windowRounds({ WAB: 50 }, ["WAA", "WAC"], { from: W1 + 5_000 }) }) });
+  await pause(ok.r);
+  assert.match(String((await ok.get())!.phases[rescreenPhase(1)]), /^done\|.*\|1$/, "a first read 5 s late (a pass late on the 5 s grid)");
+});
+
 // Changed by Michael's decision 2 of 2026-12-14: failed reads in the hold time are missing reads, not failures. At 15 s reads (item 3 of
 // 2026-12-14, after the 12:30 review) the hold time has 21 slots (rounds 38 to 58 of the window), 17 needed: one failed read (20 of 21) or four
 // (17 of 21, exactly the 80%) still build the list; five (16 of 21) are too few. A failed first read is still no start prices.
@@ -232,6 +248,23 @@ test("the window's reads: begun for the first pause from 10:15:00 to 10:29:30 (3
   assert.ok(times.every((t) => t <= z("16:29:35").getTime()));
   assert.equal(times.length, 59); // 0 to 870 s every 15 s
   assert.equal(ow.result().state, "ready");
+});
+
+// M11 (the tests-and-comments commit, Michael's answer 4 of 2026-12-14; group 1 round 1's note 3, with its probe P1): the worker's own
+// pause-pass bound, with a fake watch so OpenWatch's own bound (pinned in timing-guards-2026-12-14.test.ts as M8) cannot hide it. A pass 7 s
+// after the window's last read is due (23 s before the pause) neither begins the window nor calls its onPass; exactly 5 s after still does.
+test("M11 (probe P1): the worker's pause pass 7 s late at the window's last read does not reach the watch; 5 s late still does", async () => {
+  const run = async (last: string) => {
+    const begins: Array<{ n: number; start: string; end: string }> = [];
+    const m = await day({ begins });
+    for (let t = Date.parse("2026-11-02T16:28:00Z"); t <= L1; t += 5_000) await m.r.at(new Date(t).toISOString());
+    const before = begins.filter((b) => b.n === 1).length;
+    assert.ok(before > 0, "the window was begun on time");
+    await m.r.at(last);
+    return begins.filter((b) => b.n === 1).length - before;
+  };
+  assert.equal(await run("16:29:37"), 0, "no pass into the watch 23 s before the pause");
+  assert.equal(await run("16:29:35"), 1, "a pass exactly 25 s before the pause still reaches it");
 });
 
 test("the hold per session: the latest session's hold counts; a written list clears only its own session's", () => {
