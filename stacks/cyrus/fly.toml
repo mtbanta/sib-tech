@@ -38,7 +38,9 @@ primary_region = "sjc"
   # The shadow watch (piece 1 of builds/c2-proposal-2026-12-13-screen-after-open-revised.md; logging only, it changes nothing traded): "on" or "off".
   # Shipped "off" by Michael's rule of 2026-12-13, "Every piece ships switched off". On: a would-be watch set before the open, IEX snapshot rounds
   # from the open to 8:45 and in the 15 minutes before each pause, and the would-be list written to the run log.
-  SHADOW_WATCH = "off"
+  # Switched "on" by Michael's decision 3 of 2026-12-14 (about 12:30 AM CT): "Switch on the shadow watch (SHADOW_WATCH) in this deploy. Read only,
+  # no effect on trading; it starts the proposal's paper test. Everything else stays off."
+  SHADOW_WATCH = "on"
   # The watch set's size and volume floor (Michael's answer 4 of 2026-12-13: "a watch set of 300 with the 100 million dollar floor"; they stay settings).
   WATCH_SET_SIZE = "300"
   WATCH_MIN_DOLLAR_VOLUME = "100000000"

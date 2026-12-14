@@ -36,7 +36,9 @@ test("settings: SHADOW_WATCH off by default and as shipped; the watch set 300 an
   assert.equal(parseWatchMinDollarVolume("1e8").dollars, 100_000_000);
   assert.ok(parseWatchMinDollarVolume("1e8").warning);
   const toml = src("fly.toml");
-  assert.match(toml, /^\s*SHADOW_WATCH = "off"$/m);
+  // Michael's decision 3 of 2026-12-14 (about 12:30 AM CT): "Switch on the shadow watch (SHADOW_WATCH) in this deploy. ... Everything else stays off."
+  assert.match(toml, /^\s*SHADOW_WATCH = "on"$/m);
+  for (const off of ["LIVE_LIST_TIME", "MAX_OPEN_POSITIONS", "LIST_CHECK"]) assert.match(toml, new RegExp(`^\\s*${off} = "off"$`, "m"), off);
   assert.match(toml, /^\s*WATCH_SET_SIZE = "300"$/m);
   assert.match(toml, /^\s*WATCH_MIN_DOLLAR_VOLUME = "100000000"$/m);
 });
