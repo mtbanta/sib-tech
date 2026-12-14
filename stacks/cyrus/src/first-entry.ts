@@ -48,7 +48,7 @@ export function firstEntryClause(day: Pick<DayRecord, "phases" | "openAt"> | nul
     if (day?.phases[LIST_WRITTEN_PHASE] || day?.phases[MIDDAY_PHASE]) return null;
     return `${listStepWords({ outcome: out.outcome, detail: out.detail }, f.clock)}, so no entries until the mid-day pause's re-screen writes a list`;
   }
-  // Unreviewed fix for group 2 round 6 finding 1 (for Michael; wording only): the list step wrote its list (its mark is there) but the hold
+  // Round 7 (group 2 round 6 finding 1; Michael's decision 1 of 2026-12-13, night; wording only): the list step wrote its list (its mark is there) but the hold
   // was not cleared, so entries are still refused: the line names no first entry rather than "first entry 8:45 AM CT, after the live list".
   if (f.afterList && day?.phases[LIST_TIME_MARK_PHASE] && !day.phases[LIST_WRITTEN_PHASE] && listHoldOn(day)) return null;
   return `first entry ${f.afterList ? `${f.clock}, after the live list` : f.clock}`;

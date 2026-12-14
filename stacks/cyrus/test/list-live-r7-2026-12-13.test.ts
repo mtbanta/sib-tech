@@ -1,5 +1,5 @@
-// Piece 3: the builder's pins for the two group 2 round 6 findings (STOP AND FLAG MICHAEL, last approved round). UNREVIEWED: written for
-// Michael's decision, never merged without his go and a review. Wording only. Paper trading only.
+// Piece 3: the builder's pins for the two group 2 round 6 findings (STOP AND FLAG MICHAEL at the then last approved round), reviewed from
+// round 7 under Michael's decision 1 of 2026-12-13, night. Wording only. Paper trading only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rig, settle, z } from "./rig.ts";

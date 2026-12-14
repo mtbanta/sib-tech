@@ -1103,7 +1103,7 @@ export class CommandProcessor {
   private async listChances(day: DayRecord, now: Date): Promise<ListChances> {
     const mt = middayTimes(day);
     if (!mt || isLoadDay(day)) return { list: null, afternoon: null };
-    // Unreviewed fix for group 2 round 6 finding 2 (for Michael; wording only): once a window has started no pause re-screen runs, but if
+    // Round 7 (group 2 round 6 finding 2; Michael's decision 1 of 2026-12-13, night; wording only): once a window has started no pause re-screen runs, but if
     // Michael's own `stop` or `flatten` ended it early, `load afternoon` may start another (loadAfternoonRefusal), until 1:30 PM CT.
     if (afternoonLoadStart(day)) {
       const again = this.d.loadAfternoonEnabled === true && afternoonMayStartAgain(day) && now < mt.resumeUntil;
