@@ -11,7 +11,7 @@ const LIST = OPEN + 15 * 60_000;
 const cons = PRESETS.find((p) => p.name === "conservative")!;
 const aggr = PRESETS.find((p) => p.name === "aggressive")!;
 const rd = (o: Partial<NameRead>): NameRead => ({ p: 50, tt: LIST, dayO: 49, dayT: "2026-12-14T05:00:00Z", dayV: 100_000, dayVW: 49.5, mT: LIST - 60_000, mL: 49.5, ...o });
-const openO = (preset = aggr, over: Record<string, unknown> = {}) => ({ kind: "open" as const, openAtMs: OPEN, windowStartMs: OPEN, endMs: LIST + 5_000, listAtMs: LIST, tradeDate: "2026-12-14", preset, ceilingUsd: 250, cushionFraction: null, size: 30, ...over });
+const openO = (preset = aggr, over: Record<string, unknown> = {}) => ({ kind: "open" as const, openAtMs: OPEN, windowStartMs: OPEN, endMs: LIST + 5_000, listAtMs: LIST, tradeDate: "2026-12-14", preset, ceilingUsd: 250, cushionFraction: null, size: 30, pollMs: 30_000, ...over });
 const one = (reads: Record<string, Partial<NameRead>>): Round[] => [{ at: LIST, ok: true, reads: new Map(Object.entries(reads).map(([s, r]) => [s, rd(r)])) }];
 
 test("pin 4.1 step 2 order: not up enough is reported before above the ceiling", () => {
@@ -54,7 +54,7 @@ test("pin section 6: the pause volume is the day bar's growth times the window's
   for (let t = start; t < end; t += 30_000) ats.push(t);
   ats.push(end);
   ats.forEach((t, i) => rounds.push({ at: t, ok: true, reads: new Map([["R", rd({ p: i === ats.length - 1 ? 150 : 100, dayV: 1_000_000 + (i === ats.length - 1 ? 10_000 : 0), tt: t, mT: t - 30_000, mL: 100 })]]) }));
-  const r = wouldBeList(["R"], rounds, { kind: "pause", openAtMs: OPEN, windowStartMs: start, endMs: pause - 10_000, listAtMs: end, tradeDate: "2026-12-14", preset: aggr, ceilingUsd: 250, cushionFraction: null, size: 30 });
+  const r = wouldBeList(["R"], rounds, { kind: "pause", openAtMs: OPEN, windowStartMs: start, endMs: pause - 10_000, listAtMs: end, tradeDate: "2026-12-14", preset: aggr, ceilingUsd: 250, cushionFraction: null, size: 30, pollMs: 30_000 });
   const inWin = rounds.filter((x) => x.at >= pause - 10_000 - 10 * 60_000);
   const mean = inWin.reduce((s, x) => s + x.reads.get("R")!.p!, 0) / inWin.length;
   assert.equal(r.list.length, 1, JSON.stringify(r.skips));
