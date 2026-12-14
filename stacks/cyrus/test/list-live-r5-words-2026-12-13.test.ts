@@ -200,5 +200,6 @@ test("B2: load afternoon whose hold clear fails: the reply never says trading re
   assert.doesNotMatch(on[0]!, /Resumed:|trading resumed/);
   r.ownerSays("status", "16:42:00");
   await r.at("16:42:05");
-  assert.match(r.said("commands").at(-1) ?? "", /List hold: on, entries refused: no names qualified for the live list at 8:45 AM CT \(for the rest of today\)/);
+  // Michael's decision 1 of 2026-12-14 (wording only): while the window runs, the route that ends it early and starts another is named.
+  assert.match(r.said("commands").at(-1) ?? "", /List hold: on, entries refused: no names qualified for the live list at 8:45 AM CT \(for the rest of today, unless you end this afternoon load window early with your own `stop` or `flatten` and another window writes one \(`load afternoon` again, while the account is flat and no close-out of this window is still running, until 1:30 PM CT\)\)/);
 });

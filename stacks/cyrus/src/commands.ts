@@ -16,7 +16,7 @@ import { CAPPED_PHASE, cappedNextReply, cappedNotStoredReply, cappedOnRefusal, c
 import { R1_PHASE, r1NextReply, r1NotStoredReply, r1On, r1Reply, r1StatusLine, r1StatusReply } from "./r1.ts";
 import { CONTROL_COMMAND_CURSOR, CONTROL_NOT_FLAT, CONTROL_STOP, clearPhases, setPhase, type DayRecord, type NotFlatState, type OrderRecord, type StopFlag, type Store } from "./store.ts";
 import { MAX_TRADES_PER_MINUTE, MAX_TRADES_PER_MINUTE_LOAD_DAY, MIN_MINUTES_BEFORE_CLOSE, describeLimits } from "./limits.ts";
-import { firstEntryAt, firstEntryMinutes } from "./first-entry.ts";
+import { firstEntryAt, firstEntryMinutes, laterListWritten } from "./first-entry.ts";
 import { holdPhase, listHoldOn, listHoldState, writtenPhase, type ListChances } from "./list-hold.ts";
 import { rescreenPhase } from "./rescreen.ts";
 import { addMinutes, centralClock, dayWord, etDate, sessionPhase } from "./time.ts";
@@ -336,6 +336,8 @@ function laterId(a: string, b: string): boolean {
 export function firstEntryStatus(day: DayRecord, setting: number, listMinutes?: number): string {
   const f = firstEntryAt(day, setting, listMinutes);
   if (!f) return "";
+  // Decision 1 of 2026-12-14 (wording only): once a later list has replaced the morning's, the morning's first entry note is not shown.
+  if (f.afterList && laterListWritten(day)) return "";
   return f.afterList ? `Entries from ${f.clock} today, once the live list is built (${listMinutes} minutes after the open)` : `Entries from ${f.clock} today (${setting} minutes after the open)`;
 }
 
@@ -1157,14 +1159,52 @@ export class CommandProcessor {
   // pause's while it can still run (secondPauseSkipWhy; with the first pause still on, only once trading resumes by `go`). `load afternoon`:
   // while it is switched on and before its last time (1:30 PM CT). None after an afternoon load window started or on a load day. A failed
   // read of the pause record names no pause (it never promises a list it cannot see).
+  // Decision 1 of 2026-12-14 (wording only): adds `noPauseLeft` (list-hold.ts ListChances) when `load afternoon` is named without its
+  // again form and no pause list is still to come. `list`, `afternoon` and `afternoonAgain` are exactly listChancesFor's.
   private async listChances(day: DayRecord, now: Date): Promise<ListChances> {
+    const c = await this.listChancesFor(day, now);
+    if (!c.afternoon || c.afternoonAgain || c.list) return c;
+    return (await this.noPauseLeft(day, now)) ? { ...c, noPauseLeft: true } : c;
+  }
+
+  // No mid-day pause is on now and none is still to come today: after the first pause's time, neither pause record is on, and the second
+  // pause has run (its record is written), was skipped, or has no time today. False when a record cannot be read (the words then stay as before).
+  private async noPauseLeft(day: DayRecord, now: Date): Promise<boolean> {
+    const mt = middayTimes(day);
+    if (!mt || now < mt.pauseAt) return false;
+    try {
+      const p1 = await readPause(this.d.store, day.tradeDate);
+      const p2 = await readPause2(this.d.store, day.tradeDate);
+      if (p1?.on || p2?.on) return false;
+      if (secondPauseAt(day) && !p2 && !day.phases[MIDDAY2_SKIPPED_PHASE]) return false;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // True only when the stop flag was read and is off (words only; false on a failed read).
+  private async stopOffForWords(): Promise<boolean> {
+    try {
+      const stop = await this.d.store.getControl<StopFlag>(CONTROL_STOP);
+      return !stop?.on;
+    } catch {
+      return false;
+    }
+  }
+
+  private async listChancesFor(day: DayRecord, now: Date): Promise<ListChances> {
     const mt = middayTimes(day);
     if (!mt || isLoadDay(day)) return { list: null, afternoon: null };
     // Round 7 (group 2 round 6 finding 2; Michael's decision 1 of 2026-12-13, night; wording only): once a window has started no pause re-screen runs, but if
     // Michael's own `stop` or `flatten` ended it early, `load afternoon` may start another (loadAfternoonRefusal), until 1:30 PM CT.
     if (afternoonLoadStart(day)) {
       const again = this.d.loadAfternoonEnabled === true && afternoonMayStartAgain(day) && now < mt.resumeUntil;
-      return { list: null, afternoon: again ? centralClock(mt.resumeUntil) : null, afternoonAgain: again };
+      // Decision 1 of 2026-12-14 (wording only): while the window runs (not ended early), a `stop` or `flatten` during it lets another start.
+      // Group 2 round 1 (B1): only while no stop is on (read here as a value only; a failed read leaves the route out): after the daily
+      // loss stop, `load afternoon` is refused whatever Michael sends.
+      const running = this.d.loadAfternoonEnabled === true && !again && inAfternoonLoad(day, now) && now < mt.resumeUntil && (await this.stopOffForWords());
+      return { list: null, afternoon: again ? centralClock(mt.resumeUntil) : null, afternoonAgain: again, ...(running ? { windowRunning: centralClock(mt.resumeUntil) } : {}) };
     }
     const afternoon = this.d.loadAfternoonEnabled && now < mt.resumeUntil ? centralClock(mt.resumeUntil) : null;
     let p1: MiddayPause | null;

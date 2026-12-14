@@ -74,7 +74,8 @@ test("finding 1 (Q6g): after the window ended early by `stop`, its close-out, `r
   await settle();
   const after = r.said("commands").slice(n);
   const status = after.find((t) => t.startsWith("**Status**")) ?? "";
-  const conditional = "(`load afternoon` again, since your own `stop` or `flatten` ended today's window early: at a mid-day pause, or after your own `stop`, while the account is flat, until 1:30 PM CT)";
+  // Decision 1 of 2026-12-14 (wording only): the close-out condition added (piece 3 group 2 round 8 note).
+  const conditional = "(`load afternoon` again, since your own `stop` or `flatten` ended today's window early: at a mid-day pause, or after your own `stop`, while the account is flat and no close-out of that window is still running, until 1:30 PM CT)";
   assert.ok(holdLine(status).includes(conditional), holdLine(status));
   for (const t of after) assert.doesNotMatch(t, /ended today's window early, once its close-out is flat/, t);
   n = r.said("commands").length;

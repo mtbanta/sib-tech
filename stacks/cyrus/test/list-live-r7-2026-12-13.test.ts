@@ -33,8 +33,11 @@ test("finding 2: after Michael's stop ended today's window early, the hold's wor
   assert.deepEqual(await c.commands.listChances(day, z("16:57:00")), { list: null, afternoon: "1:30 PM CT", afternoonAgain: true });
   assert.deepEqual(await c.commands.listChances(day, z("19:31:00")), { list: null, afternoon: null, afternoonAgain: false }, "not after 1:30 PM CT");
   const once = { ...day0, phases: { ...day0.phases, loadAfternoon: z("16:40:00").toISOString() } };
-  assert.deepEqual(await c.commands.listChances(once, z("16:57:00")), { list: null, afternoon: null, afternoonAgain: false }, "a window not ended early: none");
+  // Michael's decision 1 of 2026-12-14 (wording only): while that window still runs, a `stop` or `flatten` during it lets another start, so
+  // that route is named (windowRunning); `afternoon` stays null (`go`'s refusal and the start-up check read it). Once it has ended: none.
+  assert.deepEqual(await c.commands.listChances(once, z("16:57:00")), { list: null, afternoon: null, afternoonAgain: false, windowRunning: "1:30 PM CT" }, "a window running, not ended early: only the stop route");
+  assert.deepEqual(await c.commands.listChances(once, z("17:15:00")), { list: null, afternoon: null, afternoonAgain: false }, "a window ended, not early: none");
   const held = { phases: { [LIST_HOLD_PHASE]: z("14:00:00").toISOString(), listTime: `${z("14:45:05").toISOString()}|none|0` } as Record<string, string> };
   const s = listHoldState(held, { listModeOn: true, listClock: "8:45 AM CT", listAt: z("14:45:00"), now: z("16:57:00"), chances: { list: null, afternoon: "1:30 PM CT", afternoonAgain: true } });
-  assert.match(s?.until ?? "", /^for the rest of today, unless another afternoon load window writes one \(`load afternoon` again, since your own `stop` or `flatten` ended today's window early: at a mid-day pause, or after your own `stop`, while the account is flat, until 1:30 PM CT\)$/, JSON.stringify(s));
+  assert.match(s?.until ?? "", /^for the rest of today, unless another afternoon load window writes one \(`load afternoon` again, since your own `stop` or `flatten` ended today's window early: at a mid-day pause, or after your own `stop`, while the account is flat and no close-out of that window is still running, until 1:30 PM CT\)$/, JSON.stringify(s));
 });
