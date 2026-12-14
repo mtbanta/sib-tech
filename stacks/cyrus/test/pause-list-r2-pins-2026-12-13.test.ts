@@ -199,7 +199,7 @@ test("decision 2 (night): a deploy after the 12:30 hold but before the held list
   const lines = said(r2, n, "commands");
   assert.ok(!lines.some((t) => /^Resumed after release/.test(t)), JSON.stringify(lines));
   const line = lines.find((t) => /^Release NEWREL started while flat and paused/.test(t)) ?? "";
-  assert.equal(line, "Release NEWREL started while flat and paused. I stay paused, since a `go` now would be refused: the live list built at the second pause's time isn't ready yet (it is built from the minutes before that time, and posted in trading). The pause stays on; send `go` again once the list is posted.");
+  assert.equal(line, "Release NEWREL started while flat and paused. I stay paused, since a `go` now would be refused: the live list built at the second pause's time isn't ready yet (it is built from the minutes before that time, and posted in trading). The pause stays on; send `go` once the list is posted.");
   assert.equal((await readPause(r.store, D))?.on, true, "the pause stays on");
 });
 

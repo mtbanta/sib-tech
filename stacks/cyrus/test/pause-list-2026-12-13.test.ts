@@ -412,7 +412,7 @@ test("(b), answer 4: a `go` before the pause list is written is refused with a l
   m.r.ownerSays("go", "16:30:25");
   await m.r.at("16:30:30");
   await settle();
-  assert.ok(m.r.said("commands").some((x) => x === "Not resumed: the live list for after the mid-day pause isn't ready yet (it is built from the minutes before the pause once the close-out is flat, and posted in trading). The pause stays on; send `go` again once the list is posted."), JSON.stringify(m.r.said("commands").slice(-2)));
+  assert.ok(m.r.said("commands").some((x) => x === "Not resumed: the live list for after the mid-day pause isn't ready yet (it is built from the minutes before the pause once the close-out is flat, and posted in trading). The pause stays on; send `go` once the list is posted."), JSON.stringify(m.r.said("commands").slice(-2)));
   assert.equal((await readPause(m.r.store, D))?.on, true, "the pause stays on");
   assert.ok(listHoldOn(await m.get()), "the hold stays");
   assert.ok(!m.r.said("commands").some((x) => /^Resumed:/.test(x)));
@@ -530,7 +530,7 @@ test("answer 4: an empty 10:30 list, then at 12:30 a list from the second window
   assert.equal(d.phases.midday2, undefined);
   const post = m.r.said("trading").filter((t) => /^Live list for the session after the mid-day pause \(1\), built at the second pause's time \(12:30 PM CT\)/.test(t));
   assert.equal(post.length, 1, JSON.stringify(m.r.said("trading").slice(-2)));
-  assert.match(post[0]!, /\nThe mid-day pause is still on: trading starts on this list only when you send `go`\.\nPaper trading only\.$/);
+  assert.match(post[0]!, /\nThe mid-day pause is still on: trading starts on this list when you send `go`, or after a mid-day deploy before 1:30 PM CT \(unless `hold` is set or a stop is on\)\.\nPaper trading only\.$/);
   const n = m.r.said("commands").length;
   m.r.ownerSays("go", "18:35:00");
   await m.r.at("18:35:05");
@@ -557,7 +557,7 @@ test("answer 4: a `go` at 12:30 before the 12:30 list is written is refused with
   m.r.ownerSays("go", "18:30:02");
   await m.r.at("18:30:03");
   await settle();
-  assert.ok(m.r.said("commands").slice(n).some((t) => t === "Not resumed: the live list built at the second pause's time isn't ready yet (it is built from the minutes before that time, and posted in trading). The pause stays on; send `go` again once the list is posted."), JSON.stringify(m.r.said("commands").slice(n)));
+  assert.ok(m.r.said("commands").slice(n).some((t) => t === "Not resumed: the live list built at the second pause's time isn't ready yet (it is built from the minutes before that time, and posted in trading). The pause stays on; send `go` once the list is posted."), JSON.stringify(m.r.said("commands").slice(n)));
   assert.equal((await readPause(m.r.store, D))?.on, true);
   ready = true;
   for (const t of ["18:30:35", "18:31:35", "18:32:00"]) { await m.r.at(t); await settle(); }

@@ -88,7 +88,11 @@ export function listStepWords(out: { outcome: "none" | "failed"; detail: string 
 // `heldEnded` (piece 5): the list at the second pause's time (answer 4) will not come, since the mid-day pause ended before it was written.
 // `afternoonAgain` (piece 3, round 7): the window was started today and Michael's own `stop` or `flatten` ended it early, so `load afternoon`
 // may start it again.
-export type ListChances = { list: string | null; afternoon: string | null; heldEnded?: boolean; afternoonAgain?: boolean };
+// Michael's decision 1 of 2026-12-14 (wording only): `noPauseLeft`, no mid-day pause is on now or still to come today (read from the pause
+// records; only when they could be read), so `load afternoon`'s pause route is not named; `windowRunning`, an afternoon load window is running
+// and was not ended early, with the time until which `load afternoon` is accepted: a `stop` or `flatten` during it lets another start. Words
+// only: `afternoon`, which `go`'s refusal and the start-up check read, is unchanged by both.
+export type ListChances = { list: string | null; afternoon: string | null; heldEnded?: boolean; afternoonAgain?: boolean; noPauseLeft?: boolean; windowRunning?: string | null };
 
 // Fix (b) of piece 3 (Michael's answer 2 of 2026-12-13, evening: "resume and status must never say entries are on while the hold refuses
 // them"): why the "list pending" hold refuses entries now, or will from Armed (the 8:15 step can end with no list before the hold is written),
@@ -138,12 +142,20 @@ function pauseHoldState(day: Pick<DayRecord, "phases">, k: 1 | 2, chances: ListC
 // `load afternoon` while it is still accepted.
 function laterWords(c: ListChances | undefined): string {
   // Round 6 (group 2 finding 2 of round 5): `load afternoon` named with its conditions, never as if it were accepted now.
+  // Decision 1 of 2026-12-14 (wording only): the again words add that no close-out of the earlier window may still be running (piece 3 group
+  // 2 round 8 note: `load afternoon` is refused while it runs, though the account is flat); a running window names the `stop` route that ends
+  // it early (piece 3 group 2 rounds 7 and 8 note); with no mid-day pause on or still to come, only the `stop` route is named (piece 5 group
+  // 2 round 5 note).
   const window = !c?.afternoon
-    ? null
+    ? c?.windowRunning
+      ? `you end this afternoon load window early with your own \`stop\` or \`flatten\` and another window writes one (\`load afternoon\` again, while the account is flat and no close-out of this window is still running, until ${c.windowRunning})`
+      : null
     : c.afternoonAgain
       ? // Round 8 (group 2 round 7 finding 1): the routes as conditions, never as if accepted now (after `go` it needs a fresh `stop`).
-        `another afternoon load window writes one (\`load afternoon\` again, since your own \`stop\` or \`flatten\` ended today's window early: at a mid-day pause, or after your own \`stop\`, while the account is flat, until ${c.afternoon})`
-      : `an afternoon load window writes one (\`load afternoon\` at a mid-day pause, or after your own \`stop\` once that pause's close-out is flat, until ${c.afternoon})`;
+        `another afternoon load window writes one (\`load afternoon\` again, since your own \`stop\` or \`flatten\` ended today's window early: at a mid-day pause, or after your own \`stop\`, while the account is flat and no close-out of that window is still running, until ${c.afternoon})`
+      : c.noPauseLeft
+        ? `an afternoon load window writes one (\`load afternoon\` after your own \`stop\` or \`flatten\`, once the account is flat, until ${c.afternoon})`
+        : `an afternoon load window writes one (\`load afternoon\` at a mid-day pause, or after your own \`stop\` once that pause's close-out is flat, until ${c.afternoon})`;
   if (c?.list) return window ? `until ${c.list} or ${window}` : `until ${c.list} writes a list`;
   return window ? `for the rest of today, unless ${window}` : "for the rest of today";
 }

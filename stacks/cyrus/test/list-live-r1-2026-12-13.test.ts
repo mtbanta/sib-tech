@@ -130,7 +130,9 @@ test("the list write fails every time: 3 tries in all, then failed with one aler
   await run(m.r, "2026-11-02T14:25:00Z", "2026-11-02T14:52:00Z");
   assert.equal(m.ev("list_time_built").length, 1);
   assert.equal(m.ev("list_time_retry").length, 2);
-  assert.equal(m.r.said("alerts").filter((t) => /could not be built at the list time\*\* \(database down; 3 tries\)/.test(t)).length, 1);
+  // Michael's decision 1 of 2026-12-14 (wording only): the list was built (its write failed), so the alert says it could not be put in force.
+  assert.equal(m.r.said("alerts").filter((t) => /\*\*Today's live list was built but could not be put in force at the list time\*\* \(database down; 3 tries\)/.test(t)).length, 1);
+  assert.equal(m.r.said("alerts").filter((t) => /could not be built at the list time/.test(t)).length, 0);
   const day = await m.day();
   assert.ok(listHoldOn(day));
   assert.match(day!.phases[LIST_TIME_PHASE]!, /\|failed\|database down$/);

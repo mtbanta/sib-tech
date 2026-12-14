@@ -66,3 +66,13 @@ export function firstEntryClause(day: Pick<DayRecord, "phases" | "openAt"> | nul
 function listWriter(v: string | undefined): string | null {
   return v ? (v.split("|")[1] ?? "") : null;
 }
+
+// Michael's decision 1 of 2026-12-14 (wording only; group 2 round 4 note of piece 5): a list written by a later writer than the 8:45 step (a
+// pause's own list, of session 1 or 2, or the morning hold cleared by a pause re-screen or an afternoon load window) has replaced the
+// morning's, so `status` no longer says "Entries from 8:45 AM CT today, once the live list is built". The same test as firstEntryClause's
+// round 8 rule. Words only.
+export function laterListWritten(day: Pick<DayRecord, "phases"> | null | undefined): boolean {
+  if (!day?.phases) return false;
+  const writer = listWriter(day.phases[LIST_WRITTEN_PHASE]);
+  return Boolean(day.phases[writtenPhase(1)] || day.phases[writtenPhase(2)]) || writer === "rescreen" || writer === "load_afternoon";
+}
