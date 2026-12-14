@@ -2531,4 +2531,4 @@ This was read with the approved Fly scripts at 1:51 AM CT. It covers only 07:31Z
 - **Release and machine:** "v69 complete 2026-12-14T07:31:02Z"; machine `847319a2d79518` "started" in sjc.
 - **The log reader:** 2 pages, 94 lines, stopped at an empty page.
 - **Since v69's `worker_started` at 07:31:13Z:** no further line. That means no restart, no `worker_stopping` and no error.
-- **What this check does not cover:** the worker writes little at night. The shadow watch's first real work (the pre-filter and the bulk asset read) starts at 8:16 AM CT, after the open's Armed step, so this check says nothing about it. Monday's reviews cover that.
+- **What this check does not cover:** the worker writes little at night. The shadow watch's first real work (the pre-filter and the bulk asset read) starts at 8:16 AM CT (before Armed at 8:25; the first draft of this line said "after", which was wrong), so this check says nothing about it. Monday's reviews cover that.
