@@ -3303,3 +3303,44 @@ The reviewer's report, received by message (summarized here):
 5. A stall the tries ride through leaves no row until the hook piece is built (Michael knows).
 
 **Both groups have passed:** group 1 in round 1 on `b4b783c`, and group 2 in round 4 on `8bf95ba`. Next: merge into `main` with `--no-ff` now (no deploy), then after the 3:00 PM close the clean-copy suite and the deploy. The review copy `rv-a-g2` is deleted below (verdict logged; no later round reuses it).
+
+## Release 8ff28be deployed (v70) (written 3:12 PM CT Monday 2026-12-14, by `date` 3:11 PM)
+
+- **The release:**
+  - `main` merged `after1230-2026-12-14` at `8bf95ba` with `--no-ff` as `8ff28be`.
+  - `git diff --stat 8bf95ba main -- stacks` was empty.
+  - Pushed after a fetch; GitHub was not ahead.
+  - `main` already held the status piece and the hold-rule merge `00f6bb2`.
+- **The deploy copy:**
+  - A clean clone `--no-local`, checked out at `8ff28be`.
+  - Full suite there: 2,927 of 2,927.
+  - The `node_modules` link was then removed, and `git status` was clean.
+- **When:**
+  - After the 3:05 PM daily summary: the `mon-eod` wait fired at 21:05:30Z, with the summary written at 21:05:14Z.
+  - After the evening record for Tuesday. A bounded wait ran the checker check-only once a minute, at most 15 times, and found it on its fifth try at 21:10:11Z: Tuesday 2026-12-15 "pending", suggested largest position 250, loss stop 500, 100 a minute, borrowing cap 1.
+  - This way the restart could not interrupt the evening post.
+- **The checker:** `offhours-deploy.mjs`, blob `4fbd02c12f64`, the same as v69.
+  - Check-only, then the deploy: `checkout 8ff28be`, Alpaca clock closed, next open 2026-12-15 9:30 ET, positions 0, open orders 0, today approved, stop flag off (reason "owner command (resume)"). "all checks passed (outside market hours)".
+  - Fly: image `deployment-01M9V68SM36P08BXYNVRENKAJT`, machine `847319a2d79518` "now in a good state".
+  - Exit 0 at 21:11:05.851Z.
+- **Fly, read with the approved scripts:**
+  - "v70 complete 2026-12-14T21:10:49Z deployment-01M9V68SM36P08BXYNVRENKAJT".
+  - The machine is started in sjc.
+- **Logs:**
+  - v69's `worker_stopping` (SIGINT, 21:10:52.892Z), then "Main child exited normally with code: 0".
+  - v70's `worker_started` at 21:10:58.444Z with `"deploy":true`, `closeoutMinutesBeforeClose` 15, pauses 10:30 and 12:30, `liveListSize` 25, `liveListTime` "off", `trendPreset` "conservative", `shadowWatch` "on", `watchSetSize` 300 (the log reader cuts the line there).
+  - No error lines. The two WARN lines (hallpass, checksum offload) are Fly's usual start-up lines.
+- **Rollback:**
+  - `rollback-v70` → `8ff28be`, pushed.
+  - `rollback-v69` → `59eb403` and `rollback-v68` → `a29a368` stay on GitHub.
+- **CLAUDE.md:**
+  - The state line now names v70.
+  - The v69 line is archived in `builds/claude-md-archive-1.md` after the v68 line. The copy was checked EQUAL by script, 1,668 bytes.
+  - The range reads "to 2026-12-14 at 1:31 AM, releases v10 to v69".
+- **What runs on Tuesday:**
+  - Trading is unchanged: the list time, the trend list, the open-position cap and the list check all stay off.
+  - The shadow watch reads every 15 s. Its pause windows end 30 s before each pause, and its waits after a failed read are 15 s, then 30 s.
+  - The hold rule judges only the reads that exist.
+  - `status` is shorter.
+  - Any Alpaca stall the worker's own refresh sees writes one `alpaca_stall` row.
+- **End-of-day review:** started at about 3:08 PM CT with a fresh analyst. It covers the afternoon, the shadow watch's 12:30 window, "the 2:45 window" (the code has none; the analyst is asked to say so) and the stalls seen another way, since v69 could not write a stall row.

@@ -37,6 +37,15 @@ The earlier resume note of 2026-12-08 (3:00 AM CT) and the build-night paragraph
 
 ## Current Stage
 
+**Update, 2026-12-14 (Monday, 3:12 PM CT, by `date` 3:11 PM): v70 (`8ff28be`) live, deployed at 3:10 PM CT after the daily summary and Tuesday's evening record.** Three pieces of Monday, each reviewed:
+- the `status` length trims (Michael's decisions of 8:30 AM and his answers after them): group 2 PASS in round 3;
+- the hold rule judging only the reads that exist, the shadow watch every 15 s, slot counts recorded (decisions 2 to 4 of 11:18 AM): group 1 PASS in round 2, group 2 PASS in round 3;
+- Michael's items 1 to 4 after the 12:30 review (the `alpaca_stall` row, pause windows ending 30 s before the pause, the list step every 15 s, waits after a failed read 15 s then 30 s, the pause skip wording, the held tests): group 1 PASS in round 1; group 2 STOP AND FLAG in round 3 on the stall row's timing words, then PASS in the extra round 4 Michael approved.
+
+Trading is unchanged (the list time, the trend list, the open-position cap and the list check stay off; the shadow watch is on, read only). Next: the end-of-day review of Monday (running); then the tests-and-comments commit Michael approved (his answer 4 of 2026-12-14: the four timing-guard tests, N-B, N-C, O3 and the comment wordings, group 1, no worker deploy), with round 4's wording notes; later, the records-only hook for stalls the client's retries ride through (his "words now, hook later"). Rollback: `rollback-v69`. See the C2 log, from "Release 8ff28be deployed". Paper trading only; research input for a human decision, never an instruction to act.
+
+The entry below (2026-12-14, 1:44 AM) is superseded by the one above; it moves to the next archive at the session restart.
+
 **Update, 2026-12-14 (Monday, 1:44 AM CT; first given as 1:50 AM, a guess): v69 (`59eb403`) live with the shadow watch on, everything else off.** By Michael's decisions of 2026-12-14 (about 12:30 AM CT):
 - decision 1, the wording items (words and messages only): PASS in both groups in round 2 and round 3 (of 3);
 - decision 2, two test-only pins: PASS in group 1 in rounds 1, 2 and 3;
