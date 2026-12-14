@@ -199,6 +199,24 @@ export interface ReadNote {
   failed: (number | "network")[];
 }
 
+// Michael's item 3 of 2026-12-14, evening (records only): "a row when the Alpaca client's own retries ride through a stall of about 20 s or
+// more". A read made through `read()` that is answered on its second or third try, RIDDEN_STALL_MS or more after its first try began, is
+// told to `onRiddenStall` (stall-log.ts keeps and writes the rows). `startedAt`: the clock just before the first try was sent (before its
+// request was charged and counted); `answeredAt`: the clock once the answering try's body was read and parsed; `lengthMs`: the difference
+// (the earlier tries, the client's waits between them and the answering try; nothing the caller did before or after). `tries`: the tries
+// sent (2 or 3); `failed`: each failed try's answer in order, as ReadNote (its HTTP status, 0 for a request this client refused to send,
+// or "network" for no answer). Writes (an order send's own 429 waits included) and the cancel loops are not watched; a lookup an order send
+// makes through `read()` after an unclear answer is a read like any other.
+export const RIDDEN_STALL_MS = 20_000;
+export interface RiddenStall {
+  path: string;
+  startedAt: number;
+  answeredAt: number;
+  lengthMs: number;
+  tries: number;
+  failed: (number | "network")[];
+}
+
 export interface TradingClientOptions {
   fetchImpl?: typeof fetch;
   // Pause between retries of a read. Tests set this to 0.
@@ -208,6 +226,12 @@ export interface TradingClientOptions {
   // The redesign of 2026-11-14, part 1 (statistics only): told just before every request is sent, with its path (the shared request
   // budget counts requests per tag). Must not throw; an error in it is caught and ignored.
   onSend?: (path: string) => void;
+  // Item 3 of 2026-12-14, evening (records only; see RiddenStall): told, synchronously and never awaited, just before such a read returns
+  // its answer. An error in it (or a promise it returns that rejects) is caught and ignored; the read's tries, waits, answer and errors are
+  // the same with it or without it.
+  onRiddenStall?: (info: RiddenStall) => void;
+  // The clock RiddenStall's times are read from (milliseconds). Tests set it; the worker uses Date.now. Used for nothing else.
+  nowMs?: () => number;
 }
 
 export class AlpacaTrading {
@@ -217,6 +241,8 @@ export class AlpacaTrading {
   private readonly retryDelayMs: number;
   private readonly onRate: ((info: RateInfo) => void) | undefined;
   private readonly onSend: ((path: string) => void) | undefined;
+  private readonly onRiddenStall: ((info: RiddenStall) => void) | undefined;
+  private readonly nowMs: () => number;
 
   constructor(settings: Settings, options: TradingClientOptions = {}) {
     assertPaperHost(PAPER_TRADING_BASE_URL);
@@ -226,6 +252,8 @@ export class AlpacaTrading {
     this.retryDelayMs = options.retryDelayMs ?? 500;
     this.onRate = options.onRate;
     this.onSend = options.onSend;
+    this.onRiddenStall = options.onRiddenStall;
+    this.nowMs = options.nowMs ?? Date.now;
   }
 
   // One HTTP call. No retry here.
@@ -281,15 +309,21 @@ export class AlpacaTrading {
   // Reads retry on network errors, 429 and 5xx. Writes never retry here.
   // B1 of 2026-12-10 (Michael's decision, records only): a caller may hand in a note, which this fills in with the number of tries sent
   // and each failed try's answer. The note changes nothing about the read: the same tries, the same waits, the same answer or error.
+  // Item 3 of 2026-12-14, evening (records only): the lines marked "ridden stall" only note the time and the failed answers for
+  // `onRiddenStall` and tell it (tellRidden, which never throws); they change nothing the read sends, waits, returns or throws.
   private async read(path: string, query?: Record<string, string>, note?: ReadNote): Promise<unknown> {
     let last: unknown;
+    const ridden = this.onRiddenStall ? { startedAt: this.clock(), failed: [] as (number | "network")[] } : null; // ridden stall
     for (let attempt = 0; attempt < 3; attempt++) {
       if (note) note.tries = attempt + 1;
       try {
-        return await this.once("GET", path, query);
+        const value = await this.once("GET", path, query);
+        if (ridden && attempt > 0) this.tellRidden(path, ridden.startedAt, attempt + 1, ridden.failed); // ridden stall
+        return value;
       } catch (err) {
         last = err;
         if (note) note.failed.push(err instanceof AlpacaError ? err.status : "network");
+        if (ridden) ridden.failed.push(err instanceof AlpacaError ? err.status : "network"); // ridden stall
         const retryable = !(err instanceof AlpacaError) || err.status === 429 || err.status >= 500;
         // Item 2 of 2026-11-13 and the redesign of 2026-11-14: inside a budgeted try, a retry is sent only while its reservation has room.
         if (!retryable || attempt === 2 || !retryAllowedInScope()) break;
@@ -297,6 +331,29 @@ export class AlpacaTrading {
       }
     }
     throw last;
+  }
+
+  // The clock for RiddenStall only; NaN if the clock throws (then nothing is told).
+  private clock(): number {
+    try {
+      return this.nowMs();
+    } catch {
+      return NaN;
+    }
+  }
+
+  // Records only, never throws, never awaited: tells `onRiddenStall` about a read answered after at least one failed try, when it took
+  // RIDDEN_STALL_MS or more from its first try's start.
+  private tellRidden(path: string, startedAt: number, tries: number, failed: (number | "network")[]): void {
+    try {
+      const answeredAt = this.clock();
+      const lengthMs = answeredAt - startedAt;
+      if (!(lengthMs >= RIDDEN_STALL_MS)) return;
+      const r: unknown = this.onRiddenStall?.({ path, startedAt, answeredAt, lengthMs, tries, failed: [...failed] });
+      if (r && typeof (r as { then?: unknown }).then === "function") (r as Promise<unknown>).then(undefined, () => undefined);
+    } catch {
+      /* records only: an observer must never break a read */
+    }
   }
 
   async getAccount(): Promise<Account> {

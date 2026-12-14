@@ -11,8 +11,9 @@
 //    every try times out the failure is noted about 31.5 s after that refresh began, and the pass waits at least that long.
 //  - A stall that the client's tries ride through (answered on a second or third try: 10.5 s or 21.5 s of waiting a read when the earlier
 //    tries timed out, plus the answering try's own time, up to about 31.5 s if the third answer comes just inside its limit) leaves no
-//    row at all: no refresh failed. Such a stall can still hold decisions up for 20 s or more. (Michael's answer of 2026-12-14: said here
-//    now; a records-only hook on the client's failed tries is a later piece.)
+//    alpaca_stall row: no refresh failed. Such a stall can still hold decisions up for 20 s or more. Since Michael's item 3 of 2026-12-14
+//    (evening; "The short-stall hook, records only") each read whose tries rode through it leaves an `alpaca_stall_ridden` row instead,
+//    when RIDDEN_STALL_MS (20 s) or more passed from that read's first try's start to its answer; see RiddenLog below.
 //  - endAt is the worker's next good read, which can come well after Alpaca answers again: other reads of the same view (the gate's
 //    re-read before an entry, the carried-position scan) are not seen here, and when one of them finds Alpaca answering first the worker
 //    skips its own read while the view is fresh (and while the request budget has no room). Its next own read comes one refresh interval
@@ -197,6 +198,72 @@ export class StallLog {
       });
     }
     this.done = keep;
+    return out;
+  }
+}
+
+// RIDDEN STALLS (Michael's item 3 of 2026-12-14, evening, word for word: "The short-stall hook, records only: a row when the Alpaca client's
+// own retries ride through a stall of about 20 s or more."). Records only: nothing here changes what the worker or the client does, sends,
+// waits or refuses. Paper trading only; research input for a human decision, never an instruction to act.
+//  - What is seen: every read the worker's Alpaca client makes through its retrying `read()` (any caller: the view refresh, the gate's
+//    re-read before an entry, the order sync, the rest) that is answered on its second or third try, RIDDEN_STALL_MS (20 s) or
+//    more after its first try began (alpaca-trading.ts, RiddenStall). Not seen: a read answered on its first try, however slow (one try is
+//    at most 10 s); a read that fails after its tries (it throws; the worker's own refresh then leaves an alpaca_stall row as above, other
+//    callers none); a read in a try whose client retries are limited and had no room for a retry (it fails after one try); writes (an
+//    order send's own 429 waits included); and the cancel loops, which retry in their own code. A lookup an order send makes through
+//    `read()` after an unclear answer is a read like any other.
+//  - Its row (`alpaca_stall_ridden`, a warn row, so the run log stores it; a name of its own so the alpaca_stall rows, their fields and
+//    their count stay as they were): date (the market's calendar date, New York, at answeredAt); path (the read's path, no query); startAt
+//    (just before its first try was sent); answeredAt (once the answering try's body was read and parsed); lengthMs (the difference: the
+//    failed tries, the client's waits between them, 0.5 s then 1 s, and the answering try); tries (2 or 3); failed (each failed try's
+//    answer in order: its HTTP status, 0 for a request the client refused to send, or "network"). One stall can leave several rows, one
+//    for each read that rode through it (a day's rows are not one row a stall).
+//  - When written: kept in memory and written at the close (the same passes, in the 10 minutes after the market's close, that write the
+//    alpaca_stall rows still waiting), and at once when the date changes (the worker's first pass on another date writes every row of an
+//    earlier date). A row kept after the close's passes (a read in the evening) is written by the first pass on the next date. A restart
+//    loses what is in memory, as for alpaca_stall. Never written from inside the read itself: the client only hands the row over.
+//  - Bounds: at most RIDDEN_ROWS_A_DAY rows a date, its own count, apart from the alpaca_stall rows' (the last one says so: further ones
+//    that date are not recorded).
+export const RIDDEN_ROWS_A_DAY = 20;
+
+export type RiddenRow = {
+  date: string;
+  path: string;
+  startAt: string;
+  answeredAt: string;
+  lengthMs: number;
+  tries: number;
+  failed: (number | "network")[];
+  lastRowToday?: true;
+};
+
+export class RiddenLog {
+  private held: RiddenRow[] = [];
+  private counted = { date: "", count: 0 };
+
+  // One read the client's tries rode through, answered on date `date` (kept in memory; at most RIDDEN_ROWS_A_DAY a date).
+  add(date: string, info: { path: string; startedAt: number; answeredAt: number; lengthMs: number; tries: number; failed: (number | "network")[] }): void {
+    if (this.counted.date !== date) this.counted = { date, count: 0 };
+    if (this.counted.count >= RIDDEN_ROWS_A_DAY) return;
+    this.counted.count++;
+    this.held.push({
+      date,
+      path: String(info.path),
+      startAt: new Date(info.startedAt).toISOString(),
+      answeredAt: new Date(info.answeredAt).toISOString(),
+      lengthMs: info.lengthMs,
+      tries: info.tries,
+      failed: [...info.failed],
+      ...(this.counted.count === RIDDEN_ROWS_A_DAY ? { lastRowToday: true as const } : {}),
+    });
+  }
+
+  // The rows to write now, on date `date`: every row of another date (the date changed); with `closed` (the passes after the close), every
+  // row. The rest stay kept.
+  take(date: string, closed: boolean): RiddenRow[] {
+    if (this.held.length === 0) return [];
+    const out = closed ? this.held : this.held.filter((r) => r.date !== date);
+    this.held = closed ? [] : this.held.filter((r) => r.date === date);
     return out;
   }
 }
