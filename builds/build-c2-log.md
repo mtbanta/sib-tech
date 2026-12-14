@@ -3087,4 +3087,4 @@ The reviewer's report, received by message (summarized here):
   - waiting stalls not counted (2).
 - **Stall file:** 16 of 16.
 
-**Round 2 (written 2:13 PM CT, approximately; `date` read 2:04 PM before the suite):** `b3c076f` committed and pushed. The full suite passed, 2,925 of 2,925. Group 2 round 2 has started on the same review copy, brought forward to `b3c076f`. Group 1's round 1 on `b4b783c` is still running. The new commit adds one records-only line to the worker's pass after the close; group 2 round 2 is asked to check that it cannot change the pass.
+**Round 2 (written 2:07 PM CT Monday 2026-12-14, by `date`; first given as "2:13 PM, approximately", a guess):** `b3c076f` committed and pushed. The full suite passed, 2,925 of 2,925. Group 2 round 2 has started on the same review copy, brought forward to `b3c076f`. Group 1's round 1 on `b4b783c` is still running. The new commit adds one records-only line to the worker's pass after the close; group 2 round 2 is asked to check that it cannot change the pass.
