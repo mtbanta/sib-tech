@@ -2683,3 +2683,79 @@ Each rare state is one post. The builder counts "in the window with a stop flag"
 **A full suite was stopped by the builder mid-run**, because further edits were about to change its files. It was rerun after them.
 
 Round 2 fixes committed as `7106a8a`: full suite 2,896 of 2,896; secret scan clean; pushed by name ("SECRET SCAN (push): clean") after the fetch check (GitHub not ahead). Group 2 round 2 (of up to 3) started on a fresh clone of `7106a8a`, about 9:35 AM CT.
+
+## Status branch group 2 round 2 (of up to 3): CHANGES REQUIRED (written 9:37 AM CT Monday 2026-12-14, by `date`)
+
+The reviewer's report, as received by message (summarized here; nothing under checks 2, 7 or 10). It reproduced the builder's figures exactly and built 22 states.
+
+**Blocking 1: "ordinary states leave at least 200 free" is still not true.** Ordinary here means no stop flag and no loss stop. The ordinary states found under 200 free:
+- O8, an ordinary evening with `hold` set: 1,802 (198 free);
+- O9, an evening where the window's close-out was overtaken by the regular close-out: 1,855;
+- O10, O9 with `hold`: 1,870;
+- O12, a load day with an afternoon window, overtaken, with `hold`: 1,812.
+
+So the builder's "ordinary states already have 213 free", on which Michael's "Ordinary states only" answer rested, was not true. The fault is the builder's.
+
+**Blocking 2: the worker's third line can push a rare state into two posts.** "Last problem: ..." (worker.ts `statusLines`) was never in the tests.
+- Any such line splits the rarest state.
+- A long protection failure text measured 1,942 plus 278, two posts.
+- The line shows while a step keeps failing.
+
+**Confirmed true:**
+- every round 2 line in every state, including the three close-out states, after a later `go`, and a half day;
+- the capped and position-cap words.
+
+**No decision changed:** strings only.
+
+**Notes:**
+- Note 4, the after-open line on a load day, is judged incomplete, not untrue; it is a note for Michael.
+- A stop flag in the window can also come from the daily loss stop.
+- After Michael's own early end, the window line still reads by the clock. This is unchanged from before.
+- The pending view drops "where 1 means no borrowing".
+
+**Suite:** 2,896 of 2,896. Guard refusals: 0. Two quoting slips of the reviewer's own.
+
+**Next:** Round 3 is the last allowed. Both fixes go beyond the lines Michael approved (the mid-day cycle line; the worker's Last problem line), so the builder asks him before building.
+
+## Michael's two answers on round 3 (2026-12-14, received before 9:56 AM CT by `date`), saved verbatim
+
+**First question.** The builder said that its "213 free" figure was wrong. With `hold` set, or with the window's close-out overtaken, an ordinary evening reaches 1,870, and the untested "Last problem" line can split the rarest state. It offered two options:
+1. trim 2 more lines;
+2. count `hold` and an overtaken close-out as rare, and cut "Last problem" to 80 characters.
+
+**His answer, word for word:** "Option 2. When "Last problem" is cut to 80 characters in status, end it with a pointer to where the full text is (for example "... full text in alerts"), and make sure the full text is still posted or stored there."
+
+**Second question.** The builder made two corrections to its own options:
+1. "Full text in alerts" is not true for every problem: arming, lapse, mid-day, re-screen and command-read problems never alert, and alerts are rate-limited. The builder proposed ending the cut line with "... (full text in the run log)", with `status` writing the full text to the run log.
+2. Its option 2 was wrong: a cut Last problem line still adds about 125 characters, so the rarest stacked states become two posts while a step is failing (the second post is marked as continued; nothing is lost). Ordinary states stay one post.
+
+It asked whether to accept that.
+
+**His answer, word for word:** "Option 1. Store the full text in the run log once per distinct problem, not on every status call."
+
+**As the builder applies them:**
+- `hold` and an overtaken close-out count as rare: they need only one post, and there is no mid-day trim.
+- In `status` only, a Last problem text over 80 characters shows its first 80, then "... (full text in the run log)".
+- The full text is written to the run log (Fly's log and the database's run log, at warn level) once per distinct problem.
+- The rarest stacked states, while a step is failing, may be two posts.
+- Tests pin all of this. Then round 3, the last allowed.
+
+## Status branch: round 3 change (written 9:58 AM CT Monday 2026-12-14, by `date`)
+
+Under Michael's two answers above:
+
+- **worker.ts, display and logging only:**
+  - `lastProblemLine` shows a "Last problem" text of 80 characters or fewer whole. A longer one shows its first 80, then "... (full text in the run log)".
+  - The `status` path stores a cut text once per distinct problem: `warn` `last_problem_full` with the text, in Fly's log and the database run log, redacted as every log line is.
+  - A bounded set (100) remembers what is stored.
+  - `lastTickError` is set and cleared exactly as before; no other code changed.
+- **New test file `last-problem-2026-12-14.test.ts`:** 4 tests.
+  - Deliberate breaks: storing on every call, caught; cutting at 100, caught.
+- **Length tests:**
+  - round 2's O8, O9 and O10 are added to the rare states (one post);
+  - with a failing step, ordinary states stay one post;
+  - the rare states are at most two posts, every line present, the first marked as continued.
+- **Computed, not run:** the longest cut line is 124 characters plus a newline. So an ordinary evening with a failing step is about 1,912 characters, one post.
+- **Full suite:** running, then group 2 round 3, the last allowed.
+
+Round 3 change committed as `59b5aad`. Full suite 2,902 of 2,902. Secret scan clean. Pushed by name ("SECRET SCAN (push): clean") after the fetch check. The round 2 review copy was deleted. Group 2 round 3 (of 3, the last allowed) started at about 10:08 AM CT on a fresh clone of `59b5aad`.
