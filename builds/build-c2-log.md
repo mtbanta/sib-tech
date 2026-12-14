@@ -2463,7 +2463,7 @@ The reviewer's report, in summary:
 
 **Builder:** each of tonight's three items has now had three rounds; all passed. Decision 1 had round 1 in both groups (group 2 CHANGES REQUIRED, fixed), then round 2 PASS and round 3 PASS in both groups. Decisions 2 and 3 had rounds 1, 2 (on the merged tip) and 3 (on the deployed commit), each PASS. v69 stays running. Nothing to flag under the failure rule written before round 3.
 
-## Handoff for the next session (written 1:48 AM CT Monday 2026-12-14, by `date` 1:42 AM; to be updated at 7:30 AM if this session is still open)
+## Handoff for the next session (written 1:43 AM CT Monday 2026-12-14, between `date` readings of 1:42 and 1:44 AM; first given as 1:48 AM, a guess; to be updated at 7:30 AM if this session is still open)
 
 - **Live:** v69, `59eb403`.
   - It is v68 plus Michael's decisions 1 to 3 of 2026-12-14: the wording items, two test-only pins, and `SHADOW_WATCH = "on"`.
