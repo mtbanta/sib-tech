@@ -28,6 +28,7 @@ import type { Signal } from "./strategy.ts";
 import { inRequestScope } from "./request-scope.ts";
 import { centralTime, etDate, minutesBetween } from "./time.ts";
 import { cappedAt, cappedRefusal } from "./capped.ts";
+import { LIST_PENDING, listHoldOn } from "./list-hold.ts";
 
 // The refusal while the mid-day cycle has entries paused.
 export const MIDDAY_PAUSED = "paused for the mid-day cycle";
@@ -119,13 +120,19 @@ export function clientOrderIdFor(date: string, symbol: string, n: number): strin
 
 // Refusals that are normal flow control at volume (a full minute, a held name). They are counted and written down
 // as one line per reason per minute, not one row each.
-const FLOW_REASONS = [/^open positions cap reached$/, /^not on the current list$/, /^load day: entries start/, /^my commands /, /^trades-per-minute/, /^holding back for safety/, /^already holding/, /^an entry for this symbol is still working/, /^the signal waited/, /^Alpaca refused this symbol a moment ago/, /^too close to the close for a new entry/, /^protecting positions first/];
+const FLOW_REASONS = [/^the list for this session is not built yet \(list pending\)$/, /^open positions cap reached$/, /^not on the current list$/, /^load day: entries start/, /^my commands /, /^trades-per-minute/, /^holding back for safety/, /^already holding/, /^an entry for this symbol is still working/, /^the signal waited/, /^Alpaca refused this symbol a moment ago/, /^too close to the close for a new entry/, /^protecting positions first/];
 
 const isActive = isActiveOrder;
 
 export class OrderGate {
   private readonly d: GateDeps;
   private chain: Promise<unknown> = Promise.resolve();
+
+  // Piece 3 (group 1 round 1, B1): resolves once every entry already queued has finished its run; never waits for one queued later. Reads
+  // nothing and decides nothing.
+  queueDrained(): Promise<void> {
+    return this.chain.then(() => undefined);
+  }
   private readonly writes = new Set<Promise<unknown>>();
   private readonly flow = new Map<string, { date: string; reason: string; count: number }>();
   private peak: { date: string; exposureUsd: number; equity: number } | null = null;
@@ -258,6 +265,9 @@ export class OrderGate {
     // Michael, 2026-11-12 (afternoon): once the afternoon load window's 30 minutes are up, no entry until its close-out has finished
     // flat, by the clock alone, so entries stop even before the worker's pass writes the pause back on (group 1, round 1).
     if (afternoonCloseoutPending(day, now)) return this.refuse(date, symbol, AFTERNOON_WINDOW_ENDED);
+    // The "list pending" hold (piece 3, G2; list-hold.ts): written at Armed when the after-open list is switched on, cleared only by a written
+    // list. Read from the gate's own read of the day, so it fails closed with the database. Never written with LIVE_LIST_TIME "off".
+    if (listHoldOn(day)) return this.refuse(date, symbol, LIST_PENDING);
     // The list check (piece 2b), when switched on: the name must be on the day record's current list (the 8:15 list, a load day's list, a
     // re-screen's or the afternoon load window's, whichever was written last). No list, or a list that is not an array, refuses (fails closed).
     if (this.d.listCheck === true && !(Array.isArray(day.liveList) && day.liveList.includes(symbol))) return this.refuse(date, symbol, NOT_ON_LIST);

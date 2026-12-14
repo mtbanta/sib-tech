@@ -36,7 +36,9 @@ export function rescreenFailedThen(tries: number, lastError: string, then: strin
 // The round 2 name, kept for the end of the pause.
 export const rescreenFailedThenResumed = (tries: number, lastError: string): string => rescreenFailedThen(tries, lastError, RESCREEN_THEN_RESUMED);
 
-export type RescreenOutcome = "done" | "failed" | "skipped" | "notswitched";
+// Piece 5 (the pause lists from the window, only with the after-open list on): "none" (no name qualified) and "nolist" (the list could not be
+// built or switched in): the session has no list, the hold stays, and `go` is refused (pause-list.ts).
+export type RescreenOutcome = "done" | "failed" | "skipped" | "notswitched" | "none" | "nolist";
 export function rescreenValue(outcome: RescreenOutcome, at: Date, detail: string): string {
   return `${outcome}|${at.toISOString()}|${detail.replace(/\|/g, "/")}`;
 }
@@ -51,6 +53,8 @@ export function rescreenWords(v: string): string {
   if (outcome === "notswitched") return `ran but did not switch the list (${detail}), so the earlier list stayed`;
   if (outcome === "skipped" && detail.startsWith("failed ")) return `${detail}, so the earlier list stayed`;
   if (outcome === "skipped") return `did not run (${detail})`;
+  if (outcome === "none") return `found no qualifying names at ${at}, so the session had no live list`;
+  if (outcome === "nolist") return `could not give the session a list at ${at} (${detail}), so it had no live list`;
   return v;
 }
 

@@ -1,0 +1,158 @@
+// THE PAUSE LISTS FROM EACH PAUSE WINDOW (piece 5 of builds/c2-proposal-2026-12-13-screen-after-open-revised.md, sections 4.3 and 6;
+// Michael's answers of 2026-12-13, 12 in particular: "A go after an empty pause list is refused, with a Discord line saying why"). Paper
+// trading only. Research input for a human decision, never an instruction to act.
+//
+// Only with the after-open list on (LIVE_LIST_TIME, shipped "off": then today's daily-bar re-screen at each pause runs unchanged), on a
+// normal day. Load days and the afternoon load window are untouched (piece 7 waits for Michael's reading R1).
+//  - The window: the last RESCREEN_WINDOW_MINUTES (the preset's window, 15 conservative, 10 aggressive) before each pause, read by the same
+//    snapshot rounds as the morning (after-open.ts OpenWatch, one per pause), on the same watch set, while trading goes on. The last read is
+//    due 15 s before the pause and none starts later than 10 s before it (the close-out's quiet period, as the shadow watch of piece 1).
+//  - The hold: the "list pending" hold is written again for the pause (list-hold.ts, its own pair of day phases), once the pause's close-out
+//    has finished flat and before the flat mark lets `go` in.
+//  - The list: at the pause, from the window's reads in memory (no read at the pause), by the morning's rule with the window's start price as
+//    the reference (wouldBeList, kind "pause"); written, switched in by today's re-screen steps, then the hold cleared and the list posted.
+//  - No list (none qualify, or it cannot be built): the hold stays, the stream ends (the day record's list emptied), and `go` is refused for
+//    that pause (answer 12) with a line saying why. This replaces today's "a failed re-screen keeps the current list" in this mode.
+import { WATCH_PASS_SLACK_MS, WATCH_PAUSE_GAP_MS, type Preset } from "./shadow-watch.ts";
+import { holdPhase, holdSession, listMarkValue, listMarked, writtenPhase } from "./list-hold.ts";
+import { MIDDAY2_PHASE } from "./midday.ts";
+import { centralClock } from "./time.ts";
+import { rescreenPhase, rescreenValue } from "./rescreen.ts";
+
+// Round 5 (group 2 round 4 B1; wording only): a deploy that ends pause n before that pause's list step has an outcome or a written list. The
+// next pass's list step then finds the pause off and records "skipped" ("trading resumed before it could run"; worker.ts rescreenStep, which
+// also writes the session's hold if its write at the flat mark failed), so no list comes for this session, marked or not. The deploy line
+// therefore reads the hold as that step will leave it (the words `status` gives right after it), never "not built yet ... until it is
+// written". A view for the words only: nothing is written, and the day is returned unchanged when the list step already has an outcome
+// or the session's list is written.
+export function resumedBeforeListView<D extends { phases: Record<string, string> }>(day: D, n: 1 | 2, now: Date): D {
+  if (day.phases[rescreenPhase(n)] || day.phases[writtenPhase(n)]) return day;
+  return { ...day, phases: { ...day.phases, [holdPhase(n)]: day.phases[holdPhase(n)] ?? now.toISOString(), [rescreenPhase(n)]: rescreenValue("skipped", now, "trading resumed before it could run") } };
+}
+
+// The window's last read is due this long before the pause (piece 1's pause windows: 15 s; none starts later than 10 s before it).
+export const PAUSE_LIST_LAST_READ_BEFORE_MS = WATCH_PAUSE_GAP_MS + WATCH_PASS_SLACK_MS;
+
+export interface PauseWindow {
+  pauseMs: number;
+  startMs: number; // the window's first read, and its reference prices
+  listAtMs: number; // the window's last read: the list needs a good read at or after it
+}
+
+export function pauseWindow(pauseAt: Date, preset: Pick<Preset, "windowMinutes">): PauseWindow {
+  const pauseMs = pauseAt.getTime();
+  return { pauseMs, startMs: pauseMs - preset.windowMinutes * 60_000, listAtMs: pauseMs - PAUSE_LIST_LAST_READ_BEFORE_MS };
+}
+
+// Point (d), accepted by Michael (answer 5 of 2026-12-13, evening: "Piece 5's point (d), finishing a written list after a restart instead of
+// rebuilding it: accepted, for piece 3 too"): the pause list's own "written" mark, a day phase written right before the list itself, holding
+// the list (the shared helpers in list-hold.ts, as the 8:45 step's). A later try (after a restart, or after a step that failed once the mark
+// was written) finishes that list (writes it if needed, switches it in, clears the hold, posts it) and never builds another, so a restart
+// cannot replace a written list or lose its turned names (the stored turn-down state is put back for it).
+export const pauseListMarkPhase = (n: 1 | 2): string => `pauseList${n}`;
+export function pauseListMarkValue(at: Date, list: readonly string[]): string {
+  return listMarkValue(at, list);
+}
+export function pauseListMarked(day: { phases: Record<string, string> } | null | undefined, n: 1 | 2): string[] | null {
+  return listMarked(day, pauseListMarkPhase(n));
+}
+
+// Michael's answer 4 of 2026-12-13 (evening): "after an empty or failed 10:30 list, the 12:30 pause builds its own list, but it never ends the
+// pause by itself: post the list and wait for my go, as every pause does today." The first pause then stays on (its `go` was refused), so the
+// second pause's close-out never runs (it is recorded as skipped, as today); its window is still read, and at its time a list is built for
+// the session after it while the first pause stays on. True when the first pause's list ended with no list.
+export function firstListEmpty(day: { phases: Record<string, string> } | null | undefined): boolean {
+  const v = String(day?.phases?.[rescreenPhase(1)] ?? "");
+  return v.startsWith("none|") || v.startsWith("nolist|");
+}
+
+// The outcome a `go` for pause n reads: this pause's list, or, for a first pause still on after an empty or failed list, the list built at the
+// second pause's time once it has an outcome (answer 4). Undefined while no list has an outcome yet.
+export function goListOutcome(day: { phases: Record<string, string> }, n: 1 | 2): string | undefined {
+  if (n === 1 && firstListEmpty(day) && day.phases[rescreenPhase(2)]) return day.phases[rescreenPhase(2)];
+  return day.phases[rescreenPhase(n)];
+}
+
+// The reply to a `go` refused after an empty or failed pause list (answer 12), from the stored outcome (rescreen.ts): "none" (no name qualified)
+// or "nolist" (it could not be built, or was not switched in). Null for any other outcome, so `go` works as today. `later`: the second pause's
+// clock time when a list is still to be tried then (answer 4). `afternoon`: the time until which `load afternoon` is accepted now (round 2,
+// group 2 B2 of round 1: never leave out a way out that exists), or null.
+export function goRefusedForNoList(outcome: string | undefined | null, o: { later?: string | null; afternoon?: string | null } = {}): string | null {
+  const v = String(outcome ?? "");
+  const next = o.later ? `. A new list is tried at ${o.later} from the minutes before it and posted in trading; send \`go\` once it is posted` : "";
+  const window = o.afternoon ? `. Or send \`load afternoon\` before ${o.afternoon}: an afternoon load window builds its own list` : "";
+  if (v.startsWith("none|")) return `no names qualified for this session's live list, so there is no list and nothing can be entered. The pause stays on${next}${window}`;
+  if (v.startsWith("nolist|")) {
+    const why = v.split("|").slice(2).join("|");
+    return `this session's live list could not be built (${why}), so there is no list and nothing can be entered. The pause stays on${next}${window}`;
+  }
+  return null;
+}
+
+// Answer 4's held case: the first pause still waiting, after an empty or failed first list, for the list at the second pause's time. Never
+// once an afternoon load window has started (then no list is built at the second pause's time: the window's own screen decides) or once
+// session 1 has a written list (the window's list cleared its hold), nor once the second pause's close-out has run (round 2, group 1 and
+// group 2 B1 of round 1). The worker (rescreenStep), `go` and `listChances` all read this one check.
+export function heldForSecondTime(d: { phases: Record<string, string> }, o: { afternoonStarted: boolean }): boolean {
+  return !o.afternoonStarted && firstListEmpty(d) && !d.phases[writtenPhase(1)] && !d.phases[MIDDAY2_PHASE];
+}
+
+// Why a `go` for pause n would be refused now in pause-list mode (answers 4 and 12), or null when it would be accepted. One function for the
+// `go` command and the worker's lines that offer `go` (round 2, group 2 B1 and B3 of round 1), so they never disagree.
+// - Never refused once this session's list is written and its hold cleared, by any writer (the pause list, or an afternoon load window's
+//   list) (B1).
+// - Answer 4's held case (a first pause still on after an empty or failed list, waiting for the list at the second pause's time) never applies
+//   once an afternoon load window has started: then no list is built at the second pause's time (the window's own screen decides).
+type GoRefusalInput = { n: 1 | 2; now: Date; at2: Date | null; lastAt: Date | null; afternoonStarted: boolean; afternoon: string | null };
+export function pauseGoRefusal(d: { phases: Record<string, string> }, o: GoRefusalInput): string | null {
+  return goRefusalWhy(d, o)?.line ?? null;
+}
+
+// Michael's decision 2 of 2026-12-13 (night): "a mid-day deploy after an empty or failed pause list keeps the pause on, consistent with my
+// answer 4 (a go is refused then, so a deploy must not end the pause either)". The `go` refusal above when, and only when, it comes from an
+// empty or failed pause list: this pause's own list (or answer 4's list at the second pause's time) ended "none" or "nolist", or answer 4's
+// held wait after an empty or failed first list (before the second pause's time, after it while that list is not written yet, and after
+// the last entry). Null otherwise, including a pause whose list is simply not written yet with no empty or failed list (as `go` it is
+// refused "isn't ready yet", but that is not "after an empty or failed pause list": a deploy there resumes as before; a reading for
+// Michael under his rule of 2026-11-03). The worker's start-up reads this, so a deploy and `go` never disagree in these states.
+export function pauseNoListRefusal(d: { phases: Record<string, string> }, o: GoRefusalInput): string | null {
+  const why = goRefusalWhy(d, o);
+  return why?.noList ? why.line : null;
+}
+
+function goRefusalWhy(d: { phases: Record<string, string> }, o: GoRefusalInput): { line: string; noList: boolean } | null {
+  const held = heldForSecondTime(d, { afternoonStarted: o.afternoonStarted }) && o.n === 1 && o.at2 !== null;
+  if (held && !d.phases[rescreenPhase(2)] && !d.phases[writtenPhase(2)]) {
+    // Answer 4's held case: the first list ended empty or failed (firstListEmpty), so every refusal here is "after an empty or failed list".
+    if (o.now < o.at2!) return noListLine(goRefusedForNoList(d.phases[rescreenPhase(1)], { later: centralClock(o.at2!), afternoon: o.afternoon }));
+    if (o.lastAt && o.now >= o.lastAt) return noListLine(goRefusedForNoList(d.phases[rescreenPhase(1)], { afternoon: o.afternoon }));
+    return { line: goRefusedListNotReady(1, true), noList: true };
+  }
+  // A list written and its hold cleared whose outcome could not be recorded counts as ready (never "not ready" for ever), but only a list
+  // of this session's own (a pause list, or an afternoon load window's), never the morning list's late clear (round 2, group 1 B2).
+  // The session whose list counts: answer 4's held list (session 2) while held; after an afternoon load window, the newest held session (the
+  // window's list clears the newest hold, which after answer 4's 12:30 list is session 2: round 3, group 1 R2-B1 of round 2); else pause n's.
+  const newest = holdSession(d);
+  const s: 1 | 2 = held ? 2 : o.afternoonStarted && newest !== null && newest >= 1 ? (newest as 1 | 2) : o.n;
+  const w = String(d.phases[writtenPhase(s)] ?? "");
+  if (w && w.split("|")[1] !== "list_time") return null;
+  const outcome = o.afternoonStarted ? d.phases[rescreenPhase(s)] : goListOutcome(d, o.n);
+  const noList = goRefusedForNoList(outcome, { afternoon: o.afternoon });
+  if (noList) return { line: noList, noList: true };
+  return outcome ? null : { line: goRefusedListNotReady(o.n), noList: false };
+}
+
+// firstListEmpty guarantees a "none" or "nolist" outcome, so the line is never null in the held case; a null would mean the refusal is gone.
+function noListLine(line: string | null): { line: string; noList: boolean } | null {
+  return line === null ? null : { line, noList: true };
+}
+
+// Answer 4: the list built at the second pause's time while the first pause is still on never ends the pause by itself.
+export const HELD_LINE = "The mid-day pause is still on: trading starts on this list only when you send `go`.";
+
+// Answer 4: "A go sent before a pause list is written is refused, with a Discord line saying the list isn't ready yet."
+// `held`: the list built at the second pause's time while the mid-day pause stays on (answer 4), not built yet.
+export function goRefusedListNotReady(n: 1 | 2, held = false): string {
+  if (held) return "the live list built at the second pause's time isn't ready yet (it is built from the minutes before that time, and posted in trading). The pause stays on; send `go` again once the list is posted";
+  return `the live list for after ${n === 1 ? "the mid-day pause" : "the second mid-day pause"} isn't ready yet (it is built from the minutes before the pause once the close-out is flat, and posted in trading). The pause stays on; send \`go\` again once the list is posted`;
+}
