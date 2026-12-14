@@ -1496,3 +1496,54 @@ The reviewer's report (a fresh reviewer), received by message (summarized):
   - the v70 line is archived in `builds/claude-md-archive-1.md` after the v69 line, checked EQUAL by script (2,214 bytes);
   - the range reads "to 2026-12-14 at 3:11 PM, releases v10 to v70".
 - **What runs on Tuesday:** v70's behaviour unchanged, plus `alpaca_stall_ridden` warn rows, records only. A read answered on the client's 2nd or 3rd try 20 s or more after its first try began leaves one. They are written at the close (at most 20).
+
+## Handoff for the next session (written 5:34 PM CT Monday 2026-12-14, by `date` 5:33 PM)
+
+**Live:** v71 (`6eed04e`), deployed at 5:31 PM CT. Rollback: `rollback-v70` (`8ff28be`), then `rollback-v69` (`59eb403`). `main` is at the commit that carries this entry, pushed. Paper trading only; research input for a human decision, never an instruction to act.
+
+**Tonight's three items, in Michael's order:**
+
+1. **Documentation hygiene: stopped at group 2 round 3 (STOP AND FLAG), for Michael's decision.**
+   - Its commits `0fc92cd`, `d5527d3` and `7bfa315` are on `main`:
+     - the decisions file;
+     - split 23 (archive 23, with a live log of open work and recent records);
+     - the proof script;
+     - CLAUDE.md's archiving rule ("Decisions in force ...") and the key-file wording.
+   - The reviewers found the split, CLAUDE.md and `common-rules.txt` true. The three findings left are in the decisions file's content. They are listed in "Item 1, group 2 round 3 (the last allowed) on `7bfa315`: STOP AND FLAG MICHAEL".
+   - Unreviewed fixes for all three are on branch `docs-r3-fixes-2026-12-14` at `8fded2e` (on GitHub, not merged), and the proof passes on them. See "Item 1: unreviewed fixes for round 3's findings, on their own branch; item 2 merged; item 3 in review".
+   - **Question for Michael:** run one extra group 2 round on `8fded2e` and merge it if it passes, or another course?
+   - **Other open questions from item 1, for Michael** (in the item 1 entries):
+     - the two open questions found in archive 1 ("Proposals for tonight (2026-11-12)": if part A fails, deploy part C alone or nothing; the 2026-11-13 mid-day review: does a remainder's fresh stop count as a safety step);
+     - his two answers saved only in `builds/c2-proposal-2026-11-09.md` and `builds/c2-proposal-2026-11-12.md`;
+     - the "Spent" grouping;
+     - entry 47 (the overnight priority kept as standing);
+     - the 2026-11-24 evening answers' item 1 first clause (round 3's note: superseded, or still in force);
+     - entry 3's "back off only on a rate-limit error" against the 2026-11-13 retry rule's "always with backoff".
+   - **The scratch inputs** that generated the decisions file (the classifier records and the assembler, in the session's scratch folder) are not in the repo and may not survive a restart. From now on the file is edited by hand, and `node builds/session-tools/check-decisions-in-force.mjs` must pass after every change.
+2. **The tests-and-comments commit: group 1 PASS in round 1.** It is merged as `1a4b6dc`, with no worker deploy (it is in v71's code, unchanged in behaviour). Group 1's two non-blocking wording notes are for a later commit:
+   - the new test file's header "no round starts more than 5 s after ..." should read "no round started by its own passes ...";
+   - the M11 test's title names `onPass` but checks only `begin`.
+3. **The short-stall hook: group 2 PASS in round 1, deployed as v71.** On Tuesday, look for `alpaca_stall_ridden` warn rows in the run log. They are written at the close, at most 20 a day.
+
+**Tuesday 2026-12-15's three waits** (unchanged from the restart handoff; set them before 10:25 AM CT if the session is open). Copy `builds/session-tools/phase-wait.mjs` into the session's own scratch folder and start each as its own background command (`run_in_background`):
+- 10:30 review: `node phase-wait.mjs tue-midday 2026-12-15 midday 2026-12-15T16:30:30Z 30 300 2026-12-15T19:30:00Z 2026-12-15T19:32:00Z` (first look 10:30:30 AM CT, gives up 1:30 PM, hard exit 1:32 PM). Then follow `builds/midday-review-brief.md`, with the shadow pause1 window and any stall rows.
+- 12:30 review: `node phase-wait.mjs tue-midday2 2026-12-15 midday2 2026-12-15T18:30:30Z 30 300 2026-12-15T20:30:00Z 2026-12-15T20:32:00Z` (it fires on midday2 flat or midday2Skipped; if skipped, just note it), with the shadow pause2 window and any stall rows (both `alpaca_stall` and the new `alpaca_stall_ridden`).
+- End-of-day review: `node phase-wait.mjs tue-eod 2026-12-15 summary 2026-12-15T21:05:30Z 30 300 2026-12-16T03:00:00Z 2026-12-16T03:02:00Z`. Then follow `builds/daily-review-brief.md`, with all three shadow windows summed up for Michael's decision on the shadow list.
+- Each writes `<name>.result` in the scratch folder when it ends. That file is its record after a compaction.
+
+**Slips and refusals this session, for Michael:**
+- Guard refusals: 1 (rule e, a sed pattern that looked like a path; done with the Edit tool and counted).
+- The guard also refused one Read of the memory note `never-source-env-file.md` (rule a). It was not worked around.
+- Agents' slips are in each review entry, mostly small commands outside the time-limit script, and outputs saved by the harness under the home folder. None of those saved outputs was opened.
+- The builder ran `git worktree remove --force` on clean copies whose only untracked file was the `node_modules` link.
+
+**Disk and processes:**
+- Removed, all clean, with their commits on GitHub:
+  - the review copies `rv/g2-docs`, `rv/g1-tc` and `rv/g2-hook`;
+  - the build copies `wt/tests-comments`, `wt/stall-hook` and `wt/docs-r3`;
+  - the deploy clone.
+- `git worktree list` shows only the main checkout.
+- Free space: 74 GB.
+- No wait is set, and no process of this session's is running: every agent finished, and no background command was started.
+- Left as Michael said: `guard-tests-2026-12-09`.
+- **PROJECT_STATE.md** was split (archive 16) at this stop, as the restart handoff asked. Its resume note points here.
