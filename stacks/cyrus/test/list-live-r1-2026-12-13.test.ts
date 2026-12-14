@@ -17,7 +17,7 @@ const src = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "ut
 const read = (over: Partial<NameRead>): NameRead => ({ p: 50, tt: OPEN + 60_000, dayO: 50, dayT: `${D}T05:00:00Z`, dayV: 100_000, dayVW: 50, mT: null, mL: null, ...over });
 function rounds(up: Record<string, number>, flat: string[] = [], untilMs = OPEN + 15 * 60_000): Round[] {
   const out: Round[] = [];
-  for (let t = OPEN; t <= untilMs; t += 30_000) {
+  for (let t = OPEN; t <= untilMs; t += 15_000) {
     const reads = new Map<string, NameRead>();
     for (const [s, open] of Object.entries(up)) reads.set(s, read({ p: Math.round(open * 1.02 * 100) / 100, dayO: open, tt: t, dayV: 100_000, dayVW: open, mT: t - 30_000, mL: open * 1.01 }));
     for (const s of flat) reads.set(s, read({ p: 50, dayO: 50, tt: t }));

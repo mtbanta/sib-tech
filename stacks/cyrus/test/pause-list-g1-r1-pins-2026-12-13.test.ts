@@ -13,7 +13,7 @@ const OPEN = z("14:30:00").getTime();
 const read = (over: any) => ({ p: 50, tt: OPEN + 60_000, dayO: 50, dayT: `${D}T05:00:00Z`, dayV: 100_000, dayVW: 50, mT: null, mL: null, ...over });
 function morningRounds() {
   const out: any[] = [];
-  for (let t = OPEN; t <= OPEN + 15 * 60_000; t += 30_000) {
+  for (let t = OPEN; t <= OPEN + 15 * 60_000; t += 15_000) {
     const reads = new Map();
     reads.set("WAA", read({ p: 51, dayO: 50, tt: t, dayV: 100_000, dayVW: 50, mT: t - 30_000, mL: 50.5 }));
     for (const s of ["WAB", "WAC"]) reads.set(s, read({ p: 50, dayO: 50, tt: t }));
@@ -23,8 +23,8 @@ function morningRounds() {
 }
 function windowRounds() {
   const times: number[] = [];
-  for (let t = z("16:15:00").getTime(); t < z("16:29:45").getTime(); t += 30_000) times.push(t);
-  times.push(z("16:29:45").getTime());
+  for (let t = z("16:15:00").getTime(); t < z("16:29:30").getTime(); t += 15_000) times.push(t);
+  times.push(z("16:29:30").getTime());
   return times.map((t, i) => {
     const reads = new Map();
     reads.set("WAB", read({ p: i === 0 ? 50 : 51, dayO: 40, tt: t, dayV: 100_000 + i * 1_000, dayVW: 50, mT: t - 30_000, mL: 50.25 }));

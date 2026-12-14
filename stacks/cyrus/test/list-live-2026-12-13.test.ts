@@ -23,7 +23,7 @@ const read = (over: Partial<NameRead>): NameRead => ({ p: 50, tt: OPEN + 60_000,
 // Rounds every 30 s from the open to the list time; `up` names are 2 percent above their open throughout, others flat.
 function rounds(up: Record<string, number>, flat: string[], untilMs = OPEN + 15 * 60_000): Round[] {
   const out: Round[] = [];
-  for (let t = OPEN; t <= untilMs; t += 30_000) {
+  for (let t = OPEN; t <= untilMs; t += 15_000) { // the watch reads every 15 s (Michael's item 3 of 2026-12-14, after the 12:30 review)
     const reads = new Map<string, NameRead>();
     for (const [s, open] of Object.entries(up)) reads.set(s, read({ p: open * 1.02, dayO: open, tt: t, dayV: 100_000 * open, dayVW: open, mT: t - 30_000, mL: open * 1.01 }));
     for (const s of flat) reads.set(s, read({ p: 50, dayO: 50, tt: t }));
@@ -307,18 +307,18 @@ function owHarness(fail = 0, o: { clock?: () => number; failWhen?: (now: number)
   return { ow, calls, run, setBusy: (b: boolean) => void (busy = b), setNow: (t: number) => void (now = t) };
 }
 
-test("the open watch: rounds every 30 s from the open to the list time, then ready", async () => {
+test("the open watch: rounds every 15 s from the open to the list time, then ready (item 3 of 2026-12-14)", async () => {
   const h = owHarness();
   assert.equal(h.ow.result().state, "pending");
   await h.run(OPEN + 15 * 60_000 + 5_000);
-  assert.equal(new Set(h.calls).size, 31);
+  assert.equal(new Set(h.calls).size, 61); // 0 to 900 s every 15 s
   assert.equal(h.ow.result().state, "ready");
 });
 
-test("the open watch: after 3 failed rounds in a row it stops (60 s, then 120 s apart) and the result is failed", async () => {
+test("the open watch: after 3 failed rounds in a row it stops (15 s, then 30 s apart: Michael's answer of 2026-12-14) and the result is failed", async () => {
   const h = owHarness(1000);
   await h.run(OPEN + 15 * 60_000 + 5_000);
-  assert.deepEqual([...new Set(h.calls)].map((t) => (t - OPEN) / 1000), [0, 60, 180]);
+  assert.deepEqual([...new Set(h.calls)].map((t) => (t - OPEN) / 1000), [0, 15, 45]);
   const r = h.ow.result();
   assert.equal(r.state, "failed");
   assert.match((r as { why: string }).why, /stopped after 3 failed in a row/);
@@ -481,7 +481,7 @@ test("the list is cut to the list size (at most 30, the IEX stream's limit), ran
 
 // ---------------- the real open watch with the list step's retries (pinned for the reviewers and Michael) ----------------
 
-async function realWatchMorning(preset: "conservative" | "aggressive", failFrom: number, failTo: number) {
+async function realWatchMorning(preset: "conservative" | "aggressive", failFrom: number, failTo: number, more: Array<[number, number]> = []) {
   let worker: any = null;
   const listAt = OPEN + 15 * 60_000;
   const ow = new OpenWatch({
@@ -490,7 +490,7 @@ async function realWatchMorning(preset: "conservative" | "aggressive", failFrom:
     busy: () => false,
     snapshots: async (s) => {
       const now = worker.d.now().getTime();
-      if (now >= failFrom && now < failTo) throw new Error("Alpaca data /v2/stocks/snapshots answered 500");
+      if ([[failFrom, failTo], ...more].some(([a, b]) => now >= a! && now < b!)) throw new Error("Alpaca data /v2/stocks/snapshots answered 500");
       return { body: Object.fromEntries(s.map((x) => [x, x === "WAA" ? { latestTrade: { p: 51, t: new Date(now).toISOString() }, dailyBar: { o: 50, t: `${D}T05:00:00Z`, v: 5_000_000, vw: 50.5 }, minuteBar: { t: new Date(now - 30_000).toISOString(), l: 50.6 } } : null])), rateRemaining: 190 };
     },
   });
@@ -522,10 +522,13 @@ test("pinned P1 (decision 2 of 2026-12-14): the list-time round fails, the retry
 });
 
 test("decision 2 of 2026-12-14: too few good reads in the hold time (under 80%) still fails the list step with the true count, one alert, the hold stays", async () => {
-  // Rounds fail at 8:41 and 8:42 (the second failure waits 120 s): good reads in the hold time only at 8:40:00, 8:40:30, 8:44, 8:44:30 and 8:45.
-  const c = await realWatchMorning("conservative", OPEN + 11 * 60_000, OPEN + 13 * 60_000 + 59_000);
+  // At 15 s reads (item 3 of 2026-12-14) the hold time 8:40:00 to 8:45:00 has 21 slots, 17 needed (80%, rounded up). Two failures in a row
+  // (waits 15 s, then 30 s) cost 3 slots and never stop the watch: rounds fail at 8:40:00 and 8:40:15 (the next at 8:40:45 is good), and at
+  // 8:42:00 and 8:42:15 (the next at 8:42:45 is good), so the slots 8:40:00, 8:40:15, 8:40:30, 8:42:00, 8:42:15 and 8:42:30 have no read:
+  // 15 of 21.
+  const c = await realWatchMorning("conservative", OPEN + 10 * 60_000, OPEN + 10 * 60_000 + 20_000, [[OPEN + 12 * 60_000, OPEN + 12 * 60_000 + 20_000]]);
   assert.ok(listHoldOn(c.day));
-  assert.match(c.day!.phases[LIST_TIME_PHASE]!, /\|failed\|only 5 of 11 price reads due in the last 5 minutes were good \(9 needed\), so the 5-minute hold could not be checked$/);
+  assert.match(c.day!.phases[LIST_TIME_PHASE]!, /\|failed\|only 15 of 21 price reads due in the last 5 minutes were good \(17 needed\), so the 5-minute hold could not be checked$/);
   assert.equal(c.r.said("alerts").filter((t) => /could not be built at the list time/.test(t)).length, 1);
   assert.equal(c.r.said("trading").filter((t) => /No names qualify/.test(t)).length, 0, "a data gap is never posted as a quiet market");
 });

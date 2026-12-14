@@ -17,7 +17,7 @@ const read = (over: Partial<NameRead>): NameRead => ({ p: 50, tt: OPEN + 60_000,
 const reads = (t: number) => new Map([["WAA", read({ p: 51, dayO: 50, tt: t, dayV: 5_000_000, dayVW: 50.5, mT: t - 30_000, mL: 50.5 })], ["WAB", read({ p: 102, dayO: 100, tt: t, dayV: 1_000, dayVW: 101, mT: t - 30_000, mL: 101 })]]);
 function fullRounds(): Round[] {
   const out: Round[] = [];
-  for (let t = OPEN; t <= OPEN + 15 * 60_000; t += 30_000) out.push({ at: t, ok: true, reads: reads(t) });
+  for (let t = OPEN; t <= OPEN + 15 * 60_000; t += 15_000) out.push({ at: t, ok: true, reads: reads(t) });
   return out;
 }
 const fullWatch = () => ({ begin: () => undefined, onPass: () => undefined, result: () => ({ state: "ready" as const, rounds: fullRounds() }), freshRound: async () => undefined, dayOf: () => D, causes: () => ({}) });

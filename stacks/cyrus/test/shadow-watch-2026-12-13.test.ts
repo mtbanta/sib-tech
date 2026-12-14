@@ -110,7 +110,8 @@ test("dayIsToday and failureWaitMs", () => {
   assert.equal(dayIsToday("2026-12-14T05:00:00Z", "2026-12-14"), true);
   assert.equal(dayIsToday("2026-12-11T05:00:00Z", "2026-12-14"), false);
   assert.equal(dayIsToday("bad", "2026-12-14"), false);
-  assert.deepEqual([1, 2, 3, 9].map(failureWaitMs), [60_000, 120_000, 120_000, 120_000]);
+  // Michael's answer of 2026-12-14: "wait 15 s, then 30 s for every further retry (never above 30 s)".
+  assert.deepEqual([1, 2, 3, 9].map(failureWaitMs), [15_000, 30_000, 30_000, 30_000]);
 });
 
 const openOpts = (preset = conservative) => ({ kind: "open" as const, openAtMs: OPEN, windowStartMs: OPEN, endMs: OPEN + 15 * 60_000, tradeDate: "2026-12-14", preset, ceilingUsd: 200, cushionFraction: null, size: 30, pollMs: 30_000 });
@@ -166,7 +167,9 @@ test("the would-be pause list: change from the window's first price, volume in t
   const o = { kind: "pause" as const, openAtMs: OPEN, windowStartMs: start, endMs: end, tradeDate: "2026-12-14", ceilingUsd: 200, cushionFraction: null, size: 30, pollMs: 30_000 };
   const c = wouldBeList(["R", "S"], rounds, { ...o, preset: conservative });
   assert.deepEqual(c.list.map((x) => x.symbol), ["R"]);
-  assert.ok(c.list[0]!.dollarVolume > 950_000 && c.list[0]!.dollarVolume < 1_010_000, String(c.list[0]!.dollarVolume)); // about 10,000 shares in the window at about 101
+  // About 10,000 shares in the window at about 101. Since item 2 of 2026-12-14 the window ends 30 s before the pause, on its last round, so
+  // all 10,000 shares count: at most 10,000 times 101.
+  assert.ok(c.list[0]!.dollarVolume > 950_000 && c.list[0]!.dollarVolume <= 1_010_000, String(c.list[0]!.dollarVolume));
   assert.equal(c.skips["not up enough"], 1);
   // The aggressive window is 10 minutes: its reference is the first round 10 minutes before the end.
   const a = wouldBeList(["LATE"], rounds, { ...o, preset: aggressive });
@@ -297,12 +300,12 @@ test("a round that becomes busy sends no further request", async () => {
   assert.equal(n, 1, "the second batch of the round was not sent");
 });
 
-test("failed rounds: the next waits 60 s then 120 s; after 3 failures the window stops (bounded)", async () => {
+test("failed rounds: the next waits 15 s then 30 s (Michael's answer of 2026-12-14); after 3 failures the window stops (bounded)", async () => {
   const h = harness({}, { failSnapshots: 1000 });
   await h.run(OPEN + 16 * 60_000);
   const at = [...new Set(h.calls.snapshots.map((s) => s.at))];
   assert.equal(at.length, WATCH_MAX_FAILED_ROUNDS);
-  assert.deepEqual(at.map((t) => (t - OPEN) / 1000), [0, 60, 180]);
+  assert.deepEqual(at.map((t) => (t - OPEN) / 1000), [0, 15, 45]);
   const row = h.logs.find((l) => l.event === "shadow_list")!;
   assert.equal(row.data!.stoppedAfterFailures, true);
   assert.equal(h.logs.filter((l) => l.event === "shadow_error").length, 1, "one warning a window, not one a round");
@@ -546,7 +549,7 @@ test("R1-4: a window stopped after failures writes its row with no list for both
   }
   assert.equal(row.data!.stoppedAfterFailures, true);
   assert.deepEqual(row.data!.failedRounds, { "http 429": WATCH_MAX_FAILED_ROUNDS });
-  assert.match(String(row.data!.roundTimes), /^0,15,30,.*,165,180x,240x,360x$/, "every 15 s, then the failure waits of 60 s and 120 s");
+  assert.match(String(row.data!.roundTimes), /^0,15,30,.*,165,180x,195x,225x$/, "every 15 s, then the failure waits of 15 s and 30 s");
 });
 
 test("R1-4: a failed list-time round: no list, the row by the deadline (the fallback)", async () => {
@@ -781,4 +784,26 @@ test("group 1 R2 note 1: with 3 batches, the round's 15 s limit stops the third 
   });
   await h.run(OPEN + 5_000);
   assert.deepEqual(limits, [10_000, 7_000], "no third request after 16 s");
+});
+
+// Michael's item 4 of 2026-12-14 (after the 12:30 review): group 1's two suggested pins from the hold rule's round 2.
+test("N-B: a read with no price is not a read present (three such slots leave 8 of 11: too few)", () => {
+  const end = OPEN + 15 * 60_000;
+  const rs: Round[] = [];
+  for (let t = OPEN; t <= end; t += 30_000) rs.push(round(t, { A: { p: t >= end - 150_000 && t < end - 60_000 ? null : 51, dayO: 50, tt: t, mT: t - 30_000, mL: 50.5 } }));
+  const r = wouldBeList(["A"], rs, openOpts());
+  assert.deepEqual(r.skips, { "too few reads in the hold time": 1 });
+  assert.equal(r.holdSlotsGood, 11, "the rounds were good; only the name's price was missing");
+  // The control: two such slots leave 9 of 11, exactly the 80% (this unit test reads on a 30 s grid, pollMs 30 s): the name is listed.
+  const rs2: Round[] = [];
+  for (let t = OPEN; t <= end; t += 30_000) rs2.push(round(t, { A: { p: t >= end - 120_000 && t < end - 60_000 ? null : 51, dayO: 50, tt: t, mT: t - 30_000, mL: 50.5 } }));
+  assert.deepEqual(wouldBeList(["A"], rs2, openOpts()).list.map((x) => x.symbol), ["A"]);
+});
+
+test("N-C: a round skipped because busy is followed by the next one 15 s later, not 30", async () => {
+  const h = harness({ busy: () => h.now === OPEN + 60_000 });
+  await h.run(OPEN + 16 * 60_000);
+  const row = h.logs.find((l) => l.event === "shadow_list" && l.data!.window === "open")!;
+  assert.equal(row.data!.skippedBusy, 1);
+  assert.match(String(row.data!.roundTimes), /^0,15,30,45,75,90,105,/);
 });
