@@ -70,7 +70,8 @@ export function listStepWords(out: { outcome: "none" | "failed"; detail: string 
 
 // What can still write a list today (round 5, group 2 B3): the next pause list still to come (its words, with its clock time), and the last
 // time `load afternoon` is accepted, each null when none is left. Read by the caller (commands.ts); never guessed here.
-export type ListChances = { list: string | null; afternoon: string | null };
+// `afternoonAgain`: the window was started today and Michael's own `stop` or `flatten` ended it early, so `load afternoon` may start it again.
+export type ListChances = { list: string | null; afternoon: string | null; afternoonAgain?: boolean };
 
 // Fix (b) of piece 3 (Michael's answer 2 of 2026-12-13, evening: "resume and status must never say entries are on while the hold refuses
 // them"): why the "list pending" hold refuses entries now, or will from Armed (the 8:15 step can end with no list before the hold is written),
@@ -98,7 +99,11 @@ export function listHoldState(day: Pick<DayRecord, "phases"> | null | undefined,
 // `load afternoon` while it is still accepted.
 function laterWords(c: ListChances | undefined): string {
   // Round 6 (group 2 finding 2 of round 5): `load afternoon` named with its conditions, never as if it were accepted now.
-  const window = c?.afternoon ? `an afternoon load window writes one (\`load afternoon\` at a mid-day pause, or after your own \`stop\` once that pause's close-out is flat, until ${c.afternoon})` : null;
+  const window = !c?.afternoon
+    ? null
+    : c.afternoonAgain
+      ? `another afternoon load window writes one (\`load afternoon\` again, since your own \`stop\` or \`flatten\` ended today's window early, once its close-out is flat, until ${c.afternoon})`
+      : `an afternoon load window writes one (\`load afternoon\` at a mid-day pause, or after your own \`stop\` once that pause's close-out is flat, until ${c.afternoon})`;
   if (c?.list) return window ? `until ${c.list} or ${window}` : `until ${c.list} writes a list`;
   return window ? `for the rest of today, unless ${window}` : "for the rest of today";
 }
