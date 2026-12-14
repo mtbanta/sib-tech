@@ -1165,7 +1165,7 @@ Michael's item 1 of this evening (his instructions are in archive 23; his decisi
   - Result: `RESULT: PASS (checks 1 to 4)`. Check 5 on archive 23: 118 of the 162 copies are accounted for. The other 44 are records (handoffs, deploys, reviews and build rounds), plus one builder-worded copy of a decision ("Michael's decision for live trading: capped entries"), whose words are in force under their original (item 5 of "Michael's answers to tonight's three decisions and the test gap").
   - A deliberate one-byte change in a draft copy was caught: "FAIL check 2: entry 1: a copy block occurs 0 times in its source's lead".
 - **Split 23:**
-  - `builds/build-c2-log-archive-23.md` is the log at `f47dbf2` (3,450 lines, sha256 `e0bb50e8e6ca...`), behind a header and an index of its 200 headings.
+  - `builds/build-c2-log-archive-23.md` is the log at `f47dbf2` (3,449 lines, sha256 `e0bb50e8e6ca...`; first given as 3,450, corrected after group 2 round 1), behind a header and an index of its 200 headings.
   - The new live log is a split 23 header pointing to the decisions file, plus 12 carried sections:
     - Monday's records: the two early-morning handoff entries, the `status` round 3 PASS, the mid-day review, the hold-rule build, the session 2 review, group 1 round 1 PASS, group 2 round 4 PASS, the v70 deploy and the end-of-day review;
     - the restart handoff and the restart clean-up, as "(copy from archive 23)".
@@ -1198,3 +1198,59 @@ Michael's item 1 of this evening (his instructions are in archive 23; his decisi
   - `src` is comments only, by a comment-stripping comparison. The full suite passes, 2,932 of 2,932.
   - Its group 1 review starts after item 1's group 2.
 - **Item 3:** a builder agent is building it on `stall-hook-2026-12-14` (from `8f631cd`).
+
+## Item 1, group 2 round 1 (of up to 3) on `0fc92cd`: CHANGES REQUIRED, and the fixes (written 4:53 PM CT Monday 2026-12-14, by `date` 4:52 PM)
+
+The reviewer's report, received by message (summarized):
+
+- **Verdict:** CHANGES REQUIRED. Nothing falls under checks 2, 7 or 10.
+- **Found true:**
+  - the split: archive 23's body equals `git show f47dbf2:builds/build-c2-log.md`, its index matches, all 12 carried sections equal their originals, and no open item was lost;
+  - CLAUDE.md: Michael's quoted words untouched, archive 23 and the file count right, the key-file wording matching practice (`common-rules.txt` too);
+  - no dashes and no secrets; only `builds/` and CLAUDE.md changed;
+  - all 240 dates match their headings, by the reviewer's own script;
+  - the proof passes, and 5 of the reviewer's 8 breaks were caught.
+- **Blocking findings:**
+  1. Superseded text copied: entry 106 copied its item 4 (option C, dropped on 2026-12-07) on a line of its own. 68 notes said "Superseded in part" but the Superseded section listed only whole sections. Mixed lines (entries 10, 25 and 124) were not admitted by the header.
+  2. The header said every block is Michael's own words. Entries 2, 4, 9, 17, 19 and 21 are the builder's record of his decision.
+  3. Two rulings exist only in CLAUDE.md (the secret scan never skipped, 2026-11-09; background waits, 2026-11-13). So "his decisions in force live in the file" was not true for them. The reviewer named a third, every push being scanned (2026-12-01), but its original is in archive 3 and is entry 95.
+  4. The proof dropped malformed lines without failing (a malformed Superseded line, a malformed entry heading).
+- **Non-blocking notes:**
+  - the proof does not check dates, or whether a block holds the whole item;
+  - one Spent line is a restatement of entry 24, not spent;
+  - entry 138's note contradicts itself ("Superseded in part: Not replaced");
+  - entry 47 keeps an overnight priority instruction as standing (Michael's call);
+  - archive 23's header gave 3,450 lines where `wc -l` gives 3,449;
+  - PROJECT_STATE.md's resume note needs updating at handoff.
+- **Slips:** one large output saved by the harness under the home folder (not opened); some small commands outside the time-limit script. Guard refusals: 0.
+
+**Fixes (round 2):**
+
+1. **Superseded text and the partial list:**
+   - Entry 106 now ends its block at item 3; its note says item 4 is superseded and not copied.
+   - Each later text is now sorted by its own wording:
+     - "refined", "extended" or "not replaced" goes into the note as "Refined later (not replaced)";
+     - anything that replaces a part is noted "Superseded in part (listed under "Superseded in part")" and listed in a new subsection, "Superseded in part": 53 lines, each giving the entry number, date, archive, heading and what replaced part of it.
+   - The header now says a copied line can hold a spent or superseded item next to one in force, and that the note names it. The notes of entries 10, 25 and 124 already name the clause.
+2. **Builder's records:**
+   - The header now says the blocks are the log's original text, Michael's own words except where the note says they are the builder's record of his decision.
+   - 11 notes now say so: entries 2, 4, 9, 17, 19 and 21, plus the 5 the classifiers had already marked.
+3. **CLAUDE.md-only rulings:**
+   - A section "Recorded only in CLAUDE.md" lists the two rulings by date and CLAUDE.md paragraph, without copying them.
+   - The file's header has a scope sentence, and CLAUDE.md's new sentence now reads "his decisions still in force that are saved in the C2 log live in ... (the few standing rules recorded only in this file, CLAUDE.md, are listed there ...)".
+4. **The proof:**
+   - check 7 fails on any entry heading, list line or copy marker that does not parse, and checks that entries are numbered in order;
+   - check 6 checks each given date against its heading's dates (it accepts any one of several dates named);
+   - "Superseded in part" lines must match their entry;
+   - check 8 makes each CLAUDE.md-only line name a real CLAUDE.md paragraph.
+
+   Result: `RESULT: PASS (checks 1 to 4 and 6 to 8)`, with 182 entries, 238 blocks (107,107 bytes), 58 listed and 53 in part. Seven deliberate breaks in scratch copies all fail as they should: a wrong date, a malformed Superseded line, a malformed entry heading, a malformed and a misnumbered in-part line, an unknown CLAUDE.md label, and one changed byte.
+
+**Non-blocking notes:**
+
+- The Spent line "Michael's decisions of 2026-11-11 (about 12:30 PM)" now says it is the builder's restatement, carried by entry 24. Its item 6 was one-time.
+- Entry 138's note now reads "Refined later (not replaced)".
+- Archive 23's header now says 3,449 lines (only the header changed; the split check passes again), and so does the entry above.
+- Entry 47 is left in force for Michael's call.
+
+**Guard refusal 1 of this session (counted):** a compound command that wrote the revised assembler, refused with: "folder-guard: refused by rule e (the settings files and the guard are changed by Michael by hand): /Users/mtbanta/Projects/sib-tech/s|const \[out, introFile, liveN, ...recFiles\] = process.argv.slice(2);|...". The guard read a `sed` pattern in the command as a path. The same change was made to the scratch script with the edit tool instead (Michael's rule of 2026-12-03, about 5:45 PM). Nothing outside the scratch folder was touched.

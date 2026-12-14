@@ -13,6 +13,11 @@
 //  5. Optional, with a log file argument: every "(copy from archive K) HEADING" section in that file whose original
 //     is one of Michael's decisions must appear in the decisions file; the copies that do not appear are listed so
 //     a reviewer can confirm each is a record, not a decision.
+//  6. Every date given for a source (entries and list lines) is one of the dates its heading names, when it names any.
+//  7. Nothing is silently dropped: every entry heading, list line and copy marker parses (else FAIL); entries are numbered 1, 2, 3 ...;
+//     every "Superseded in part" line names an entry by its number, archive and heading, and what replaced part of it.
+//  8. Every "Recorded only in CLAUDE.md" line names a paragraph label that CLAUDE.md holds.
+// Not checked by script (left to review): whether a block holds the whole of an item, and whether each judgment is right.
 //
 // Usage: node builds/session-tools/check-decisions-in-force.mjs [--file DRAFT.md] [path/to/an-old-live-log.md]
 // Reads only files under builds/. Prints no file contents except headings.
@@ -78,36 +83,81 @@ function listedLine(l) {
   if (rest.endsWith('"')) return [l, m[1], m[2], rest.slice(0, -1), ""];
   return null;
 }
+// A "Superseded in part" line: - Entry N, DATE, SOURCE: "HEADING" | replaced in part by ...
+const PARTIAL_HEAD = /^- Entry (\d+), ([^,]+), (archive \d+|live log): "/;
+const partials = [];
+// A "Recorded only in CLAUDE.md" line: - DATE: CLAUDE.md, "LABEL" (...)
+const CLAUDE_ONLY = /^- ([^:]+): CLAUDE\.md, "([^"]+)"/;
+const claudeMd = readFileSync(path.join(builds, "..", "CLAUDE.md"), "utf8");
+// Check 6: a date given for a source must be one of the dates in its heading, when the heading names any.
+function dateCheck(where, date, heading) {
+  const inHead = heading.match(/\d{4}-\d{2}-\d{2}/g);
+  const given = date.match(/\d{4}-\d{2}-\d{2}/g);
+  if (!given || !/^\d{4}-\d{2}-\d{2}/.test(date)) { fails.push(`check 6: ${where}: the date "${date}" does not start with a date`); return; }
+  if (inHead && !given.some((d) => inHead.includes(d))) fails.push(`check 6: ${where}: no date given (${given.join(", ")}) is among its heading's dates (${inHead.join(", ")})`);
+}
+let sub = "";
 dif.forEach((l, i) => {
   if (inCopy) {
     if (l === "<!-- copy ends -->") { cur.copies.push(inCopy); inCopy = null; } else inCopy.push(l);
     return;
   }
-  if (l.startsWith("## ")) { section = l.slice(3); cur = null; return; }
-  const e = ENTRY.exec(l);
-  if (e) {
-    cur = { n: Number(e[1]), date: e[2], label: e[3], heading: e[4], line: i + 1, copies: [] };
-    entries.push(cur);
-    return;
-  }
+  if (l.startsWith("## ")) { section = l.slice(3); sub = ""; cur = null; return; }
   if (l === "<!-- copy begins -->") {
-    if (!cur) fails.push(`line ${i + 1}: copy block outside an entry`);
+    if (!cur) fails.push(`check 7: line ${i + 1}: copy block outside an entry`);
     inCopy = [];
     return;
   }
-  const s = listedLine(l);
-  if (s && (section.startsWith("Superseded") || section.startsWith("Spent"))) {
+  if (l.startsWith("<!-- copy")) { fails.push(`check 7: line ${i + 1}: a malformed copy marker`); return; }
+  // Check 7: in the lists and entries, every heading or list line must parse; nothing is silently dropped.
+  if (section === "In force") {
+    if (l.startsWith("#")) {
+      const e = ENTRY.exec(l);
+      if (!e) { fails.push(`check 7: line ${i + 1}: an entry heading that does not parse`); return; }
+      cur = { n: Number(e[1]), date: e[2], label: e[3], heading: e[4], line: i + 1, copies: [] };
+      entries.push(cur);
+      dateCheck(`entry ${cur.n}`, cur.date, cur.heading);
+    }
+    return;
+  }
+  if (section.startsWith("Superseded") || section.startsWith("Spent")) {
+    if (l.startsWith("### ")) { sub = l.slice(4); return; }
+    if (l.startsWith("#")) { fails.push(`check 7: line ${i + 1}: an unexpected heading`); return; }
+    if (!l.startsWith("- ")) return;
+    if (sub === "Superseded in part") {
+      const m = PARTIAL_HEAD.exec(l);
+      const rest = m ? l.slice(m[0].length) : "";
+      const bar = rest.indexOf('" | replaced in part by ');
+      if (!m || bar < 0 || rest.length - bar < 26) { fails.push(`check 7: line ${i + 1}: a "Superseded in part" line that does not parse`); return; }
+      partials.push({ n: Number(m[1]), date: m[2], label: m[3], heading: rest.slice(0, bar), line: i + 1 });
+      return;
+    }
+    const s = listedLine(l);
+    if (!s) { fails.push(`check 7: line ${i + 1}: a list line that does not parse`); return; }
     const key = `${s[2]}|${s[3]}`;
     if (listed.has(key)) fails.push(`check 4: listed twice: ${s[2]} "${s[3]}"`);
     listed.set(key, section);
+    dateCheck(`${s[2]} "${s[3].slice(0, 60)}"`, s[1], s[3]);
     let file;
     try { file = sourceFile(s[2]); } catch (err) { fails.push(`check 4: ${err.message}`); return; }
     const L = lead(file, s[3]);
     if (L.error) fails.push(`check 4: ${s[2]} "${s[3]}": ${L.error}`);
     if (section.startsWith("Superseded") && !/^replaced by \S/.test(s[4])) fails.push(`check 4: no "replaced by": ${s[2]} "${s[3]}"`);
+    if (section.startsWith("Spent") && s[4] === "" && l.includes('" | ')) fails.push(`check 7: line ${i + 1}: an empty note`);
+    return;
+  }
+  if (section === "Recorded only in CLAUDE.md" && l.startsWith("- ")) {
+    const m = CLAUDE_ONLY.exec(l);
+    if (!m) { fails.push(`check 7: line ${i + 1}: a CLAUDE.md line that does not parse`); return; }
+    if (!claudeMd.includes(m[2])) fails.push(`check 8: line ${i + 1}: CLAUDE.md has no paragraph "${m[2]}"`);
   }
 });
-if (inCopy) fails.push("a copy block is not closed");
+if (inCopy) fails.push("check 7: a copy block is not closed");
+entries.forEach((e, k) => { if (e.n !== k + 1) fails.push(`check 7: entry numbers are not 1, 2, 3 ... in order (entry ${e.n} at place ${k + 1})`); });
+for (const p of partials) {
+  const e = entries[p.n - 1];
+  if (!e || e.heading !== p.heading || e.label !== p.label) fails.push(`check 4: "Superseded in part" line ${p.line} does not match entry ${p.n}`);
+}
 
 const seenSrc = new Set();
 const seenCopy = new Set();
@@ -137,7 +187,7 @@ for (const e of entries) {
     if (found !== 1) fails.push(`check 2: entry ${e.n}: a copy block occurs ${found} times in its source's lead (must be 1)`);
   }
 }
-console.log(`entries in force: ${entries.length}; copy blocks: ${copies} (${bytes} bytes); superseded or spent listed: ${listed.size}`);
+console.log(`entries in force: ${entries.length}; copy blocks: ${copies} (${bytes} bytes); superseded or spent listed: ${listed.size}; superseded in part: ${partials.length}`);
 
 const logArg = argv[0];
 if (logArg) {
@@ -157,4 +207,4 @@ if (logArg) {
 }
 
 if (fails.length) { for (const f of fails) console.log(`FAIL ${f}`); console.log("RESULT: FAIL"); process.exit(1); }
-console.log("RESULT: PASS (checks 1 to 4)");
+console.log("RESULT: PASS (checks 1 to 4 and 6 to 8)");
