@@ -2545,3 +2545,57 @@ The reviewer's report, in summary:
 - **Round 3's focus** (what rounds 1 and 2 did not cover):
   - **Wording groups:** `98802be`'s tests against the words they pin. Group 2 also checks the "Stop cleared, but ... was built ... but could not be put in force" sentence.
   - **Pins group:** the switch under the real `main.ts` wiring and the deploy environment; `fly.toml` against the start record; the `listCheck` field the log reader cuts off.
+
+## Round 3 (of 3) on the deployed commit `59eb403`: wording group 2 PASS, pins and switch group 1 PASS (written 1:42 AM CT Monday 2026-12-14, by `date` 1:41 AM)
+
+**Wording group 2, round 3: PASS.** No findings of either kind; v69 can stay running.
+- **`98802be`'s tests pin what they claim:**
+  - The fake's key is the real `CONTROL_STOP`, and both halves of the stop-read test bite.
+  - The session 2 assertion matches `flatNextLine` with pause lists off.
+- **The source deployed is exactly what passed in round 2:** `git diff --stat 3c2f5c8 59eb403 -- stacks/cyrus/src` is empty.
+- **The double "but"** ("Stop cleared, but today's live list was built ... but could not be put in force"):
+  - It is true and clear, and not a finding.
+  - It cannot appear in v69, since it needs the list time on.
+  - Optional polish for when the list time is switched on: "Stop cleared, but today's live list, built at 8:45 AM CT, could not be put in force (...)".
+- **Messages as deployed** (shadow on, everything else off):
+  - Five whole days, each worker wired with a real `ShadowWatch` as `main.ts` does.
+  - `59eb403` with the shadow on is byte-identical to `480b729` (v68's code) with it off: 856 lines. On against on, and off against off, are identical too.
+  - The shadow really ran: 23 shadow events, against 0 with it off. `shadow-watch.ts` posts nothing.
+- **Notes carried:** round 1 notes 2 to 7 and round 2 note 2 stand as recorded.
+- **Ran:** full suite 2,887 of 2,887; probes 10 of 10 on each tree.
+- **Guard refusals:** 0.
+- **Slips:** none.
+
+**Pins and switch group 1, round 3: PASS.** Nothing under checks 2, 7 or 10, and nothing touching trading; no rollback is needed. `git diff --stat 98802be 59eb403 -- stacks .githooks scripts` is empty.
+- **The real wiring:**
+  - `SHADOW_WATCH = "on"` reaches `settings.shadowWatch` through `parseShadowWatch`. `main.ts` passes the watch to the Worker with `busy` = `worker.shadowBusy()`.
+  - Market data goes through the real `AlpacaData` client.
+  - The one trading read, `activeTradableSymbols`, goes to the paper host only (checked on every request) with a 30 s limit.
+  - Run-log rows go through the redacting `makeLogAndStore`, fire and forget.
+  - No timers of its own; every promise is caught.
+- **A new probe with `main.ts`'s wiring:** the real Alpaca clients over a fake fetch, the governor, the request budget and the real redacting writer. Three whole days: good answers, 429s, and a body that is not JSON. In each:
+  - orders, sales, trading-bucket count, phases, status, refusals and events all equal "off";
+  - 0 unhandled rejections;
+  - exactly one trading request (`/v2/assets` at 8:16:00, routine);
+  - only the two Alpaca hosts reached;
+  - no snapshot read while busy;
+  - no key value in any stored row.
+- **One post difference, a statistic only:** the governor reads the bulk read's rate headers, so the daily summary's "lowest budget seen" counts that pre-open answer ("190 of 200" against "unknown" in the probe). It is a true reading of the bucket. A 429 on that read would show the bucket empty for about a minute, well before the 8:40 entries. Logging only.
+- **Shared resources:**
+  - The database pool (at most 3) gets about 5 to 10 shadow rows a day.
+  - HTTP connections per host are not capped, from memory, not measured. The real guard is `shadowBusy`, which covers `Liquidator.run`, the only caller of `latestQuotes`.
+  - Memory: RSS is recorded at 138 to 170 MB of 512 MB. Parsing the asset list is guessed at tens of MB, briefly. Monday's `self_monitor` rows will measure it.
+- **`fly.toml` against the start record:**
+  - Every shown field matches through `config.ts`. Non-default values (close-out 15, `shadowWatch` on) prove the `[env]` reached the process.
+  - `listCheck` is the last field `main.ts` passes to `logWorkerStarted`. With `LIST_CHECK = "off"` the cut field must read `"listCheck":"off"`.
+  - Suggested check: read the stored `worker_started` row in full, and confirm no `setting_invalid` row before it. This is not done tonight: the session has no approved database reader in use. It is left for Monday's review.
+- **Monday's real clock:** the shadow acts only on a normal approved day.
+  - 8:16 to before 8:28: the pre-filter (universe, about 13 daily-bar requests, one bulk asset read measured at 13.1 s, retries at 30 s then 60 s).
+  - 8:30:00 to 8:45:00: the open window, 31 rounds of 3 reads, overlapping live entries from 8:40 on market data only.
+  - About 8:55: the warm-up row.
+  - 10:15:00 to 10:29:45 and 12:15:00 to 12:29:45: the pause windows.
+  - Nothing after, so nothing near the 2:45 close-out.
+  - It touches no order, gate, day phase, post, stream or live list.
+- **Ran:** full suite 2,887 of 2,887; the wiring probe, 4 whole days.
+- **Guard refusals:** 0.
+- **Slips:** 0.
