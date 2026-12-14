@@ -73,7 +73,9 @@ export function r1StatusReply(date: string, today: DayRecord | null, next: { dat
   return `${t}${n} \`r1 on\` / \`r1 off\` switch it for one day (after the close, the next trading day).`;
 }
 
-// The `status` line, shown only on a day it is on (the status message stays short on the usual day); the day is named (see above).
+// The `status` line, shown only on a day it is on (the status message stays short on the usual day); "today", as the other status lines say.
 export function r1StatusLine(day: DayRecord): string {
-  return r1On(day) ? `R1 for ${dayWord(day.tradeDate)}: on (a partly filled move's leftover replaced once at the stop plus 2 cents, in the regular, first mid-day and afternoon close-outs; under P-all R1 sends nothing)` : "";
+  // (Michael's answer of 2026-12-14, before 9:03 AM CT, words only: "the R1 line can be one short phrase, since R1 is inert under P-all". The
+  // `r1 on` reply and `r1` keep the full words.)
+  return r1On(day) ? "R1 today: on (sends nothing under P-all)" : "";
 }

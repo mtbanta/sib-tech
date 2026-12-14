@@ -207,7 +207,7 @@ test("a normal morning: `load afternoon stop 5 take 3` names both values in the 
   r.ownerSays("status", "16:45:00");
   await r.at("16:45:05");
   const st = r.said("commands").filter((t) => t.startsWith("**Status**")).at(-1)!;
-  assert.match(st, /Afternoon load window: on since 10:40 AM CT, until 11:10 AM CT \(then a close-out to flat, entries paused\): 1 share churn, stop 5 cents and take-profit 3 cents,/);
+  assert.match(st, /Afternoon load window: 10:40 AM to 11:10 AM CT, then a close-out to flat; 1 share churn, stop 5 cents and take-profit 3 cents,/);
 });
 
 test("a load day: `load afternoon take 3` (stop left out) starts at once with stop 2 and take-profit 3; after a flatten, a plain `load afternoon` is back to the defaults", async () => {

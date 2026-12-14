@@ -209,10 +209,12 @@ export function cappedStatusLine(day: DayRecord): string {
   // with nothing filled). Shown only when the day's stored switch is "off"; never set, the plain line as before.)
   // (Item d of 2026-12-07, wording only: kept no longer than the line before item d, so `status` stays one post; the `capped on` reply
   // carries the full words.)
-  if (pct === null) return day.phases?.[CAPPED_PHASE] === "off" ? `Capped entries today: off for new entries (one sent: unfilled at ${CAPPED_WAIT_MS / 1000} s, cancelled unless its read fails; partly filled at ${CAPPED_WAIT_MS / 1000} s or across the cancel, rest cancelled, shares kept with a fresh stop or exit pair once its exits are cancelled, else sold; stop flag on or unread: partials keep working, a part fill across is sold; whole fills across are sold; \`stop\` cancels unfilled ones)` : "Capped entries today: off";
-  if (isLoadDay(day)) return `Capped entries today: on (cushion ${pctWords(pct)}) but NOT used: it is a load day, and they are for normal days only`;
+  // (Michael's answer of 2026-12-14, before 8:47 AM CT, words only: the long explanatory lines are trimmed so the longest `status` leaves at
+  // least 200 characters free under the 1,800 of one post. The detail stays in the `capped on` and `capped off` replies.)
+  if (pct === null) return day.phases?.[CAPPED_PHASE] === "off" ? "Capped entries today: off for new entries (one already sent follows the capped rules)" : "Capped entries today: off";
+  if (isLoadDay(day)) return `Capped entries today: on (cushion ${pctWords(pct)}) but NOT used: a load day`;
   if (!storedBracket(day)) return `Capped entries today: on (cushion ${pctWords(pct)}) but NOT used: no bracket is set for today`;
-  return `Capped entries today: on, cushion ${pctWords(pct)} (rounded up to the cent, at least 1 cent; the limit price rounded down to the cent), ${CAPPED_WAIT_MS / 1000} second limit, never used in a load window`;
+  return `Capped entries today: on, cushion ${pctWords(pct)}, ${CAPPED_WAIT_MS / 1000} second limit, not in a load window`;
 }
 
 // Why `capped on` (cushion `pct`) cannot be stored for that day, or null. `now` decides the afternoon window (only for today's record).
