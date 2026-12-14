@@ -17,10 +17,11 @@ import { R1_PHASE, r1NextReply, r1NotStoredReply, r1On, r1Reply, r1StatusLine, r
 import { CONTROL_COMMAND_CURSOR, CONTROL_NOT_FLAT, CONTROL_STOP, clearPhases, setPhase, type DayRecord, type NotFlatState, type OrderRecord, type StopFlag, type Store } from "./store.ts";
 import { MAX_TRADES_PER_MINUTE, MAX_TRADES_PER_MINUTE_LOAD_DAY, MIN_MINUTES_BEFORE_CLOSE, describeLimits } from "./limits.ts";
 import { firstEntryAt, firstEntryMinutes } from "./first-entry.ts";
-import { listHoldOn, listHoldState, listHoldUntil } from "./list-hold.ts";
+import { listHoldOn, listHoldState, type ListChances } from "./list-hold.ts";
+import { rescreenPhase } from "./rescreen.ts";
 import { addMinutes, centralClock, dayWord, etDate, sessionPhase } from "./time.ts";
 import { blockedNext, goRefusal, lossPast, middayFlat, middayTimes, readHold, readPause, resumedByText, setHold, updatePause, type MiddayPause } from "./midday.ts";
-import { MIDDAY2_SKIPPED_PHASE, closeoutName, currentPause, holdTarget, middayPauseTimes, midday2Flat, pauseFlat, readPause2, secondCloseoutPending, secondPauseAt, type PauseNo } from "./midday.ts";
+import { MIDDAY2_SKIPPED_PHASE, closeoutName, currentPause, holdTarget, middayPauseTimes, midday2Flat, pauseFlat, readPause2, secondCloseoutPending, secondPauseAt, secondPauseSkipWhy, type PauseNo } from "./midday.ts";
 import { clockWords } from "./config.ts";
 
 export type CommandBot = Pick<DiscordBot, "post" | "latestCommandMessageId" | "commandMessagesAfter">;
@@ -601,8 +602,8 @@ export class CommandProcessor {
         const lastEntryAt = middayTimes(day!)!.lastEntryAt;
         const which = cur.n === 2 ? "the second mid-day pause" : "the mid-day pause";
         // Piece 3 fix (b), wording only: a `go` while the "list pending" hold refuses entries says so instead of "Resumed".
-        const goHold = now >= lastEntryAt ? null : this.listHold(await this.d.store.getDay(date).catch(() => day), now);
-        await this.say(now >= lastEntryAt ? `${cur.n === 2 ? "The second mid-day pause" : "The mid-day pause"} is over, but no entries are left today (last entry ${centralClock(lastEntryAt)}).` : goHold ? `${cur.n === 2 ? "The second mid-day pause" : "The mid-day pause"} is over, but ${goHold.words}, so entries stay refused (the "list pending" hold) ${listHoldUntil(goHold.kind)}.` : `Resumed: ${which} is over. Same limits as this morning; the loss stop counts from the open.`);
+        const goHold = now >= lastEntryAt ? null : await this.listHold(await this.d.store.getDay(date).catch(() => day), now);
+        await this.say(now >= lastEntryAt ? `${cur.n === 2 ? "The second mid-day pause" : "The mid-day pause"} is over, but no entries are left today (last entry ${centralClock(lastEntryAt)}).` : goHold ? `${cur.n === 2 ? "The second mid-day pause" : "The mid-day pause"} is over, but ${goHold.words}, so entries stay refused (the "list pending" hold) ${goHold.until}.` : `Resumed: ${which} is over. Same limits as this morning; the loss stop counts from the open.`);
         if (screenCancelled) await this.say(screenCancelledLine(screenCancelled, "go-resumed", { lossStop: false, tooLate: await this.afternoonTooLate(now), lastEntryPassed: now >= lastEntryAt }));
         return;
       }
@@ -1083,12 +1084,38 @@ export class CommandProcessor {
     }
   }
 
-  // Piece 3 fix (b): the "list pending" hold as `resume`, `go` and `status` describe it (list-hold.ts listHoldState). Reads nothing.
-  private listHold(day: DayRecord | null | undefined, now: Date): ReturnType<typeof listHoldState> {
+  // Piece 3 fix (b): the "list pending" hold as `resume`, `go` and `status` describe it (list-hold.ts listHoldState). Reads only the pause
+  // record (round 5: what can still write a list today, listChances).
+  private async listHold(day: DayRecord | null | undefined, now: Date): Promise<ReturnType<typeof listHoldState>> {
     if (!day) return null;
     const listMinutes = liveListMinutes(this.d.settings);
     const listAt = day.openAt && listMinutes !== undefined ? addMinutes(day.openAt, listMinutes) : null;
-    return listHoldState(day, { listModeOn: listMinutes !== undefined && !isLoadDay(day), listClock: listAt ? centralClock(listAt) : "the list time", listAt, now });
+    const base = { listModeOn: listMinutes !== undefined && !isLoadDay(day), listClock: listAt ? centralClock(listAt) : "the list time", listAt, now };
+    if (!listHoldState(day, base)) return null;
+    return listHoldState(day, { ...base, chances: await this.listChances(day, now) });
+  }
+
+  // Round 5 of piece 3 (group 2 B3 of round 4; wording only): what can still write a list today, so the hold's "until" names only what can
+  // still happen. The next pause re-screen: the first pause's while it has not run (and trading has not resumed past it); else the second
+  // pause's while it can still run (secondPauseSkipWhy; with the first pause still on, only once trading resumes by `go`). `load afternoon`:
+  // while it is switched on and before its last time (1:30 PM CT). None after an afternoon load window started or on a load day. A failed
+  // read of the pause record names no pause (it never promises a list it cannot see).
+  private async listChances(day: DayRecord, now: Date): Promise<ListChances> {
+    const mt = middayTimes(day);
+    if (!mt || afternoonLoadStart(day) || isLoadDay(day)) return { list: null, afternoon: null };
+    const afternoon = this.d.loadAfternoonEnabled && now < mt.resumeUntil ? centralClock(mt.resumeUntil) : null;
+    let p1: MiddayPause | null;
+    try {
+      p1 = await readPause(this.d.store, day.tradeDate);
+    } catch {
+      return { list: null, afternoon };
+    }
+    if (!day.phases[rescreenPhase(1)] && !(p1?.resumedAt && !p1.on)) return { list: now < mt.pauseAt ? `the mid-day pause's re-screen (${centralClock(mt.pauseAt)})` : "the mid-day pause's re-screen", afternoon };
+    const at2 = secondPauseAt(day);
+    if (!at2 || day.phases[rescreenPhase(2)] || day.phases[MIDDAY2_SKIPPED_PHASE]) return { list: null, afternoon };
+    if (p1?.on) return { list: `the second pause's re-screen (${centralClock(at2)}, once trading has resumed by \`go\`)`, afternoon };
+    if (secondPauseSkipWhy({ p1, afternoonStarted: false })) return { list: null, afternoon };
+    return { list: now < at2 ? `the second pause's re-screen (${centralClock(at2)})` : "the second pause's re-screen", afternoon };
   }
 
   // For the `resume` reply only (fix of 2026-11-11: at 1:31 PM it said "Entries still need the day's limits approved" on an approved,
@@ -1116,8 +1143,8 @@ export class CommandProcessor {
       const entryAt = f?.afterList && listAt ? listAt : day.openAt ? addMinutes(day.openAt, firstEntryMinutes(day, this.d.settings.firstEntryMinutesAfterOpen)) : null;
       const entryWords = f ? (f.afterList ? `${f.clock}, once the live list is built` : `${f.clock} (the first entry time)`) : entryAt ? centralClock(entryAt) : null;
       // Piece 3 fix (b) (Michael's answer 2 of 2026-12-13, evening): never say entries are on while the "list pending" hold refuses them.
-      const hold = this.listHold(day, now);
-      const holdReply = hold && hold.kind !== "pending" ? `Stop cleared, but ${hold.words}, so entries stay refused (the "list pending" hold) ${listHoldUntil(hold.kind)}.` : null;
+      const hold = await this.listHold(day, now);
+      const holdReply = hold && hold.kind !== "pending" ? `Stop cleared, but ${hold.words}, so entries stay refused (the "list pending" hold) ${hold.until}.` : null;
       if (phase === "before_open") {
         const w = loadOn ? loadWindow(day) : null;
         if (!w && holdReply) return holdReply;
@@ -1147,7 +1174,7 @@ export class CommandProcessor {
       if (beforeLoadWindow(day, now)) return `Stop cleared. It is a load day, so entries start at ${centralClock(loadWindow(day)!.start)}.`;
       if (beforeFirstEntry) return `Stop cleared. Entries start at ${entryWords}.`;
       // Piece 3 fix (b): the hold still on here (a pending hold whose list time is not named above) is never "resume now".
-      if (hold) return `Stop cleared, but ${hold.words}, so entries stay refused (the "list pending" hold) ${listHoldUntil(hold.kind)}.`;
+      if (hold) return `Stop cleared, but ${hold.words}, so entries stay refused (the "list pending" hold) ${hold.until}.`;
       return "Stop cleared. Entries resume now under today's approved limits.";
     })().catch(() => neutral);
     try {
@@ -1252,8 +1279,13 @@ export class CommandProcessor {
     const day = facts.day!;
     const end = afternoonLoadWindow({ ...day, phases: { ...day.phases, [LOAD_AFTERNOON_PHASE]: at.toISOString() } })?.end ?? middayTimes(day)!.lastEntryAt;
     const closeoutAt = day.closeAt ? centralClock(addMinutes(day.closeAt, -this.d.settings.closeoutMinutesBeforeClose)) : "the usual time";
+    // Round 5 of piece 3 (group 2 B2 of round 4; wording only): the "list pending" hold as written with the window's start (the day record
+    // that write returned, which carries the hold's phases). Still on (its clear by the window's list failed): the reply never says trading
+    // resumed. The gate refuses by the hold either way.
+    const holdOn = listHoldOn(written);
+    const holdWords = `the "list pending" hold is still on (the window's list could not clear it), so entries stay refused until a written list clears it. `;
     await this.say(
-      `${previous ? "Afternoon load window on again (the earlier one ended early by your stop or flatten) " : "Afternoon load window on "}until ${centralClock(end)}: ${loadWindowRules(exits)}; at most ${LOAD_MAX_POSITION_USD} dollars a position and up to ${MAX_TRADES_PER_MINUTE_LOAD_DAY} orders a minute (your ruling, this window only). ${r.switched ? `The live list is now ${r.list.length} cheap names (posted in trading). ` : ""}${clearsStop ? (facts.pause?.on ? `Stop cleared, and ${facts.pauseNo === 2 ? "the second mid-day pause" : "the mid-day pause"} is over: trading resumed. ` : "Stop cleared: trading resumed. ") : `Resumed: ${facts.pauseNo === 2 ? "the second mid-day pause" : "the mid-day pause"} is over. `}At ${centralClock(end)} entries pause and a close-out sells to flat; trading does not resume on its own after it. The loss stop counts from the open; the regular close-out runs at ${closeoutAt}. In force for this window only: ${exitsInWords(exits)}${exits.stopCents === DEFAULT_LOAD_EXITS.stopCents && exits.takeProfitCents === DEFAULT_LOAD_EXITS.takeProfitCents ? " (the defaults)" : `; after it, back to the defaults (${exitsInWords(DEFAULT_LOAD_EXITS)})`}.`,
+      `${previous ? "Afternoon load window on again (the earlier one ended early by your stop or flatten) " : "Afternoon load window on "}until ${centralClock(end)}: ${loadWindowRules(exits)}; at most ${LOAD_MAX_POSITION_USD} dollars a position and up to ${MAX_TRADES_PER_MINUTE_LOAD_DAY} orders a minute (your ruling, this window only). ${r.switched ? `The live list is now ${r.list.length} cheap names (posted in trading). ` : ""}${clearsStop ? (facts.pause?.on ? `Stop cleared, and ${facts.pauseNo === 2 ? "the second mid-day pause" : "the mid-day pause"} is over: ${holdOn ? holdWords : "trading resumed. "}` : `Stop cleared: ${holdOn ? holdWords : "trading resumed. "}`) : holdOn ? `${facts.pauseNo === 2 ? "The second mid-day pause" : "The mid-day pause"} is over, but ${holdWords}` : `Resumed: ${facts.pauseNo === 2 ? "the second mid-day pause" : "the mid-day pause"} is over. `}At ${centralClock(end)} entries pause and a close-out sells to flat; trading does not resume on its own after it. The loss stop counts from the open; the regular close-out runs at ${closeoutAt}. In force for this window only: ${exitsInWords(exits)}${exits.stopCents === DEFAULT_LOAD_EXITS.stopCents && exits.takeProfitCents === DEFAULT_LOAD_EXITS.takeProfitCents ? " (the defaults)" : `; after it, back to the defaults (${exitsInWords(DEFAULT_LOAD_EXITS)})`}.`,
     );
   }
 
@@ -1484,7 +1516,7 @@ export class CommandProcessor {
     const phase = sessionPhase(day, now);
     const phaseText = { no_session: "no session today (weekend, holiday or not set up)", before_open: `session not started (opens ${day?.openAt ? centralClock(day.openAt) : "?"})`, open: "session in progress", after_close: "session ended" }[phase];
     const disagree = (phase === "open") !== clock.isOpen && phase !== "no_session" ? " (the calendar and Alpaca's clock disagree, so check Alpaca)" : "";
-    const hold = day && day.isTradingDay ? this.listHold(day, now) : null;
+    const hold = day && day.isTradingDay ? await this.listHold(day, now) : null;
     const lines = [
       "**Status**",
       `Stop flag: ${flag?.on ? `ON (${flag.reason})` : "off"}`,
@@ -1495,7 +1527,7 @@ export class CommandProcessor {
       day && day.isTradingDay ? loadLine(day).replace(/^5\. mode: /, "Mode today: ") : "",
       // Piece 3 fix (b): while the "list pending" hold refuses entries (or will from Armed), the line says so and names no entry time.
       day && day.isTradingDay && day.status === "approved" ? (hold && hold.kind !== "pending" ? "" : firstEntryStatus(day, this.d.settings.firstEntryMinutesAfterOpen, liveListMinutes(this.d.settings))) : "",
-      hold ? `List hold: ${listHoldOn(day) ? "on" : "goes on at Armed"}, entries refused: ${hold.words} (${listHoldUntil(hold.kind)})` : "",
+      hold ? `List hold: ${listHoldOn(day) ? "on" : "goes on at Armed"}, entries refused: ${hold.words} (${hold.until})` : "",
       day && day.isTradingDay && day.status !== "pending" ? (bracketLine(day) ?? "").replace(/^6\. bracket: /, "Bracket today: ") : "",
       day && day.isTradingDay && day.status !== "pending" ? this.trailStatus(day, orders, flag?.on === true) : "",
       // Michael's request of 2026-12-02 (reading only): today's stored exit pair switch, the same record the protection code reads.

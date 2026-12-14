@@ -16,7 +16,7 @@ import { parseTrail, trailLine, trailSuffix, type TrailSettings } from "./trail.
 import { bracketLine, parseBracket, storedBracket, bracketInWords, type Bracket } from "./bracket.ts";
 import { cappedSuffix, parseCapped } from "./capped.ts";
 import { addMinutes, centralClock, dayWord, etDate, etInstant, sessionPhase } from "./time.ts";
-import { firstEntryClock } from "./first-entry.ts";
+import { firstEntryClause } from "./first-entry.ts";
 
 const LIMIT_KEY: Record<LimitName, keyof Limits> = { position: "maxPositionUsd", loss: "dailyLossStopUsd", trades: "maxTradesPerMinute", cap: "borrowingCap" };
 
@@ -260,8 +260,8 @@ export function armedLine(day: DayRecord, cap: number, start: number, firstEntry
       : s === "ended"
         ? ` Load window switched off: the normal placeholder, still at most ${LOAD_MAX_POSITION_USD} dollars a position until the mid-day pause, then a normal day.`
         : "";
-  const first = firstEntryClock(day, firstEntryMinutes, listMinutes);
-  return `Armed for ${dayWord(day.tradeDate)}: cap ${cap}, long only, the day starts at ${start.toFixed(2)} dollars${bracketSuffix(day)}${trailSuffix(day)}${cappedSuffix(day)}${first ? `; first entry ${first}` : ""}.${load}`;
+  const first = firstEntryClause(day, firstEntryMinutes, listMinutes);
+  return `Armed for ${dayWord(day.tradeDate)}: cap ${cap}, long only, the day starts at ${start.toFixed(2)} dollars${bracketSuffix(day)}${trailSuffix(day)}${cappedSuffix(day)}${first ? `; ${first}` : ""}.${load}`;
 }
 
 // A checklist line that needs no attention (stop flag off, account flat, long only at Alpaca, the feed). The others are warnings.
@@ -278,10 +278,10 @@ const bracketSuffix = (day: DayRecord): string => {
 // shorting on, something unreadable) follows it, one line each. A day with anything undecided still gets the full post.
 export function formatMorningLine(day: DayRecord, checklist: string[] = [], firstEntryMinutes?: number, listMinutes?: number): string {
   const open = day.openAt ? centralClock(day.openAt) : "?";
-  const first = firstEntryClock(day, firstEntryMinutes, listMinutes);
+  const first = firstEntryClause(day, firstEntryMinutes, listMinutes);
   const armedAt = day.openAt ? centralClock(addMinutes(day.openAt, -5)) : "?";
   const warnings = checklist.filter((l) => !routineCheck(l));
-  return [`**Good morning: ${dayWord(day.tradeDate)}**, all four limits decided (${describeLimits(day.limits)}); ${loadLine(day).replace(/^5\. mode: /, "mode: ")}${bracketSuffix(day)}${trailSuffix(day)}${cappedSuffix(day)}. Armed at ${armedAt}, market opens ${open}${first ? `, first entry ${first}` : ""}. Change a limit before Armed, or type \`limits\` for the list.`, ...warnings].join("\n");
+  return [`**Good morning: ${dayWord(day.tradeDate)}**, all four limits decided (${describeLimits(day.limits)}); ${loadLine(day).replace(/^5\. mode: /, "mode: ")}${bracketSuffix(day)}${trailSuffix(day)}${cappedSuffix(day)}. Armed at ${armedAt}, market opens ${open}${first ? `, ${first}` : ""}. Change a limit before Armed, or type \`limits\` for the list.`, ...warnings].join("\n");
 }
 
 export type Command =
