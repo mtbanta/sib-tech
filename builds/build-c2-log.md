@@ -3250,3 +3250,40 @@ No blocking findings, and nothing under checks 2, 7 or 10. Under Michael's rule 
 - The brief also says this: a blocking finding now means STOP AND FLAG MICHAEL. Only something untrue in this piece's messages, records or comments counts as blocking, and B5 stays held.
 
 Group 1's review copy was deleted after its PASS was logged (Michael's disk hygiene rule, item 1).
+
+### Hold rule, group 2 round 3 (of up to 3): PASS on `4847104` (reported by about 11:59 AM CT, logged 11:59 AM CT by `date`)
+
+No blocking findings, and nothing under checks 2, 7 or 10. Full suite on `4847104`: 2,906 of 2,906.
+
+**Round 3's change (`6e78c34..4847104`) is comments only.**
+- B1, N1 and N2 are fixed and true against the code.
+- N3, restated for Michael, matches `wouldBeList`.
+
+**The piece as a whole is true:**
+- The failure words, at the list time and at a pause.
+- The skip words.
+- The records: `shadow_list` keeps both presets; `fixedInCode`; the slot counts.
+- The comments.
+
+**The request count holds against the code.**
+- 3 requests a round. 61 rounds (183 requests) in the open window at 15 s; 60 rounds (180) in each pause window at 15 s; 31 rounds (93) in each window at 30 s.
+- 543 requests a day at 15 s, and 279 at 30 s.
+- All on the market-data interface.
+
+**Notes:**
+1. The `holdGap` comment inside `wouldBeList` (just above `const holdGap`) still says "or a round in the span failed". The code also counts busy-abandoned rounds.
+   - It is not untrue in any state: a not-good round never shares a slot with a good round, so "no good round" already covers it.
+   - Suggested: "a round in the span was not good (failed or abandoned as busy)".
+2. "About 183" is exact for the open window only. A pause window is 180.
+3. N3's minute-bar condition leaves out that a bar from before the window is not judged. That is old and unchanged.
+4. The log's entry for `8566b1b` quotes the first failure words before "due" was added. It is that commit's record.
+5. Older wording, not from this piece: `shadow_list`'s `roundTimes` comment ("x marks a failed round") and its `failedRounds` field also count busy rounds.
+6. B5 stays held.
+
+**Slips:** none. Guard refusals: 0.
+
+**Both groups have passed:**
+- group 1 in round 2, on `6e78c34`;
+- group 2 in round 3, on `4847104`, whose diff from `6e78c34` is comments only.
+
+Under Michael's 11:18 AM message ("deploy after the close with the status piece if both pass"), the hold-rule piece deploys after the close together with the status piece. Notes 1 and 5 (comment and field wording) join the held wording notes for Michael. Adding them now would change the reviewed commit after its pass.
