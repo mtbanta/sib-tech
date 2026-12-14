@@ -2788,3 +2788,187 @@ The reviewer's report, as received by message (summarized here):
 **Under Michael's rule of 2026-12-14 ("A group that passes stops there"), the review ends here.** The O3 test suggestion is not added to the reviewed commit. It is held as a test-only item for Michael to decide, next to the held wording notes.
 
 **Next:** merge into `main` now (no deploy). After the 3:00 PM CT close: a clean clone of the merged commit, a full suite, then deploy through the off-hours checker. The round 3 review copy is deleted below.
+
+## Monday 2026-12-14 mid-day: the wait fired; the 10:30 review started (written 10:30 AM CT, by `date` at 10:30:33)
+
+- **The wait:** `mon-midday` fired at 16:30:30Z (10:30:30 AM CT). Its result line was: day phase `midday` at 16:30:13.894Z, `middayFlat` yes. The first mid-day close-out finished flat.
+- **The merge:** the status branch was merged into `main` as `5ff72a2`. Its `stacks/` tree is identical to the reviewed `59b5aad`. It was pushed ("SECRET SCAN (push): clean"). The deploy waits for after the close.
+- **The review:** a fresh read-only analyst started at about 10:31 AM CT. It runs `builds/midday-review-brief.md`, plus Michael's item 3 (the start record's shadow watch setting, and what the shadow watch recorded from 8:30 to 8:45). Its scratch folder is `ag-midday-mon`.
+
+## Monday 2026-12-14 mid-day session review, with Michael's item 3 (received 10:48 AM CT by `date`), saved in full
+
+The analyst's report, as received by message, word for word below. The builder's note: the analyst's one slip (an early grep printed too much, and the harness saved it under the home folder; the analyst did not open it) is recorded here as the analyst reported it.
+
+### Monday 2026-12-14 mid-day session review, with Michael's item 3 (v69, `59eb403`; normal day; shadow watch on; capped entries on at 0.2%; exit pairs on; trail on, uncapped; bracket stop 1%, take-profit 2%; R1 off)
+
+This review was run by analyst ag-midday-mon, read only, from about 10:31 to 10:41 AM CT (`date` read 10:31:00 at the start and 10:40:49 near the end). All times are CT. Close-out seconds count from 10:30:00. They are on the worker's clock unless marked Alpaca or database, and the gap between those clocks was not measured. M means measured, I means inferred. This is research input for a human decision, never an instruction to act. Paper trading only.
+
+#### Item 3 (Michael, 8:30 AM): the shadow watch
+
+**Start record.** The latest `worker_started` row is stored at 07:31:14.008Z on the database clock; Fly's log line says 07:31:13Z (M). It reads:
+- `shadowWatch: "on"`
+- `liveListTime: "off"`
+- `maxOpenPositions: "off"`
+- `listCheck: "off"`
+- also `watchSetSize` 300, `watchMinDollarVolume` 100,000,000, `liveListSize` 25 and `trendPreset` "conservative".
+
+The row before it (06:17:51Z) had the watch "off". There are no `setting_invalid` rows since 07:00Z, and no `shadow_error` rows today (M).
+
+**The 8:16 pre-filter (`shadow_watch_set`, stored 8:16:07.967 database).** It produced the watch set like this (all M):
+1. It started from a universe of 5,125 names.
+2. 713 names passed the floor: last close from 10 dollars up to the 250 dollar ceiling (`maxPrice` 250, the decided largest position), and an average daily dollar volume of at least 100 million (`floor` 100,000,000).
+3. All 713 were tradable. Alpaca's bulk list held 13,538 tradable assets.
+4. The top 300 by average dollar volume became the watch set (`size` 300). The smallest average in it was 272,439,422 dollars.
+
+Other fields: `newestBarDate` was 2026-12-11 (Friday, the last full session), `tries` 1, `ms` 3,439 (M).
+- **The 3,439 ms is not the asset-list parse alone.** The timer starts before the universe fetch, so it covers four things: the Nasdaq Trader universe fetch, the daily-bars read, the bulk `/v2/assets` read and the filtering (I, from `shadow-watch.ts`).
+- For comparison, step 0 timed the `/v2/assets` read alone at 13.1 s, off hours on 2026-12-13.
+- **The 300 names themselves are not stored.** Only their count is.
+
+**The 8:30 to 8:45 window (`shadow_list`, window "open", stored 8:45:04.895 database; all M unless marked).**
+- **Rounds:** first 8:30:05.547, last 8:45:04.368. 30 rounds, 30 good, no failures (`failedRounds` {}), `stoppedAfterFailures` false.
+- **Round timing:** median 449 ms, longest 598 ms.
+- **Round start times, in seconds after 8:30:00:** 6, 35, 64, ... 574, 604, then 664, ... 904. That is every 30 s, except one gap.
+- **The gap:** `skippedBusy` is 1. The round due at about 8:40:34 was skipped because the worker was busy.
+  - At that moment GME's fast sale for lost exits was running (start 8:40:29.489, ended "Alpaca kept the exits" at 8:40:35.518). The watch counts a running sale as busy (I, from `worker.shadowBusy`).
+- **Request budget, market data:** `minRateRemaining` was 197 (M). That is the lowest remaining count Alpaca's market-data interface reported in the window.
+  - The limit is 200 a minute. That figure was measured from Alpaca's `x-ratelimit-limit` header in step 0, off hours on 2026-12-13. Today's rows do not store the limit.
+- **Snapshot requests:** 300 names in batches of 100 (`WATCH_BATCH` 100 in `stacks/cyrus/src/shadow-watch.ts`) is 3 requests a round. 30 good rounds makes **90 snapshot requests over 15 minutes** (I; firm, because a good round sends every batch). The skipped round sent none.
+- **Would have qualified:**
+  - **Aggressive (up 0.3%, no hold rule):** 128 qualified and 30 listed. Skips were "not up enough" 171 and "above the ceiling" 1. The list was ANT, SPCX, NVDA, SHOP, CSCO, MRVL, ORCL, SNDK, KLAC, INTC, CRWV, ANET, PLTR, RBLX, NKE, BE, LRCX, NBIS, PEP, APH, CRWD, FCX, UBER, XOM, FTNT, MRNA, HBAN, MS, NOW, SMCI.
+  - **Conservative (up 1%, held 5 minutes):** 0 qualified. Skips were "not up enough" 207 and "not held above the reference" 93.
+- **Why conservative listed nothing (I, from `wouldBeList` and `roundTimes`):** this comes from the missing round, not the market.
+  - The hold rule needs a good round in every 30 s slot from 8:40:00 to 8:45:00. The 8:40:30 to 8:41:00 slot had none, because the rounds ran at 8:40:04 and 8:41:04.
+  - So every name that was up enough failed "held". 300 less 207 is exactly 93.
+  - This is the designed fail-closed behaviour. It means today's conservative open result says nothing about the market. The row does not store `holdGap`, and the reads were dropped after the row was written.
+- **Overlaps:** `overlapWithLiveList` 0 and `overlapWithProvisional30` 0. Both are 0 by construction, because only the conservative list is compared and it was empty.
+  - My own comparison: the aggressive list against the morning's 25 live names shares 2 names, SHOP and HBAN (I).
+- **Warm-up (`shadow_warmup`, 8:55:04):** all 25 morning names reached 12 prints after 8:45. The median was 67 s; the fastest was UMBF at 1 s and the slowest BLLN at 359 s (M).
+- **The 10:15 window ("pause1"), for completeness:** 31 of 31 rounds good, `minRateRemaining` 197, no busy skip. Conservative qualified 1 (BTSG); aggressive 11. About 93 snapshot requests (I).
+
+**Request budget, trading interface (all I unless marked).**
+- **The 8:16 pre-filter** sent one trading request, `/v2/assets` (`tries` 1, M).
+  - It also made about 13 daily-bar requests to the market-data interface: 5,125 names in chunks of 400. Step 0 measured 13 such requests for 5,123 names.
+  - The universe fetch goes to Nasdaq Trader, not Alpaca.
+- **From 8:30 to 8:45 the shadow watch sent no trading requests.** Its snapshots use the data client, not the trading client or the governor.
+- **The stack's own trading use, 8:30 to 8:45 (`governor_stats`, M):**
+  - requests in the last minute: 17 to 37 in each row up to 8:40:14, then **193 in the minute ending 8:41:19** (the first entries), then 39 to 61;
+  - lowest remaining 162 (8:41:19); otherwise 188 to 197;
+  - reserve 80; governor refusals 0; rate-limit answers 0.
+- **Before 8:30 nothing is stored per minute.** `governor_stats` and `self_monitor` rows are written only in session; the first is at 8:30:07.
+  - That first row's lowest remaining was 179. It is a running low since the 07:31 start, so it mixes the `/v2/assets` answer with arming at 8:25 and the routine reads. **The asset read's own remaining count is not stored.**
+
+**Memory around 8:16 (handoff item).**
+- **The run log cannot answer this.** The first `self_monitor` row (8:30:07) is a long-window marker covering 07:31 to 8:30 (25,134,546 ms). It holds only the event-loop delays: at most 162.3 ms somewhere in those 7 hours, not attributable to a moment.
+- **From Fly's metrics (M, 15 s samples; approved read with `FLY_METRICS_TOKEN`), memory available:**
+  - 354.5 MB at 8:16:00;
+  - **306.7 MB at 8:16:15**;
+  - 340.3 MB at 8:16:30;
+  - steady at 341.5 MB from 8:16:45.
+- So there was one dip of about 48 MB, lasting under 30 s, and memory settled about 13 MB lower than before. Its timing matches the pre-filter, which ran 8:16:04.5 to 8:16:07.97. That it was the asset-list parse is I.
+- CPU in use over the same minutes rose from about 0.7 to 2.5 for about 1 minute (8:16:15 to 8:17:00). This is the rate of Fly's CPU counter, which reads as percent (I).
+- There was a smaller dip at 8:15:15 (338.4 MB) during the 8:15 screen.
+
+#### Close-out lead lines (10:30, 20 positions)
+1. **Time without a stop.** Every stop was cancelled by Alpaca at the move's first fill (M, Alpaca's clock).
+   - 0 s for the 10 positions that filled in one piece: AER, CARR, DDOG, HONA, HBAN, PSX, LTH, UMBF, SHOP, WCN.
+   - Positions sold in pieces: HZN 0.75, PFG 0.75, TWST 0.84, FROG 1.28, FER 1.97, BTSG 2.00, TEVA 2.56, SYM 2.58, RH 3.36, **GME 4.60**.
+   - TEVA was an exit pair. Its stop's `canceled_at` was 04.918 and its last share sold at 07.475, both read from Alpaca's record.
+   - **Worst GME 4.60 s, median 0.37 s (between 0 and 0.75), total 20.68 s.** This is under the 5.4 s benchmark. Friday was 4.26 / 0 / 17.24.
+2. **Leftovers.** By the brief's wording there were 3: GME 11, RH 4 and TEVA 4 shares were still held at the read after the 3 s fill wait (`fallback` true).
+   - Each was finished by its own move before the cancel-all at 07.780: GME 07.122, RH 07.132, TEVA 07.475 (Alpaca).
+   - `fallbackSoldQty` was 0 for each, and `closeout_result.goneWithoutOwnSale` names all three. No market sale was needed.
+3. **Market sales below the stop:** none. There was no market sale at all (`steps.sells` empty, and Alpaca shows no cyrus-x- sale at 10:30).
+4. **Time to last sale: 7.48 s** (TEVA, Alpaca 07.475; due on the worker's clock, two clocks). Friday was 7.90.
+5. **Time to confirmed flat: 13.84 s.** This is the `liquidation_result` row with `flat` true, stored at 13.839 on the database clock. Friday was 11.86.
+   - Why the gap after the last sale (I): the open-orders reads were slow (1,076 ms at 06.703, 1,439 ms at 08.235, 1,440 ms at 10.515). A 5.6 s order sync (`sync_slow` at 10:30:09.289, older lookups 4,012 ms) overlapped it, and there was a 1.3 s gap before round 2 at 13.506.
+
+**Close-out detail (M).**
+- **Timing:** triggered by the timer at 00.001; started 00.088; sale 00.185; positions 00.255 (146 ms); open orders 00.401 (388 ms); move phase 00.790.
+- **Replaces:** 20 sent from 01.020 to 03.307 (span 2,287 ms, at most 4 in flight, `stoppedBy` null). All 20 were accepted, with no refusal and no 429.
+- **Cancel-all:** sent 07.780, answered 08.235.
+- **Wait looks:** the blind look found 0 positions. The look at 10.515 found the account free (`holding` false, both halves false; no look held the wait).
+- **Rows and posts:** phase midday at 13.894; Discord post at 10:30:14.
+- **Floor moves:** all 20 were priced at the floor. `floorWhy` counts: stale_quote 11, fresh_bid 8, trade 1 (PSX), no_quote 0, under_floor 0.
+  - Every fill was at or above its limit, and every fresh_bid fill was at or above its bid less 1 cent.
+- **Fills:** time to fill was lowest 1,195 ms (HONA), median 2,189 ms, highest 5,660 ms (GME). 17 of 20 filled within the fill wait (I: the wait ends 3 s after the last send).
+- **Not present:** no `move_phase_skips`, `move_replace_refused`, `move_wait_cap_reached`, `sale_recheck` or `r1_*` rows.
+- **R1 was off:** the latest `r1_switch` is for 2026-12-08.
+- **Close-out's own trading requests:** about 31 (10 reads, 20 replaces and 1 cancel-all; clock reads are a separate bucket) (I).
+  - The governor's minute ending 10:30:49 showed 106 requests with the lowest remaining at 182; the minute ending 10:29:49 showed 81 (M).
+- **No retries.** Entries accepted after the pause: none (Alpaca: 0 submitted at or after 10:30:00; the last entry was VSAT-9 at 10:29:41, cancelled).
+
+#### Morning safety cases
+- **Capped partials with exit pairs: 6** (BTSG, TWST, CARR, SYM, TEVA-3, TEVA-4). The span is from Alpaca's cancel of the exits to the pair accepted (two clocks):
+
+| Case | Span (s) |
+|---|---|
+| BTSG | 2.16 |
+| TWST | 1.77 |
+| CARR | 2.28 |
+| SYM | 1.38 |
+| **TEVA-3** | **2.63** |
+| TEVA-4 | 1.65 |
+
+  Worst 2.63 s, median 1.97 s, total 11.88 s, **none over 5 s.** The time from the first bought share was not measured.
+- **BLLN-7 went to today's handling, not a pair (like Friday's RH-5).**
+  - At its decision (9:01:10.782) Alpaca's list still read the entry as "partially_filled". Alpaca had cancelled it at 9:01:10.026.
+  - It became a missing-exit sale of 1 share at 89.02, against a stop of 88.50 (above the stop).
+  - Time without a stop was 4.87 s, from the exits' cancel at 10.028 to the fill at 14.902 (both Alpaca).
+  - The stack's part: noticed 10.793, started 11.511, sell asked 13.265, answered 14.184. That is about 4.2 s from cancel to answer, under 5 s.
+- **Fast sales for lost exits:** 2 started (SHOP, GME). Both ended "Alpaca kept the exits" with no sale.
+- **Rows not present:** no `sale_blocked`, `sell_refused`, `sell_failed`, `late_notice`, `remainder_recount` or `held_exits_of_cancelled_entry` rows. No position went more than 10 s without exits.
+
+#### Pass rule and the rest
+- **Holds (M):**
+  - rate-limit answers 0;
+  - lowest remaining 162 (8:41:19) against a reserve of 80;
+  - flat at 10:30:13.84 (database), well before 10:35;
+  - highest accepted 20 in a calendar minute (8:40) and in the busiest 60 s (from 8:40:01.9); governor peak 20;
+  - governor refusals 0 and overdrafts 0;
+  - every safety sale within 5 s.
+- **Morning:** 108 entries from 8:40:01.9 to 10:29:41, all 108 at Alpaca, 0 rejected.
+  - Filled: 64 in the database, 57 at Alpaca. The difference is the 7 partials, which Alpaca shows as canceled.
+  - Decision to acceptance: median 220.5 ms, maximum 941 ms.
+  - Largest filled entry 248.86 dollars (SYM-2).
+  - P and L -38.90 dollars (equity 15,437.02 to 15,398.12), which is 7.8% of the 500 loss stop.
+- **Refusals:** first minutes 246; "position limit smaller than one share" 170, all CIEN at about 260.87 (a listed name above the 250 limit after the screen; reported, not failed); already holding 106; paused 139 (after 10:30).
+- **Capped entries (rows):** expired 47, within limit 28, at once 27, partial at limit 6, crossed 3.
+- **Trail:** 80 raises in force, 0 refused, 5 dropped ("the price or the position changed meanwhile").
+- **Shadow book:** largest gap 3.98 (8:49:39). Peak exposure 5,207.69 dollars (ratio 0.34). The lowest equity during the morning was not read.
+- **Pause and re-screen:**
+  - Pause on since 10:30:00.062. No deploy, no restart, and not resumed (`resumedAt` null at 10:3x). Stop flag off.
+  - Re-screen done at 10:30:24: 24 names in, 24 out, 25 in all. 8 names were skipped by the 250 dollar ceiling. `newestBarDate` was 2026-12-14, today's date: a partial daily bar, as a measurement.
+- **Machine:**
+  - Fly (M): burst balance full (50,000) all morning; no throttling; CPU in use about 0.8 to 1.8 (peak 3.08 at 10:31); steal at most 0.12; load at most 0.19; memory available 321.8 to 335.8 MB.
+  - `self_monitor` (M): loop delay at most 113.5 ms (the close-out minute); **slowest decision 941.3 ms** (the window ending 8:40:14); steal at most 0.1%.
+- **Order syncs:** `sync_lookups` had 403 rows and 2,484 lookups, with 0 retried, 0 unknown and a maximum of 1,723 ms. There were 23 `sync_slow` rows, clustered after 5-minute marks; the 9:00 one took 9.1 s.
+- **Discord** (bot posts unless noted):
+  - `alerts`: 7, the 6 pair alerts and the BLLN sale. Each matches its event, and none mentions Michael.
+  - `trading`: 23 before 10:30.
+  - `commands`: Michael's `status` at 8:18:13, its reply, Armed at 8:25:05, and the morning summary at 10:30:14 ("108 entries sent (64 filled) ... rate-limit answers 0").
+- **Healthchecks:** worker check "up", last ping 10:39:05.
+- **Not as designed:**
+  1. BLLN-7: the list lagged, so it was handled by a market sale (above its stop).
+  2. Confirmed flat came 6.4 s after the last sale. Slow open-orders reads and the overlapping sync are inferred as the cause.
+  3. 193 trading requests in the minute ending 8:41:19. There were no 429 answers, and the lowest remaining was 162.
+  4. A 941 ms decision at 8:40.
+  5. The shadow's conservative open result was empty because of a busy-skip data gap. This is designed behaviour, but it makes today's result uninformative.
+  6. A 9.1 s sync at 9:00.
+
+**For Michael (nothing built):**
+- Whether BLLN-7 matters (Friday's RH-5 was ruled "no action").
+- Whether the shadow watch's busy skip should be allowed to blank the conservative open list. Any skipped round in the last 5 minutes does this.
+
+#### Reads, refusals, slips
+- **Reads:**
+  - Supabase: 5 read-only transactions (`begin read only` ... `rollback`).
+  - Alpaca paper: 8 GETs (lowest remaining seen 197); no order, cancel or write.
+  - Fly Prometheus: 12 GETs with `FLY_METRICS_TOKEN`.
+  - Discord: 4 GETs. Healthchecks: 1 GET.
+  - Nothing was posted or changed, nothing was written in the project repo, and no key was printed. Every run went through `timelimit.pl` and ended; no process of mine is left running.
+- **Guard refusals:** 0.
+- **Slips:** 1. An early `grep` of the brief printed too much, and the harness saved it under the home folder (`.claude/projects/.../tool-results/bd377k00l.txt`). I did not open it; I re-ran the cut through the time-limit script into my scratch folder.
+- **Scratch files** are in /private/tmp/claude-501/s/656913700730/scratchpad/ag-midday-mon/ (out-q1.txt to out-q5.txt, out-alpaca.txt, out-alpaca2.txt, out-fly.txt, out-flymem.txt, out-dhc.txt).
+
+Research input for a human decision, never an instruction to act. Paper trading only.
