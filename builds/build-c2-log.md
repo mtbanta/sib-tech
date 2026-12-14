@@ -1,8 +1,8 @@
-**Header of split 20, added 2026-12-14, about 2:00 AM CT (Michael's standing archiving rule: the log passed about 2,500 lines, at 2,664; nothing was changed or left out).** This file is the running C2 log from "Michael's decisions of 2026-12-14 (about 12:30 AM CT), saved verbatim" onward; new entries go at its end. The whole log as committed at `a46bbe9` (the split 19 header with its copies, then the entries of the session of Sunday 2026-12-13, night, through "After the handoff: v68 watched, two test-only pins, disk hygiene") is in `builds/build-c2-log-archive-20.md`, byte for byte as its body; the earlier parts are in `builds/build-c2-log-archive-19.md` down to `builds/build-c2-log-archive-1.md`, as the split 19 header (the first paragraph of archive 20's body) and its predecessors list them, each with an index of its headings. A heading cited from "the C2 log" that is not here is in an archive.
+**Header of split 21, added 2026-12-14, about 1:57 PM CT by `date` (Michael's standing archiving rule: the log passed about 2,500 lines, at 3,571; nothing was changed or left out).** This file is the running C2 log; new entries go at its end. The whole log as committed at `47a4f9b` (the split 20 header with its copies, then the entries of Monday 2026-12-14 from "Michael's decisions of 2026-12-14 (about 12:30 AM CT), saved verbatim" through "Michael's decisions after the 12:30 review") is in `builds/build-c2-log-archive-21.md`, byte for byte as its body; the earlier parts are in `builds/build-c2-log-archive-20.md` down to `builds/build-c2-log-archive-1.md`, as the split 20 header (the first paragraph of archive 21's body) and its predecessors list them, each with an index of its headings. A heading cited from "the C2 log" that is not here is in an archive. Everything after the kept sections (from "The build of Michael's items 1 to 4 after the 12:30 review") was written after that commit.
 
-Kept in the live log under the rule ("Keep in the live log the open work and every decision of Michael's still in force"), copied verbatim below, 142 sections: (a) all 140 of the split 19 header's copies, still headed "(copy from archive 2)" to "(copy from archive 19)" (their originals stay in those archives); (b) from the part now in archive 20, each headed "(copy from archive 20)" (2 sections; the originals stay there byte for byte): "New session: Michael's instructions (Sunday 2026-12-13, night), saved verbatim"; "Piece 5 group 2 round 5 (of 6): PASS; piece 5 has passed both groups at `f5ac091`" (Michael's instructions of the Sunday night session, whose decision 2 is in force, and the known-items list that his decisions of 2026-12-14 cite by heading). Where a later answer of his changes one, the later one rules; one-time approvals among them are spent.
+Kept in the live log under the rule ("Keep in the live log the open work and every decision of Michael's still in force"), copied verbatim below, 156 sections: (a) all 142 of the split 20 header's copies, still headed "(copy from archive 2)" to "(copy from archive 20)" (their originals stay in those archives); (b) from the part now in archive 21, each headed "(copy from archive 21)" (14 sections; the originals stay there byte for byte): "Michael's decisions of 2026-12-14 (about 12:30 AM CT), saved verbatim"; "Handoff for the next session (written 1:43 AM CT Monday 2026-12-14, between `date` readings of 1:42 and 1:44 AM; first given as 1:48 AM, a guess; to be updated at 7:30 AM if this session is still open)"; "Handoff update: Monday's three waits set (written 7:27 AM CT Monday 2026-12-14, by `date` 7:27 AM)"; "Michael's decisions of 2026-12-14 (about 8:30 AM CT), saved verbatim"; "Michael's answer on room in `status` (2026-12-14, received before 8:47 AM CT by `date`; first given as about 9:05 AM, a guess), saved verbatim"; "Michael's answer on the further trims (2026-12-14, received before 9:03 AM CT by `date`), saved verbatim"; "A correction to Michael, and his answer on the 200 free (2026-12-14, received before 9:24 AM CT by `date`), saved verbatim"; "Michael's two answers on round 3 (2026-12-14, received before 9:56 AM CT by `date`), saved verbatim"; "Status branch group 2 round 3 (of 3): PASS (written 10:05 AM CT Monday 2026-12-14, by `date`)"; "Monday 2026-12-14 mid-day session review, with Michael's item 3 (received 10:48 AM CT by `date`), saved in full"; "Michael's decisions on the mid-day review (2026-12-14, received before 11:18 AM CT by `date`), saved verbatim"; "The hold-rule build (decisions 2 to 4 of 11:18 AM): branch `holdrule-2026-12-14` (written 11:24 AM CT Monday 2026-12-14, by `date`)"; "Monday 2026-12-14 session 2 review and the 12:30 close-out (received 12:44 PM CT by `date`), saved in full"; "Michael's decisions after the 12:30 review (2026-12-14, received before 1:23 PM CT by `date`), saved verbatim" (Michael's decisions and answers of Monday 2026-12-14, the status and hold-rule pieces that passed and wait for the deploy after the close, the two session reviews his decisions answer, and the handoffs with Monday's waits). Where a later answer of his changes one, the later one rules; one-time approvals among them are spent.
 
-Not carried this time (16 sections; each stays byte for byte in archive 20): "Session start and plan (written 11:16 PM CT Sunday 2026-12-13, by `date` 11:15 PM; the first `date` of the session read 11:11 PM)"; "Restart archiving; piece 3 round 7 sent to both groups (written 11:21 PM CT Sunday 2026-12-13, by `date`)"; "Pieces 3, 4 and 5 merged forward; piece 5's addition (decision 2) built (`c54b894`)"; "Piece 3 group 1 round 7 (of 9): PASS"; "Piece 3 group 2 round 7 (of 9): CHANGES REQUIRED (two wording findings; both fail closed; nothing under checks 2, 7 or 10)"; "Piece 4 group 1 merge review, round 5 (of 7): PASS"; "Piece 3 round 8 built (`cfe5429`); merged forward into pieces 4 (`7cd4732`, no conflict) and 5 (`a46d8e8`)"; "Rounds under way (written 11:44 PM CT Sunday 2026-12-13, by `date`)"; "Piece 3 group 2 round 8 (of 9): PASS"; "Piece 3 group 1 round 8 (of 9): PASS; piece 3 has passed both groups at `cfe5429`"; "Piece 4 group 1 merge review, round 6 (of 7): PASS; piece 4 passes at `7cd4732`"; "Piece 5 round 4 (of 6): group 1 PASS, group 2 CHANGES REQUIRED (one wording finding, fails closed); round 5 built (`f5ac091`)"; "Piece 5 group 1 round 5 (of 6): PASS"; "Release a29a368 deployed at 12:18 AM CT through the off-hours checker (v68, measured; pieces 3, 4 and 5, switched off)"; "Handoff for the next session (written 12:22 AM CT Monday 2026-12-14, by `date` 12:21 AM)"; "After the handoff: v68 watched, two test-only pins, disk hygiene (written 12:27 AM CT Monday 2026-12-14, by `date`)" (the Sunday night session's records of builds, rounds, the v68 deploy and its handoff, all finished; the later handoff of 2026-12-14 carries what is open).
+Not carried this time (24 sections; each stays byte for byte in archive 21): "Plan (written 12:34 AM CT Monday 2026-12-14, by `date` 12:33 AM)"; "Pins and the shadow watch switch, group 1 round 1 (of 3): PASS (written 12:55 AM CT Monday 2026-12-14)"; "Wording branch built: `wording-2026-12-14` at `d990181` (written 12:55 AM CT Monday 2026-12-14)"; "Wording branch group 1 round 1 (of 3): PASS (written about 1:10 AM CT Monday 2026-12-14)"; "Wording branch group 2 round 1 (of 3): CHANGES REQUIRED (written 1:12 AM CT Monday 2026-12-14)"; "Wording round 2 build: `3c2f5c8` (written 1:12 AM CT)"; "Wording branch group 2 round 2 (of 3): PASS (written before 1:22 AM CT Monday 2026-12-14; the time first given here, 1:30 AM, was a guess)"; "Wording branch group 1 round 2 (of 3): PASS (written before 1:22 AM CT Monday 2026-12-14; the time first given here, 1:35 AM, was a guess)"; "Release branch `release-2026-12-14` at `98802be` (written by 1:22 AM CT Monday 2026-12-14, by `date` 1:22 AM just after; the time first given here, 1:50 AM, was a guess)"; "Pins and switch group 1 round 2 (of 3), on the merged tip `98802be`: PASS (written 1:27 AM CT Monday 2026-12-14, by `date`; the time first given here, 1:40 AM, was a guess)"; "Release 59eb403 deployed (v69; the shadow watch on, everything else off) (written 1:33 AM CT Monday 2026-12-14, by `date` 1:32 AM)"; "Round 3 after the deploy, and what a failure means (written 1:35 AM CT Monday 2026-12-14, by `date` 1:33 AM)"; "Round 3 (of 3) on the deployed commit `59eb403`: wording group 2 PASS, pins and switch group 1 PASS (written 1:42 AM CT Monday 2026-12-14, by `date` 1:41 AM)"; "Round 3 (of 3) on `59eb403`: wording group 1 PASS; every track has had three rounds (written 1:43 AM CT Monday 2026-12-14, by `date` 1:42 AM)"; "Split 20 of this log, and one slip (written 1:45 AM CT Monday 2026-12-14, by `date` 1:44 AM; the time first given here, 1:57 AM with `date` 1:56 AM, was written before `date` returned and was wrong)"; "v69 log check, 20 minutes after the start (written 1:52 AM CT Monday 2026-12-14, by `date` 1:51 AM)"; "Plan for Michael's decisions of 8:30 AM (written 8:33 AM CT Monday 2026-12-14, between `date` readings of 8:32 and 8:33 AM; first given as 8:44 AM, a guess)"; "The status build: `status-2026-12-14` at `40ad452`; group 2 round 1 started (written 9:12 AM CT Monday 2026-12-14, by `date`)"; "Status branch group 2 round 1 (of up to 3): CHANGES REQUIRED (written 9:20 AM CT Monday 2026-12-14, by `date`)"; "Status branch: round 2 fixes (written 9:26 AM CT Monday 2026-12-14, by `date`)"; "Status branch group 2 round 2 (of up to 3): CHANGES REQUIRED (written 9:37 AM CT Monday 2026-12-14, by `date`)"; "Status branch: round 3 change (written 9:58 AM CT Monday 2026-12-14, by `date`)"; "Monday 2026-12-14 mid-day: the wait fired; the 10:30 review started (written 10:30 AM CT, by `date` at 10:30:33)"; "Monday 2026-12-14 second mid-day: the wait fired; the 12:30 review started (written 12:31 PM CT, by `date` at 12:30:35)" (finished records: the overnight wording, pins and v69 release with its rounds, split 20, the status piece's earlier rounds and builds, and the notes that the mid-day waits fired).
 
 ## (copy from archive 2) Michael's trailing-stop request (2026-11-30, about 12:55 PM CT), saved verbatim
 
@@ -2095,7 +2095,7 @@ At `f5ac091`. B1 closed: S8 and S8x (a deploy after the first pause's flat mark,
 **Piece 5 passed both groups in round 5 (Michael's decision 2). With it, pieces 3 (round 8) and 4 (merge round 6) are inside `f5ac091`.** Known items to fix next (wording or test only, each fails closed, none built): piece 3's pin for a re-arm after an afternoon window's list cleared the hold; piece 5's second-pause pin for the deploy view (group 1 r4); the failed-check line's `goLine` fallback; the flat-mark lines' "after a deploy ... I resume on my own" once a list ends empty; `HELD_LINE` and a deploy after a good held list; "send `go` again" in the stay line; `status`'s 8:45 note after a pause list; the "ended" words offering `load afternoon` "at a mid-day pause" when none remains; piece 4's "could not be built" alert after a failed turn-down read on restart; the afternoon window's brief close-out moment and `status`'s "for the rest of today" during a window (piece 3).
 
 
-## Michael's decisions of 2026-12-14 (about 12:30 AM CT), saved verbatim
+## (copy from archive 21) Michael's decisions of 2026-12-14 (about 12:30 AM CT), saved verbatim
 
 Tonight's work (my decisions of 2026-12-14, about 12:30 AM CT; save them word for word in the C2 log):
 
@@ -2109,361 +2109,7 @@ Deploy what passes through the off-hours checker from a clean copy, rollback bra
 
 When you stop: log, update the handoff and PROJECT_STATE.md, push, disk hygiene, stop every process, then send "safe to restart". Subagents get the folder rule word for word.
 
-## Plan (written 12:34 AM CT Monday 2026-12-14, by `date` 12:33 AM)
-
-Builder's readings, for Michael to confirm:
-- **Rounds.** "At least 3 rounds each" is read as the standing rule: each group may run up to three rounds. A failed round 3, or a STOP AND FLAG MICHAEL on checks 2, 7 or 10, stops that item and flags Michael. Last night's rule 4 is not applied, since it was written "for tonight" (2026-12-13).
-- **Scope of decision 1.** Items 1 and 2 of the list (piece 3's re-arm pin, piece 5's second-pause pin) are the tests on `pins-2026-12-14`, so decision 2 covers them. Decision 1 covers the remaining wording items. Each fix changes only text that is posted or replied. No condition that decides an order, a pause, a hold, a resume or a refusal changes. Where a wording needs a fact the code does not yet hand to the text, it is read from what the code already decides, as a value only.
-- **Decision 3.** `SHADOW_WATCH = "on"` in `fly.toml`, one line, on the pins branch. Group 1's review of that branch also checks the switch: that the shadow watch when on is read only and cannot reach trading, and its request load against the 200 a minute. Everything else stays "off".
-
-Order:
-- `wording-2026-12-14` from `main` (v68), group 2 and group 1 (changed lines in `worker.ts` and `commands.ts` only).
-- `pins-2026-12-14` plus the switch, group 1.
-- The branches that pass are merged and deployed from a clean clone through the off-hours checker, after `rollback-v68` is checked on GitHub.
-- If the wording branch does not pass in time, the pins and the switch can ship alone.
-
-## Pins and the shadow watch switch, group 1 round 1 (of 3): PASS (written 12:55 AM CT Monday 2026-12-14)
-
-Branch `pins-2026-12-14` at `98735d6` (`44673c5`, the two test-only pins; `98735d6`, `SHADOW_WATCH = "on"` in `fly.toml` and its pin). The reviewer's report, in summary:
-
-- **Verdict PASS, round 1.** No blocking finding. Nothing under checks 2, 7 or 10: no endpoint, key, limit or ceiling changed; no hooks path, key file or stack D touched.
-- **The tests:** both pins are real and discriminating. 10 of 10 breaks caught by `test/pins-2026-12-14.test.ts` alone: the builder's two (k, r4) and eight of the reviewer's own:
-  - on `firstEntryClause` (the `rescreen` writer dropped, `later` forced, the wrong field read);
-  - on the resume path (no view, `during` keyed to the first pause, the view a no-op, "failed" in place of "skipped", the deploy staying paused).
-  - They assert only reviewed v68 behaviour and run on the rig's clock (no real time).
-- **The switch:** only `SHADOW_WATCH` changed. `LIVE_LIST_TIME`, `MAX_OPEN_POSITIONS` and `LIST_CHECK` stay "off", and the pin catches each switched (4 of 4).
-  - The shadow watch has no order call, no Discord dependency and no store write except run-log events, which no code reads back. Its calls are inside try/catch and every background promise carries `.catch`.
-  - With `LIVE_LIST_TIME` off, pieces 3 to 5's watches are not wired.
-  - Load: snapshot rounds are in the market-data bucket, at most 9 reads in any minute against 200. One bulk `/v2/assets` read is in the trading bucket (1 request, 8:16 to 8:28, at most 3 tries).
-- **Whole-day rig probe, shadow on against off:**
-  - Orders, sales, trading-bucket count, phases, status, refusals, run-log events and Discord posts were all identical, apart from the summary's wall-clock "Speed" line, which was masked. Both days ended flat.
-  - The shadow ran: the bulk read once at 8:25; a watch set of 300; 93 snapshot reads in each of the three windows; none while trading was busy; 3 `shadow_list` rows.
-  - Snapshots failing with 429: trading identical; 3 tries then stop.
-  - Snapshots never answering: trading identical; the shadow stops for the day.
-- **Non-blocking notes:**
-  - Parsing the 6.5 MB asset list probably pauses Node for about 100 ms and uses tens of MB between 8:16 and 8:28. This is a guess; Monday's `self_monitor` rows and the `ms` field of `shadow_watch_set` would measure it.
-  - A pause window's last round is off the 30 s grid (up to 9 reads in a minute, immaterial).
-  - In the probe a never-settling promise silenced the shadow for the day; in production the fetch time limit cuts it off. This affects logging only.
-- **Ran:** full suite at `98735d6` 2,870 of 2,870; breaks 10 of 10 and 4 of 4; probe 2 of 2; the review copy restored.
-- **Guard refusals:** 0.
-- **Slips:** 1. A `git diff ... --output=` was run without the time-limit script, and the harness saved its output under the home folder. It was not opened, and the command was rerun through the script.
-
-**Builder's plan for the remaining rounds:**
-- Under the standing rule (use the time before 7:30 AM), round 2 of this group runs on the merged tip that is to be deployed: pins and the switch, together with the wording branch if it passes, or alone if not. That round also checks the merge.
-
-## Wording branch built: `wording-2026-12-14` at `d990181` (written 12:55 AM CT Monday 2026-12-14)
-
-One commit on `main` `480b729`, pushed by name (secret scan clean). It covers items A to H of the known-items list, words and messages only:
-- **A:** the failed-check line no longer offers "Send `go` to trade" when `go`'s own refusal could not be read either. It says `go` checks this session's list first and is refused if there is none.
-- **B:** the flat-mark lines in pause-list mode (`flatNextLine`, `pause-list.ts`) say what each outcome of this pause's own list does. With pause lists off, the sentence is word for word as before.
-- **C:** the held list's line (`heldLine`, `heldDeployUntil`) names a mid-day deploy before the resume time while that time is ahead ("unless `hold` is set or a stop is on"); otherwise only `go`.
-- **D:** "send `go` once the list is posted" (not "again").
-- **E:** status drops the 8:45 note once a later list replaced the morning's (`laterListWritten`, `first-entry.ts`).
-- **F:** with no mid-day pause on or still to come, `load afternoon` is named only by the stop route (`ListChances.noPauseLeft`).
-- **G:** while an afternoon load window runs (not ended early), the hold words name the stop route that ends it early (`ListChances.windowRunning`). The "again" words add "and no close-out of that window is still running".
-- **H:** a list that was built but whose write failed: the alert says it "could not be put in force".
-- `ListChances.afternoon`, read by `go`'s refusal and the start-up check, is unchanged.
-
-**Checks:**
-- Tests: 8 old pins updated to the new words, and 10 new pins in `test/wording-2026-12-14.test.ts`.
-- Breaks: 17 of 18 caught.
-  - C's clock check first survived. It was then moved into the pure `heldDeployUntil` and pinned.
-  - F-before-pause survived. Builder's reading: it is equivalent, since before the first pause the hold words always name that pause's re-screen, so `listChances` returns before `noPauseLeft`.
-- Full suite 2,878 of 2,878.
-
-**Reviews started at 12:52 AM CT:**
-- group 2 round 1 (the wording);
-- group 1 round 1 (only the changed lines in `worker.ts` and `commands.ts`, and the helpers they call).
-
-## Wording branch group 1 round 1 (of 3): PASS (written about 1:10 AM CT Monday 2026-12-14)
-
-`wording-2026-12-14` at `d990181`. The scope was the changed lines in `worker.ts` and `commands.ts` and the helpers they call. The reviewer's report, in summary:
-
-- **Verdict PASS, round 1.** No changed line alters what the code decides. Nothing under checks 2, 7 or 10: no change to `gate.ts`, `sells.ts`, `limits.ts`, `midday.ts`, `store.ts`, `main.ts`, `fly.toml` or `tools/`.
-- **`listChances`:**
-  - `list`, `afternoon` and `afternoonAgain` are exactly as before in every branch.
-  - `noPauseLeft` cannot throw.
-  - `afternoon` only builds the refusal's text; whether `go` is refused, or the start-up stays paused, never depends on it.
-  - The added reads never run with the setting off. With it on, they hit the 1.5 s cache of the pause keys. The worst case is one extra query timeout (20 s), and only right after a pause read that just failed: a delay on a reply, not a new hang.
-- **`worker.ts`:**
-  - `pauseListMode` is pure.
-  - `heldUntil` is used only in text, after every decision step.
-  - `goLine` is always a string.
-  - `flatNextLine` is byte-identical when off.
-  - `failListStep`'s head is words only.
-- **`firstEntryStatus` `""`:** filtered by `statusText`. Nothing parses it.
-- **Off mode:** four whole off-mode days on the rig, at `d990181` against `480b729`. They covered:
-  - two pauses, `go` and a deploy at the second pause;
-  - `load afternoon` with `stop`, `resume` and again;
-  - `hold`, a hold-deploy, a plain restart and a deploy after 1:30;
-  - `stop`, `flatten` and `resume`;
-  - status, the morning and session 2 lines, close-outs and summaries.
-  
-  The dump of posts, orders, sells, request count, log events, phases, pause and hold records and stop flag was byte-identical (66,995 bytes each).
-- **The builder's F-before-pause reading corrected:** it is not strictly equivalent. If `readPause` fails inside `listChancesFor` before 10:30, the wrapper does reach `noPauseLeft`, and the `now < pauseAt` guard then matters. It is words only and non-blocking, and not dead code.
-- **Rule of 2026-11-03:** nothing touches money beyond words.
-- **Non-blocking notes:** six of the reviewer's 19 breaks survived, all words only.
-  - m5 (`p1?.on` dropped): reachable on a half day, or after the 12:30 held list also ended empty. A pin is suggested.
-  - m2 (the catch removed): fails closed. A pin is suggested.
-  - m4 and m6: nearly equivalent.
-  - w5 and w6: `session2Line`'s on-mode sentence is not pinned. A pin is suggested.
-- **Ran:** full suite 2,878 of 2,878; breaks 13 of 19; probe 4 of 4 byte-identical; the review copy restored; no process left.
-- **Guard refusals:** 0.
-- **Slips:** several small read commands (`git diff`, `grep`, `cat`, `ls`, `cmp`, `wc`, `mv`, `cp`, `rm`) ran without the time-limit script. Nothing prompted, and nothing was read outside the folders.
-
-**Builder:** the three suggested pins (m5, m2, `session2Line` on mode) are written as tests only and go in with round 2 of either group.
-
-## Wording branch group 2 round 1 (of 3): CHANGES REQUIRED (written 1:12 AM CT Monday 2026-12-14)
-
-`wording-2026-12-14` at `d990181`. The reviewer's report, in summary:
-
-- **Blocking B1 (item G):**
-  - **The state:** an afternoon load window is running, its list could not clear the hold, and the daily loss stop fires during the window.
-  - **The words:** the new hold words ("unless you end this afternoon load window early with your own `stop` or `flatten` and another window writes one ...") offer a route the code refuses. After `stop`, `load afternoon` answers "Not started: today's loss is past the daily loss stop." This was run in the rig.
-  - **Against main:** main said "(for the rest of today)", which is true there.
-- **Items A to F and H:** true in every state checked, each seen in the rig.
-- **Off mode:** five whole days, byte-identical to main (856 lines each).
-- **Non-blocking notes:**
-  1. After a list was built but its write failed, `status` and `resume` still said "could not be built". This was already so on main; it is the sibling of item H.
-  2. Already on main, not a regression: with the loss stop on, F's no-pause-left words and the "again" words after a `stop` that replaced the loss stop's reason both offer a refused route. The second needs the loss itself, which is a broker read.
-  3. The `hold` branch of the flat-mark lines in pause-list mode says "Send `go` to trade until ...", but `go` is refused after an empty list. This is a sibling of B, not on Michael's list; it fails closed. It is in `worker.ts`, so it is for Michael.
-  4. In list mode without pause lists, "Afternoon load window over: ... `go` resumes a normal afternoon" shows while the hold refuses entries. Not changed by this branch.
-  5. The `hold` reply's fallback "Send `go` to trade until ..." is item A's pattern. Already noted earlier.
-  6. No pin checks that a deploy after a good held list resumes. The reviewer's probe showed it does.
-  7. B's new sentence order is a little awkward, but true.
-- **Ran:** full suite 2,878 of 2,878; the off probe; on-mode probes for every item. The review copy was untouched and no process was left.
-- **Guard refusals:** 0.
-- **Slips:** none.
-
-## Wording round 2 build: `3c2f5c8` (written 1:12 AM CT)
-
-- **B1:**
-  - `windowRunning` is now set only when `stopOffForWords()` reads the stop flag and it is off. A failed read gives the old "for the rest of today".
-  - `afternoon` is untouched.
-  - The pin uses the reviewer's state; before the loss stop the words still name the stop route.
-- **Note 1** (the builder's reading: it is the same untruth as item H, in the words of a sibling message, so it falls under decision 1):
-  - `listStepWords` says "today's live list was built at 8:45 AM CT but could not be put in force (why)" when the step's mark is there.
-  - It is used by status, `resume`, `go` and the morning line's first-entry clause.
-  - Pinned.
-- **Group 1 round 1's suggested pins:** m5, m2 and the session 2 line in pause-list mode. All 3 breaks were caught.
-- **Breaks for B1 and note 1:** 6 of 6 caught.
-- **Full suite:** 2,884 of 2,884.
-- **Notes 2 to 7 are left for Michael:** each was already on main or falls outside his list, and each fails closed or is words only. The builder's view: note 3 (the `hold` branch's "Send `go` to trade") is the one most worth fixing next; it is in `worker.ts`, under his rule of 2026-11-03.
-- **Round 2 started at 1:11 AM CT, in both groups.**
-
-## Wording branch group 2 round 2 (of 3): PASS (written before 1:22 AM CT Monday 2026-12-14; the time first given here, 1:30 AM, was a guess)
-
-`wording-2026-12-14` at `3c2f5c8`. The reviewer's report, in summary:
-
-- **Verdict PASS, round 2.** No blocking findings.
-- **B1 fixed.** Each state was run in the rig:
-  - The loss stop during a running window: "(for the rest of today)", as on main. Through the window's close-out the words stay so.
-  - The stop flag unreadable: `windowRunning` is left out, and `afternoon` is unchanged.
-  - A plain `stop` during the window: the "again" form, which is true. After the close-out, `load afternoon` started the window again.
-- **Note 1's words are true wherever they appear.** On item H's real path, status, the `resume` reply, the `go` reply at the pause and the first-entry clause all agree with the alert. "None", no-watch-set and an unmarked failure keep their words.
-- **Off mode:** five whole days byte-identical to main `480b729` (856 lines each).
-- **Non-blocking notes:**
-  1. A double "but" in the `resume` and `go` replies ("Stop cleared, but today's live list was built ... but could not be put in force"). True, if clumsy.
-  2. A rare edge: a restart after the first pause finds an unfinished marked list. The alert still says "could not be built", while status says "was built ... but could not be put in force (the first pause began before the list time)". The status side is the truer one.
-  3. Round 1's notes 2 to 7 still stand as notes; none was made worse.
-- **Ran:** full suite 2,884 of 2,884; the off probe; the loss-stop probe; a new round 2 probe. The review copy was untouched and no process was left.
-- **Guard refusals:** 0.
-- **Slips:** none.
-
-## Wording branch group 1 round 2 (of 3): PASS (written before 1:22 AM CT Monday 2026-12-14; the time first given here, 1:35 AM, was a guess)
-
-`wording-2026-12-14` at `3c2f5c8`. The reviewer's report, in summary:
-
-- **Verdict PASS, round 2.** No change alters what the code decides. Nothing under checks 2, 7 or 10.
-- **`stopOffForWords`:**
-  - It only adds `windowRunning`, which is text only.
-  - It runs only while an afternoon window is running, was not ended early, and it is before 1:30.
-  - In that state it is reached only from the words of status and of the `resume`, `go`, `hold` and deploy-resume replies, never the gate.
-  - It never runs in off mode.
-  - It reads a cached fast key and writes nothing. The worst cost of a failed read is one 20 s query limit on a reply, with the route left out.
-- **`listStepWords`' `built`:** it changes only the string, never `kind` or a null return.
-- **Off mode:** four whole days byte-identical to `480b729` (66,995 bytes each).
-- **Non-blocking notes:**
-  - s1 and s3 survive: the stop read's catch, and the route shown on a failed read. Without the catch, a failed read would lose only the `go` reply, after the pause had already ended. A pin is suggested.
-  - w5 (`session2Line` forced to the pause-list words while off) is caught by the probe but not by the suite. An off-mode pin of the session 2 line's sentence is suggested.
-  - l4, m4 and m6 survive, words only.
-  - The known `midday.test.ts` timing test failed once, in a mutated run under load; the clean suite passed.
-- **Ran:** full suite 2,884 of 2,884; breaks 9 of 14 caught; probe 4 of 4 identical. The copy was restored and no process was left.
-- **Guard refusals:** 0.
-- **Slips:** small reads (diff, `grep`, `ls`, `cat`, `cp`, `mv`, `rm`, `cmp`, `wc`) without the time-limit script. Nothing prompted.
-
-**Builder: the wording branch passed both groups in round 2.**
-
-Next:
-- Merge into a release branch: `main`, then the wording branch, then the pins branch.
-- Add the two suggested pins (a failed stop read during a running window; the session 2 line's sentence in off mode) as tests only.
-- Pins group 1 round 2 runs on that merged tip. It checks the merge, the new pins, and the switch again.
-
-## Release branch `release-2026-12-14` at `98802be` (written by 1:22 AM CT Monday 2026-12-14, by `date` 1:22 AM just after; the time first given here, 1:50 AM, was a guess)
-
-- **Contents:**
-  - `ea27803`: `main`, which is v68 `a29a368` plus log commits only.
-  - `7b0def6`: `--no-ff` merge of `wording-2026-12-14` at `3c2f5c8`.
-  - `af8f5e3`: `--no-ff` merge of `pins-2026-12-14` at `98735d6`.
-  - `98802be`: tests only, pinning the wording group 1 round 2 notes:
-    - s1 and s3: a failed stop read during a running window gives no route and no throw.
-    - w5: the session 2 line's off-mode sentence is word for word v68's, an assertion added to `three-sessions-2026-12-06.test.ts`.
-    - Breaks 3 of 3 caught.
-- Both merges were clean (git's own merge).
-- **Full suite:** 2,887 of 2,887.
-- **Pushed by name:** secret scan clean.
-- **Next:** pins group 1 round 2 (of 3) on this merged tip, started just before 1:22 AM CT. It checks the merges, the pins in the merged tip, `98802be`, the switch, and the off-mode messages against v68.
-
-## Pins and switch group 1 round 2 (of 3), on the merged tip `98802be`: PASS (written 1:27 AM CT Monday 2026-12-14, by `date`; the time first given here, 1:40 AM, was a guess)
-
-The reviewer's report, in summary:
-
-- **Verdict PASS, round 2.** No blocking findings. Nothing under checks 2, 7 or 10.
-- **The merges:**
-  - From v68 to `ea27803`, nothing changed under `stacks/`.
-  - Each branch's change is byte-identical in the tip. Each diff was saved to a file and compared with `cmp`, in both orders.
-  - Nothing else entered: outside the logs, v68 to `98802be` touches only the two branches' files and `98802be`'s two test files.
-  - `fly.toml` differs from v68 only by `SHADOW_WATCH = "on"` and its two comment lines.
-- **Pins at the tip:**
-  - The reviewer's 10 earlier breaks are still caught.
-  - `98802be`'s pins are sound (C1 to C3 caught), and the `fly.toml` pin catches F1 to F4. Breaks 17 of 17 in all.
-- **Whole-day probe at the tip** (with `loadAfternoon` on as in `main.ts`, status, `hold`, `help` and the next evening's post added):
-  - Shadow on against off: orders, sales, request count, phases, status, refusals, run-log events and Discord posts are all identical; flat at the end.
-  - The shadow really ran: one bulk read before the open; a watch set of 300; 93 reads in each window, none outside them and none while busy; three would-be list rows.
-  - With snapshots failing (429) or hanging: trading identical, 3 tries per window.
-  - The same probe on v68's source matched the tip on every field, off and on, including all 24 posts. So the off-mode messages match v68.
-- **Ran:**
-  - Full suite 2,886 of 2,887. The one failure was the known full-suite-only `midday.test.ts` "item 4 of 2026-11-16" test; run alone, 33 of 33.
-  - The four touched test files: 102 of 102.
-  - Probe 2 of 2 at the tip and 2 of 2 on v68's source.
-  - The copy was restored and no process was left.
-- **Guard refusals:** 0.
-- **Slips:** none this round. A correction to round 1: that copy still held the untracked probe test file when it was called restored. That copy has since been deleted.
-
-**Builder:** every item of tonight's decisions has passed. Decision 1 (wording) passed both groups in round 2. Decisions 2 and 3 (pins and the switch) passed in rounds 1 and 2, the second on the merged tip. Next: merge into `main` and deploy v69 through the off-hours checker from a clean clone. `rollback-v68` (`a29a368`) was checked on GitHub at 12:55 AM CT.
-
-## Release 59eb403 deployed (v69; the shadow watch on, everything else off) (written 1:33 AM CT Monday 2026-12-14, by `date` 1:32 AM)
-
-- **The release:**
-  - `main` merged `release-2026-12-14` at `98802be` with `--no-ff` as `59eb403`.
-  - `git diff --stat 98802be main -- stacks` was empty.
-  - Pushed after a fetch; GitHub was not ahead. The tip `d225c62` adds only a log correction after the merge.
-- **The deploy copy:**
-  - A clean clone `--no-local` of `main`, checked out at `59eb403`.
-  - Full suite there: 2,887 of 2,887.
-  - The `node_modules` link was then removed, and `git status` was clean.
-- **The checker:** `offhours-deploy.mjs`, blob `4fbd02c12f64`, the same as in v68.
-  - Check-only output: `checkout 59eb403`, Alpaca clock closed, positions 0, open orders 0, today 2026-12-14 a trading day with status "approved", stop flag off (reason "owner command (resume)"). "all checks passed (outside market hours)".
-  - The deploy exited 0 at 07:31:21Z (1:31 AM CT).
-- **Fly, read with the approved scripts:**
-  - "v69 complete 2026-12-14T07:31:02Z deployment-01M9SQBDX8GX63DQZ0RZDECM6M".
-  - The machine `847319a2d79518` in sjc read "replacing" twice right after the deploy, and "started" at 1:32 AM.
-- **Logs:**
-  - v68's `worker_stopping` (SIGINT, 07:31:08Z), then "Main child exited normally with code: 0".
-  - v69's `worker_started` at 07:31:13Z with `"deploy":true`, `"liveListTime":"off"`, `"trendPreset":"conservative"`, `"shadowWatch":"on"`, `"watchSetSize":300`, `"maxOpenPositions":"off"`, `"liveListSize":25`. The log reader cuts the line before `listCheck`; the deployed `fly.toml` has `LIST_CHECK = "off"`.
-  - No error lines. The two WARN lines (hallpass, checksum offload) are Fly's usual start-up lines, as in every earlier release.
-- **Rollback:**
-  - `rollback-v69` → `59eb403`, pushed.
-  - `rollback-v68` → `a29a368` and `rollback-v67` → `b31981f` stay on GitHub.
-- **CLAUDE.md:**
-  - The state line now names v69.
-  - The v68 line is archived in `builds/claude-md-archive-1.md` after the v67 line. The copy was checked EQUAL by script, 1,891 bytes.
-  - The range now reads "to 2026-12-14 at 12:18 AM, releases v10 to v68".
-- **What runs on Monday:** the shadow watch's paper test runs on its own and is read only. It does one bulk read of the tradable list before the open, keeps a watch set of 300, and reads snapshots in the three windows, writing only run-log rows. Trading is unchanged: the list time, the trend list, the open-position cap and the list check all stay off.
-
-## Round 3 after the deploy, and what a failure means (written 1:35 AM CT Monday 2026-12-14, by `date` 1:33 AM)
-
-- **The order, plainly:** v69 shipped after round 2 of each track. The tracks are wording group 1, wording group 2, and the pins and switch in group 1 (round 2 was on the merged tip). Round 3 of all three runs after the deploy, on the deployed commit `59eb403`.
-- **Reasons:**
-  - Michael wrote "at least 3 rounds each" (decision 1) and "at least 3 rounds" (decision 2). The builder's reading "up to 3" is not confirmed.
-  - The standing rule says never fewer than 3 rounds, and to use the time before 7:30 AM.
-- **What a round 3 failure means, decided before the reports arrive:**
-  - Round 3 is the last allowed round, so a blocking finding is STOP AND FLAG MICHAEL. There is no fourth fix-and-redeploy cycle tonight.
-  - **A words-only finding:** flag Michael and leave v69 running. Words fail closed, and v68 had its own known wording items.
-  - **A finding under checks 2, 7 or 10, or anything that touches trading:** roll back to v68 through the reviewed rollback path before 8:00 AM CT, then flag Michael.
-- **Round 3's focus** (what rounds 1 and 2 did not cover):
-  - **Wording groups:** `98802be`'s tests against the words they pin. Group 2 also checks the "Stop cleared, but ... was built ... but could not be put in force" sentence.
-  - **Pins group:** the switch under the real `main.ts` wiring and the deploy environment; `fly.toml` against the start record; the `listCheck` field the log reader cuts off.
-
-## Round 3 (of 3) on the deployed commit `59eb403`: wording group 2 PASS, pins and switch group 1 PASS (written 1:42 AM CT Monday 2026-12-14, by `date` 1:41 AM)
-
-**Wording group 2, round 3: PASS.** No findings of either kind; v69 can stay running.
-- **`98802be`'s tests pin what they claim:**
-  - The fake's key is the real `CONTROL_STOP`, and both halves of the stop-read test bite.
-  - The session 2 assertion matches `flatNextLine` with pause lists off.
-- **The source deployed is exactly what passed in round 2:** `git diff --stat 3c2f5c8 59eb403 -- stacks/cyrus/src` is empty.
-- **The double "but"** ("Stop cleared, but today's live list was built ... but could not be put in force"):
-  - It is true and clear, and not a finding.
-  - It cannot appear in v69, since it needs the list time on.
-  - Optional polish for when the list time is switched on: "Stop cleared, but today's live list, built at 8:45 AM CT, could not be put in force (...)".
-- **Messages as deployed** (shadow on, everything else off):
-  - Five whole days, each worker wired with a real `ShadowWatch` as `main.ts` does.
-  - `59eb403` with the shadow on is byte-identical to `480b729` (v68's code) with it off: 856 lines. On against on, and off against off, are identical too.
-  - The shadow really ran: 23 shadow events, against 0 with it off. `shadow-watch.ts` posts nothing.
-- **Notes carried:** round 1 notes 2 to 7 and round 2 note 2 stand as recorded.
-- **Ran:** full suite 2,887 of 2,887; probes 10 of 10 on each tree.
-- **Guard refusals:** 0.
-- **Slips:** none.
-
-**Pins and switch group 1, round 3: PASS.** Nothing under checks 2, 7 or 10, and nothing touching trading; no rollback is needed. `git diff --stat 98802be 59eb403 -- stacks .githooks scripts` is empty.
-- **The real wiring:**
-  - `SHADOW_WATCH = "on"` reaches `settings.shadowWatch` through `parseShadowWatch`. `main.ts` passes the watch to the Worker with `busy` = `worker.shadowBusy()`.
-  - Market data goes through the real `AlpacaData` client.
-  - The one trading read, `activeTradableSymbols`, goes to the paper host only (checked on every request) with a 30 s limit.
-  - Run-log rows go through the redacting `makeLogAndStore`, fire and forget.
-  - No timers of its own; every promise is caught.
-- **A new probe with `main.ts`'s wiring:** the real Alpaca clients over a fake fetch, the governor, the request budget and the real redacting writer. Three whole days: good answers, 429s, and a body that is not JSON. In each:
-  - orders, sales, trading-bucket count, phases, status, refusals and events all equal "off";
-  - 0 unhandled rejections;
-  - exactly one trading request (`/v2/assets` at 8:16:00, routine);
-  - only the two Alpaca hosts reached;
-  - no snapshot read while busy;
-  - no key value in any stored row.
-- **One post difference, a statistic only:** the governor reads the bulk read's rate headers, so the daily summary's "lowest budget seen" counts that pre-open answer ("190 of 200" against "unknown" in the probe). It is a true reading of the bucket. A 429 on that read would show the bucket empty for about a minute, well before the 8:40 entries. Logging only.
-- **Shared resources:**
-  - The database pool (at most 3) gets about 5 to 10 shadow rows a day.
-  - HTTP connections per host are not capped, from memory, not measured. The real guard is `shadowBusy`, which covers `Liquidator.run`, the only caller of `latestQuotes`.
-  - Memory: RSS is recorded at 138 to 170 MB of 512 MB. Parsing the asset list is guessed at tens of MB, briefly. Monday's `self_monitor` rows will measure it.
-- **`fly.toml` against the start record:**
-  - Every shown field matches through `config.ts`. Non-default values (close-out 15, `shadowWatch` on) prove the `[env]` reached the process.
-  - `listCheck` is the last field `main.ts` passes to `logWorkerStarted`. With `LIST_CHECK = "off"` the cut field must read `"listCheck":"off"`.
-  - Suggested check: read the stored `worker_started` row in full, and confirm no `setting_invalid` row before it. This is not done tonight: the session has no approved database reader in use. It is left for Monday's review.
-- **Monday's real clock:** the shadow acts only on a normal approved day.
-  - 8:16 to before 8:28: the pre-filter (universe, about 13 daily-bar requests, one bulk asset read measured at 13.1 s, retries at 30 s then 60 s).
-  - 8:30:00 to 8:45:00: the open window, 31 rounds of 3 reads, overlapping live entries from 8:40 on market data only.
-  - About 8:55: the warm-up row.
-  - 10:15:00 to 10:29:45 and 12:15:00 to 12:29:45: the pause windows.
-  - Nothing after, so nothing near the 2:45 close-out.
-  - It touches no order, gate, day phase, post, stream or live list.
-- **Ran:** full suite 2,887 of 2,887; the wiring probe, 4 whole days.
-- **Guard refusals:** 0.
-- **Slips:** 0.
-
-## Round 3 (of 3) on `59eb403`: wording group 1 PASS; every track has had three rounds (written 1:43 AM CT Monday 2026-12-14, by `date` 1:42 AM)
-
-**Wording group 1, round 3: PASS.** No blocking item, of either kind.
-- **Since round 2:** no change to source or tools. `git diff 3c2f5c8 59eb403` touches only `fly.toml` and four test files.
-- **`98802be`'s pins pin what was asked:**
-  - `StopReadFails` throws only on the real `CONTROL_STOP` key.
-  - The session 2 assertion is word for word v68's.
-  - Breaks 4 of 4 caught: s1, s3, w5, and s2 as a control.
-- **No interaction between the branches:**
-  - The pins branch changed no source.
-  - The merged tip's source is exactly the wording branch's.
-- **With the shadow watch on:**
-  - By reading: with the list time off, `main.ts` wires only `shadow:`, so every changed line gated on list or pause-list mode runs as with the shadow off. `shadow-watch.ts` has no store access, so it cannot write anything the changed lines read.
-  - On the rig: four off-mode whole days, with a real `ShadowWatch` attached to every process. The dump at `59eb403` was byte-identical to `480b729`'s by `cmp` (68,191 bytes). The shadow made one watch set, one warm-up and two or three lists each day.
-  - Limit: the fake daily bars were empty, so no snapshot rounds ran in this probe. That load was measured by the pins track.
-- **Ran:** full suite 2,887 of 2,887; breaks 4 of 4; probe 4 of 4. The copy was restored and no process was left.
-- **Guard refusals:** 0.
-- **Slips:**
-  - Small commands without the time-limit script.
-  - One script tried to read the reviewer's own deleted round 2 folder and failed (file not found); the probe was rewritten in full.
-  - Nothing prompted, and nothing was read outside the folders.
-
-**Builder:** each of tonight's three items has now had three rounds; all passed. Decision 1 had round 1 in both groups (group 2 CHANGES REQUIRED, fixed), then round 2 PASS and round 3 PASS in both groups. Decisions 2 and 3 had rounds 1, 2 (on the merged tip) and 3 (on the deployed commit), each PASS. v69 stays running. Nothing to flag under the failure rule written before round 3.
-
-## Handoff for the next session (written 1:43 AM CT Monday 2026-12-14, between `date` readings of 1:42 and 1:44 AM; first given as 1:48 AM, a guess; to be updated at 7:30 AM if this session is still open)
+## (copy from archive 21) Handoff for the next session (written 1:43 AM CT Monday 2026-12-14, between `date` readings of 1:42 and 1:44 AM; first given as 1:48 AM, a guess; to be updated at 7:30 AM if this session is still open)
 
 - **Live:** v69, `59eb403`.
   - It is v68 plus Michael's decisions 1 to 3 of 2026-12-14: the wording items, two test-only pins, and `SHADOW_WATCH = "on"`.
@@ -2502,38 +2148,7 @@ The reviewer's report, in summary:
 - **Processes:** no review or test process of this session is running.
 - **Archiving due at the next restart:** the C2 log is past 2,500 lines, and the superseded resume notes and Current Stage entries of PROJECT_STATE.md are to be archived.
 
-## Split 20 of this log, and one slip (written 1:45 AM CT Monday 2026-12-14, by `date` 1:44 AM; the time first given here, 1:57 AM with `date` 1:56 AM, was written before `date` returned and was wrong)
-
-- **Why:** Michael's standing archiving rule. The log passed about 2,500 lines (2,664 lines after the handoff of 1:48 AM).
-- **Where it was cut:** at commit `a46bbe9`, the last commit before his decisions of 2026-12-14.
-- **The split:**
-  - `builds/build-c2-log-archive-20.md` holds that whole log byte for byte as its body (328,357 bytes, 2,257 lines), after a header and an index of its 158 headings.
-  - The live log keeps 142 sections and adds a new header:
-    - all 140 copies of Michael's decisions carried by split 19;
-    - his instructions of the Sunday night session, whose decision 2 is in force;
-    - the known-items list his decisions of 2026-12-14 cite.
-  - It also keeps every entry written after `a46bbe9` (37,289 bytes).
-  - 16 finished sections stay only in archive 20, each named in the new header.
-- **Proof** (`split20.mjs`, then a second, independent check `split20-check.mjs` that parses by lines):
-  - the archive body is identical to the old file;
-  - the index matches the old headings in order;
-  - every kept section is identical and in the old order;
-  - every section not carried is listed;
-  - the live log ends with the pre-split tail;
-  - "ALL CHECKS PASSED".
-- **Size:** the live log is now 2,503 lines. The carried copies of Michael's decisions make up most of it, as in the earlier splits. The next split is due at the session restart.
-- **CLAUDE.md:** the C2 paragraph now points to where the live log starts and names archive 20. "The C2 log" now means all twenty-one files.
-- **Slip:** `git show a46bbe9:builds/build-c2-log.md --output=...` printed the file to the terminal. `--output` does not apply to `git show`'s file contents. The harness saved that output to a file under the home folder (`.claude/projects/.../tool-results/`). It was not opened, and the split script read the file from git itself.
-
-## v69 log check, 20 minutes after the start (written 1:52 AM CT Monday 2026-12-14, by `date` 1:51 AM)
-
-This was read with the approved Fly scripts at 1:51 AM CT. It covers only 07:31Z to 07:51Z.
-- **Release and machine:** "v69 complete 2026-12-14T07:31:02Z"; machine `847319a2d79518` "started" in sjc.
-- **The log reader:** 2 pages, 94 lines, stopped at an empty page.
-- **Since v69's `worker_started` at 07:31:13Z:** no further line. That means no restart, no `worker_stopping` and no error.
-- **What this check does not cover:** the worker writes little at night. The shadow watch's first real work (the pre-filter and the bulk asset read) starts at 8:16 AM CT (before Armed at 8:25; the first draft of this line said "after", which was wrong), so this check says nothing about it. Monday's reviews cover that.
-
-## Handoff update: Monday's three waits set (written 7:27 AM CT Monday 2026-12-14, by `date` 7:27 AM)
+## (copy from archive 21) Handoff update: Monday's three waits set (written 7:27 AM CT Monday 2026-12-14, by `date` 7:27 AM)
 
 This updates "Handoff for the next session (written 1:43 AM CT Monday 2026-12-14, ...)"; everything else in it stands.
 - **Monday's three waits are SET** (7:27 AM CT). Each is the reviewed `phase-wait.mjs`, copied to the scratch folder (`waits/`) and run as its own background command, with the exact arguments in the handoff. Each reads only `trading_days.phases`, in a read-only transaction:
@@ -2546,98 +2161,26 @@ This updates "Handoff for the next session (written 1:43 AM CT Monday 2026-12-14
 - **Processes:** apart from the three waits, no process of this session is running (checked with `ps`).
 - **Free space:** 76 GB (7:27 AM).
 
-## Michael's decisions of 2026-12-14 (about 8:30 AM CT), saved verbatim
+## (copy from archive 21) Michael's decisions of 2026-12-14 (about 8:30 AM CT), saved verbatim
 
 "1. Rounds: up to three per group. A group that passes stops there; don't run further rounds after a pass. Record this.
 2. The leftover wording notes: hold them until the after-open list is switched on.
 3. In the 10:30 review, confirm from the start record that the shadow watch is on, and report what it recorded from 8:30 to 8:45: names watched, reads and their timing, how many would have qualified, and the request budget used.
 Build now, group 2: status shows the after-open settings (shadow watch, list time, position cap, list check). No deploy during market hours; deploy after the close if it passes."
 
-## Plan for Michael's decisions of 8:30 AM (written 8:33 AM CT Monday 2026-12-14, between `date` readings of 8:32 and 8:33 AM; first given as 8:44 AM, a guess)
-
-- **Decision 1 (rounds):** recorded in CLAUDE.md, under the standing rule of 2026-11-11, word for word, with the builder's reading marked for Michael to confirm. From now on a group stops at its first PASS.
-- **Decision 2 (wording notes):** held until the after-open list is switched on (`LIVE_LIST_TIME` not "off"). The notes are the ones listed in the handoff of 1:43 AM.
-- **Decision 3 (the 10:30 review):** when the `mon-midday` wait fires, a fresh read-only analyst runs `builds/midday-review-brief.md` plus his items:
-  - the start record's `shadowWatch: "on"`;
-  - for 8:30 to 8:45, the names watched, the reads and their timing, how many would have qualified, and the request budget used.
-- **The build (group 2):** `status` gains one line with the after-open settings: shadow watch, list time, position cap and list check, as the worker has them. Words only, no decision changed. Branch `status-2026-12-14`. Group 2 review, up to three rounds, stopping at the first PASS. If it passes, it is deployed after the close (3:00 PM CT) through the off-hours checker from a clean copy, with a rollback branch for v69 already in place (`rollback-v69`).
-
-## Michael's answer on room in `status` (2026-12-14, received before 8:47 AM CT by `date`; first given as about 9:05 AM, a guess), saved verbatim
+## (copy from archive 21) Michael's answer on room in `status` (2026-12-14, received before 8:47 AM CT by `date`; first given as about 9:05 AM, a guess), saved verbatim
 
 The question: the after-open settings line (about 87 characters) pushes `status` past one Discord post in its longest state (stop flag on during an afternoon load window, a 30-name list, capped entries off for new entries; 13 characters free there; the command processor splits a reply at 1,800 characters). The options were: shorten the capped line (recommended), allow two posts, or a separate command. His answer, word for word:
 
 "Option 1, plus: trim the other long explanatory lines in status too (capped, trail, bracket) so the longest state leaves at least 200 characters free, keeping every line true. Words only, group 2. Status stays one post."
 
-## Michael's answer on the further trims (2026-12-14, received before 9:03 AM CT by `date`), saved verbatim
+## (copy from archive 21) Michael's answer on the further trims (2026-12-14, received before 9:03 AM CT by `date`), saved verbatim
 
 The question: trimming only capped, trail, bracket and the new line leaves the longest approved `status` about 40 characters under one post, not 200; the longest pending `status` is 2,063 characters, two posts, because it repeats the evening post's full limit lines; may the R1 line, the afternoon load window line and the pending view also be trimmed, in `status` only (the evening post unchanged)? His answer, word for word:
 
 "Option 1, with two conditions: (a) in the short pending view, each limit still shows whether it is decided or waiting (for example "position 250 (waiting)"), since an undecided limit at the open means no trading; (b) the R1 line can be one short phrase, since R1 is inert under P-all. Words only, group 2, status only; the evening post unchanged."
 
-## The status build: `status-2026-12-14` at `40ad452`; group 2 round 1 started (written 9:12 AM CT Monday 2026-12-14, by `date`)
-
-Michael's decisions of 8:30 AM and his two answers above, built. Words only, in `status` only: the evening post, the `limits` reply and every other reply are unchanged (limitLines, bracketLine and trailLine untouched).
-
-- **New line:** after the "Settings:" line, "After-open settings: shadow watch on (logging only); list time off; position cap off; list check off" (v69's values). It is built from the worker's own settings; with all four on, it reads "list time 15 minutes after the open; position cap 20; list check on".
-- **Trimmed (`status` only):**
-  - capped: off for new entries, on, and load day;
-  - trail: the "that day only" and take-profit sentence dropped; the stop-flag words shortened;
-  - bracket;
-  - R1: "R1 today: on (sends nothing under P-all)";
-  - the afternoon window line while it is on;
-  - the pending view: one line, each limit marked "decided" or "waiting", with the bracket and trail in the short forms, in place of the "Today" line plus the evening post's lines 1 to 7.
-- **Measured in the rig** (every after-open setting on, the trail on, the stop flag on, capped off for new entries, exit pairs and R1 on, 30 names):
-  - longest approved state (with the afternoon window): 1,587 characters, 213 free under 1,800;
-  - longest pending state: 1,276.
-  - Before: the approved state with the trail on was 1,943 plus a second post (already two posts before this change; the 2026-12-07 length cases never set the trail), and the pending state was 2,063, in two posts.
-  - A new test holds both states to 1,600 or less and to one post with the worker's own lines added.
-- **Tests:**
-  - New file `test/status-settings-2026-12-14.test.ts`.
-  - Old pins replaced by the new wording in 6 files (capped, trail-rules, trail-r3, r1, load-stop-take, release-2026-11-11); nothing deleted or skipped.
-  - Deliberate breaks of the new line: 6 of 6 caught.
-  - Full suite on `40ad452`: 2,895 of 2,895.
-- **Branch:** pushed by name after the fetch check (main not behind).
-- **Group 2 round 1 (of up to 3; it stops at the first PASS):** started at about 9:12 AM, on a clean clone of `40ad452`. Group 1 is not run: no decision changes; the reviewer is asked to say so if it finds otherwise.
-- **Deploy:** only after the close (3:00 PM CT), if it passes, through the off-hours checker from a clean copy; `rollback-v69` is in place.
-
-## Status branch group 2 round 1 (of up to 3): CHANGES REQUIRED (written 9:20 AM CT Monday 2026-12-14, by `date`)
-
-The reviewer's report, as received by message (summarized here; nothing under checks 2, 7 or 10):
-
-- **Blocking (length; the builder's figure was not the longest):** the builder's length test left out reachable states. The states it missed:
-  - the evening "Next session" additions (a next-day `pair on`, `capped on`, `trail on`);
-  - the after-window form of the afternoon line, with its mid-day line;
-  - the pause record `load afternoon` writes;
-  - a trail distance of "day" ("(the bracket's stop)");
-  - five-letter symbols;
-  - the loss stop's reason text.
-
-  Measured by the reviewer, every after-open setting on:
-  - an ordinary evening (the next day's switches stored): 1,616;
-  - the same evening with a stop flag, `hold` and "the regular close-out took over": 1,806;
-  - the loss stop's restart reason with the worker's two lines: 2,047, sent as two Discord messages.
-
-  Under v69's settings (only the shadow watch on), the ordinary evening is 1,567. So the builder's report of 1,587 as the longest state was not true, and the fault is the builder's.
-- **Non-blocking notes:**
-  1. The window-on line dropped "on" and "entries paused".
-  2. The capped off line reads as if one was sent; suggested "(any already sent follow the capped rules)".
-  3. "position cap 20" could be read as dollars.
-  4. On a load day the list time, cap and shadow watch do not apply; the line does not say so.
-- **Confirmed true:**
-  - the R1 line (`MOVE_PRICE_ALL_AT_FLOOR` is on);
-  - the trail's stop-flag words;
-  - the bracket line's cases;
-  - the pending view (condition (a) met; the dropped notes are still in the evening post and the `limits` reply);
-  - "shadow watch on (logging only)" (no broker or order code in shadow-watch.ts).
-- **Other checks:**
-  - no decision changed: the diff only builds strings, called only from `statusText`;
-  - no dashes;
-  - full suite 2,895 of 2,895;
-  - guard refusals 0; one quoting slip of its own.
-
-Next: the in-scope fixes (the after-window afternoon line, notes 1 to 3), then true measurements of these states, then Michael's call on any line he has not approved for trimming.
-
-## A correction to Michael, and his answer on the 200 free (2026-12-14, received before 9:24 AM CT by `date`), saved verbatim
+## (copy from archive 21) A correction to Michael, and his answer on the 200 free (2026-12-14, received before 9:24 AM CT by `date`), saved verbatim
 
 **The correction:** the builder had told Michael that the command processor splits a reply at 1,800 characters. That is wrong for `status`: 1,800 is only where several command replies are batched together (commands.ts). A single reply is split only by Discord's 2,000 limit (discord.ts `splitMessage`).
 
@@ -2654,70 +2197,7 @@ Next: the in-scope fixes (the after-window afternoon line, notes 1 to 3), then t
 - the rarest stacked states only need to stay one post;
 - no further trims.
 
-## Status branch: round 2 fixes (written 9:26 AM CT Monday 2026-12-14, by `date`)
-
-Words only, `status` only.
-
-**Lines changed:**
-- The afternoon window line while it is on: "on, ... then a close-out to flat and entries paused" (note 1).
-- The after-window line, under Michael's approval of the afternoon window line before 9:03 AM: "ran 1:30 PM to 2:00 PM CT (...); close-out flat | close-out not flat when the regular close-out took over | close-out still selling, ...". The same three states, the same conditions.
-- The capped off line: "(any already sent follow the capped rules)" (note 2).
-- "position cap N names" (note 3). The builder first tried "N open positions". The new length test caught it putting the rarest state at 2,004 characters, two posts, so the builder kept "names".
-- Note 4 (the after-open line on a load day) is not taken: there is no room under "Ordinary states only" without a trim Michael declined. The round 2 reviewer is asked whether that line is untrue on a load day or only incomplete.
-
-**Length tests, rewritten under Michael's "Ordinary states only":** every case has every after-open setting on, the trail with distance "day", five-letter names and the `load afternoon` pause record. Measured with the worker's own two lines:
-
-| State | Characters | Free of 2,000 |
-|---|---|---|
-| Ordinary: in the window | 1,746 | 254 |
-| Ordinary: pending with a stop flag | 1,485 | 515 |
-| Ordinary: an evening after a window that finished flat, the next day's switches stored | 1,787 | 213 |
-| Rare: in the window with Michael's own stop flag | 1,819 | 181 |
-| Rare: evening, owner stop, `hold`, the regular close-out took over | 1,929 | 71 |
-| Rare: the same with the loss stop's restart reason | 1,995 | 5 |
-
-Each rare state is one post. The builder counts "in the window with a stop flag" as rare: in the window, the flag comes only from Michael's own `stop` or `flatten`. That figure is stated here rather than hidden.
-
-**Pins:** replaced in capped-2026-12-03, load-stop-take-2026-11-18, release-2026-11-11, release-2026-11-12-pm, closeout-setting and status-settings-2026-12-14. Nothing deleted or skipped.
-
-**A full suite was stopped by the builder mid-run**, because further edits were about to change its files. It was rerun after them.
-
-Round 2 fixes committed as `7106a8a`: full suite 2,896 of 2,896; secret scan clean; pushed by name ("SECRET SCAN (push): clean") after the fetch check (GitHub not ahead). Group 2 round 2 (of up to 3) started on a fresh clone of `7106a8a`, about 9:35 AM CT.
-
-## Status branch group 2 round 2 (of up to 3): CHANGES REQUIRED (written 9:37 AM CT Monday 2026-12-14, by `date`)
-
-The reviewer's report, as received by message (summarized here; nothing under checks 2, 7 or 10). It reproduced the builder's figures exactly and built 22 states.
-
-**Blocking 1: "ordinary states leave at least 200 free" is still not true.** Ordinary here means no stop flag and no loss stop. The ordinary states found under 200 free:
-- O8, an ordinary evening with `hold` set: 1,802 (198 free);
-- O9, an evening where the window's close-out was overtaken by the regular close-out: 1,855;
-- O10, O9 with `hold`: 1,870;
-- O12, a load day with an afternoon window, overtaken, with `hold`: 1,812.
-
-So the builder's "ordinary states already have 213 free", on which Michael's "Ordinary states only" answer rested, was not true. The fault is the builder's.
-
-**Blocking 2: the worker's third line can push a rare state into two posts.** "Last problem: ..." (worker.ts `statusLines`) was never in the tests.
-- Any such line splits the rarest state.
-- A long protection failure text measured 1,942 plus 278, two posts.
-- The line shows while a step keeps failing.
-
-**Confirmed true:**
-- every round 2 line in every state, including the three close-out states, after a later `go`, and a half day;
-- the capped and position-cap words.
-
-**No decision changed:** strings only.
-
-**Notes:**
-- Note 4, the after-open line on a load day, is judged incomplete, not untrue; it is a note for Michael.
-- A stop flag in the window can also come from the daily loss stop.
-- After Michael's own early end, the window line still reads by the clock. This is unchanged from before.
-- The pending view drops "where 1 means no borrowing".
-
-**Suite:** 2,896 of 2,896. Guard refusals: 0. Two quoting slips of the reviewer's own.
-
-**Next:** Round 3 is the last allowed. Both fixes go beyond the lines Michael approved (the mid-day cycle line; the worker's Last problem line), so the builder asks him before building.
-
-## Michael's two answers on round 3 (2026-12-14, received before 9:56 AM CT by `date`), saved verbatim
+## (copy from archive 21) Michael's two answers on round 3 (2026-12-14, received before 9:56 AM CT by `date`), saved verbatim
 
 **First question.** The builder said that its "213 free" figure was wrong. With `hold` set, or with the window's close-out overtaken, an ordinary evening reaches 1,870, and the untested "Last problem" line can split the rarest state. It offered two options:
 1. trim 2 more lines;
@@ -2740,27 +2220,7 @@ It asked whether to accept that.
 - The rarest stacked states, while a step is failing, may be two posts.
 - Tests pin all of this. Then round 3, the last allowed.
 
-## Status branch: round 3 change (written 9:58 AM CT Monday 2026-12-14, by `date`)
-
-Under Michael's two answers above:
-
-- **worker.ts, display and logging only:**
-  - `lastProblemLine` shows a "Last problem" text of 80 characters or fewer whole. A longer one shows its first 80, then "... (full text in the run log)".
-  - The `status` path stores a cut text once per distinct problem: `warn` `last_problem_full` with the text, in Fly's log and the database run log, redacted as every log line is.
-  - A bounded set (100) remembers what is stored.
-  - `lastTickError` is set and cleared exactly as before; no other code changed.
-- **New test file `last-problem-2026-12-14.test.ts`:** 4 tests.
-  - Deliberate breaks: storing on every call, caught; cutting at 100, caught.
-- **Length tests:**
-  - round 2's O8, O9 and O10 are added to the rare states (one post);
-  - with a failing step, ordinary states stay one post;
-  - the rare states are at most two posts, every line present, the first marked as continued.
-- **Computed, not run:** the longest cut line is 124 characters plus a newline. So an ordinary evening with a failing step is about 1,912 characters, one post.
-- **Full suite:** running, then group 2 round 3, the last allowed.
-
-Round 3 change committed as `59b5aad`. Full suite 2,902 of 2,902. Secret scan clean. Pushed by name ("SECRET SCAN (push): clean") after the fetch check. The round 2 review copy was deleted. Group 2 round 3 (of 3, the last allowed) started between 9:58 and 10:05 AM CT by `date`, on a fresh clone of `59b5aad`. (This was first written as "about 10:08 AM", a guess; corrected.)
-
-## Status branch group 2 round 3 (of 3): PASS (written 10:05 AM CT Monday 2026-12-14, by `date`)
+## (copy from archive 21) Status branch group 2 round 3 (of 3): PASS (written 10:05 AM CT Monday 2026-12-14, by `date`)
 
 The reviewer's report, as received by message (summarized here):
 
@@ -2789,13 +2249,7 @@ The reviewer's report, as received by message (summarized here):
 
 **Next:** merge into `main` now (no deploy). After the 3:00 PM CT close: a clean clone of the merged commit, a full suite, then deploy through the off-hours checker. The round 3 review copy is deleted below.
 
-## Monday 2026-12-14 mid-day: the wait fired; the 10:30 review started (written 10:30 AM CT, by `date` at 10:30:33)
-
-- **The wait:** `mon-midday` fired at 16:30:30Z (10:30:30 AM CT). Its result line was: day phase `midday` at 16:30:13.894Z, `middayFlat` yes. The first mid-day close-out finished flat.
-- **The merge:** the status branch was merged into `main` as `5ff72a2`. Its `stacks/` tree is identical to the reviewed `59b5aad`. It was pushed ("SECRET SCAN (push): clean"). The deploy waits for after the close.
-- **The review:** a fresh read-only analyst started at about 10:31 AM CT. It runs `builds/midday-review-brief.md`, plus Michael's item 3 (the start record's shadow watch setting, and what the shadow watch recorded from 8:30 to 8:45). Its scratch folder is `ag-midday-mon`.
-
-## Monday 2026-12-14 mid-day session review, with Michael's item 3 (received 10:48 AM CT by `date`), saved in full
+## (copy from archive 21) Monday 2026-12-14 mid-day session review, with Michael's item 3 (received 10:48 AM CT by `date`), saved in full
 
 The analyst's report, as received by message, word for word below. The builder's note: the analyst's one slip (an early grep printed too much, and the harness saved it under the home folder; the analyst did not open it) is recorded here as the analyst reported it.
 
@@ -2973,7 +2427,7 @@ Other fields: `newestBarDate` was 2026-12-11 (Friday, the last full session), `t
 
 Research input for a human decision, never an instruction to act. Paper trading only.
 
-## Michael's decisions on the mid-day review (2026-12-14, received before 11:18 AM CT by `date`), saved verbatim
+## (copy from archive 21) Michael's decisions on the mid-day review (2026-12-14, received before 11:18 AM CT by `date`), saved verbatim
 
 "1. BLLN-7: no action, like RH-5.
 2. A skipped round must not empty the list. Change the hold rule to judge only the reads that exist: a missing read is not a failure, as long as at least 80% of the reads in the window are present (otherwise the name fails). Applies to the shadow watch and the switched-off list step alike.
@@ -2981,7 +2435,7 @@ Research input for a human decision, never an instruction to act. Paper trading 
 4. Keep both presets in the shadow records; no change to the conservative values yet.
 Items 2 and 3: group 1 for the list rule, group 2 for records and wording; up to 3 rounds each, stopping at a pass. No deploy during market hours; deploy after the close with the status piece if both pass."
 
-## The hold-rule build (decisions 2 to 4 of 11:18 AM): branch `holdrule-2026-12-14` (written 11:24 AM CT Monday 2026-12-14, by `date`)
+## (copy from archive 21) The hold-rule build (decisions 2 to 4 of 11:18 AM): branch `holdrule-2026-12-14` (written 11:24 AM CT Monday 2026-12-14, by `date`)
 
 Built in a worktree from `main` at `b1bbc86`, which already holds the status merge, so a joint deploy is one commit. Decision 1 (BLLN-7: no action, like RH-5) needs nothing built.
 
@@ -3294,12 +2748,7 @@ Under Michael's 11:18 AM message ("deploy after the close with the status piece 
 - The worktrees `wt/hold` and `wt/status` were removed: both were clean and fully pushed.
 - Free space: 75 GB.
 
-## Monday 2026-12-14 second mid-day: the wait fired; the 12:30 review started (written 12:31 PM CT, by `date` at 12:30:35)
-
-- **The wait:** `mon-midday2` fired at 18:30:30Z (12:30:30 PM CT). Its result line showed day phase `midday2` at 18:30:14.224Z, with `midday2Flat` yes. The second mid-day close-out finished flat.
-- **The review:** a fresh read-only analyst started at about 12:31 PM CT, in scratch folder `ag-midday2-mon`. It runs `builds/midday-review-brief.md` for the session between the two pauses, including the 12:30 close-out. It also gives one line each on the shadow watch's two pause windows.
-
-## Monday 2026-12-14 session 2 review and the 12:30 close-out (received 12:44 PM CT by `date`), saved in full
+## (copy from archive 21) Monday 2026-12-14 session 2 review and the 12:30 close-out (received 12:44 PM CT by `date`), saved in full
 
 This is the analyst's report as received by message, word for word below. Builder's note on the analyst's slips: three outputs were saved by the harness under the home folder, and the analyst did not open them. A few short reads ran without the time-limit script. The earlier analyst's folder was listed (file names only). All of this is recorded as the analyst reported it.
 
@@ -3481,7 +2930,7 @@ Analyst ag-midday2-mon, read only. `date` read 12:31:25 at the start and 12:43:0
 
 Research input for a human decision, never an instruction to act. Paper trading only.
 
-## Michael's decisions after the 12:30 review (2026-12-14, received before 1:23 PM CT by `date`), saved verbatim
+## (copy from archive 21) Michael's decisions after the 12:30 review (2026-12-14, received before 1:23 PM CT by `date`), saved verbatim
 
 "My decisions after the 12:30 review (save them word for word in the C2 log):
 - HIMS-type cases (an entry's last share filling as the stack cancels, then a late notice): no action today; watch the next days' data to decide whether option Q leaves the backlog.
@@ -3506,3 +2955,85 @@ Reviews: up to 3 rounds per group, stopping at a pass. No deploy during market h
 The builder asked because the held "failed reads" case was measured on the shadow watch, which already reads every 15 s. So 15 s reads alone do not settle it: the wait after a failure decides how many reads one failure costs.
 
 **Michael's answer, word for word:** "After a failed read: wait 15 s, then 30 s for every further retry (never above 30 s), and stop after 3 failures in a row as today. Same for both watches. Group 1."
+
+### The build of Michael's items 1 to 4 after the 12:30 review (branch `after1230-2026-12-14`; written 1:56 PM CT Monday 2026-12-14, by `date`)
+
+**What was built (one commit, `b4b783c`, pushed, from `main` at `d81b8e9`):**
+
+1. **The stall row (item 1; group 2).**
+   - A new run-log row, `alpaca_stall`, at warn level (the run log always stores warn rows).
+   - A stall opens when the worker cannot refresh its view of the account (the read that failed at 11:34). It ends at the next good read.
+   - Its start is the last good read if there was one within 10 minutes; otherwise it is the first failure.
+   - The row gives:
+     - the start, the end and the length;
+     - the first failure, the number of failures and the error (its first 120 characters);
+     - how many entry decisions waited during the stall, how many waited over 1 second ("delayed"), and the longest wait;
+     - how many signals were refused as stale.
+   - It is written 30 seconds after the stall ends, so late answers are counted.
+   - Bounds: at most 20 rows a trading day (the 20th says it is the last), and at most 5,000 decisions remembered (only the last 10 minutes of them).
+   - Records only. The gate and the order path are unchanged, and a failure inside the record is caught.
+2. **Pause-window timing (item 2; group 1 for the list step, group 2 for the shadow records).**
+   - In each pause window the last read is due 30 seconds before the pause (10:29:30 and 12:29:30 CT).
+   - No read starts later than 25 seconds before the pause. That is the close-out's 10-second quiet time plus one read's 15-second time limit, so a read always finishes or gives up before the quiet time begins.
+   - The same applies to the shadow watch and to the switched-off list step. The 80% rule is unchanged.
+3. **The switched-off list step reads every 15 seconds (item 3; group 1).**
+   - Both watches now share one interval.
+   - The 5-minute hold has 21 expected reads (both ends counted), and 17 are needed, so 4 misses are allowed, as Michael wrote.
+   - At a pause the list time is now on the 15-second grid, so it is no longer an extra slot.
+4. **The waits after a failed read (Michael's answer; group 1).** 15 seconds, then 30 seconds for every further retry. Both watches still stop after 3 failures in a row.
+5. **Item 4.**
+   - Wording (group 2): at a pause the skip line now says "dipped below the window's first price in the hold time", because at a pause the reference is the window's first price, not the opening price. The open is unchanged. The two code comments now say that a round abandoned as busy also counts as not good.
+   - Tests (group 1):
+     - N-B: a read with no price does not count as present (with a control that does).
+     - N-C: after a round is skipped as busy, the next comes 15 seconds later.
+     - O3: added to the ordinary status-length test, with a check that it really is that state.
+
+**The request count (item 3; the builder's inference from the code, not a measurement).**
+- One read of up to 300 names is 3 requests (batches of 100). At 15 seconds that is 12 requests a minute for each watch.
+- Shadow watch:
+  - 61 reads in the 8:30 to 8:45 window (183 requests);
+  - 59 reads in each 15-minute pause window (177 requests), since the window now ends 30 seconds before the pause;
+  - about 537 a day, against about 279 at 30 seconds.
+- The list step, once switched on (15-minute list time, conservative preset), would add about the same again.
+- Together at most 24 requests a minute, all on the market-data allowance (200 a minute). The trading allowance is untouched.
+- A measurement would be the count of `snapshots` requests in a day's run log.
+
+**Tests.**
+- The old fixtures made one round every 30 seconds. They now make one every 15 seconds (open window), and the pause fixtures end at 10:29:30 or 12:29:30.
+- Pins rewritten to the new values (none deleted or skipped). The details are in the commit.
+- New file: `test/stall-log-2026-12-14.test.ts`.
+- Builder's deliberate breaks, each caught:
+  - the poll back to 30 s (8 failing);
+  - the pause gap back to 10 s (17);
+  - the waits back to 60 s and 120 s (5);
+  - stale refusals not counted (2);
+  - no 20-row cap (2);
+  - the pause wording back to the open's (1).
+- Full suite: 2,920 of 2,920 (the type check clean) before the last pin (the gate's own stale words), and that file 12 of 12 after.
+
+**Readings for Michael to confirm:**
+- what counts as a stall (a failed refresh of the worker's view, from the last good read to the next);
+- "delayed" means a wait over 1 second;
+- the 25-second gap (quiet time plus one read's time limit) and the 30-second last read;
+- the pause list's 21 slots.
+
+**Reviews started (1:56 PM CT):** group 1 round 1 and group 2 round 1, each in its own review copy of `b4b783c` (`rv-a-g1`, `rv-a-g2`). Up to 3 rounds each, stopping at a pass. No deploy before the 3:00 PM CT close.
+
+### Split 21 of this log (written 1:58 PM CT Monday 2026-12-14, by `date` 1:57 PM)
+
+- **Why:** the log was at 3,571 lines, past the "about 2,500" in Michael's archiving rule.
+- **What moved:** the log as committed at `47a4f9b` is now the body of `builds/build-c2-log-archive-21.md`, byte for byte, after a header and an index of its 180 headings.
+- **What stayed:** 156 sections are copied verbatim into this log:
+  - the 142 copies from earlier archives;
+  - 14 of today's own sections, now headed "(copy from archive 21)": Michael's decisions and answers, the status and hold-rule pieces waiting for the deploy, the two session reviews, and the handoffs.
+- **Not carried:** 24 finished records, each named in the header.
+- **The proof:**
+  - `split21.mjs` wrote the split;
+  - a second script, `split21-check.mjs`, parses line by line instead of with the first script's pattern, and checked it;
+  - the archive's body equals the old file (412,641 bytes, sha256 `003f3b3d...3d93`);
+  - the index matches the old headings in order;
+  - every kept section matches its original, in order;
+  - the entry written after that commit (4,886 bytes) ends the live log unchanged.
+- **Still long:** the live log is still about 3,020 lines. The kept copies of Michael's decisions in force take about 2,100 of them on their own.
+- **Pointer:** CLAUDE.md's pointer now names archive 21 and says "twenty-two files".
+- **Correction:** the headers first said "about 2:05 PM", a guess. Corrected to 1:57 PM by `date` before the commit.
