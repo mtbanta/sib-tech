@@ -3240,3 +3240,33 @@ The reviewer's report, received by message (summarized here):
 **Builder's position:** under the standing rule the builder stops and asks Michael. Nothing is merged or deployed from `after1230-2026-12-14`.
 - `main` already holds the status and hold-rule pieces, both of which passed their reviews earlier today.
 - Group 1 passed this branch at `b4b783c`. Its later commits change only the stall row's code and comments, plus the comment in `pauseListPhase`.
+
+### Michael's answers on the round 3 flag (2026-12-14, received before 2:37 PM CT by `date`), saved verbatim
+
+The builder asked two questions with the question tool. Michael's answers are his chosen options, word for word:
+
+1. **"What should tonight's deploy after the 3:00 PM close include?"** He chose: "Fix words, one more round (Recommended)". The option read: "I correct the timing words now (words only, the reviewer's suggested text) and run one extra group 2 round beyond the 3. If it passes, deploy everything tonight: status, hold rule and the whole after-12:30 branch. If it fails, deploy only status plus hold rule."
+2. **"A stall that the client's own retries ride through (about 20 to 30 s, answered on a 3rd try) leaves no row today. Should the stall row also catch these?"** He chose: "Words now, hook later". The option read: "Say so in the description now. A records-only hook on the client's failed tries is built later as its own piece, reviewed by group 2."
+
+**Round 4 change (builder; words only, in the `src/stall-log.ts` header):**
+
+- **The client's tries:**
+  - up to 3 tries a read, each with a 10 s limit, 0.5 s then 1 s apart (a 4xx answer fails at once);
+  - a failure is therefore noted about 31.5 s after the refresh began when every try timed out, and the pass waits at least that long.
+- **A stall the tries ride through leaves no row,** though it can hold decisions up for 20 s or more. The hook is a later piece, by Michael's answer.
+- **endAt:**
+  - it can come one refresh interval after another read found Alpaca answering, rounded up to the 5 s pass: about 15 s with the order stream live (14.5 s in the probe) and about 10 s without it (9.5 s);
+  - also later while the request budget has no room;
+  - a try in flight at recovery can add up to its 10 s limit.
+- **firstFailureAt** is noted after the client's tries.
+- **"Last good read"** means the worker's own good account-and-positions read. The words "and orders" are gone (round 3's note 2).
+- **A settings or clock failure** ends at the next good account-and-positions read (note 3).
+- **Checked against the code first:**
+  - `alpaca-trading.ts` `read` (3 tries, `retryDelayMs` 500 doubling);
+  - `once` (10 s);
+  - worker.ts `VIEW_EVERY_MS` (10 s) and `VIEW_EVERY_NO_STREAM_MS` (5 s), less 500 ms;
+  - the pass every 5 s.
+
+The tail-and-tries probes are the reviewer's.
+
+**Round 4 started (written 2:46 PM CT Monday 2026-12-14, by `date`):** `8bf95ba` was committed and pushed (full suite 2,927 of 2,927). Group 2 round 4, the extra round Michael approved, has started on the same review copy, brought forward to `8bf95ba`.
