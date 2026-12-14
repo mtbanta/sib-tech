@@ -1464,3 +1464,35 @@ The reviewer's report (a fresh reviewer), received by message (summarized):
 1. Merge into `main` and push.
 2. Deploy through the off-hours checker from a clean clone of the merged commit, after a full suite there. `rollback-v70` (`8ff28be`) is already on GitHub, checked by `git ls-remote`.
 3. Then mark the new release's rollback branch, and update the CLAUDE.md state line.
+
+## Release 6eed04e deployed (v71): the short-stall hook (written 5:33 PM CT Monday 2026-12-14, by `date` 5:31 PM)
+
+- **The release:**
+  - `main` merged `stall-hook-2026-12-14` at `d2cd7dd` with `--no-ff` as `6eed04e`;
+  - `git diff --stat d2cd7dd main -- stacks` was empty;
+  - pushed after a fetch (GitHub was not ahead; push scan clean) before the deploy;
+  - `main` already held item 2's merge `1a4b6dc`.
+- **The deploy copy:**
+  - a clean clone `--no-local` at `6eed04e`;
+  - the full suite there (through the time-limit script): 2,942 of 2,942, 0 failed;
+  - then the `node_modules` link was removed, and `git status` was clean.
+- **When:** 5:31 PM CT, after the close, the 3:05 PM summary and Tuesday's evening record. The checker showed Tuesday 2026-12-15 already "approved".
+- **The checker:** `offhours-deploy.mjs`, blob `4fbd02c12f64` (the same as v69 and v70).
+  - Check-only, then the deploy: `checkout 6eed04e`, Alpaca clock closed, next open 2026-12-15 9:30 ET, positions 0, open orders 0, today approved. "all checks passed (outside market hours)".
+  - Fly image `deployment-01M9VE95GQ5T7JJPTV7J92Z2X3`; machine `847319a2d79518` "is now in a good state".
+  - Exit 0 at 23:31:06.379Z.
+- **Fly, read with the approved scripts:**
+  - "v71 complete 2026-12-14T23:30:49Z deployment-01M9VE95GQ5T7JJPTV7J92Z2X3";
+  - the machine is started in sjc.
+- **Logs:**
+  - v70's `worker_stopping` (SIGINT, 23:30:52.263Z), then "Main child exited normally with code: 0";
+  - v71's `worker_started` at 23:30:58.200Z with `"deploy":true`, `closeoutMinutesBeforeClose` 15, pauses 10:30 and 12:30, `liveListSize` 25, `liveListTime` "off", `trendPreset` "conservative", `shadowWatch` "on", `watchSetSize` 300;
+  - no error or warn line after the start.
+- **Rollback:**
+  - `rollback-v71` marks `6eed04e`, pushed;
+  - `rollback-v70` (`8ff28be`), `rollback-v69` (`59eb403`) and `rollback-v68` (`a29a368`) stay on GitHub.
+- **CLAUDE.md:**
+  - the state line now names v71;
+  - the v70 line is archived in `builds/claude-md-archive-1.md` after the v69 line, checked EQUAL by script (2,214 bytes);
+  - the range reads "to 2026-12-14 at 3:11 PM, releases v10 to v70".
+- **What runs on Tuesday:** v70's behaviour unchanged, plus `alpaca_stall_ridden` warn rows, records only. A read answered on the client's 2nd or 3rd try 20 s or more after its first try began leaves one. They are written at the close (at most 20).
