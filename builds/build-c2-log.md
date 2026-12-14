@@ -2474,3 +2474,31 @@ Next:
 - **Full suite:** 2,887 of 2,887.
 - **Pushed by name:** secret scan clean.
 - **Next:** pins group 1 round 2 (of 3) on this merged tip, started just before 1:22 AM CT. It checks the merges, the pins in the merged tip, `98802be`, the switch, and the off-mode messages against v68.
+
+## Pins and switch group 1 round 2 (of 3), on the merged tip `98802be`: PASS (written 1:40 AM CT Monday 2026-12-14)
+
+The reviewer's report, in summary:
+
+- **Verdict PASS, round 2.** No blocking findings. Nothing under checks 2, 7 or 10.
+- **The merges:**
+  - From v68 to `ea27803`, nothing changed under `stacks/`.
+  - Each branch's change is byte-identical in the tip. Each diff was saved to a file and compared with `cmp`, in both orders.
+  - Nothing else entered: outside the logs, v68 to `98802be` touches only the two branches' files and `98802be`'s two test files.
+  - `fly.toml` differs from v68 only by `SHADOW_WATCH = "on"` and its two comment lines.
+- **Pins at the tip:**
+  - The reviewer's 10 earlier breaks are still caught.
+  - `98802be`'s pins are sound (C1 to C3 caught), and the `fly.toml` pin catches F1 to F4. Breaks 17 of 17 in all.
+- **Whole-day probe at the tip** (with `loadAfternoon` on as in `main.ts`, status, `hold`, `help` and the next evening's post added):
+  - Shadow on against off: orders, sales, request count, phases, status, refusals, run-log events and Discord posts are all identical; flat at the end.
+  - The shadow really ran: one bulk read before the open; a watch set of 300; 93 reads in each window, none outside them and none while busy; three would-be list rows.
+  - With snapshots failing (429) or hanging: trading identical, 3 tries per window.
+  - The same probe on v68's source matched the tip on every field, off and on, including all 24 posts. So the off-mode messages match v68.
+- **Ran:**
+  - Full suite 2,886 of 2,887. The one failure was the known full-suite-only `midday.test.ts` "item 4 of 2026-11-16" test; run alone, 33 of 33.
+  - The four touched test files: 102 of 102.
+  - Probe 2 of 2 at the tip and 2 of 2 on v68's source.
+  - The copy was restored and no process was left.
+- **Guard refusals:** 0.
+- **Slips:** none this round. A correction to round 1: that copy still held the untracked probe test file when it was called restored. That copy has since been deleted.
+
+**Builder:** every item of tonight's decisions has passed. Decision 1 (wording) passed both groups in round 2. Decisions 2 and 3 (pins and the switch) passed in rounds 1 and 2, the second on the merged tip. Next: merge into `main` and deploy v69 through the off-hours checker from a clean clone. `rollback-v68` (`a29a368`) was checked on GitHub at 12:55 AM CT.
