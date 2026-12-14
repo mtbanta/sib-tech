@@ -2531,3 +2531,17 @@ The reviewer's report, in summary:
   - The v68 line is archived in `builds/claude-md-archive-1.md` after the v67 line. The copy was checked EQUAL by script, 1,891 bytes.
   - The range now reads "to 2026-12-14 at 12:18 AM, releases v10 to v68".
 - **What runs on Monday:** the shadow watch's paper test runs on its own and is read only. It does one bulk read of the tradable list before the open, keeps a watch set of 300, and reads snapshots in the three windows, writing only run-log rows. Trading is unchanged: the list time, the trend list, the open-position cap and the list check all stay off.
+
+## Round 3 after the deploy, and what a failure means (written 1:35 AM CT Monday 2026-12-14, by `date` 1:33 AM)
+
+- **The order, plainly:** v69 shipped after round 2 of each track. The tracks are wording group 1, wording group 2, and the pins and switch in group 1 (round 2 was on the merged tip). Round 3 of all three runs after the deploy, on the deployed commit `59eb403`.
+- **Reasons:**
+  - Michael wrote "at least 3 rounds each" (decision 1) and "at least 3 rounds" (decision 2). The builder's reading "up to 3" is not confirmed.
+  - The standing rule says never fewer than 3 rounds, and to use the time before 7:30 AM.
+- **What a round 3 failure means, decided before the reports arrive:**
+  - Round 3 is the last allowed round, so a blocking finding is STOP AND FLAG MICHAEL. There is no fourth fix-and-redeploy cycle tonight.
+  - **A words-only finding:** flag Michael and leave v69 running. Words fail closed, and v68 had its own known wording items.
+  - **A finding under checks 2, 7 or 10, or anything that touches trading:** roll back to v68 through the reviewed rollback path before 8:00 AM CT, then flag Michael.
+- **Round 3's focus** (what rounds 1 and 2 did not cover):
+  - **Wording groups:** `98802be`'s tests against the words they pin. Group 2 also checks the "Stop cleared, but ... was built ... but could not be put in force" sentence.
+  - **Pins group:** the switch under the real `main.ts` wiring and the deploy environment; `fly.toml` against the start record; the `listCheck` field the log reader cuts off.
