@@ -2502,7 +2502,7 @@ The reviewer's report, in summary:
 - **Processes:** no review or test process of this session is running.
 - **Archiving due at the next restart:** the C2 log is past 2,500 lines, and the superseded resume notes and Current Stage entries of PROJECT_STATE.md are to be archived.
 
-## Split 20 of this log, and one slip (written 1:57 AM CT Monday 2026-12-14, by `date` 1:56 AM)
+## Split 20 of this log, and one slip (written 1:45 AM CT Monday 2026-12-14, by `date` 1:44 AM; the time first given here, 1:57 AM with `date` 1:56 AM, was written before `date` returned and was wrong)
 
 - **Why:** Michael's standing archiving rule. The log passed about 2,500 lines (2,664 lines after the handoff of 1:48 AM).
 - **Where it was cut:** at commit `a46bbe9`, the last commit before his decisions of 2026-12-14.
