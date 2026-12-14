@@ -507,15 +507,26 @@ async function realWatchMorning(preset: "conservative" | "aggressive", failFrom:
   return { r, day: await r.store.getDay(D) };
 }
 
-test("pinned P1 (round 1, group 2 B3): the list-time round fails, the retry's fresh round is good: aggressive lists from it; conservative ends failed with the true cause (the failed read is in its hold time), one alert, the hold stays", async () => {
+// Pinned P1 changed by Michael's decision 2 of 2026-12-14 ("A skipped round must not empty the list"): the one failed read is a missing read
+// (10 of the hold time's 11 reads are good, 9 are needed), so the conservative list is built from the reads that exist, as the aggressive one.
+test("pinned P1 (decision 2 of 2026-12-14): the list-time round fails, the retry's fresh round is good: both presets list from the reads that exist; no failure, no alert", async () => {
   const listAt = OPEN + 15 * 60_000;
   const a = await realWatchMorning("aggressive", listAt, listAt + 5_000);
   assert.deepEqual(a.day!.liveList, ["WAA"]);
   assert.ok(!listHoldOn(a.day));
   const c = await realWatchMorning("conservative", listAt, listAt + 5_000);
+  assert.deepEqual(c.day!.liveList, ["WAA"]);
+  assert.ok(!listHoldOn(c.day));
+  assert.doesNotMatch(c.day!.phases[LIST_TIME_PHASE]!, /\|failed\|/);
+  assert.equal(c.r.said("alerts").filter((t) => /could not be built at the list time/.test(t)).length, 0);
+});
+
+test("decision 2 of 2026-12-14: too few good reads in the hold time (under 80%) still fails the list step with the true count, one alert, the hold stays", async () => {
+  // Rounds fail at 8:41 and 8:42 (the second failure waits 120 s): good reads in the hold time only at 8:40:00, 8:40:30, 8:44, 8:44:30 and 8:45.
+  const c = await realWatchMorning("conservative", OPEN + 11 * 60_000, OPEN + 13 * 60_000 + 59_000);
   assert.ok(listHoldOn(c.day));
-  assert.match(c.day!.phases[LIST_TIME_PHASE]!, /\|failed\|a price read in the last 5 minutes failed or was skipped, so the 5-minute hold could not be checked/);
-  assert.equal(c.r.said("alerts").filter((t) => /could not be built at the list time.*2 tries/.test(t)).length, 1);
+  assert.match(c.day!.phases[LIST_TIME_PHASE]!, /\|failed\|only 5 of 11 price reads in the last 5 minutes were good \(9 needed\), so the 5-minute hold could not be checked$/);
+  assert.equal(c.r.said("alerts").filter((t) => /could not be built at the list time/.test(t)).length, 1);
   assert.equal(c.r.said("trading").filter((t) => /No names qualify/.test(t)).length, 0, "a data gap is never posted as a quiet market");
 });
 

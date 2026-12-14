@@ -14,13 +14,20 @@
 //    close-out or a sale is near or running; a round already running checks `busy()` before each further request and sends none once it is
 //    true. Each request has a 10 s time limit and each round 15 s in all.
 //  - Bounds (Michael's standing rule of 2026-11-13): the pre-filter is tried at most 3 times (waits 30 s, then 60 s); a failed round is not
-//    retried: the next round waits twice the interval after each failure (60 s, then 120 s, never more), and after 3 failed rounds in a row the
-//    window stops. A round still running when the next is due is skipped, not stacked.
+//    retried: the next round waits 60 s after a failure, then 120 s, never more (twice and four times the list step's 30 s interval, for the
+//    shadow watch too, though it reads every 15 s), and after 3 failed rounds in a row the window stops. A round still running when the next
+//    is due is skipped, not stacked.
 import type { Bar } from "./screen.ts";
 import { cappedAt } from "./capped.ts";
 import type { DayRecord } from "./store.ts";
 
-export const WATCH_POLL_MS = 30_000;
+export const WATCH_POLL_MS = 30_000; // the list step's interval (and the failure waits' base)
+// Michael's decision 3 of 2026-12-14 (before 11:18 AM CT): "Shadow watch reads every 15 seconds instead of 30 (the market-data budget is
+// barely used)." The shadow watch only; the switched-off list step keeps WATCH_POLL_MS.
+export const SHADOW_POLL_MS = 15_000;
+// Michael's decision 2 of 2026-12-14: "Change the hold rule to judge only the reads that exist: a missing read is not a failure, as long as at
+// least 80% of the reads in the window are present (otherwise the name fails)."
+export const HOLD_MIN_PRESENT = 0.8;
 export const WATCH_LIST_MINUTES = 15; // the list time on paper: 15 minutes after the open (Michael's answer 2 of 2026-12-12)
 export const WATCH_LIST_SIZE = 30; // Michael's answer 11 of 2026-12-13: "On paper, a list of 30"
 export const WATCH_BATCH = 100; // names per snapshot request (a guess until step 0 measures it)
@@ -153,6 +160,7 @@ export interface ListOptions {
   ceilingUsd: number | null;
   cushionFraction: number | null;
   size: number;
+  pollMs: number; // the interval the rounds were read at: the hold rule's grid (SHADOW_POLL_MS for the shadow watch, WATCH_POLL_MS for the list step)
 }
 
 export interface ListResult {
@@ -163,6 +171,12 @@ export interface ListResult {
   // held" there is a gap in the data, not the market. The hold minutes in force (the smaller of N and the window less 1).
   holdGap?: boolean;
   holdMinutes?: number;
+  // Decision 2 of 2026-12-14: the hold span's grid slots, how many had a good round, how many are needed (80%, rounded up), and whether
+  // fewer than that had one (then no name can pass the hold: the data is too thin to check it).
+  holdSlots?: number;
+  holdSlotsGood?: number;
+  holdSlotsNeeded?: number;
+  holdThin?: boolean;
 }
 
 // The would-be list from a window's rounds (sections 3.3, 4.1 step 2 and 6). Fails closed: a name with any missing piece is skipped, with why.
@@ -177,26 +191,34 @@ export function wouldBeList(watchSet: readonly string[], rounds: readonly Round[
   const lastAny = inWin[inWin.length - 1];
   const last = lastAny && lastAny.ok && (o.listAtMs === undefined || lastAny.at >= o.listAtMs) ? lastAny : undefined;
   // The pause reference is the window's first round (section 3.3); a failed first round is no start price, not a later round's price.
-  const firstGrid = o.windowStartMs + Math.ceil((start - o.windowStartMs) / WATCH_POLL_MS) * WATCH_POLL_MS;
-  const first = inWin[0] && inWin[0].at < firstGrid + WATCH_POLL_MS ? inWin[0] : undefined;
+  const firstGrid = o.windowStartMs + Math.ceil((start - o.windowStartMs) / o.pollMs) * o.pollMs;
+  const first = inWin[0] && inWin[0].at < firstGrid + o.pollMs ? inWin[0] : undefined;
   const ceiling = o.ceilingUsd !== null && o.ceilingUsd > 0 ? o.ceilingUsd / (1 + (o.cushionFraction ?? 0)) : null;
-  // The hold rule's span: the smaller of N and the window's minutes less 1, on the 30 s grid from the window's start. Every grid time in the
-  // span needs a good round started within its 30 s, and any failed round in the span fails it: a round that failed or was skipped (busy, a
-  // round still running, a failure's longer wait) counts as not held (section 3.3, fails closed).
+  // The hold rule's span: the smaller of N and the window's minutes less 1, on the rounds' grid (o.pollMs) from the window's start. Decision 2
+  // of 2026-12-14: only the reads that exist are judged. A grid slot holds a name's read when a good round started within that slot has a
+  // price for it; a failed, busy-abandoned or skipped round is a missing read, not a failure. The name is held when at least 80% of the
+  // span's slots (rounded up) hold its read, every read it has in the span's good rounds is at or above the reference, and the latest
+  // minute bar's low is too; otherwise it fails ("too few reads in the hold time" or "not held above the reference").
   const windowMin = (o.endMs - start) / 60_000;
   const holdMin = o.preset.holdMinutes > 0 ? Math.min(o.preset.holdMinutes, Math.max(0, Math.floor(windowMin) - 1)) : 0;
-  const gridEnd = o.windowStartMs + Math.floor((o.endMs - o.windowStartMs) / WATCH_POLL_MS) * WATCH_POLL_MS;
+  const gridEnd = o.windowStartMs + Math.floor((o.endMs - o.windowStartMs) / o.pollMs) * o.pollMs;
   const holdFrom = gridEnd - holdMin * 60_000;
   const gridTimes: number[] = [];
-  if (holdMin > 0) for (let g = holdFrom; g <= gridEnd; g += WATCH_POLL_MS) if (g >= start) gridTimes.push(g);
+  if (holdMin > 0) for (let g = holdFrom; g <= gridEnd; g += o.pollMs) if (g >= start) gridTimes.push(g);
   if (holdMin > 0 && o.listAtMs !== undefined && o.listAtMs > gridEnd && o.listAtMs <= o.endMs) gridTimes.push(o.listAtMs);
   const holdRounds = holdMin > 0 ? inWin.filter((r) => r.at >= holdFrom) : [];
-  const gridCovered = gridTimes.length > 0 && gridTimes.every((g, i) => holdRounds.some((r) => r.ok && r.at >= g && r.at < (gridTimes[i + 1] ?? g + WATCH_POLL_MS)));
+  // Each slot's good rounds (a slot runs from its grid time to the next one, the last for one interval).
+  const slotRounds = gridTimes.map((g, i) => holdRounds.filter((r) => r.ok && r.at >= g && r.at < (gridTimes[i + 1] ?? g + o.pollMs)));
+  const slotsGood = slotRounds.filter((rs) => rs.length > 0).length;
+  const slotsNeeded = Math.ceil(HOLD_MIN_PRESENT * gridTimes.length);
+  const holdThin = holdMin > 0 && (gridTimes.length === 0 || slotsGood < slotsNeeded);
   const out: ListResult["list"] = [];
-  const holdGap = holdMin > 0 && !(gridCovered && holdRounds.every((r) => r.ok));
+  // Recorded: some slot had no good round, or a round in the span failed (a gap in the data; since decision 2 no longer a failure by itself).
+  const holdGap = holdMin > 0 && !(slotsGood === gridTimes.length && gridTimes.length > 0 && holdRounds.every((r) => r.ok));
+  const holdInfo = holdMin > 0 ? { holdSlots: gridTimes.length, holdSlotsGood: slotsGood, holdSlotsNeeded: slotsNeeded, holdThin } : {};
   if (!last) {
     for (let i = 0; i < watchSet.length; i++) skip("no usable watch data at the list time");
-    return { list: [], skips, qualified: 0, holdGap, holdMinutes: holdMin };
+    return { list: [], skips, qualified: 0, holdGap, holdMinutes: holdMin, ...holdInfo };
   }
   for (const sym of watchSet) {
     const now = last.reads.get(sym);
@@ -211,7 +233,10 @@ export function wouldBeList(watchSet: readonly string[], rounds: readonly Round[
     if (holdMin > 0) {
       // The latest minute bar's low at or above the reference (a bar from before the window does not count); no minute bar fails closed.
       if (now.mL === null || now.mT === null) { skip("no minute bar"); continue; }
-      const held = gridCovered && holdRounds.every((r) => r.ok && (r.reads.get(sym)?.p ?? -1) >= ref!) && (now.mT < start || now.mL >= ref);
+      const has = (r: Round) => typeof r.reads.get(sym)?.p === "number";
+      const present = slotRounds.filter((rs) => rs.some(has)).length;
+      if (gridTimes.length === 0 || present < slotsNeeded) { skip("too few reads in the hold time"); continue; }
+      const held = holdRounds.every((r) => !r.ok || !has(r) || r.reads.get(sym)!.p! >= ref!) && (now.mT < start || now.mL >= ref);
       if (!held) { skip("not held above the reference"); continue; }
     }
     if (ceiling === null) { skip("no decided ceiling"); continue; }
@@ -229,7 +254,7 @@ export function wouldBeList(watchSet: readonly string[], rounds: readonly Round[
     out.push({ symbol: sym, chgPct: Math.round(chg * 100) / 100, dollarVolume: Math.round(dv), price: now.p });
   }
   out.sort((a, b) => b.dollarVolume - a.dollarVolume || a.symbol.localeCompare(b.symbol));
-  return { list: out.slice(0, o.size), skips, qualified: out.length, holdGap, holdMinutes: holdMin };
+  return { list: out.slice(0, o.size), skips, qualified: out.length, holdGap, holdMinutes: holdMin, ...holdInfo };
 }
 
 // The capped-entry cushion for the would-be list, as a fraction: cappedAt gives percent (0.2 for a stored "on 0.20"), so 0.002.
@@ -341,7 +366,7 @@ export class ShadowWatch {
       if (this.roundRunning) continue; // skipped, not stacked
       if (this.d.busy()) {
         w.skippedBusy++;
-        w.nextAt = now + WATCH_POLL_MS;
+        w.nextAt = now + SHADOW_POLL_MS;
         continue;
       }
       this.runRound(w).catch(() => undefined); // never an unhandled rejection (main.ts exits on one)
@@ -391,7 +416,7 @@ export class ShadowWatch {
         const r = prefilter(bars, tradable, { maxPrice, minDollarVolume: this.d.minDollarVolume, size: this.d.watchSetSize });
         this.watchSet = r.set;
         pf.done = true;
-        this.d.log("info", "shadow_watch_set", { date, size: r.set.length, passFloor: r.passFloor, passTradable: r.passTradable, smallestAvgDollarVolume: r.smallestAvg === null ? null : Math.round(r.smallestAvg), maxPrice, floor: this.d.minDollarVolume, universe: universe.length, tradable: tradable.size, newestBarDate: newest === null ? null : newest.slice(0, 10), tries: pf.tries, ms: this.clock() - t0, fixedInCode: { minPrice: WATCH_MIN_PRICE, pollMs: WATCH_POLL_MS, presets: PRESETS.map((p) => p.name) } });
+        this.d.log("info", "shadow_watch_set", { date, size: r.set.length, passFloor: r.passFloor, passTradable: r.passTradable, smallestAvgDollarVolume: r.smallestAvg === null ? null : Math.round(r.smallestAvg), maxPrice, floor: this.d.minDollarVolume, universe: universe.length, tradable: tradable.size, newestBarDate: newest === null ? null : newest.slice(0, 10), tries: pf.tries, ms: this.clock() - t0, fixedInCode: { minPrice: WATCH_MIN_PRICE, pollMs: SHADOW_POLL_MS, holdMinPresent: HOLD_MIN_PRESENT, presets: PRESETS.map((p) => p.name) } });
       } catch (err) {
         const last = pf.tries >= 1 + WATCH_PREFILTER_WAITS_MS.length;
         if (last) pf.done = true;
@@ -431,16 +456,16 @@ export class ShadowWatch {
       w.roundMs.push(this.clock() - t0);
       if (ok) {
         w.failures = 0;
-        // The next round on the 30 s grid from the window's start (a slow round never stacks the next).
-        const k = Math.floor((started - w.startMs) / WATCH_POLL_MS) + 1;
-        w.nextAt = Math.min(w.startMs + k * WATCH_POLL_MS, w.endMs);
+        // The next round on the 15 s grid from the window's start (a slow round never stacks the next).
+        const k = Math.floor((started - w.startMs) / SHADOW_POLL_MS) + 1;
+        w.nextAt = Math.min(w.startMs + k * SHADOW_POLL_MS, w.endMs);
         if (started >= w.endMs) w.nextAt = Infinity;
       } else if (cause === "busy") {
-        // Abandoned because a close-out or a sale started: counted, kept as not good (the hold rule fails on it), but not a failure, so it
-        // never stops the window; the next round on the grid as usual.
+        // Abandoned because a close-out or a sale started: counted, kept as not good (its reads are missing reads for the hold rule), but not a
+        // failure, so it never stops the window; the next round on the grid as usual.
         w.failCauses.busy = (w.failCauses.busy ?? 0) + 1;
-        const k = Math.floor((started - w.startMs) / WATCH_POLL_MS) + 1;
-        w.nextAt = started >= w.endMs ? started + WATCH_POLL_MS : Math.min(w.startMs + k * WATCH_POLL_MS, w.endMs);
+        const k = Math.floor((started - w.startMs) / SHADOW_POLL_MS) + 1;
+        w.nextAt = started >= w.endMs ? started + SHADOW_POLL_MS : Math.min(w.startMs + k * SHADOW_POLL_MS, w.endMs);
       } else {
         w.failures++;
         const c = cause ?? "error";
@@ -469,9 +494,10 @@ export class ShadowWatch {
     const presets: Record<string, unknown> = {};
     let conservative: ListResult | null = null;
     for (const p of PRESETS) {
-      const r = wouldBeList(set, w.rounds, { kind: w.key === "open" ? "open" : "pause", openAtMs: ctx.openAt.getTime(), windowStartMs: w.key === "open" ? ctx.openAt.getTime() : w.startMs, endMs, listAtMs: w.endMs, tradeDate: ctx.date, preset: p, ceilingUsd: ctx.ceilingUsd, cushionFraction: ctx.cushionFraction, size: WATCH_LIST_SIZE });
+      const r = wouldBeList(set, w.rounds, { kind: w.key === "open" ? "open" : "pause", openAtMs: ctx.openAt.getTime(), windowStartMs: w.key === "open" ? ctx.openAt.getTime() : w.startMs, endMs, listAtMs: w.endMs, tradeDate: ctx.date, preset: p, ceilingUsd: ctx.ceilingUsd, cushionFraction: ctx.cushionFraction, size: WATCH_LIST_SIZE, pollMs: SHADOW_POLL_MS });
       if (p.name === "conservative") conservative = r;
-      presets[p.name] = { qualified: r.qualified, listed: r.list.length, list: r.list.map((x) => `${x.symbol} ${x.chgPct}% ${x.price}`), skips: r.skips };
+      // Decision 4 of 2026-12-14: both presets stay in the record. A preset with a hold rule also records its hold span's slots (decision 2).
+      presets[p.name] = { qualified: r.qualified, listed: r.list.length, list: r.list.map((x) => `${x.symbol} ${x.chgPct}% ${x.price}`), skips: r.skips, ...(r.holdSlots !== undefined ? { holdSlots: r.holdSlots, holdSlotsGood: r.holdSlotsGood, holdSlotsNeeded: r.holdSlotsNeeded, holdGap: Boolean(r.holdGap) } : {}) };
     }
     const listed = new Set((conservative?.list ?? []).map((x) => x.symbol));
     const live = new Set(ctx.liveList);

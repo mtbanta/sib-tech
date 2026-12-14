@@ -161,13 +161,21 @@ test("a restart inside the window (reads from 10:20 only): no start prices, so n
   assert.ok(listHoldOn(d));
 });
 
-test("a failed first read, or a failed read in the hold time: no list, never 'none'", async () => {
+// Changed by Michael's decision 2 of 2026-12-14: one or two failed reads in the hold time are missing reads, not failures (11 or 10 of its 12
+// reads good, 10 needed); three (9 of 12) are too few. A failed first read is still no start prices.
+test("a failed first read, or too few good reads in the hold time (under 80%): no list, never 'none'; one or two failed reads in it: the list is built", async () => {
   const a = await day({ pause1: () => ({ state: "ready", rounds: windowRounds({ WAB: 50 }, ["WAA", "WAC"], { failAt: [0] }) }) });
   await pause(a.r);
   assert.match(String((await a.get())!.phases[rescreenPhase(1)]), /^nolist\|.*first price read failed or is missing/);
   const b = await day({ pause1: () => ({ state: "ready", rounds: windowRounds({ WAB: 50 }, ["WAA", "WAC"], { failAt: [27] }) }) });
   await pause(b.r);
-  assert.match(String((await b.get())!.phases[rescreenPhase(1)]), /^nolist\|.*\|a price read in the last 5 minutes of the window failed or was skipped, so the 5-minute hold could not be checked$/);
+  assert.match(String((await b.get())!.phases[rescreenPhase(1)]), /^done\|.*\|1$/);
+  const b2 = await day({ pause1: () => ({ state: "ready", rounds: windowRounds({ WAB: 50 }, ["WAA", "WAC"], { failAt: [26, 27] }) }) });
+  await pause(b2.r);
+  assert.match(String((await b2.get())!.phases[rescreenPhase(1)]), /^done\|.*\|1$/, "10 of 12: exactly the 80%");
+  const c = await day({ pause1: () => ({ state: "ready", rounds: windowRounds({ WAB: 50 }, ["WAA", "WAC"], { failAt: [21, 22, 23] }) }) });
+  await pause(c.r);
+  assert.match(String((await c.get())!.phases[rescreenPhase(1)]), /^nolist\|.*\|only 9 of 12 price reads in the last 5 minutes of the window were good \(10 needed\), so the 5-minute hold could not be checked$/);
 });
 
 test("the reads still running at the pause: tried again 30 s, then 60 s later (at most 3 tries); still running: no list, with the tries counted", async () => {

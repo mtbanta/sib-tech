@@ -177,6 +177,7 @@ const SKIP_WORDS: Readonly<Record<string, string>> = {
   "not up enough": "not up enough",
   "no minute bar": "no recent minute of prices",
   "not held above the reference": "dipped below the opening price in the hold time",
+  "too few reads in the hold time": "too few price reads in the hold time",
   "no decided ceiling": "no price ceiling decided",
   "above the ceiling": "above the price ceiling",
   "no volume": "no volume figure",
