@@ -53,7 +53,7 @@ test("(b) listHoldState: none, failed, pending, unfinished, cleared; the setting
   assert.equal(listHoldState({ phases: {} }, { ...o, now: before }), null, "before Armed, no outcome: the entry time words apply");
   assert.equal(listHoldState({ phases: { [LIST_HOLD_PHASE]: "t" } }, { ...o, now: before })!.kind, "pending");
   assert.equal(listHoldState({ phases: { [LIST_HOLD_PHASE]: "t" } }, { ...o, now: after })!.kind, "unfinished");
-  assert.equal(listHoldState({ phases: { [LIST_TIME_PHASE]: "t|none|0" } }, { ...o, now: before })!.kind, "none", "an 8:15 empty watch set before Armed");
+  assert.equal(listHoldState({ phases: { [LIST_TIME_PHASE]: "t|none|the watch set is empty" } }, { ...o, now: before })!.kind, "none", "an 8:15 empty watch set before Armed");
   assert.match(listHoldState({ phases: { [LIST_HOLD_PHASE]: "t", [LIST_TIME_PHASE]: "t|failed|no snapshot round worked" } }, { ...o, now: after })!.words, /could not be built at 8:45 AM \(no snapshot round worked\)/);
   assert.equal(listHoldState({ phases: { [LIST_HOLD_PHASE]: "t", [LIST_WRITTEN_PHASE]: "t|rescreen|3" } }, { ...o, now: after }), null, "a written list cleared it");
   assert.equal(listHoldState({ phases: { [LIST_TIME_PHASE]: "t|none|0" } }, { ...o, listModeOn: false, now: after }), null, "setting off and no hold: entries are not refused by it");
@@ -71,7 +71,7 @@ test("(b) no names at 8:45: resume at 9:00 and status say entries stay refused, 
   r.ownerSays("resume", "15:00:10");
   await r.at("15:00:15");
   const reply = r.said("commands").find((t) => t.startsWith("Stop cleared")) ?? "";
-  assert.match(reply, /no names qualified for the live list at 8:45 AM CT, so entries stay refused \(the "list pending" hold\) until a pause's re-screen writes a list/);
+  assert.match(reply, /no names qualified for the live list at 8:45 AM CT, so entries stay refused \(the "list pending" hold\) until the mid-day pause's re-screen \(10:30 AM CT\) writes a list\.$/);
   assert.doesNotMatch(reply, ENTRIES_ON);
   r.ownerSays("status", "15:01:00");
   await r.at("15:01:05");
@@ -85,11 +85,12 @@ test("(b) an empty 8:15 watch set: resume before the open says entries stay refu
   r.ownerSays("resume", "14:20:00");
   await r.at("14:20:05");
   const reply = r.said("commands").find((t) => t.startsWith("Stop cleared")) ?? "";
-  assert.match(reply, /^Stop cleared, but no names qualified for the live list at 8:45 AM CT, so entries stay refused/);
+  // Round 5 (group 2 B3 of round 4): the 8:15 outcome in its own words, never as if 8:45 had passed.
+  assert.equal(reply, `Stop cleared, but today's watch set is empty (no name passed the 8:15 filter) and there is no live list today, so entries stay refused (the "list pending" hold) until the mid-day pause's re-screen (10:30 AM CT) writes a list.`);
   assert.doesNotMatch(reply, ENTRIES_ON);
   r.ownerSays("status", "14:20:10");
   await r.at("14:20:15");
-  assert.match(last(r), /List hold: goes on at Armed, entries refused: no names qualified/);
+  assert.match(last(r), /List hold: goes on at Armed, entries refused: today's watch set is empty/);
   assert.doesNotMatch(last(r), ENTRIES_ON);
 });
 

@@ -36,7 +36,7 @@ import { isExitPair } from "./exit-pair.ts";
 import { bracketAt } from "./bracket.ts";
 import { CAPPED_WAIT_MS, cappedAt, cappedEntryAt } from "./capped.ts";
 import { PRESETS, WATCH_PASS_SLACK_MS, WATCH_POLL_MS, shadowCushion, wouldBeList, type ShadowWatch } from "./shadow-watch.ts";
-import { LIST_HOLD_PHASE, LIST_TIME_MARK_PHASE, LIST_WRITER_WORDS, LIST_WRITTEN_PHASE, holdPhase, holdSession, listHoldOn, listMarkValue, listMarked, listWrittenValue, writtenPhase, type ListWriter } from "./list-hold.ts";
+import { EMPTY_WATCH_SET_DETAIL, LIST_HOLD_PHASE, LIST_TIME_MARK_PHASE, LIST_WRITER_WORDS, LIST_WRITTEN_PHASE, NO_WATCH_SET_PREFIX, holdPhase, holdSession, listHoldOn, listMarkValue, listMarked, listWrittenValue, writtenPhase, type ListWriter } from "./list-hold.ts";
 import { HELD_LINE, firstListEmpty, pauseListMarkPhase, pauseListMarkValue, pauseListMarked, pauseWindow, type PauseWindow } from "./pause-list.ts";
 import { TURN_DOWN_CONTROL, isSuperseded, laterListOn, latestListBy, parseTurnDownState, sameList, type TurnDownState } from "./turn-down.ts";
 import { LIST_STEP_LATEST_MS, LIST_STEP_WAITS_MS, LIST_TIME_PHASE, PROVISIONAL_STREAM_SIZE, SWITCH_SETTLE_MS, WATCH_SET_CONTROL, WATCH_SET_WAITS_MS, listSkipsLine, type OpenWatch } from "./after-open.ts";
@@ -667,7 +667,7 @@ export class Worker {
         }
         st.ended = true;
         this.d.log?.("error", "watch_set_failed", { date, tries: st.tries, error: why });
-        await this.endListStep(date, "failed", `no watch set: ${why}`).catch((e: Error) => this.d.log?.("error", "list_time_phase_write_failed", { date, error: String(e?.message ?? e).slice(0, 160) }));
+        await this.endListStep(date, "failed", `${NO_WATCH_SET_PREFIX}${why}`).catch((e: Error) => this.d.log?.("error", "list_time_phase_write_failed", { date, error: String(e?.message ?? e).slice(0, 160) }));
         await this.say("alerts", `**No watch set today:** the 8:15 read failed ${st.tries} times (${why}). There will be no live list at ${this.listClock(day)}, so no entries until the first pause's re-screen writes a list. The stop flag is not touched.\n${PAPER_ONLY}`, { mentionOwner: true }).catch(() => undefined);
       }
     });
@@ -689,7 +689,7 @@ export class Worker {
       ? `Today's watch set: ${r.symbols.length} names (heavily traded, ${band}). The live list is built at ${at} from how they trade; no entries until then. Streaming the top ${Math.min(PROVISIONAL_STREAM_SIZE, r.symbols.length)} from 5 minutes before the open.`
       : `Today's watch set is empty (no name passed the 8:15 filter), so there will be no live list at ${at} and no entries until the first pause's re-screen.`;
     await this.say("trading", `${line}\n${PAPER_ONLY}`);
-    if (r.symbols.length === 0) await this.endListStep(date, "none", "the watch set is empty");
+    if (r.symbols.length === 0) await this.endListStep(date, "none", EMPTY_WATCH_SET_DETAIL);
   }
 
   private async watchSetFor(date: string): Promise<{ symbols: string[]; names: Record<string, string> } | null> {
@@ -826,8 +826,9 @@ export class Worker {
       if (!st.written) {
         const names = (await this.watchSetFor(date))?.names ?? {};
         // Michael's answer 3 of 2026-12-13 (evening): "fix (c) plus keeping the turned names". A marked list taken over after a restart has no
-        // state of its own: it takes the stored state written for this very list, with every name turned so far. None stored (the crash came
-        // before its write, so no name had turned yet): turn-down is off for this list, logged. A failed read throws, so the step tries again
+        // state of its own: it takes the stored state written for this very list, with every name turned so far. None stored (no turn was
+        // saved for it: the crash came before the state's write, or that write failed; a name that turned in memory but whose write never landed
+        // can trade again, the standing reading of 2026-12-13): turn-down is off for this list, logged. A failed read throws, so the step tries again
         // (at most 3 tries) and otherwise ends with the hold on (fails closed), never trading a name it may have turned.
         if (!b.td) b.td = (await this.storedTurnDownFor(date, b.list)) ?? undefined;
         if (b.td) {

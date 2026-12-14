@@ -71,25 +71,45 @@ export function listStepOutcome(day: Pick<DayRecord, "phases"> | null | undefine
   return outcome === "done" || outcome === "none" || outcome === "failed" ? { outcome, detail: rest.join("|") } : null;
 }
 
+// The list step's outcome in words (round 5, group 2 B1 and B3 of round 4): the 8:15 step's own outcomes (an empty watch set, or no watch set
+// after 3 failed reads) say so, never as if the list time had passed; the list time's own say what happened at it. Wording only.
+export const EMPTY_WATCH_SET_DETAIL = "the watch set is empty";
+export const NO_WATCH_SET_PREFIX = "no watch set: ";
+export function listStepWords(out: { outcome: "none" | "failed"; detail: string }, listClock: string): string {
+  if (out.outcome === "none") return out.detail === EMPTY_WATCH_SET_DETAIL ? "today's watch set is empty (no name passed the 8:15 filter) and there is no live list today" : `no names qualified for the live list at ${listClock}`;
+  if (out.detail.startsWith(NO_WATCH_SET_PREFIX)) return `there is no watch set today (the 8:15 read failed: ${out.detail.slice(NO_WATCH_SET_PREFIX.length, NO_WATCH_SET_PREFIX.length + 100)}) and no live list`;
+  return `the live list could not be built at ${listClock}${out.detail ? ` (${out.detail.slice(0, 100)})` : ""}`;
+}
+
+// What can still write a list today (round 5, group 2 B3): the next pause list still to come (its words, with its clock time), and the last
+// time `load afternoon` is accepted, each null when none is left. Read by the caller (commands.ts); never guessed here.
+export type ListChances = { list: string | null; afternoon: string | null };
+
 // Fix (b) of piece 3 (Michael's answer 2 of 2026-12-13, evening: "resume and status must never say entries are on while the hold refuses
 // them"): why the "list pending" hold refuses entries now, or will from Armed (the 8:15 step can end with no list before the hold is written),
-// in words for `resume`, `go` and `status`. Null when it does not refuse. "pending": the hold is on before the list time (the list is still to
-// be built); "none" and "failed": the list step ended without a list; "unfinished": the hold is on at or after the list time with no list in
-// force yet (the step is still running, or the hold could not be cleared). `listModeOn`: LIVE_LIST_TIME is on and the day is a normal day (the
-// worker then writes the hold at Armed). The hold itself is read whatever the setting, as the gate reads it.
+// in words for `resume`, `go` and `status`, and until what (`until`, the end of the reply). Null when it does not refuse. "pending": the hold
+// is on before the list time (the list is still to be built); "none" and "failed": the list step ended without a list; "unfinished": the hold
+// is on at or after the list time with no list in force yet (the step is still running, or the hold could not be cleared). `listModeOn`:
+// LIVE_LIST_TIME is on and the day is a normal day (the worker then writes the hold at Armed). The hold itself is read whatever the setting,
+// as the gate reads it. `chances`: what can still write a list (round 5: "until" names only what can still happen).
 export type ListHoldKind = "pending" | "none" | "failed" | "unfinished";
-export function listHoldState(day: Pick<DayRecord, "phases"> | null | undefined, o: { listModeOn: boolean; listClock: string; listAt: Date | null; now: Date }): { kind: ListHoldKind; words: string } | null {
+export function listHoldState(day: Pick<DayRecord, "phases"> | null | undefined, o: { listModeOn: boolean; listClock: string; listAt: Date | null; now: Date; chances?: ListChances }): { kind: ListHoldKind; words: string; until: string } | null {
   if (!day?.phases || day.phases[LIST_WRITTEN_PHASE]) return null;
   const held = listHoldOn(day);
   if (!held && !o.listModeOn) return null;
   const out = listStepOutcome(day);
-  if (out?.outcome === "none") return { kind: "none", words: `no names qualified for the live list at ${o.listClock}` };
-  if (out?.outcome === "failed") return { kind: "failed", words: `the live list could not be built at ${o.listClock}${out.detail ? ` (${out.detail.slice(0, 100)})` : ""}` };
+  const later = laterWords(o.chances);
+  if (out?.outcome === "none" || out?.outcome === "failed") return { kind: out.outcome, words: listStepWords({ outcome: out.outcome, detail: out.detail }, o.listClock), until: later };
   if (!held) return null;
-  if (out === null && o.listAt && o.now < o.listAt) return { kind: "pending", words: `the live list is built at ${o.listClock}` };
-  return { kind: "unfinished", words: "the live list is not in force yet (the list step is still running, or its hold could not be cleared)" };
+  if (out === null && o.listAt && o.now < o.listAt) return { kind: "pending", words: `the live list is built at ${o.listClock}`, until: "until then" };
+  // Round 4, group 2 note: with the setting off no list step runs, so the words do not say it is running.
+  const words = o.listModeOn ? "the live list is not in force yet (the list step is still running, or its hold could not be cleared)" : "the live list is not in force (its hold could not be cleared, and the list time is switched off)";
+  return { kind: "unfinished", words, until: "until a written list clears it" };
 }
-// The end of a reply after those words: until what the hold stays.
-export function listHoldUntil(kind: ListHoldKind): string {
-  return kind === "unfinished" ? "until a written list clears it" : kind === "pending" ? "until then" : "until a pause's re-screen writes a list";
+
+// "until" for a hold with no list coming from the list step: the next pause list if one is still to come, otherwise the rest of today; and
+// `load afternoon` while it is still accepted.
+function laterWords(c: ListChances | undefined): string {
+  const base = c?.list ? `until ${c.list} writes a list` : "for the rest of today";
+  return c?.afternoon ? `${base}; \`load afternoon\` is still accepted until ${c.afternoon}` : base;
 }
