@@ -3204,4 +3204,4 @@ The reviewer's report, received by message (summarized here):
 
 **Item 3 and the round 3 words:** "a stall from the last good read to the next" is confirmed. Round 3's header says "last good read" means the worker's own refresh, and that the end can come up to one refresh interval late after another read sees Alpaca answer first (group 2 round 2's B1).
 
-**Round 3 started (written 2:23 PM CT, after a `date` of 2:19:57 PM and a full suite):** `fba3723` was committed and pushed (full suite 2,927 of 2,927). Group 2 round 3, the last allowed, has started on the same review copy, brought forward to `fba3723`.
+**Round 3 started (written 2:20 PM CT Monday 2026-12-14, by `date` 2:20:58 PM just after; first given as 2:23 PM, a guess):** `fba3723` was committed and pushed (full suite 2,927 of 2,927). Group 2 round 3, the last allowed, has started on the same review copy, brought forward to `fba3723`.
