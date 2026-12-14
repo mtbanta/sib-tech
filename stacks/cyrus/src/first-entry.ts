@@ -51,5 +51,15 @@ export function firstEntryClause(day: Pick<DayRecord, "phases" | "openAt"> | nul
   // Round 7 (group 2 round 6 finding 1; Michael's decision 1 of 2026-12-13, night; wording only): the list step wrote its list (its mark is there) but the hold
   // was not cleared, so entries are still refused: the line names no first entry rather than "first entry 8:45 AM CT, after the live list".
   if (f.afterList && day?.phases[LIST_TIME_MARK_PHASE] && !day.phases[LIST_WRITTEN_PHASE] && listHoldOn(day)) return null;
+  // Round 8 (group 2 round 7 finding 2; wording only): a list written by a later writer (a pause re-screen, an afternoon load window), not
+  // the 8:45 step, cleared the hold, so the 8:45 list never came into force: a re-arm then names no first entry (as round 6's P5 after the
+  // "none" or "failed" outcomes), never "first entry 8:45 AM CT, after the live list".
+  const writer = listWriter(day?.phases[LIST_WRITTEN_PHASE]);
+  if (f.afterList && (writer === "rescreen" || writer === "load_afternoon")) return null;
   return `first entry ${f.afterList ? `${f.clock}, after the live list` : f.clock}`;
+}
+
+// The writer stored in a "list written" phase (listWrittenValue: "<time>|<writer>|<names>"), or null when there is none.
+function listWriter(v: string | undefined): string | null {
+  return v ? (v.split("|")[1] ?? "") : null;
 }
