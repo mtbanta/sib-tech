@@ -3037,3 +3037,54 @@ The builder asked because the held "failed reads" case was measured on the shado
 - **Still long:** the live log is still about 3,020 lines. The kept copies of Michael's decisions in force take about 2,100 of them on their own.
 - **Pointer:** CLAUDE.md's pointer now names archive 21 and says "twenty-two files".
 - **Correction:** the headers first said "about 2:05 PM", a guess. Corrected to 1:57 PM by `date` before the commit.
+
+### Group 2 round 1 (of 3) on `b4b783c`: CHANGES REQUIRED (written 2:04 PM CT Monday 2026-12-14, by `date`)
+
+The reviewer's report, received by message (summarized here):
+
+- **Verdict:** CHANGES REQUIRED, with two blocking findings, both on the stall row. Nothing falls under checks 2, 7 or 10.
+- **B1:**
+  - The view is refreshed only in session. A stall still open at the close was closed by the next morning's first good read, which gave a false 17.5-hour length (probed).
+  - A stall that ends in the last 30 s before the close got its row only the next morning, and an after-close deploy (a restart) would lose it.
+  - Suggested fix: give `viewOk` the date, and write everything at the close.
+- **B2:** a stall longer than 10 minutes undercounted its decisions without saying so. Probed: 10 of 12.
+- **Notes:**
+  1. The worker's pause-pass comment still said "15 s before the pause".
+  2. The header's "median 77 ms" is the decision-to-acceptance figure, not the gate's. The gate's per-minute medians are 24 to 197 ms, with a maximum of 479.5 ms outside 11:34.
+  3. A decision that spans two stalls back to back is counted in both rows.
+  4. A settings or clock read failure in the same refresh also opens a stall.
+  5. A restart loses what is in memory.
+  6. A decision answered after its row is written is never counted.
+- **Found true:**
+  - the bounds, the warn level, and the error text (no secrets);
+  - records only (the gate is untouched, the hook is a `.then`, throws are swallowed);
+  - the shadow records at 15 s with the new pause timing;
+  - the item 4 wording, and that only the pause caller passes "pause";
+  - no dashes.
+- **Full suite:** 2,921 of 2,921.
+- **Guard refusals:** 0.
+- **Slips (3):** one ";" compound read, a read of the shared `runsuite.mjs` (the runner the brief names), and a probe file written while the suite ran (the totals were not affected; the file was deleted after).
+
+**Round 2 changes (builder), in `src/stall-log.ts`, `src/worker.ts` and the stall test file only:**
+
+- **B1:**
+  - `viewOk(date, now)`: a stall from another date closes with no end.
+  - New `atClose(date)`: a stall still open is written with `endAt` null and `openAtClose: true`, and every row still in its 30 s wait is written at once.
+  - The worker calls it in the pass's existing after-close block, only when `now >= closeAt`. That block runs for 10 minutes after the close, before any deploy.
+- **B2:** decisions are now counted exactly as they are answered, into each stall open or waiting for its row (counters, no kept list).
+  - The decisions answered since the last good refresh are kept, at most 5,000, so a stall that opens next counts those answered after its start.
+  - A stall that could not count some of them says `decisionsPartial: true`.
+  - `STALL_DECISION_WINDOW_MS` was renamed `STALL_RECENT_OK_MS`. It now only decides whether a good refresh is recent enough to be a stall's start.
+- **Notes 1 to 5:** the comment and the header were rewritten (the 24 to 197 ms and 479.5 ms figures; the double count; any part of the refresh; the restart).
+- **Tests:** new cases for the next morning's good read, the close (in the log alone and through the worker's pass after the close), a 12-minute stall (12 of 12), the partial flag, and back-to-back stalls.
+- **Builder's breaks, each caught:**
+  - no close call (1);
+  - the close on any pass (1);
+  - `viewOk` ignoring the date (1);
+  - the close ignoring waiting rows (1);
+  - no counting of decisions answered before the failure (2);
+  - no partial flag (1);
+  - waiting stalls not counted (2).
+- **Stall file:** 16 of 16.
+
+**Round 2 (written 2:13 PM CT, approximately; `date` read 2:04 PM before the suite):** `b3c076f` committed and pushed. The full suite passed, 2,925 of 2,925. Group 2 round 2 has started on the same review copy, brought forward to `b3c076f`. Group 1's round 1 on `b4b783c` is still running. The new commit adds one records-only line to the worker's pass after the close; group 2 round 2 is asked to check that it cannot change the pass.
