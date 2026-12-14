@@ -3420,3 +3420,30 @@ Research input for a human decision, never an instruction to act. Paper trading 
   - `git worktree list` shows only the main checkout. `main` is pushed with this entry. **Correction (checked by script after the push, 4:10 PM):** the first wording here said every other branch was on GitHub without checking. A check of all 207 local branches against GitHub's found one that is not: `guard-tests-2026-12-09` at `999b6e8` (2026-12-09, 9:08 PM, "Guard tests, group 2 round 1 note: the piece g comment no longer names the apply-script group, which was not moved"), from an earlier session. It is left as it is, not deleted. If it is ever deleted, it goes first to an `archive/` branch labelled "archived, never reviewed, never merge" (disk hygiene item 2).
 - **Free space:** 74 GB.
 - **Processes:** none of this session's own is running. The next-day wait (21:10:11Z) and the end-of-day analyst both finished, and no wait is set for Tuesday yet (the handoff has the commands). The only node process listed is the browser tool's server, which this session did not start.
+
+## New session: Michael's instructions (Monday 2026-12-14, evening; received before 4:14 PM CT by `date`), saved verbatim
+
+"New session, Monday 2026-12-14 evening. Paper trading only.
+
+Start: read CLAUDE.md, PROJECT_STATE.md's resume note and the handoff at the end of builds/build-c2-log.md. main should be at bb6791f, level with GitHub. Use this session's own scratch folder. Live is v70 (8ff28be).
+
+Tonight, in this order:
+
+1. Documentation hygiene (documentation only; my decision of 2026-12-14, save it word for word):
+"Create one decisions-in-force file, builds/c2-decisions-in-force.md, holding every one of my decisions still in force exactly once, word for word, each with its date and the archive and heading it came from. The live C2 log stops carrying copies of my decisions; its header points to this file instead. Archives keep the originals untouched. Superseded decisions are not copied; list them by heading and date in a short 'superseded' section with what replaced them."
+- Prove with a script that each entry matches its original byte for byte.
+- Then split the C2 log so the live log holds only open work and recent entries, under 2,500 lines.
+- Update CLAUDE.md's C2 log archiving rule to say decisions in force live in that file, and that each future decision is added there when I make it. Also check that the CLAUDE.md wording on reading the key file matches practice (a Node reader; names only, never values).
+- Group 2, up to 3 rounds, stopping at a pass.
+
+2. The tests-and-comments commit (the four timing-guard tests, N-B, N-C, O3 and the two comment wordings). Group 1, up to 3 rounds, stopping at a pass. No worker deploy.
+
+3. The short-stall hook, records only: a row when the Alpaca client's own retries ride through a stall of about 20 s or more. If it would change how the client sends orders or retries, stop and ask me first. Group 2, up to 3 rounds, stopping at a pass. If it passes: deploy through the off-hours checker from a clean copy, rollback branch for v70 first, before 8:00 AM CT.
+
+Leave guard-tests-2026-12-09 as it is.
+
+If this session is still open Tuesday morning: set Tuesday's three waits from the handoff before 10:25 AM CT.
+
+When you stop: log, update the handoff and PROJECT_STATE.md, push (fetch first), disk hygiene, stop every process except any waits, then send "safe to restart". Subagents get the folder rule word for word."
+
+- **Start (4:14 PM CT by `date`):** `main` at `bb6791f`, level with `origin/main` (fetched); free space 75 GB.
