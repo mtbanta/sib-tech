@@ -2532,3 +2532,16 @@ This was read with the approved Fly scripts at 1:51 AM CT. It covers only 07:31Z
 - **The log reader:** 2 pages, 94 lines, stopped at an empty page.
 - **Since v69's `worker_started` at 07:31:13Z:** no further line. That means no restart, no `worker_stopping` and no error.
 - **What this check does not cover:** the worker writes little at night. The shadow watch's first real work (the pre-filter and the bulk asset read) starts at 8:16 AM CT (before Armed at 8:25; the first draft of this line said "after", which was wrong), so this check says nothing about it. Monday's reviews cover that.
+
+## Handoff update: Monday's three waits set (written 7:27 AM CT Monday 2026-12-14, by `date` 7:27 AM)
+
+This updates "Handoff for the next session (written 1:43 AM CT Monday 2026-12-14, ...)"; everything else in it stands.
+- **Monday's three waits are SET** (7:27 AM CT). Each is the reviewed `phase-wait.mjs`, copied to the scratch folder (`waits/`) and run as its own background command, with the exact arguments in the handoff. Each reads only `trading_days.phases`, in a read-only transaction:
+  - `mon-midday` (node process 22218): looks from 10:30:30 AM CT; gives up 1:30 PM CT; hard exit 1:32 PM CT. When it fires, run `builds/midday-review-brief.md`.
+  - `mon-midday2` (node process 22221): looks from 12:30:30 PM CT; gives up 2:30 PM CT; hard exit 2:32 PM CT.
+  - `mon-eod` (node process 22223): looks from 3:05:30 PM CT; gives up 9:00 PM CT; hard exit 9:02 PM CT. When it fires, run `builds/daily-review-brief.md`.
+  - Each writes `<name>.result` in the scratch `waits/` folder when it ends (fired, gave up or hard exit). That file is its record after a compaction. A restart of this session ends all three. If they end that way, the next session starts them again with the same commands, before the first look time.
+- **v69 overnight:** read hourly with the approved Fly scripts at 1:51, 2:51, 3:50, 4:50, 5:49, 6:48 and 7:27 AM CT. v69 stayed "complete"; the machine stayed "started"; there was no log line after the `worker_started` of 07:31:13Z. That means no restart, stop or error through 7:27 AM. The shadow watch's work starts at 8:16 AM, after this.
+- **A refused read (not a slip past the guard):** reading the waits' start lines from the harness's task-output files was refused by the folder guard (rule d). The `ps` list shows the three processes running, and each wait's `.result` file is used as its record instead.
+- **Processes:** apart from the three waits, no process of this session is running (checked with `ps`).
+- **Free space:** 76 GB (7:27 AM).
