@@ -85,7 +85,8 @@ export function listStepWords(out: { outcome: "none" | "failed"; detail: string 
 
 // What can still write a list today (round 5, group 2 B3): the next pause list still to come (its words, with its clock time), and the last
 // time `load afternoon` is accepted, each null when none is left. Read by the caller (commands.ts); never guessed here.
-export type ListChances = { list: string | null; afternoon: string | null };
+// `heldEnded` (piece 5): the list at the second pause's time (answer 4) will not come, since the mid-day pause ended before it was written.
+export type ListChances = { list: string | null; afternoon: string | null; heldEnded?: boolean };
 
 // Fix (b) of piece 3 (Michael's answer 2 of 2026-12-13, evening: "resume and status must never say entries are on while the hold refuses
 // them"): why the "list pending" hold refuses entries now, or will from Armed (the 8:15 step can end with no list before the hold is written),
@@ -126,6 +127,7 @@ function pauseHoldState(day: Pick<DayRecord, "phases">, k: 1 | 2, chances: ListC
   if (outcome === "none") return { kind: "none", words: `no names qualified for the live list at ${at}`, until: laterWords(chances) };
   if (outcome === "nolist") return { kind: "failed", words: `the live list could not be built at ${at}${detail ? ` (${detail})` : ""}`, until: laterWords(chances) };
   if (outcome === "skipped") return { kind: "failed", words: `there is no live list for the session after ${at} (the pause ended before it was built)`, until: laterWords(chances) };
+  if (!outcome && k === 2 && !day.phases[MIDDAY2_PHASE] && chances?.heldEnded) return { kind: "failed", words: "there is no live list for the session after the second pause's time (the mid-day pause ended before it was built)", until: laterWords(chances) };
   if (!outcome) return { kind: "unfinished", words: `the live list for the session after ${at} is not built yet`, until: "until it is written and posted in trading" };
   return { kind: "unfinished", words: `the live list for the session after ${at} is not in force yet (its hold could not be cleared)`, until: "until a written list clears it" };
 }

@@ -170,3 +170,45 @@ test("the held 12:30 list written but its hold clear failed: `go` counts its out
   const d = { phases: { rescreen1: "none|2026-11-02T16:31:00.000Z|0", rescreen2: "done|2026-11-02T18:30:20.000Z|1", midday2Skipped: "x" } };
   assert.equal(pauseGoRefusal(d, { n: 1, now: z("18:35:00"), at2: z("18:30:00"), lastAt: z("20:00:00"), afternoonStarted: false, afternoon: null }), null);
 });
+
+test("round 3 (group 2 finding 1 of round 2): a deploy ends the mid-day pause after the 12:30 hold but before the held list: the words say no list comes, and name the afternoon route", async () => {
+  const r = await day();
+  await steps(r, PAUSE);
+  await steps(r, ["18:30:00", "18:30:05", "18:30:10", "18:30:15"]);
+  assert.ok((await r.store.getDay(D))!.phases.listHold2, "the held list's hold is written");
+  const n = r.bot.posts.length;
+  const r2 = mk({ store: r.store, bot: r.bot, broker: r.broker });
+  r2.worker.setStartInfo({ deploy: true, release: "NEWREL" });
+  await steps(r2, ["18:30:20", "18:30:25", "18:30:30", "18:30:35"]);
+  const line = said(r2, n, "commands").find((t) => /^Resumed after release NEWREL/.test(t)) ?? "";
+  const words = "there is no live list for the session after the second pause's time (the mid-day pause ended before it was built), so entries stay refused (the \"list pending\" hold) for the rest of today, unless an afternoon load window writes one";
+  assert.ok(line.includes(words), line);
+  assert.doesNotMatch(line, /until it is written/);
+  const m = r2.bot.posts.length;
+  await cmd(r2, "status", "18:34:00", "18:34:05");
+  const status = said(r2, m, "commands").find((t) => t.startsWith("**Status**")) ?? "";
+  assert.match(status, /List hold: on, entries refused: there is no live list for the session after the second pause's time \(the mid-day pause ended before it was built\) \(for the rest of today, unless an afternoon load window writes one/, status);
+});
+
+test("round 3 (group 2 finding 2 of round 2): `hold` during a pause after an empty list never offers `go`", async () => {
+  const r = await day();
+  await steps(r, PAUSE);
+  const n = r.bot.posts.length;
+  await cmd(r, "hold", "16:45:00", "16:45:05");
+  assert.deepEqual(said(r, n, "commands"), [`Hold: after a mid-day deploy today I stay paused (the first pause; the second needs its own \`hold\`). A \`go\` now would be refused: no names qualified for this session's live list, so there is no list and nothing can be entered. The pause stays on. A new list is tried at 12:30 PM CT from the minutes before it and posted in trading; send \`go\` once it is posted. ${AFTERNOON_WAY}`]);
+});
+
+test("round 3 (group 1 R2-B1 of round 2): after answer 4's 12:30 list and then an afternoon window, or a window's list written before it starts, `go` resumes", () => {
+  const o = { n: 1 as const, now: z("19:10:00"), at2: z("18:30:00"), lastAt: z("20:00:00"), afternoon: null };
+  const base = { rescreen1: "none|2026-11-02T16:31:00.000Z|0", listHold1: "2026-11-02T16:30:10.000Z", listHold2: "2026-11-02T18:30:00.000Z" };
+  // P1: the 12:30 list empty, the window's list cleared session 2.
+  assert.equal(pauseGoRefusal({ phases: { ...base, rescreen2: "none|2026-11-02T18:30:40.000Z|0", listWritten2: "2026-11-02T18:36:00.000Z|load_afternoon|2" } }, { ...o, afternoonStarted: true }), null);
+  // P1b: the 12:30 list written and posted (no `go`), then the window.
+  assert.equal(pauseGoRefusal({ phases: { ...base, rescreen2: "done|2026-11-02T18:30:40.000Z|1", listWritten2: "2026-11-02T18:30:40.000Z|rescreen|1" } }, { ...o, afternoonStarted: true }), null);
+  // P1b with the window's clear failed: session 2's own outcome counts (done), never session 1's "none".
+  assert.equal(pauseGoRefusal({ phases: { ...base, rescreen2: "done|2026-11-02T18:30:40.000Z|1" } }, { ...o, afternoonStarted: true }), null);
+  // P1 with the window's clear failed: refused for session 2's empty list.
+  assert.match(pauseGoRefusal({ phases: { ...base, rescreen2: "none|2026-11-02T18:30:40.000Z|0" } }, { ...o, afternoonStarted: true }) ?? "", /^no names qualified/);
+  // P4: empty 10:30 and 12:30 lists, `load afternoon` wrote session 2's list, `go` before the window starts.
+  assert.equal(pauseGoRefusal({ phases: { ...base, rescreen2: "none|2026-11-02T18:30:40.000Z|0", listWritten2: "2026-11-02T18:36:00.000Z|load_afternoon|2" } }, { ...o, now: z("18:37:00"), afternoonStarted: false }), null);
+});

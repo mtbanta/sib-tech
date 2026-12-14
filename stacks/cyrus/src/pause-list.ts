@@ -14,7 +14,7 @@
 //  - No list (none qualify, or it cannot be built): the hold stays, the stream ends (the day record's list emptied), and `go` is refused for
 //    that pause (answer 12) with a line saying why. This replaces today's "a failed re-screen keeps the current list" in this mode.
 import { WATCH_PASS_SLACK_MS, WATCH_PAUSE_GAP_MS, type Preset } from "./shadow-watch.ts";
-import { listMarkValue, listMarked, writtenPhase } from "./list-hold.ts";
+import { holdSession, listMarkValue, listMarked, writtenPhase } from "./list-hold.ts";
 import { MIDDAY2_PHASE } from "./midday.ts";
 import { centralClock } from "./time.ts";
 import { rescreenPhase } from "./rescreen.ts";
@@ -101,9 +101,13 @@ export function pauseGoRefusal(d: { phases: Record<string, string> }, o: { n: 1 
   }
   // A list written and its hold cleared whose outcome could not be recorded counts as ready (never "not ready" for ever), but only a list
   // of this session's own (a pause list, or an afternoon load window's), never the morning list's late clear (round 2, group 1 B2).
-  const w = String(d.phases[writtenPhase(held ? 2 : o.n)] ?? "");
+  // The session whose list counts: answer 4's held list (session 2) while held; after an afternoon load window, the newest held session (the
+  // window's list clears the newest hold, which after answer 4's 12:30 list is session 2: round 3, group 1 R2-B1 of round 2); else pause n's.
+  const newest = holdSession(d);
+  const s: 1 | 2 = held ? 2 : o.afternoonStarted && newest !== null && newest >= 1 ? (newest as 1 | 2) : o.n;
+  const w = String(d.phases[writtenPhase(s)] ?? "");
   if (w && w.split("|")[1] !== "list_time") return null;
-  const outcome = o.afternoonStarted ? d.phases[rescreenPhase(o.n)] : goListOutcome(d, o.n);
+  const outcome = o.afternoonStarted ? d.phases[rescreenPhase(s)] : goListOutcome(d, o.n);
   return goRefusedForNoList(outcome, { afternoon: o.afternoon }) ?? (outcome ? null : goRefusedListNotReady(o.n));
 }
 

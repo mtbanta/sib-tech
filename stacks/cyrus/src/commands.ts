@@ -17,7 +17,7 @@ import { R1_PHASE, r1NextReply, r1NotStoredReply, r1On, r1Reply, r1StatusLine, r
 import { CONTROL_COMMAND_CURSOR, CONTROL_NOT_FLAT, CONTROL_STOP, clearPhases, setPhase, type DayRecord, type NotFlatState, type OrderRecord, type StopFlag, type Store } from "./store.ts";
 import { MAX_TRADES_PER_MINUTE, MAX_TRADES_PER_MINUTE_LOAD_DAY, MIN_MINUTES_BEFORE_CLOSE, describeLimits } from "./limits.ts";
 import { firstEntryAt, firstEntryMinutes } from "./first-entry.ts";
-import { listHoldOn, listHoldState, writtenPhase, type ListChances } from "./list-hold.ts";
+import { holdPhase, listHoldOn, listHoldState, writtenPhase, type ListChances } from "./list-hold.ts";
 import { rescreenPhase } from "./rescreen.ts";
 import { addMinutes, centralClock, dayWord, etDate, sessionPhase } from "./time.ts";
 import { blockedNext, goRefusal, lossPast, middayFlat, middayTimes, readHold, readPause, resumedByText, setHold, updatePause, type MiddayPause } from "./midday.ts";
@@ -748,7 +748,13 @@ export class CommandProcessor {
         const firstOnly = n === 1 && secondPending ? " (the first pause; the second needs its own `hold`)" : "";
         const forWhich = n === 2 ? ` (for the second mid-day pause, ${centralClock(at2!)})` : firstOnly;
         if (blocked) await this.say(`Hold noted${forWhich}. ${blocked}`);
-        else if (pause?.on) await this.say(n === 2 ? `Hold: after a deploy during the second mid-day pause I stay paused. Send \`go\` to trade until ${centralClock(times.lastEntryAt)} (the last entry).` : `Hold: after a mid-day deploy today I stay paused${firstOnly}. Send \`go\` to trade until ${centralClock(times.lastEntryAt)} (the last entry).`);
+        else if (pause?.on) {
+          // Piece 5 (round 3, group 2 finding 2 of round 2; wording only): in pause-list mode, never offer a `go` that would be refused.
+          const pauseLists = this.d.pauseLists === true && liveListMinutes(this.d.settings) !== undefined && !isLoadDay(day);
+          const refusal = pauseLists ? await this.pauseGoRefusal(day, n, now).catch(() => null) : null;
+          const goWords = refusal ? `A \`go\` now would be refused: ${refusal}.` : `Send \`go\` to trade until ${centralClock(times.lastEntryAt)} (the last entry).`;
+          await this.say(n === 2 ? `Hold: after a deploy during the second mid-day pause I stay paused. ${goWords}` : `Hold: after a mid-day deploy today I stay paused${firstOnly}. ${goWords}`);
+        }
         else await this.say(n === 2 ? `Hold: after a deploy during the second mid-day pause (${centralClock(at2!)}) I will stay paused until you send \`go\`.` : `Hold: after today's mid-day deploy I will stay paused until you send \`go\`${firstOnly}.`);
         return;
       }
@@ -1114,16 +1120,19 @@ export class CommandProcessor {
     const listAt = day.openAt && listMinutes !== undefined ? addMinutes(day.openAt, listMinutes) : null;
     const base = { listModeOn: listMinutes !== undefined && !isLoadDay(day), listClock: listAt ? centralClock(listAt) : "the list time", listAt, now };
     if (!listHoldState(day, base)) return null;
-    return listHoldState(day, { ...base, chances: await this.listChances(day, now) });
+    const chances = await this.listChances(day, now);
+    // Piece 5 (round 3, group 2 finding 1 of round 2; wording only): the hold of the list at the second pause's time (answer 4) with that
+    // list not written, while the mid-day pause is no longer on (a deploy ended it): the list never comes (rescreenStep builds it only while
+    // the pause is on), so the words say so. A failed read says nothing new.
+    if (day.phases[holdPhase(2)] && !day.phases[MIDDAY2_PHASE] && !day.phases[rescreenPhase(2)]) {
+      const p1 = await readPause(this.d.store, day.tradeDate).catch(() => undefined);
+      if (p1 !== undefined && !p1?.on) return listHoldState(day, { ...base, chances: { ...chances, heldEnded: true } });
+    }
+    return listHoldState(day, { ...base, chances });
   }
 
-  // Round 5 of piece 3 (group 2 B3 of round 4; wording only): what can still write a list today, so the hold's "until" names only what can
-  // still happen. The next pause re-screen: the first pause's while it has not run (and trading has not resumed past it); else the second
-  // pause's while it can still run (secondPauseSkipWhy; with the first pause still on, only once trading resumes by `go`). `load afternoon`:
-  // while it is switched on and before its last time (1:30 PM CT). None after an afternoon load window started or on a load day. A failed
-  // read of the pause record names no pause (it never promises a list it cannot see).
   // Piece 5 (round 2): why a `go` for pause n would be refused now in pause-list mode, or null (pause-list.ts pauseGoRefusal), with the time
-  // until which `load afternoon` is accepted (listChances). Read by `go` and by the worker's lines that offer `go`. Reads only.
+  // until which `load afternoon` is accepted (listChances). Read by `go`, the `hold` reply and the worker's lines that offer `go`. Reads only.
   async pauseGoRefusal(day: DayRecord, n: 1 | 2, now: Date): Promise<string | null> {
     const afternoon = (await this.listChances(day, now)).afternoon;
     return pauseGoRefusal(day, { n, now, at2: secondPauseAt(day), lastAt: middayTimes(day)?.lastEntryAt ?? null, afternoonStarted: afternoonLoadStart(day) !== null, afternoon });
@@ -1134,6 +1143,11 @@ export class CommandProcessor {
     return this.listHold(day, now);
   }
 
+  // Round 5 of piece 3 (group 2 B3 of round 4; wording only): what can still write a list today, so the hold's "until" names only what can
+  // still happen. The next pause re-screen: the first pause's while it has not run (and trading has not resumed past it); else the second
+  // pause's while it can still run (secondPauseSkipWhy; with the first pause still on, only once trading resumes by `go`). `load afternoon`:
+  // while it is switched on and before its last time (1:30 PM CT). None after an afternoon load window started or on a load day. A failed
+  // read of the pause record names no pause (it never promises a list it cannot see).
   private async listChances(day: DayRecord, now: Date): Promise<ListChances> {
     const mt = middayTimes(day);
     if (!mt || afternoonLoadStart(day) || isLoadDay(day)) return { list: null, afternoon: null };
