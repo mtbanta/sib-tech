@@ -36,7 +36,7 @@ import { isExitPair } from "./exit-pair.ts";
 import { bracketAt } from "./bracket.ts";
 import { CAPPED_WAIT_MS, cappedAt, cappedEntryAt } from "./capped.ts";
 import { PRESETS, shadowCushion, wouldBeList, type ShadowWatch } from "./shadow-watch.ts";
-import { LIST_HOLD_PHASE, LIST_WRITER_WORDS, LIST_WRITTEN_PHASE, listHoldOn, listWrittenValue, type ListWriter } from "./list-hold.ts";
+import { LIST_HOLD_PHASE, LIST_TIME_MARK_PHASE, LIST_WRITER_WORDS, LIST_WRITTEN_PHASE, listHoldOn, listMarkValue, listMarked, listWrittenValue, type ListWriter } from "./list-hold.ts";
 import { TURN_DOWN_CONTROL, isSuperseded, laterListOn, parseTurnDownState, sameList, type TurnDownState } from "./turn-down.ts";
 import { LIST_STEP_LATEST_MS, LIST_STEP_WAITS_MS, LIST_TIME_PHASE, PROVISIONAL_STREAM_SIZE, SWITCH_SETTLE_MS, WATCH_SET_CONTROL, WATCH_SET_WAITS_MS, listSkipsLine, type OpenWatch } from "./after-open.ts";
 import { r1On } from "./r1.ts";
@@ -625,7 +625,7 @@ export class Worker {
   // The list step's state for the day (round 1 fixes, group 1 B2 and group 2 B2): its tries (at most 3 in all, whatever fails), the next try's
   // time, the list once built (never built again: a later try only finishes the steps that failed), and whether it has ended. Held in memory,
   // so a failed write of the outcome never starts the step again in this process.
-  private listTry: { date: string; tries: number; nextAt: number; ended: boolean; built?: { list: string[]; post: string; td: TurnDownState }; written?: boolean; switchedMs?: number; cleared?: boolean } | null = null;
+  private listTry: { date: string; tries: number; nextAt: number; ended: boolean; built?: { list: string[]; post: string; td?: TurnDownState }; marked?: boolean; written?: boolean; switchedMs?: number; cleared?: boolean } | null = null;
   // The 8:15 watch set's tries in list mode (round 1, group 1 B4 and group 2 B1; section 3.1): at once, then 30 s and 60 s later, then none.
   private watchSetTry: { date: string; tries: number; nextAt: number; ended: boolean } | null = null;
   // Group 1 round 2, B1: the day the list step's list write returned, set with no wait after it. A pass that read the day before the write
@@ -721,6 +721,19 @@ export class Worker {
       }
       return;
     }
+    // Fix (c) (Michael's answers 2 and 5 of 2026-12-13, evening): a list this step marked as written (LIST_TIME_MARK_PHASE, written right
+    // before the list) is finished, never built again: after a restart, a new process takes the marked list and does only what is left
+    // (write it if needed, switch it in, clear the hold, record the outcome, post it). No price read and no list time limit apply to it.
+    const marked = listMarked(day, LIST_TIME_MARK_PHASE);
+    if (marked && day.phases[LIST_HOLD_PHASE]) {
+      if (this.listTry?.date !== day.tradeDate || !this.listTry.built) {
+        this.listTry = { date: day.tradeDate, tries: 0, nextAt: 0, ended: false, marked: true, built: { list: marked, post: "" } };
+        this.d.log?.("warn", "list_time_resumed", { date: day.tradeDate, listed: marked.length });
+      }
+      const st = this.listTry;
+      if (now.getTime() >= st.nextAt && !this.inflight.has("listtime")) this.background("listtime", () => this.listTimePhase(day.tradeDate));
+      return;
+    }
     const set = await this.watchSetFor(day.tradeDate);
     if (!set) return;
     const listAt = new Date(day.openAt.getTime() + this.d.settings.liveListTime! * 60_000);
@@ -795,10 +808,32 @@ export class Worker {
         st.built = { list, post, td };
       }
       const b = st.built;
+      if (!b.post) {
+        // A marked list taken over after a restart (fix (c)): its post names the list without the figures the first process built it from.
+        const names = (await this.watchSetFor(date))?.names ?? {};
+        const day = this.lastDay?.tradeDate === date ? this.lastDay : await this.d.store.getDay(date);
+        b.post = `Today's live list (${b.list.length}), built at ${day ? this.listClock(day) : "the list time"} and finished after a restart:\n${b.list.map((s) => `${s}${names[s] ? ` (${names[s]})` : ""}`).join(", ")}\n${PAPER_ONLY}`;
+      }
+      if (!st.marked) {
+        // Fix (c): the mark first, holding the list, so a later try or a new process finishes this list and never builds another.
+        const m = await setPhase(this.d.store, date, LIST_TIME_MARK_PHASE, listMarkValue(this.d.now(), b.list));
+        if (this.lastDay?.tradeDate === date) this.lastDay = m;
+        st.marked = true;
+      }
       if (!st.written) {
         const names = (await this.watchSetFor(date))?.names ?? {};
-        this.turnDownState = { date, state: b.td };
-        await this.writeTurnDown(date, b.td);
+        // Michael's answer 3 of 2026-12-13 (evening): "fix (c) plus keeping the turned names". A marked list taken over after a restart has no
+        // state of its own: it takes the stored state written for this very list, with every name turned so far. None stored (the crash came
+        // before its write, so no name had turned yet): turn-down is off for this list, logged. A failed read throws, so the step tries again
+        // (at most 3 tries) and otherwise ends with the hold on (fails closed), never trading a name it may have turned.
+        if (!b.td) b.td = (await this.storedTurnDownFor(date, b.list)) ?? undefined;
+        if (b.td) {
+          this.turnDownState = { date, state: b.td };
+          await this.writeTurnDown(date, b.td);
+        } else {
+          this.turnDownState = { date, state: null };
+          this.d.log?.("warn", "turn_down_state_missing", { date, resumed: true });
+        }
         const updated = await this.d.store.updateDay(date, { liveList: b.list });
         this.listWrittenDate = date;
         this.lastDay = updated;
@@ -2564,6 +2599,15 @@ export class Worker {
     this.turnDownState = { date, state: null };
     this.d.log?.("info", "turn_down_ended", { date, by });
     void this.writeTurnDown(date, { superseded: by, at: this.d.now().toISOString() });
+  }
+
+  // A marked list taken over after a restart (piece 3 fix (c), Michael's answer 3 of 2026-12-13, evening): the turn-down state written for this
+  // very list, from memory when the pass has read it (the same object, so a name turned since is kept), otherwise read now. Null when none is
+  // stored for this list. A failed read throws (the list step's bounded tries).
+  private async storedTurnDownFor(date: string, list: readonly string[]): Promise<TurnDownState | null> {
+    if (this.turnDownState?.date === date) return this.turnDownState.state && sameList(this.turnDownState.state.list, list) ? this.turnDownState.state : null;
+    const state = parseTurnDownState(await this.d.store.getControl<unknown>(TURN_DOWN_CONTROL(date)));
+    return state && sameList(state.list, list) ? state : null;
   }
 
   // After a restart: the stored turn-down state for today, read once before the stream starts. A failed read leaves turn-down off for that
