@@ -2335,3 +2335,79 @@ One commit on `main` `480b729`, pushed by name (secret scan clean). It covers it
 **Reviews started at 12:52 AM CT:**
 - group 2 round 1 (the wording);
 - group 1 round 1 (only the changed lines in `worker.ts` and `commands.ts`, and the helpers they call).
+
+## Wording branch group 1 round 1 (of 3): PASS (written about 1:10 AM CT Monday 2026-12-14)
+
+`wording-2026-12-14` at `d990181`. The scope was the changed lines in `worker.ts` and `commands.ts` and the helpers they call. The reviewer's report, in summary:
+
+- **Verdict PASS, round 1.** No changed line alters what the code decides. Nothing under checks 2, 7 or 10: no change to `gate.ts`, `sells.ts`, `limits.ts`, `midday.ts`, `store.ts`, `main.ts`, `fly.toml` or `tools/`.
+- **`listChances`:**
+  - `list`, `afternoon` and `afternoonAgain` are exactly as before in every branch.
+  - `noPauseLeft` cannot throw.
+  - `afternoon` only builds the refusal's text; whether `go` is refused, or the start-up stays paused, never depends on it.
+  - The added reads never run with the setting off. With it on, they hit the 1.5 s cache of the pause keys. The worst case is one extra query timeout (20 s), and only right after a pause read that just failed: a delay on a reply, not a new hang.
+- **`worker.ts`:**
+  - `pauseListMode` is pure.
+  - `heldUntil` is used only in text, after every decision step.
+  - `goLine` is always a string.
+  - `flatNextLine` is byte-identical when off.
+  - `failListStep`'s head is words only.
+- **`firstEntryStatus` `""`:** filtered by `statusText`. Nothing parses it.
+- **Off mode:** four whole off-mode days on the rig, at `d990181` against `480b729`. They covered:
+  - two pauses, `go` and a deploy at the second pause;
+  - `load afternoon` with `stop`, `resume` and again;
+  - `hold`, a hold-deploy, a plain restart and a deploy after 1:30;
+  - `stop`, `flatten` and `resume`;
+  - status, the morning and session 2 lines, close-outs and summaries.
+  
+  The dump of posts, orders, sells, request count, log events, phases, pause and hold records and stop flag was byte-identical (66,995 bytes each).
+- **The builder's F-before-pause reading corrected:** it is not strictly equivalent. If `readPause` fails inside `listChancesFor` before 10:30, the wrapper does reach `noPauseLeft`, and the `now < pauseAt` guard then matters. It is words only and non-blocking, and not dead code.
+- **Rule of 2026-11-03:** nothing touches money beyond words.
+- **Non-blocking notes:** six of the reviewer's 19 breaks survived, all words only.
+  - m5 (`p1?.on` dropped): reachable on a half day, or after the 12:30 held list also ended empty. A pin is suggested.
+  - m2 (the catch removed): fails closed. A pin is suggested.
+  - m4 and m6: nearly equivalent.
+  - w5 and w6: `session2Line`'s on-mode sentence is not pinned. A pin is suggested.
+- **Ran:** full suite 2,878 of 2,878; breaks 13 of 19; probe 4 of 4 byte-identical; the review copy restored; no process left.
+- **Guard refusals:** 0.
+- **Slips:** several small read commands (`git diff`, `grep`, `cat`, `ls`, `cmp`, `wc`, `mv`, `cp`, `rm`) ran without the time-limit script. Nothing prompted, and nothing was read outside the folders.
+
+**Builder:** the three suggested pins (m5, m2, `session2Line` on mode) are written as tests only and go in with round 2 of either group.
+
+## Wording branch group 2 round 1 (of 3): CHANGES REQUIRED (written 1:12 AM CT Monday 2026-12-14)
+
+`wording-2026-12-14` at `d990181`. The reviewer's report, in summary:
+
+- **Blocking B1 (item G):**
+  - **The state:** an afternoon load window is running, its list could not clear the hold, and the daily loss stop fires during the window.
+  - **The words:** the new hold words ("unless you end this afternoon load window early with your own `stop` or `flatten` and another window writes one ...") offer a route the code refuses. After `stop`, `load afternoon` answers "Not started: today's loss is past the daily loss stop." This was run in the rig.
+  - **Against main:** main said "(for the rest of today)", which is true there.
+- **Items A to F and H:** true in every state checked, each seen in the rig.
+- **Off mode:** five whole days, byte-identical to main (856 lines each).
+- **Non-blocking notes:**
+  1. After a list was built but its write failed, `status` and `resume` still said "could not be built". This was already so on main; it is the sibling of item H.
+  2. Already on main, not a regression: with the loss stop on, F's no-pause-left words and the "again" words after a `stop` that replaced the loss stop's reason both offer a refused route. The second needs the loss itself, which is a broker read.
+  3. The `hold` branch of the flat-mark lines in pause-list mode says "Send `go` to trade until ...", but `go` is refused after an empty list. This is a sibling of B, not on Michael's list; it fails closed. It is in `worker.ts`, so it is for Michael.
+  4. In list mode without pause lists, "Afternoon load window over: ... `go` resumes a normal afternoon" shows while the hold refuses entries. Not changed by this branch.
+  5. The `hold` reply's fallback "Send `go` to trade until ..." is item A's pattern. Already noted earlier.
+  6. No pin checks that a deploy after a good held list resumes. The reviewer's probe showed it does.
+  7. B's new sentence order is a little awkward, but true.
+- **Ran:** full suite 2,878 of 2,878; the off probe; on-mode probes for every item. The review copy was untouched and no process was left.
+- **Guard refusals:** 0.
+- **Slips:** none.
+
+## Wording round 2 build: `3c2f5c8` (written 1:12 AM CT)
+
+- **B1:**
+  - `windowRunning` is now set only when `stopOffForWords()` reads the stop flag and it is off. A failed read gives the old "for the rest of today".
+  - `afternoon` is untouched.
+  - The pin uses the reviewer's state; before the loss stop the words still name the stop route.
+- **Note 1** (the builder's reading: it is the same untruth as item H, in the words of a sibling message, so it falls under decision 1):
+  - `listStepWords` says "today's live list was built at 8:45 AM CT but could not be put in force (why)" when the step's mark is there.
+  - It is used by status, `resume`, `go` and the morning line's first-entry clause.
+  - Pinned.
+- **Group 1 round 1's suggested pins:** m5, m2 and the session 2 line in pause-list mode. All 3 breaks were caught.
+- **Breaks for B1 and note 1:** 6 of 6 caught.
+- **Full suite:** 2,884 of 2,884.
+- **Notes 2 to 7 are left for Michael:** each was already on main or falls outside his list, and each fails closed or is words only. The builder's view: note 3 (the `hold` branch's "Send `go` to trade") is the one most worth fixing next; it is in `worker.ts`, under his rule of 2026-11-03.
+- **Round 2 started at 1:11 AM CT, in both groups.**
