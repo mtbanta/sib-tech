@@ -3205,3 +3205,38 @@ The reviewer's report, received by message (summarized here):
 **Item 3 and the round 3 words:** "a stall from the last good read to the next" is confirmed. Round 3's header says "last good read" means the worker's own refresh, and that the end can come up to one refresh interval late after another read sees Alpaca answer first (group 2 round 2's B1).
 
 **Round 3 started (written 2:20 PM CT Monday 2026-12-14, by `date` 2:20:58 PM just after; first given as 2:23 PM, a guess):** `fba3723` was committed and pushed (full suite 2,927 of 2,927). Group 2 round 3, the last allowed, has started on the same review copy, brought forward to `fba3723`.
+
+### Group 2 round 3 (of 3) on `fba3723`: STOP AND FLAG MICHAEL (written 2:30 PM CT Monday 2026-12-14, by `date`)
+
+The reviewer's report, received by message (summarized here):
+
+- **Verdict:** STOP AND FLAG MICHAEL, because round 3 is the last and it found one blocking finding. The finding is about the stall row's words only. Nothing falls under checks 2, 7 or 10, and nothing touches trading, orders, limits, the gate or keys.
+- **B1 (round 3): the header's timing words are still untrue.**
+  1. **The late end is understated.**
+     - The worker reads only when the view is at least 9.5 s old (order stream live) or 4.5 s old (no stream), and its pass runs every 5 s.
+     - So after another read finds Alpaca answering, `endAt` can come up to about 15 s later with the stream live (measured 14.5 s) and about 10 s without (measured 9.5 s). The header said about 10 s and about 5 s.
+  2. **`firstFailureAt` is not "at its time limit".**
+     - The Alpaca client makes up to 3 tries a read, each with a 10 s limit, with waits of 0.5 s and 1 s between them.
+     - A refresh is noted as failed only after the third try fails. When every try times out, that is about 31.5 s after the refresh began (reasoned, not measured; probed: 5 fetch calls, 1 failure noted).
+     - For the same reason, a try in flight when Alpaca recovers can run to its own 10 s limit and push `endAt` later.
+  - **Suggested fixes:** the corrected words, or round 2's option (b), ending the stall at the view's own last read time.
+- **For Michael, not blocking on its own:**
+  - **A stall the client's retries ride through leaves no row.** Probe: two timeouts per read with the real 10 s limits. The refresh took 43 s, no failure was noted, and no row was written.
+  - So a timeout stall of roughly 20 to 30 s, answered on a third try, is not recorded, though it can hold decisions up for over 20 s.
+  - The 11:34 stall itself (57 s) would be recorded.
+  - A records-only hook on the client's existing `ReadNote` could catch this.
+- **Notes:**
+  1. "Last good read" means the worker's own good account-and-positions read (`refreshFast`, client retries included), on the same trading date. This matches Michael's confirmed definition; only the timing words are off.
+  2. "Orders" is not part of what can fail. The order index is a database read whose failure is caught. That wording dates from `b3c076f`.
+  3. A stall opened by a settings or clock failure ends at the next account-and-positions read.
+  4. Round 2's note 1 is fixed with no new untrue record: a partial row with 0 decisions can no longer happen.
+  5. The date-change test pins a case that cannot happen in practice. That is harmless.
+  6. The `pauseListPhase` comment is true.
+  7. The rest is unchanged and true.
+- **Full suite:** 2,927 of 2,927.
+- **Guard refusals:** 0.
+- **Slips (1):** a `git diff --output=` run as a plain call. `--output` did not take effect, and the harness saved about 103 KB under the home folder. The reviewer did not open it, and redid the check with `git grep`.
+
+**Builder's position:** under the standing rule the builder stops and asks Michael. Nothing is merged or deployed from `after1230-2026-12-14`.
+- `main` already holds the status and hold-rule pieces, both of which passed their reviews earlier today.
+- Group 1 passed this branch at `b4b783c`. Its later commits change only the stall row's code and comments, plus the comment in `pauseListPhase`.
