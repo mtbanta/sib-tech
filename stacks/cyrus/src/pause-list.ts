@@ -147,12 +147,39 @@ function noListLine(line: string | null): { line: string; noList: boolean } | nu
   return line === null ? null : { line, noList: true };
 }
 
+// The time heldLine names: the automatic-resume time (resumeUntil) while it is still ahead, else null (a held list posted at or after it,
+// for example on a restart's later try, names only `go`). Words only.
+export function heldDeployUntil(now: Date, resumeUntil: Date | null): string | null {
+  return resumeUntil && now < resumeUntil ? centralClock(resumeUntil) : null;
+}
+
+// The flat-mark lines' "Next:" sentence (the morning line and the session 2 line), when no stop, loss stop or `hold` decides it and the
+// automatic-resume time is still ahead. With pause lists off, word for word today's sentence. Michael's decision 1 of 2026-12-14 (wording
+// only; group 2 round 4 note of piece 5): with pause lists on the line is posted before this pause's list exists, so it says what each outcome
+// does: `go` once the list is posted; a deploy before `until` ends the pause, unless `hold` is sent or the list ends empty or cannot be built
+// (decision 2 of 2026-12-13, night: then a deploy keeps the pause on, as `go` is refused); a deploy before the list is in force ends the pause
+// with no list for this session (the reading confirmed by both groups in round 4: the list step then records "skipped").
+export function flatNextLine(o: { until: string; last: string; sameEnd: boolean; pauseLists: boolean }): string {
+  const tail = o.sameEnd ? ` (last entry ${o.last})` : `; from ${o.until} I stay paused unless you send \`go\` (last entry ${o.last})`;
+  if (!o.pauseLists) return `Next: after a deploy before ${o.until} I resume on my own under today's limits, unless you send \`hold\`. Without a deploy, send \`go\` to resume${tail}.`;
+  return `Next: this pause's own live list is built from the minutes before it; once it is posted in trading, send \`go\` to resume${tail}. A deploy before ${o.until} ends the pause on its own, unless you send \`hold\` or the list ends empty or cannot be built (then \`go\` is refused and a deploy keeps the pause on); a deploy before the list is in force ends the pause with no list for this session.`;
+}
+
 // Answer 4: the list built at the second pause's time while the first pause is still on never ends the pause by itself.
-export const HELD_LINE = "The mid-day pause is still on: trading starts on this list only when you send `go`.";
+// Michael's decision 1 of 2026-12-14 (wording only; group 2 round 4 note of piece 5): a mid-day deploy before the automatic-resume time also
+// ends the pause on this list (the start-up's "resume", unless `hold` is set), so the line names it while that time is still ahead (`until`,
+// the clock time; null once it has passed, when only `go` can).
+export function heldLine(until: string | null): string {
+  return until
+    ? `The mid-day pause is still on: trading starts on this list when you send \`go\`, or after a mid-day deploy before ${until} (unless \`hold\` is set or a stop is on).`
+    : "The mid-day pause is still on: trading starts on this list only when you send `go`.";
+}
 
 // Answer 4: "A go sent before a pause list is written is refused, with a Discord line saying the list isn't ready yet."
 // `held`: the list built at the second pause's time while the mid-day pause stays on (answer 4), not built yet.
+// Michael's decision 1 of 2026-12-14 (wording only; group 2 round 4 note): "send `go` once the list is posted", never "again", since the same
+// words are also used where no `go` was sent (the deploy line, the `hold` reply, the 1:30 note).
 export function goRefusedListNotReady(n: 1 | 2, held = false): string {
-  if (held) return "the live list built at the second pause's time isn't ready yet (it is built from the minutes before that time, and posted in trading). The pause stays on; send `go` again once the list is posted";
-  return `the live list for after ${n === 1 ? "the mid-day pause" : "the second mid-day pause"} isn't ready yet (it is built from the minutes before the pause once the close-out is flat, and posted in trading). The pause stays on; send \`go\` again once the list is posted`;
+  if (held) return "the live list built at the second pause's time isn't ready yet (it is built from the minutes before that time, and posted in trading). The pause stays on; send `go` once the list is posted";
+  return `the live list for after ${n === 1 ? "the mid-day pause" : "the second mid-day pause"} isn't ready yet (it is built from the minutes before the pause once the close-out is flat, and posted in trading). The pause stays on; send \`go\` once the list is posted`;
 }

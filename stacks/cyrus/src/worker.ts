@@ -37,7 +37,7 @@ import { bracketAt } from "./bracket.ts";
 import { CAPPED_WAIT_MS, cappedAt, cappedEntryAt } from "./capped.ts";
 import { PRESETS, WATCH_PASS_SLACK_MS, WATCH_POLL_MS, shadowCushion, wouldBeList, type ShadowWatch } from "./shadow-watch.ts";
 import { EMPTY_WATCH_SET_DETAIL, LIST_HOLD_PHASE, LIST_TIME_MARK_PHASE, LIST_WRITER_WORDS, LIST_WRITTEN_PHASE, NO_WATCH_SET_PREFIX, holdPhase, holdSession, listHoldOn, listMarkValue, listMarked, listWrittenValue, writtenPhase, type HoldSession, type ListWriter } from "./list-hold.ts";
-import { HELD_LINE, firstListEmpty, heldForSecondTime, pauseListMarkPhase, pauseListMarkValue, pauseListMarked, pauseWindow, resumedBeforeListView, type PauseWindow } from "./pause-list.ts";
+import { flatNextLine, heldDeployUntil, heldLine, firstListEmpty, heldForSecondTime, pauseListMarkPhase, pauseListMarkValue, pauseListMarked, pauseWindow, resumedBeforeListView, type PauseWindow } from "./pause-list.ts";
 import { TURN_DOWN_CONTROL, isSuperseded, laterListOn, latestListBy, parseTurnDownState, sameList, type TurnDownState } from "./turn-down.ts";
 import { LIST_STEP_LATEST_MS, LIST_STEP_WAITS_MS, LIST_TIME_PHASE, PROVISIONAL_STREAM_SIZE, SWITCH_SETTLE_MS, WATCH_SET_CONTROL, WATCH_SET_WAITS_MS, listSkipsLine, type OpenWatch } from "./after-open.ts";
 import { r1On } from "./r1.ts";
@@ -905,7 +905,10 @@ export class Worker {
       return;
     }
     await this.endListStep(date, "failed", why).catch((err: Error) => this.d.log?.("error", "list_time_phase_write_failed", { date, error: String(err?.message ?? err).slice(0, 160) }));
-    await this.say("alerts", `**The live list could not be built at the list time** (${why}; ${tries}). No entries until the first pause's re-screen writes a list. The stop flag is not touched.\n${PAPER_ONLY}`, { mentionOwner: true }).catch(() => undefined);
+    // Decision 1 of 2026-12-14 (wording only; piece 4 group 1 rounds 5 and 6 note): a list already built (this process built it, or took over
+    // the list a process before a restart marked) whose write then failed was built, so the alert says it could not be put in force.
+    const head = st.built ? "Today's live list was built but could not be put in force at the list time" : "The live list could not be built at the list time";
+    await this.say("alerts", `**${head}** (${why}; ${tries}). No entries until the first pause's re-screen writes a list. The stop flag is not touched.\n${PAPER_ONLY}`, { mentionOwner: true }).catch(() => undefined);
   }
 
   // No list at the list time: the step is marked ended in memory first (so a failed write never starts it again in this process), the
@@ -3088,6 +3091,8 @@ export class Worker {
       if (!day.phases[holdPhase(n)] && !(await this.writePauseHold(date, n))) throw new Error("the list pending hold for this session could not be written");
       const times = middayTimes(day);
       if (times) until = centralClock(times.resumeUntil);
+      // Decision 1 of 2026-12-14 (wording only): the held list's line names a mid-day deploy only while the automatic-resume time is ahead.
+      const heldUntil = (): string | null => heldDeployUntil(this.d.now(), times?.resumeUntil ?? null);
       const at2 = this.d.middayCycle === false ? null : secondPauseAt(day);
       if (n === 1 && at2 && !afternoonLoadStart(day)) later = centralClock(at2);
       const win = this.pauseWindowFor(day, n);
@@ -3118,7 +3123,7 @@ export class Worker {
         await this.clearListHold(date, "rescreen", marked.length, false, n);
         this.d.log?.("info", "rescreen_done", { date, pause: n, source: "window", size: marked.length, finished: "written before", screenAt: startedAt.toISOString(), tries: state.tries });
         await this.markRescreen(date, n, rescreenValue("done", this.d.now(), String(marked.length)));
-        await this.say("trading", `Live list for ${session} (${marked.length}), built at ${where}; its switch was interrupted (a restart or a failed step), so the written list was switched in on a later try:\n${marked.map((s) => `${s}${namesM[s] ? ` (${namesM[s]})` : ""}`).join(", ")}${held ? `\n${HELD_LINE}` : ""}\n${PAPER_ONLY}`);
+        await this.say("trading", `Live list for ${session} (${marked.length}), built at ${where}; its switch was interrupted (a restart or a failed step), so the written list was switched in on a later try:\n${marked.map((s) => `${s}${namesM[s] ? ` (${namesM[s]})` : ""}`).join(", ")}${held ? `\n${heldLine(heldUntil())}` : ""}\n${PAPER_ONLY}`);
         return;
       }
       const set = (await this.watchSetFor(date))?.symbols ?? null;
@@ -3189,7 +3194,7 @@ export class Worker {
       this.d.log?.("info", "rescreen_done", { date, pause: n, source: "window", size: list.length, in: change.in, out: change.out, screenAt: startedAt.toISOString(), durationMs: this.d.now().getTime() - startedAt.getTime(), ceilingUsd: ceiling.ceilingUsd, tries: state.tries });
       await this.markRescreen(date, n, rescreenValue("done", this.d.now(), String(list.length)));
       const changeLine = change.in.length === 0 && change.out.length === 0 ? "The same names as before." : `${change.in.length} in, ${change.out.length} out.`;
-      await this.say("trading", `Live list for ${session} (${list.length}), built at ${where} from the last ${preset.windowMinutes} minutes: ${rule}, under the price ceiling, ranked by IEX dollar volume in the window:\n${built.list.map((x) => `${x.symbol}${names[x.symbol] ? ` (${names[x.symbol]})` : ""} +${x.chgPct}%`).join(", ")}\n${changeLine}${skipLine ? `\n${skipLine}` : ""}${held ? `\n${HELD_LINE}` : ""}\n${PAPER_ONLY}`);
+      await this.say("trading", `Live list for ${session} (${list.length}), built at ${where} from the last ${preset.windowMinutes} minutes: ${rule}, under the price ceiling, ranked by IEX dollar volume in the window:\n${built.list.map((x) => `${x.symbol}${names[x.symbol] ? ` (${names[x.symbol]})` : ""} +${x.chgPct}%`).join(", ")}\n${changeLine}${skipLine ? `\n${skipLine}` : ""}${held ? `\n${heldLine(heldUntil())}` : ""}\n${PAPER_ONLY}`);
     } catch (err) {
       const why = (err as Error).message.slice(0, 150).replace(/\.$/, "");
       const final = state.tries >= RESCREEN_MOST_TRIES;
@@ -3746,7 +3751,7 @@ export class Worker {
         ? `\`hold\` is set: after a deploy I stay paused. Send \`go\` to trade until ${last} (the last entry).`
         : now >= mt.resumeUntil
           ? lateResumeLine(until, last)
-          : `Next: after a deploy before ${until} I resume on my own under today's limits, unless you send \`hold\`. Without a deploy, send \`go\` to resume${sameEnd ? ` (last entry ${last})` : `; from ${until} I stay paused unless you send \`go\` (last entry ${last})`}.`);
+          : flatNextLine({ until, last, sameEnd, pauseLists: this.pauseListMode(day) }));
     return `Morning (open to ${centralClock(pauseAt)}): ${sent} ${sent === 1 ? "entry" : "entries"} sent (${filled} filled${unconfirmed > 0 ? `, ${unconfirmed} not yet confirmed` : ""})${refused > 0 ? `, ${refused} refused by Alpaca` : ""}; ${plText}; rate-limit answers from Alpaca: ${this.d.governor.stats().rateLimitAnswers}. ${next}`;
   }
 
@@ -3795,7 +3800,7 @@ export class Worker {
         ? `\`hold\` is set for the second mid-day pause: after a deploy I stay paused. Send \`go\` to trade until ${last} (the last entry).`
         : now >= mt.resumeUntil
           ? lateResumeLine(until, last)
-          : `Next: after a deploy before ${until} I resume on my own under today's limits, unless you send \`hold\`. Without a deploy, send \`go\` to resume${sameEnd ? ` (last entry ${last})` : `; from ${until} I stay paused unless you send \`go\` (last entry ${last})`}.`);
+          : flatNextLine({ until, last, sameEnd, pauseLists: this.pauseListMode(day) }));
     // Rounds 2 and 3 (G2-3a): the governor's count starts when this process starts and again after each daily summary (resetDayStats). A
     // process that started after today's open counts only from its start, so the line says so; otherwise the count covers the whole session,
     // and the line has no qualifier, as the morning line.
@@ -3872,7 +3877,9 @@ export class Worker {
           "commands",
           noList !== null
             ? `Release ${release} started while flat and paused${during}. I stay paused, since a \`go\` now would be refused: ${noList}.`
-            : `Release ${release} started while flat and paused${during}. I stay paused: I could not check whether this session has a live list, so I do not resume on my own. ${blocked ?? goLine}`,
+            : // Decision 1 of 2026-12-14 (wording only; groups 1 and 2 round 4 notes): when `go`'s own refusal could not be read either, never
+              // "Send `go` to trade", since `go` makes this list check itself and is refused if there is no list.
+              `Release ${release} started while flat and paused${during}. I stay paused: I could not check whether this session has a live list, so I do not resume on my own. ${blocked ?? (goLine.startsWith("A `go` now would be refused") ? goLine : `Send \`go\` to try (until ${centralClock(mt.lastEntryAt)}, the last entry): it checks this session's list first and is refused if there is none.`)}`,
         );
       } else if (action === "stay-stop") {
         await updatePause(this.d.store, date, { deployedAt: now.toISOString() }, n);

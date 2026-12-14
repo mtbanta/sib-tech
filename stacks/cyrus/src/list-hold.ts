@@ -77,7 +77,10 @@ export function listStepOutcome(day: Pick<DayRecord, "phases"> | null | undefine
 // after 3 failed reads) say so, never as if the list time had passed; the list time's own say what happened at it. Wording only.
 export const EMPTY_WATCH_SET_DETAIL = "the watch set is empty";
 export const NO_WATCH_SET_PREFIX = "no watch set: ";
-export function listStepWords(out: { outcome: "none" | "failed"; detail: string }, listClock: string): string {
+// Michael's decision 1 of 2026-12-14 (wording only; group 2 round 1 note 1, the sibling of item H): `built`, the step's mark is there (the
+// list was built and marked before its write), so a "failed" outcome says the list could not be put in force, as the alert does.
+export function listStepWords(out: { outcome: "none" | "failed"; detail: string }, listClock: string, built = false): string {
+  if (out.outcome === "failed" && built && !out.detail.startsWith(NO_WATCH_SET_PREFIX)) return `today's live list was built at ${listClock} but could not be put in force${out.detail ? ` (${out.detail.slice(0, 100)})` : ""}`;
   if (out.outcome === "none") return out.detail === EMPTY_WATCH_SET_DETAIL ? `today's watch set is empty (no name passed the 8:15 filter) and there is no live list at ${listClock}` : `no names qualified for the live list at ${listClock}`;
   if (out.detail.startsWith(NO_WATCH_SET_PREFIX)) return `there is no watch set today (the 8:15 read failed: ${out.detail.slice(NO_WATCH_SET_PREFIX.length, NO_WATCH_SET_PREFIX.length + 100)}) and no live list at ${listClock}`;
   return `the live list could not be built at ${listClock}${out.detail ? ` (${out.detail.slice(0, 100)})` : ""}`;
@@ -88,7 +91,11 @@ export function listStepWords(out: { outcome: "none" | "failed"; detail: string 
 // `heldEnded` (piece 5): the list at the second pause's time (answer 4) will not come, since the mid-day pause ended before it was written.
 // `afternoonAgain` (piece 3, round 7): the window was started today and Michael's own `stop` or `flatten` ended it early, so `load afternoon`
 // may start it again.
-export type ListChances = { list: string | null; afternoon: string | null; heldEnded?: boolean; afternoonAgain?: boolean };
+// Michael's decision 1 of 2026-12-14 (wording only): `noPauseLeft`, no mid-day pause is on now or still to come today (read from the pause
+// records; only when they could be read), so `load afternoon`'s pause route is not named; `windowRunning`, an afternoon load window is running
+// and was not ended early, with the time until which `load afternoon` is accepted: a `stop` or `flatten` during it lets another start. Words
+// only: `afternoon`, which `go`'s refusal and the start-up check read, is unchanged by both.
+export type ListChances = { list: string | null; afternoon: string | null; heldEnded?: boolean; afternoonAgain?: boolean; noPauseLeft?: boolean; windowRunning?: string | null };
 
 // Fix (b) of piece 3 (Michael's answer 2 of 2026-12-13, evening: "resume and status must never say entries are on while the hold refuses
 // them"): why the "list pending" hold refuses entries now, or will from Armed (the 8:15 step can end with no list before the hold is written),
@@ -109,7 +116,7 @@ export function listHoldState(day: Pick<DayRecord, "phases"> | null | undefined,
   if (!held && !o.listModeOn) return null;
   const out = listStepOutcome(day);
   const later = laterWords(o.chances);
-  if (out?.outcome === "none" || out?.outcome === "failed") return { kind: out.outcome, words: listStepWords({ outcome: out.outcome, detail: out.detail }, o.listClock), until: later };
+  if (out?.outcome === "none" || out?.outcome === "failed") return { kind: out.outcome, words: listStepWords({ outcome: out.outcome, detail: out.detail }, o.listClock, Boolean(day.phases[LIST_TIME_MARK_PHASE])), until: later };
   if (!held) return null;
   if (out === null && o.listAt && o.now < o.listAt) return { kind: "pending", words: `the live list is built at ${o.listClock}`, until: "until then" };
   // Round 4, group 2 note: with the setting off no list step runs, so the words do not say it is running.
@@ -138,12 +145,20 @@ function pauseHoldState(day: Pick<DayRecord, "phases">, k: 1 | 2, chances: ListC
 // `load afternoon` while it is still accepted.
 function laterWords(c: ListChances | undefined): string {
   // Round 6 (group 2 finding 2 of round 5): `load afternoon` named with its conditions, never as if it were accepted now.
+  // Decision 1 of 2026-12-14 (wording only): the again words add that no close-out of the earlier window may still be running (piece 3 group
+  // 2 round 8 note: `load afternoon` is refused while it runs, though the account is flat); a running window names the `stop` route that ends
+  // it early (piece 3 group 2 rounds 7 and 8 note); with no mid-day pause on or still to come, only the `stop` route is named (piece 5 group
+  // 2 round 5 note).
   const window = !c?.afternoon
-    ? null
+    ? c?.windowRunning
+      ? `you end this afternoon load window early with your own \`stop\` or \`flatten\` and another window writes one (\`load afternoon\` again, while the account is flat and no close-out of this window is still running, until ${c.windowRunning})`
+      : null
     : c.afternoonAgain
       ? // Round 8 (group 2 round 7 finding 1): the routes as conditions, never as if accepted now (after `go` it needs a fresh `stop`).
-        `another afternoon load window writes one (\`load afternoon\` again, since your own \`stop\` or \`flatten\` ended today's window early: at a mid-day pause, or after your own \`stop\`, while the account is flat, until ${c.afternoon})`
-      : `an afternoon load window writes one (\`load afternoon\` at a mid-day pause, or after your own \`stop\` once that pause's close-out is flat, until ${c.afternoon})`;
+        `another afternoon load window writes one (\`load afternoon\` again, since your own \`stop\` or \`flatten\` ended today's window early: at a mid-day pause, or after your own \`stop\`, while the account is flat and no close-out of that window is still running, until ${c.afternoon})`
+      : c.noPauseLeft
+        ? `an afternoon load window writes one (\`load afternoon\` after your own \`stop\` or \`flatten\`, once the account is flat, until ${c.afternoon})`
+        : `an afternoon load window writes one (\`load afternoon\` at a mid-day pause, or after your own \`stop\` once that pause's close-out is flat, until ${c.afternoon})`;
   if (c?.list) return window ? `until ${c.list} or ${window}` : `until ${c.list} writes a list`;
   return window ? `for the rest of today, unless ${window}` : "for the rest of today";
 }

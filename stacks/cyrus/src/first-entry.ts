@@ -46,7 +46,7 @@ export function firstEntryClause(day: Pick<DayRecord, "phases" | "openAt"> | nul
     // Round 6 (group 2 finding 3 of round 5): the "no list" words only while no later list has cleared the hold and the mid-day pause (its
     // close-out, then its re-screen) is still to come; otherwise (a re-arm later in the day) the line names no first entry.
     if (day?.phases[LIST_WRITTEN_PHASE] || day?.phases[MIDDAY_PHASE]) return null;
-    return `${listStepWords({ outcome: out.outcome, detail: out.detail }, f.clock)}, so no entries until the mid-day pause's re-screen writes a list`;
+    return `${listStepWords({ outcome: out.outcome, detail: out.detail }, f.clock, Boolean(day?.phases[LIST_TIME_MARK_PHASE]))}, so no entries until the mid-day pause's re-screen writes a list`;
   }
   // Round 7 (group 2 round 6 finding 1; Michael's decision 1 of 2026-12-13, night; wording only): the list step wrote its list (its mark is there) but the hold
   // was not cleared, so entries are still refused: the line names no first entry rather than "first entry 8:45 AM CT, after the live list".
@@ -65,4 +65,14 @@ export function firstEntryClause(day: Pick<DayRecord, "phases" | "openAt"> | nul
 // The writer stored in a "list written" phase (listWrittenValue: "<time>|<writer>|<names>"), or null when there is none.
 function listWriter(v: string | undefined): string | null {
   return v ? (v.split("|")[1] ?? "") : null;
+}
+
+// Michael's decision 1 of 2026-12-14 (wording only; group 2 round 4 note of piece 5): a list written by a later writer than the 8:45 step (a
+// pause's own list, of session 1 or 2, or the morning hold cleared by a pause re-screen or an afternoon load window) has replaced the
+// morning's, so `status` no longer says "Entries from 8:45 AM CT today, once the live list is built". The same test as firstEntryClause's
+// round 8 rule. Words only.
+export function laterListWritten(day: Pick<DayRecord, "phases"> | null | undefined): boolean {
+  if (!day?.phases) return false;
+  const writer = listWriter(day.phases[LIST_WRITTEN_PHASE]);
+  return Boolean(day.phases[writtenPhase(1)] || day.phases[writtenPhase(2)]) || writer === "rescreen" || writer === "load_afternoon";
 }
