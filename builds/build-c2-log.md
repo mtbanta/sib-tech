@@ -2972,3 +2972,89 @@ Other fields: `newestBarDate` was 2026-12-11 (Friday, the last full session), `t
 - **Scratch files** are in /private/tmp/claude-501/s/656913700730/scratchpad/ag-midday-mon/ (out-q1.txt to out-q5.txt, out-alpaca.txt, out-alpaca2.txt, out-fly.txt, out-flymem.txt, out-dhc.txt).
 
 Research input for a human decision, never an instruction to act. Paper trading only.
+
+## Michael's decisions on the mid-day review (2026-12-14, received before 11:18 AM CT by `date`), saved verbatim
+
+"1. BLLN-7: no action, like RH-5.
+2. A skipped round must not empty the list. Change the hold rule to judge only the reads that exist: a missing read is not a failure, as long as at least 80% of the reads in the window are present (otherwise the name fails). Applies to the shadow watch and the switched-off list step alike.
+3. Shadow watch reads every 15 seconds instead of 30 (the market-data budget is barely used). Say what that does to the request count.
+4. Keep both presets in the shadow records; no change to the conservative values yet.
+Items 2 and 3: group 1 for the list rule, group 2 for records and wording; up to 3 rounds each, stopping at a pass. No deploy during market hours; deploy after the close with the status piece if both pass."
+
+## The hold-rule build (decisions 2 to 4 of 11:18 AM): branch `holdrule-2026-12-14` (written 11:24 AM CT Monday 2026-12-14, by `date`)
+
+Built in a worktree from `main` at `b1bbc86`, which already holds the status merge, so a joint deploy is one commit. Decision 1 (BLLN-7: no action, like RH-5) needs nothing built.
+
+**The builder's readings, for Michael to confirm:**
+- **"The reads in the window"** means the hold rule's own span (the last 5 minutes on the conservative preset), counted in expected grid slots, not in rounds that ran. Otherwise a skipped round would simply vanish from the count.
+  - The span is 11 slots on the 30 s grid, or 21 on the 15 s grid. At a pause, the list-time round is its own slot (12 slots at 30 s).
+  - "At least 80%" is rounded up: 9 of 11, 17 of 21, 10 of 12.
+- **A slot holds a name's read** when a good round started within that slot has a price for the name. A failed round, or one abandoned because a sale or close-out came near, is a missing read, not a failure.
+- **A name is held** when:
+  - at least 80% of the slots hold its read, and
+  - every read it has in the span's good rounds is at or above the reference, and
+  - the latest minute bar's low is at or above it (unchanged).
+  
+  Otherwise it is skipped with the new reason "too few reads in the hold time" (in posts: "too few price reads in the hold time"), or "not held above the reference" as before.
+- **The rule that the list-time round must be good is unchanged.** So is a failed first read at a pause (no start prices).
+- **The switched-off list step** (at the list time and at each pause) used to end the whole step on any gap. It now ends only when fewer than 80% of the span's slots had any good round, because then no name could pass. The new words are, for example, "only 5 of 11 price reads in the last 5 minutes were good (9 needed), so the 5-minute hold could not be checked". They are kept short because the list-time record holds 120 characters.
+- **Decision 3, "the shadow watch reads every 15 seconds":**
+  - Only the shadow watch reads every 15 s (`SHADOW_POLL_MS`). The switched-off list step still reads every 30 s (`WATCH_POLL_MS` is unchanged), unless Michael says otherwise.
+  - The hold rule now takes the grid its rounds were read on, so each is judged on its own grid.
+  - The shadow watch's failure waits stay 60 s, then 120 s, with a stop after 3 failures in a row. The bound is unchanged (Michael's rule of 2026-11-13).
+- **Decision 4:** `shadow_list` already records both presets, and that is unchanged. Each preset with a hold rule now also records `holdSlots`, `holdSlotsGood`, `holdSlotsNeeded` and `holdGap`.
+  - `shadow_watch_set`'s `fixedInCode` names `pollMs` 15,000 and `holdMinPresent` 0.8.
+  - `list_time_built` and `pause_list_built` record the slot counts.
+
+**The request count (decision 3), inferred from the code and today's rows.** It becomes a measurement on the next normal day.
+
+| | Every 30 s (before) | Every 15 s (after) |
+|---|---|---|
+| Rounds in the 8:30 to 8:45 window | 31 | 61 |
+| Snapshot requests a round (300 names in batches of 100) | 3 | 3 |
+| Snapshot requests a minute | 6 | 12 |
+| Requests in each 15-minute window | about 93 | about 183 |
+| Requests a day (the open window and two pause windows) | about 280 | about 550 |
+
+- These are market-data requests. Alpaca's limit is 200 a minute (measured in step 0). Today's lowest remaining was 197 at 6 a minute, so at 12 a minute the inferred low is about 188 to 194.
+- The trading interface is untouched: the shadow watch sends it no request in its windows.
+- Rounds took 0.45 to 0.6 s today, well inside 15 s, so rounds do not stack.
+
+**Tests so far:**
+- 9 old pins were replaced by the new rule (nothing deleted or skipped):
+  - list-live P1: both presets now list after one failed read;
+  - pause-list: one or two failed reads now build the list, three are too few;
+  - the shadow watch's normal day: 61 rounds;
+  - R1-3 (pure, and in the watch): a short busy spell lists 30, a long one is too few;
+  - R1-4: the round times on 15 s;
+  - notes 7 and 9: `fixedInCode`;
+  - note 2: the 15 s grid;
+  - R2 note 3: at a pause, one or two skips are held, three are too few.
+- New cases:
+  - list-live: under 80% fails with the true count;
+  - the boundaries 9 of 11 and 10 of 12;
+  - a present read below the reference;
+  - a good round without the name's read.
+- The four affected files: 123 of 123. Deliberate breaks are running.
+
+Deliberate breaks of the hold rule. Each was run against the four affected files and caught:
+
+| Break | Failures |
+|---|---|
+| 80% changed to 75% | 4 |
+| rounded down instead of up | 5 |
+| counted against the slots that had rounds, not the expected slots | 5 |
+| a present read below the reference ignored | 3 |
+| the list step never failing on too few reads | 1 |
+| failed rounds counted as present | 3 |
+
+The originals were restored, and the diff was checked against the intended edits. The full suite is running.
+
+**Committed:**
+- `8566b1b` on `holdrule-2026-12-14`. The full suite passed, 2,903 of 2,903.
+- The commit's secret scan was clean.
+- The branch was pushed by name ("SECRET SCAN (push): clean").
+
+**Group 1 round 1 and group 2 round 1 started at about 11:28 AM CT Monday 2026-12-14** (the logged `date` reads 11:29:35 AM CT).
+- Each review runs in its own clone: `rv-hold-g1` and `rv-hold-g2` in the builder's scratch folder.
+- Each round runs until its group's first PASS, at most three rounds (Michael's rule of 2026-12-14).
