@@ -2475,7 +2475,7 @@ Next:
 - **Pushed by name:** secret scan clean.
 - **Next:** pins group 1 round 2 (of 3) on this merged tip, started just before 1:22 AM CT. It checks the merges, the pins in the merged tip, `98802be`, the switch, and the off-mode messages against v68.
 
-## Pins and switch group 1 round 2 (of 3), on the merged tip `98802be`: PASS (written 1:40 AM CT Monday 2026-12-14)
+## Pins and switch group 1 round 2 (of 3), on the merged tip `98802be`: PASS (written 1:27 AM CT Monday 2026-12-14, by `date`; the time first given here, 1:40 AM, was a guess)
 
 The reviewer's report, in summary:
 
