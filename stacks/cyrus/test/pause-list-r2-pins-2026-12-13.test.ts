@@ -2,12 +2,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { pauseGoRefusal } from "../src/pause-list.ts";
+import { pauseGoRefusal, pauseNoListRefusal } from "../src/pause-list.ts";
 import { rig, settle, z } from "./rig.ts";
 import { FakeBroker } from "./helpers.ts";
 import { MemoryStore } from "../src/store.ts";
 import { listHoldOn } from "../src/list-hold.ts";
-import { readPause } from "../src/midday.ts";
+import { readPause, readPause2, updatePause } from "../src/midday.ts";
 import { type OpenWatchResult } from "../src/after-open.ts";
 import { type Round, type NameRead } from "../src/shadow-watch.ts";
 
@@ -119,16 +119,28 @@ test("B3 (group 2): a plain restart after an empty 10:30 list never offers `go`;
   assert.doesNotMatch(alert, /Send `go` to trade/);
 });
 
-test("B3 (group 2): a deploy restart after an empty 10:30 list says the hold still refuses entries, never 'same limits'", async () => {
+// Michael's decision 2 of 2026-12-13 (night) changes this pin: a deploy after an empty 10:30 list no longer ends the pause (round 2's
+// "Resumed after release ..., but ..." line was for a deploy that did); it stays paused and says why, in `go`'s words, never "same limits".
+test("decision 2 (night): a deploy restart after an empty 10:30 list keeps the pause on and says why, never 'Resumed' or 'same limits'", async () => {
   const r = await day();
   await steps(r, PAUSE);
   const n = r.bot.posts.length;
   const r2 = mk({ store: r.store, bot: r.bot, broker: r.broker });
   r2.worker.setStartInfo({ deploy: true, release: "NEWREL" });
   await steps(r2, ["17:00:00", "17:00:05", "17:00:10", "17:00:15"]);
-  const line = said(r2, n, "commands").find((t) => /^Resumed after release NEWREL/.test(t)) ?? "";
-  assert.match(line, /^Resumed after release NEWREL \(deployed while flat\), but .*, so entries stay refused \(the "list pending" hold\) /, line);
+  const lines = said(r2, n, "commands");
+  assert.ok(!lines.some((t) => /^Resumed after release/.test(t)), JSON.stringify(lines));
+  const line = lines.find((t) => /^Release NEWREL started while flat and paused/.test(t)) ?? "";
+  assert.equal(line, `Release NEWREL started while flat and paused. I stay paused, since a \`go\` now would be refused: no names qualified for this session's live list, so there is no list and nothing can be entered. The pause stays on. A new list is tried at 12:30 PM CT from the minutes before it and posted in trading; send \`go\` once it is posted. ${AFTERNOON_WAY}`);
+  const p1 = await readPause(r.store, D);
+  assert.equal(p1?.on, true, "the pause stays on");
+  assert.ok(p1?.deployedAt, "the deploy is recorded, as the other stay actions");
   assert.ok(listHoldOn(await r.store.getDay(D)));
+  // And `go` agrees: refused in the same words.
+  const m = r2.bot.posts.length;
+  await cmd(r2, "go", "17:05:00", "17:05:05");
+  assert.ok(said(r2, m, "commands").some((t) => t.includes("no names qualified for this session's live list")), JSON.stringify(said(r2, m, "commands")));
+  assert.equal((await readPause(r.store, D))?.on, true);
 });
 
 test("B3 (group 2): the 1:30 note after empty 10:30 and 12:30 lists never offers `go`", async () => {
@@ -171,7 +183,10 @@ test("the held 12:30 list written but its hold clear failed: `go` counts its out
   assert.equal(pauseGoRefusal(d, { n: 1, now: z("18:35:00"), at2: z("18:30:00"), lastAt: z("20:00:00"), afternoonStarted: false, afternoon: null }), null);
 });
 
-test("round 3 (group 2 finding 1 of round 2): a deploy ends the mid-day pause after the 12:30 hold but before the held list: the words say no list comes, and name the afternoon route", async () => {
+// Michael's decision 2 of 2026-12-13 (night) changes this pin: a deploy after the 12:30 hold but before the held list no longer ends the
+// pause (round 3's state, group 2 finding 1 of round 2); it stays paused, so the held list can still come. Round 3's "ended before it was
+// built" words are kept for the pause ending some other way; they are pinned below on that state, written directly.
+test("decision 2 (night): a deploy after the 12:30 hold but before the held list keeps the pause on; the `go` words say the list isn't ready yet", async () => {
   const r = await day();
   await steps(r, PAUSE);
   await steps(r, ["18:30:00", "18:30:05", "18:30:10", "18:30:15"]);
@@ -180,14 +195,105 @@ test("round 3 (group 2 finding 1 of round 2): a deploy ends the mid-day pause af
   const r2 = mk({ store: r.store, bot: r.bot, broker: r.broker });
   r2.worker.setStartInfo({ deploy: true, release: "NEWREL" });
   await steps(r2, ["18:30:20", "18:30:25", "18:30:30", "18:30:35"]);
-  const line = said(r2, n, "commands").find((t) => /^Resumed after release NEWREL/.test(t)) ?? "";
-  const words = "there is no live list for the session after the second pause's time (the mid-day pause ended before it was built), so entries stay refused (the \"list pending\" hold) for the rest of today, unless an afternoon load window writes one";
-  assert.ok(line.includes(words), line);
-  assert.doesNotMatch(line, /until it is written/);
-  const m = r2.bot.posts.length;
-  await cmd(r2, "status", "18:34:00", "18:34:05");
-  const status = said(r2, m, "commands").find((t) => t.startsWith("**Status**")) ?? "";
+  const lines = said(r2, n, "commands");
+  assert.ok(!lines.some((t) => /^Resumed after release/.test(t)), JSON.stringify(lines));
+  const line = lines.find((t) => /^Release NEWREL started while flat and paused/.test(t)) ?? "";
+  assert.equal(line, "Release NEWREL started while flat and paused. I stay paused, since a `go` now would be refused: the live list built at the second pause's time isn't ready yet (it is built from the minutes before that time, and posted in trading). The pause stays on; send `go` again once the list is posted.");
+  assert.equal((await readPause(r.store, D))?.on, true, "the pause stays on");
+});
+
+test("round 3's words (group 2 finding 1 of round 2), on the state written directly: the held list's hold on, its list not written, the mid-day pause ended", async () => {
+  const r = await day();
+  await steps(r, PAUSE);
+  await steps(r, ["18:30:00", "18:30:05", "18:30:10", "18:30:15"]);
+  await updatePause(r.store, D, { on: false, resumedAt: z("18:30:16").toISOString(), resumedBy: "deploy" }, 1);
+  const m = r.bot.posts.length;
+  await cmd(r, "status", "18:34:00", "18:34:05");
+  const status = said(r, m, "commands").find((t) => t.startsWith("**Status**")) ?? "";
   assert.match(status, /List hold: on, entries refused: there is no live list for the session after the second pause's time \(the mid-day pause ended before it was built\) \(for the rest of today, unless an afternoon load window writes one/, status);
+});
+
+test("decision 2 (night): a deploy during the second pause after its own empty list keeps the pause on", async () => {
+  const FULL1 = () => ({ state: "ready", rounds: windowRounds({ WAB: 50 }, ["WAA", "WAC"]) }) as OpenWatchResult;
+  const r = await day({ p1: FULL1, p2: EMPTY2 });
+  await steps(r, PAUSE);
+  await cmd(r, "go", "16:40:00", "16:40:05");
+  assert.equal((await readPause(r.store, D))?.on, false, "trading resumed on the good 10:30 list");
+  await steps(r, AT2);
+  await steps(r, ["18:31:00", "18:31:05", "18:31:10", "18:31:15"]);
+  assert.match(String((await r.store.getDay(D))!.phases.rescreen2 ?? ""), /^none\|/, "the second pause's own list is empty");
+  const n = r.bot.posts.length;
+  const r2 = mk({ store: r.store, bot: r.bot, broker: r.broker, p1: FULL1, p2: EMPTY2 });
+  r2.worker.setStartInfo({ deploy: true, release: "NEWREL" });
+  await steps(r2, ["18:40:00", "18:40:05", "18:40:10", "18:40:15"]);
+  const lines = said(r2, n, "commands");
+  assert.ok(!lines.some((t) => /^Resumed after release/.test(t)), JSON.stringify(lines));
+  assert.ok(lines.some((t) => /^Release NEWREL started while flat and paused during the second mid-day pause\. I stay paused, since a `go` now would be refused: no names qualified/.test(t)), JSON.stringify(lines));
+  assert.equal((await readPause2(r.store, D))?.on, true, "the second pause stays on");
+});
+
+test("decision 2 (night): a failed check keeps the pause on (fails closed) and says so", async () => {
+  const r = await day();
+  await steps(r, PAUSE);
+  const n = r.bot.posts.length;
+  const r2 = mk({ store: r.store, bot: r.bot, broker: r.broker });
+  (r2.worker as unknown as { commands: { pauseNoListRefusal: () => Promise<string | null> } }).commands.pauseNoListRefusal = async () => {
+    throw new Error("read failed");
+  };
+  r2.worker.setStartInfo({ deploy: true, release: "NEWREL" });
+  await steps(r2, ["17:00:00", "17:00:05", "17:00:10", "17:00:15"]);
+  const lines = said(r2, n, "commands");
+  assert.ok(!lines.some((t) => /^Resumed after release/.test(t)), JSON.stringify(lines));
+  assert.ok(lines.some((t) => t.startsWith("Release NEWREL started while flat and paused. I stay paused: I could not check whether this session has a live list, so I do not resume on my own.")), JSON.stringify(lines));
+  assert.equal((await readPause(r.store, D))?.on, true);
+});
+
+test("decision 2 (night), the check alone: only an empty or failed list, never a list simply not written yet (that deploy resumes as before)", () => {
+  const o = { n: 1 as const, now: z("16:35:00"), at2: z("18:30:00"), lastAt: z("20:00:00"), afternoonStarted: false, afternoon: null };
+  // A normal first pause whose list is not written yet: `go` is refused "isn't ready yet", but that is not an empty or failed list.
+  assert.match(pauseGoRefusal({ phases: { listHold1: "x" } }, o) ?? "", /isn't ready yet/);
+  assert.equal(pauseNoListRefusal({ phases: { listHold1: "x" } }, o), null);
+  // An empty first list (answer 4's held wait, before 12:30): the same words as `go`.
+  const none = { phases: { rescreen1: "none|2026-11-02T16:31:00.000Z|0" } };
+  assert.equal(pauseNoListRefusal(none, o), pauseGoRefusal(none, o));
+  assert.ok(pauseNoListRefusal(none, o));
+  // A failed first list ("nolist"), after the held list's time while it is not written yet, and after the last entry.
+  const failed = { phases: { rescreen1: "nolist|2026-11-02T16:31:00.000Z|0|no read" } };
+  for (const now of [z("16:35:00"), z("18:31:00"), z("20:01:00")]) {
+    assert.ok(pauseNoListRefusal(failed, { ...o, now }), now.toISOString());
+    assert.equal(pauseNoListRefusal(failed, { ...o, now }), pauseGoRefusal(failed, { ...o, now }));
+  }
+  // A good list (written, hold cleared): neither refuses.
+  const good = { phases: { rescreen1: "done|2026-11-02T16:31:00.000Z|1", listWritten1: "2026-11-02T16:31:01.000Z|rescreen|1" } };
+  assert.equal(pauseGoRefusal(good, o), null);
+  assert.equal(pauseNoListRefusal(good, o), null);
+  // The second pause's own empty list.
+  const p2none = { phases: { rescreen1: "done|2026-11-02T16:31:00.000Z|1", listWritten1: "2026-11-02T16:31:01.000Z|rescreen|1", rescreen2: "none|2026-11-02T18:31:00.000Z|0" } };
+  assert.ok(pauseNoListRefusal(p2none, { ...o, n: 2, now: z("18:40:00") }));
+  // Not yet written at the second pause: not refused by the new check.
+  assert.equal(pauseNoListRefusal({ phases: { ...good.phases, listHold2: "x" } }, { ...o, n: 2, now: z("18:30:20") }), null);
+});
+
+test("decision 2 (night): with the after-open list off, a deploy at the pause resumes as before and the new check is never read", async () => {
+  const r = rig<FakeBroker, MemoryStore>({ liveList: ["BBB", "CCC"], screen: async () => ({ symbols: ["BBB", "CCC"], names: {} }) });
+  await r.at("2026-11-01T22:10:00Z");
+  r.ownerSays("position 250\napprove", "2026-11-01T22:20:00Z");
+  await r.at("2026-11-01T22:20:10Z");
+  r.broker.clock = { isOpen: false, timestamp: "", nextOpen: "", nextClose: "2026-11-02T21:00:00Z" };
+  await r.at("14:15:00");
+  await settle();
+  await steps(r, ["14:30:00", "14:45:00", ...PAUSE]);
+  const n = r.bot.posts.length;
+  const r2 = rig<FakeBroker, MemoryStore>({ store: r.store, bot: r.bot, broker: r.broker, liveList: ["BBB", "CCC"], screen: async () => ({ symbols: ["BBB", "CCC"], names: {} }) });
+  let reads = 0;
+  (r2.worker as unknown as { commands: { pauseNoListRefusal: () => Promise<string | null> } }).commands.pauseNoListRefusal = async () => {
+    reads++;
+    return "x";
+  };
+  r2.worker.setStartInfo({ deploy: true, release: "NEWREL" });
+  await steps(r2, ["17:00:00", "17:00:05", "17:00:10", "17:00:15"]);
+  assert.equal(reads, 0);
+  assert.ok(said(r2, n, "commands").some((t) => t === "Resumed after release NEWREL (deployed while flat): same limits as this morning; the loss stop counts from the open."), JSON.stringify(said(r2, n, "commands")));
 });
 
 test("round 3 (group 2 finding 2 of round 2): `hold` during a pause after an empty list never offers `go`", async () => {

@@ -92,12 +92,30 @@ export function heldForSecondTime(d: { phases: Record<string, string> }, o: { af
 //   list) (B1).
 // - Answer 4's held case (a first pause still on after an empty or failed list, waiting for the list at the second pause's time) never applies
 //   once an afternoon load window has started: then no list is built at the second pause's time (the window's own screen decides).
-export function pauseGoRefusal(d: { phases: Record<string, string> }, o: { n: 1 | 2; now: Date; at2: Date | null; lastAt: Date | null; afternoonStarted: boolean; afternoon: string | null }): string | null {
+type GoRefusalInput = { n: 1 | 2; now: Date; at2: Date | null; lastAt: Date | null; afternoonStarted: boolean; afternoon: string | null };
+export function pauseGoRefusal(d: { phases: Record<string, string> }, o: GoRefusalInput): string | null {
+  return goRefusalWhy(d, o)?.line ?? null;
+}
+
+// Michael's decision 2 of 2026-12-13 (night): "a mid-day deploy after an empty or failed pause list keeps the pause on, consistent with my
+// answer 4 (a go is refused then, so a deploy must not end the pause either)". The `go` refusal above when, and only when, it comes from an
+// empty or failed pause list: this pause's own list (or answer 4's list at the second pause's time) ended "none" or "nolist", or answer 4's
+// held wait after an empty or failed first list (before the second pause's time, after it while that list is not written yet, and after
+// the last entry). Null otherwise, including a pause whose list is simply not written yet with no empty or failed list (as `go` it is
+// refused "isn't ready yet", but that is not "after an empty or failed pause list": a deploy there resumes as before; a reading for
+// Michael under his rule of 2026-11-03). The worker's start-up reads this, so a deploy and `go` never disagree in these states.
+export function pauseNoListRefusal(d: { phases: Record<string, string> }, o: GoRefusalInput): string | null {
+  const why = goRefusalWhy(d, o);
+  return why?.noList ? why.line : null;
+}
+
+function goRefusalWhy(d: { phases: Record<string, string> }, o: GoRefusalInput): { line: string; noList: boolean } | null {
   const held = heldForSecondTime(d, { afternoonStarted: o.afternoonStarted }) && o.n === 1 && o.at2 !== null;
   if (held && !d.phases[rescreenPhase(2)] && !d.phases[writtenPhase(2)]) {
-    if (o.now < o.at2!) return goRefusedForNoList(d.phases[rescreenPhase(1)], { later: centralClock(o.at2!), afternoon: o.afternoon });
-    if (o.lastAt && o.now >= o.lastAt) return goRefusedForNoList(d.phases[rescreenPhase(1)], { afternoon: o.afternoon });
-    return goRefusedListNotReady(1, true);
+    // Answer 4's held case: the first list ended empty or failed (firstListEmpty), so every refusal here is "after an empty or failed list".
+    if (o.now < o.at2!) return noListLine(goRefusedForNoList(d.phases[rescreenPhase(1)], { later: centralClock(o.at2!), afternoon: o.afternoon }));
+    if (o.lastAt && o.now >= o.lastAt) return noListLine(goRefusedForNoList(d.phases[rescreenPhase(1)], { afternoon: o.afternoon }));
+    return { line: goRefusedListNotReady(1, true), noList: true };
   }
   // A list written and its hold cleared whose outcome could not be recorded counts as ready (never "not ready" for ever), but only a list
   // of this session's own (a pause list, or an afternoon load window's), never the morning list's late clear (round 2, group 1 B2).
@@ -108,7 +126,14 @@ export function pauseGoRefusal(d: { phases: Record<string, string> }, o: { n: 1 
   const w = String(d.phases[writtenPhase(s)] ?? "");
   if (w && w.split("|")[1] !== "list_time") return null;
   const outcome = o.afternoonStarted ? d.phases[rescreenPhase(s)] : goListOutcome(d, o.n);
-  return goRefusedForNoList(outcome, { afternoon: o.afternoon }) ?? (outcome ? null : goRefusedListNotReady(o.n));
+  const noList = goRefusedForNoList(outcome, { afternoon: o.afternoon });
+  if (noList) return { line: noList, noList: true };
+  return outcome ? null : { line: goRefusedListNotReady(o.n), noList: false };
+}
+
+// firstListEmpty guarantees a "none" or "nolist" outcome, so the line is never null in the held case; a null would mean the refusal is gone.
+function noListLine(line: string | null): { line: string; noList: boolean } | null {
+  return line === null ? null : { line, noList: true };
 }
 
 // Answer 4: the list built at the second pause's time while the first pause is still on never ends the pause by itself.

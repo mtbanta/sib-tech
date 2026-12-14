@@ -57,7 +57,7 @@ import { computeDay, formatSummary, isSentEntry, knownOrderIds, sellFillIds, typ
 import { listDaySliced, summaryWindows } from "./summary-listing.ts";
 import { addMinutes, centralClock, dayWord, etDate, etInstant, sessionPhase } from "./time.ts";
 import { PAPER_ONLY } from "./discord.ts";
-import { CLOSEOUT_RETRY_MOST, MIDDAY_NOT_FLAT_ALERT_AFTER_MS, MIDDAY_NOTE_PHASE, MIDDAY_PHASE, MIDDAY_RETRY_MS, blockedNext, lossPast, middayFlat, middayTimes, readHold, readPause, resumedByText, retrySymbols, startupAction, updatePause } from "./midday.ts";
+import { CLOSEOUT_RETRY_MOST, MIDDAY_NOT_FLAT_ALERT_AFTER_MS, MIDDAY_NOTE_PHASE, MIDDAY_PHASE, MIDDAY_RETRY_MS, blockedNext, lossPast, middayFlat, middayTimes, readHold, readPause, resumedByText, retrySymbols, startupAction, updatePause, type StartupAction } from "./midday.ts";
 import { MIDDAY2_PHASE, MIDDAY2_SKIPPED_PHASE, closeoutName, configureMiddayPauses, currentPause, lateResumeLine, midday2Flat, pauseFlat, pauseName, readPause2, secondPauseAt, secondPauseSkipWhy, twoPauses, type PauseNo } from "./midday.ts";
 import { Reservation, RequestBudget, withReservation } from "./request-budget.ts";
 import { ProtectFirst } from "./protect-first.ts";
@@ -3833,8 +3833,22 @@ export class Worker {
       const startedAfterPause = Boolean(pause?.since) && this.startedAtMs !== null && this.startedAtMs > Date.parse(pause!.since!);
       // Michael, 2026-11-12 (afternoon): once the afternoon load window has started, a start never resumes on its own (the pause after
       // that window has no automatic return to normal trading).
-      const action = afternoonLoadStart(day) ? "none" : startupAction({ pause, hold, flat: pauseFlat(day, n), deploy, now, resumeUntil: mt.resumeUntil, stop, startedAfterPause });
-      if (action !== "none") this.d.log?.("info", "midday_startup", { action, deploy, release, ...(n === 2 ? { pause: 2 } : {}) });
+      let action: StartupAction | "stay-no-list" = afternoonLoadStart(day) ? "none" : startupAction({ pause, hold, flat: pauseFlat(day, n), deploy, now, resumeUntil: mt.resumeUntil, stop, startedAfterPause });
+      // Michael's decision 2 of 2026-12-13 (night): "a mid-day deploy after an empty or failed pause list keeps the pause on, consistent with
+      // my answer 4 (a go is refused then, so a deploy must not end the pause either)". Only in pause-list mode (with LIVE_LIST_TIME "off"
+      // nothing more is read). The same check `go` makes (pause-list.ts pauseNoListRefusal); a failed check keeps the pause on (fails closed;
+      // builder's reading). A pause whose list is simply not written yet (no empty or failed list) resumes as before.
+      let noList: string | null = null;
+      let noListUnread = false;
+      if (action === "resume" && this.pauseListMode(day)) {
+        try {
+          noList = await this.commands.pauseNoListRefusal((await this.d.store.getDay(date)) ?? day, n, now);
+        } catch {
+          noListUnread = true;
+        }
+        if (noList !== null || noListUnread) action = "stay-no-list";
+      }
+      if (action !== "none") this.d.log?.("info", "midday_startup", { action, deploy, release, ...(n === 2 ? { pause: 2 } : {}), ...(noListUnread ? { listCheck: "failed" } : {}) });
       const late = now >= mt.lastEntryAt;
       // The second pause is named in these messages; the first pause's keep their words.
       const during = n === 2 ? " during the second mid-day pause" : "";
@@ -3849,6 +3863,15 @@ export class Worker {
       } else if (action === "stay-hold") {
         await updatePause(this.d.store, date, { deployedAt: now.toISOString() }, n);
         await this.say("commands", `Release ${release} started while flat and paused${during}. \`hold\` is set, so I stay paused. ${blocked ?? goLine}`);
+      } else if (action === "stay-no-list") {
+        // Decision 2 (night): as stay-stop, the deploy is recorded and the pause stays on; the line says why, in the words `go` would use.
+        await updatePause(this.d.store, date, { deployedAt: now.toISOString() }, n);
+        await this.say(
+          "commands",
+          noList !== null
+            ? `Release ${release} started while flat and paused${during}. I stay paused, since a \`go\` now would be refused: ${noList}.`
+            : `Release ${release} started while flat and paused${during}. I stay paused: I could not check whether this session has a live list, so I do not resume on my own. ${blocked ?? goLine}`,
+        );
       } else if (action === "stay-stop") {
         await updatePause(this.d.store, date, { deployedAt: now.toISOString() }, n);
         await this.say("commands", `Release ${release} started while flat and paused${during}, so I stay paused. ${blocked ?? goLine}`);

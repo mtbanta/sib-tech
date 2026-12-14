@@ -21,7 +21,7 @@ import { holdPhase, listHoldOn, listHoldState, writtenPhase, type ListChances } 
 import { rescreenPhase } from "./rescreen.ts";
 import { addMinutes, centralClock, dayWord, etDate, sessionPhase } from "./time.ts";
 import { blockedNext, goRefusal, lossPast, middayFlat, middayTimes, readHold, readPause, resumedByText, setHold, updatePause, type MiddayPause } from "./midday.ts";
-import { firstListEmpty, heldForSecondTime, pauseGoRefusal } from "./pause-list.ts";
+import { firstListEmpty, heldForSecondTime, pauseGoRefusal, pauseNoListRefusal } from "./pause-list.ts";
 import { MIDDAY2_PHASE, MIDDAY2_SKIPPED_PHASE, closeoutName, currentPause, holdTarget, middayPauseTimes, midday2Flat, pauseFlat, readPause2, secondCloseoutPending, secondPauseAt, secondPauseSkipWhy, type PauseNo } from "./midday.ts";
 import { clockWords } from "./config.ts";
 
@@ -1138,6 +1138,13 @@ export class CommandProcessor {
   async pauseGoRefusal(day: DayRecord, n: 1 | 2, now: Date): Promise<string | null> {
     const afternoon = (await this.listChances(day, now)).afternoon;
     return pauseGoRefusal(day, { n, now, at2: secondPauseAt(day), lastAt: middayTimes(day)?.lastEntryAt ?? null, afternoonStarted: afternoonLoadStart(day) !== null, afternoon });
+  }
+
+  // Michael's decision 2 of 2026-12-13 (night): the same refusal, only when it comes from an empty or failed pause list (pause-list.ts
+  // pauseNoListRefusal). Read by the worker's mid-day start-up so a deploy keeps the pause on exactly where `go` is refused for that reason.
+  async pauseNoListRefusal(day: DayRecord, n: 1 | 2, now: Date): Promise<string | null> {
+    const afternoon = (await this.listChances(day, now)).afternoon;
+    return pauseNoListRefusal(day, { n, now, at2: secondPauseAt(day), lastAt: middayTimes(day)?.lastEntryAt ?? null, afternoonStarted: afternoonLoadStart(day) !== null, afternoon });
   }
 
   // Piece 5 (round 2, group 2 B3 of round 1): the hold's words for the worker's deploy-resume line (as the `go` reply uses them). Reads only.
