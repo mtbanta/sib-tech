@@ -2411,3 +2411,51 @@ One commit on `main` `480b729`, pushed by name (secret scan clean). It covers it
 - **Full suite:** 2,884 of 2,884.
 - **Notes 2 to 7 are left for Michael:** each was already on main or falls outside his list, and each fails closed or is words only. The builder's view: note 3 (the `hold` branch's "Send `go` to trade") is the one most worth fixing next; it is in `worker.ts`, under his rule of 2026-11-03.
 - **Round 2 started at 1:11 AM CT, in both groups.**
+
+## Wording branch group 2 round 2 (of 3): PASS (written about 1:30 AM CT Monday 2026-12-14)
+
+`wording-2026-12-14` at `3c2f5c8`. The reviewer's report, in summary:
+
+- **Verdict PASS, round 2.** No blocking findings.
+- **B1 fixed.** Each state was run in the rig:
+  - The loss stop during a running window: "(for the rest of today)", as on main. Through the window's close-out the words stay so.
+  - The stop flag unreadable: `windowRunning` is left out, and `afternoon` is unchanged.
+  - A plain `stop` during the window: the "again" form, which is true. After the close-out, `load afternoon` started the window again.
+- **Note 1's words are true wherever they appear.** On item H's real path, status, the `resume` reply, the `go` reply at the pause and the first-entry clause all agree with the alert. "None", no-watch-set and an unmarked failure keep their words.
+- **Off mode:** five whole days byte-identical to main `480b729` (856 lines each).
+- **Non-blocking notes:**
+  1. A double "but" in the `resume` and `go` replies ("Stop cleared, but today's live list was built ... but could not be put in force"). True, if clumsy.
+  2. A rare edge: a restart after the first pause finds an unfinished marked list. The alert still says "could not be built", while status says "was built ... but could not be put in force (the first pause began before the list time)". The status side is the truer one.
+  3. Round 1's notes 2 to 7 still stand as notes; none was made worse.
+- **Ran:** full suite 2,884 of 2,884; the off probe; the loss-stop probe; a new round 2 probe. The review copy was untouched and no process was left.
+- **Guard refusals:** 0.
+- **Slips:** none.
+
+## Wording branch group 1 round 2 (of 3): PASS (written about 1:35 AM CT Monday 2026-12-14)
+
+`wording-2026-12-14` at `3c2f5c8`. The reviewer's report, in summary:
+
+- **Verdict PASS, round 2.** No change alters what the code decides. Nothing under checks 2, 7 or 10.
+- **`stopOffForWords`:**
+  - It only adds `windowRunning`, which is text only.
+  - It runs only while an afternoon window is running, was not ended early, and it is before 1:30.
+  - In that state it is reached only from the words of status and of the `resume`, `go`, `hold` and deploy-resume replies, never the gate.
+  - It never runs in off mode.
+  - It reads a cached fast key and writes nothing. The worst cost of a failed read is one 20 s query limit on a reply, with the route left out.
+- **`listStepWords`' `built`:** it changes only the string, never `kind` or a null return.
+- **Off mode:** four whole days byte-identical to `480b729` (66,995 bytes each).
+- **Non-blocking notes:**
+  - s1 and s3 survive: the stop read's catch, and the route shown on a failed read. Without the catch, a failed read would lose only the `go` reply, after the pause had already ended. A pin is suggested.
+  - w5 (`session2Line` forced to the pause-list words while off) is caught by the probe but not by the suite. An off-mode pin of the session 2 line's sentence is suggested.
+  - l4, m4 and m6 survive, words only.
+  - The known `midday.test.ts` timing test failed once, in a mutated run under load; the clean suite passed.
+- **Ran:** full suite 2,884 of 2,884; breaks 9 of 14 caught; probe 4 of 4 identical. The copy was restored and no process was left.
+- **Guard refusals:** 0.
+- **Slips:** small reads (diff, `grep`, `ls`, `cat`, `cp`, `mv`, `rm`, `cmp`, `wc`) without the time-limit script. Nothing prompted.
+
+**Builder: the wording branch passed both groups in round 2.**
+
+Next:
+- Merge into a release branch: `main`, then the wording branch, then the pins branch.
+- Add the two suggested pins (a failed stop read during a running window; the session 2 line's sentence in off mode) as tests only.
+- Pins group 1 round 2 runs on that merged tip. It checks the merge, the new pins, and the switch again.
