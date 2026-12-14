@@ -21,7 +21,7 @@ import { holdPhase, listHoldOn, listHoldState, writtenPhase, type ListChances } 
 import { rescreenPhase } from "./rescreen.ts";
 import { addMinutes, centralClock, dayWord, etDate, sessionPhase } from "./time.ts";
 import { blockedNext, goRefusal, lossPast, middayFlat, middayTimes, readHold, readPause, resumedByText, setHold, updatePause, type MiddayPause } from "./midday.ts";
-import { heldForSecondTime, pauseGoRefusal } from "./pause-list.ts";
+import { firstListEmpty, heldForSecondTime, pauseGoRefusal } from "./pause-list.ts";
 import { MIDDAY2_PHASE, MIDDAY2_SKIPPED_PHASE, closeoutName, currentPause, holdTarget, middayPauseTimes, midday2Flat, pauseFlat, readPause2, secondCloseoutPending, secondPauseAt, secondPauseSkipWhy, type PauseNo } from "./midday.ts";
 import { clockWords } from "./config.ts";
 
@@ -1124,7 +1124,9 @@ export class CommandProcessor {
     // Piece 5 (round 3, group 2 finding 1 of round 2; wording only): the hold of the list at the second pause's time (answer 4) with that
     // list not written, while the mid-day pause is no longer on (a deploy ended it): the list never comes (rescreenStep builds it only while
     // the pause is on), so the words say so. A failed read says nothing new.
-    if (day.phases[holdPhase(2)] && !day.phases[MIDDAY2_PHASE] && !day.phases[rescreenPhase(2)]) {
+    // Unreviewed fix for group 2 round 3's finding (for Michael): only answer 4's held case (an empty or failed first list), never a normal
+    // second pause between its hold write and its `midday2` write.
+    if (day.phases[holdPhase(2)] && firstListEmpty(day) && !day.phases[MIDDAY2_PHASE] && !day.phases[rescreenPhase(2)]) {
       const p1 = await readPause(this.d.store, day.tradeDate).catch(() => undefined);
       if (p1 !== undefined && !p1?.on) return listHoldState(day, { ...base, chances: { ...chances, heldEnded: true } });
     }

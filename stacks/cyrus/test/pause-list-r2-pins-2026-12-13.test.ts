@@ -212,3 +212,17 @@ test("round 3 (group 1 R2-B1 of round 2): after answer 4's 12:30 list and then a
   // P4: empty 10:30 and 12:30 lists, `load afternoon` wrote session 2's list, `go` before the window starts.
   assert.equal(pauseGoRefusal({ phases: { ...base, rescreen2: "none|2026-11-02T18:30:40.000Z|0", listWritten2: "2026-11-02T18:36:00.000Z|load_afternoon|2" } }, { ...o, now: z("18:37:00"), afternoonStarted: false }), null);
 });
+
+test("unreviewed fix (group 2 round 3): a normal second pause between its hold write and its `midday2` write never reads as answer 4's ended held list", async () => {
+  const FULL1 = () => ({ state: "ready", rounds: windowRounds({ WAB: 50 }, ["WAA", "WAC"]) }) as OpenWatchResult;
+  const r = await day({ p1: FULL1 });
+  await steps(r, PAUSE);
+  await cmd(r, "go", "16:45:00", "16:45:05");
+  const d0 = (await r.store.getDay(D))!;
+  await r.store.updateDay(D, { phases: { ...d0.phases, listHold2: "2026-11-02T18:30:00.500Z" } });
+  const n = r.bot.posts.length;
+  await cmd(r, "status", "18:30:01", "18:30:02");
+  const status = said(r, n, "commands").find((t) => t.startsWith("**Status**")) ?? "";
+  assert.match(status, /List hold: on/, status);
+  assert.doesNotMatch(status, /ended before it was built/, status);
+});
