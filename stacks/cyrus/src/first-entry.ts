@@ -9,7 +9,7 @@
 // The afternoon load window is after 10:30, so this never touches it either.
 import { MIN_MINUTES_AFTER_OPEN } from "./limits.ts";
 import { isLoadDay } from "./load-mode.ts";
-import { LIST_TIME_MARK_PHASE, LIST_WRITTEN_PHASE, listHoldOn, listStepOutcome, listStepWords } from "./list-hold.ts";
+import { LIST_TIME_MARK_PHASE, LIST_WRITTEN_PHASE, listHoldOn, listStepOutcome, listStepWords, writtenPhase } from "./list-hold.ts";
 import { MIDDAY_PHASE } from "./midday.ts";
 import type { DayRecord } from "./store.ts";
 import { addMinutes, centralClock } from "./time.ts";
@@ -55,7 +55,10 @@ export function firstEntryClause(day: Pick<DayRecord, "phases" | "openAt"> | nul
   // the 8:45 step, cleared the hold, so the 8:45 list never came into force: a re-arm then names no first entry (as round 6's P5 after the
   // "none" or "failed" outcomes), never "first entry 8:45 AM CT, after the live list".
   const writer = listWriter(day?.phases[LIST_WRITTEN_PHASE]);
-  if (f.afterList && (writer === "rescreen" || writer === "load_afternoon")) return null;
+  // Piece 5 (merge of piece 3 round 8): each pause's own list (and a later writer) clears its own session's hold, so a written list of
+  // session 1 or 2 is a later writer too.
+  const later = Boolean(day?.phases[writtenPhase(1)] || day?.phases[writtenPhase(2)]);
+  if (f.afterList && (later || writer === "rescreen" || writer === "load_afternoon")) return null;
   return `first entry ${f.afterList ? `${f.clock}, after the live list` : f.clock}`;
 }
 

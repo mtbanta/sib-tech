@@ -7,6 +7,7 @@ import { rig, settle, z } from "./rig.ts";
 import { FakeBroker } from "./helpers.ts";
 import { MemoryStore } from "../src/store.ts";
 import { listHoldOn } from "../src/list-hold.ts";
+import { firstEntryClause } from "../src/first-entry.ts";
 import { readPause, readPause2, updatePause } from "../src/midday.ts";
 import { type OpenWatchResult } from "../src/after-open.ts";
 import { type Round, type NameRead } from "../src/shadow-watch.ts";
@@ -331,4 +332,15 @@ test("unreviewed fix (group 2 round 3): a normal second pause between its hold w
   const status = said(r, n, "commands").find((t) => t.startsWith("**Status**")) ?? "";
   assert.match(status, /List hold: on/, status);
   assert.doesNotMatch(status, /ended before it was built/, status);
+});
+
+test("merge of piece 3 round 8: a re-arm after a pause's own list (session 1 or 2) cleared its hold names no first entry, as after the 8:45 list's failed clear", () => {
+  const openAt = z("14:30:00");
+  const mark = `${z("14:45:01").toISOString()}|WAA`;
+  const base = { listTimeList: mark, listHold: z("14:00:00").toISOString(), listHold1: z("16:31:00").toISOString() };
+  assert.equal(firstEntryClause({ openAt, phases: { ...base, listWritten1: `${z("16:31:05").toISOString()}|rescreen|2` } }, 10, 15), null);
+  // The 8:45 list in force, then the second pause's own list: a later writer too (round 6's P5 rule), so no first entry is named.
+  assert.equal(firstEntryClause({ openAt, phases: { listTimeList: mark, listHold: z("14:00:00").toISOString(), listWritten: `${z("14:45:02").toISOString()}|list_time|1`, listHold2: z("18:31:00").toISOString(), listWritten2: `${z("18:31:05").toISOString()}|rescreen|2` } }, 10, 15), null);
+  // The 8:45 list in force (its own clear landed): the morning words are kept.
+  assert.equal(firstEntryClause({ openAt, phases: { listTimeList: mark, listHold: z("14:00:00").toISOString(), listWritten: `${z("14:45:02").toISOString()}|list_time|1` } }, 10, 15), "first entry 8:45 AM CT, after the live list");
 });
