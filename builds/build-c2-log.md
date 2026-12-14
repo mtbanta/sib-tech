@@ -3058,3 +3058,195 @@ The originals were restored, and the diff was checked against the intended edits
 **Group 1 round 1 and group 2 round 1 started at about 11:28 AM CT Monday 2026-12-14** (the logged `date` reads 11:29:35 AM CT).
 - Each review runs in its own clone: `rv-hold-g1` and `rv-hold-g2` in the builder's scratch folder.
 - Each round runs until its group's first PASS, at most three rounds (Michael's rule of 2026-12-14).
+
+### Hold rule, group 2 round 1 (of up to 3): CHANGES REQUIRED (reported by about 11:35 AM CT, logged 11:36 AM CT by `date`)
+
+The reviewer found the code does what decisions 2 to 4 ask, and every changed message and record true. Nothing fell under checks 2, 7 or 10. Full suite on `8566b1b`: 2,903 of 2,903.
+
+**Blocking findings (comments or words only):**
+- **B1.** The `OpenWatch` busy comment still said the hold rule fails on a busy round.
+- **B2.** The comment above `listTimePhase` still said "a gap in the hold time" ends the step.
+- **B3.** The comment above `pauseListPhase` still said a failed read in the hold span gives no list.
+- **B4.** The `ListResult` comment on `holdGap` still said "not held" there is a gap in the data.
+- **B5.** In posts, `SKIP_WORDS` shows "not held above the reference" as "dipped below the opening price in the hold time". At a pause that is untrue, because there the reference is the window's first price, not the opening price.
+  - This wording is older than this piece, and the reviewer found no earlier ruling on it.
+  - It is reachable only when the switched-off list step is on.
+  - Suggested: "dipped below its starting price in the hold time".
+
+**Non-blocking notes:**
+- The `failureWaitMs` comment still assumed a single 30 s interval.
+- "Price reads due" would be more exact than "price reads", because M counts the reads due, including any never taken.
+- Lengths: the list-time text is at most 111 characters (inside the 120-character cut). The pause text is at most 125 characters, and nothing cuts it.
+- The records were checked against the code (decision 4 holds).
+
+**For Michael (the reviewer's probe on the 15 s grid):**
+- One failed round in the shadow watch's hold span costs 4 of 21 slots: its own slot plus the 60 s wait. That leaves 17 of 21, exactly the minimum, so the list survives.
+- Two failures in a row leave 9 of 21, so the conservative list is empty.
+
+**Request-count corrections:**
+- A pause window has 60 rounds (180 requests), not 61. A day is about 543 requests at 15 s (about 273 at 30 s).
+- 3 requests a round assumes over 200 names in the watch set.
+- The second pause window exists only when the 12:30 pause is scheduled.
+- If the list step is switched on, it adds its own 6 a minute to the same market-data allowance.
+- The lowest remaining count may stay near 197, because each round is a 3-request burst. Both figures are inferred; tomorrow's `minRateRemaining` will measure it.
+
+**Slips:** the reviewer reported one: a 20-line calculation script run without the time-limit script. Guard refusals: 0.
+
+**The builder's fixes (in the worktree, to be committed together with any group 1 fixes):**
+- B1 to B4: the comments now say what the code does.
+- The `failureWaitMs` comment now reads "twice, then four times the list step's 30 s interval ... for both watches". `failureWaitMs` serves both the shadow watch and the list step's `OpenWatch`.
+- The two failure texts now say "price reads due". The longest list-time text is 115 characters, still inside 120. The two tests were updated to match.
+- **B5 is held, not changed**, under Michael's 8:30 AM item 2: "The leftover wording notes: hold them until the after-open list is switched on." It is a wording note on the switched-off list step's posts, so it is added to the held wording notes for him.
+- The four affected test files pass, 123 of 123.
+
+### Hold rule, group 1 round 1 (of up to 3): CHANGES REQUIRED (reported by about 11:38 AM CT, logged 11:40 AM CT by `date`)
+
+**B1 (blocking): the rule ignored real reads that dip below the reference.**
+- The held check was `holdRounds.every((r) => !r.ok || !has(r) || p >= ref)`. A read kept from a round that was cut short (failed, or abandoned as busy after its first batch) was never compared with the reference.
+- Both `OpenWatch` and `ShadowWatch` keep such reads.
+- The reviewer's probe went through the real `OpenWatch` and the list step's call. The round at 8:42 read 100 names at 49 against an open of 50, then busy came on. All 30 listed names had dipped. The shadow watch gave the same result.
+- Michael's words are "judge only the reads that exist". A dip read exists. Ignoring it loosens the rule toward listing a name, which goes beyond what he asked (his rule of 2026-11-03).
+- No test pinned it.
+
+**The reviewer found right:**
+- The 80% denominator, the rounding, the slot edges, duplicate rounds and rounds outside the span.
+- A short window.
+- No path passes a name on fewer than 80% of the expected slots.
+- The rules that stay unchanged.
+- The list step fails only on `holdThin`, with its retry and alert paths unchanged.
+- Decision 3 moved only the shadow watch. Rounds cannot stack, and the bounds are unchanged.
+- Nothing in the order path changed.
+
+**Deliberate breaks:** the reviewer ran 18. 15 were caught. The 3 not caught were:
+- M1, the fix direction;
+- M2, `Math.round` in place of rounding up, which gives the same results at today's 11, 12 and 21 slots;
+- M5, the zero-slot guard, which is unreachable.
+
+**Notes:**
+- **N1.** `holdThin` counts slots that had any good round. If good rounds come back without the names' reads, every name fails "too few reads" and the step posts "No names qualify" rather than raising an alert. The money outcome is the same: no list, and the hold stays.
+  - The builder checked the base `b1bbc86`. The old rule did the same: such a name failed "not held" with no gap, and "No names qualify" was posted. So this is older than the piece.
+  - Under the new rule the post's skip line now names the true reason ("too few price reads in the hold time").
+  - The log's earlier words "because then no name could pass" overstate what `holdThin` checks. Read them as "because then no name could have enough good reads".
+- **N2.** A retry's late round pushes the span past the list time. That is stricter, so it is fine for money.
+- **N3.** These are the stale comments, already fixed under group 2's B1 and B2.
+- **N4.** The shadow watch's first read at a pause now follows the 15 s grid. This affects records only.
+- **N5.** If the list step is switched on, both watches together send at most about 18 requests a minute.
+
+**Slips:** the reviewer reported one. A `git show` was run without the time-limit script; the harness saved its output under ~/.claude/projects/. The reviewer did not open that file, and it held only the base commit's worker.ts. Guard refusals: 0.
+
+**The builder's fix:**
+- The held check is now `holdRounds.every((r) => !has(r) || p >= ref)`. Every read in the span is judged, from good and cut-short rounds alike. Presence still counts only good rounds' reads. This is the reviewer's suggestion; it tightens the rule and matches "judge only the reads that exist".
+- The rule's comment was updated.
+- New tests in `shadow-watch-2026-12-13.test.ts`:
+  - "B1": a failed round's dip read fails the hold, and the same round at 51 is only a missing read.
+  - A good round and a cut-short dip in the same slot fails.
+  - Presence still comes from good rounds only.
+  - "B1 through the real OpenWatch": the reviewer's probe as a test. 100 names are skipped as not held, 50 qualify, and no dipped name is listed.
+  - "M2": a 4-minute hold has 9 slots and needs 8, so 7 of 9 is too few. This catches `Math.round`.
+- Breaks of the new pins:
+  - putting `!r.ok ||` back is caught (2 failures);
+  - `Math.round` is caught (1 failure).
+- The four affected files pass, 126 of 126. The full suite is running.
+
+**Round 1 fixes committed as `6e78c34`** on `holdrule-2026-12-14`:
+- Full suite: 2,906 of 2,906.
+- The commit's secret scan was clean.
+- Pushed by name, with "SECRET SCAN (push): clean".
+- Both review copies were moved to `6e78c34` (fast-forward) and are reused for round 2.
+
+**Group 1 round 2 and group 2 round 2 started at 11:43 AM CT by `date`.**
+- Each brief is round 1's brief plus a section on round 1's outcome and round 2's change.
+- That section tells the reviewers that B5 is held under Michael's 8:30 AM item 2, and is not to count as blocking unless this piece makes it worse.
+
+### Hold rule, group 2 round 2 (of up to 3): CHANGES REQUIRED (reported by about 11:47 AM CT, logged 11:48 AM CT by `date`)
+
+The reviewer found decisions 2 to 4 carried out, and every changed message and record true. Nothing fell under checks 2, 7 or 10. Full suite on `6e78c34`: 2,906 of 2,906.
+
+**B1 (blocking, source comments only).** Round 2's own fix made three comments untrue: they still said a cut-short round's reads are ignored.
+- The `ShadowWatch.runRound` busy comment.
+- The `OpenWatch.round` busy comment.
+- The hold-rule comment in `wouldBeList` ("a failed, busy-abandoned or skipped round is a missing read").
+
+**Notes:**
+- **N1.** A test comment for the R1-3 busy-spell test ended up above the new B1 test.
+- **N2.** The `holdGap` comment left out busy rounds.
+- **N3.** The builder's reading 3 for Michael still describes the rule before the fix.
+- **N4.** The request count was checked against the code:
+  - 3 requests a round holds only at the default watch set of 300 (the setting allows up to 600, which would be 6 a round, 24 a minute at 15 s).
+  - About 279 requests a day at 30 s, because a pause window at 30 s has 31 rounds, its last clamped to 15 s before the pause. Round 1's 273 was 6 low.
+  - About 543 a day at 15 s.
+  - All on the market-data interface.
+- **Lengths:** the list-time text is at most 115 characters (inside the 120 cut). The pause text is at most 129 characters, and nothing cuts it.
+- **B5:** this piece does not make it worse, and holding it under Michael's item 2 is right.
+
+**Slips:** none. Guard refusals: 0.
+
+**The builder's fixes (in the worktree, to be committed with any group 1 round 2 fix):**
+- B1: the three comments now say a cut-short round never counts as a read present, but any price it did read is still judged against the reference, so a dip fails the name.
+- N1: the test comment was moved back above the R1-3 test.
+- N2: the `holdGap` comment now says "a round in it was not good (failed or abandoned as busy)".
+- All the other comments that mention missing reads were checked in `shadow-watch.ts`, `after-open.ts` and `worker.ts`. They are true.
+
+**N3, the builder's reading 3 restated for Michael (the rule that ships).** A name is held when all three are true:
+- at least 80% of the span's slots, rounded up, hold its read from a good round;
+- every read it has anywhere in the span, from good and cut-short rounds alike, is at or above the reference;
+- the latest minute bar's low is at or above it.
+
+A round that failed or was abandoned as busy never counts toward the 80%, but any price it did read is judged.
+
+### Hold rule, group 1 round 2 (of up to 3): PASS on `6e78c34` (reported by about 11:52 AM CT, logged 11:52 AM CT by `date`)
+
+No blocking findings, and nothing under checks 2, 7 or 10. Under Michael's rule of 2026-12-14, group 1 stops here. Full suite on `6e78c34`: 2,906 of 2,906.
+
+**Round 1's B1 is fixed.** The reviewer re-ran the probes on `6e78c34`:
+- Through the real `OpenWatch` and the list step's call: 0 of the 100 dipped names are listed, 100 are skipped as not held, and 50 qualify.
+- Through the real `ShadowWatch` on 15 s: the same result.
+- A new pause probe also passed:
+  - a cut-short dip just before the list time fails;
+  - the same read at 51 is only a missing read;
+  - a dip at the span's first instant fails;
+  - a dip 1 ms before the span is not judged;
+  - a read exactly at the reference holds.
+
+**The piece as a whole, against decisions 2 and 3:**
+- The denominator comes from the grid only. `Math.ceil` matches exact rounding up for 1 to 1,000 slots.
+- Each slot is counted once. The boundaries 9 of 11, 10 of 12, 17 of 21 and 8 of 9 pass, and one fewer fails.
+- No path lets a name pass on under 80%, or with a present read below the reference.
+- The list step ends only on `holdThin`, which is true whenever no name could have enough good reads. Its retries and alerts are unchanged.
+- Decision 3 moved only the shadow watch. Rounds cannot stack, and the bounds are unchanged.
+- Nothing outside decisions 2 and 3 changed. No secrets.
+
+**Notes:**
+- **N-A, for Michael.** One failed (not busy) round uses the whole 20% allowance, because of the unchanged 60 s wait after a failure:
+  - 4 of 21 slots in the shadow watch, leaving exactly 17 of 21;
+  - 2 of 11 in the list step, leaving exactly 9 of 11.
+  
+  After that, one more missing read, including a busy skip, empties the conservative list. That fails closed and is what the brief asks; Michael may judge whether it meets the spirit of "a skipped round must not empty the list".
+- **N-B, a pin wanted.** No test catches counting a read with no price as present. It would be only stricter as the code stands.
+- **N-C, a pin wanted.** No test catches the shadow watch's busy skip going back to 30 s. It affects records only.
+- Round 1's N1, N2, N4 and N5 are carried forward. B5 is no worse from this piece.
+
+**Deliberate breaks:**
+- New this round: R1 to R5, R7 and M19 are caught. Two are not caught:
+  - R6, which would be stricter;
+  - M20, which affects records only.
+- Round 1's M2 is now caught by the new pin. M3, M4 and M6 to M18 are caught again.
+
+**Slips:** none. Guard refusals: 0. One git command failed on its own regex (not the guard) and was rerun with a simpler pattern.
+
+**The builder's handling:**
+- **N-B and N-C are held for Michael as test-only items, with the earlier O3.** Adding them now would change test files after group 1's pass.
+- **The group 2 round 2 comment fixes change no code.** They are a comment-only diff in `src` plus one moved test comment. Group 2's round 3 checks that diff against `6e78c34`.
+- The full suite is running on them before the commit.
+
+**`4847104` committed on `holdrule-2026-12-14` (comments only):**
+- Full suite: 2,906 of 2,906.
+- The commit's secret scan was clean.
+- Pushed by name, with "SECRET SCAN (push): clean".
+- The group 2 review copy was moved to `4847104`.
+
+**Group 2 round 3 (the last allowed) started at about 11:55 AM CT (`date` read 11:55:49 AM CT).**
+- Its brief adds round 2's outcome.
+- The brief also says this: a blocking finding now means STOP AND FLAG MICHAEL. Only something untrue in this piece's messages, records or comments counts as blocking, and B5 stays held.
+
+Group 1's review copy was deleted after its PASS was logged (Michael's disk hygiene rule, item 1).
