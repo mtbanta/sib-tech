@@ -19,14 +19,14 @@ import { STORED_INFO_EVENTS } from "../src/run-log.ts";
 const D = "2026-11-02";
 const OPEN = z("14:30:00").getTime();
 const W1 = z("16:15:00").getTime(); // the first pause (10:30 CT) less the conservative window of 15 minutes
-const L1 = z("16:29:45").getTime(); // the window's last read, 15 s before the pause
+const L1 = z("16:29:30").getTime(); // the window's last read, 30 s before the pause (item 2 of 2026-12-14, after the 12:30 review)
 const src = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const read = (over: Partial<NameRead>): NameRead => ({ p: 50, tt: OPEN + 60_000, dayO: 50, dayT: `${D}T05:00:00Z`, dayV: 100_000, dayVW: 50, mT: null, mL: null, ...over });
 
 // The morning: WAA up 2% from its open, so the 8:45 list is ["WAA"].
 function morningRounds(): Round[] {
   const out: Round[] = [];
-  for (let t = OPEN; t <= OPEN + 15 * 60_000; t += 30_000) {
+  for (let t = OPEN; t <= OPEN + 15 * 60_000; t += 15_000) {
     const reads = new Map<string, NameRead>();
     reads.set("WAA", read({ p: 51, dayO: 50, tt: t, dayV: 100_000, dayVW: 50, mT: t - 30_000, mL: 50.5 }));
     for (const s of ["WAB", "WAC"]) reads.set(s, read({ p: 50, dayO: 50, tt: t }));
@@ -38,7 +38,7 @@ function morningRounds(): Round[] {
 function windowRounds(up: Record<string, number>, flat: string[] = [], o: { from?: number; failAt?: number[]; start?: number; last?: number } = {}): Round[] {
   const times: number[] = [];
   const last = o.last ?? L1;
-  for (let t = o.from ?? o.start ?? W1; t < last; t += 30_000) times.push(t);
+  for (let t = o.from ?? o.start ?? W1; t < last; t += 15_000) times.push(t);
   times.push(last);
   return times.map((t, i) => {
     const reads = new Map<string, NameRead>();
@@ -161,21 +161,22 @@ test("a restart inside the window (reads from 10:20 only): no start prices, so n
   assert.ok(listHoldOn(d));
 });
 
-// Changed by Michael's decision 2 of 2026-12-14: one or two failed reads in the hold time are missing reads, not failures (11 or 10 of its 12
-// reads good, 10 needed); three (9 of 12) are too few. A failed first read is still no start prices.
+// Changed by Michael's decision 2 of 2026-12-14: failed reads in the hold time are missing reads, not failures. At 15 s reads (item 3 of
+// 2026-12-14, after the 12:30 review) the hold time has 21 slots (rounds 38 to 58 of the window), 17 needed: one failed read (20 of 21) or four
+// (17 of 21, exactly the 80%) still build the list; five (16 of 21) are too few. A failed first read is still no start prices.
 test("a failed first read, or too few good reads in the hold time (under 80%): no list, never 'none'; one or two failed reads in it: the list is built", async () => {
   const a = await day({ pause1: () => ({ state: "ready", rounds: windowRounds({ WAB: 50 }, ["WAA", "WAC"], { failAt: [0] }) }) });
   await pause(a.r);
   assert.match(String((await a.get())!.phases[rescreenPhase(1)]), /^nolist\|.*first price read failed or is missing/);
-  const b = await day({ pause1: () => ({ state: "ready", rounds: windowRounds({ WAB: 50 }, ["WAA", "WAC"], { failAt: [27] }) }) });
+  const b = await day({ pause1: () => ({ state: "ready", rounds: windowRounds({ WAB: 50 }, ["WAA", "WAC"], { failAt: [57] }) }) });
   await pause(b.r);
   assert.match(String((await b.get())!.phases[rescreenPhase(1)]), /^done\|.*\|1$/);
-  const b2 = await day({ pause1: () => ({ state: "ready", rounds: windowRounds({ WAB: 50 }, ["WAA", "WAC"], { failAt: [26, 27] }) }) });
+  const b2 = await day({ pause1: () => ({ state: "ready", rounds: windowRounds({ WAB: 50 }, ["WAA", "WAC"], { failAt: [54, 55, 56, 57] }) }) });
   await pause(b2.r);
-  assert.match(String((await b2.get())!.phases[rescreenPhase(1)]), /^done\|.*\|1$/, "10 of 12: exactly the 80%");
-  const c = await day({ pause1: () => ({ state: "ready", rounds: windowRounds({ WAB: 50 }, ["WAA", "WAC"], { failAt: [21, 22, 23] }) }) });
+  assert.match(String((await b2.get())!.phases[rescreenPhase(1)]), /^done\|.*\|1$/, "17 of 21: exactly the 80%");
+  const c = await day({ pause1: () => ({ state: "ready", rounds: windowRounds({ WAB: 50 }, ["WAA", "WAC"], { failAt: [52, 53, 54, 55, 56] }) }) });
   await pause(c.r);
-  assert.match(String((await c.get())!.phases[rescreenPhase(1)]), /^nolist\|.*\|only 9 of 12 price reads due in the last 5 minutes of the window were good \(10 needed\), so the 5-minute hold could not be checked$/);
+  assert.match(String((await c.get())!.phases[rescreenPhase(1)]), /^nolist\|.*\|only 16 of 21 price reads due in the last 5 minutes of the window were good \(17 needed\), so the 5-minute hold could not be checked$/);
 });
 
 test("the reads still running at the pause: tried again 30 s, then 60 s later (at most 3 tries); still running: no list, with the tries counted", async () => {
@@ -202,13 +203,13 @@ test("without the pause watches (and always with the list time off) the pause ke
   assert.equal((await m.get())!.phases[holdPhase(1)], undefined, "no pause hold");
 });
 
-test("the window's reads: begun for the first pause from 10:15:00 to 10:29:45 (15 s before the pause), not before; the real watch's last read at 10:29:45 and none after 10:29:50", async () => {
+test("the window's reads: begun for the first pause from 10:15:00 to 10:29:30 (30 s before the pause), not before; the real watch's last read at 10:29:30 and none started after 10:29:35 (item 2 of 2026-12-14)", async () => {
   const begins: Array<{ n: number; start: string; end: string }> = [];
   const m = await day({ begins });
   for (let t = Date.parse("2026-11-02T16:10:00Z"); t <= Date.parse("2026-11-02T16:29:55Z"); t += 5_000) await m.r.at(new Date(t).toISOString());
   const p1 = begins.filter((b) => b.n === 1);
   assert.ok(p1.length > 0);
-  assert.ok(p1.every((b) => b.start === "2026-11-02T16:15:00.000Z" && b.end === "2026-11-02T16:29:45.000Z"));
+  assert.ok(p1.every((b) => b.start === "2026-11-02T16:15:00.000Z" && b.end === "2026-11-02T16:29:30.000Z"));
   // The real watch on that window.
   let now = W1 - 60_000;
   const calls: number[] = [];
@@ -218,7 +219,7 @@ test("the window's reads: begun for the first pause from 10:15:00 to 10:29:45 (1
   } });
   const win = pauseWindow(new Date(z("16:30:00").getTime()), PRESETS[0]!);
   assert.equal(win.listAtMs, L1);
-  assert.equal(PAUSE_LIST_LAST_READ_BEFORE_MS, 15_000);
+  assert.equal(PAUSE_LIST_LAST_READ_BEFORE_MS, 30_000);
   ow.begin(D, WATCH, new Date(win.startMs), new Date(win.listAtMs));
   while (now <= z("16:30:00").getTime()) {
     ow.onPass();
@@ -228,8 +229,8 @@ test("the window's reads: begun for the first pause from 10:15:00 to 10:29:45 (1
   const times = [...new Set(calls)];
   assert.equal(times[0], W1);
   assert.equal(times.at(-1), L1);
-  assert.ok(times.every((t) => t <= z("16:29:50").getTime()));
-  assert.equal(times.length, 31);
+  assert.ok(times.every((t) => t <= z("16:29:35").getTime()));
+  assert.equal(times.length, 59); // 0 to 870 s every 15 s
   assert.equal(ow.result().state, "ready");
 });
 
@@ -293,9 +294,9 @@ test("a restart after the pause list: the stored pause1 turn-down is put back (a
   assert.equal(w.turnDownState?.state?.by, "pause1");
 });
 
-test("the second pause: its own hold written and cleared by its own list from its window (12:15 to 12:29:45); the first pause's turn-down ends", async () => {
+test("the second pause: its own hold written and cleared by its own list from its window (12:15 to 12:29:30); the first pause's turn-down ends", async () => {
   const W2 = z("18:15:00").getTime();
-  const L2 = z("18:29:45").getTime();
+  const L2 = z("18:29:30").getTime();
   const m = await day({ pause2: () => ({ state: "ready", rounds: windowRounds({ WAC: 40 }, ["WAA", "WAB"], { start: W2, last: L2 }) }) });
   await pause(m.r);
   m.r.ownerSays("go", "16:32:00");
@@ -360,7 +361,7 @@ test("the second window is read once trading resumed after the first pause, or (
   await pause(a.r);
   for (let x = Date.parse("2026-11-02T18:14:00Z"); x <= Date.parse("2026-11-02T18:29:55Z"); x += 15_000) await a.r.at(new Date(x).toISOString());
   const h2 = held.filter((b) => b.n === 2);
-  assert.ok(h2.length > 0 && h2.every((x) => x.start === "2026-11-02T18:15:00.000Z" && x.end === "2026-11-02T18:29:45.000Z"), "still paused after an empty first list: the second window is read for the 12:30 list");
+  assert.ok(h2.length > 0 && h2.every((x) => x.start === "2026-11-02T18:15:00.000Z" && x.end === "2026-11-02T18:29:30.000Z"), "still paused after an empty first list: the second window is read for the 12:30 list");
   // Still paused after a written first list (no go yet): the second pause will not run and nothing is built then, so no reads.
   const none: Array<{ n: number; start: string; end: string }> = [];
   const c = await day({ begins: none });
@@ -374,7 +375,7 @@ test("the second window is read once trading resumed after the first pause, or (
   await b.r.at("16:32:05");
   for (let x = Date.parse("2026-11-02T18:14:00Z"); x <= Date.parse("2026-11-02T18:29:55Z"); x += 15_000) await b.r.at(new Date(x).toISOString());
   const p2 = some.filter((x) => x.n === 2);
-  assert.ok(p2.length > 0 && p2.every((x) => x.start === "2026-11-02T18:15:00.000Z" && x.end === "2026-11-02T18:29:45.000Z"));
+  assert.ok(p2.length > 0 && p2.every((x) => x.start === "2026-11-02T18:15:00.000Z" && x.end === "2026-11-02T18:29:30.000Z"));
 });
 
 test("after an afternoon load window started: no window reads and no pause hold (today's rule: the later pause is not held)", async () => {
@@ -392,7 +393,7 @@ test("after an afternoon load window started: no window reads and no pause hold 
 // Points (a) to (e), before review.
 test("(a) no list at the second pause: no entries for the rest of the day, the afternoon window still named; never 'a later list'", async () => {
   const W2 = z("18:15:00").getTime();
-  const L2 = z("18:29:45").getTime();
+  const L2 = z("18:29:30").getTime();
   const m = await day({ pause2: () => ({ state: "ready", rounds: windowRounds({}, WATCH, { start: W2, last: L2 }) }) });
   await pause(m.r);
   m.r.ownerSays("go", "16:32:00");
@@ -521,7 +522,7 @@ test("(d) a crash between the mark and the list write: the marked list is writte
 // "after an empty or failed 10:30 list, the 12:30 pause builds its own list, but it never ends the pause by itself: post the list and wait for
 // my go, as every pause does today. A go sent before a pause list is written is refused, with a Discord line saying the list isn't ready yet."
 const W2 = z("18:15:00").getTime();
-const L2 = z("18:29:45").getTime();
+const L2 = z("18:29:30").getTime();
 const AT2 = ["18:30:00", "18:30:05", "18:30:10", "18:30:15", "18:30:20", "18:30:40"];
 
 test("answer 4: an empty 10:30 list, then at 12:30 a list from the second window, posted with the pause still on; `go` then resumes; no second close-out follows", async () => {

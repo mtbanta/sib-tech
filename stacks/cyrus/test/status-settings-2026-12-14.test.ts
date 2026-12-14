@@ -7,7 +7,7 @@ import { CommandProcessor, afterOpenSettingsLine, bracketStatusLine, pendingLimi
 import { CONTROL_STOP, MemoryStore, setPhase } from "../src/store.ts";
 import { ensureDay, NextSessionFinder } from "../src/morning.ts";
 import { AFTERNOON_FLAT_PHASE, AFTERNOON_PAUSE_REASON, LOAD_AFTERNOON_PHASE } from "../src/load-mode.ts";
-import { setHold, updatePause } from "../src/midday.ts";
+import { MIDDAY2_SKIPPED_PHASE, setHold, updatePause } from "../src/midday.ts";
 import { CAPPED_PHASE } from "../src/capped.ts";
 import { EXIT_PAIR_PHASE } from "../src/exit-pair.ts";
 import { R1_PHASE } from "../src/r1.ts";
@@ -95,7 +95,7 @@ const WORKER = [
 const FAILING = [...WORKER, lastProblemLine(`protection (stop for SYAAQ): ${"x".repeat(150)}`).line];
 const ONE_POST = 2000;
 
-type StateOpts = { at: string; approved: boolean; window: boolean; flat?: boolean; nextDay?: boolean; stop?: string; hold?: boolean; afterPause?: boolean; worker: boolean | "failing" };
+type StateOpts = { at: string; approved: boolean; window: boolean; flat?: boolean; nextDay?: boolean; stop?: string; hold?: boolean; afterPause?: boolean; resumedByLoad?: boolean; skipped2?: string; worker: boolean | "failing" };
 async function statusIn(o: StateOpts): Promise<string[]> {
   const store = new MemoryStore();
   const broker = new FakeBroker();
@@ -121,6 +121,8 @@ async function statusIn(o: StateOpts): Promise<string[]> {
   }
   await store.updateDay(SD, { liveList: NAMES5 });
   if (o.afterPause) await updatePause(store, SD, { on: true, since: `${SD}T20:00:00.000Z`, reason: AFTERNOON_PAUSE_REASON });
+  if (o.resumedByLoad) await updatePause(store, SD, { on: false, since: `${SD}T16:30:00.000Z`, resumedAt: `${SD}T19:30:00.000Z`, resumedBy: "load afternoon" });
+  if (o.skipped2) await setPhase(store, SD, MIDDAY2_SKIPPED_PHASE, o.skipped2);
   if (o.hold) await setHold(store, SD, `${SD}T20:01:00.000Z`);
   if (o.stop) await store.setControl(CONTROL_STOP, { on: true, reason: o.stop, at: o.at });
   const proc = new CommandProcessor({ settings: { ...settings, shadowWatch: true, liveListTime: 45, maxOpenPositions: 28, listCheck: true }, store, broker, bot, liquidator: liquidatorFor(broker, async () => true, () => now), now: () => now, sessions: new NextSessionFinder(broker), log: () => undefined, dayWritten: () => undefined, ...(o.worker ? { extraStatus: async () => (o.worker === "failing" ? FAILING : WORKER) } : {}) });
@@ -135,6 +137,9 @@ const ORDINARY: Array<[string, StateOpts]> = [
   ["in the afternoon window", { at: IN_WINDOW, approved: true, window: true, worker: true }],
   ["pending, stop flag on", { at: IN_WINDOW, approved: false, window: false, stop: "flatten by the owner at 1:44 PM CT", worker: true }],
   ["an ordinary evening: the window ran and finished flat, the next day's switches stored", { at: EVENING, approved: true, window: true, flat: true, nextDay: true, afterPause: true, worker: true }],
+  // The round 3 reviewer's O3, the tightest ordinary state it found (exactly 200 free; added by Michael's item 4 of 2026-12-14, after the 12:30
+  // review): in the window, the first pause resumed by `load afternoon`, the second pause not run with the longest reason.
+  ["O3: in the window, resumed by `load afternoon`, the second pause not run (the longest reason)", { at: IN_WINDOW, approved: true, window: true, resumedByLoad: true, skipped2: "trading did not resume by `go` or a deploy after the first mid-day pause", worker: true }],
 ];
 const RAREST: Array<[string, StateOpts]> = [
   ["in the afternoon window, stop flag on (Michael's own `stop` or `flatten`; the builder's first longest state)", { at: IN_WINDOW, approved: true, window: true, stop: "flatten by the owner at 1:44 PM CT", worker: true }],
@@ -203,4 +208,15 @@ test("status length: the shortened lines, in the window and after it", async () 
   const over = (await statusIn({ at: EVENING, approved: true, window: true, afterPause: true, worker: false }))[0]!;
   assert.ok(over.includes("\nAfternoon load window: ran 1:30 PM to 2:00 PM CT (stop 2 cents and take-profit 1 cent); close-out not flat when the regular close-out took over, entries paused"), over);
   assert.equal(bracketStatusLine({ phases: { bracket: "stop 1.00 take 2.00", load: "on" } } as never), "Bracket today: stop 1%, take-profit 2%, stored but NOT used: a load day");
+});
+
+// Michael's item 4 of 2026-12-14 (after the 12:30 review): the O3 entry above is the reviewer's state, not a shorter one that misses a line.
+test("O3 is the round 3 reviewer's tightest ordinary state: the first pause resumed by load afternoon, the second pause not run with the longest reason, about 200 free", async () => {
+  const o3 = ORDINARY.find(([name]) => name.startsWith("O3"))![1];
+  const posts = await statusIn(o3);
+  assert.equal(posts.length, 1);
+  const st = posts[0]!;
+  assert.match(st, /\nMid-day cycle: resumed at 1:30 PM( CT)? \(by `load afternoon`\)/);
+  assert.ok(st.includes("\nSecond mid-day pause: not run today (trading did not resume by `go` or a deploy after the first mid-day pause)"), st);
+  assert.ok(st.length >= ONE_POST - 230 && st.length <= ONE_POST - 200, String(st.length));
 });

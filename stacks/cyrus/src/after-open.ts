@@ -33,8 +33,9 @@ export interface OpenWatchDeps {
 // `final`: no retry can change it (the watch stopped, no watch set, an empty one), so the list step ends at once (group 2 round 1, B4).
 export type OpenWatchResult = { state: "pending" } | { state: "failed"; why: string; rounds: Round[]; final?: boolean } | { state: "ready"; rounds: Round[] };
 
-// The morning rounds of one day: from the open to the list time, every 30 s, in batches of 100, never while busy, never stacked; after a failed
-// round the next waits 60 s, then 120 s; after 3 failures in a row the watch stops (no list). Never waited on by the worker; never throws.
+// The morning rounds of one day: from the open to the list time, every 15 s (WATCH_POLL_MS; Michael's item 3 of 2026-12-14, after the 12:30
+// review), in batches of 100, never while busy, never stacked; after a failed round the next waits 15 s, then 30 s after each further one
+// (his answer of 2026-12-14, received before 1:42 PM CT); after 3 failures in a row the watch stops (no list). Never waited on by the worker; never throws.
 export class OpenWatch {
   private readonly d: OpenWatchDeps;
   private date: string | null = null;
@@ -161,7 +162,7 @@ export class OpenWatch {
           if (this.failures >= WATCH_MAX_FAILED_ROUNDS) this.stopped = true;
           this.nextAt = started + failureWaitMs(this.failures);
         }
-        // Only the reads the list needs are kept: the rounds of this window (about 31 rounds of at most 300 names).
+        // Only the reads the list needs are kept: the rounds of this window (about 61 rounds of at most 300 names at a 15-minute list time).
         this.running = false;
       }
     })();
@@ -185,7 +186,11 @@ const SKIP_WORDS: Readonly<Record<string, string>> = {
   "no volume": "no volume figure",
   "no usable watch data at the list time": "no usable price reads at the list time",
 };
-export function listSkipsLine(skips: Record<string, number>): string {
-  const parts = Object.entries(skips).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([why, n]) => `${SKIP_WORDS[why] ?? why} ${n}`);
+// At a pause the hold rule's reference is the window's first price, not the opening price (Michael's item 4 of 2026-12-14, after the 12:30
+// review: the held note that "dipped below the opening price" was untrue there).
+const PAUSE_SKIP_WORDS: Readonly<Record<string, string>> = { "not held above the reference": "dipped below the window's first price in the hold time" };
+export function listSkipsLine(skips: Record<string, number>, kind: "open" | "pause" = "open"): string {
+  const words = (why: string) => (kind === "pause" ? PAUSE_SKIP_WORDS[why] : undefined) ?? SKIP_WORDS[why] ?? why;
+  const parts = Object.entries(skips).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([why, n]) => `${words(why)} ${n}`);
   return parts.length ? `Skipped: ${parts.join(", ")}.` : "";
 }

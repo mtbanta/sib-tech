@@ -10,21 +10,26 @@
 // Safety (the proposal's section 3.2 and the review items for piece 1):
 //  - Never waited on: the worker's pass only calls onPass and onTrade, which start work in the background and return at once; every error is
 //    caught and logged. A hung read cannot hold up the pass, an entry or a close-out.
-//  - Away from the close-out: each pause window's last round is at least 10 s before the pause; no round starts while `busy()` says a
-//    close-out or a sale is near or running; a round already running checks `busy()` before each further request and sends none once it is
-//    true. Each request has a 10 s time limit and each round 15 s in all.
+//  - Away from the close-out: each pause window's last round is due 30 s before the pause and none starts later than 25 s before it, so a
+//    round reaches its own 15 s limit no later than the close-out's 10 s quiet time begins (Michael's item 2 of 2026-12-14, after the 12:30
+//    review: a round is never cut off by the quiet time); no round starts while `busy()` says a close-out or a sale is near or running; a
+//    round already running checks `busy()` before each further request and sends none once it is true. Each request has a 10 s time limit
+//    and each round 15 s in all.
 //  - Bounds (Michael's standing rule of 2026-11-13): the pre-filter is tried at most 3 times (waits 30 s, then 60 s); a failed round is not
-//    retried: the next round waits 60 s after a failure, then 120 s, never more (twice and four times the list step's 30 s interval, for the
-//    shadow watch too, though it reads every 15 s), and after 3 failed rounds in a row the window stops. A round still running when the next
-//    is due is skipped, not stacked.
+//    retried: the next round waits 15 s after a failure, then 30 s after each further one, never more (Michael's answer of 2026-12-14,
+//    received before 1:42 PM CT, for both watches), and after 3 failed rounds in a row the window stops. A round still running when the next is due is
+//    skipped, not stacked.
 import type { Bar } from "./screen.ts";
 import { cappedAt } from "./capped.ts";
 import type { DayRecord } from "./store.ts";
 
-export const WATCH_POLL_MS = 30_000; // the list step's interval (and the failure waits' base)
-// Michael's decision 3 of 2026-12-14 (before 11:18 AM CT): "Shadow watch reads every 15 seconds instead of 30 (the market-data budget is
-// barely used)." The shadow watch only; the switched-off list step keeps WATCH_POLL_MS.
-export const SHADOW_POLL_MS = 15_000;
+// Both watches read every 15 s: the shadow watch since Michael's decision 3 of 2026-12-14 (before 11:18 AM CT), and the switched-off list
+// step since his item 3 of 2026-12-14 (after the 12:30 review): "The switched-off list step reads every 15 seconds, like the shadow watch,
+// so the shadow shows what the real step would do."
+export const WATCH_POLL_MS = 15_000;
+// The waits after a failed round (Michael's answer of 2026-12-14, received before 1:42 PM CT, word for word: "After a failed read: wait 15 s, then
+// 30 s for every further retry (never above 30 s), and stop after 3 failures in a row as today. Same for both watches.").
+export const WATCH_FAILURE_WAITS_MS = [15_000, 30_000] as const;
 // Michael's decision 2 of 2026-12-14: "Change the hold rule to judge only the reads that exist: a missing read is not a failure, as long as at
 // least 80% of the reads in the window are present (otherwise the name fails)."
 export const HOLD_MIN_PRESENT = 0.8;
@@ -33,7 +38,10 @@ export const WATCH_LIST_SIZE = 30; // Michael's answer 11 of 2026-12-13: "On pap
 export const WATCH_BATCH = 100; // names per snapshot request (a guess until step 0 measures it)
 export const WATCH_REQUEST_TIMEOUT_MS = 10_000;
 export const WATCH_ROUND_LIMIT_MS = 15_000;
-export const WATCH_PAUSE_GAP_MS = 10_000; // no pause-window round starts later than this before the pause (CLOSEOUT_QUIET_MS)
+// No pause-window round starts later than this before the pause: the close-out's quiet time (CLOSEOUT_QUIET_MS, 10 s) plus a round's own
+// limit (WATCH_ROUND_LIMIT_MS, 15 s), so a round started by then reaches its limit no later than the quiet time begins (Michael's item 2
+// of 2026-12-14, after the 12:30 review: "a round is never cut off there"). The last read is due WATCH_PASS_SLACK_MS earlier (30 s).
+export const WATCH_PAUSE_GAP_MS = 25_000;
 export const WATCH_PASS_SLACK_MS = 5_000; // the worker's pass runs every 5 s: a window's last round is due this long before its deadline
 export const WATCH_MAX_FAILED_ROUNDS = 3;
 export const WATCH_PREFILTER_WAITS_MS = [30_000, 60_000];
@@ -160,7 +168,7 @@ export interface ListOptions {
   ceilingUsd: number | null;
   cushionFraction: number | null;
   size: number;
-  pollMs: number; // the interval the rounds were read at: the hold rule's grid (SHADOW_POLL_MS for the shadow watch, WATCH_POLL_MS for the list step)
+  pollMs: number; // the interval the rounds were read at: the hold rule's grid (WATCH_POLL_MS, 15 s, for both watches)
 }
 
 export interface ListResult {
@@ -213,7 +221,8 @@ export function wouldBeList(watchSet: readonly string[], rounds: readonly Round[
   const slotsNeeded = Math.ceil(HOLD_MIN_PRESENT * gridTimes.length);
   const holdThin = holdMin > 0 && (gridTimes.length === 0 || slotsGood < slotsNeeded);
   const out: ListResult["list"] = [];
-  // Recorded: some slot had no good round, or a round in the span failed (a gap in the data; since decision 2 no longer a failure by itself).
+  // Recorded: some slot had no good round, or a round in the span was not good (failed or abandoned as busy): a gap in the data, since
+  // decision 2 no longer a failure by itself.
   const holdGap = holdMin > 0 && !(slotsGood === gridTimes.length && gridTimes.length > 0 && holdRounds.every((r) => r.ok));
   const holdInfo = holdMin > 0 ? { holdSlots: gridTimes.length, holdSlotsGood: slotsGood, holdSlotsNeeded: slotsNeeded, holdThin } : {};
   if (!last) {
@@ -270,9 +279,9 @@ export function dayIsToday(dayT: string, tradeDate: string): boolean {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(t)) === tradeDate;
 }
 
-// The next round's wait after a failure: twice, then four times the list step's 30 s interval, never more (60 s, then 120 s), for both watches.
+// The next round's wait after a failure: 15 s after the first, 30 s after each further one, never more; for both watches.
 export function failureWaitMs(failures: number): number {
-  return WATCH_POLL_MS * Math.min(4, 2 ** Math.max(1, failures));
+  return failures <= 1 ? WATCH_FAILURE_WAITS_MS[0] : WATCH_FAILURE_WAITS_MS[1];
 }
 
 // ---------------- the watch ----------------
@@ -352,7 +361,7 @@ export class ShadowWatch {
     const listAt = open + WATCH_LIST_MINUTES * 60_000;
     this.ensureWindow("open", open, listAt, listAt + WATCH_PASS_SLACK_MS);
     if (!this.warm) this.warm = { since: listAt, counts: new Map(ctx.liveList.map((s) => [s, 0])), at: new Map(), reportAt: listAt + WARMUP_REPORT_MINUTES * 60_000, reported: false };
-    // A pause window's last round is due 15 s before the pause and none starts later than 10 s before it.
+    // A pause window's last round is due 30 s before the pause and none starts later than 25 s before it (WATCH_PAUSE_GAP_MS).
     ctx.pauses.forEach((p, i) => this.ensureWindow(`pause${i + 1}`, p.getTime() - WATCH_WINDOW_MINUTES * 60_000, p.getTime() - WATCH_PAUSE_GAP_MS - WATCH_PASS_SLACK_MS, p.getTime() - WATCH_PAUSE_GAP_MS));
     for (const w of this.windows.values()) {
       if (w.done) continue;
@@ -366,7 +375,7 @@ export class ShadowWatch {
       if (this.roundRunning) continue; // skipped, not stacked
       if (this.d.busy()) {
         w.skippedBusy++;
-        w.nextAt = now + SHADOW_POLL_MS;
+        w.nextAt = now + WATCH_POLL_MS;
         continue;
       }
       this.runRound(w).catch(() => undefined); // never an unhandled rejection (main.ts exits on one)
@@ -416,7 +425,7 @@ export class ShadowWatch {
         const r = prefilter(bars, tradable, { maxPrice, minDollarVolume: this.d.minDollarVolume, size: this.d.watchSetSize });
         this.watchSet = r.set;
         pf.done = true;
-        this.d.log("info", "shadow_watch_set", { date, size: r.set.length, passFloor: r.passFloor, passTradable: r.passTradable, smallestAvgDollarVolume: r.smallestAvg === null ? null : Math.round(r.smallestAvg), maxPrice, floor: this.d.minDollarVolume, universe: universe.length, tradable: tradable.size, newestBarDate: newest === null ? null : newest.slice(0, 10), tries: pf.tries, ms: this.clock() - t0, fixedInCode: { minPrice: WATCH_MIN_PRICE, pollMs: SHADOW_POLL_MS, holdMinPresent: HOLD_MIN_PRESENT, presets: PRESETS.map((p) => p.name) } });
+        this.d.log("info", "shadow_watch_set", { date, size: r.set.length, passFloor: r.passFloor, passTradable: r.passTradable, smallestAvgDollarVolume: r.smallestAvg === null ? null : Math.round(r.smallestAvg), maxPrice, floor: this.d.minDollarVolume, universe: universe.length, tradable: tradable.size, newestBarDate: newest === null ? null : newest.slice(0, 10), tries: pf.tries, ms: this.clock() - t0, fixedInCode: { minPrice: WATCH_MIN_PRICE, pollMs: WATCH_POLL_MS, holdMinPresent: HOLD_MIN_PRESENT, presets: PRESETS.map((p) => p.name) } });
       } catch (err) {
         const last = pf.tries >= 1 + WATCH_PREFILTER_WAITS_MS.length;
         if (last) pf.done = true;
@@ -457,15 +466,15 @@ export class ShadowWatch {
       if (ok) {
         w.failures = 0;
         // The next round on the 15 s grid from the window's start (a slow round never stacks the next).
-        const k = Math.floor((started - w.startMs) / SHADOW_POLL_MS) + 1;
-        w.nextAt = Math.min(w.startMs + k * SHADOW_POLL_MS, w.endMs);
+        const k = Math.floor((started - w.startMs) / WATCH_POLL_MS) + 1;
+        w.nextAt = Math.min(w.startMs + k * WATCH_POLL_MS, w.endMs);
         if (started >= w.endMs) w.nextAt = Infinity;
       } else if (cause === "busy") {
         // Abandoned because a close-out or a sale started: counted, kept as not good (it never counts as a read present for the hold rule, but
         // any price it did read is still judged against the reference, so a dip fails the name; group 1 round 1 B1), and not a failure, so it never stops the window; the next round on the grid as usual.
         w.failCauses.busy = (w.failCauses.busy ?? 0) + 1;
-        const k = Math.floor((started - w.startMs) / SHADOW_POLL_MS) + 1;
-        w.nextAt = started >= w.endMs ? started + SHADOW_POLL_MS : Math.min(w.startMs + k * SHADOW_POLL_MS, w.endMs);
+        const k = Math.floor((started - w.startMs) / WATCH_POLL_MS) + 1;
+        w.nextAt = started >= w.endMs ? started + WATCH_POLL_MS : Math.min(w.startMs + k * WATCH_POLL_MS, w.endMs);
       } else {
         w.failures++;
         const c = cause ?? "error";
@@ -494,7 +503,7 @@ export class ShadowWatch {
     const presets: Record<string, unknown> = {};
     let conservative: ListResult | null = null;
     for (const p of PRESETS) {
-      const r = wouldBeList(set, w.rounds, { kind: w.key === "open" ? "open" : "pause", openAtMs: ctx.openAt.getTime(), windowStartMs: w.key === "open" ? ctx.openAt.getTime() : w.startMs, endMs, listAtMs: w.endMs, tradeDate: ctx.date, preset: p, ceilingUsd: ctx.ceilingUsd, cushionFraction: ctx.cushionFraction, size: WATCH_LIST_SIZE, pollMs: SHADOW_POLL_MS });
+      const r = wouldBeList(set, w.rounds, { kind: w.key === "open" ? "open" : "pause", openAtMs: ctx.openAt.getTime(), windowStartMs: w.key === "open" ? ctx.openAt.getTime() : w.startMs, endMs, listAtMs: w.endMs, tradeDate: ctx.date, preset: p, ceilingUsd: ctx.ceilingUsd, cushionFraction: ctx.cushionFraction, size: WATCH_LIST_SIZE, pollMs: WATCH_POLL_MS });
       if (p.name === "conservative") conservative = r;
       // Decision 4 of 2026-12-14: both presets stay in the record. A preset with a hold rule also records its hold span's slots (decision 2).
       presets[p.name] = { qualified: r.qualified, listed: r.list.length, list: r.list.map((x) => `${x.symbol} ${x.chgPct}% ${x.price}`), skips: r.skips, ...(r.holdSlots !== undefined ? { holdSlots: r.holdSlots, holdSlotsGood: r.holdSlotsGood, holdSlotsNeeded: r.holdSlotsNeeded, holdGap: Boolean(r.holdGap) } : {}) };
@@ -512,8 +521,11 @@ export class ShadowWatch {
       roundsOk: okRounds.length,
       stoppedAfterFailures: w.stopped,
       skippedBusy: w.skippedBusy,
+      // The rounds that were not good, by cause: "busy" (abandoned because a close-out or a sale started; not counted as a failure), "time
+      // limit", "http 429" and the like, "error".
       failedRounds: w.failCauses,
-      // Each round's start, in seconds from the window's start ("x" marks a failed round), to check no round ran during a close-out.
+      // Each round's start, in seconds from the window's start ("x" marks a round that was not good: failed, or abandoned as busy), to check
+      // no round ran during a close-out.
       roundTimes: w.rounds.map((r) => `${Math.round((r.at - w.startMs) / 1000)}${r.ok ? "" : "x"}`).join(","),
       medianRoundMs: sorted.length ? sorted[Math.floor((sorted.length - 1) / 2)] : null,
       maxRoundMs: sorted.length ? sorted[sorted.length - 1] : null,

@@ -85,7 +85,7 @@ function rounds(): Round[] {
   const out: Round[] = [];
   // The earlier rounds carry other day bar opens (round 1, N4/R7): the stored reference must be the last good round's, as the list used.
   const last = OPEN + 15 * 60_000;
-  for (let t = OPEN; t <= last; t += 30_000) out.push({ at: t, ok: true, reads: new Map([["WAA", read({ p: 51, dayO: t === last ? 50 : 49.6, tt: t, dayV: 5_000_000, dayVW: 50.5, mT: t - 30_000, mL: 50.5 })], ["WAB", read({ p: 102, dayO: t === last ? 100 : 99.2, tt: t, dayV: 1_000, dayVW: 101, mT: t - 30_000, mL: 101 })]]) });
+  for (let t = OPEN; t <= last; t += 15_000) out.push({ at: t, ok: true, reads: new Map([["WAA", read({ p: 51, dayO: t === last ? 50 : 49.6, tt: t, dayV: 5_000_000, dayVW: 50.5, mT: t - 30_000, mL: 50.5 })], ["WAB", read({ p: 102, dayO: t === last ? 100 : 99.2, tt: t, dayV: 1_000, dayVW: 101, mT: t - 30_000, mL: 101 })]]) });
   return out;
 }
 const watch = () => ({ begin: () => undefined, onPass: () => undefined, result: () => ({ state: "ready" as const, rounds: rounds() }), freshRound: async () => undefined, dayOf: () => D, causes: () => ({}) });

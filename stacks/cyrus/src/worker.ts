@@ -42,6 +42,7 @@ import { TURN_DOWN_CONTROL, isSuperseded, laterListOn, latestListBy, parseTurnDo
 import { LIST_STEP_LATEST_MS, LIST_STEP_WAITS_MS, LIST_TIME_PHASE, PROVISIONAL_STREAM_SIZE, SWITCH_SETTLE_MS, WATCH_SET_CONTROL, WATCH_SET_WAITS_MS, listSkipsLine, type OpenWatch } from "./after-open.ts";
 import { r1On } from "./r1.ts";
 import { CLOSEOUT_QUIET_MS, TRAIL_CAPPED, isUncappedEntry, stopInForce, Trail, trailStateKey, trailUsed, uncappedTakeAt } from "./trail.ts";
+import { STALE_SIGNAL, StallLog } from "./stall-log.ts";
 import type { SelfMonitor } from "./self-monitor.ts";
 import { SCREEN_MINUTES_BEFORE_OPEN, AFTERNOON_FLAT_PHASE, AFTERNOON_PAUSE_REASON, LOAD_ENTRY_WAIT_MS, LOAD_NOTE_PHASE, afternoonCloseoutPending, afternoonLoadStart, afternoonLoadWindow, inLoadWindow, isLoadDay, loadExitsAt, loadLine, loadWindow, type LoadExits } from "./load-mode.ts";
 import { BusyPlaceholder } from "./strategy.ts";
@@ -325,6 +326,8 @@ export class Worker {
   private lastFlush = 0;
   private lastStatsEvent = 0;
   private lastViewError = 0;
+  // Michael's item 1 of 2026-12-14 (after the 12:30 review): one stored row per Alpaca stall like the 11:34 one (records only; see noteStall).
+  private readonly stallLog = new StallLog();
   private lastLossCheckAlert = 0;
   private lastCommandReadOk: number | null = null;
   private startedAtMs: number | null = null;
@@ -1899,6 +1902,9 @@ export class Worker {
     // forward: the protection loop looks at the entries that are due (`look`).
     if (inSession && now.getTime() - this.lastSync >= SYNC_EVERY_MS) this.startSync(current, day.closeAt);
     if (inSession || (day.closeAt && now < addMinutes(day.closeAt, 10))) {
+      // Michael's item 1 of 2026-12-14 (after the 12:30 review), group 2 round 1 (B1): after the close the view is no longer refreshed, so the
+      // stall log writes a stall still open (endAt null, openAtClose) and every row still in its wait now, before any deploy after the close.
+      if (!inSession && day.closeAt && now >= day.closeAt) this.noteStall((s) => s.atClose(date));
       await this.flushDigest();
       await this.stopGapStep(date, now);
       if (inSession && now.getTime() - this.lastStatsEvent >= STATS_EVERY_MS) {
@@ -2550,6 +2556,7 @@ export class Worker {
         const readFrom = this.d.now().getTime();
         await this.view.refreshFast();
         this.shadowRebase(readFrom, this.d.now().getTime());
+        this.noteStall((s) => s.viewOk(date, this.d.now().getTime()));
       }
       // Decision 7 (2026-11-06): the request reserve follows the symbols open (held, or with an entry working). The gate counts them
       // before each entry; this keeps the count current as positions close.
@@ -2565,6 +2572,7 @@ export class Worker {
       }
     } catch (err) {
       this.lastTickError = `broker view: ${(err as Error).message.slice(0, 120)}`;
+      this.noteStall((s) => s.viewFailed(date, this.d.now().getTime(), (err as Error).message));
       if (t - this.lastViewError >= 5 * 60_000) {
         this.lastViewError = t;
         await this.say("alerts", `I could not refresh my view of the account (${(err as Error).message.slice(0, 100)}). Entries are refused while it is stale; I keep trying.`);
@@ -3017,7 +3025,8 @@ export class Worker {
     return at ? pauseWindow(at, this.trendPreset()) : null;
   }
 
-  // Each pass: each pause window's reads, from its start to its last read (15 s before the pause), never waited on (the watch starts its own
+  // Each pass: each pause window's reads, from its start to its last read (30 s before the pause; none started later than 25 s before it),
+  // never waited on (the watch starts its own
   // rounds in the background, never while a close-out is near or a sale runs). Not after an afternoon load window started (its own list
   // stands; piece 7 waits for Michael's reading R1), and not for a second pause that will not run.
   private async pauseWindowPass(day: DayRecord, now: Date): Promise<void> {
@@ -3158,7 +3167,7 @@ export class Worker {
       const res = watch.result();
       if (res.state === "pending") throw new Error("the window's price reads were still running");
       if (res.state === "failed") return await noList("nolist", res.why, { alert: failAlert(res.why) });
-      // The reference is the window's first read (section 3.3): it must be good and from the window's first 30 s. After a restart inside the
+      // The reference is the window's first read (section 3.3): it must be good and from the window's first poll interval (WATCH_POLL_MS, 15 s since item 3 of 2026-12-14; it was 30 s). After a restart inside the
       // window the reads begin late and there are no start prices: no list (fails closed).
       const first = res.rounds[0];
       if (!first || !first.ok || first.at >= win.startMs + WATCH_POLL_MS) {
@@ -3179,7 +3188,7 @@ export class Worker {
         return await noList("nolist", why, { alert: failAlert(why) });
       }
       const rule = `up more than ${preset.upPct}% over the last ${preset.windowMinutes} minutes${hm > 0 ? `, held ${hm} minutes` : ""}`;
-      const skipLine = listSkipsLine(built.skips);
+      const skipLine = listSkipsLine(built.skips, "pause");
       if (list.length === 0) return await noList("none", "0", { trading: `No names qualify for the live list for ${session} at ${where} (${rule}). The "list pending" hold stays and \`go\` is refused for this pause, so ${after()}.${skipLine ? `\n${skipLine}` : ""}\n${PAPER_ONLY}` });
       const blocked = await this.rescreenBlocked(date, heldBy, true);
       if (blocked) return blocked === RESCREEN_WINDOW_ASKED ? await notSwitched(blocked) : await noList("nolist", blocked, { alert: failAlert(blocked) });
@@ -3553,7 +3562,21 @@ export class Worker {
     const signal = this.strategy?.onTrade(t);
     if (!signal) return;
     this.d.log?.("info", "signal", { symbol: signal.symbol, price: signal.price });
-    this.gate.enter(signal).catch((err) => this.d.log?.("error", "gate_failed", { error: (err as Error).message.slice(0, 200) }));
+    const askedMs = this.d.now().getTime();
+    this.gate
+      .enter(signal)
+      .then((r) => this.noteStall((s) => s.decision(askedMs, this.d.now().getTime() - askedMs, r.status === "refused" && STALE_SIGNAL.test(r.reason))))
+      .catch((err) => this.d.log?.("error", "gate_failed", { error: (err as Error).message.slice(0, 200) }));
+  }
+
+  // Records only, never throws: feeds the stall log, then writes any finished stall's row (a warn row, so it is stored).
+  private noteStall(step: (s: StallLog) => void): void {
+    try {
+      step(this.stallLog);
+      for (const row of this.stallLog.take(this.d.now().getTime())) this.d.log?.("warn", "alpaca_stall", row);
+    } catch {
+      /* records only */
+    }
   }
 
   private async closeoutPhase(date: string, lastTry: boolean, closeAt: Date | null = null, path: "close-out" | "retry" = "close-out", timing?: CloseoutOptions["timing"]): Promise<void> {

@@ -13,7 +13,7 @@ const OPEN = z("14:30:00").getTime();
 const read = (over: Partial<NameRead>): NameRead => ({ p: 50, tt: OPEN + 60_000, dayO: 50, dayT: `${D}T05:00:00Z`, dayV: 100_000, dayVW: 50, mT: null, mL: null, ...over });
 function rounds(up: Record<string, number>): Round[] {
   const out: Round[] = [];
-  for (let t = OPEN; t <= OPEN + 15 * 60_000; t += 30_000) {
+  for (let t = OPEN; t <= OPEN + 15 * 60_000; t += 15_000) {
     const reads = new Map<string, NameRead>();
     for (const [s, open] of Object.entries(up)) reads.set(s, read({ p: open * 1.02, dayO: open, tt: t, dayV: 100_000 * open, dayVW: open, mT: t - 30_000, mL: open * 1.01 }));
     out.push({ at: t, ok: true, reads });

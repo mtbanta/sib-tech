@@ -192,7 +192,9 @@ test("pause row through the watch lists at every pass offset (instant requests, 
     const pc = row!.data!.presets as Record<string, { listed: number; skips: Record<string, number> }>;
     assert.equal(pc.conservative!.listed, 30);
     assert.equal(pc.aggressive!.listed, 30);
-    assert.ok(Date.parse(row!.data!.lastRound as string) >= PAUSE - 15_000);
+    // Item 2 of 2026-12-14 (after the 12:30 review): the last round is due 30 s before the pause and none starts later than 25 s before it.
+    const last = Date.parse(row!.data!.lastRound as string);
+    assert.ok(last >= PAUSE - 30_000 && last <= PAUSE - 25_000, `offset ${off}: ${row!.data!.lastRound}`);
     assert.ok(row!.at < PAUSE);
   }
 });

@@ -6,7 +6,8 @@
 // normal day. Load days and the afternoon load window are untouched (piece 7 waits for Michael's reading R1).
 //  - The window: the last RESCREEN_WINDOW_MINUTES (the preset's window, 15 conservative, 10 aggressive) before each pause, read by the same
 //    snapshot rounds as the morning (after-open.ts OpenWatch, one per pause), on the same watch set, while trading goes on. The last read is
-//    due 15 s before the pause and none starts later than 10 s before it (the close-out's quiet period, as the shadow watch of piece 1).
+//    due 30 s before the pause and none starts later than 25 s before it, so a round reaches its own 15 s limit no later than the
+//    close-out's 10 s quiet time begins (Michael's item 2 of 2026-12-14, after the 12:30 review; the same as the shadow watch's pause windows).
 //  - The hold: the "list pending" hold is written again for the pause (list-hold.ts, its own pair of day phases), once the pause's close-out
 //    has finished flat and before the flat mark lets `go` in.
 //  - The list: at the pause, from the window's reads in memory (no read at the pause), by the morning's rule with the window's start price as
@@ -30,7 +31,7 @@ export function resumedBeforeListView<D extends { phases: Record<string, string>
   return { ...day, phases: { ...day.phases, [holdPhase(n)]: day.phases[holdPhase(n)] ?? now.toISOString(), [rescreenPhase(n)]: rescreenValue("skipped", now, "trading resumed before it could run") } };
 }
 
-// The window's last read is due this long before the pause (piece 1's pause windows: 15 s; none starts later than 10 s before it).
+// The window's last read is due this long before the pause (30 s; none starts later than 25 s before it, as the shadow watch's windows).
 export const PAUSE_LIST_LAST_READ_BEFORE_MS = WATCH_PAUSE_GAP_MS + WATCH_PASS_SLACK_MS;
 
 export interface PauseWindow {
