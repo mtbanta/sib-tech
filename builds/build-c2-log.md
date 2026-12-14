@@ -3145,3 +3145,63 @@ The reviewer's report, received by message (summarized here):
 9. **Request count:** the market-data allowance is shared with the moved take-profit's `latestQuotes` in the sale path. Both watches together use at most 24 a minute, and no round runs while a sale runs or waits.
 
 **Group 1 has not seen `b3c076f`.** That commit changes only the stall row (group 2's records) and adds one line to the worker's pass after the close, `noteStall(atClose)`, which catches every throw and waits on nothing. Group 2 round 2 checks that it is records only. **The review copy `rv-a-g1` is deleted below** (verdict logged; no later round reuses it).
+
+### Group 2 round 2 (of 3) on `b3c076f`: CHANGES REQUIRED (written 2:18 PM CT Monday 2026-12-14, by `date`)
+
+The reviewer's report, received by message (summarized here):
+
+- **Verdict:** CHANGES REQUIRED, with one blocking finding. Nothing falls under checks 2, 7 or 10.
+- **Round 1's B1 and B2 are fixed, and notes 1 to 5 are answered.** The new after-close line is records only: it is synchronous, caught, awaits nothing, and cannot change, delay or break the pass.
+- **B1 (round 2): `endAt` and `lengthMs` come late.**
+  - Two other reads of the same view tell the stall log nothing: the gate's re-read before an entry, and the carried-position scan.
+  - When one of them finds Alpaca answering first, the worker skips its own refresh while the view is fresh. The stall then ends only at the worker's next own read.
+  - This is up to about one refresh interval late (about 5 s, or about 10 s with the order stream live). Probed: 25 s recorded against a true 20 s.
+  - `decisions` counts that tail, and `failures` counts the worker's own failed reads only.
+  - The header's "to the next good refresh" was untrue in this, the ordinary way a stall ends.
+  - Suggested fixes: (a) say so truly in the words, or (b) end the stall at the view's last read time, which needs a rule for an end before the first failure.
+- **Notes:**
+  1. `decisionsPartial: true` could appear with 0 decisions, after over 5,000 decisions between good reads, or across the close or a new date.
+  2. A decision still being decided at the close is never counted (covered by "answered by the time the row is written").
+  3. Clock-backwards oddities, not worth fixing.
+- **Full suite:** 2,925 of 2,925.
+- **Guard refusals:** 0.
+- **Slips (2):** a probe written in its scratch folder while the suite ran, and one inline `awk` program (a read of the review copy's `worker.ts`).
+
+**Round 3 changes (builder): words for B1, plus note 1, in `src/stall-log.ts`, the test file, and one worker comment.**
+
+- **B1, option (a), words only.** Option (a) was chosen because round 3 is the last allowed and it changes nothing outside the record. The header now says:
+  - a stall is seen through the worker's own refresh in its pass;
+  - other reads (the gate's, the scan's) are not seen;
+  - `endAt` can come up to one refresh interval (about 5 s, or about 10 s with the order stream live) after Alpaca's recovery, and `lengthMs` and `decisions` include that tail;
+  - `failures` counts the worker's own failed refreshes only;
+  - `firstFailureAt` is when that failure was noted (at its time limit when it timed out).
+- **Note 1:**
+  - the latest 5,000 decisions are now kept (the oldest dropped first);
+  - `decisionsPartial` is set only when a dropped decision was answered at or after the stall's start;
+  - the kept decisions are cleared at every good refresh, at the close and on a new trading date.
+- **Group 1's note 1 (a wording item):** the `pauseListPhase` comment now says "the window's first poll interval (`WATCH_POLL_MS`, 15 s since item 3 of 2026-12-14; it was 30 s)".
+- **Tests:** stall file 18 of 18.
+- **Builder's breaks, each caught (1 failing each):**
+  - partial ignoring the start;
+  - no clear on a new date (caught after a test for a date change within 10 minutes was added);
+  - no record of the drop.
+
+### Michael's answers on group 1's notes and the readings (2026-12-14, received before 2:20 PM CT by `date`), saved verbatim
+
+> Answers (save word for word in the C2 log):
+> 1. The first read within 15 s of the window opening: accepted (fails toward no list).
+> 2. Your hold-rule readings: confirmed (slots, 80% rounded up, a failed or abandoned round is a missing read, the list-time round must be good).
+> 3. Your stall-row readings: confirmed (a stall from the last good read to the next; delayed means over 1 s; the 25-second gap and the 30-second last read).
+> 4. After tonight's deploy: one tests-and-comments commit with the four timing-guard tests, N-B, N-C, O3 and the two comment wordings. Group 1, up to 3 rounds, stopping at a pass. No worker deploy needed for tests and comments.
+> 5. The pause cut-off of about 1 s: accepted as a missing read.
+
+**Builder's reading of item 4, for Michael to confirm:**
+- N-B, N-C and O3 are already in `b4b783c` (group 1 PASS), so tonight's commit carries their strengthened forms from group 1's notes:
+  - N-B on the 15 s grid used in production;
+  - N-C's twin for the list step's busy skip (M5);
+  - the four timing-guard tests: M5, M8, M9 and M11, the last from probe P1.
+- "The two comment wordings": the worker's pause-pass comment was fixed in `b3c076f`, and the `pauseListPhase` "first 30 s" comment in group 2's round 3 commit. So tonight's commit takes whatever group 2's last round leaves, plus the shadow-watch test "R2 note 3" comment (group 1's note 4).
+
+**Item 3 and the round 3 words:** "a stall from the last good read to the next" is confirmed. Round 3's header says "last good read" means the worker's own refresh, and that the end can come up to one refresh interval late after another read sees Alpaca answer first (group 2 round 2's B1).
+
+**Round 3 started (written 2:23 PM CT, after a `date` of 2:19:57 PM and a full suite):** `fba3723` was committed and pushed (full suite 2,927 of 2,927). Group 2 round 3, the last allowed, has started on the same review copy, brought forward to `fba3723`.
