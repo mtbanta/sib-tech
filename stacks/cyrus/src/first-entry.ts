@@ -9,7 +9,7 @@
 // The afternoon load window is after 10:30, so this never touches it either.
 import { MIN_MINUTES_AFTER_OPEN } from "./limits.ts";
 import { isLoadDay } from "./load-mode.ts";
-import { LIST_WRITTEN_PHASE, listStepOutcome, listStepWords } from "./list-hold.ts";
+import { LIST_TIME_MARK_PHASE, LIST_WRITTEN_PHASE, listHoldOn, listStepOutcome, listStepWords } from "./list-hold.ts";
 import { MIDDAY_PHASE } from "./midday.ts";
 import type { DayRecord } from "./store.ts";
 import { addMinutes, centralClock } from "./time.ts";
@@ -48,5 +48,8 @@ export function firstEntryClause(day: Pick<DayRecord, "phases" | "openAt"> | nul
     if (day?.phases[LIST_WRITTEN_PHASE] || day?.phases[MIDDAY_PHASE]) return null;
     return `${listStepWords({ outcome: out.outcome, detail: out.detail }, f.clock)}, so no entries until the mid-day pause's re-screen writes a list`;
   }
+  // Unreviewed fix for group 2 round 6 finding 1 (for Michael; wording only): the list step wrote its list (its mark is there) but the hold
+  // was not cleared, so entries are still refused: the line names no first entry rather than "first entry 8:45 AM CT, after the live list".
+  if (f.afterList && day?.phases[LIST_TIME_MARK_PHASE] && !day.phases[LIST_WRITTEN_PHASE] && listHoldOn(day)) return null;
   return `first entry ${f.afterList ? `${f.clock}, after the live list` : f.clock}`;
 }
