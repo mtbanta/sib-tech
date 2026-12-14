@@ -6,7 +6,7 @@ import { OpenWatch } from "../src/after-open.ts";
 import { AlpacaData } from "../src/alpaca-data.ts";
 import { AlpacaTrading, ASSETS_TIMEOUT_MS } from "../src/alpaca-trading.ts";
 import { settings as testSettings } from "./helpers.ts";
-import { PRESETS, ShadowWatch, WATCH_MAX_FAILED_ROUNDS, WATCH_PAUSE_GAP_MS, dayIsToday, shadowCushion, failureWaitMs, parseSnapshots, prefilter, wouldBeList, type NameRead, type PassContext, type Round, type ShadowDeps } from "../src/shadow-watch.ts";
+import { PRESETS, ShadowWatch, WATCH_MAX_FAILED_ROUNDS, WATCH_PAUSE_GAP_MS, WATCH_POLL_MS, dayIsToday, shadowCushion, failureWaitMs, parseSnapshots, prefilter, wouldBeList, type NameRead, type PassContext, type Round, type ShadowDeps } from "../src/shadow-watch.ts";
 import { parseShadowWatch, parseWatchMinDollarVolume, parseWatchSetSize, loadSettings } from "../src/config.ts";
 import { STORED_INFO_EVENTS } from "../src/run-log.ts";
 import type { Bar } from "../src/screen.ts";
@@ -744,6 +744,10 @@ test("R2 note 2: a pause window whose first grid time was skipped (busy) has no 
 
 // Changed by Michael's decision 2 of 2026-12-14: the list-time round is still its own grid point (12 slots on the 30 s grid, 10 needed), but one
 // or two skipped rounds are missing reads, not failures; three are too few.
+// The tests-and-comments commit (group 1 round 1's note 4): this test builds the OLD pause timing, reads every 30 s (pollMs 30 s) with the
+// list-time read 15 s before the pause, off that grid. It stays valid as a unit test of wouldBeList's hold rule, but it is not today's
+// timing: since Michael's items 2 and 3 of 2026-12-14 (after the 12:30 review) both watches read every 15 s and a pause window's last read
+// is due 30 s before the pause, on the grid (21 slots in the hold time, 17 needed; see pause-list-2026-12-13.test.ts and N-B on the 15 s grid).
 test("R2 note 3 (decision 2 of 2026-12-14): at a pause, one or two skipped rounds in the hold span are missing reads; three are too few (the list-time round is its own grid point)", () => {
   const pause = Date.parse("2026-12-14T16:30:00Z");
   const start = pause - 15 * 60_000;
@@ -798,6 +802,25 @@ test("N-B: a read with no price is not a read present (three such slots leave 8 
   const rs2: Round[] = [];
   for (let t = OPEN; t <= end; t += 30_000) rs2.push(round(t, { A: { p: t >= end - 120_000 && t < end - 60_000 ? null : 51, dayO: 50, tt: t, mT: t - 30_000, mL: 50.5 } }));
   assert.deepEqual(wouldBeList(["A"], rs2, openOpts()).list.map((x) => x.symbol), ["A"]);
+});
+
+// The tests-and-comments commit (Michael's answer 4 of 2026-12-14; group 1 round 1's note 6): N-B again on the 15 s grid both watches read
+// on in production (WATCH_POLL_MS): 21 slots in the 5-minute hold time, 17 needed (80% rounded up). The 30 s test above is kept.
+test("N-B on the 15 s grid: a read with no price is not a read present (five such slots leave 16 of 21: too few; four leave 17: listed)", () => {
+  const end = OPEN + 15 * 60_000;
+  const o = { ...openOpts(), pollMs: WATCH_POLL_MS };
+  assert.equal(WATCH_POLL_MS, 15_000);
+  const rounds = (from: number, to: number): Round[] => {
+    const rs: Round[] = [];
+    for (let t = OPEN; t <= end; t += 15_000) rs.push(round(t, { A: { p: t >= from && t < to ? null : 51, dayO: 50, tt: t, mT: t - 30_000, mL: 50.5 } }));
+    return rs;
+  };
+  const r = wouldBeList(["A"], rounds(end - 150_000, end - 75_000), o);
+  assert.deepEqual(r.skips, { "too few reads in the hold time": 1 });
+  assert.deepEqual([r.holdSlots, r.holdSlotsGood, r.holdSlotsNeeded], [21, 21, 17], "the rounds were good; only the name's price was missing");
+  // The control: four such slots leave 17 of 21, exactly the 80%: the name is listed.
+  assert.deepEqual(wouldBeList(["A"], rounds(end - 135_000, end - 75_000), o).list.map((x) => x.symbol), ["A"]);
+  assert.deepEqual(wouldBeList(["A"], rounds(0, 0), o).list.map((x) => x.symbol), ["A"], "every read present");
 });
 
 test("N-C: a round skipped because busy is followed by the next one 15 s later, not 30", async () => {
