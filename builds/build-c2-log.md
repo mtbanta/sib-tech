@@ -3269,4 +3269,4 @@ The builder asked two questions with the question tool. Michael's answers are hi
 
 The tail-and-tries probes are the reviewer's.
 
-**Round 4 started (written 2:46 PM CT Monday 2026-12-14, by `date`):** `8bf95ba` was committed and pushed (full suite 2,927 of 2,927). Group 2 round 4, the extra round Michael approved, has started on the same review copy, brought forward to `8bf95ba`.
+**Round 4 started (written 2:40 PM CT Monday 2026-12-14, by `date` 2:40:32 PM; first given as 2:46 PM, a slip):** `8bf95ba` was committed and pushed (full suite 2,927 of 2,927). Group 2 round 4, the extra round Michael approved, has started on the same review copy, brought forward to `8bf95ba`.
