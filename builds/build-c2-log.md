@@ -1306,3 +1306,74 @@ The reviewer's report (a fresh reviewer), received by message (summarized):
 - the 7:05 AM answers of 2026-11-17 moved from Superseded to Spent, with a note that their answer 3 is carried, restated, by the 7:50 AM message's item 2.
 
 **Left as non-blocking:** the P-all wording across entries, entry 83's note, the archive 15 against archive 16 citation, and the proof's nested-heading case. None changes what is copied or what is in force.
+
+## Item 1, group 2 round 3 (the last allowed) on `7bfa315`: STOP AND FLAG MICHAEL (written 5:17 PM CT Monday 2026-12-14, by `date` 5:16 PM)
+
+The reviewer's report (a fresh reviewer), received by message (summarized):
+
+- **Verdict:** STOP AND FLAG MICHAEL, only because round 3 still has blocking findings. Nothing falls under checks 2, 7 or 10. Documentation only.
+- **Round 2 fixes:**
+  - Entry 30 is fixed: whole lines, and the code still checks every 10 s.
+  - The strict proof is fixed; the reviewer's own 7 breaks all failed.
+  - Entry 47's date and the header's date wording are fixed.
+  - The builder's records fix is only partly done (finding 1).
+- **Blocking findings:**
+  1. **Builder's text under "saved verbatim" headings is shown as Michael's words:**
+     - entry 36 block 2;
+     - entry 51 block 2 (a build report, partly spent);
+     - entry 56 block 2;
+     - entry 62;
+     - entry 70 blocks 3 and 4;
+     - the builder's questions in entries 161, 163, 175 (block 3) and 180.
+
+     So the header's "headed as saved verbatim ... is Michael's own words" is false in those places. The fix: name those lines as the builder's in each note, call entry 51's block 2 spent build text, and add "except lines the note names as the builder's" to the header.
+  2. **Superseded figures kept in force:**
+     - entries 17 and 18 (stuck retries at 40 requests a minute and 15 in 5 s, each counted at 10) were replaced by the shared budget (entry 35) and by 60 of a shared 75 ("Michael's decisions (2026-11-17, about 8:25 AM)", decision 2), as `risk.ts` and `request-budget.ts` show;
+     - entry 19 ("never below the reserve of 80" for close-out retries) was replaced by entry 35's item A (a floor of 20, `P1_FLOOR`).
+
+     The fix: in-part lines and corrected notes for entries 17, 18 and 19.
+  3. **A decision in force is missing:** Michael's standing requirement of 2026-11-11 (an afternoon load window on any day) has a saved original. It is the bold line "Michael's standing requirement (2026-11-11), recorded in CLAUDE.md:" in archive 1, under "Wednesday 2026-11-11 slowdown investigation: simulation and Fly metrics (written at about 12:40 PM; local and read only)". The fix: add it as an entry, the builder's record, refined by entries 24, 27 and 28.
+- **Found true:**
+  - the split (archive 23 byte for byte; the index; the 12 carried sections; the live log of open work and recent records, with nothing open lost; no live-log line equal to a copied line);
+  - CLAUDE.md and `common-rules.txt` (Michael's words untouched; the key-file wording matching every tool);
+  - no dashes or secrets.
+- **Non-blocking notes:**
+  - the 2026-11-24 evening answers' item 1 first clause may not be replaced (Michael's call);
+  - entry 3's "back off only on a rate-limit error" against entry 30's "always with backoff";
+  - entries 160, 162 and 163 cite headings held twice (valid);
+  - the scope leaves out build C's rulings and the `c2-proposal` files (the header says so);
+  - earlier non-blocking items stay.
+- **Slips:** one first `git show` outside the time-limit script, saved by the harness under the home folder (not opened, rerun through the script). Guard refusals: 0.
+
+**What this means:** item 1 stops at its last approved round, for Michael's decision. It is documentation only, and nothing in it touches the worker. Its three commits (`0fc92cd`, `d5527d3`, `7bfa315`) are already on `main` and on GitHub, because the piece was committed to `main` before its review, as documentation commits have been. The builder prepares unreviewed fixes for the three findings on a branch of their own (below), for Michael's choice: an extra round on those fixes, or another course. Items 2 and 3 go on; neither depends on item 1.
+
+## Item 2, group 1 round 1 (of up to 3) on `8f631cd`: PASS (written 5:17 PM CT Monday 2026-12-14, by `date` 5:16 PM)
+
+The reviewer's report, received by message (summarized):
+
+- **Verdict:** PASS, with no blocking findings and nothing under checks 2, 7 or 10. Under Michael's rule, group 1 stops here.
+- **Found true:**
+  - all of answer 4 is there: M5 and M8 in `timing-guards-2026-12-14.test.ts`, M9 and M11 in `pause-list-2026-12-13.test.ts`, N-B on the 15 s grid (the 30 s one kept), N-C for `OpenWatch` (the M5 test), O3 unchanged, and the comment wordings (R2 note 3, `stall-log.ts`'s notes 1 to 4; `pauseListPhase` already said 15 s);
+  - nothing more was changed.
+- **No executable line changed under `src`:** only `stall-log.ts` changed, and all 20 changed lines are `//` comments in the leading block. With comments removed the file is identical.
+- **The comments are true:** 10.5 s and 21.5 s plus the answering try's time; a 4xx other than 429 fails at once; settings and clock are due 30 s after the pass's own time; `flushDigest` is awaited in the pass.
+- **The reviewer's own mutations, all caught:**
+  - M5 at 30 s and 5 s;
+  - M8 at +10, +7, +4 and removed;
+  - M9 at 30 s, 20 s and `>`;
+  - M11 at twice the slack, `>=` and removed;
+  - the N-B guards;
+  - and back to v69's values (`WATCH_POLL_MS` 30 s failed 11 tests; `WATCH_PAUSE_GAP_MS` 10 s failed 19).
+
+  The 5 s-late controls pass, so the pins hold nothing false.
+- **Full suite:** typecheck clean; 2,932 of 2,932.
+- **Non-blocking notes:**
+  1. The new test file's header claim "no round starts more than 5 s after the window's last read is due" holds for rounds started by `OpenWatch`'s own passes. In the morning, the list step's retries (`freshRound`) start rounds about 30 s and 60 s after the list time, by design. The suggested words are "no round started by its own passes ...".
+  2. The M11 test checks only `begin`, though its title also names `onPass` (true, since `pauseWindowPass` calls both together).
+- **Slips:**
+  - small output files read with `cat` and the Read tool;
+  - one `git diff -G` scan matched an unexplained line; it was replaced by an exact script that found nothing.
+
+  Guard refusals: 0.
+
+**Next:** merge `tests-comments-2026-12-14` into `main` with `--no-ff` (no worker deploy, by Michael's words). The two notes go to the handoff as wording for a later commit, not built now, because group 1 has passed.
