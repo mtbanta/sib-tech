@@ -76,8 +76,8 @@ export function listStepOutcome(day: Pick<DayRecord, "phases"> | null | undefine
 export const EMPTY_WATCH_SET_DETAIL = "the watch set is empty";
 export const NO_WATCH_SET_PREFIX = "no watch set: ";
 export function listStepWords(out: { outcome: "none" | "failed"; detail: string }, listClock: string): string {
-  if (out.outcome === "none") return out.detail === EMPTY_WATCH_SET_DETAIL ? "today's watch set is empty (no name passed the 8:15 filter) and there is no live list today" : `no names qualified for the live list at ${listClock}`;
-  if (out.detail.startsWith(NO_WATCH_SET_PREFIX)) return `there is no watch set today (the 8:15 read failed: ${out.detail.slice(NO_WATCH_SET_PREFIX.length, NO_WATCH_SET_PREFIX.length + 100)}) and no live list`;
+  if (out.outcome === "none") return out.detail === EMPTY_WATCH_SET_DETAIL ? `today's watch set is empty (no name passed the 8:15 filter) and there is no live list at ${listClock}` : `no names qualified for the live list at ${listClock}`;
+  if (out.detail.startsWith(NO_WATCH_SET_PREFIX)) return `there is no watch set today (the 8:15 read failed: ${out.detail.slice(NO_WATCH_SET_PREFIX.length, NO_WATCH_SET_PREFIX.length + 100)}) and no live list at ${listClock}`;
   return `the live list could not be built at ${listClock}${out.detail ? ` (${out.detail.slice(0, 100)})` : ""}`;
 }
 
@@ -110,6 +110,8 @@ export function listHoldState(day: Pick<DayRecord, "phases"> | null | undefined,
 // "until" for a hold with no list coming from the list step: the next pause list if one is still to come, otherwise the rest of today; and
 // `load afternoon` while it is still accepted.
 function laterWords(c: ListChances | undefined): string {
-  const base = c?.list ? `until ${c.list} writes a list` : "for the rest of today";
-  return c?.afternoon ? `${base}; \`load afternoon\` is still accepted until ${c.afternoon}` : base;
+  // Round 6 (group 2 finding 2 of round 5): `load afternoon` named with its conditions, never as if it were accepted now.
+  const window = c?.afternoon ? `an afternoon load window writes one (\`load afternoon\` at a mid-day pause, or after your own \`stop\` once that pause's close-out is flat, until ${c.afternoon})` : null;
+  if (c?.list) return window ? `until ${c.list} or ${window}` : `until ${c.list} writes a list`;
+  return window ? `for the rest of today, unless ${window}` : "for the rest of today";
 }

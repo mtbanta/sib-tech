@@ -1129,11 +1129,23 @@ export class CommandProcessor {
     } catch {
       return { list: null, afternoon };
     }
+    // Round 6 (group 1 note of round 5): no pause re-screen runs from the last entry time on (rescreenStep: "no entries are left today").
+    if (now >= mt.lastEntryAt) return { list: null, afternoon };
     if (!day.phases[rescreenPhase(1)] && !(p1?.resumedAt && !p1.on)) return { list: now < mt.pauseAt ? `the mid-day pause's re-screen (${centralClock(mt.pauseAt)})` : "the mid-day pause's re-screen", afternoon };
     const at2 = secondPauseAt(day);
     if (!at2 || day.phases[rescreenPhase(2)] || day.phases[MIDDAY2_SKIPPED_PHASE]) return { list: null, afternoon };
-    if (p1?.on) return { list: `the second pause's re-screen (${centralClock(at2)}, once trading has resumed by \`go\`)`, afternoon };
+    // Round 6 (group 2, non-blocking note of round 5): the second pause decides at its own time whether it runs, so a `go` after it is too late.
+    if (p1?.on) return { list: now < at2 ? `the second pause's re-screen (${centralClock(at2)}, if you send \`go\` before then)` : null, afternoon };
     if (secondPauseSkipWhy({ p1, afternoonStarted: false })) return { list: null, afternoon };
+    // Round 6 (group 2 finding 1 of round 5): the second pause's own record. Once it has resumed and is not on, its re-screen (if not already
+    // recorded above) is skipped at the next pass, so none is promised. A failed read promises none.
+    let p2: MiddayPause | null;
+    try {
+      p2 = await readPause2(this.d.store, day.tradeDate);
+    } catch {
+      return { list: null, afternoon };
+    }
+    if (p2?.resumedAt && !p2.on) return { list: null, afternoon };
     return { list: now < at2 ? `the second pause's re-screen (${centralClock(at2)})` : "the second pause's re-screen", afternoon };
   }
 
@@ -1302,7 +1314,7 @@ export class CommandProcessor {
     // that write returned, which carries the hold's phases). Still on (its clear by the window's list failed): the reply never says trading
     // resumed. The gate refuses by the hold either way.
     const holdOn = listHoldOn(written);
-    const holdWords = `the "list pending" hold is still on (the window's list could not clear it), so entries stay refused until a written list clears it. `;
+    const holdWords = `the "list pending" hold is still on (the window's list could not clear it), so entries stay refused for the rest of today: nothing tries the clear again, and only another afternoon load window's list could clear it. `;
     await this.say(
       `${previous ? "Afternoon load window on again (the earlier one ended early by your stop or flatten) " : "Afternoon load window on "}until ${centralClock(end)}: ${loadWindowRules(exits)}; at most ${LOAD_MAX_POSITION_USD} dollars a position and up to ${MAX_TRADES_PER_MINUTE_LOAD_DAY} orders a minute (your ruling, this window only). ${r.switched ? `The live list is now ${r.list.length} cheap names (posted in trading). ` : ""}${clearsStop ? (facts.pause?.on ? `Stop cleared, and ${facts.pauseNo === 2 ? "the second mid-day pause" : "the mid-day pause"} is over: ${holdOn ? holdWords : "trading resumed. "}` : `Stop cleared: ${holdOn ? holdWords : "trading resumed. "}`) : holdOn ? `${facts.pauseNo === 2 ? "The second mid-day pause" : "The mid-day pause"} is over, but ${holdWords}` : `Resumed: ${facts.pauseNo === 2 ? "the second mid-day pause" : "the mid-day pause"} is over. `}At ${centralClock(end)} entries pause and a close-out sells to flat; trading does not resume on its own after it. The loss stop counts from the open; the regular close-out runs at ${closeoutAt}. In force for this window only: ${exitsInWords(exits)}${exits.stopCents === DEFAULT_LOAD_EXITS.stopCents && exits.takeProfitCents === DEFAULT_LOAD_EXITS.takeProfitCents ? " (the defaults)" : `; after it, back to the defaults (${exitsInWords(DEFAULT_LOAD_EXITS)})`}.`,
     );

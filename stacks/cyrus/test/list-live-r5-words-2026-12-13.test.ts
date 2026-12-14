@@ -58,7 +58,7 @@ test("B1: an empty 8:15 watch set: the Armed line says there is no live list and
   const { r } = await morning({ set: [], result: () => ({ state: "pending" }) });
   for (const t of ["14:15:00", "14:15:05", "14:20:00", "14:25:00", "14:25:05"]) { await r.at(t); await settle(); }
   const armed = armedOf(r);
-  assert.match(armed, /; today's watch set is empty \(no name passed the 8:15 filter\) and there is no live list today, so no entries until the first pause's re-screen writes a list\.$/);
+  assert.match(armed, /; today's watch set is empty \(no name passed the 8:15 filter\) and there is no live list at 8:45 AM CT, so no entries until the mid-day pause's re-screen writes a list\.$/);
   assert.doesNotMatch(armed, ENTRIES_ON);
 });
 
@@ -66,7 +66,7 @@ test("B1: the 8:15 watch set failing 3 times: the Armed line says there is no wa
   const { r } = await morning({ watchFails: true, result: () => ({ state: "pending" }) });
   for (const t of ["14:15:00", "14:15:05", "14:15:40", "14:16:45", "14:17:00", "14:20:00", "14:25:00", "14:25:05"]) { await r.at(t); await settle(); }
   const armed = armedOf(r);
-  assert.match(armed, /; there is no watch set today \(the 8:15 read failed: daily bars unavailable\) and no live list, so no entries until the first pause's re-screen writes a list\.$/);
+  assert.match(armed, /; there is no watch set today \(the 8:15 read failed: daily bars unavailable\) and no live list at 8:45 AM CT, so no entries until the mid-day pause's re-screen writes a list\.$/);
   assert.doesNotMatch(armed, ENTRIES_ON);
 });
 
@@ -138,15 +138,18 @@ test("B3: listHoldState's until: the next pause list when one is left, else the 
   const day = { phases: { [LIST_HOLD_PHASE]: "t", [LIST_TIME_PHASE]: "t|none|0" } };
   assert.equal(listHoldState(day, { ...o, chances: { list: "the second pause's re-screen (12:30 PM CT)", afternoon: null } })!.until, "until the second pause's re-screen (12:30 PM CT) writes a list");
   assert.equal(listHoldState(day, { ...o, chances: { list: null, afternoon: null } })!.until, "for the rest of today");
-  assert.equal(listHoldState(day, { ...o, chances: { list: null, afternoon: "1:30 PM CT" } })!.until, "for the rest of today; `load afternoon` is still accepted until 1:30 PM CT");
+  // Round 6 (group 2 finding 2 of round 5): `load afternoon` with its conditions, never "accepted" now.
+  const window = "an afternoon load window writes one (`load afternoon` at a mid-day pause, or after your own `stop` once that pause's close-out is flat, until 1:30 PM CT)";
+  assert.equal(listHoldState(day, { ...o, chances: { list: null, afternoon: "1:30 PM CT" } })!.until, `for the rest of today, unless ${window}`);
+  assert.equal(listHoldState(day, { ...o, chances: { list: "the second pause's re-screen (12:30 PM CT)", afternoon: "1:30 PM CT" } })!.until, `until the second pause's re-screen (12:30 PM CT) or ${window}`);
   assert.equal(listHoldState(day, o)!.until, "for the rest of today", "no chances read: never a promise");
   assert.equal(listHoldState({ phases: { [LIST_HOLD_PHASE]: "t" } }, { ...o, now: new Date(OPEN + 10 * 60_000) })!.until, "until then");
   assert.equal(listHoldState({ phases: { [LIST_HOLD_PHASE]: "t" } }, o)!.until, "until a written list clears it");
   // Round 4 note: a hold left on after the setting went off never says the list step is running.
   assert.equal(listHoldState({ phases: { [LIST_HOLD_PHASE]: "t" } }, { ...o, listModeOn: false })!.words, "the live list is not in force (its hold could not be cleared, and the list time is switched off)");
   // The 8:15 outcomes in their own words.
-  assert.equal(listHoldState({ phases: { [LIST_TIME_PHASE]: "t|none|the watch set is empty" } }, o)!.words, "today's watch set is empty (no name passed the 8:15 filter) and there is no live list today");
-  assert.equal(listHoldState({ phases: { [LIST_TIME_PHASE]: "t|failed|no watch set: daily bars unavailable" } }, o)!.words, "there is no watch set today (the 8:15 read failed: daily bars unavailable) and no live list");
+  assert.equal(listHoldState({ phases: { [LIST_TIME_PHASE]: "t|none|the watch set is empty" } }, o)!.words, "today's watch set is empty (no name passed the 8:15 filter) and there is no live list at 8:45 AM CT");
+  assert.equal(listHoldState({ phases: { [LIST_TIME_PHASE]: "t|failed|no watch set: daily bars unavailable" } }, o)!.words, "there is no watch set today (the 8:15 read failed: daily bars unavailable) and no live list at 8:45 AM CT");
   assert.equal(listHoldState({ phases: { [LIST_TIME_PHASE]: "t|failed|no snapshot round worked" } }, o)!.words, "the live list could not be built at 8:45 AM CT (no snapshot round worked)");
 });
 
@@ -161,7 +164,7 @@ test("B3: a go at the first pause after its re-screen failed names the second pa
   assert.ok(listHoldOn(await store.getDay(D)));
   r.ownerSays("status", "16:36:00");
   await r.at("16:36:05");
-  assert.match(r.said("commands").at(-1) ?? "", /List hold: on, entries refused: no names qualified for the live list at 8:45 AM CT \(until the second pause's re-screen \(12:30 PM CT, once trading has resumed by `go`\) writes a list\)/);
+  assert.match(r.said("commands").at(-1) ?? "", /List hold: on, entries refused: no names qualified for the live list at 8:45 AM CT \(until the second pause's re-screen \(12:30 PM CT, if you send `go` before then\) writes a list\)/);
   const before = r.said("commands").length;
   r.ownerSays("go", "16:40:00");
   await r.at("16:40:05");
@@ -193,7 +196,7 @@ test("B2: load afternoon whose hold clear fails: the reply never says trading re
   assert.ok(listHoldOn(await store.getDay(D)), "the clear failed, so the hold is still on");
   const on = r.said("commands").slice(before).filter((t) => t.startsWith("Afternoon load window on"));
   assert.equal(on.length, 1, JSON.stringify(r.said("commands").slice(before)));
-  assert.match(on[0]!, /The mid-day pause is over, but the "list pending" hold is still on \(the window's list could not clear it\), so entries stay refused until a written list clears it\. /);
+  assert.match(on[0]!, /The mid-day pause is over, but the "list pending" hold is still on \(the window's list could not clear it\), so entries stay refused for the rest of today: nothing tries the clear again, and only another afternoon load window's list could clear it\. /);
   assert.doesNotMatch(on[0]!, /Resumed:|trading resumed/);
   r.ownerSays("status", "16:42:00");
   await r.at("16:42:05");

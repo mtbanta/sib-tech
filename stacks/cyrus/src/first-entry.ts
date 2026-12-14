@@ -9,7 +9,8 @@
 // The afternoon load window is after 10:30, so this never touches it either.
 import { MIN_MINUTES_AFTER_OPEN } from "./limits.ts";
 import { isLoadDay } from "./load-mode.ts";
-import { listStepOutcome, listStepWords } from "./list-hold.ts";
+import { LIST_WRITTEN_PHASE, listStepOutcome, listStepWords } from "./list-hold.ts";
+import { MIDDAY_PHASE } from "./midday.ts";
 import type { DayRecord } from "./store.ts";
 import { addMinutes, centralClock } from "./time.ts";
 
@@ -36,11 +37,16 @@ export function firstEntryClock(day: Pick<DayRecord, "phases" | "openAt"> | null
 
 // The first entry clause of the Armed and morning lines (round 5 of piece 3, group 2 B1 of round 4; wording only): "first entry 8:45 AM CT,
 // after the live list", or, when the list step has already ended with no list (an empty or failed 8:15 watch set, or none at the list time),
-// that there is no list, so no entries until the first pause's re-screen writes a list. Null when the line names no first entry.
+// that there is no list, so no entries until the mid-day pause's re-screen writes a list. Null when the line names no first entry.
 export function firstEntryClause(day: Pick<DayRecord, "phases" | "openAt"> | null | undefined, setting: number | undefined, listMinutes?: number): string | null {
   const f = firstEntryAt(day, setting, listMinutes);
   if (!f) return null;
   const out = f.afterList ? listStepOutcome(day) : null;
-  if (out && out.outcome !== "done") return `${listStepWords({ outcome: out.outcome, detail: out.detail }, f.clock)}, so no entries until the first pause's re-screen writes a list`;
+  if (out && out.outcome !== "done") {
+    // Round 6 (group 2 finding 3 of round 5): the "no list" words only while no later list has cleared the hold and the mid-day pause (its
+    // close-out, then its re-screen) is still to come; otherwise (a re-arm later in the day) the line names no first entry.
+    if (day?.phases[LIST_WRITTEN_PHASE] || day?.phases[MIDDAY_PHASE]) return null;
+    return `${listStepWords({ outcome: out.outcome, detail: out.detail }, f.clock)}, so no entries until the mid-day pause's re-screen writes a list`;
+  }
   return `first entry ${f.afterList ? `${f.clock}, after the live list` : f.clock}`;
 }

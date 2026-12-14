@@ -86,7 +86,7 @@ test("(b) an empty 8:15 watch set: resume before the open says entries stay refu
   await r.at("14:20:05");
   const reply = r.said("commands").find((t) => t.startsWith("Stop cleared")) ?? "";
   // Round 5 (group 2 B3 of round 4): the 8:15 outcome in its own words, never as if 8:45 had passed.
-  assert.equal(reply, `Stop cleared, but today's watch set is empty (no name passed the 8:15 filter) and there is no live list today, so entries stay refused (the "list pending" hold) until the mid-day pause's re-screen (10:30 AM CT) writes a list.`);
+  assert.equal(reply, `Stop cleared, but today's watch set is empty (no name passed the 8:15 filter) and there is no live list at 8:45 AM CT, so entries stay refused (the "list pending" hold) until the mid-day pause's re-screen (10:30 AM CT) writes a list.`);
   assert.doesNotMatch(reply, ENTRIES_ON);
   r.ownerSays("status", "14:20:10");
   await r.at("14:20:15");
