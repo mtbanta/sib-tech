@@ -22,7 +22,7 @@ import { Liquidator, OPEN_STATUSES, SellGate, flattenLegs } from "./sells.ts";
 import { MoveWatch } from "./moved-take-profit.ts";
 import { CancelSeen } from "./cancel-seen.ts";
 import { EndedReports } from "./ended-reports.ts";
-import type { Order } from "./alpaca-trading.ts";
+import type { Order, RiddenStall } from "./alpaca-trading.ts";
 import { formatLiveList } from "./universe.ts";
 import { priceCeilingFor, priceSkipLine } from "./screen.ts";
 import type { Settings } from "./config.ts";
@@ -42,7 +42,7 @@ import { TURN_DOWN_CONTROL, isSuperseded, laterListOn, latestListBy, parseTurnDo
 import { LIST_STEP_LATEST_MS, LIST_STEP_WAITS_MS, LIST_TIME_PHASE, PROVISIONAL_STREAM_SIZE, SWITCH_SETTLE_MS, WATCH_SET_CONTROL, WATCH_SET_WAITS_MS, listSkipsLine, type OpenWatch } from "./after-open.ts";
 import { r1On } from "./r1.ts";
 import { CLOSEOUT_QUIET_MS, TRAIL_CAPPED, isUncappedEntry, stopInForce, Trail, trailStateKey, trailUsed, uncappedTakeAt } from "./trail.ts";
-import { STALE_SIGNAL, StallLog } from "./stall-log.ts";
+import { RiddenLog, STALE_SIGNAL, StallLog } from "./stall-log.ts";
 import type { SelfMonitor } from "./self-monitor.ts";
 import { SCREEN_MINUTES_BEFORE_OPEN, AFTERNOON_FLAT_PHASE, AFTERNOON_PAUSE_REASON, LOAD_ENTRY_WAIT_MS, LOAD_NOTE_PHASE, afternoonCloseoutPending, afternoonLoadStart, afternoonLoadWindow, inLoadWindow, isLoadDay, loadExitsAt, loadLine, loadWindow, type LoadExits } from "./load-mode.ts";
 import { BusyPlaceholder } from "./strategy.ts";
@@ -328,6 +328,8 @@ export class Worker {
   private lastViewError = 0;
   // Michael's item 1 of 2026-12-14 (after the 12:30 review): one stored row per Alpaca stall like the 11:34 one (records only; see noteStall).
   private readonly stallLog = new StallLog();
+  // Michael's item 3 of 2026-12-14, evening: reads the Alpaca client's tries rode through for 20 s or more (records only; see noteRiddenStall).
+  private readonly riddenLog = new RiddenLog();
   private lastLossCheckAlert = 0;
   private lastCommandReadOk: number | null = null;
   private startedAtMs: number | null = null;
@@ -1722,6 +1724,7 @@ export class Worker {
     }
 
     const date = etDate(now);
+    this.writeRidden(date, false); // item 3 of 2026-12-14, evening: rows of an earlier date, at once (records only, never throws)
     // Review round 5 (finding 3): if today's record cannot be read, the pass carries on with the copy held in memory, so the
     // daily loss stop, the missing-exit check and the close-out are still scheduled. Only a copy of TODAY counts; with none,
     // the pass fails as before (and the broker-only close-out stands by). The order gate does not use this copy: it reads the
@@ -1905,6 +1908,7 @@ export class Worker {
       // Michael's item 1 of 2026-12-14 (after the 12:30 review), group 2 round 1 (B1): after the close the view is no longer refreshed, so the
       // stall log writes a stall still open (endAt null, openAtClose) and every row still in its wait now, before any deploy after the close.
       if (!inSession && day.closeAt && now >= day.closeAt) this.noteStall((s) => s.atClose(date));
+      if (!inSession && day.closeAt && now >= day.closeAt) this.writeRidden(date, true); // item 3 of 2026-12-14, evening: every kept row
       await this.flushDigest();
       await this.stopGapStep(date, now);
       if (inSession && now.getTime() - this.lastStatsEvent >= STATS_EVERY_MS) {
@@ -3567,6 +3571,25 @@ export class Worker {
       .enter(signal)
       .then((r) => this.noteStall((s) => s.decision(askedMs, this.d.now().getTime() - askedMs, r.status === "refused" && STALE_SIGNAL.test(r.reason))))
       .catch((err) => this.d.log?.("error", "gate_failed", { error: (err as Error).message.slice(0, 200) }));
+  }
+
+  // Michael's item 3 of 2026-12-14, evening (records only, never throws): the Alpaca client's observer (main.ts) hands over a read its tries
+  // rode through for 20 s or more. Called inside the client's read, so it only keeps the row in memory; the passes write it (writeRidden).
+  noteRiddenStall(info: RiddenStall): void {
+    try {
+      this.riddenLog.add(etDate(new Date(info.answeredAt)), info);
+    } catch {
+      /* records only */
+    }
+  }
+
+  // Records only, never throws: writes the kept ridden rows due on date `date` (an earlier date's; with `closed`, all) as warn rows.
+  private writeRidden(date: string, closed: boolean): void {
+    try {
+      for (const row of this.riddenLog.take(date, closed)) this.d.log?.("warn", "alpaca_stall_ridden", row);
+    } catch {
+      /* records only */
+    }
   }
 
   // Records only, never throws: feeds the stall log, then writes any finished stall's row (a warn row, so it is stored).

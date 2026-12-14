@@ -1,7 +1,7 @@
 // The worker's entry point. Wires the real pieces together and starts the day loop.
 // Run from stacks/cyrus:  node src/main.ts     (on Fly.io the same command, with secrets as environment settings)
 import { AlpacaData } from "./alpaca-data.ts";
-import { AlpacaTrading } from "./alpaca-trading.ts";
+import { AlpacaTrading, type RiddenStall } from "./alpaca-trading.ts";
 import { clockWords, loadSettings, secretValues } from "./config.ts";
 import { DiscordBot } from "./discord-bot.ts";
 import { ping } from "./heartbeat.ts";
@@ -39,7 +39,10 @@ const governor = new Governor();
 // The redesign of 2026-11-14, part 1: the shared request budget. The client counts every request it sends into it by tag (`onSend`), and
 // charges each one to the reservation of the scope it is made in (request-scope.ts).
 const budget = new RequestBudget({ remaining: () => governor.budget(), log: (event, fields) => logAndStore?.("info", event, fields) });
-const broker = new AlpacaTrading(settings, { onRate: (info) => governor.observe(info), onSend: (path) => budget.onSend(path) });
+// Michael's item 3 of 2026-12-14, evening (records only): a read the client's own tries rode through for 20 s or more is handed to the
+// worker's record (set once the worker exists, below; until then such a read is not recorded).
+let onRidden: (info: RiddenStall) => void = () => undefined;
+const broker = new AlpacaTrading(settings, { onRate: (info) => governor.observe(info), onSend: (path) => budget.onSend(path), onRiddenStall: (info) => onRidden(info) });
 const data = new AlpacaData(settings);
 const bot = new DiscordBot(settings, redact);
 
@@ -151,6 +154,7 @@ const worker = new Worker({
   },
   log: logAndStore,
 });
+onRidden = (info) => worker.noteRiddenStall(info);
 
 await ping(settings.healthchecksPingUrl, "start");
 const started = await recordStart(store, new Date(), releaseLabel(process.env));
