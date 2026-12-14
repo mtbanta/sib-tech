@@ -102,7 +102,8 @@ function laterWords(c: ListChances | undefined): string {
   const window = !c?.afternoon
     ? null
     : c.afternoonAgain
-      ? `another afternoon load window writes one (\`load afternoon\` again, since your own \`stop\` or \`flatten\` ended today's window early, once its close-out is flat, until ${c.afternoon})`
+      ? // Round 8 (group 2 round 7 finding 1): the routes as conditions, never as if accepted now (after `go` it needs a fresh `stop`).
+        `another afternoon load window writes one (\`load afternoon\` again, since your own \`stop\` or \`flatten\` ended today's window early: at a mid-day pause, or after your own \`stop\`, while the account is flat, until ${c.afternoon})`
       : `an afternoon load window writes one (\`load afternoon\` at a mid-day pause, or after your own \`stop\` once that pause's close-out is flat, until ${c.afternoon})`;
   if (c?.list) return window ? `until ${c.list} or ${window}` : `until ${c.list} writes a list`;
   return window ? `for the rest of today, unless ${window}` : "for the rest of today";
