@@ -67,6 +67,24 @@ export class AlpacaData {
     return out;
   }
 
+  // The shadow watch (piece 1; logging only): one multi-symbol snapshot read on the configured feed, the answer as it came and the market-data
+  // requests left this minute (Alpaca's rate header, null when absent). Its own time limit; no retry (the watch's rounds have their own bounds).
+  async snapshotsRaw(symbols: readonly string[], timeoutMs: number): Promise<{ body: Record<string, unknown>; rateRemaining: number | null }> {
+    const list = [...new Set(symbols)].filter((s) => /^[A-Z.]{1,6}$/.test(s));
+    if (list.length === 0) return { body: {}, rateRemaining: null };
+    const url = new URL(this.settings.alpaca.dataBaseUrl + "/v2/stocks/snapshots");
+    url.searchParams.set("feed", this.feed);
+    url.searchParams.set("symbols", list.join(","));
+    const res = await this.fetchImpl(url, {
+      headers: { "APCA-API-KEY-ID": this.settings.alpaca.keyId, "APCA-API-SECRET-KEY": this.settings.alpaca.secretKey },
+      signal: AbortSignal.timeout(timeoutMs),
+      redirect: "error",
+    });
+    if (!res.ok) throw new Error(`Alpaca data /v2/stocks/snapshots answered ${res.status}`);
+    const left = Number(res.headers?.get?.("x-ratelimit-remaining"));
+    return { body: (await res.json()) as Record<string, unknown>, rateRemaining: Number.isFinite(left) && res.headers?.get?.("x-ratelimit-remaining") !== null ? left : null };
+  }
+
   async latestTrade(symbol: string): Promise<{ price: number; time: string }> {
     const body = (await this.get(`/v2/stocks/${encodeURIComponent(symbol)}/trades/latest`)) as { trade?: { p?: number; t?: string } };
     if (!body.trade || typeof body.trade.p !== "number") throw new Error(`No latest trade for ${symbol}`);

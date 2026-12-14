@@ -57,7 +57,7 @@ export function logSettingWarnings(out: LogAndStore, warnings: readonly string[]
 }
 
 // Michael's request A of 2026-12-06: the two pause times and the normal-day list size in use are in the row too (absent in older callers).
-export function logWorkerStarted(out: LogAndStore, fields: { feed: string; closeoutMinutesBeforeClose: number; firstEntryMinutesAfterOpen: number; recentStarts: number; deploy: boolean; middayPause1?: string; middayPause2?: string; liveListSize?: number; maxOpenPositions?: number | "off"; listCheck?: "on" | "off" }): void {
+export function logWorkerStarted(out: LogAndStore, fields: { feed: string; closeoutMinutesBeforeClose: number; firstEntryMinutesAfterOpen: number; recentStarts: number; deploy: boolean; middayPause1?: string; middayPause2?: string; liveListSize?: number; maxOpenPositions?: number | "off"; listCheck?: "on" | "off"; shadowWatch?: "on" | "off"; watchSetSize?: number; watchMinDollarVolume?: number }): void {
   out("info", "worker_started", fields);
 }
 

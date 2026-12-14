@@ -34,7 +34,8 @@ import { NotFlatWatch, type BeforeOpen } from "./not-flat-watch.ts";
 import { BARE_GRACE_MS, enforceDailyLoss, fastLostExitSale, LossStopMemory, notePairBroken, notePairPartFilled, noteTimedOutStopEnded, settleFreshStop, SyncMemory, sweepEntriesWhileStopped, syncOrders } from "./risk.ts";
 import { isExitPair } from "./exit-pair.ts";
 import { bracketAt } from "./bracket.ts";
-import { CAPPED_WAIT_MS, cappedEntryAt } from "./capped.ts";
+import { CAPPED_WAIT_MS, cappedAt, cappedEntryAt } from "./capped.ts";
+import { shadowCushion, type ShadowWatch } from "./shadow-watch.ts";
 import { r1On } from "./r1.ts";
 import { CLOSEOUT_QUIET_MS, TRAIL_CAPPED, isUncappedEntry, stopInForce, Trail, trailStateKey, trailUsed, uncappedTakeAt } from "./trail.ts";
 import type { SelfMonitor } from "./self-monitor.ts";
@@ -111,6 +112,8 @@ export interface WorkerDeps {
   // The mid-day cycle (Michael, 2026-11-09) is on unless this is false. main.ts never sets it; only tests about something else, whose
   // simulated day crosses 10:30 AM Central, turn it off (the cycle itself is tested in test/midday.test.ts).
   middayCycle?: boolean;
+  // The shadow watch (piece 1 of the screen-after-open proposal; logging only). Unset, or switched off inside: nothing.
+  shadow?: Pick<ShadowWatch, "onPass" | "onTrade">;
   // The redesign of 2026-11-14, part 1: the shared request budget (main.ts makes it, so the Alpaca client's `onSend` counts into it).
   // Without one, the worker makes its own on its clock and the governor's estimate of Alpaca's remaining requests.
   budget?: RequestBudget;
@@ -607,6 +610,43 @@ export class Worker {
     void symbol;
     return null;
   }
+  // The shadow watch (piece 1; logging only): what it needs from this pass. Never throws (a failure is the shadow's, not the pass's).
+  private shadowPass(day: DayRecord, now: Date): void {
+    try {
+      if (!day.openAt || !day.closeAt || !day.isTradingDay) return;
+      const mt = this.d.middayCycle === false ? null : middayTimes(day);
+      const at2 = this.d.middayCycle === false ? null : secondPauseAt(day);
+      const ceiling = priceCeilingFor(day);
+      this.d.shadow!.onPass({
+        date: day.tradeDate,
+        openAt: day.openAt,
+        closeAt: day.closeAt,
+        loadDay: isLoadDay(day),
+        approved: day.status === "approved",
+        pauses: [mt?.pauseAt, at2].filter((d): d is Date => d instanceof Date),
+        ceilingUsd: ceiling.ceilingUsd,
+        cushionFraction: shadowCushion(day, now),
+        liveList: day.liveList ?? [],
+      });
+    } catch {
+      /* logging only */
+    }
+  }
+
+  // The shadow watch's "not now" (piece 1): a close-out is near or running, or any sale runs or waits (the moved take-profits read the same
+  // snapshot endpoint). The quiet periods are the trailing stop's (CLOSEOUT_QUIET_MS before each close-out until it has finished).
+  shadowBusy(): boolean {
+    const day = this.lastDay;
+    const now = this.d.now();
+    if (!day || day.tradeDate !== etDate(now) || !day.openAt || !day.closeAt) return true;
+    if (this.closingOut || this.middayOwnsSelling || this.inflight.has("closeout") || this.inflight.has("carried") || this.inflight.has("midday") || this.liquidator.isLiquidating()) return true;
+    const quiet = (due: Date | null | undefined, finished: boolean): boolean => !!due && !finished && now.getTime() >= due.getTime() - CLOSEOUT_QUIET_MS;
+    const mt = this.d.middayCycle === false ? null : middayTimes(day);
+    const at2 = this.d.middayCycle === false ? null : secondPauseAt(day);
+    const done2 = Boolean(day.phases[MIDDAY2_PHASE] || day.phases[MIDDAY2_SKIPPED_PHASE]) || this.midday2SkippedDate === day.tradeDate || afternoonLoadStart(day) !== null;
+    return quiet(this.closeoutAt(day.closeAt), false) || quiet(mt?.pauseAt, Boolean(day.phases[MIDDAY_PHASE])) || quiet(afternoonLoadWindow(day)?.end, Boolean(day.phases[AFTERNOON_FLAT_PHASE])) || quiet(at2, done2);
+  }
+
   // Item 2 of 2026-11-24 (evening): orders the live updates reported cancelled, by exact id (cancel-seen.ts).
   readonly cancelSeen: CancelSeen;
   // The close-out fix (2026-12-03, night): orders the live updates reported cancelled or filled, by exact id (ended-reports.ts).
@@ -1432,6 +1472,8 @@ export class Worker {
       this.startStream(current, current.liveList);
     }
     if (this.stream && (!alive || now >= day.closeAt)) this.endStream();
+    // The shadow watch (piece 1; logging only): told about this pass; it starts its own reads in the background and returns at once.
+    if (this.d.shadow) this.shadowPass(current, now);
     // Live order updates on every day (the speed release, item 1), from "Armed" to the close.
     if (this.d.makeOrderStream && current.phases.armed && now < day.closeAt && alive && this.migrated && this.orderStreamDate !== date) this.startOrderStream(date);
     if (this.orderStream && (!alive || now >= day.closeAt || this.orderStreamDate !== date)) this.endOrderStream();
@@ -2744,6 +2786,13 @@ export class Worker {
 
   private onTrade(t: Trade): void {
     this.lastTradeAt = new Date(t.time);
+    if (this.d.shadow) {
+      try {
+        this.d.shadow.onTrade(t.symbol, t.time); // logging only; its own guard too
+      } catch {
+        /* logging only */
+      }
+    }
     if (t.price > 0) {
       this.lastPrices.set(t.symbol, t.price);
       this.stopGap.onPrint(t.symbol, t.price, this.lastTradeAt.getTime());

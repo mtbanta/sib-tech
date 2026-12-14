@@ -21,6 +21,7 @@ import { RequestBudget } from "./request-budget.ts";
 import { makeLogAndStore, type LogAndStore } from "./run-log.ts";
 import { FeedAlerter } from "./feed-alert.ts";
 import { Worker } from "./worker.ts";
+import { ShadowWatch } from "./shadow-watch.ts";
 import { logSettingWarnings, logWorkerStarted, recordStart, releaseLabel } from "./start-note.ts";
 
 loadLocalEnv();
@@ -74,7 +75,23 @@ try {
 // The database has answered: the held setting warnings are logged and stored, each once, before `worker_started`.
 logSettingWarnings(logAndStore, settings.warnings);
 
+// The shadow watch (piece 1; logging only; SHADOW_WATCH "off" as shipped: then it reads nothing). Its "not now" is the worker's own view.
+let shadowBusy: () => boolean = () => true;
+const shadow = new ShadowWatch({
+  enabled: settings.shadowWatch,
+  watchSetSize: settings.watchSetSize,
+  minDollarVolume: settings.watchMinDollarVolume,
+  now: () => new Date(),
+  log: (level, event, fields) => logAndStore(level, event, fields),
+  universe: async () => (await fetchUniverseWithNames()).symbols,
+  dailyBars: (symbols, start, end) => data.dailyBars(symbols, start, end, "sip"),
+  tradableSymbols: () => broker.activeTradableSymbols(),
+  snapshots: (symbols, timeoutMs) => data.snapshotsRaw(symbols, timeoutMs),
+  busy: () => shadowBusy(),
+});
+
 const worker = new Worker({
+  shadow: settings.shadowWatch ? shadow : undefined,
   settings,
   // The moved take-profit (Michael's decision of 2026-11-18): one market-data read of the latest bid and ask (1 s limit; 68 ms median on paper).
   latestQuotes: (symbols) => data.latestQuotes(symbols),
@@ -119,9 +136,10 @@ await ping(settings.healthchecksPingUrl, "start");
 const started = await recordStart(store, new Date(), releaseLabel(process.env));
 await bot.post("commands", started.text);
 if (started.repeated) await bot.post("alerts", `The worker has started ${started.recentStarts} times in the last hour. If you did not deploy or stop it, it may be crashing: check the Fly logs.`);
-logWorkerStarted(logAndStore, { feed: settings.alpaca.dataFeed, closeoutMinutesBeforeClose: settings.closeoutMinutesBeforeClose, firstEntryMinutesAfterOpen: settings.firstEntryMinutesAfterOpen, recentStarts: started.recentStarts, deploy: started.deploy, middayPause1: clockWords(settings.middayPause1Minutes), middayPause2: settings.middayPause2Minutes === null ? "off" : clockWords(settings.middayPause2Minutes), liveListSize: settings.liveListSize, maxOpenPositions: settings.maxOpenPositions === null ? "off" : settings.maxOpenPositions, listCheck: settings.listCheck ? "on" : "off" });
+logWorkerStarted(logAndStore, { feed: settings.alpaca.dataFeed, closeoutMinutesBeforeClose: settings.closeoutMinutesBeforeClose, firstEntryMinutesAfterOpen: settings.firstEntryMinutesAfterOpen, recentStarts: started.recentStarts, deploy: started.deploy, middayPause1: clockWords(settings.middayPause1Minutes), middayPause2: settings.middayPause2Minutes === null ? "off" : clockWords(settings.middayPause2Minutes), liveListSize: settings.liveListSize, shadowWatch: settings.shadowWatch ? "on" : "off", watchSetSize: settings.watchSetSize, watchMinDollarVolume: settings.watchMinDollarVolume, maxOpenPositions: settings.maxOpenPositions === null ? "off" : settings.maxOpenPositions, listCheck: settings.listCheck ? "on" : "off" });
 // The mid-day cycle: a new release started while flat and paused resumes on its own (unless `hold`); the same release stays paused.
 worker.setStartInfo({ deploy: started.deploy, release: started.release });
+shadowBusy = () => worker.shadowBusy();
 worker.start();
 
 const shutdown = (why: string) => {

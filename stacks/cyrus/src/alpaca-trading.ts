@@ -6,6 +6,9 @@
 import { assertPaperHost, PAPER_TRADING_BASE_URL, type Settings } from "./config.ts";
 import { chargeFromScope, retryAllowedInScope } from "./request-scope.ts";
 
+// The bulk asset list's own time limit (the shadow watch, piece 1): measured 13.1 s on 2026-12-13.
+export const ASSETS_TIMEOUT_MS = 30_000;
+
 export class AlpacaError extends Error {
   readonly status: number;
   // The per-item answers of a bulk call, when there were any.
@@ -371,6 +374,16 @@ export class AlpacaTrading {
       if (err instanceof AlpacaError && err.status === 404) return false;
       throw err;
     }
+  }
+
+  // The shadow watch (piece 1; logging only): every symbol Alpaca marks active and tradable, in ONE request for the whole asset list (before the open).
+  // Measured off hours on 2026-12-13 (step 0): 13.1 s and 6.5 MB for 14,491 assets, longer than the usual 10 s limit, so this one read has its own
+  // limit (ASSETS_TIMEOUT_MS) and is tried once here; the shadow's pre-filter tries again at most twice (30 s, then 60 s later).
+  async activeTradableSymbols(): Promise<Set<string>> {
+    const list = (await this.once("GET", "/v2/assets", { status: "active", asset_class: "us_equity" }, undefined, ASSETS_TIMEOUT_MS)) as Json;
+    const out = new Set<string>();
+    for (const a of Array.isArray(list) ? list : []) if (a && a.tradable === true && a.status === "active" && typeof a.symbol === "string") out.add(a.symbol);
+    return out;
   }
 
   async listPositions(): Promise<Position[]> {

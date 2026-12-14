@@ -46,6 +46,10 @@ export interface Settings {
   maxOpenPositions: number | null;
   // The list check (LIST_CHECK; parseListCheck): false is off, the default and the shipped value.
   listCheck: boolean;
+  // The shadow watch (piece 1): SHADOW_WATCH (false is off, the default and the shipped value), WATCH_SET_SIZE and WATCH_MIN_DOLLAR_VOLUME.
+  shadowWatch: boolean;
+  watchSetSize: number;
+  watchMinDollarVolume: number;
   // Settings that were not valid and fell back to their defaults (main.ts logs each one as a warning). Never holds a secret.
   warnings: string[];
 }
@@ -184,6 +188,38 @@ export function parseListCheck(raw: string | undefined): { on: boolean; warning:
   return { on: false, warning: `Setting LIST_CHECK is "${shownValue(raw?.trim() ?? "")}", not "on" or "off": using the default, off` };
 }
 
+// The shadow watch (piece 1 of builds/c2-proposal-2026-12-13-screen-after-open-revised.md; logging only): SHADOW_WATCH "off" (the default and the
+// shipped value, by Michael's rule of 2026-12-13 "Every piece ships switched off") or "on". A bad value is "off" with a warning.
+export function parseShadowWatch(raw: string | undefined): { on: boolean; warning: string | null } {
+  const value = raw?.trim().toLowerCase() ?? "";
+  if (value === "" || value === "off") return { on: false, warning: null };
+  if (value === "on") return { on: true, warning: null };
+  return { on: false, warning: `Setting SHADOW_WATCH is "${shownValue(raw?.trim() ?? "")}", not "on" or "off": using the default, off` };
+}
+
+// The watch set's size and volume floor (Michael's answer 4 of 2026-12-13 and his addition: "the volume floor (WATCH_MIN_DOLLAR_VOLUME) and the watch set
+// size (300) stay as settings; keep 300 until the paper test measures how many names qualify"). Ranges from the proposal's section 2.
+export const DEFAULT_WATCH_SET_SIZE = 300;
+export const MIN_WATCH_SET_SIZE = 30;
+export const MAX_WATCH_SET_SIZE = 600;
+export function parseWatchSetSize(raw: string | undefined): { size: number; warning: string | null } {
+  const value = raw?.trim() ?? "";
+  if (value === "") return { size: DEFAULT_WATCH_SET_SIZE, warning: null };
+  const n = /^\d{1,4}$/.test(value) ? Number(value) : NaN;
+  if (Number.isInteger(n) && n >= MIN_WATCH_SET_SIZE && n <= MAX_WATCH_SET_SIZE) return { size: n, warning: null };
+  return { size: DEFAULT_WATCH_SET_SIZE, warning: `Setting WATCH_SET_SIZE is "${shownValue(value)}", not a whole number from ${MIN_WATCH_SET_SIZE} to ${MAX_WATCH_SET_SIZE}: using the default, ${DEFAULT_WATCH_SET_SIZE}` };
+}
+export const DEFAULT_WATCH_MIN_DOLLAR_VOLUME = 100_000_000;
+export const MIN_WATCH_MIN_DOLLAR_VOLUME = 20_000_000;
+export const MAX_WATCH_MIN_DOLLAR_VOLUME = 1_000_000_000;
+export function parseWatchMinDollarVolume(raw: string | undefined): { dollars: number; warning: string | null } {
+  const value = raw?.trim() ?? "";
+  if (value === "") return { dollars: DEFAULT_WATCH_MIN_DOLLAR_VOLUME, warning: null };
+  const n = /^\d{1,10}$/.test(value) ? Number(value) : NaN;
+  if (Number.isInteger(n) && n >= MIN_WATCH_MIN_DOLLAR_VOLUME && n <= MAX_WATCH_MIN_DOLLAR_VOLUME) return { dollars: n, warning: null };
+  return { dollars: DEFAULT_WATCH_MIN_DOLLAR_VOLUME, warning: `Setting WATCH_MIN_DOLLAR_VOLUME is "${shownValue(value)}", not a whole number of dollars from ${MIN_WATCH_MIN_DOLLAR_VOLUME} to ${MAX_WATCH_MIN_DOLLAR_VOLUME}: using the default, ${DEFAULT_WATCH_MIN_DOLLAR_VOLUME}` };
+}
+
 export class ConfigError extends Error {}
 
 type Env = Record<string, string | undefined>;
@@ -251,6 +287,9 @@ export function loadSettings(env: Env = process.env, options: { requireDatabase?
   const listSize = parseLiveListSize(env.LIVE_LIST_SIZE);
   const openCap = parseMaxOpenPositions(env.MAX_OPEN_POSITIONS);
   const listCheck = parseListCheck(env.LIST_CHECK);
+  const shadow = parseShadowWatch(env.SHADOW_WATCH);
+  const watchSize = parseWatchSetSize(env.WATCH_SET_SIZE);
+  const watchFloor = parseWatchMinDollarVolume(env.WATCH_MIN_DOLLAR_VOLUME);
 
   return {
     alpaca: {
@@ -276,7 +315,10 @@ export function loadSettings(env: Env = process.env, options: { requireDatabase?
     liveListSize: listSize.size,
     maxOpenPositions: openCap.cap,
     listCheck: listCheck.on,
-    warnings: [closeout.warning, firstEntry.warning, ...pauses.warnings, listSize.warning, openCap.warning, listCheck.warning].filter((w): w is string => w !== null),
+    shadowWatch: shadow.on,
+    watchSetSize: watchSize.size,
+    watchMinDollarVolume: watchFloor.dollars,
+    warnings: [closeout.warning, firstEntry.warning, ...pauses.warnings, listSize.warning, openCap.warning, listCheck.warning, shadow.warning, watchSize.warning, watchFloor.warning].filter((w): w is string => w !== null),
   };
 }
 
