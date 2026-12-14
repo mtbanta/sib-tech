@@ -2146,3 +2146,57 @@ At `34ba706`. Round 1's B1 (as stated), B2 and B3 closed. List off: a whole day 
 - `listChances`' comment put back above its function (round 2 had split them).
 - Builder's breaks 26 of 26 caught. Full suite 2,854 of 2,854.
 - Not built (non-blocking, for Michael): the k9 restart reading, group 1's N1 to N4, the morning and session 2 flat-mark lines, the other non-blocking wording notes of both groups.
+
+## Piece 5 group 2 round 3: STOP AND FLAG MICHAEL (the last approved round; one wording finding new in round 3; fails closed; nothing under checks 2, 7 or 10)
+
+At `a311247`. Round 2's two group 2 findings closed (the deploy-before-the-held-list words true with `load afternoon` on and off, and the route they name works; the `hold` reply never offers a refused `go`). List off: six scenarios with `load afternoon` on and off, 122 posts byte-identical at `cbd5102`, `a207fc4` and `a311247`. Full suite 2,854 of 2,854.
+- **Finding:** round 3's "held list ended" branch in `CommandProcessor.listHold` checks `listHold2` written, no `midday2`, no `rescreen2` and pause 1 off, but not that this is answer 4's held case. A normal second pause (a good 10:30 list, `go`, then the second pause) is in that state between its two writes (`writePauseHold(date, 2)` then `midday2`), for one write's round trip, longer if the write is slow or fails. Probe: `status` then said "List hold: on, entries refused: there is no live list for the session after the second pause's time (the mid-day pause ended before it was built) (until the second pause's re-screen or ...)", and `resume` after `stop` the same; false (the second pause runs its list) and self-contradicting. Its fix: also require answer 4's held case (`firstListEmpty(day)`, or pause 2 never started); pin a normal second pause.
+- Non-blocking: the "held list ended" words still offer "`load afternoon` at a mid-day pause" when no pause remains (the other route works); the `hold` refusal reuses "send `go` again"; a failed read in the `hold` reply falls back to offering `go` (database failure only); no pin of a normal second pause through the new branch.
+- Readings: agrees that a deploy after 12:30 but before the held list leaves no list for the day, and with the `clearListHold` reading.
+- Reviewer: guard refusals 0; slips: a `git show` output saved by the harness under the home folder (not opened); the harness moved its foreground suite to the background after 180 s (it read only its own output file); probe files written with heredocs. Free space 73 GB.
+
+**Consequence (Michael's instructions: "Stop and flag me ... if a piece fails its last approved round"):** piece 5 stops here; no round 4 without Michael. It was not deployable tonight in any case (it contains piece 3).
+
+## Piece 5: unreviewed fix for group 2 round 3's finding, ready for Michael (`5ac335c`, branch `piece5-r4-fix-unreviewed-2026-12-13`; never merge without his go and a review)
+
+One condition on top of `a311247`: the "held list ended" words need answer 4's held case (`firstListEmpty(day)`). Pin: a normal second pause (a good 10:30 list, `go`, then `listHold2` written before `midday2`): `status` shows the hold but never "ended before it was built" (fails with the condition removed). Full suite 2,855 of 2,855.
+
+## Piece 5 group 1 round 3 (of 3): PASS
+
+At `a311247`. R2-B1 closed end to end in the rig (P1 and P1b: `go` at 1:15 PM CT after the 12:30 list and an afternoon window resumes, the window's list live, one entry sent; at `34ba706` the same probe was refused). Round 3 changes no writer (`gate.ts`, `worker.ts`, `sells.ts`, `limits.ts` untouched in `34ba706..a311247`); `pauseGoRefusal`'s session choice changes only whether `go` ends the pause. List off: three whole days byte-identical (posts, 1,257 to 1,330 broker calls with arguments, day phases, live list, signal and entry logs, by SHA-256) at `a311247`, `34ba706`, `a207fc4` and `cbd5102`. No loop added. Nothing beyond Michael's answers. Full suite 2,854 of 2,854; its breaks 5 of 12 caught, the rest test gaps or equivalents (below).
+- Non-blocking: N-a no pin of the `afternoonStarted` guard (a failed `listHold2` write only; its U1 catches it); N-b no pin of the `!p1?.on` check in `listHold` (wording); N-c a window started before the 12:30 list whose clear failed: `go` refused "isn't ready yet" though no list comes (database failure only); N-d no pin of the off-mode guard on the `hold` reply (correct by reading and by its off days); N-e `heldEnded` words during a window only after a failed clear. Group 1 round 1's N1 to N4 and the k9 reading unchanged.
+- **Reading changed, for Michael (his rule of 2026-11-03):** U2b, an empty 10:30 list, the 12:30 step "notswitched", then the window's hold clear failed (database failure only): round 3 accepts `go` where round 2 refused it; the hold stays on, so every entry is refused, and the reply says so (fails closed).
+- Reviewer: guard refusals 0; slips: `git status --porcelain` on its own scratch clone, scratch files written with heredocs, the harness moved its foreground suite to the background after 180 s (read only its own output file).
+
+**Piece 5 after round 3:** group 1 PASS, group 2 STOP AND FLAG MICHAEL (one wording finding, its unreviewed fix on `piece5-r4-fix-unreviewed-2026-12-13`). Not deployable in any case while piece 3 waits.
+
+## Handoff for the next session (written 10:10 PM CT Sunday 2026-12-13, by `date` 10:03 PM)
+
+**Live:** Fly runs **v67, `b31981f`** = v66 (`cbd5102`) plus piece 1 (the shadow watch), deployed 8:23 PM CT through the off-hours checker, switched off. The start record shows `shadowWatch: "off"`, `maxOpenPositions: "off"`, `listCheck: "off"`, `liveListSize: 25`, so trading is unchanged. Rollback: `rollback-v66` (`cbd5102`), then `rollback-v65` (`6533283`); `rollback-v67` marks `b31981f`. Paper trading only; research input for a human decision, never an instruction to act.
+
+**The proposal's pieces after Michael's answers of this evening:**
+
+| Piece | Branch, commit | State |
+| :--- | :--- | :--- |
+| 1, shadow watch | on `main`, deployed v67 | accepted by Michael's answer 1 with the reviewers' tests; **deployed, switched off** |
+| 2 and 2b | on `main`, since v66 | deployed, switched off |
+| 3, after-open list live | `piece3-list-live-2026-12-13`, `d5b38a6` | group 1 PASS (rounds 5 and 6); group 2 round 6 (last approved) **STOP AND FLAG MICHAEL**: two wording findings, fail closed. Unreviewed fixes on `piece3-r7-fixes-unreviewed-2026-12-13` (`13203bb`, suite 2,782 of 2,782) |
+| 4, turns down | `piece4-turn-down-2026-12-13`, `a207fc4` (piece 3 round 6 merged in) | group 1 PASS (round 4; its own change); **blocked behind piece 3** |
+| 5, pause lists | `piece5-pause-lists-2026-12-13`, `a311247` (pieces 3 and 4 in it) | rounds 1 to 3 run (round 3 the last approved): group 1 **PASS** in round 3; group 2 round 3 **STOP AND FLAG MICHAEL** (one wording finding new in round 3: the "held list ended" words can show for a moment in a normal second pause; fails closed). Unreviewed one-condition fix on `piece5-r4-fix-unreviewed-2026-12-13` (`5ac335c`, suite 2,855 of 2,855); **blocked behind piece 3** in any case |
+| 6, 7, 8 | not built | as before |
+
+**Michael's decisions asked for:**
+1. Piece 3: approve a round 7 (both groups) on the two unreviewed wording fixes, or rule otherwise. Pieces 4 and 5 then take them by merge.
+2. Piece 5: approve a round 4 (group 2, and group 1 for the merge) on the one-condition fix.
+3. Readings held under his rule of 2026-11-03 (each fails closed, nothing built for them): a mid-day deploy after an empty pause list ends the pause by itself where `go` would be refused; group 1 round 1's N1 (the hold write and the emptied-list write both failing, then a deploy, resumes on the morning list: v66's rule), N2 (a written list whose "done" write failed, then a plain restart, is emptied with a false "skipped" record), N3 (a pause list ignores a failed hold clear, alerted), N4 (a deploy resuming pause 1 after 12:30 before the held list: no list that day; its words are now true); the k9 restart reading (after a restart, a `load afternoon` cancelled before it starts but whose list was written: no 12:30 list); U2b (a failed window clear after a "notswitched" 12:30 step: `go` accepted, entries still refused); piece 4's unreadable-mark hardening; the fix (c) restart gap; probe R; the rearm write outside the `setPhase` queue.
+4. Readings the reviews changed: (4) holds for a deploy before 12:30 only (a deploy after 12:30 but before the held list leaves no list for the day; `load afternoon`'s close-out puts pause 1 back on); (5) `load afternoon` before the 12:30 list works as today and its list clears the hold; "the hold stays" is for `resume` only. The readings listed in the 5:05 PM handoff otherwise stand.
+
+**Monday 2026-12-14's three waits are NOT set** (this session stops before Monday). If Michael asks, the next session copies `builds/session-tools/phase-wait.mjs` to its scratch folder and starts, before 10:25 AM CT:
+- `node phase-wait.mjs mon-midday 2026-12-14 midday 2026-12-14T16:30:30Z 30 300 2026-12-14T19:30:00Z 2026-12-14T19:32:00Z` (then `builds/midday-review-brief.md`);
+- `node phase-wait.mjs mon-midday2 2026-12-14 midday2 2026-12-14T18:30:30Z 30 300 2026-12-14T20:30:00Z 2026-12-14T20:32:00Z`;
+- `node phase-wait.mjs mon-eod 2026-12-14 summary 2026-12-14T21:05:30Z 30 300 2026-12-15T03:00:00Z 2026-12-15T03:02:00Z` (then `builds/daily-review-brief.md`).
+Monday is v67's first trading day; nothing traded differs from v66 (every new piece off).
+
+**For the next session:** read this handoff and the entries since "New session: Michael's instructions (Sunday 2026-12-13, evening), saved verbatim". Archive at restart (Michael's rule; this log is at 2,200 lines). All worktrees are removed; every branch is on GitHub. The builder's break scripts are on `archive/builder-breaks-2026-12-13-evening` (archived, never reviewed, never merge). Every review copy is deleted. Guard refusals this session: 5 (builder), plus 2 by reviewers, all logged. Free space: 74 GB.
+
+**Stop checks (10:10 PM CT):** no test, break or wait process of this session is running (checked by process list); every review agent has reported. `git log --branches --not --remotes` lists only `guard-tests-2026-12-09` (not this session's; left as it is). Worktrees `p3`, `p3fix`, `p4`, `p5`, `p5fix` and the archive worktree removed after their branches were pushed; the deploy clone `deploy-b31981f` and three Depot builder files the deploy left in the scratch folder (certificate and key files, never opened) deleted; review copies deleted. Free space 74 GB.
