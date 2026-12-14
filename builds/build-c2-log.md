@@ -3287,3 +3287,196 @@ No blocking findings, and nothing under checks 2, 7 or 10. Full suite on `484710
 - group 2 in round 3, on `4847104`, whose diff from `6e78c34` is comments only.
 
 Under Michael's 11:18 AM message ("deploy after the close with the status piece if both pass"), the hold-rule piece deploys after the close together with the status piece. Notes 1 and 5 (comment and field wording) join the held wording notes for Michael. Adding them now would change the reviewed commit after its pass.
+
+**Merged to `main` as `00f6bb2` (`--no-ff`) and pushed ("SECRET SCAN (push): clean").**
+- The merged `stacks/` tree is identical to the reviewed `4847104` (`git diff --stat 4847104 HEAD -- stacks` is empty).
+- `main` now holds the status piece and the hold-rule piece. This is the commit to deploy after the 3:00 PM CT close, from a clean clone after a full suite, through `offhours-deploy.mjs`.
+- The worktrees `wt/hold` and `wt/status` were removed: both were clean and fully pushed.
+- Free space: 75 GB.
+
+## Monday 2026-12-14 second mid-day: the wait fired; the 12:30 review started (written 12:31 PM CT, by `date` at 12:30:35)
+
+- **The wait:** `mon-midday2` fired at 18:30:30Z (12:30:30 PM CT). Its result line showed day phase `midday2` at 18:30:14.224Z, with `midday2Flat` yes. The second mid-day close-out finished flat.
+- **The review:** a fresh read-only analyst started at about 12:31 PM CT, in scratch folder `ag-midday2-mon`. It runs `builds/midday-review-brief.md` for the session between the two pauses, including the 12:30 close-out. It also gives one line each on the shadow watch's two pause windows.
+
+## Monday 2026-12-14 session 2 review and the 12:30 close-out (received 12:44 PM CT by `date`), saved in full
+
+This is the analyst's report as received by message, word for word below. Builder's note on the analyst's slips: three outputs were saved by the harness under the home folder, and the analyst did not open them. A few short reads ran without the time-limit script. The earlier analyst's folder was listed (file names only). All of this is recorded as the analyst reported it.
+
+### Monday 2026-12-14, session 2 review (11:15 AM to 12:30 PM CT) and the 12:30 close-out
+v69 (`59eb403`); normal day; shadow watch on; capped entries on at 0.2%; exit pairs on; trail on, uncapped; R1 off.
+
+Analyst ag-midday2-mon, read only. `date` read 12:31:25 at the start and 12:43:07 before writing. All times are CT. Close-out seconds count from 12:30:00. Times are on the worker's clock unless marked Alpaca or database; the gap between those clocks was not measured. M means measured, I means inferred. This is research input for a human decision, never an instruction to act. Paper trading only.
+
+#### Bottom line
+1. **The pass rule does not hold for session 2, on one criterion (I, my reading of the brief; Michael to rule).** The criterion is "no safety sale is delayed". HIMS-3 at 12:00 held 21 shares with no stop for **17.25 s** (M).
+2. **Every other criterion holds (M):**
+   - 0 rate-limit answers;
+   - lowest remaining 183 in the session, 170 in the close-out minute, against a reserve of 80;
+   - flat at 12:30:14.19.
+3. **The 12:30 close-out was flat and clean, but its worst time without a stop was HIMS at 10.27 s.** That is above the 5.4 s benchmark and above 10:30's 4.60 s.
+4. **11:33:40 to 11:34:37: Alpaca reads timed out and the worker stalled for about 57 s.** One decision took 22.4 s, and 17 signals were refused as stale. There is no warning row in the run log; only a Discord alert shows it.
+5. **The shadow watch's pause2 lists were empty.** The list-time round was cut short as "busy".
+
+#### Resume and what traded (M)
+- **Resume:** Michael sent `go` at 11:15:04 (Discord). `resumedAt` is 11:15:09.347 with `resumedBy` "go"; the reply was "Resumed: the mid-day pause is over." There was no deploy at either pause (`deployedAt` null). Stop flag off.
+- **During the first pause:** 1,313 refusals "paused for the mid-day cycle", from 10:30:00.4 to 11:15:07. No entry before `go`.
+- **Entries:** 43, from 11:15:10.2 (BKR-1) to 12:21:49 (RH-9).
+  - All 43 were accepted by Alpaca. 42 filled; DKNG-2 bought 13 of 15 and was then cancelled.
+  - Capped outcomes: filled at once 21, within the limit 20, partial at the limit 2, expired 0.
+  - Largest filled entry 249.38 dollars (ANT-2).
+- **The list in force:** all 25 traded symbols are in session 2's list. That list is the list re-screened at 10:30 (24 names in) plus RH, which stayed. No buy outside it. At 12:30 all 25 names were held.
+- **Highest accepted orders a minute:** 10 in calendar minute 11:15, and 11 in the busiest 60 s (from 11:15:10.230, Alpaca). The governor's peak trades in a minute was 10.
+- **Requests:** 25 to 90 a minute in the session, rising as positions grew (peak 90 in the minute ending 12:00:44).
+  - Lowest remaining 183 (11:59:44).
+  - Governor refusals 0, budget refusals 0, overdrafts 0, rate-limit answers 0.
+- **Decision to acceptance:** from the stored intent row to Alpaca's `created_at`, median 77 ms and maximum 219 ms (two clocks, I).
+  - The per-minute decision median was 24 to 197 ms. The maximum outside 11:34 was 479.5 ms.
+- **Refusals 11:15 to 12:30:** already holding 72; stale signal 17 (one row, 11:34:37); paused for the second pause 47 (from 12:30:01).
+- **Profit and loss:** session 2 lost 1.92 dollars (M; fills cash flow and equity 15,398.12 to 15,396.20 agree). The day stands at minus 40.82, which is 8.2% of the 500 loss stop.
+  - Peak exposure of the day was 5,443.37 dollars (ratio 0.354), set in session 2.
+  - The shadow book's largest gap in the session was 1.78 (the minute ending 11:30:29).
+- **Exits:** 17 positions closed by their stops. Every take-profit cancelled before a stop fill was Alpaca's one-cancels-the-other, so these count as stop exits under ruling A. No take-profit was hit. HIMS-3 was sold at market, and 25 positions went to the close-out.
+
+#### Safety work in session 2
+**HIMS-3, 12:00 (the finding).**
+- **What happened (M, Alpaca's clock unless marked):**
+  - The capped entry was for 21 shares at a limit of 11.76. Its first piece filled at 17:59:57.319.
+  - At the 5 s limit 20 shares were bought. The stack sent its cancel of the rest at 18:00:01.251 (worker), and it was answered in 303 ms.
+  - The 21st share filled at 01.406, then Alpaca cancelled both exits: the stop at 01.432 and the take-profit at 01.476.
+  - `capped_partial_final` (decided 09.039) says "the entry is filled, not cancelled" and routes it to "today's handling" (`staleView` true, `listAgeMs` 5,592).
+  - The `late_notice` reads: kind "missing", `lagMs` 7,564, `streamReportedCancel` null, `streamLive` true. It says the order sync that saw it started 7.5 s earlier, the gap since the previous sync was 11.3 s, and no sale was running.
+  - There was no `lost_exit_fast_start`. That looks right: item d replaces the fast sale for capped entries, so I read this as designed (I).
+  - Shares were last sold at 18:00:18.686, at 11.73. The stop was 11.62, so the sale was above the stop.
+- **Measure (1), from Alpaca's cancel of the stop to the last share sold: 17.25 s (M, one clock).** Measure (2), from the first bought share: 21.37 s.
+  - The raw span from the decision to the sale's start is 1.04 s. There is no `sale_recheck` row, so the queue wait cannot be split out. Even if the whole 1.04 s is removed, measure (1) is 16.2 s, over 5 s.
+- **Split (worker clock unless marked):**
+  - **The order sync, stack's part.** It started 01.524. Its list and positions read took 1,923 ms; that list already showed both exits cancelled. Then 7 older lookups ran one after another for 5,561 ms (357 to 1,558 ms each). The decision came at 09.039. This is "a busy order sync" in the brief's terms (stack).
+  - **The sale's queue and start:** 09.052 to 10.083.
+  - **The sale's own reads:** 10.083 to 12.736 (the wait look found the shares free at 11.291).
+  - **The gate's two reads:** 12.736 to 13.876. Alpaca created the sell at 14.222, and the answer came at 14.446.
+  - **Alpaca's fills:** 19 shares at 15.311, 1 at 16.399 and 1 at 18.686.
+  - Roughly 10.4 s of the stack's own steps ran from the list read to the sell sent (I). Each read's length is Alpaca answering slowly at the 12:00 five-minute mark.
+- **Alert:** "HIMS: I could not confirm a live protective stop, so I sold it." This is allowed wording.
+- **Compared with the morning:** BLLN-7 had 4.87 s without a stop, and Michael ruled "no action". HIMS-3 is 3.5 times longer, and the pass rule fails on it.
+
+**DKNG-2, 11:59 (a piece d case), all within limits.**
+- Bought 13 of 15 shares. An exit pair was placed at the entry's own prices (stop 15.93, take-profit 19.31) for exactly 13 shares.
+- **Measure (1):** from `stopGoneAt` 17:59:23.027 (Alpaca) to `acceptedAt` 17:59:25.160, **2.13 s** (two clocks).
+  - Split: learned by the order sync at 24.284, sale start 24.473, asked 24.931, sent 25.087, accepted after 73 ms.
+  - The raw queue span (`decidedAt` to `saleStartedAt`) was 75 ms.
+- **Measure (2),** from the first share at 17:59:18.936: 6.22 s. This is reported only; it never fails a session on its own.
+- The 13 shares were later sold by the 12:30 move at 16.12.
+
+**Other safety records (M).**
+- No rows of these kinds: `sale_blocked`, `sell_refused`, `sell_failed`, `remainder_recount`, `lost_exit_fast*`, `sale_recheck`, `held_exits_of_cancelled_entry`.
+- Run-log warn or error rows from 11:14 to 12:35: 0.
+- **Stop triggering while an entry is still filling:** no entry's fills spanned more than 10 s (longest HIMS-3, 4.09 s). The tally adds 0.
+- **Trail:**
+  - 48 raises in force, 0 refused, 3 dropped ("the price or the position changed meanwhile").
+  - 1 was unclear: IREN-3 at 11:34. It was sent 11:34:15.933, timed out at 16.933, and was settled by lookup as "in force" (`msToSettle` 21,024).
+
+#### The 11:34 stall (not as designed)
+- **What the records show (M):**
+  - `self_monitor` for the window ending 11:34:39 shows the slowest decision at **22,402 ms** and the longest queue wait at **25,946 ms**.
+  - 17 signals were refused "the signal waited more than 5 seconds in the queue, so it is stale".
+  - The `alerts` post at 11:34:21 reads: "I could not refresh my view of the account (The operation was aborted due to timeout). Entries are refused while it is stale; I keep trying."
+  - There are no `sync_lookups` rows from 11:33:40.4 to 11:34:37.1. The syncs started at 11:33:39.652 and 11:34:37.119.
+  - Requests in that window were 41, against about 70 around it.
+- **What I infer (I):**
+  - A sync that sends no lookup writes no row, so the 57 s with no sync is inferred.
+  - The cause is inferred to be Alpaca requests timing out (the alert, and the IREN raise's timeout). Fly's log was not read.
+  - The machine was fine: CPU 1.2 to 1.9, no throttling, event-loop delay at most 10.8 ms.
+- **Nothing safety-related happened in the gap (M, Alpaca):** no stop or exit leg was cancelled between 11:29:04 and 11:36:44.
+- **No stored row records the view failure.** It only sets `lastTickError` and the alert.
+
+#### The 12:30 close-out (25 positions)
+**The five lead lines:**
+1. **Time without a stop.** Every stop was cancelled by Alpaca at the move's first fill (M, Alpaca).
+   - 0 s for the 10 positions that filled in one piece: AZN, BA, BKR, CMG, MDLN, ORCL, ORKA, RKLB, RPRX, RYTM.
+   - Positions sold in pieces: FTI 0.54, INCY 0.60, SLS 0.63, IREN 0.95, NFLX 0.95, RH 0.95, AFL 1.40, ANT 1.43, DKNG 1.50, SIG 1.65, BMRN 1.74, MET 1.90, RIO 2.59, BMY 2.59, **HIMS 10.27**.
+   - **Worst HIMS 10.27 s, median 0.63 s, total 29.67 s.** At 10:30 the figures were 4.60, 0.37 and 20.68.
+   - HIMS split (I):
+     - 03.42 to 06.82: the designed 3 s fill wait;
+     - 06.82 to 07.77: the stack's reads before the cancel of every order;
+     - 07.77 to 08.23: Alpaca's cancel (`canceled_at`);
+     - 08.44 to 11.15: the blind look and the look that found the shares free (asked 09.849, 1.62 s after Alpaca's cancel, two clocks);
+     - 11.15 to 12.80: the step and gate reads (521, 519 and 618 ms);
+     - 13.04: Alpaca created the sale; 13.689: filled.
+   - The reads ran 360 to 730 ms each, against 85 ms at 00.2. That is Alpaca answering, so it is not scored on the stack under (b).
+2. **Leftovers:** HIMS, 1 of 21 shares. The move filled 20 shares in 5 pieces from 03.420 to 07.333; the last piece came after the wait. The last share was sold at market.
+   - RIO's last piece (06.931, Alpaca) also fell after the wait's end, but the read after the wait found RIO gone (`fallback` false).
+3. **Market sales below the stop:** none. The one market sale was HIMS 1 share at 11.78 against a stop of 11.62.
+4. **Time to last sale: 13.69 s** (HIMS, Alpaca 13.689; two clocks). At 10:30 it was 7.48 s.
+5. **Time to confirmed flat: 14.19 s.** This is the `liquidation_result` with `flat` true, at 12:30:14.193 database time. At 10:30 it was 13.84 s.
+
+**Detail (M):**
+- **Timing:**
+  - Due 00.000; triggered by the timer at 00.001; started 00.046; sale 00.116; move phase 00.823.
+  - Replaces from 01.048 to 03.819: span 2,771 ms, 25 sent, at most 4 in flight, `stoppedBy` null.
+  - Cancel of every order sent 07.772, answered 08.438. The sell was answered at 13.234. Round 2's positions read found the account flat at 13.803.
+- **Moves:** 25 of 25 were accepted, all priced at the floor. There were no refusals, no 429, no skips, no `move_wait_cap_reached` and no `move_phase_skips`.
+  - `floorWhy`: fresh_bid 16, stale_quote 8, under_floor 1 (BMRN; IEX bid 65.70 against a floor of 68.21), trade 0, no_quote 0. None was set apart for "at or above the old limit".
+  - Every fill was at or above its limit. Every fresh_bid fill was at or above its bid less 1 cent.
+  - The stale bids for RYTM (110.38) and SIG (87.72) sat far under their stops; both filled at or above the floor (127.30 and 103.66).
+  - 23 of 25 filled within the fill wait; 24 of 25 were sold whole by their move (I, two clocks). Time to fill: lowest 776 ms (RPRX), median 2,469 ms, highest 4,344 ms (BMY).
+- **Wait looks:** the blind look at 08.438 left out HIMS's move order. Alpaca listed it `pending_cancel` (filled 20), and it carried a "canceled" report (`openListAsListed` true, `openList` false); blind looks are not acted on. The non-blind look at 09.849 used no report and ended on its condition (`holding` false, both halves false).
+- **Gate:** no `sell_refused` and no `sell_failed`.
+- **Queue waits:** there was one sale, HIMS, about 1.7 s from the step to the sell sent (I).
+- **Requests:** the minute ending 12:30:24 had 143 requests, lowest remaining 170; the next minute had 27 (lowest 175).
+  - The close-out's own trading requests were about 39 (12 reads, 25 replaces, 1 cancel of every order, 1 sell) (I).
+  - Rate-limit answers 0.
+- **Rows and posts:** `midday2_closeout`: first try, flat, remaining 0. Day phase `midday2` at 14.224 with `midday2Flat` yes. No retries. No NOT FLAT alert. R1 rows: none today.
+- **No entry after 12:30.** The last was 12:21:49.
+
+#### Pause 2 and the re-screens (M)
+- Pause 2 has been on since 12:30:00.002 (`midday_pause2`). Not resumed and no deploy at 12:43.
+- **`rescreen2`** done at 12:30:24.7 (screen 10,256 ms, tries 1). Size 25, ceiling 250, `newestBarDate` 2026-12-14 (today's partial bar).
+  - In: CNQ, BRZE, CVE, LIND, AMRZ, HBAN, CEG, COP.
+  - Out: BMRN, MDLN, INCY, MET, NFLX, ORCL, ANT, SIG.
+  - Skipped for price: AJG, RACE, JPM, MSGR, KEYS, BAP.
+- **`rescreen1`** done at 10:30:24: 24 in, 24 out, 8 skipped for price, newest bar today.
+
+#### Shadow watch, one line per window (M)
+- **pause1 (10:15 to 10:30):** 31 rounds, 31 good, 0 busy skips, no failed rounds, `minRateRemaining` 197.
+  - Aggressive: 11 qualified, 11 listed; skips "not up enough" 288, "no trade in the window" 1.
+  - Conservative: 1 qualified and listed (BTSG); skips "not up enough" 299.
+- **pause2 (12:15 to 12:30):** 31 rounds, 30 good, 0 busy skips, failed rounds `{busy: 1}`, `minRateRemaining` 197.
+  - Both presets: 0 qualified and 0 listed; skips "no usable watch data at the list time" 300 each.
+  - The list-time round ("890x") started at 12:29:49.665. That is 4.7 s after it was due and 0.335 s before the 10 s quiet period, which made it stop as busy (I).
+  - The list-time rule in `main` is unchanged, so today's hold-rule build does not cover this case (I).
+- `shadow_error` rows since 10:30: none.
+
+#### Machine, order syncs, Discord, Healthchecks
+- **Fly (M, 7 GETs):**
+  - Burst balance full (lowest 49,966 at 12:30:30); no throttling.
+  - CPU in use 1.0 to 3.75 (peak 12:30:45); steal at most 0.22; load at most 0.64; memory available 309.0 to 327.8 MB.
+- **`self_monitor`:** loop delay at most 21.1 ms in the session, and 115.8 ms in the close-out minute.
+- **`sync_lookups`, 11:15 to 12:30 (M):** 256 rows and 1,894 lookups (all older), 0 retried, 0 unknown.
+  - Overall: median 77 ms, 90th percentile 175 ms, maximum 1,931 ms.
+  - Within 60 s after a 5-minute mark: 383 lookups, median 100, 90th percentile 398, maximum 1,931.
+  - The rest: 1,511 lookups, median 76, 90th percentile 119, maximum 376.
+- **`sync_slow`:** 16 rows in the session, clustered after 5-minute marks. The slowest was 7,516 ms at 12:00:09 (older lookups 5,561 ms), the HIMS-3 sync.
+- **Discord (M):**
+  - `alerts` 3: the 11:34 view alert, DKNG and HIMS. None mentions Michael.
+  - `trading` 13: digests, plus the close-out done and session 3 list posts.
+  - `commands` 3: Michael's `go`, the resume reply, and the session summary ("43 entries sent (43 filled) ... rate-limit answers from Alpaca: 0").
+- **Healthchecks:** "up", last ping 12:37:49, no status flips since 10:00.
+
+#### Not as designed (for Michael; nothing built)
+1. **HIMS-3:** an entry filled as its cancel landed lost its exits, was noticed 7.6 s late behind a slow order sync, and went 17.25 s without a stop. This is the session 2 fail.
+2. **The 11:34 stall:** about 57 s with no sync, a 22.4 s decision and 17 stale refusals, with no run-log row.
+3. **The 12:30 HIMS leftover:** 10.27 s without a stop, with slow Alpaca reads (500 to 730 ms) after the cancel.
+4. **Shadow pause2:** the list-time round lands too close to the quiet period, so the list blanks.
+
+#### Reads, refusals, slips
+- **Reads:** Supabase 6 read-only transactions; Alpaca paper 8 GETs (lowest remaining 197); Fly Prometheus 7 GETs; Discord 4 GETs; Healthchecks 2 GETs.
+- Nothing was written, posted or ordered, and no key was printed. No process of mine is left running.
+- **Guard refusals:** 0.
+- **Slips:**
+  1. Three outputs printed too much, and the harness saved each under the home folder's `.claude/projects/.../tool-results/`. They were: a grep of the brief's paragraph starts, `sed -n 40,66p` of the brief, and `git show` with `--output` (which printed anyway). I did not open any of them.
+  2. Several reads ran outside `timelimit.pl`: that grep and that `sed`, `sed -n 253p`, `cat` of `phase-wait.mjs`, and `git show` of `shadow-watch.ts`.
+  3. I listed the earlier analyst's folder `ag-midday-mon` (file names only, none opened).
+- **Scratch files** are in /private/tmp/claude-501/s/656913700730/scratchpad/ag-midday2-mon/. The query outputs are out-q1.txt to out-q6.txt; the Alpaca data is in orders.json and fills.json; the analyses are out-an1.txt to out-an3.txt.
+
+Research input for a human decision, never an instruction to act. Paper trading only.
