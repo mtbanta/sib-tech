@@ -2239,3 +2239,19 @@ No rule 4 case arose: every piece passed before its last allowed round, so nothi
 - Reviewer slips are listed with each verdict.
 
 **Free space:** 74 GB (12:15 AM).
+
+## After the handoff: v68 watched, two test-only pins, disk hygiene (written 12:27 AM CT Monday 2026-12-14, by `date`)
+
+- **v68 after the deploy, measured** (read only, with the approved Fly scripts): at 12:22 AM CT the release list shows "v68 complete 2026-12-14T06:17:41Z" and machine 847319a2d79518 started in sjc. At 12:25 AM CT, eight minutes after the start, the log shows only v67's `worker_stopping` (SIGINT, 06:17:45Z) and v68's `worker_started` (06:17:51Z). There are no later events, no error or warn lines, and no second start, as expected for a quiet night. The reader cuts the start record after `maxOpenPositions`, so `listCheck` is not shown (the deployed `fly.toml` keeps `LIST_CHECK = "off"`). This is a measurement of the first eight minutes only. The first trading pass on Monday is the real test, and the next session's waits and morning review read it.
+- **Two test-only pins, on branch `pins-2026-12-14` (`44673c5`, pushed, not merged, unreviewed; no source change):** they cover the two gaps the reviewers left as non-blocking.
+  - Piece 3's breaks k and c2 (a re-arm after an afternoon load window's list cleared the hold names no first entry; a unit pin on `firstEntryClause`, with its sibling and control).
+  - Piece 5's break r4 (a deploy during the second pause before its list step has an outcome says the session after the second pause has no list; a full-rig pin: a good 10:30 list, `go`, the second pause flat with its reads pending, then the deploy).
+  - Both breaks are now caught (2 of 2). Full suite on the branch: 2,870 of 2,870.
+  - It is a test file only. Merging it is for the next session, with a review if Michael wants one. Nothing deployed changes.
+- **Disk hygiene:**
+  - Worktrees `wt/p3`, `wt/p4` and `wt/p5` were removed through `git worktree remove` and `prune`, after checking each branch matched GitHub and each was clean. `git worktree list` now shows only the main checkout.
+  - The deploy clone `deploy-a29a368` and every review copy are deleted.
+  - Three certificate and key files that flyctl's remote builder left in the scratch folder during the deploy (`depot-*`) were deleted unopened.
+  - No process of this session is running (`pgrep` found none). The scratch folder keeps only scripts, outputs and log drafts.
+  - Free space 75 GB.
+- **Readings and wording items:** unchanged from the handoff above. The wording items in `worker.ts` and `commands.ts` are left for Michael (his rule of 2026-11-03; rule 4's "fix next").
