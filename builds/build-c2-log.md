@@ -1254,3 +1254,55 @@ The reviewer's report, received by message (summarized):
 - Entry 47 is left in force for Michael's call.
 
 **Guard refusal 1 of this session (counted):** a compound command that wrote the revised assembler, refused with: "folder-guard: refused by rule e (the settings files and the guard are changed by Michael by hand): /Users/mtbanta/Projects/sib-tech/s|const \[out, introFile, liveN, ...recFiles\] = process.argv.slice(2);|...". The guard read a `sed` pattern in the command as a path. The same change was made to the scratch script with the edit tool instead (Michael's rule of 2026-12-03, about 5:45 PM). Nothing outside the scratch folder was touched.
+
+## Item 1, group 2 round 2 (of up to 3) on `d5527d3`: CHANGES REQUIRED, and the fixes (written 5:06 PM CT Monday 2026-12-14, by `date` 5:05 PM)
+
+The reviewer's report (a fresh reviewer), received by message (summarized):
+
+- **Verdict:** CHANGES REQUIRED. Nothing falls under checks 2, 7 or 10.
+- **Round 1 fixes:** fixes 1 and 3 hold; fixes 2 and 4 are partly done.
+- **Found true:**
+  - the split: archive 23's body equals `git show f47dbf2:...` (3,449 lines), its index matches, and the 12 carried sections are equal;
+  - the live log is 1,256 lines, and no open item was lost;
+  - CLAUDE.md and `common-rules.txt`: only builder text changed;
+  - no dashes and no secrets;
+  - completeness: no in-force decision found missing, and the 44 unaccounted copies are records;
+  - the reviewer sampled 45 entries, every superseded and in-part line, and 19 spent lines; apart from the findings, the calls were sound.
+- **Blocking findings:**
+  1. **Entry 30.** It dropped the first leftover of 2026-11-13 ("With live updates down, check every 10 seconds, not 30.") as superseded by the speed release's ruling 1 (6 s, 2 s), which never shipped. The code has `SYNC_EVERY_MS = 10_000`, and entry 41 says ruling 1 never shipped.
+  2. **Builder's records still shown as his words.** The notes of 8 named entries (3, 11, 12, 13, 14, 16, 18 and 20), and probably entries 8 and 15, have blocks in the builder's wording around his quoted choices. Every entry whose heading lacks "verbatim" or "word for word" needs checking.
+  3. **The proof still dropped lines without failing.** A bullet starting `* `, a misspelled "## Superseded" or "## Spent", and a misspelled "## In force" (a crash, failing only by accident) all got through.
+- **Required small fixes:**
+  - entry 47's date is about 10:30 PM, not 10:25 PM;
+  - the header's date claim should say "when its heading names one"; the 8 dateless entries were checked by hand by the reviewer, and are right.
+- **Non-blocking notes:**
+  - inconsistent wording for the P-all effect across entries 56, 60, 70, 73, 138 and 139;
+  - spent items on a line of their own inside a block (for example entry 165);
+  - entry 83's note names a superseded clause that is not on the in-part list (its line is not copied);
+  - archive 15 against archive 16 for one section held in both;
+  - "restates answer 3 exactly" is not a replacement;
+  - the proof's original-heading test misses a level-3 heading nested in a copied section;
+  - the kept restart handoff cites a copy no longer in the live log (the header covers it);
+  - PROJECT_STATE.md is to update at handoff.
+- **Slips:** one plain `git diff` saved by the harness under the home folder (not opened); some small commands outside the time-limit script. Guard refusals: 0.
+
+**Fixes (round 3):**
+
+1. **Entry 30** now copies whole lines from "> 2. Leftovers:" through item 4, and its note says the 6 s and 2 s check never shipped. It is off the in-part list (52 lines now).
+2. **Builder's records.** Every entry whose original heading does not say "saved verbatim" or "word for word" now says, in its note, that its lines are the builder's record of his decision, with his own words only where quoted. That is 39 entries. The header says the same: a block is his own words only where the original is headed as saved verbatim or word for word.
+3. **The proof is strict:**
+   - the file must have exactly the four sections, "In force", "Superseded", "Spent (one-time, carried out)" and "Recorded only in CLAUDE.md", in that order;
+   - an unknown section fails;
+   - inside the sections every non-blank line must be an entry heading, a builder's note, a copy block, a known subheading, the fixed opening sentence of a list, or a list line that parses;
+   - it prints the total of each list.
+
+   13 deliberate breaks in scratch copies all fail: the 7 of round 1 plus a `* ` bullet, three misspelled sections, a stray sentence in a list and a note outside an entry. Result on the file: `RESULT: PASS (checks 1 to 4 and 6 to 8)`, with 182 entries, 237 blocks (107,171 bytes), 8 superseded, 52 in part, 50 spent and 2 recorded only in CLAUDE.md.
+
+**Small fixes:**
+
+- entry 47 is dated 2026-11-16, about 10:30 PM;
+- the header says dates are checked "when its heading names one", and names the 8 dateless entries checked by hand in this review (the script counts 8);
+- the header now also admits a spent or superseded item on a line of its own inside a block;
+- the 7:05 AM answers of 2026-11-17 moved from Superseded to Spent, with a note that their answer 3 is carried, restated, by the 7:50 AM message's item 2.
+
+**Left as non-blocking:** the P-all wording across entries, entry 83's note, the archive 15 against archive 16 citation, and the proof's nested-heading case. None changes what is copied or what is in force.

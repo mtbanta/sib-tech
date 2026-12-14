@@ -6,8 +6,8 @@ This file holds every decision of Michael's still in force from the C2 log (`bui
 
 - The entry's heading gives the date, the archive and the heading of the original, in the builder's words.
 - The "Builder's note" line says which items of that original are still in force. It is the builder's reading, not Michael's words.
-- The text between `<!-- copy begins -->` and `<!-- copy ends -->` is the log's original text, byte for byte, as whole lines under the named heading. It is Michael's own words, except where the note says the lines are the builder's record of his decision (some sections of archive 1 and a few later ones, written before every decision was saved word for word).
-- A copied line can hold an item that is spent or superseded next to one that is in force; the note names it.
+- The text between `<!-- copy begins -->` and `<!-- copy ends -->` is the log's original text, byte for byte, as whole lines under the named heading. Where the original is headed as saved verbatim or word for word, the block is Michael's own words. Every other entry's note says its lines are the builder's record of his decision, with his own words only where quoted (most of archive 1, and a few later sections, were written before every decision was saved word for word).
+- A block can hold an item that is spent or superseded, on a line of its own or sharing a line with one in force; the note names it.
 - Where two entries differ, the later one rules.
 
 **Lists follow the entries; none copies text.**
@@ -23,7 +23,7 @@ This file holds every decision of Michael's still in force from the C2 log (`bui
 
 **Adding a decision.** Each new decision of Michael's is added here when he makes it: it is saved word for word in the live log first, then its in-force lines are copied here under a heading that names "live log" as the source. At the next split of the log, that label becomes the archive the original moved to. A decision that replaces an entry moves that entry to "Superseded".
 
-**The proof.** `node builds/session-tools/check-decisions-in-force.mjs` checks that every copied block is byte for byte a run of whole lines under the named heading in the named file, that the heading is an original there (not a copy), that no source or block appears twice, that every superseded line names what replaced it, that every date is one its heading names, and that no entry or list line is malformed (a line that does not parse fails the check). Whether each judgment is right (in force, superseded, spent) is the builder's reading and the reviewers'.
+**The proof.** `node builds/session-tools/check-decisions-in-force.mjs` checks that every copied block is byte for byte a run of whole lines under the named heading in the named file, that the heading is an original there (not a copy), that no source or block appears twice, that every superseded line names what replaced it, that every date is one its heading names when its heading names one (the 8 entries whose headings name no date were checked by hand by the group 2 review of 2026-12-14), and that nothing in the file is malformed or outside its known sections (a line that does not parse fails the check). Whether each judgment is right (in force, superseded, spent) is the builder's reading and the reviewers'.
 
 Paper trading only. Research input for a human decision, never an instruction to act.
 
@@ -31,7 +31,7 @@ Paper trading only. Research input for a human decision, never an instruction to
 
 ### 1. 2026-11-02 night, archive 1: "Michael's decision after the round 3 stop (2026-11-02, night)"
 
-Builder's note (not Michael's words): Only the standing instruction never to print any token or key, even partly, and to redact anything that would (its earliest and fullest wording; later repeats in other sections are spent copies); the round 4 approval, its deploy plan and the heartbeat confirmation were one-time and are spent.
+Builder's note (not Michael's words): Only the standing instruction never to print any token or key, even partly, and to redact anything that would (its earliest and fullest wording; later repeats in other sections are spent copies); the round 4 approval, its deploy plan and the heartbeat confirmation were one-time and are spent. The copied lines are the builder's record of his decision in the log, not his own words except where quoted.
 
 <!-- copy begins -->
 - Never print any token or key, even partly; redact anything that would.
@@ -47,7 +47,7 @@ Michael asked for the round 5 starting list to be built tonight: (1) a client-si
 
 ### 3. 2026-11-03 morning, archive 1: "Michael's decisions after round 7 (2026-11-03, morning)"
 
-Builder's note (not Michael's words): Items 2 to 4: the loss stop checks every 5 seconds; after a failed sale only the failed sales are retried every 5 seconds inside a shared request budget under Alpaca's limit, backing off only on a rate-limit answer; commands unreadable for 2 minutes block new entries with one alert while stops, the loss stop and the close-out continue; item 1 (review round 8) and item 5 (the one-time fee wording fix) are spent.
+Builder's note (not Michael's words): Items 2 to 4: the loss stop checks every 5 seconds; after a failed sale only the failed sales are retried every 5 seconds inside a shared request budget under Alpaca's limit, backing off only on a rate-limit answer; commands unreadable for 2 minutes block new entries with one alert while stops, the loss stop and the close-out continue; item 1 (review round 8) and item 5 (the one-time fee wording fix) are spent. The copied lines are the builder's record of his decision in the log, not his own words except where quoted.
 
 <!-- copy begins -->
 2. The loss stop checks every 5 seconds, not 10.
@@ -65,7 +65,7 @@ Approved: review round 9, scoped only to round 8's blocking finding. Tie the pau
 
 ### 5. 2026-11-03, archive 1: "Next steps for after Wednesday 2026-11-04's session (Michael, 2026-11-03); no code changes for these today"
 
-Builder's note (not Michael's words): Item 2 (propose a fix for the request load when a plain stop follows the loss stop, or resume while sales are refused) is kept as an open backlog request because no later decision closing it was found (the 2026-11-09 stuck-retry allowance may cover it; unverified); items 1, 3 and 4 were requests for proposals or wording that were carried out (load mode proposal, speed release decision 6) and are spent.
+Builder's note (not Michael's words): Item 2 (propose a fix for the request load when a plain stop follows the loss stop, or resume while sales are refused) is kept as an open backlog request because no later decision closing it was found (the 2026-11-09 stuck-retry allowance may cover it; unverified); items 1, 3 and 4 were requests for proposals or wording that were carried out (load mode proposal, speed release decision 6) and are spent. The copied lines are the builder's record of his decision in the log, not his own words except where quoted.
 
 <!-- copy begins -->
 2. **The round 9 reviewer's note.** A plain `stop` after the loss stop, or `resume` while sales are refused, brings back v5's request load (the missing-exit check, one liquidation per position). Propose a fix.
@@ -73,7 +73,7 @@ Builder's note (not Michael's words): Item 2 (propose a fix for the request load
 
 ### 6. 2026-11-03 afternoon, archive 1: "Michael's approval of load mode (2026-11-03, afternoon)"
 
-Builder's note (not Michael's words): Decision 2, statistics every minute during the load window; decision 1 (10 second sync on load days only, normal days 30) and decision 3 (75 dollar cap all day after 9:00) are superseded; the approval of the proposal as such and the build and deploy instructions are spent or reshaped by later load-day decisions. Superseded in part (listed under "Superseded in part"): Decision 3: build-c2-log-archive-1.md, "Release of 2026-11-10: fixes A, B, C and the load-day changes", Michael's approval of 2026-11-10 evening item 3 (the cap and 150 ceiling end at the mid-day pause; it says it replaces the rule that kept the 75 dollar cap all day); also its item 2 (window to 10:30, not 9:00). Decision 1: "Michael's decisions for the speed release (2026-11-05, evening)" item 1 (live order updates first, timers only as backstops, all days) and "Michael's decisions of 2026-11-13 (morning, after v21), saved verbatim" item 2 (with live updates down, check every 10 seconds, not 30).
+Builder's note (not Michael's words): Decision 2, statistics every minute during the load window; decision 1 (10 second sync on load days only, normal days 30) and decision 3 (75 dollar cap all day after 9:00) are superseded; the approval of the proposal as such and the build and deploy instructions are spent or reshaped by later load-day decisions. The copied lines are the builder's record of his decision in the log, not his own words except where quoted. Superseded in part (listed under "Superseded in part"): Decision 3: build-c2-log-archive-1.md, "Release of 2026-11-10: fixes A, B, C and the load-day changes", Michael's approval of 2026-11-10 evening item 3 (the cap and 150 ceiling end at the mid-day pause; it says it replaces the rule that kept the 75 dollar cap all day); also its item 2 (window to 10:30, not 9:00). Decision 1: "Michael's decisions for the speed release (2026-11-05, evening)" item 1 (live order updates first, timers only as backstops, all days) and "Michael's decisions of 2026-11-13 (morning, after v21), saved verbatim" item 2 (with live updates down, check every 10 seconds, not 30).
 
 <!-- copy begins -->
 2. **Statistics every minute during the window:** approved.
@@ -81,7 +81,7 @@ Builder's note (not Michael's words): Decision 2, statistics every minute during
 
 ### 7. 2026-11-03 afternoon, archive 1: "Michael's decision after the load mode review (2026-11-03, afternoon)"
 
-Builder's note (not Michael's words): Item 1: a post over 2,000 characters is sent as consecutive messages, never trimmed (its footer detail later narrowed by the footer rule, Michael's decision 6 of 2026-11-05 in CLAUDE.md); item 2 (75 dollar cap all day even after load off) is superseded; the review round and deploy plan are spent. Superseded in part (listed under "Superseded in part"): Item 2: build-c2-log-archive-1.md, "Release of 2026-11-10: fixes A, B, C and the load-day changes", Michael's approval of 2026-11-10 evening item 3 (after the mid-day pause a load day turns normal; replaces the all-day 75 dollar cap).
+Builder's note (not Michael's words): Item 1: a post over 2,000 characters is sent as consecutive messages, never trimmed (its footer detail later narrowed by the footer rule, Michael's decision 6 of 2026-11-05 in CLAUDE.md); item 2 (75 dollar cap all day even after load off) is superseded; the review round and deploy plan are spent. The copied lines are the builder's record of his decision in the log, not his own words except where quoted. Superseded in part (listed under "Superseded in part"): Item 2: build-c2-log-archive-1.md, "Release of 2026-11-10: fixes A, B, C and the load-day changes", Michael's approval of 2026-11-10 evening item 3 (after the mid-day pause a load day turns normal; replaces the all-day 75 dollar cap).
 
 <!-- copy begins -->
 1. A post that would pass 2,000 characters is sent as consecutive messages instead of being trimmed, so nothing is lost; the last message ends with "Paper trading only." and any no-trade warning. Drop the redundant `load on` instruction line. Test: a long normal-day post (stop flag on, 10 positions held) arrives complete with both lines.
@@ -89,7 +89,7 @@ Builder's note (not Michael's words): Item 1: a post over 2,000 characters is se
 
 ### 8. 2026-11-04 evening, archive 1: "Michael's decisions after the Wednesday review (2026-11-04, evening)"
 
-Builder's note (not Michael's words): Item A: approval of release A fixes 2 to 5 of "Proposed fixes" in the Wednesday 2026-11-04 review (no NOT FLAT while the close-out's own sells work, one close-out per day, the listing checked against stored entries, the logging and wording) as design still in force; fix 1 (sell remainders after two syncs without a stop) is superseded; item B (Thursday a load day) and the deploy plan are spent. Superseded in part (listed under "Superseded in part"): Fix 1 only: "Michael's decisions for the speed release (2026-11-05, evening)" item 3 (sell 3 seconds after the stop is cancelled), itself replaced by A4 in "Release of 2026-11-12 (built 2026-11-11, night)" (a fresh stop at once, BARE_GRACE_MS 0), both in build-c2-log-archive-1.md.
+Builder's note (not Michael's words): Item A: approval of release A fixes 2 to 5 of "Proposed fixes" in the Wednesday 2026-11-04 review (no NOT FLAT while the close-out's own sells work, one close-out per day, the listing checked against stored entries, the logging and wording) as design still in force; fix 1 (sell remainders after two syncs without a stop) is superseded; item B (Thursday a load day) and the deploy plan are spent. The copied lines are the builder's record of his decision in the log, not his own words except where quoted. Superseded in part (listed under "Superseded in part"): Fix 1 only: "Michael's decisions for the speed release (2026-11-05, evening)" item 3 (sell 3 seconds after the stop is cancelled), itself replaced by A4 in "Release of 2026-11-12 (built 2026-11-11, night)" (a fresh stop at once, BARE_GRACE_MS 0), both in build-c2-log-archive-1.md.
 
 <!-- copy begins -->
 - **A. Approved: fixes 1 to 5 as release A.** Before fix 1: check Alpaca's documentation first hand, run the read-only check of Tuesday's full-size trades, and make fix 1 work even while a partly filled take-profit still holds the remaining shares (cancel it first if needed), with the gap as short as possible. Each fix gets a test that fails without it; then the secret scan, the full suite and one build-reviewer round.
@@ -110,7 +110,7 @@ Michael's approval (2026-11-04, evening):
 
 ### 10. 2026-11-05 evening, archive 1: "Michael's decisions for the speed release (2026-11-05, evening)"
 
-Builder's note (not Michael's words): Items 1, 2, 4, 5 and 6 (events first with timers as sized backstops; no load-day 60 second limit; load-day limit entries with take-profit from the price seen; short refusal backoff with the 100 ceiling counting refused orders; quieter Discord and the footer rule, which CLAUDE.md cites as decision 6) and the daily stop-gap measurement half of item 3; the 3 second stop-gap wait of item 3 is superseded; the review and deploy plan are spent. Superseded in part (listed under "Superseded in part"): Item 3, the 3 second wait: build-c2-log-archive-1.md, "Release of 2026-11-12 (built 2026-11-11, night)", A4 (BARE_GRACE_MS 0, a fresh stop at once; the deploy post says the 3 second wait is gone). Item 4 partly: "Michael's approval of the speed release (2026-11-16, about 1 PM), saved verbatim" item 3a (load-day entries at the price seen plus 1 cent, not at or below it).
+Builder's note (not Michael's words): Items 1, 2, 4, 5 and 6 (events first with timers as sized backstops; no load-day 60 second limit; load-day limit entries with take-profit from the price seen; short refusal backoff with the 100 ceiling counting refused orders; quieter Discord and the footer rule, which CLAUDE.md cites as decision 6) and the daily stop-gap measurement half of item 3; the 3 second stop-gap wait of item 3 is superseded; the review and deploy plan are spent. The copied lines are the builder's record of his decision in the log, not his own words except where quoted. Superseded in part (listed under "Superseded in part"): Item 3, the 3 second wait: build-c2-log-archive-1.md, "Release of 2026-11-12 (built 2026-11-11, night)", A4 (BARE_GRACE_MS 0, a fresh stop at once; the deploy post says the 3 second wait is gone). Item 4 partly: "Michael's approval of the speed release (2026-11-16, about 1 PM), saved verbatim" item 3a (load-day entries at the price seen plus 1 cent, not at or below it).
 
 <!-- copy begins -->
 1. Scope: all 10 items of "Thursday 2026-11-05 session review", section 5, plus the Discord changes in point 6. Events first (live order updates, the price stream); timers only as backstops sized by the request budget; every interval set from Thursday's measurements.
@@ -123,7 +123,7 @@ Builder's note (not Michael's words): Items 1, 2, 4, 5 and 6 (events first with 
 
 ### 11. 2026-11-05 evening, archive 1: "Michael's ruling on the load-day pass rule (2026-11-05, evening; no code changes)"
 
-Builder's note (not Michael's words): The definitions: a load day is judged on orders Alpaca accepted a minute, filled entries reported alongside with a note and not deciding the verdict, and refused orders not accepted but still counted against the ceiling; the thresholds (about 90 accepted for 10 of 15 minutes, inconclusive below) are superseded. Superseded in part (listed under "Superseded in part"): The threshold lines only: build-c2-log-archive-1.md, "Michael's decisions after the Friday review (2026-11-06, after the close)" (pass rule: highest accepted orders a minute reported; holds if no rate-limit errors, remaining never below the reserve in force, no safety sale delayed, close-out flat), quoted by builds/daily-review-brief.md.
+Builder's note (not Michael's words): The definitions: a load day is judged on orders Alpaca accepted a minute, filled entries reported alongside with a note and not deciding the verdict, and refused orders not accepted but still counted against the ceiling; the thresholds (about 90 accepted for 10 of 15 minutes, inconclusive below) are superseded. The copied lines are the builder's record of his decision in the log, not his own words except where quoted. Superseded in part (listed under "Superseded in part"): The threshold lines only: build-c2-log-archive-1.md, "Michael's decisions after the Friday review (2026-11-06, after the close)" (pass rule: highest accepted orders a minute reported; holds if no rate-limit errors, remaining never below the reserve in force, no safety sale delayed, close-out flat), quoted by builds/daily-review-brief.md.
 
 <!-- copy begins -->
 Asked after the speed release, because limit entries split "entries" into two numbers: orders Alpaca accepts, and entries that then fill (the replay: accepted orders reach the 100 ceiling every minute; filled entries about 54 a minute at best). Michael's answer: **a load day passes on accepted orders a minute, the stack's capacity against Alpaca's limit. Filled entries a minute are reported alongside, with a separate note, but they do not decide the verdict.**
@@ -135,7 +135,7 @@ Asked after the speed release, because limit entries split "entries" into two nu
 
 ### 12. 2026-11-06 after the close, archive 1: "Michael's decisions after the Friday review (2026-11-06, after the close)"
 
-Builder's note (not Michael's words): Items 1 to 5 (lost exits sold at once; the summary looks up every missing order; the sale measurement starts at send; the loss-stop estimate stays shadow with the 5 second check as the main loss stop; the 150 ceiling on load days only) and the pass rule, still quoted in builds/daily-review-brief.md; item 6 (check paid plans) is spent; item 7 (scaled reserve) is superseded; the review and deploy plan are spent. A separate later rule for simulations and reviews exists ("Michael's pass rule for the simulations and reviews (2026-11-16, about 6:20 PM...)"); both review briefs still quote the 2026-11-06 rule for session reviews, so it is not a supersession. Superseded in part (listed under "Superseded in part"): Item 7: build-c2-log-archive-1.md, "Michael's decisions after the scaled reserve's round 4 (2026-11-07, early morning)" ("Drop the scaling", reserve fixed at 80 for good).
+Builder's note (not Michael's words): Items 1 to 5 (lost exits sold at once; the summary looks up every missing order; the sale measurement starts at send; the loss-stop estimate stays shadow with the 5 second check as the main loss stop; the 150 ceiling on load days only) and the pass rule, still quoted in builds/daily-review-brief.md; item 6 (check paid plans) is spent; item 7 (scaled reserve) is superseded; the review and deploy plan are spent. A separate later rule for simulations and reviews exists ("Michael's pass rule for the simulations and reviews (2026-11-16, about 6:20 PM...)"); both review briefs still quote the 2026-11-06 rule for session reviews, so it is not a supersession. The copied lines are the builder's record of his decision in the log, not his own words except where quoted. Superseded in part (listed under "Superseded in part"): Item 7: build-c2-log-archive-1.md, "Michael's decisions after the scaled reserve's round 4 (2026-11-07, early morning)" ("Drop the scaling", reserve fixed at 80 for good).
 
 <!-- copy begins -->
 1. Lost exits: when the live updates show a filled buy with both exits cancelled, sell at once (target 1 to 2 seconds).
@@ -151,7 +151,7 @@ Builder's note (not Michael's words): Items 1 to 5 (lost exits sold at once; the
 
 ### 13. 2026-11-06 evening, archive 1: "Michael's decisions after group 1 round 2 (2026-11-06, evening)"
 
-Builder's note (not Michael's words): The ruling on dips (Allow safety-work dips: only new entries must never spend below the reserve), still applied by the review briefs, and the early wake-up fix design (built, v12); the release 11 deploy with the reserve at 80 is spent.
+Builder's note (not Michael's words): The ruling on dips (Allow safety-work dips: only new entries must never spend below the reserve), still applied by the review briefs, and the early wake-up fix design (built, v12); the release 11 deploy with the reserve at 80 is spent. The copied lines are the builder's record of his decision in the log, not his own words except where quoted.
 
 <!-- copy begins -->
 - **Release 11: "Both."** Deploy release 11 now with the reserve fixed at 80 as in v10 (item 7's scaling not shipped; items 1 to 5 go live; flatten exposure the same as v10's). Also build the wake-up fix (early wake-ups in the sell path and the close-out skip their extra look when Alpaca's budget is near the reserve, and fewer wakes per wait; a flatten test with spread-out update timing at 1 to 30 positions) with a third group 1 review, deployed before 7:30 AM Monday only if it passes.
@@ -160,7 +160,7 @@ Builder's note (not Michael's words): The ruling on dips (Allow safety-work dips
 
 ### 14. 2026-11-07 early morning, archive 1: "Michael's decisions after the scaled reserve's round 4 (2026-11-07, early morning)"
 
-Builder's note (not Michael's words): Drop the scaling (reserve fixed at 80 for good, in CLAUDE.md); the two proposal requests (lighter polling for the flatten command's slow-cancel corner; raising the loss stop retry budget and its per-check cap) are kept as backlog because no decision closing them was found (lighter flatten polling went into the 2026-11-16 release, which may close the first; unverified).
+Builder's note (not Michael's words): Drop the scaling (reserve fixed at 80 for good, in CLAUDE.md); the two proposal requests (lighter polling for the flatten command's slow-cancel corner; raising the loss stop retry budget and its per-check cap) are kept as backlog because no decision closing them was found (lighter flatten polling went into the 2026-11-16 release, which may close the first; unverified). The copied lines are the builder's record of his decision in the log, not his own words except where quoted.
 
 <!-- copy begins -->
 - **Item 7: "Drop the scaling."** The reserve stays fixed at 80 for good (v12 as deployed). The open-symbol count and the per-minute reserve statistics stay; the scaled formula stays switched off (`RESERVE_SCALING = false`). The branch `reserve-scale` is left unmerged, as the record. No more rounds this weekend.
@@ -170,7 +170,7 @@ Builder's note (not Michael's words): Drop the scaling (reserve fixed at 80 for 
 
 ### 15. 2026-11-09 evening, archive 1: "Michael's decisions after the Monday review (2026-11-09, evening)"
 
-Builder's note (not Michael's words): Item 1 (log why a sale is blocked) and item 3 (the mid-day cycle design: trade to 10:30, mid-day close-out, deploys only while flat and paused, resume under the same limits, go or hold, paused from 1:30 PM, a start-up with no positions does not sell everything); item 2 (write the proposal) and the round approval are spent.
+Builder's note (not Michael's words): Item 1 (log why a sale is blocked) and item 3 (the mid-day cycle design: trade to 10:30, mid-day close-out, deploys only while flat and paused, resume under the same limits, go or hold, paused from 1:30 PM, a start-up with no positions does not sell everything); item 2 (write the proposal) and the round approval are spent. The copied lines are the builder's record of his decision in the log, not his own words except where quoted.
 
 <!-- copy begins -->
 1. **Approved: a logging-only change** recording why a sale is blocked (Alpaca's held and available quantities, the open orders counted, the order list's age). Review and deploy before 7:30 AM Tuesday.
@@ -182,7 +182,7 @@ Builder's note (not Michael's words): Item 1 (log why a sale is blocked) and ite
 
 ### 16. 2026-11-09 evening, archive 1: "Michael's decisions on the proposal (2026-11-09, evening)"
 
-Builder's note (not Michael's words): Item 1 (release 1 as A steps 1, 2 and 4, B and C of builds/c2-proposal-2026-11-09.md, with A step 3 held) and item 3, the answers on part D (a plain restart in the pause stays paused; go and hold; automatic resume after a deploy unless hold; the mid-day pass rule; the deploy script pauses Healthchecks); his full answers are in builds/c2-proposal-2026-11-09.md, not in the log; the change-of-plan line, item 2 and item 4 were one-night instructions, spent. Refined later (not replaced): Partly refined, not replaced: the mid-day pause deploy route also needs Michael's written yes in market hours from "Michael's decisions of 2026-11-13 (about 12:50 AM, on the stopped night release), saved verbatim" item 5; the hand-cycle fallback deploys only through the own-stop route (CLAUDE.md).
+Builder's note (not Michael's words): Item 1 (release 1 as A steps 1, 2 and 4, B and C of builds/c2-proposal-2026-11-09.md, with A step 3 held) and item 3, the answers on part D (a plain restart in the pause stays paused; go and hold; automatic resume after a deploy unless hold; the mid-day pass rule; the deploy script pauses Healthchecks); his full answers are in builds/c2-proposal-2026-11-09.md, not in the log; the change-of-plan line, item 2 and item 4 were one-night instructions, spent. The copied lines are the builder's record of his decision in the log, not his own words except where quoted. Refined later (not replaced): Partly refined, not replaced: the mid-day pause deploy route also needs Michael's written yes in market hours from "Michael's decisions of 2026-11-13 (about 12:50 AM, on the stopped night release), saved verbatim" item 5; the hand-cycle fallback deploys only through the own-stop route (CLAUDE.md).
 
 <!-- copy begins -->
 1. **Release 1:** A steps 1, 2 and 4, B and C (A step 3 held until Tuesday's logs). Group 1 and group 2 reviews, up to two rounds each. Deploy as soon as group 1 passes.
@@ -202,7 +202,7 @@ Builder's note (not Michael's words): Michael's choice "Fixed allowance": short 
 
 ### 18. 2026-11-09 evening, archive 1: "Michael's decision after release 1's STOP AND FLAG (2026-11-09, evening), and the fix"
 
-Builder's note (not Michael's words): The design in "Fix + one more round": the allowance's room goes to the stuck position waiting longest, taking turns, and the 5 minute alert is sent by the clock; the extra review round is spent.
+Builder's note (not Michael's words): The design in "Fix + one more round": the allowance's room goes to the stuck position waiting longest, taking turns, and the 5 minute alert is sent by the clock; the extra review round is spent. The copied lines are the builder's record of his decision in the log, not his own words except where quoted.
 
 <!-- copy begins -->
 Asked with the finding: **"Fix + one more round"**: give the allowance's room to the stuck position that has waited longest (taking turns, still 40 a minute and 15 in 5 seconds), send the 5 minute alert by the clock, a test where 5 to 8 are stuck and a late one is freed; one more group 1 round (round 3); deploy before 7:30 AM only if it passes.
@@ -218,7 +218,7 @@ Group 1 round 1: CHANGES REQUIRED (3 blocking). Group 2 round 1: CHANGES REQUIRE
 
 ### 20. 2026-11-09 night, archive 1: "Michael's decisions on the round 1 fixes (2026-11-09, night) and the rebase onto v14"
 
-Builder's note (not Michael's words): Keep it (the missing-exit check stands aside from 10:30 until the mid-day close-out is flat) and Accept 10 (at most 10 positions per mid-day retry, in turn).
+Builder's note (not Michael's words): Keep it (the missing-exit check stands aside from 10:30 until the mid-day close-out is flat) and Accept 10 (at most 10 positions per mid-day retry, in turn). The copied lines are the builder's record of his decision in the log, not his own words except where quoted.
 
 <!-- copy begins -->
 - **The missing-exit check off from 10:30 until the mid-day close-out is flat (commit `38f5114`): "Keep it".** Asked because it was outside the listed fixes and money-touching.
@@ -235,7 +235,7 @@ While the mid-day close-out is selling (10:30 until flat), release 1's stuck-ent
 
 ### 22. 2026-11-10 evening, archive 1: "Release of 2026-11-10: fixes A, B, C and the load-day changes (built 2026-11-10, evening; branch `release-2026-11-10`)"
 
-Builder's note (not Michael's words): Items 1 to 3: fixes A, B and C, more logging for a sale noticed late, the loss stop going about 4 dollars over accepted as a known limit, the load window from 8:45 to the 10:30 pause, and the load day turning normal after the pause (in CLAUDE.md); the build, review, deploy and brief-writing instructions are spent.
+Builder's note (not Michael's words): Items 1 to 3: fixes A, B and C, more logging for a sale noticed late, the loss stop going about 4 dollars over accepted as a known limit, the load window from 8:45 to the 10:30 pause, and the load day turning normal after the pause (in CLAUDE.md); the build, review, deploy and brief-writing instructions are spent. The copied lines are the builder's record of his decision in the log, not his own words except where quoted.
 
 <!-- copy begins -->
 **Michael's approval (2026-11-10, evening), word for word:** "Approved for tonight, one release, before 7:30 AM Wednesday: 1. Fixes A, B and C as proposed. Yes to more logging when a sale is noticed late. The loss stop going about 4 dollars over is accepted. 2. Load days: the load window runs from 8:45 AM until the 10:30 mid-day pause (not 9:00), so the mid-day close-out runs with about 30 positions open. This tests the uncapped first close-out try under load. 3. After the mid-day pause on a load day, the day turns normal: the $75 cap and the 150 a minute ceiling end, and the afternoon uses the day's approved normal limits (largest position and 100 a minute). This replaces the rule that kept the $75 cap all day once load was on. Tests that fail without each change, secret scan, full suite, group 1 and group 2 reviews, up to two rounds each pre-approved. Deploy only if group 1 passes; post the "live" line. Write builds/midday-review-brief.md for a load-day morning (including the first close-out try's request count against the limit, and any blocked sale with its logged quantities)."
@@ -243,7 +243,7 @@ Builder's note (not Michael's words): Items 1 to 3: fixes A, B and C, more loggi
 
 ### 23. 2026-11-10 evening, archive 1: "The guard on the recount (commit `b0009ff`) and Michael's answers (2026-11-10, evening)"
 
-Builder's note (not Michael's words): His three answers: the recount from the holding only when the entry holds the whole symbol, keep the narrow-case lookup, keep the 75 dollar cap until the pause.
+Builder's note (not Michael's words): His three answers: the recount from the holding only when the entry holds the whole symbol, keep the narrow-case lookup, keep the 75 dollar cap until the pause. The copied lines are the builder's record of his decision in the log, not his own words except where quoted.
 
 <!-- copy begins -->
 - **Michael's answers** (asked under the standing rule, since these go beyond "as proposed"), word for word: recount source "Yes, as built (Recommended)" (from the holding the wait already reads, only when the entry holds the whole symbol, no extra request; the proposal's "cancel answer" has no body at Alpaca); the narrow-case lookup "Keep the lookup (Recommended)"; the cap between 10:30:00 and the pause "Keep 75 until the pause (Recommended)". These were builder's choices above; they are now his decisions.
@@ -251,7 +251,7 @@ Builder's note (not Michael's words): His three answers: the recount from the ho
 
 ### 24. 2026-11-11 about 12:30 PM, archive 1: "Release of 2026-11-11: `load afternoon`, self-monitoring, the no-copy fix (built 2026-11-11, early afternoon; branch `release-2026-11-11`)"
 
-Builder's note (not Michael's words): Items 1 to 3: the no-copy fix to the gate, the per-minute self-monitoring with FLY_METRICS_TOKEN kept on the Mac only, and the load afternoon answers (up to 150 a minute in that window, the command resumes trading, accepted until 1:30 PM, feed switch to the cheap names at the pause while flat), all reflected in CLAUDE.md; items 4 and 5 (build order, Thursday plan) are spent.
+Builder's note (not Michael's words): Items 1 to 3: the no-copy fix to the gate, the per-minute self-monitoring with FLY_METRICS_TOKEN kept on the Mac only, and the load afternoon answers (up to 150 a minute in that window, the command resumes trading, accepted until 1:30 PM, feed switch to the cheap names at the pause while flat), all reflected in CLAUDE.md; items 4 and 5 (build order, Thursday plan) are spent. The copied lines are the builder's record of his decision in the log, not his own words except where quoted.
 
 <!-- copy begins -->
 **Michael's approval (2026-11-11, about 12:30 PM), word for word:** "1. Approved: the no-copy fix to the order gate. Group 1 review. 2. Approved: the per-minute self-monitoring (CPU, memory, event-loop delay, time per entry decision, stored in the database). Add to the daily and mid-day review briefs: read Fly's CPU allowance and throttling with FLY_METRICS_TOKEN from my Mac. Keep that token on my Mac only; never put it on Fly. 3. Load afternoon, my answers: Yes: during the afternoon load window, orders a minute may go up to 150, above the day's approved limit (my ruling; only for that window). The command resumes trading itself. Latest time it is accepted: 1:30 PM Central. Agreed: on a normal morning, switch the price feed to the 30 cheap names at the pause, while flat. 4. Build order tonight: load afternoon, then the self-monitoring, then the fix. Tests that fail without each change, secret scan, full suite, group 1 and group 2 reviews, up to two rounds each pre-approved. Deploy after the close and before 7:30 AM Thursday, only if group 1 passes. Post the "live" line. 5. Thursday: a load day in the morning (8:45 to 10:30), which checks the fix past 7,000 orders. The mid-day review should compare Fly's CPU allowance and the time per decision against today's. Set a mid-day wait the same way as today (start at 10:31, run builds/midday-review-brief.md once flat, post a line when done)." His standing requirement of the same morning is in CLAUDE.md ("Standing requirement (Michael, 2026-11-11): an afternoon load window on any day").
@@ -259,7 +259,7 @@ Builder's note (not Michael's words): Items 1 to 3: the no-copy fix to the gate,
 
 ### 25. 2026-11-11 about 9:40 PM, archive 1: "Summary fix release (2026-11-11, night; Fly release v18)"
 
-Builder's note (not Michael's words): The summary design (sliced or paged Alpaca reads, partial lists handled, 10 second limit) and, from his correction, a goal time is not a stop and the time until 7:30 AM is used when 3 or more hours remain; never fewer than 3 review rounds is superseded; the 11 PM goal and the resume reply fix are spent. Superseded in part (listed under "Superseded in part"): The round count only: CLAUDE.md, "Change (Michael, 2026-12-14, about 8:30 AM CT)": each group runs until its first PASS, at most three rounds, replacing never fewer than 3 review rounds.
+Builder's note (not Michael's words): The summary design (sliced or paged Alpaca reads, partial lists handled, 10 second limit) and, from his correction, a goal time is not a stop and the time until 7:30 AM is used when 3 or more hours remain; never fewer than 3 review rounds is superseded; the 11 PM goal and the resume reply fix are spent. The copied lines are the builder's record of his decision in the log, not his own words except where quoted. Superseded in part (listed under "Superseded in part"): The round count only: CLAUDE.md, "Change (Michael, 2026-12-14, about 8:30 AM CT)": each group runs until its first PASS, at most three rounds, replacing never fewer than 3 review rounds.
 
 <!-- copy begins -->
 Michael's request (about 9:40 PM Central), word for word: "1. Summary fix first, its own release: slice the summary's Alpaca reads (5-minute windows or paged), handle partial lists, keep the 10 second limit. Group 2 review, up to two rounds. Deploy before 11 PM if it passes, so today's summary posts. Also fix the wrong resume reply." His correction later that night: "every group gets up to 3 review rounds, not 2. The 11 PM time for the summary fix is a goal ... Standing rule from now on: never fewer than 3 review rounds, and use all available time before 7:30 AM when 3 or more hours remain." (recorded in CLAUDE.md).
@@ -275,7 +275,7 @@ Michael's approval (about 10:15 PM Central): his answers at the end of `builds/c
 
 ### 27. 2026-11-12 about 12:30 PM, archive 1: "Release of 2026-11-12, afternoon (Michael's request of about 12:30 PM; built 12:30 to about 1:10 PM, not deployed during market hours)"
 
-Builder's note (not Michael's words): Items 1 to 3 (fast-sale and fresh-stop events stored; tradability check at every screen; the afternoon window at most 30 minutes then a close-out to flat with no automatic return) and the ruling that load afternoon is accepted when flat with the stop flag on before 1:30 PM; the deploy ruling for this afternoon was made permanent by ruling D. Superseded in part (listed under "Superseded in part"): The deploy ruling only: build-c2-log-archive-1.md, "Michael's rulings of 2026-11-12, afternoon (on tonight's proposals), saved verbatim", D (flat with the stop flag on kept permanently, no time-of-day conditions, a written yes in market hours).
+Builder's note (not Michael's words): Items 1 to 3 (fast-sale and fresh-stop events stored; tradability check at every screen; the afternoon window at most 30 minutes then a close-out to flat with no automatic return) and the ruling that load afternoon is accepted when flat with the stop flag on before 1:30 PM; the deploy ruling for this afternoon was made permanent by ruling D. The copied lines are the builder's record of his decision in the log, not his own words except where quoted. Superseded in part (listed under "Superseded in part"): The deploy ruling only: build-c2-log-archive-1.md, "Michael's rulings of 2026-11-12, afternoon (on tonight's proposals), saved verbatim", D (flat with the stop flag on kept permanently, no time-of-day conditions, a written yes in market hours).
 
 <!-- copy begins -->
 Michael's request, verbatim (the parts that are build instructions): "Build now, one release: 1. Store the fast-sale and fresh-stop events in the database (logging only). 2. Tradability check: every screen (morning and load afternoon) asks Alpaca whether each symbol is tradable and drops any that is not, so OMH cannot happen again. Log what was dropped. 3. A short afternoon load window: load afternoon runs for at most 30 minutes, then a close-out to flat (the mid-day close-out code). No automatic return to normal after it; entries end at 2:00 anyway." His two rulings for the afternoon: "A deploy is allowed while the account is flat and the stop flag is on (as safe as the mid-day pause)" and "In this release, load afternoon is also accepted when the account is flat and the stop flag is on, before 1:30 PM; it clears the stop and starts the window." Target: live by 1:20 PM, or a "not ready" by 1:15.
@@ -313,13 +313,11 @@ Builder's note (not Michael's words): Items 4 to 6: the reading of B's 15 second
 
 ### 30. 2026-11-13 morning, archive 1: "Michael's decisions of 2026-11-13 (morning, after v21), saved verbatim"
 
-Builder's note (not Michael's words): Items 2 to 4: timed-out stop state stored with a start-up protection check; timed-out cancel retries under the stuck-retry allowance; his confirmation of the retry rule (a maximum number of tries or a maximum rate, always with backoff), which answers the reading CLAUDE.md still marks for him to confirm; load on accepted until 8:15 AM with the screen at 8:15 and Armed at 8:25; the first leftover (every 10 seconds with live updates down) is superseded; item 1 (B fix round, deploy plan) and item 5 (that day's plan) are spent. Superseded in part (listed under "Superseded in part"): The first leftover only: build-c2-log-archive-1.md, "Michael's approval of the speed release (2026-11-16, about 1 PM), saved verbatim" item 1 (the order check every 6 s, and every 2 s only while the live updates are down; see also his fallbacks of 2026-11-16 evening).
+Builder's note (not Michael's words): Item 2's leftovers (with live updates down, the order check every 10 seconds, not 30, which the code still does; timed-out stop state stored with a start-up protection check; timed-out cancel retries under the request limit), item 3 (his confirmation of the retry rule: a maximum number of tries or a maximum rate, always with backoff, which answers the reading CLAUDE.md still marks for him to confirm) and item 4 (load on accepted until 8:15 AM, the screen at 8:15, Armed at 8:25) are in force; item 1 (the B fix round and its deploy) and item 5 (that day's plan) are spent. The speed release's 6 s and 2 s order check (2026-11-16) never shipped, so it does not replace the first leftover.
 
 <!-- copy begins -->
 > 2. Leftovers:
-<!-- copy ends -->
-
-<!-- copy begins -->
+>    - With live updates down, check every 10 seconds, not 30.
 >    - Store timed-out stop state in the database. At start-up, check every open position's protection at Alpaca, and treat any fresh stop not confirmed working as unprotected (the B path).
 >    - Put timed-out stop cancel retries under the stuck-retry request allowance, so total requests can never exceed Alpaca's limit.
 > 3. The retry rule: confirmed, a maximum number of tries or a maximum rate, always with backoff. Bring the older loops you found (the close-out retry, the database retries) into line in tonight's build.
@@ -390,7 +388,7 @@ The extra requests: explained and accepted.
 
 ### 37. 2026-11-14 night, archive 1: "Michael's rulings, round 2 (a5e4b86): group 1 CHANGES REQUIRED, Michael's answer, and fixes"
 
-Builder's note (not Michael's words): Michael's answer "Rechecks leave room": while a stuck retry waits for room, list-lag rechecks may draw only if they leave room for it; the 35 figure moved with the budget change Superseded in part (listed under "Superseded in part"): the figures (45, 35) changed with build-c2-log-archive-1.md, "Michael's answer on the stuck retries' ceiling (2026-11-17, about 7:35 AM)" and "Michael's decisions (2026-11-17, about 8:25 AM)" decision 2 (stuck retries 60 of a shared 75); the hold itself was kept (P2 held while a stuck retry waits, per the 60 of 75 build notes)
+Builder's note (not Michael's words): Michael's answer "Rechecks leave room": while a stuck retry waits for room, list-lag rechecks may draw only if they leave room for it; the 35 figure moved with the budget change The copied lines are the builder's record of his decision in the log, not his own words except where quoted. Superseded in part (listed under "Superseded in part"): the figures (45, 35) changed with build-c2-log-archive-1.md, "Michael's answer on the stuck retries' ceiling (2026-11-17, about 7:35 AM)" and "Michael's decisions (2026-11-17, about 8:25 AM)" decision 2 (stuck retries 60 of a shared 75); the hold itself was kept (P2 held while a stuck retry waits, per the 60 of 75 build notes)
 
 <!-- copy begins -->
 **Michael's answer (2026-11-14, night) to the builder's question** (the 45 counts list-lag rechecks too; while the order list keeps lagging they hold the total near 38 and a stuck sale was not retried for 204 s): "Rechecks leave room (Recommended)": while a stuck retry waits for room, list-lag rechecks may draw only if they leave room for it (their share is in effect 35 while one waits).
@@ -445,7 +443,7 @@ Builder's note (not Michael's words): answer 7 (the gate left alone, its own 15 
 
 ### 43. 2026-11-16 afternoon, archive 1: "12. Recommended fixes, as a proposal only (no code)"
 
-Builder's note (not Michael's words): Michael's answer to question 6: plus 1 cent entries apply in every load window, the afternoon load window on a normal day included
+Builder's note (not Michael's words): Michael's answer to question 6: plus 1 cent entries apply in every load window, the afternoon load window on a normal day included The copied lines are the builder's record of his decision in the log, not his own words except where quoted.
 
 <!-- copy begins -->
 **Michael's answer to question 6 (2026-11-16, afternoon), saved verbatim:** "Question 6: yes, plus 1 cent applies in the afternoon load window too, as built." So ruling 3's entry price (the price seen plus 1 cent) applies in every load window, the afternoon load window on a normal day included; no change.
@@ -485,9 +483,9 @@ Builder's note (not Michael's words): item 1 (cancel fix, live since v26), item 
 > 5. Fix the 15-in-5-seconds logging gap; close-out retries go ahead of stuck retries; measure flatten's request use after the cancel fix.
 <!-- copy ends -->
 
-### 47. 2026-11-16 about 10:25 PM, archive 1: "Night build, round 1 (1622f8c): group 1 CHANGES REQUIRED"
+### 47. 2026-11-16 about 10:30 PM, archive 1: "Night build, round 1 (1622f8c): group 1 CHANGES REQUIRED"
 
-Builder's note (not Michael's words): overnight instruction 1 (priority for any judgment call: fastest protection first, then fewest rate-limit answers on sale, cancel or close-out steps, then entries a minute), kept as in force because nothing later replaced it; the item 3 rework, the bar and instructions 2 to 6 were for that night (6 is also a CLAUDE.md standing rule)
+Builder's note (not Michael's words): overnight instruction 1 (priority for any judgment call: fastest protection first, then fewest rate-limit answers on sale, cancel or close-out steps, then entries a minute), kept as in force because nothing later replaced it; the item 3 rework, the bar and instructions 2 to 6 were for that night (6 is also a CLAUDE.md standing rule) The copied lines are the builder's record of his decision in the log, not his own words except where quoted.
 
 <!-- copy begins -->
 > 1. Priority for any judgment call: fastest protection of positions without a stop first, then fewest rate-limit answers on sale, cancel or close-out steps, then entries a minute.
@@ -552,7 +550,7 @@ Builder's note (not Michael's words): load afternoon may start again the same da
 
 ### 54. 2026-11-17 about 11:45 AM, archive 1: "`load afternoon` again after an early end (branch `fix-load-again`, from `main` at v29's code)"
 
-Builder's note (not Michael's words): Michael's answer: further restarts allowed, each needing his own stop or flatten inside the window, flat, the earlier close-out finished, before 1:30 PM
+Builder's note (not Michael's words): Michael's answer: further restarts allowed, each needing his own stop or flatten inside the window, flat, the earlier close-out finished, before 1:30 PM The copied lines are the builder's record of his decision in the log, not his own words except where quoted.
 
 <!-- copy begins -->
 **Michael's answer (2026-11-17, about 11:45 AM), saved verbatim:** "Yes: further restarts allowed (each needs my own stop or flatten inside the window, flat, the earlier close-out finished, before 1:30 PM). Keep it as built."
@@ -583,7 +581,7 @@ Builder's note (not Michael's words): the moved take-profit's scope and design a
 
 ### 57. 2026-11-18 about 12:45 PM, archive 1: "The moved take-profit build (2026-11-18, afternoon), branch `moved-tp-2026-11-18`"
 
-Builder's note (not Michael's words): Michael's confirmation: every whole-account sale, the afternoon window's and the emergency close-outs included, uses the moves; the 2 s later flat accepted; load positions qualify by the same rule with no separate change
+Builder's note (not Michael's words): Michael's confirmation: every whole-account sale, the afternoon window's and the emergency close-outs included, uses the moves; the 2 s later flat accepted; load positions qualify by the same rule with no separate change The copied lines are the builder's record of his decision in the log, not his own words except where quoted.
 
 <!-- copy begins -->
 **Michael's confirmation (2026-11-18, about 12:45 PM), saved verbatim:** "Confirmed: all whole-account sales, including the afternoon load window's close-out and the emergency close-out, use the moves. I accept the trade-off (flat about 2 s later, far less time without a stop). If I later widen the load-day stop, the same qualifying rule should let load positions use the moves without a separate change; confirm that holds. Never print any token or key."
@@ -729,7 +727,7 @@ Builder's note (not Michael's words): items 1 (match leftovers by the entry's ow
 
 ### 71. 2026-11-24 about 12:35 PM, archive 1: "Tonight's build of 2026-11-24 (Michael's decisions 1 to 6): what was built"
 
-Builder's note (not Michael's words): Michael's answer "Fix it tonight": a live partial-fill update of an exit pair marks that position for a lookup in its look
+Builder's note (not Michael's words): Michael's answer "Fix it tonight": a live partial-fill update of an exit pair marks that position for a lookup in its look The copied lines are the builder's record of his decision in the log, not his own words except where quoted.
 
 <!-- copy begins -->
 **Michael's answer (2026-11-24, about 12:35 PM CT), to the builder's question on group 2's finding 1:** "Fix it tonight" (the live partial-fill update of an exit pair marks that position for a lookup in its look, as the live update of a bracket's ended exit already does; tested and reviewed with the rest).
@@ -755,7 +753,7 @@ Builder's note (not Michael's words): items 1 (no change to what follows an earl
 
 ### 74. 2026-11-25 about 2:45 PM and 3:15 PM, archive 1: "Item 3: built, Michael's answers, in review (2026-11-25, afternoon)"
 
-Builder's note (not Michael's words): Michael's answers on item 3 (held counts as not working; done_for_day and replaced treated like a cancel; switching item 3 off also turns off the instant wake; add the instant wake), kept as in force because they define the held item 3 branch for its revisit; the deploy lines (item 3 before Friday, items 2 and 4 as v42) were one-time Superseded in part (listed under "Superseded in part"): item 3's deploy replaced by the hold in build-c2-log-archive-1.md, "Michael's answers of 2026-11-27 (afternoon), saved verbatim" (item 3 held, option (d); also CLAUDE.md standing rulings)
+Builder's note (not Michael's words): Michael's answers on item 3 (held counts as not working; done_for_day and replaced treated like a cancel; switching item 3 off also turns off the instant wake; add the instant wake), kept as in force because they define the held item 3 branch for its revisit; the deploy lines (item 3 before Friday, items 2 and 4 as v42) were one-time The copied lines are the builder's record of his decision in the log, not his own words except where quoted. Superseded in part (listed under "Superseded in part"): item 3's deploy replaced by the hold in build-c2-log-archive-1.md, "Michael's answers of 2026-11-27 (afternoon), saved verbatim" (item 3 held, option (d); also CLAUDE.md standing rulings)
 
 <!-- copy begins -->
 - "Question 2: held does not count as working, as built. The extra end states (done_for_day, replaced) treated like a cancel: approved. Group 2's note: make switching item 3 off also turn off the instant wake, so off fully restores today's behaviour. Deploy item 3 before 8:00 AM Friday only if both groups pass."
@@ -1414,7 +1412,7 @@ Builder's note (not Michael's words): Items 1 to 3 are in force: the wait after 
 
 ### 135. 2026-12-04 about 10:25 AM CT, archive 6: "Michael's 9:40 items built (`3a2a54a`, branch `extras2-2026-12-04`), round 1 started (written 9:53 AM CT by `date`)"
 
-Builder's note (not Michael's words): Michael's 10:25 AM words inside this builder section: keep the alert for an order change refused for an invalid quantity, as built (in force); naming aca04d3 as the mid-day commit was spent.
+Builder's note (not Michael's words): Michael's 10:25 AM words inside this builder section: keep the alert for an order change refused for an invalid quantity, as built (in force); naming aca04d3 as the mid-day commit was spent. The copied lines are the builder's record of his decision in the log, not his own words except where quoted.
 
 <!-- copy begins -->
 **Michael (2026-12-04, about 10:25 AM CT), word for word:** "keep the alert for an order change refused for an invalid quantity, as built. aca04d3 is the mid-day commit; ask me for my written yes after the 10:30 close-out is flat and the mid-day review is done."
@@ -1950,7 +1948,6 @@ Not copied. Each is listed by its date, archive and heading, with what replaced 
 - 2026-11-16 about 11:50 AM, archive 1: "Michael's ruling on item 2 and the afternoon plan (2026-11-16, about 11:50 AM), saved verbatim" | replaced by build-c2-log-archive-1.md, "Michael's change of direction (2026-11-16, about 6:15 PM, in the session), saved verbatim" (tonight's release ships without side-by-side sales; selling stays one at a time); the proposal request was one-time and became the speed proposal
 - 2026-11-16 about 4:55 PM, archive 1: "Michael's answers on the round 4 blocker (2026-11-16, about 4:55 PM), saved verbatim" | replaced by build-c2-log-archive-1.md, "Michael's change of direction (2026-11-16, about 6:15 PM, in the session), saved verbatim" (tonight's release ships without side-by-side sales; selling stays one at a time)
 - 2026-11-16 about 5:15 PM, archive 1: "Speed release, round 4 fixes on `speed-r4` (`4c8e688`, `249cad9`): headroom 120 brings the 30-position storms back to v24's level" | replaced by archive 1, "Michael's change of direction (2026-11-16, about 6:15 PM, in the session), saved verbatim" (side-by-side sales dropped, so the answer recorded here on a lone side-by-side sale's waits no longer applies)
-- 2026-11-17 about 7:05 AM, archive 1: "Michael's answers and morning request (2026-11-17, about 7:05 AM), saved verbatim" | replaced by archive 1, "Michael's message of 2026-11-17 (about 7:50 AM), saved verbatim", item 2, which restates answer 3 exactly (new entries give way to a stuck sale); the rest of this message was one-time
 - 2026-11-17 about 7:35 AM, archive 1: "Michael's answer on the stuck retries' ceiling (2026-11-17, about 7:35 AM), saved verbatim" | replaced by archive 1, "Michael's decisions (2026-11-17, about 8:25 AM), saved verbatim", decision 2 (stuck sales at 60 only within a shared 75, where urgent work keeps its 15)
 - 2026-11-24 evening, archive 1: "Michael's answers of Tuesday 2026-11-24 (evening), saved verbatim" | replaced by archive 1, "Michael's decisions on the evening report (2026-11-24, about 6:45 PM CT), saved verbatim", item 1 (no change: the existing entry check covers it; the entry-id version dropped); item 2 here was a request for a proposal, answered there
 
@@ -1969,7 +1966,6 @@ Entries above whose original also holds an item or clause that a later decision 
 - Entry 26, 2026-11-11 about 10:15 PM, archive 1: "Release of 2026-11-12 (built 2026-11-11, night)" | replaced in part by Partly, A4 for remainders: build-c2-log-archive-1.md, "Michael's approval of the exit pair (2026-11-21, Saturday afternoon), saved verbatim" item 1 ((a) the original take-profit price, which updates his November 12 ruling for remainders, when exit pairs are on); the remainder rechecks were changed by "Michael's change to the remainder rechecks (2026-11-13, evening), saved verbatim".
 - Entry 27, 2026-11-12 about 12:30 PM, archive 1: "Release of 2026-11-12, afternoon (Michael's request of about 12:30 PM; built 12:30 to about 1:10 PM, not deployed during market hours)" | replaced in part by The deploy ruling only: build-c2-log-archive-1.md, "Michael's rulings of 2026-11-12, afternoon (on tonight's proposals), saved verbatim", D (flat with the stop flag on kept permanently, no time-of-day conditions, a written yes in market hours).
 - Entry 29, 2026-11-13 about 12:50 AM, archive 1: "Michael's decisions of 2026-11-13 (about 12:50 AM, on the stopped night release), saved verbatim" | replaced in part by Partly, the reason in item 4 (remainders have no take-profit by design): build-c2-log-archive-1.md, "Michael's approval of the exit pair (2026-11-21, Saturday afternoon), saved verbatim" item 1 (remainders get the original take-profit price when exit pairs are on); the 15 second reading itself stands.
-- Entry 30, 2026-11-13 morning, archive 1: "Michael's decisions of 2026-11-13 (morning, after v21), saved verbatim" | replaced in part by The first leftover only: build-c2-log-archive-1.md, "Michael's approval of the speed release (2026-11-16, about 1 PM), saved verbatim" item 1 (the order check every 6 s, and every 2 s only while the live updates are down; see also his fallbacks of 2026-11-16 evening).
 - Entry 32, 2026-11-13 afternoon, archive 1: "Michael's additions to the weekend build (2026-11-13, afternoon), saved verbatim" | replaced in part by item 1's recheck steps changed by "Michael's change to the remainder rechecks (2026-11-13, evening)" (then every 2 s up to 30 s), and its backup follow-up syncs were replaced by the redesign's list-lag looks: build-c2-log-archive-1.md, "Michael's approval of the redesign (2026-11-14, about 5:00 PM), saved verbatim" (one shared request budget and one protection loop replace the per-feature allowances and timers; design builds/c2-redesign-2026-11-14.md sections 1 and 6.1)
 - Entry 33, 2026-11-13 evening, archive 1: "Michael's change to the remainder rechecks (2026-11-13, evening), saved verbatim" | replaced in part by the stuck-retry allowance it charged was removed by the shared budget (list-lag looks became P2 work inside it): build-c2-log-archive-1.md, "Michael's approval of the redesign (2026-11-14, about 5:00 PM), saved verbatim" (one shared request budget and one protection loop replace the per-feature allowances and timers; design builds/c2-redesign-2026-11-14.md sections 1 and 6.1)
 - Entry 35, 2026-11-14 about 5:00 PM, archive 1: "Michael's approval of the redesign (2026-11-14, about 5:00 PM), saved verbatim" | replaced in part by decision 1 (60 a minute) raised to a shared 75 with stuck retries at 60 by build-c2-log-archive-1.md, "Michael's answer on the stuck retries' ceiling (2026-11-17, about 7:35 AM)" and "Michael's decisions (2026-11-17, about 8:25 AM)" decision 2 (stuck retries 60 of a shared 75); the deploy timing replaced by "Michael's decision of 2026-11-15 (Sunday night): deploy the redesign tonight"
@@ -2027,6 +2023,7 @@ Not copied: one-time instructions and approvals that were carried out (the build
 - 2026-11-15 night, archive 1: "Monday's mid-day review wait (Michael, 2026-11-15, night), saved verbatim"
 - 2026-11-16 12:46 PM, archive 1: "Deploy (2026-11-16, 12:46 PM Central, market hours, flat and paused): Fly release v24, the mid-day release (items 1, 3, 4)"
 - 2026-11-16 about 7:15 PM, archive 1: "Tonight's release without side-by-side (`speed-nosbs`): the pass rule is not met; stopping to ask, as Michael said"
+- 2026-11-17 about 7:05 AM, archive 1: "Michael's answers and morning request (2026-11-17, about 7:05 AM), saved verbatim" | its answer 3 (a stuck sale gets room ahead of new entries) is carried, restated in the form that rules, by the entry "Michael's message of 2026-11-17 (about 7:50 AM), saved verbatim", item 2; the rest of it was one-time
 - 2026-11-17 about 8:50 AM, archive 1: "Michael's approval of the one-position paper tests (2026-11-17, about 8:50 AM), saved verbatim"
 - 2026-11-17 10:43 AM, archive 1: "Deployed: Fly release v29 (`dd104f7`), 10:43 AM CT, by the mid-day pause route"
 - 2026-11-17 about 10:45 AM, archive 1: "Michael's request for the end-of-day review (2026-11-17, about 10:45 AM), saved verbatim"

@@ -96,44 +96,80 @@ function dateCheck(where, date, heading) {
   if (!given || !/^\d{4}-\d{2}-\d{2}/.test(date)) { fails.push(`check 6: ${where}: the date "${date}" does not start with a date`); return; }
   if (inHead && !given.some((d) => inHead.includes(d))) fails.push(`check 6: ${where}: no date given (${given.join(", ")}) is among its heading's dates (${inHead.join(", ")})`);
 }
+// Check 7 (strict, group 2 round 2 of 2026-12-14): the file has exactly these sections, in this order, after its opening text;
+// inside them every non-blank line must be of a known kind, or the check fails. Nothing is silently dropped.
+const SECTIONS = ["In force", "Superseded", "Spent (one-time, carried out)", "Recorded only in CLAUDE.md"];
+const INTROS = {
+  "Superseded": "Not copied. Each is listed by its date",
+  "Superseded/Superseded in part": "Entries above whose original also holds",
+  "Spent (one-time, carried out)": "Not copied: one-time instructions and approvals",
+  "Recorded only in CLAUDE.md": "These standing rules of Michael's have no saved original",
+};
+const seenSections = [];
+const counts = { superseded: 0, partial: 0, spent: 0, claudeOnly: 0 };
 let sub = "";
 dif.forEach((l, i) => {
   if (inCopy) {
     if (l === "<!-- copy ends -->") { cur.copies.push(inCopy); inCopy = null; } else inCopy.push(l);
     return;
   }
-  if (l.startsWith("## ")) { section = l.slice(3); sub = ""; cur = null; return; }
+  const bad = (what) => fails.push(`check 7: line ${i + 1}: ${what}`);
+  if (/^#{1,2} /.test(l)) {
+    if (l.startsWith("# ")) { if (seenSections.length || i !== 0) bad("a title that is not the first line"); return; }
+    section = l.slice(3); sub = ""; cur = null;
+    if (!SECTIONS.includes(section)) { bad(`an unknown section "${section}"`); return; }
+    seenSections.push(section);
+    return;
+  }
+  if (seenSections.length === 0) return; // the opening text
+  if (l.trim() === "") return;
+  if (!SECTIONS.includes(section)) return; // already failed at its heading
   if (l === "<!-- copy begins -->") {
-    if (!cur) fails.push(`check 7: line ${i + 1}: copy block outside an entry`);
+    if (section !== "In force" || !cur) bad("a copy block outside an entry");
     inCopy = [];
     return;
   }
-  if (l.startsWith("<!-- copy")) { fails.push(`check 7: line ${i + 1}: a malformed copy marker`); return; }
-  // Check 7: in the lists and entries, every heading or list line must parse; nothing is silently dropped.
   if (section === "In force") {
-    if (l.startsWith("#")) {
+    if (l.startsWith("### ")) {
       const e = ENTRY.exec(l);
-      if (!e) { fails.push(`check 7: line ${i + 1}: an entry heading that does not parse`); return; }
+      if (!e) { bad("an entry heading that does not parse"); return; }
       cur = { n: Number(e[1]), date: e[2], label: e[3], heading: e[4], line: i + 1, copies: [] };
       entries.push(cur);
       dateCheck(`entry ${cur.n}`, cur.date, cur.heading);
+      return;
     }
+    if (l.startsWith("Builder's note (not Michael's words): ") && cur) return;
+    bad("a line in \"In force\" that is not an entry heading, a builder's note or a copy block");
     return;
   }
-  if (section.startsWith("Superseded") || section.startsWith("Spent")) {
-    if (l.startsWith("### ")) { sub = l.slice(4); return; }
-    if (l.startsWith("#")) { fails.push(`check 7: line ${i + 1}: an unexpected heading`); return; }
-    if (!l.startsWith("- ")) return;
+  if (l.startsWith("### ")) {
+    if (section === "Superseded" && l === "### Superseded in part" && sub === "") { sub = "Superseded in part"; return; }
+    bad(`an unexpected subheading "${l}"`);
+    return;
+  }
+  const introKey = sub ? `${section}/${sub}` : section;
+  if (INTROS[introKey] && l.startsWith(INTROS[introKey])) return;
+  if (!l.startsWith("- ")) { bad("a line that is not a list line"); return; }
+  if (section === "Recorded only in CLAUDE.md") {
+    const m = CLAUDE_ONLY.exec(l);
+    if (!m) { bad("a CLAUDE.md line that does not parse"); return; }
+    counts.claudeOnly++;
+    if (!claudeMd.includes(m[2])) fails.push(`check 8: line ${i + 1}: CLAUDE.md has no paragraph "${m[2]}"`);
+    return;
+  }
+  {
     if (sub === "Superseded in part") {
       const m = PARTIAL_HEAD.exec(l);
       const rest = m ? l.slice(m[0].length) : "";
       const bar = rest.indexOf('" | replaced in part by ');
       if (!m || bar < 0 || rest.length - bar < 26) { fails.push(`check 7: line ${i + 1}: a "Superseded in part" line that does not parse`); return; }
       partials.push({ n: Number(m[1]), date: m[2], label: m[3], heading: rest.slice(0, bar), line: i + 1 });
+      counts.partial++;
       return;
     }
     const s = listedLine(l);
     if (!s) { fails.push(`check 7: line ${i + 1}: a list line that does not parse`); return; }
+    if (section === "Superseded") counts.superseded++; else counts.spent++;
     const key = `${s[2]}|${s[3]}`;
     if (listed.has(key)) fails.push(`check 4: listed twice: ${s[2]} "${s[3]}"`);
     listed.set(key, section);
@@ -144,15 +180,11 @@ dif.forEach((l, i) => {
     if (L.error) fails.push(`check 4: ${s[2]} "${s[3]}": ${L.error}`);
     if (section.startsWith("Superseded") && !/^replaced by \S/.test(s[4])) fails.push(`check 4: no "replaced by": ${s[2]} "${s[3]}"`);
     if (section.startsWith("Spent") && s[4] === "" && l.includes('" | ')) fails.push(`check 7: line ${i + 1}: an empty note`);
-    return;
-  }
-  if (section === "Recorded only in CLAUDE.md" && l.startsWith("- ")) {
-    const m = CLAUDE_ONLY.exec(l);
-    if (!m) { fails.push(`check 7: line ${i + 1}: a CLAUDE.md line that does not parse`); return; }
-    if (!claudeMd.includes(m[2])) fails.push(`check 8: line ${i + 1}: CLAUDE.md has no paragraph "${m[2]}"`);
   }
 });
 if (inCopy) fails.push("check 7: a copy block is not closed");
+if (seenSections.join("|") !== SECTIONS.join("|")) fails.push(`check 7: the sections are not exactly ${SECTIONS.map((s) => `"${s}"`).join(", ")} in that order (found: ${seenSections.join(", ") || "none"})`);
+console.log(`lists: superseded ${counts.superseded}, superseded in part ${counts.partial}, spent ${counts.spent}, recorded only in CLAUDE.md ${counts.claudeOnly}`);
 entries.forEach((e, k) => { if (e.n !== k + 1) fails.push(`check 7: entry numbers are not 1, 2, 3 ... in order (entry ${e.n} at place ${k + 1})`); });
 for (const p of partials) {
   const e = entries[p.n - 1];
