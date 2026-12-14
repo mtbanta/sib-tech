@@ -2758,4 +2758,33 @@ Under Michael's two answers above:
 - **Computed, not run:** the longest cut line is 124 characters plus a newline. So an ordinary evening with a failing step is about 1,912 characters, one post.
 - **Full suite:** running, then group 2 round 3, the last allowed.
 
-Round 3 change committed as `59b5aad`. Full suite 2,902 of 2,902. Secret scan clean. Pushed by name ("SECRET SCAN (push): clean") after the fetch check. The round 2 review copy was deleted. Group 2 round 3 (of 3, the last allowed) started at about 10:08 AM CT on a fresh clone of `59b5aad`.
+Round 3 change committed as `59b5aad`. Full suite 2,902 of 2,902. Secret scan clean. Pushed by name ("SECRET SCAN (push): clean") after the fetch check. The round 2 review copy was deleted. Group 2 round 3 (of 3, the last allowed) started between 9:58 and 10:05 AM CT by `date`, on a fresh clone of `59b5aad`. (This was first written as "about 10:08 AM", a guess; corrected.)
+
+## Status branch group 2 round 3 (of 3): PASS (written 10:05 AM CT Monday 2026-12-14, by `date`)
+
+The reviewer's report, as received by message (summarized here):
+
+- **Verdict:** PASS on `59b5aad` (range `1a174b9..59b5aad`).
+- **Findings:** no blocking findings; nothing under checks 2, 7 or 10.
+- **The Last problem line is true for every source of `lastTickError`.** The reviewer read each assignment:
+  - a cut text is written once, at warn level, through `logAndStore`, to Fly's log and the database run log, both redacted;
+  - it is written once per distinct problem (the set is checked first; the cap is 100);
+  - the write cannot hold up or break the reply (fire-and-forget);
+  - nothing secret is newly exposed: Discord now gets less than before.
+- **No decision changed.** The change is one formatting function, constants, a memory-only set and a private method used only by `statusLines`. Nothing reads stored events back.
+- **Lengths, probed in every state twice (with the worker's two lines, and with a failing step):**
+  - no ordinary state is under 200 free; the tightest is O3 at exactly 200 (in the window, resumed by `load afternoon`, the second pause skipped with the longest reason);
+  - every ordinary state stays one post with a failing step;
+  - the rare states are at most two posts, each at most 2,000; no state reached three.
+- **Rounds 1 and 2 still hold.** No dashes and no secrets.
+- **Full suite:** 2,902 of 2,902.
+- **Guard refusals:** 0. **Slips:** none.
+- **Notes (non-blocking):**
+  - a database write that fails just after `status` leaves the full text only in Fly's log (the documented behaviour of `makeLogAndStore`);
+  - "full text" means the `lastTickError` value, already cut to 120 or 150 characters where it is set;
+  - suggestion: add O3 to the ORDINARY length test, so a later wording change cannot slip under 200 unnoticed;
+  - the test's "Live prices" line overstates the length by about 13 characters, which is the safe direction.
+
+**Under Michael's rule of 2026-12-14 ("A group that passes stops there"), the review ends here.** The O3 test suggestion is not added to the reviewed commit. It is held as a test-only item for Michael to decide, next to the held wording notes.
+
+**Next:** merge into `main` now (no deploy). After the 3:00 PM CT close: a clean clone of the merged commit, a full suite, then deploy through the off-hours checker. The round 3 review copy is deleted below.
