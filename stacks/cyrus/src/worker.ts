@@ -244,6 +244,17 @@ export const STOP_CANCEL_AT_PIECE_MS = 10;
 // At most this many brackets' latest selling-limit piece kept a day (the oldest dropped first; a dropped one reads "not known").
 export const LIMIT_PIECES_KEPT = 5_000;
 
+// Michael's answers of 2026-12-14 (before 9:56 AM CT; words and display only): in `status`, a "Last problem" text over 80 characters shows
+// its first 80 and a pointer to the run log, and the full text is stored in the run log once per distinct problem, not on every `status`.
+export const LAST_PROBLEM_SHOWN = 80;
+export const LAST_PROBLEM_POINTER = "... (full text in the run log)";
+// At most this many distinct problems remembered as already stored (the set is emptied when full; a problem stored again after that is harmless).
+export const LAST_PROBLEMS_REMEMBERED = 100;
+export function lastProblemLine(text: string): { line: string; cut: boolean } {
+  if (text.length <= LAST_PROBLEM_SHOWN) return { line: `Last problem: ${text}`, cut: false };
+  return { line: `Last problem: ${text.slice(0, LAST_PROBLEM_SHOWN)}${LAST_PROBLEM_POINTER}`, cut: true };
+}
+
 export class Worker {
   private readonly d: WorkerDeps;
   private readonly commands: CommandProcessor;
@@ -255,6 +266,7 @@ export class Worker {
   private lastSync = 0;
   private lastTradeAt: Date | null = null;
   private lastTickError: string | null = null;
+  private readonly problemsStored = new Set<string>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private ticking = false;
   private failedTicks = 0;
@@ -1228,8 +1240,21 @@ export class Worker {
         const g = this.d.governor.stats();
         return `Orders in the last minute: ${this.d.governor.tradesInLastMinute()}; Alpaca requests in the last minute: about ${g.requestsLastMinute} of 200`;
       })(),
-      this.lastTickError ? `Last problem: ${this.lastTickError}` : "",
+      this.lastProblemStatus(),
     ].filter(Boolean);
+  }
+
+  // The "Last problem" line of `status` (see lastProblemLine). A cut text is stored in full in the run log the first time it is shown.
+  private lastProblemStatus(): string {
+    const text = this.lastTickError;
+    if (!text) return "";
+    const { line, cut } = lastProblemLine(text);
+    if (cut && !this.problemsStored.has(text)) {
+      if (this.problemsStored.size >= LAST_PROBLEMS_REMEMBERED) this.problemsStored.clear();
+      this.problemsStored.add(text);
+      this.d.log?.("warn", "last_problem_full", { text });
+    }
+    return line;
   }
 
   start(everyMs = 5_000): void {

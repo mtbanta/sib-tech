@@ -12,6 +12,7 @@ import { CAPPED_PHASE } from "../src/capped.ts";
 import { EXIT_PAIR_PHASE } from "../src/exit-pair.ts";
 import { R1_PHASE } from "../src/r1.ts";
 import { TRAIL_PHASE } from "../src/trail.ts";
+import { lastProblemLine } from "../src/worker.ts";
 import { loadSettings } from "../src/config.ts";
 import { FAKE_ENV } from "./fakes.ts";
 import { rig } from "./rig.ts";
@@ -75,7 +76,11 @@ test("status settings: the `status` reply carries the line, after the pause sett
 // that one Discord post holds 2,000 characters and 1,800 only batches several replies) "Ordinary states only". So: in ordinary states,
 // `status` with the worker's own two lines leaves at least 200 characters free of the 2,000 in one post; the rarest stacked states (group 2's
 // round 1 states: a stop flag, `hold`, the window's close-out overtaken, the loss stop's restart reason) stay one post. Every after-open setting
-// on, at its longest values; the trail on with distance "day"; five-letter names (group 2 round 1).
+// on, at its longest values; the trail on with distance "day"; five-letter names (group 2 round 1). Then (before 9:56 AM CT, after group 2
+// round 2 found ordinary-looking states with `hold` or an overtaken close-out under 200 free, and the untested "Last problem" line) "Option 2"
+// (`hold` and an overtaken close-out count as rare; Last problem cut to 80 characters with a pointer to where the full text is) and "Option 1.
+// Store the full text in the run log once per distinct problem, not on every status call." (the rarest stacked states may be two posts while a
+// step is failing; nothing is lost: the second post is marked as continued; ordinary states stay one post).
 const SD = "2026-11-02";
 const ST = "2026-11-03";
 const fullDay = (date: string) => ({ date, open: "09:30", close: "16:00" });
@@ -86,9 +91,11 @@ const WORKER = [
   "Live prices: connected (iex, 30 symbols), last trade seen 1:59:59 PM CT",
   "Orders in the last minute: 150; Alpaca requests in the last minute: about 200 of 200",
 ];
+// The worker's third line at its longest: a problem text cut to 80 characters plus the pointer (worker.ts lastProblemLine).
+const FAILING = [...WORKER, lastProblemLine(`protection (stop for SYAAQ): ${"x".repeat(150)}`).line];
 const ONE_POST = 2000;
 
-type StateOpts = { at: string; approved: boolean; window: boolean; flat?: boolean; nextDay?: boolean; stop?: string; hold?: boolean; afterPause?: boolean; worker: boolean };
+type StateOpts = { at: string; approved: boolean; window: boolean; flat?: boolean; nextDay?: boolean; stop?: string; hold?: boolean; afterPause?: boolean; worker: boolean | "failing" };
 async function statusIn(o: StateOpts): Promise<string[]> {
   const store = new MemoryStore();
   const broker = new FakeBroker();
@@ -116,7 +123,7 @@ async function statusIn(o: StateOpts): Promise<string[]> {
   if (o.afterPause) await updatePause(store, SD, { on: true, since: `${SD}T20:00:00.000Z`, reason: AFTERNOON_PAUSE_REASON });
   if (o.hold) await setHold(store, SD, `${SD}T20:01:00.000Z`);
   if (o.stop) await store.setControl(CONTROL_STOP, { on: true, reason: o.stop, at: o.at });
-  const proc = new CommandProcessor({ settings: { ...settings, shadowWatch: true, liveListTime: 45, maxOpenPositions: 28, listCheck: true }, store, broker, bot, liquidator: liquidatorFor(broker, async () => true, () => now), now: () => now, sessions: new NextSessionFinder(broker), log: () => undefined, dayWritten: () => undefined, ...(o.worker ? { extraStatus: async () => WORKER } : {}) });
+  const proc = new CommandProcessor({ settings: { ...settings, shadowWatch: true, liveListTime: 45, maxOpenPositions: 28, listCheck: true }, store, broker, bot, liquidator: liquidatorFor(broker, async () => true, () => now), now: () => now, sessions: new NextSessionFinder(broker), log: () => undefined, dayWritten: () => undefined, ...(o.worker ? { extraStatus: async () => (o.worker === "failing" ? FAILING : WORKER) } : {}) });
   await proc.poll();
   const before = bot.posts.length;
   bot.say("status", now);
@@ -131,6 +138,9 @@ const ORDINARY: Array<[string, StateOpts]> = [
 ];
 const RAREST: Array<[string, StateOpts]> = [
   ["in the afternoon window, stop flag on (Michael's own `stop` or `flatten`; the builder's first longest state)", { at: IN_WINDOW, approved: true, window: true, stop: "flatten by the owner at 1:44 PM CT", worker: true }],
+  ["an evening with `hold` set, the window finished flat (group 2 round 2's O8)", { at: EVENING, approved: true, window: true, flat: true, nextDay: true, afterPause: true, hold: true, worker: true }],
+  ["an evening, the window's close-out overtaken by the regular close-out (O9)", { at: EVENING, approved: true, window: true, nextDay: true, afterPause: true, worker: true }],
+  ["the same with `hold` (O10)", { at: EVENING, approved: true, window: true, nextDay: true, afterPause: true, hold: true, worker: true }],
   ["evening, owner stop, `hold`, the regular close-out took over", { at: EVENING, approved: true, window: true, nextDay: true, afterPause: true, hold: true, stop: "owner command (stop)", worker: true }],
   ["evening, the loss stop's restart reason, `hold`, the regular close-out took over", { at: EVENING, approved: true, window: true, nextDay: true, afterPause: true, hold: true, stop: "daily loss stop reached earlier today (equity fell to 19800.00, found after a restart)", worker: true }],
 ];
@@ -149,6 +159,26 @@ test("status length: the rarest stacked states stay one Discord post", async () 
     const posts = await statusIn(o);
     assert.equal(posts.length, 1, `${name}: ${posts.length} posts`);
     assert.ok(posts[0]!.length <= ONE_POST, `${name}: ${posts[0]!.length} characters`);
+  }
+});
+
+test("status length: with a step failing (the cut Last problem line), ordinary states stay one post", async () => {
+  for (const [name, o] of ORDINARY) {
+    const posts = await statusIn({ ...o, worker: "failing" });
+    assert.equal(posts.length, 1, `${name}: ${posts.length} posts`);
+    assert.ok(posts[0]!.includes("... (full text in the run log)"), posts[0]!);
+  }
+});
+
+test("status length: the rarest stacked states with a step failing may be two posts; every line is still shown, the first post marked as continued", async () => {
+  for (const [name, o] of RAREST) {
+    const posts = await statusIn({ ...o, worker: "failing" });
+    assert.ok(posts.length <= 2, `${name}: ${posts.length} posts`);
+    for (const p of posts) assert.ok(p.length <= ONE_POST, `${name}: a post of ${p.length}`);
+    const all = posts.join("\n");
+    for (const line of FAILING) assert.ok(all.includes(line), `${name}: missing ${line}`);
+    assert.ok(all.includes("\nAfter-open settings: "), name);
+    if (posts.length === 2) assert.ok(posts[0]!.endsWith("(continued in the next message)"), posts[0]!);
   }
 });
 
