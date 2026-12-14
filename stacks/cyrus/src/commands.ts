@@ -268,15 +268,16 @@ export function afternoonStatusLine(day: DayRecord, now: Date, pause: MiddayPaus
   // Michael's request of 2026-11-18: the window's own stop and take-profit are shown while it is on and after it.
   const exits = exitsInWords(afternoonLoadExits(day));
   // (Michael's answer of 2026-12-14, before 9:03 AM CT, words only: shortened so the longest `status` leaves 200 characters free.)
-  if (inAfternoonLoad(day, now)) return `Afternoon load window: ${centralClock(w.start).replace(/ CT$/, "")} to ${centralClock(w.end)}, then a close-out to flat; 1 share churn, ${exits}, at most ${LOAD_MAX_POSITION_USD} dollars a position, up to ${MAX_TRADES_PER_MINUTE_LOAD_DAY} orders a minute`;
+  if (inAfternoonLoad(day, now)) return `Afternoon load window: on, ${centralClock(w.start).replace(/ CT$/, "")} to ${centralClock(w.end)}, then a close-out to flat and entries paused; 1 share churn, ${exits}, at most ${LOAD_MAX_POSITION_USD} dollars a position, up to ${MAX_TRADES_PER_MINUTE_LOAD_DAY} orders a minute`;
   if (now < w.start) return "";
   // Group 2, round 1: true in each state after the window: the close-out flat, still selling, or overtaken by the regular close-out;
   // entries paused, or trading resumed by a later `go`.
   const closeoutAt = day.closeAt ? addMinutes(day.closeAt, -closeoutMinutes) : null;
-  const closeTxt = day.phases[AFTERNOON_FLAT_PHASE] ? "its close-out finished flat" : closeoutAt && now >= closeoutAt ? "its close-out did not finish flat before the regular close-out took over" : "its close-out is still selling";
+  // (Michael's answer of 2026-12-14, before 9:03 AM CT, words only: this line shortened too, the same states.)
+  const closeTxt = day.phases[AFTERNOON_FLAT_PHASE] ? "close-out flat" : closeoutAt && now >= closeoutAt ? "close-out not flat when the regular close-out took over" : "close-out still selling";
   const resumedAfter = !pause?.on && pause?.resumedAt && Date.parse(pause.resumedAt) >= w.end.getTime() ? pause : null;
   const state = resumedAfter ? `trading resumed at ${centralClock(new Date(resumedAfter.resumedAt!))} (${resumedByText(resumedAfter.resumedBy)})` : "entries paused";
-  return `Afternoon load window: ran from ${centralClock(w.start)} to ${centralClock(w.end)} (${exits}); ${closeTxt}, ${state}`;
+  return `Afternoon load window: ran ${centralClock(w.start).replace(/ CT$/, "")} to ${centralClock(w.end)} (${exits}); ${closeTxt}, ${state}`;
 }
 
 const RAISES_PAUSE = "No stop is raised while a stop flag is on; raises come back after `resume` (the first may be up to 60 seconds later).";
@@ -355,7 +356,7 @@ export function liveListMinutes(s: { liveListTime?: number | null }): number | u
 export function afterOpenSettingsLine(s: { shadowWatch?: boolean; liveListTime?: number | null; maxOpenPositions?: number | null; listCheck?: boolean }): string {
   const shadow = s.shadowWatch === true ? "on (logging only)" : "off";
   const listTime = typeof s.liveListTime === "number" ? `${s.liveListTime} minutes after the open` : "off";
-  const cap = typeof s.maxOpenPositions === "number" ? `${s.maxOpenPositions}` : "off";
+  const cap = typeof s.maxOpenPositions === "number" ? `${s.maxOpenPositions} names` : "off";
   const check = s.listCheck === true ? "on" : "off";
   return `After-open settings: shadow watch ${shadow}; list time ${listTime}; position cap ${cap}; list check ${check}`;
 }

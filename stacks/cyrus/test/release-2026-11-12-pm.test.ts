@@ -125,7 +125,7 @@ test("after 30 minutes the window ends: entries pause, the close-out sells to fl
   r.ownerSays("status", "17:13:00");
   await r.at("17:13:05");
   const st = r.said("commands").filter((t) => t.startsWith("**Status**")).at(-1)!;
-  assert.match(st, /Afternoon load window: ran from 10:40 AM CT to 11:10 AM CT \(stop 2 cents and take-profit 1 cent\); its close-out finished flat, entries paused/);
+  assert.match(st, /Afternoon load window: ran 10:40 AM to 11:10 AM CT \(stop 2 cents and take-profit 1 cent\); close-out flat, entries paused/);
   assert.match(st, /Mid-day cycle: entries paused again at 11:10 AM CT, when the afternoon load window ended \(flat\)/);
   assert.equal((await readPause(r.store, D))!.on, true, "no automatic return to normal trading");
   // A `go` after the close-out is flat resumes a normal afternoon, and `status` then says so.
@@ -134,7 +134,7 @@ test("after 30 minutes the window ends: entries pause, the close-out sells to fl
   r.ownerSays("status", "17:15:00");
   await r.at("17:15:05");
   const st2 = r.said("commands").filter((t) => t.startsWith("**Status**")).at(-1)!;
-  assert.match(st2, /its close-out finished flat, trading resumed at 11:14 AM CT \(by `go`\)/);
+  assert.match(st2, /close-out flat, trading resumed at 11:14 AM CT \(by `go`\)/);
   assert.ok(events.some((e) => e.e === "afternoon_closeout" && e.d.flat === true));
   const tries = events.filter((e) => e.e === "afternoon_closeout" && e.d.step !== "paused");
   assert.equal(tries[0]!.d.step, "first");
@@ -319,7 +319,7 @@ test("group 2, round 2: if the afternoon close-out never finished flat, `status`
   await r.at("20:57:05");
   const st = r.said("commands").filter((t) => t.startsWith("**Status**")).at(-1)!;
   assert.ok((await r.store.getDay(D))!.phases[AFTERNOON_FLAT_PHASE] === undefined, "the afternoon close-out never wrote its phase");
-  assert.match(st, /its close-out did not finish flat before the regular close-out took over/);
+  assert.match(st, /close-out not flat when the regular close-out took over/);
   assert.match(st, /entries paused again at 11:10 AM CT, when the afternoon load window ended \(the regular close-out took over\)/);
   assert.ok(!st.includes("its close-out still selling"), st);
 });

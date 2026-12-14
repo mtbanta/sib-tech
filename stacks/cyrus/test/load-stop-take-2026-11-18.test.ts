@@ -207,7 +207,7 @@ test("a normal morning: `load afternoon stop 5 take 3` names both values in the 
   r.ownerSays("status", "16:45:00");
   await r.at("16:45:05");
   const st = r.said("commands").filter((t) => t.startsWith("**Status**")).at(-1)!;
-  assert.match(st, /Afternoon load window: 10:40 AM to 11:10 AM CT, then a close-out to flat; 1 share churn, stop 5 cents and take-profit 3 cents,/);
+  assert.match(st, /Afternoon load window: on, 10:40 AM to 11:10 AM CT, then a close-out to flat and entries paused; 1 share churn, stop 5 cents and take-profit 3 cents,/);
 });
 
 test("a load day: `load afternoon take 3` (stop left out) starts at once with stop 2 and take-profit 3; after a flatten, a plain `load afternoon` is back to the defaults", async () => {
@@ -412,5 +412,5 @@ test("the summary's window settings line and the after-window status line give t
   assert.match(loadExtraLines(x, undefined, { stopCents: 5, takeProfitCents: 3 })[0]!, /^- window settings: .*take-profit 3 cents up and stop 5 cents down from the limit price$/);
   assert.match(loadExtraLines(x)[0]!, /take-profit 1 cent up and stop 2 cents down from the limit price$/, "the morning window: the defaults");
   const day = dayWith({ [LOAD_AFTERNOON_PHASE]: z("16:40:00").toISOString(), [LOAD_AFTERNOON_EXITS_PHASE]: "stop 5 take 3", afternoonFlat: z("17:10:20").toISOString() });
-  assert.match(afternoonStatusLine(day, z("17:15:00"), { on: true } as any, 15), /^Afternoon load window: ran from 10:40 AM CT to 11:10 AM CT \(stop 5 cents and take-profit 3 cents\); its close-out finished flat, entries paused$/);
+  assert.match(afternoonStatusLine(day, z("17:15:00"), { on: true } as any, 15), /^Afternoon load window: ran 10:40 AM to 11:10 AM CT \(stop 5 cents and take-profit 3 cents\); close-out flat, entries paused$/);
 });

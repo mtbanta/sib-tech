@@ -480,7 +480,7 @@ test("shown in status, the morning line and the Armed line, the way trail is; no
   assert.ok(off.includes("\nCapped entries today: off\n") || off.endsWith("\nCapped entries today: off"), off);
   assert.ok(!off.includes("off for new entries"), off);
   // (Michael's answer of 2026-12-14, before 8:47 AM CT: the status line trimmed; the `capped on` reply keeps the full words.)
-  const offLine = "\nCapped entries today: off for new entries (one already sent follows the capped rules)";
+  const offLine = "\nCapped entries today: off for new entries (any already sent follow the capped rules)";
   await w.send("capped on");
   const on = await w.send("status");
   assert.ok(on.includes("\nCapped entries today: on, cushion 0.2%, 5 second limit, not in a load window"), on);
