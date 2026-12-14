@@ -3499,7 +3499,7 @@ Build now, deploy after the 3:00 PM close with the status and hold-rule changes:
 
 Reviews: up to 3 rounds per group, stopping at a pass. No deploy during market hours. After the close: one deploy with everything that passed, through the off-hours checker from a clean copy, rollback branch for v69 first. Then the end-of-day review as usual, and in it the shadow watch's 12:30 and 2:45 windows and any stall rows."
 
-### The builder's question on item 3, and Michael's answer (2026-12-14, received about 1:46 PM CT), saved verbatim
+### The builder's question on item 3, and Michael's answer (2026-12-14, received between 1:23 and 1:42 PM CT by `date`; first given as about 1:46 PM, a guess), saved verbatim
 
 **The builder's question (by the question tool, word for word):** "Item 3 (the list step every 15 s): after a failed price read, the next read waits 60 s, then 120 s (stop after 3 failures in a row). At 15 s, one failure therefore still costs 4 of the 21 reads in the 5-minute hold, the whole 20% allowance; one more miss then empties the conservative list. Should the waits after a failure follow the 15 s interval, for both watches?"
 
