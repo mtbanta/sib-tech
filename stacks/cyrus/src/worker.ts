@@ -37,7 +37,7 @@ import { bracketAt } from "./bracket.ts";
 import { CAPPED_WAIT_MS, cappedAt, cappedEntryAt } from "./capped.ts";
 import { PRESETS, WATCH_PASS_SLACK_MS, WATCH_POLL_MS, shadowCushion, wouldBeList, type ShadowWatch } from "./shadow-watch.ts";
 import { EMPTY_WATCH_SET_DETAIL, LIST_HOLD_PHASE, LIST_TIME_MARK_PHASE, LIST_WRITER_WORDS, LIST_WRITTEN_PHASE, NO_WATCH_SET_PREFIX, holdPhase, holdSession, listHoldOn, listMarkValue, listMarked, listWrittenValue, writtenPhase, type HoldSession, type ListWriter } from "./list-hold.ts";
-import { HELD_LINE, firstListEmpty, heldForSecondTime, pauseListMarkPhase, pauseListMarkValue, pauseListMarked, pauseWindow, type PauseWindow } from "./pause-list.ts";
+import { HELD_LINE, firstListEmpty, heldForSecondTime, pauseListMarkPhase, pauseListMarkValue, pauseListMarked, pauseWindow, resumedBeforeListView, type PauseWindow } from "./pause-list.ts";
 import { TURN_DOWN_CONTROL, isSuperseded, laterListOn, latestListBy, parseTurnDownState, sameList, type TurnDownState } from "./turn-down.ts";
 import { LIST_STEP_LATEST_MS, LIST_STEP_WAITS_MS, LIST_TIME_PHASE, PROVISIONAL_STREAM_SIZE, SWITCH_SETTLE_MS, WATCH_SET_CONTROL, WATCH_SET_WAITS_MS, listSkipsLine, type OpenWatch } from "./after-open.ts";
 import { r1On } from "./r1.ts";
@@ -3856,7 +3856,9 @@ export class Worker {
         await updatePause(this.d.store, date, { on: false, resumedAt: now.toISOString(), resumedBy: "deploy", deployedAt: now.toISOString() }, n);
         // Piece 5 (round 2, group 2 B3 of round 1): in pause-list mode, while the "list pending" hold still refuses entries, say so instead of
         // "same limits as this morning" (as the `go` reply does). Wording only: the deploy ends the pause as before.
-        const h = this.pauseListMode(day) && now < mt.lastEntryAt ? await this.commands.holdWordsFor(await this.d.store.getDay(date).catch(() => day), now).catch(() => null) : null;
+        // Round 5 (group 2 round 4 B1; wording only): a session whose list step has no outcome yet never gets its list once this deploy has
+        // ended the pause (the step records "skipped"), so the words are read from that view (pause-list.ts resumedBeforeListView).
+        const h = this.pauseListMode(day) && now < mt.lastEntryAt ? await this.d.store.getDay(date).catch(() => day).then((d) => this.commands.holdWordsFor(d ? resumedBeforeListView(d, n, now) : d, now)).catch(() => null) : null;
         await this.say("commands", h ? `Resumed after release ${release} (deployed while flat${during}), but ${h.words}, so entries stay refused (the "list pending" hold) ${h.until}.` : `Resumed after release ${release} (deployed while flat${during}): same limits as this morning; the loss stop counts from the open.`);
       } else if (action === "stay-plain-restart") {
         await this.say("alerts", `**Michael: I restarted during ${n === 2 ? "the second mid-day pause" : "the mid-day pause"} without a new release, so I stay paused.** ${blocked ?? goLine}`, { mentionOwner: !late && !lossStop });

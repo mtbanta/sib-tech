@@ -14,10 +14,21 @@
 //  - No list (none qualify, or it cannot be built): the hold stays, the stream ends (the day record's list emptied), and `go` is refused for
 //    that pause (answer 12) with a line saying why. This replaces today's "a failed re-screen keeps the current list" in this mode.
 import { WATCH_PASS_SLACK_MS, WATCH_PAUSE_GAP_MS, type Preset } from "./shadow-watch.ts";
-import { holdSession, listMarkValue, listMarked, writtenPhase } from "./list-hold.ts";
+import { holdPhase, holdSession, listMarkValue, listMarked, writtenPhase } from "./list-hold.ts";
 import { MIDDAY2_PHASE } from "./midday.ts";
 import { centralClock } from "./time.ts";
-import { rescreenPhase } from "./rescreen.ts";
+import { rescreenPhase, rescreenValue } from "./rescreen.ts";
+
+// Round 5 (group 2 round 4 B1; wording only): a deploy that ends pause n before that pause's list step has an outcome or a written list. The
+// next pass's list step then finds the pause off and records "skipped" ("trading resumed before it could run"; worker.ts rescreenStep, which
+// also writes the session's hold if its write at the flat mark failed), so no list comes for this session, marked or not. The deploy line
+// therefore reads the hold as that step will leave it (the words `status` gives right after it), never "not built yet ... until it is
+// written". A view for the words only: nothing is written, and the day is returned unchanged when the list step already has an outcome
+// or the session's list is written.
+export function resumedBeforeListView<D extends { phases: Record<string, string> }>(day: D, n: 1 | 2, now: Date): D {
+  if (day.phases[rescreenPhase(n)] || day.phases[writtenPhase(n)]) return day;
+  return { ...day, phases: { ...day.phases, [holdPhase(n)]: day.phases[holdPhase(n)] ?? now.toISOString(), [rescreenPhase(n)]: rescreenValue("skipped", now, "trading resumed before it could run") } };
+}
 
 // The window's last read is due this long before the pause (piece 1's pause windows: 15 s; none starts later than 10 s before it).
 export const PAUSE_LIST_LAST_READ_BEFORE_MS = WATCH_PAUSE_GAP_MS + WATCH_PASS_SLACK_MS;
