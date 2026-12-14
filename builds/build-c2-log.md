@@ -2255,3 +2255,30 @@ No rule 4 case arose: every piece passed before its last allowed round, so nothi
   - No process of this session is running (`pgrep` found none). The scratch folder keeps only scripts, outputs and log drafts.
   - Free space 75 GB.
 - **Readings and wording items:** unchanged from the handoff above. The wording items in `worker.ts` and `commands.ts` are left for Michael (his rule of 2026-11-03; rule 4's "fix next").
+
+## Michael's decisions of 2026-12-14 (about 12:30 AM CT), saved verbatim
+
+Tonight's work (my decisions of 2026-12-14, about 12:30 AM CT; save them word for word in the C2 log):
+
+1. Fix the wording items listed under "Piece 5 group 2 round 5 (of 6): PASS", including the ones in worker.ts and commands.ts. This is my request under my rule of 2026-11-03: wording and messages only, no change to what the code decides. Group 2 reviews the wording; group 1 checks only the changed lines in worker.ts and commands.ts. At least 3 rounds each.
+
+2. Merge pins-2026-12-14 (two test-only checks) after a group 1 review of the tests, at least 3 rounds.
+
+3. Switch on the shadow watch (SHADOW_WATCH) in this deploy. Read only, no effect on trading; it starts the proposal's paper test. Everything else stays off.
+
+Deploy what passes through the off-hours checker from a clean copy, rollback branch for v68 first, finishing before 8:00 AM CT. Fetch right before every push. If this session is still open at 7:30 AM, set Monday's three waits from the handoff before stopping; otherwise say plainly that they're not set.
+
+When you stop: log, update the handoff and PROJECT_STATE.md, push, disk hygiene, stop every process, then send "safe to restart". Subagents get the folder rule word for word.
+
+## Plan (written 12:34 AM CT Monday 2026-12-14, by `date` 12:33 AM)
+
+Builder's readings, for Michael to confirm:
+- **Rounds.** "At least 3 rounds each" is read as the standing rule: each group may run up to three rounds. A failed round 3, or a STOP AND FLAG MICHAEL on checks 2, 7 or 10, stops that item and flags Michael. Last night's rule 4 is not applied, since it was written "for tonight" (2026-12-13).
+- **Scope of decision 1.** Items 1 and 2 of the list (piece 3's re-arm pin, piece 5's second-pause pin) are the tests on `pins-2026-12-14`, so decision 2 covers them. Decision 1 covers the remaining wording items. Each fix changes only text that is posted or replied. No condition that decides an order, a pause, a hold, a resume or a refusal changes. Where a wording needs a fact the code does not yet hand to the text, it is read from what the code already decides, as a value only.
+- **Decision 3.** `SHADOW_WATCH = "on"` in `fly.toml`, one line, on the pins branch. Group 1's review of that branch also checks the switch: that the shadow watch when on is read only and cannot reach trading, and its request load against the 200 a minute. Everything else stays "off".
+
+Order:
+- `wording-2026-12-14` from `main` (v68), group 2 and group 1 (changed lines in `worker.ts` and `commands.ts` only).
+- `pins-2026-12-14` plus the switch, group 1.
+- The branches that pass are merged and deployed from a clean clone through the off-hours checker, after `rollback-v68` is checked on GitHub.
+- If the wording branch does not pass in time, the pins and the switch can ship alone.
