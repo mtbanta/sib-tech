@@ -17,6 +17,7 @@ import { R1_PHASE, r1NextReply, r1NotStoredReply, r1On, r1Reply, r1StatusLine, r
 import { CONTROL_COMMAND_CURSOR, CONTROL_NOT_FLAT, CONTROL_STOP, clearPhases, setPhase, type DayRecord, type NotFlatState, type OrderRecord, type StopFlag, type Store } from "./store.ts";
 import { MAX_TRADES_PER_MINUTE, MAX_TRADES_PER_MINUTE_LOAD_DAY, MIN_MINUTES_BEFORE_CLOSE, describeLimits } from "./limits.ts";
 import { firstEntryAt, firstEntryMinutes } from "./first-entry.ts";
+import { listHoldOn, listHoldState, listHoldUntil } from "./list-hold.ts";
 import { addMinutes, centralClock, dayWord, etDate, sessionPhase } from "./time.ts";
 import { blockedNext, goRefusal, lossPast, middayFlat, middayTimes, readHold, readPause, resumedByText, setHold, updatePause, type MiddayPause } from "./midday.ts";
 import { MIDDAY2_SKIPPED_PHASE, closeoutName, currentPause, holdTarget, middayPauseTimes, midday2Flat, pauseFlat, readPause2, secondCloseoutPending, secondPauseAt, type PauseNo } from "./midday.ts";
@@ -599,7 +600,9 @@ export class CommandProcessor {
         await updatePause(this.d.store, date, { on: false, resumedAt: now.toISOString(), resumedBy: "go" }, cur.n);
         const lastEntryAt = middayTimes(day!)!.lastEntryAt;
         const which = cur.n === 2 ? "the second mid-day pause" : "the mid-day pause";
-        await this.say(now >= lastEntryAt ? `${cur.n === 2 ? "The second mid-day pause" : "The mid-day pause"} is over, but no entries are left today (last entry ${centralClock(lastEntryAt)}).` : `Resumed: ${which} is over. Same limits as this morning; the loss stop counts from the open.`);
+        // Piece 3 fix (b), wording only: a `go` while the "list pending" hold refuses entries says so instead of "Resumed".
+        const goHold = now >= lastEntryAt ? null : this.listHold(await this.d.store.getDay(date).catch(() => day), now);
+        await this.say(now >= lastEntryAt ? `${cur.n === 2 ? "The second mid-day pause" : "The mid-day pause"} is over, but no entries are left today (last entry ${centralClock(lastEntryAt)}).` : goHold ? `${cur.n === 2 ? "The second mid-day pause" : "The mid-day pause"} is over, but ${goHold.words}, so entries stay refused (the "list pending" hold) ${listHoldUntil(goHold.kind)}.` : `Resumed: ${which} is over. Same limits as this morning; the loss stop counts from the open.`);
         if (screenCancelled) await this.say(screenCancelledLine(screenCancelled, "go-resumed", { lossStop: false, tooLate: await this.afternoonTooLate(now), lastEntryPassed: now >= lastEntryAt }));
         return;
       }
@@ -1080,6 +1083,14 @@ export class CommandProcessor {
     }
   }
 
+  // Piece 3 fix (b): the "list pending" hold as `resume`, `go` and `status` describe it (list-hold.ts listHoldState). Reads nothing.
+  private listHold(day: DayRecord | null | undefined, now: Date): ReturnType<typeof listHoldState> {
+    if (!day) return null;
+    const listMinutes = liveListMinutes(this.d.settings);
+    const listAt = day.openAt && listMinutes !== undefined ? addMinutes(day.openAt, listMinutes) : null;
+    return listHoldState(day, { listModeOn: listMinutes !== undefined && !isLoadDay(day), listClock: listAt ? centralClock(listAt) : "the list time", listAt, now });
+  }
+
   // For the `resume` reply only (fix of 2026-11-11: at 1:31 PM it said "Entries still need the day's limits approved" on an approved,
   // armed day, and entries restarted at once). Says what happens next, following the order gate's own early checks in the same order
   // (gate.ts: armed, not flat, approved, the mid-day pause, the load window's start, the last entry). Wording only: it reads, never
@@ -1097,16 +1108,24 @@ export class CommandProcessor {
       // Michael's decision of 2026-12-02 (group 1, round 1): on a normal day entries start at the first entry time, not at the open. Group 1,
       // round 2: a load day whose window was switched off (`ended`) trades the normal placeholder from the gate's floor (5 minutes), so its
       // reply names that time, not the window's (wording only; the gate is unchanged). A load day with its window on keeps the window's time.
-      const f = firstEntryAt(day, this.d.settings.firstEntryMinutesAfterOpen, liveListMinutes(this.d.settings));
+      const listMinutes = liveListMinutes(this.d.settings);
+      const f = firstEntryAt(day, this.d.settings.firstEntryMinutesAfterOpen, listMinutes);
       const loadOn = loadState(day) === "on";
-      const entryAt = day.openAt ? addMinutes(day.openAt, firstEntryMinutes(day, this.d.settings.firstEntryMinutesAfterOpen)) : null;
+      // Piece 3 fix (b): with the after-open list on, entries wait for the list, so the time compared is the list time (as the words say).
+      const listAt = day.openAt && listMinutes !== undefined ? addMinutes(day.openAt, listMinutes) : null;
+      const entryAt = f?.afterList && listAt ? listAt : day.openAt ? addMinutes(day.openAt, firstEntryMinutes(day, this.d.settings.firstEntryMinutesAfterOpen)) : null;
       const entryWords = f ? (f.afterList ? `${f.clock}, once the live list is built` : `${f.clock} (the first entry time)`) : entryAt ? centralClock(entryAt) : null;
+      // Piece 3 fix (b) (Michael's answer 2 of 2026-12-13, evening): never say entries are on while the "list pending" hold refuses them.
+      const hold = this.listHold(day, now);
+      const holdReply = hold && hold.kind !== "pending" ? `Stop cleared, but ${hold.words}, so entries stay refused (the "list pending" hold) ${listHoldUntil(hold.kind)}.` : null;
       if (phase === "before_open") {
         const w = loadOn ? loadWindow(day) : null;
+        if (!w && holdReply) return holdReply;
         return w ? `Stop cleared. Today's limits are approved; it is a load day, so entries start at ${centralClock(w.start)}.` : entryWords ? `Stop cleared. Today's limits are approved, so entries can start at ${entryWords}.` : "Stop cleared. Today's limits are approved, so entries can start at the open.";
       }
       // Group 2, round 2: between the open and the first entry time on a normal day, the arming replies name that time too.
       const beforeFirstEntry = !loadOn && entryAt !== null && entryWords !== null && now < entryAt;
+      if (!day.phases.armed && holdReply && !beforeLoadWindow(day, now)) return holdReply;
       if (!day.phases.armed) {
         // Michael's decision of 2026-12-02 (about 2:00 PM CT, after group 1's round 3): on a load day with its window on, before the window's
         // start, the arming replies also name that start (wording only; the gate is unchanged).
@@ -1119,6 +1138,7 @@ export class CommandProcessor {
       }
       const lastEntryAt = middayTimes(day)?.lastEntryAt ?? addMinutes(day.closeAt!, -MIN_MINUTES_BEFORE_CLOSE);
       if (now >= lastEntryAt) return `Stop cleared. Today's last entry time (${centralClock(lastEntryAt)}) has passed, so there are no more entries today.`;
+      if (holdReply) return holdReply;
       const pause = middayTimes(day) ? await readPause(this.d.store, day.tradeDate) : null;
       if (pause?.on) return "Stop cleared. Today's limits are approved, but entries stay paused for the mid-day cycle until you send `go`.";
       // The second mid-day pause (2026-12-06), as the gate refuses it.
@@ -1126,6 +1146,8 @@ export class CommandProcessor {
       if (pause2?.on) return "Stop cleared. Today's limits are approved, but entries stay paused for the second mid-day pause until you send `go`.";
       if (beforeLoadWindow(day, now)) return `Stop cleared. It is a load day, so entries start at ${centralClock(loadWindow(day)!.start)}.`;
       if (beforeFirstEntry) return `Stop cleared. Entries start at ${entryWords}.`;
+      // Piece 3 fix (b): the hold still on here (a pending hold whose list time is not named above) is never "resume now".
+      if (hold) return `Stop cleared, but ${hold.words}, so entries stay refused (the "list pending" hold) ${listHoldUntil(hold.kind)}.`;
       return "Stop cleared. Entries resume now under today's approved limits.";
     })().catch(() => neutral);
     try {
@@ -1462,6 +1484,7 @@ export class CommandProcessor {
     const phase = sessionPhase(day, now);
     const phaseText = { no_session: "no session today (weekend, holiday or not set up)", before_open: `session not started (opens ${day?.openAt ? centralClock(day.openAt) : "?"})`, open: "session in progress", after_close: "session ended" }[phase];
     const disagree = (phase === "open") !== clock.isOpen && phase !== "no_session" ? " (the calendar and Alpaca's clock disagree, so check Alpaca)" : "";
+    const hold = day && day.isTradingDay ? this.listHold(day, now) : null;
     const lines = [
       "**Status**",
       `Stop flag: ${flag?.on ? `ON (${flag.reason})` : "off"}`,
@@ -1470,7 +1493,9 @@ export class CommandProcessor {
       next ? `Next session: ${dayWord(next.date)}, opens ${centralClock(next.openAt)}${nextDay ? `, limits ${nextDay.status}` : ", limits request not posted yet"}${nextDay && exitPairOn(nextDay) ? ", exit pairs on" : ""}${nextDay && cappedWillApply(nextDay) !== null ? `, capped entries on (cushion ${pctWords(cappedWillApply(nextDay)!)})` : ""}${nextDay && storedTrail(nextDay) ? `, trail on (${storedTrail(nextDay)!.uncapped ? "uncapped" : "capped"}${isLoadDay(nextDay) ? ", NOT used: a load day" : ""})` : ""}` : "",
       day ? `Today (${day.tradeDate}): ${day.status}${day.isTradingDay ? `, limits: ${describeLimits(day.limits)}` : ""}` : "Today: not set up yet",
       day && day.isTradingDay ? loadLine(day).replace(/^5\. mode: /, "Mode today: ") : "",
-      day && day.isTradingDay && day.status === "approved" ? firstEntryStatus(day, this.d.settings.firstEntryMinutesAfterOpen, liveListMinutes(this.d.settings)) : "",
+      // Piece 3 fix (b): while the "list pending" hold refuses entries (or will from Armed), the line says so and names no entry time.
+      day && day.isTradingDay && day.status === "approved" ? (hold && hold.kind !== "pending" ? "" : firstEntryStatus(day, this.d.settings.firstEntryMinutesAfterOpen, liveListMinutes(this.d.settings))) : "",
+      hold ? `List hold: ${listHoldOn(day) ? "on" : "goes on at Armed"}, entries refused: ${hold.words} (${listHoldUntil(hold.kind)})` : "",
       day && day.isTradingDay && day.status !== "pending" ? (bracketLine(day) ?? "").replace(/^6\. bracket: /, "Bracket today: ") : "",
       day && day.isTradingDay && day.status !== "pending" ? this.trailStatus(day, orders, flag?.on === true) : "",
       // Michael's request of 2026-12-02 (reading only): today's stored exit pair switch, the same record the protection code reads.
