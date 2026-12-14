@@ -2599,3 +2599,27 @@ The reviewer's report, in summary:
 - **Ran:** full suite 2,887 of 2,887; the wiring probe, 4 whole days.
 - **Guard refusals:** 0.
 - **Slips:** 0.
+
+## Round 3 (of 3) on `59eb403`: wording group 1 PASS; every track has had three rounds (written 1:43 AM CT Monday 2026-12-14, by `date` 1:42 AM)
+
+**Wording group 1, round 3: PASS.** No blocking item, of either kind.
+- **Since round 2:** no change to source or tools. `git diff 3c2f5c8 59eb403` touches only `fly.toml` and four test files.
+- **`98802be`'s pins pin what was asked:**
+  - `StopReadFails` throws only on the real `CONTROL_STOP` key.
+  - The session 2 assertion is word for word v68's.
+  - Breaks 4 of 4 caught: s1, s3, w5, and s2 as a control.
+- **No interaction between the branches:**
+  - The pins branch changed no source.
+  - The merged tip's source is exactly the wording branch's.
+- **With the shadow watch on:**
+  - By reading: with the list time off, `main.ts` wires only `shadow:`, so every changed line gated on list or pause-list mode runs as with the shadow off. `shadow-watch.ts` has no store access, so it cannot write anything the changed lines read.
+  - On the rig: four off-mode whole days, with a real `ShadowWatch` attached to every process. The dump at `59eb403` was byte-identical to `480b729`'s by `cmp` (68,191 bytes). The shadow made one watch set, one warm-up and two or three lists each day.
+  - Limit: the fake daily bars were empty, so no snapshot rounds ran in this probe. That load was measured by the pins track.
+- **Ran:** full suite 2,887 of 2,887; breaks 4 of 4; probe 4 of 4. The copy was restored and no process was left.
+- **Guard refusals:** 0.
+- **Slips:**
+  - Small commands without the time-limit script.
+  - One script tried to read the reviewer's own deleted round 2 folder and failed (file not found); the probe was rewritten in full.
+  - Nothing prompted, and nothing was read outside the folders.
+
+**Builder:** each of tonight's three items has now had three rounds; all passed. Decision 1 had round 1 in both groups (group 2 CHANGES REQUIRED, fixed), then round 2 PASS and round 3 PASS in both groups. Decisions 2 and 3 had rounds 1, 2 (on the merged tip) and 3 (on the deployed commit), each PASS. v69 stays running. Nothing to flag under the failure rule written before round 3.
