@@ -126,7 +126,7 @@ test("no names qualify in the window: the hold stays, the stream ends and the da
   assert.deepEqual(d.liveList, []);
   assert.ok(listHoldOn(d), "the pause's hold stays on");
   assert.match(String(d.phases[rescreenPhase(1)]), /^none\|/);
-  assert.equal(m.r.said("trading").filter((t) => /^No names qualify for the live list for session 2 at the mid-day pause \(10:30 AM CT\) \(up more than 1% over the last 15 minutes, held 5 minutes\)\. The "list pending" hold stays and `go` is refused for this pause, so no entries, and no later pause list today \(the second pause runs only once trading has resumed\); `load afternoon` is still accepted until 1:30 PM CT\.\nSkipped: not up enough 3\./.test(t)).length, 1);
+  assert.equal(m.r.said("trading").filter((t) => /^No names qualify for the live list for session 2 at the mid-day pause \(10:30 AM CT\) \(up more than 1% over the last 15 minutes, held 5 minutes\)\. The "list pending" hold stays and `go` is refused for this pause, so no entries until a list is built at 12:30 PM CT from the minutes before it and posted in trading; the pause stays on until you send `go`; `load afternoon` is still accepted until 1:30 PM CT\.\nSkipped: not up enough 3\./.test(t)).length, 1);
   assert.equal(m.r.said("alerts").filter((t) => /No live list for session 2/.test(t)).length, 0, "none is not an alert");
   await m.r.at("16:31:20");
   await settle();
@@ -134,7 +134,8 @@ test("no names qualify in the window: the hold stays, the stream ends and the da
   m.r.ownerSays("go", "16:32:00");
   await m.r.at("16:32:05");
   await settle();
-  assert.ok(m.r.said("commands").some((t) => t === "Not resumed: no names qualified for this session's live list, so there is no list and nothing can be entered. The pause stays on."));
+  // Michael's answer 4 of 2026-12-13 (evening): the 12:30 pause builds its own list; the go refusal says so.
+  assert.ok(m.r.said("commands").some((t) => t === "Not resumed: no names qualified for this session's live list, so there is no list and nothing can be entered. The pause stays on. A list is built at 12:30 PM CT from the minutes before it and posted in trading; send `go` then."), JSON.stringify(m.r.said("commands").slice(-2)));
   assert.equal((await readPause(m.r.store, D))?.on, true);
 });
 
@@ -145,11 +146,11 @@ test("the window's reads stopped: no list at once (no retry can change them), on
   assert.match(String(d.phases[rescreenPhase(1)]), /^nolist\|.*\|the price reads stopped after 3 failed in a row$/);
   assert.deepEqual(d.liveList, []);
   assert.ok(listHoldOn(d));
-  assert.equal(m.r.said("alerts").filter((t) => /^\*\*No live list for session 2\*\* \(the list at the mid-day pause \(10:30 AM CT\)\): the price reads stopped after 3 failed in a row\. The "list pending" hold stays and `go` is refused for this pause, so no entries, and no later pause list today \(the second pause runs only once trading has resumed\); `load afternoon` is still accepted until 1:30 PM CT\. The stop flag is not touched\./.test(t)).length, 1);
+  assert.equal(m.r.said("alerts").filter((t) => /^\*\*No live list for session 2\*\* \(the list at the mid-day pause \(10:30 AM CT\)\): the price reads stopped after 3 failed in a row\. The "list pending" hold stays and `go` is refused for this pause, so no entries until a list is built at 12:30 PM CT from the minutes before it and posted in trading; the pause stays on until you send `go`; `load afternoon` is still accepted until 1:30 PM CT\. The stop flag is not touched\./.test(t)).length, 1);
   m.r.ownerSays("go", "16:32:00");
   await m.r.at("16:32:05");
   await settle();
-  assert.ok(m.r.said("commands").some((t) => t === "Not resumed: this session's live list could not be built (the price reads stopped after 3 failed in a row), so there is no list and nothing can be entered. The pause stays on."));
+  assert.ok(m.r.said("commands").some((t) => t === "Not resumed: this session's live list could not be built (the price reads stopped after 3 failed in a row), so there is no list and nothing can be entered. The pause stays on. A list is built at 12:30 PM CT from the minutes before it and posted in trading; send `go` then."), JSON.stringify(m.r.said("commands").slice(-2)));
 });
 
 test("a restart inside the window (reads from 10:20 only): no start prices, so no list (fails closed), never 'none'", async () => {
@@ -247,7 +248,7 @@ test("structure: the pause hold is written before each pause's flat mark (before
     const f = w.indexOf(phase);
     assert.ok(h > 0 && f > h && f - h < 300, `pause ${n}`);
   }
-  assert.match(w, /this\.background\("rescreen", \(\) => \(this\.pauseListMode\(day\) \? this\.pauseListPhase\(date, n, state\) : this\.rescreenPhase\(date, n, state\)\)\);/);
+  assert.match(w, /this\.background\("rescreen", \(\) => \(this\.pauseListMode\(day\) \? this\.pauseListPhase\(date, n, state, heldBy\) : this\.rescreenPhase\(date, n, state\)\)\);/);
   assert.match(w, /return this\.listMode\(day\) && Boolean\(this\.d\.pauseWatch\);/);
   assert.match(src("src/main.ts"), /pauseWatch: \(n: 1 \| 2\) => pauseWatches\[n - 1\]!/);
 });
@@ -344,12 +345,20 @@ test("a stream that switches its names in place is switched to the pause list", 
   assert.deepEqual(m.r.setSymbolsCalls.at(-1), ["WAB"]);
 });
 
-test("the second window is read only once trading resumed after the first pause (the second pause's own rule)", async () => {
-  const none: Array<{ n: number; start: string; end: string }> = [];
-  const a = await day({ begins: none, pause1: () => ({ state: "ready", rounds: windowRounds({}, WATCH) }) });
+test("the second window is read once trading resumed after the first pause, or (answer 4) while the first pause stays on after an empty first list; not otherwise", async () => {
+  // Michael's answer 4 of 2026-12-13 (evening) changes the reading "window 2 is read only once trading resumed after the first pause".
+  const held: Array<{ n: number; start: string; end: string }> = [];
+  const a = await day({ begins: held, pause1: () => ({ state: "ready", rounds: windowRounds({}, WATCH) }) });
   await pause(a.r);
   for (let x = Date.parse("2026-11-02T18:14:00Z"); x <= Date.parse("2026-11-02T18:29:55Z"); x += 15_000) await a.r.at(new Date(x).toISOString());
-  assert.equal(none.filter((b) => b.n === 2).length, 0, "still paused from the first pause (its go refused): no reads");
+  const h2 = held.filter((b) => b.n === 2);
+  assert.ok(h2.length > 0 && h2.every((x) => x.start === "2026-11-02T18:15:00.000Z" && x.end === "2026-11-02T18:29:45.000Z"), "still paused after an empty first list: the second window is read for the 12:30 list");
+  // Still paused after a written first list (no go yet): the second pause will not run and nothing is built then, so no reads.
+  const none: Array<{ n: number; start: string; end: string }> = [];
+  const c = await day({ begins: none });
+  await pause(c.r);
+  for (let x = Date.parse("2026-11-02T18:14:00Z"); x <= Date.parse("2026-11-02T18:29:55Z"); x += 15_000) await c.r.at(new Date(x).toISOString());
+  assert.equal(none.filter((b) => b.n === 2).length, 0, "paused after a written first list, never resumed: no reads");
   const some: Array<{ n: number; start: string; end: string }> = [];
   const b = await day({ begins: some });
   await pause(b.r);
@@ -395,21 +404,23 @@ async function flatAtPause(m: Awaited<ReturnType<typeof day>>) {
   assert.ok((await m.get())!.phases.midday, "flat at the pause");
 }
 
-test("(b) a `go` before the pause list is written: accepted, and its reply says the session has no list; the list is emptied and the hold stays", async () => {
+test("(b), answer 4: a `go` before the pause list is written is refused with a line saying the list isn't ready yet; the pause stays on", async () => {
+  // Michael's answer 4 of 2026-12-13 (evening): "A go sent before a pause list is written is refused, with a Discord line saying the list
+  // isn't ready yet." (Replaces point (b), which accepted it.)
   const m = await day({ pause1: () => ({ state: "pending" }) });
   await flatAtPause(m);
   m.r.ownerSays("go", "16:30:25");
   await m.r.at("16:30:30");
   await settle();
-  await pause(m.r, ["16:30:35", "16:30:40", "16:31:10"]);
-  assert.ok(m.r.said("commands").some((x) => /^Resumed: the mid-day pause is over, but the live list for session 2 was not built yet, so this session has no list: the "list pending" hold refuses every entry until a later list is written\./.test(x)));
-  const d = (await m.get())!;
-  assert.deepEqual(d.liveList, []);
-  assert.ok(listHoldOn(d));
-  assert.equal(m.ev("pause_list_built").length, 0);
+  assert.ok(m.r.said("commands").some((x) => x === "Not resumed: the live list for after the mid-day pause isn't ready yet (it is built from the minutes before the pause once the close-out is flat, and posted in trading). The pause stays on; send `go` again once the list is posted."), JSON.stringify(m.r.said("commands").slice(-2)));
+  assert.equal((await readPause(m.r.store, D))?.on, true, "the pause stays on");
+  assert.ok(listHoldOn(await m.get()), "the hold stays");
+  assert.ok(!m.r.said("commands").some((x) => /^Resumed:/.test(x)));
 });
 
-test("(c) the pause hold not written at the flat mark, then `go`: the hold is written then and the morning list ends (never trades into session 2)", async () => {
+test("(c) the pause ended before its list was written (a deploy, not `go`) with the hold not written at the flat mark: the hold is written then and the morning list ends", async () => {
+  // Point (c) cannot be reached through `go` any more (answer 4: `go` is refused until the list is written); the path is any other end of
+  // the pause, here the record a deploy writes.
   const m = await day({ pause1: () => ({ state: "pending" }) });
   await flatAtPause(m);
   const d0 = (await m.get())!;
@@ -417,10 +428,11 @@ test("(c) the pause hold not written at the flat mark, then `go`: the hold is wr
   delete ph[holdPhase(1)];
   await m.r.store.updateDay(D, { phases: ph });
   assert.ok(!listHoldOn(await m.get()), "the morning hold was cleared at 8:45");
-  m.r.ownerSays("go", "16:30:25");
+  const { updatePause } = await import("../src/midday.ts");
+  await updatePause(m.r.store, D, { on: false, resumedAt: z("16:30:25").toISOString(), resumedBy: "deploy" }, 1);
   await pause(m.r, ["16:30:30", "16:30:35", "16:30:40", "16:31:10"]);
   const d = (await m.get())!;
-  assert.ok(d.phases[holdPhase(1)], "the pause hold written after the go");
+  assert.ok(d.phases[holdPhase(1)], "the pause hold written once the pause had ended");
   assert.ok(listHoldOn(d));
   assert.deepEqual(d.liveList, []);
 });
@@ -495,4 +507,154 @@ test("(d) a crash between the mark and the list write: the marked list is writte
   assert.deepEqual(d.liveList, ["WAB"]);
   assert.match(String(d.phases[rescreenPhase(1)]), /^done\|/);
   assert.ok(!listHoldOn(d));
+});
+
+// ---------------- Michael's answer 4 of 2026-12-13 (evening) ----------------
+// "after an empty or failed 10:30 list, the 12:30 pause builds its own list, but it never ends the pause by itself: post the list and wait for
+// my go, as every pause does today. A go sent before a pause list is written is refused, with a Discord line saying the list isn't ready yet."
+const W2 = z("18:15:00").getTime();
+const L2 = z("18:29:45").getTime();
+const AT2 = ["18:30:00", "18:30:05", "18:30:10", "18:30:15", "18:30:20", "18:30:40"];
+
+test("answer 4: an empty 10:30 list, then at 12:30 a list from the second window, posted with the pause still on; `go` then resumes; no second close-out follows", async () => {
+  const m = await day({ pause1: () => ({ state: "ready", rounds: windowRounds({}, WATCH) }), pause2: () => ({ state: "ready", rounds: windowRounds({ WAB: 50 }, ["WAA", "WAC"], { start: W2, last: L2 }) }) });
+  await pause(m.r);
+  assert.match(String((await m.get())!.phases[rescreenPhase(1)]), /^none\|/);
+  for (const t of AT2) { await m.r.at(t); await settle(); }
+  const d = (await m.get())!;
+  assert.equal((await readPause(m.r.store, D))?.on, true, "the mid-day pause is still on: the list never ends it");
+  assert.deepEqual(d.liveList, ["WAB"]);
+  assert.match(String(d.phases[rescreenPhase(2)]), /^done\|/);
+  assert.ok(!listHoldOn(d), "the list cleared its hold");
+  assert.ok(d.phases.midday2Skipped, "the second pause's own close-out recorded as not running (the first pause was still on)");
+  assert.equal(d.phases.midday2, undefined);
+  const post = m.r.said("trading").filter((t) => /^Live list for the session after the mid-day pause \(1\), built at the second pause's time \(12:30 PM CT\)/.test(t));
+  assert.equal(post.length, 1, JSON.stringify(m.r.said("trading").slice(-2)));
+  assert.match(post[0]!, /\nThe mid-day pause is still on: trading starts on this list only when you send `go`\.\nPaper trading only\.$/);
+  const n = m.r.said("commands").length;
+  m.r.ownerSays("go", "18:35:00");
+  await m.r.at("18:35:05");
+  await settle();
+  assert.ok(m.r.said("commands").slice(n).some((t) => t === "Resumed: the mid-day pause is over. Same limits as this morning; the loss stop counts from the open."), JSON.stringify(m.r.said("commands").slice(n)));
+  assert.equal((await readPause(m.r.store, D))?.on, false);
+  for (const t of ["18:35:30", "18:40:00", "18:45:00"]) { await m.r.at(t); await settle(); }
+  const d2 = (await m.get())!;
+  assert.equal(d2.phases.midday2, undefined, "no second close-out after the go");
+  assert.deepEqual(d2.liveList, ["WAB"]);
+});
+
+test("answer 4: a `go` at 12:30 before the 12:30 list is written is refused with the list-not-ready line; a `go` before 12:30 names the 12:30 list", async () => {
+  let ready = false;
+  const m = await day({ pause1: () => ({ state: "ready", rounds: windowRounds({}, WATCH) }), pause2: () => (ready ? { state: "ready", rounds: windowRounds({ WAB: 50 }, ["WAA", "WAC"], { start: W2, last: L2 }) } : { state: "pending" }) });
+  await pause(m.r);
+  m.r.ownerSays("go", "17:00:00");
+  await m.r.at("17:00:05");
+  await settle();
+  assert.ok(m.r.said("commands").some((t) => t === "Not resumed: no names qualified for this session's live list, so there is no list and nothing can be entered. The pause stays on. A list is built at 12:30 PM CT from the minutes before it and posted in trading; send `go` then."));
+  await m.r.at("18:30:00");
+  await settle();
+  const n = m.r.said("commands").length;
+  m.r.ownerSays("go", "18:30:02");
+  await m.r.at("18:30:03");
+  await settle();
+  assert.ok(m.r.said("commands").slice(n).some((t) => t === "Not resumed: the live list built at the second pause's time isn't ready yet (it is built from the minutes before that time, and posted in trading). The pause stays on; send `go` again once the list is posted."), JSON.stringify(m.r.said("commands").slice(n)));
+  assert.equal((await readPause(m.r.store, D))?.on, true);
+  ready = true;
+  for (const t of ["18:30:35", "18:31:35", "18:32:00"]) { await m.r.at(t); await settle(); }
+  assert.match(String((await m.get())!.phases[rescreenPhase(2)]), /^done\|/);
+  assert.equal((await readPause(m.r.store, D))?.on, true, "still on until go");
+});
+
+test("answer 4: an empty 12:30 list too: no entries for the rest of the day; `go` refused with no later list named", async () => {
+  const m = await day({ pause1: () => ({ state: "ready", rounds: windowRounds({}, WATCH) }), pause2: () => ({ state: "ready", rounds: windowRounds({}, WATCH, { start: W2, last: L2 }) }) });
+  await pause(m.r);
+  for (const t of AT2) { await m.r.at(t); await settle(); }
+  const d = (await m.get())!;
+  assert.match(String(d.phases[rescreenPhase(2)]), /^none\|/);
+  assert.ok(listHoldOn(d));
+  assert.equal(m.r.said("trading").filter((t) => /^No names qualify for the live list for the session after the mid-day pause at the second pause's time \(12:30 PM CT\) .*so no entries for the rest of the day; `load afternoon` is still accepted until 1:30 PM CT\./s.test(t)).length, 1, JSON.stringify(m.r.said("trading").slice(-1)));
+  const n = m.r.said("commands").length;
+  m.r.ownerSays("go", "18:35:00");
+  await m.r.at("18:35:05");
+  await settle();
+  assert.ok(m.r.said("commands").slice(n).some((t) => t === "Not resumed: no names qualified for this session's live list, so there is no list and nothing can be entered. The pause stays on."), JSON.stringify(m.r.said("commands").slice(n)));
+  m.r.ownerSays("status", "18:36:00");
+  await m.r.at("18:36:05");
+  assert.match(m.r.said("commands").at(-1) ?? "", /List hold: on, entries refused: no names qualified for the live list at the second pause's time \(for the rest of today\)/);
+});
+
+test("answer 4, the hold follows the session: a written 10:30 list after an empty 8:45 list leaves no hold words in go, resume or status", async () => {
+  const m = await day({ pause1: () => ({ state: "ready", rounds: windowRounds({ WAB: 50 }, ["WAA", "WAC"]) }) });
+  // An empty 8:45 list: rewrite the morning's outcome as none, its hold on (the day helper's morning list was WAA).
+  const d0 = (await m.get())!;
+  const ph: Record<string, string> = { ...d0.phases, listTime: `${z("14:45:05").toISOString()}|none|0` };
+  delete ph.listWritten;
+  await m.r.store.updateDay(D, { phases: ph, liveList: [] });
+  await pause(m.r);
+  const d = (await m.get())!;
+  assert.ok(d.phases[writtenPhase(1)] && !listHoldOn(d), "the 10:30 list cleared its session's hold");
+  m.r.ownerSays("status", "16:31:30");
+  await m.r.at("16:31:35");
+  assert.doesNotMatch(m.r.said("commands").at(-1) ?? "", /List hold/);
+  const n = m.r.said("commands").length;
+  m.r.ownerSays("go", "16:32:00");
+  await m.r.at("16:32:05");
+  await settle();
+  assert.ok(m.r.said("commands").slice(n).some((t) => /^Resumed: the mid-day pause is over/.test(t)), JSON.stringify(m.r.said("commands").slice(n)));
+  m.r.ownerSays("stop", "16:33:00");
+  await m.r.at("16:33:05");
+  m.r.ownerSays("resume", "16:33:10");
+  await m.r.at("16:33:15");
+  assert.ok(m.r.said("commands").some((t) => t === "Stop cleared. Entries resume now under today's approved limits."));
+});
+
+test("with the list time off, `go` is exactly as in v66", async () => {
+  const r = rig<FakeBroker, MemoryStore>({ liveList: ["BBB", "CCC"] });
+  await r.at("2026-11-01T22:10:00Z");
+  r.ownerSays("position 250\napprove", "2026-11-01T22:20:00Z");
+  await r.at("2026-11-01T22:20:10Z");
+  r.broker.clock = { isOpen: false, timestamp: "", nextOpen: "", nextClose: "2026-11-02T21:00:00Z" };
+  await r.at("14:15:00");
+  await r.at("14:25:00");
+  r.broker.clock = { isOpen: true, timestamp: "", nextOpen: "", nextClose: "2026-11-02T21:00:00Z" };
+  for (const t of ["14:45:00", "16:30:00", "16:30:05", "16:30:40", "16:31:10"]) { await r.at(t); await settle(); }
+  const n = r.said("commands").length;
+  r.ownerSays("go", "16:30:15");
+  await r.at("16:30:20");
+  await settle();
+  assert.deepEqual(r.said("commands").slice(n).filter((t) => /mid-day pause|Not resumed/.test(t)), ["Resumed: the mid-day pause is over. Same limits as this morning; the loss stop counts from the open."]);
+});
+
+test("answer 4's list is only for a first pause still on: once it ended (a deploy) before 12:30, the second pause's own list is never marked skipped by it", async () => {
+  const m = await day({ pause1: () => ({ state: "ready", rounds: windowRounds({}, WATCH) }), pause2: () => ({ state: "ready", rounds: windowRounds({ WAB: 50 }, ["WAA", "WAC"], { start: W2, last: L2 }) }) });
+  await pause(m.r);
+  const { updatePause } = await import("../src/midday.ts");
+  await updatePause(m.r.store, D, { on: false, resumedAt: z("17:00:00").toISOString(), resumedBy: "deploy" }, 1);
+  for (const t of ["17:00:05", "18:29:55", ...AT2, "18:31:00", "18:31:30"]) { await m.r.at(t); await settle(); }
+  const d = (await m.get())!;
+  assert.doesNotMatch(String(d.phases[rescreenPhase(2)] ?? ""), /^skipped\|/, String(d.phases[rescreenPhase(2)]));
+  assert.ok(!m.r.said("trading").some((t) => /built at the second pause's time/.test(t)), "never the held list once pause 1 ended");
+});
+
+test("with the list time off, `go` at the flat mark before the daily-bar re-screen's outcome resumes, as in v66 (even with every watch given)", async () => {
+  // Every watch is given, so only the list time's own check keeps `go` as in v66 (main.ts gives none with the setting off: a second guard).
+  const r = rig<FakeBroker, MemoryStore>({ liveList: ["BBB", "CCC"], watchSet: async () => ({ symbols: WATCH, names: {}, passFloor: 700 }), openWatch: fakeWatch(() => ({ state: "pending" })), pauseWatch: () => ({ ...fakeWatch(() => ({ state: "pending" })), dayOf: () => null }) });
+  await r.at("2026-11-01T22:10:00Z");
+  r.ownerSays("position 250\napprove", "2026-11-01T22:20:00Z");
+  await r.at("2026-11-01T22:20:10Z");
+  r.broker.clock = { isOpen: false, timestamp: "", nextOpen: "", nextClose: "2026-11-02T21:00:00Z" };
+  await r.at("14:15:00");
+  await r.at("14:25:00");
+  r.broker.clock = { isOpen: true, timestamp: "", nextOpen: "", nextClose: "2026-11-02T21:00:00Z" };
+  for (const t of ["14:45:00", "16:30:00", "16:30:05", "16:30:10"]) { await r.at(t); await settle(); }
+  const d0 = (await r.store.getDay(D))!;
+  assert.ok(d0.phases.midday, "flat at the pause");
+  const ph = { ...d0.phases };
+  delete ph[rescreenPhase(1)];
+  await r.store.updateDay(D, { phases: ph });
+  const n = r.said("commands").length;
+  r.ownerSays("go", "16:30:12");
+  await r.at("16:30:13");
+  await settle();
+  assert.deepEqual(r.said("commands").slice(n).filter((t) => /mid-day pause|Not resumed/.test(t)), ["Resumed: the mid-day pause is over. Same limits as this morning; the loss stop counts from the open."]);
 });

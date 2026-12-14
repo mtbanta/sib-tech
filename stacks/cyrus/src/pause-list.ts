@@ -78,6 +78,8 @@ export function goRefusedForNoList(outcome: string | undefined | null, later?: s
 export const HELD_LINE = "The mid-day pause is still on: trading starts on this list only when you send `go`.";
 
 // Answer 4: "A go sent before a pause list is written is refused, with a Discord line saying the list isn't ready yet."
-export function goRefusedListNotReady(n: 1 | 2): string {
+// `held`: the list built at the second pause's time while the mid-day pause stays on (answer 4), not built yet.
+export function goRefusedListNotReady(n: 1 | 2, held = false): string {
+  if (held) return "the live list built at the second pause's time isn't ready yet (it is built from the minutes before that time, and posted in trading). The pause stays on; send `go` again once the list is posted";
   return `the live list for after ${n === 1 ? "the mid-day pause" : "the second mid-day pause"} isn't ready yet (it is built from the minutes before the pause once the close-out is flat, and posted in trading). The pause stays on; send \`go\` again once the list is posted`;
 }

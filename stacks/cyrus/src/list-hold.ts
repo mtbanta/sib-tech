@@ -11,6 +11,8 @@
 // changes.
 import type { DayRecord } from "./store.ts";
 import { LIST_TIME_PHASE } from "./after-open.ts";
+import { MIDDAY2_PHASE } from "./midday.ts";
+import { rescreenPhase } from "./rescreen.ts";
 
 // The writer in plain words, for the alerts (round 1 note: no raw codes to Michael).
 export const LIST_WRITER_WORDS: Readonly<Record<ListWriter, string>> = { list_time: "the list step at the list time", rescreen: "the pause re-screen", load_afternoon: "the afternoon load list" };
@@ -94,7 +96,12 @@ export type ListChances = { list: string | null; afternoon: string | null };
 // as the gate reads it. `chances`: what can still write a list (round 5: "until" names only what can still happen).
 export type ListHoldKind = "pending" | "none" | "failed" | "unfinished";
 export function listHoldState(day: Pick<DayRecord, "phases"> | null | undefined, o: { listModeOn: boolean; listClock: string; listAt: Date | null; now: Date; chances?: ListChances }): { kind: ListHoldKind; words: string; until: string } | null {
-  if (!day?.phases || day.phases[LIST_WRITTEN_PHASE]) return null;
+  if (!day?.phases) return null;
+  // Piece 5: the hold follows the latest session with a hold written (holdSession), so a pause's own list that cleared its session's hold is
+  // never reported as the morning's outcome.
+  const k = holdSession(day);
+  if (k === 1 || k === 2) return pauseHoldState(day, k, o.chances);
+  if (day.phases[LIST_WRITTEN_PHASE]) return null;
   const held = listHoldOn(day);
   if (!held && !o.listModeOn) return null;
   const out = listStepOutcome(day);
@@ -105,6 +112,22 @@ export function listHoldState(day: Pick<DayRecord, "phases"> | null | undefined,
   // Round 4, group 2 note: with the setting off no list step runs, so the words do not say it is running.
   const words = o.listModeOn ? "the live list is not in force yet (the list step is still running, or its hold could not be cleared)" : "the live list is not in force (its hold could not be cleared, and the list time is switched off)";
   return { kind: "unfinished", words, until: "until a written list clears it" };
+}
+
+// Piece 5: a pause session's hold (k 1: after the mid-day pause; k 2: after the second, or the list built at the second pause's time while
+// the mid-day pause stays on, Michael's answer 4 of 2026-12-13, evening). Its outcome is that pause's (rescreen.ts, "outcome|time|detail").
+// Null once its own list cleared it.
+function pauseHoldState(day: Pick<DayRecord, "phases">, k: 1 | 2, chances: ListChances | undefined): { kind: ListHoldKind; words: string; until: string } | null {
+  if (day.phases[writtenPhase(k)]) return null;
+  const at = k === 1 ? "the mid-day pause" : day.phases[MIDDAY2_PHASE] ? "the second mid-day pause" : "the second pause's time";
+  const v = String(day.phases[rescreenPhase(k)] ?? "");
+  const [outcome, , ...rest] = v.split("|");
+  const detail = rest.join("|").slice(0, 100);
+  if (outcome === "none") return { kind: "none", words: `no names qualified for the live list at ${at}`, until: laterWords(chances) };
+  if (outcome === "nolist") return { kind: "failed", words: `the live list could not be built at ${at}${detail ? ` (${detail})` : ""}`, until: laterWords(chances) };
+  if (outcome === "skipped") return { kind: "failed", words: `there is no live list for the session after ${at} (the pause ended before it was built)`, until: laterWords(chances) };
+  if (!outcome) return { kind: "unfinished", words: `the live list for the session after ${at} is not built yet`, until: "until it is written and posted in trading" };
+  return { kind: "unfinished", words: `the live list for the session after ${at} is not in force yet (its hold could not be cleared)`, until: "until a written list clears it" };
 }
 
 // "until" for a hold with no list coming from the list step: the next pause list if one is still to come, otherwise the rest of today; and

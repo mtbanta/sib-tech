@@ -17,12 +17,12 @@ import { R1_PHASE, r1NextReply, r1NotStoredReply, r1On, r1Reply, r1StatusLine, r
 import { CONTROL_COMMAND_CURSOR, CONTROL_NOT_FLAT, CONTROL_STOP, clearPhases, setPhase, type DayRecord, type NotFlatState, type OrderRecord, type StopFlag, type Store } from "./store.ts";
 import { MAX_TRADES_PER_MINUTE, MAX_TRADES_PER_MINUTE_LOAD_DAY, MIN_MINUTES_BEFORE_CLOSE, describeLimits } from "./limits.ts";
 import { firstEntryAt, firstEntryMinutes } from "./first-entry.ts";
-import { listHoldOn, listHoldState, type ListChances } from "./list-hold.ts";
+import { listHoldOn, listHoldState, writtenPhase, type ListChances } from "./list-hold.ts";
 import { rescreenPhase } from "./rescreen.ts";
 import { addMinutes, centralClock, dayWord, etDate, sessionPhase } from "./time.ts";
 import { blockedNext, goRefusal, lossPast, middayFlat, middayTimes, readHold, readPause, resumedByText, setHold, updatePause, type MiddayPause } from "./midday.ts";
-import { goListOutcome, goRefusedForNoList, goRefusedListNotReady } from "./pause-list.ts";
-import { MIDDAY2_SKIPPED_PHASE, closeoutName, currentPause, holdTarget, middayPauseTimes, midday2Flat, pauseFlat, readPause2, secondCloseoutPending, secondPauseAt, secondPauseSkipWhy, type PauseNo } from "./midday.ts";
+import { firstListEmpty, goListOutcome, goRefusedForNoList, goRefusedListNotReady } from "./pause-list.ts";
+import { MIDDAY2_PHASE, MIDDAY2_SKIPPED_PHASE, closeoutName, currentPause, holdTarget, middayPauseTimes, midday2Flat, pauseFlat, readPause2, secondCloseoutPending, secondPauseAt, secondPauseSkipWhy, type PauseNo } from "./midday.ts";
 import { clockWords } from "./config.ts";
 
 export type CommandBot = Pick<DiscordBot, "post" | "latestCommandMessageId" | "commandMessagesAfter">;
@@ -52,6 +52,9 @@ export interface CommandDeps {
   // `load afternoon` was built but switched OFF in the release of 2026-11-11 (option B). The release of 2026-11-12 fixes group 1's
   // round 3 findings and main.ts switches it on (one line there, `loadAfternoon: true`, turns it off again).
   loadAfternoonEnabled?: boolean;
+  // Piece 5: true when the worker has the parts for each pause to build its own list (the worker's pauseListMode, less its day checks:
+  // the watch set, the open watch and the pause watches). With LIVE_LIST_TIME "off" (as shipped) nothing reads it.
+  pauseLists?: boolean;
   // Michael's request of 2026-11-18 (group 1, found by the builder before round 1 returned): the day record just written with an afternoon
   // window's start and its stop and take-profit. The worker keeps it as its copy of the day at once, so a print that arrives before the
   // pass reads the day again (while the reply is posted) is priced with this window's values, not an earlier window's.
@@ -605,12 +608,25 @@ export class CommandProcessor {
         // Discord line saying the list isn't ready yet."). Only with the after-open list on (LIVE_LIST_TIME), on a normal day; with it "off"
         // `go` is exactly as before. The outcome that counts: this pause's list, or, for a first pause still on after an empty or failed list,
         // the list built at the second pause's time (pause-list.ts goListOutcome).
-        const pauseLists = liveListMinutes(this.d.settings) !== undefined && Boolean(day) && !isLoadDay(day!);
+        const pauseLists = this.d.pauseLists === true && liveListMinutes(this.d.settings) !== undefined && Boolean(day) && !isLoadDay(day!);
         if (pauseLists) {
-          const outcome = goListOutcome(day!, cur.n);
-          const at2 = secondPauseAt(day!);
-          const later = cur.n === 1 && at2 && now < at2 && !day!.phases[rescreenPhase(2)] ? centralClock(at2) : null;
-          const refused = goRefusedForNoList(outcome, later) ?? (outcome ? null : goRefusedListNotReady(cur.n));
+          const d = day!;
+          const at2 = secondPauseAt(d);
+          const lastAt = middayTimes(d)?.lastEntryAt ?? null;
+          // The list built at the second pause's time while the mid-day pause stays on (answer 4) is the one that counts after an empty or
+          // failed first list; the second pause's own close-out then never runs (its `midday2` phase is never written).
+          const held = cur.n === 1 && firstListEmpty(d) && at2 !== null && !d.phases[MIDDAY2_PHASE];
+          let refused: string | null;
+          if (held && !d.phases[rescreenPhase(2)] && !d.phases[writtenPhase(2)]) {
+            if (now < at2!) refused = goRefusedForNoList(d.phases[rescreenPhase(1)], centralClock(at2!));
+            else if (lastAt && now >= lastAt) refused = goRefusedForNoList(d.phases[rescreenPhase(1)]);
+            else refused = goRefusedListNotReady(1, true);
+          } else {
+            const outcome = goListOutcome(d, cur.n);
+            // A list written and its hold cleared whose outcome could not be recorded counts as ready (never "not ready" for ever).
+            const written = Boolean(d.phases[writtenPhase(held ? 2 : cur.n)]);
+            refused = goRefusedForNoList(outcome) ?? (outcome || written ? null : goRefusedListNotReady(cur.n));
+          }
           if (refused) {
             await this.say(`Not resumed: ${refused}.`);
             if (screenCancelled) await this.say(screenCancelledLine(screenCancelled, "go-refused", { lossStop: false, why: refused, tooLate: await this.afternoonTooLate(now), ownStop: plainStop(stop) }));
@@ -1131,11 +1147,18 @@ export class CommandProcessor {
     }
     // Round 6 (group 1 note of round 5): no pause re-screen runs from the last entry time on (rescreenStep: "no entries are left today").
     if (now >= mt.lastEntryAt) return { list: null, afternoon };
-    if (!day.phases[rescreenPhase(1)] && !(p1?.resumedAt && !p1.on)) return { list: now < mt.pauseAt ? `the mid-day pause's re-screen (${centralClock(mt.pauseAt)})` : "the mid-day pause's re-screen", afternoon };
+    // Piece 5: with the after-open list on, each pause builds its own list from the minutes before it (pause-list.ts); the words keep
+    // "re-screen", as the list step's alerts do.
+    const lists = this.d.pauseLists === true && liveListMinutes(this.d.settings) !== undefined;
+    const word = "re-screen";
+    if (!day.phases[rescreenPhase(1)] && !(p1?.resumedAt && !p1.on)) return { list: now < mt.pauseAt ? `the mid-day pause's ${word} (${centralClock(mt.pauseAt)})` : `the mid-day pause's ${word}`, afternoon };
     const at2 = secondPauseAt(day);
+    // Piece 5, Michael's answer 4 of 2026-12-13 (evening): after an empty or failed first pause list, with the mid-day pause still on, a list
+    // is built at the second pause's time (the second pause's own close-out is recorded as skipped, as today), and the pause stays on.
+    if (lists && at2 && p1?.on && firstListEmpty(day) && !day.phases[MIDDAY2_PHASE] && !day.phases[rescreenPhase(2)]) return { list: now < at2 ? `the list at the second pause's time (${centralClock(at2)})` : "the list at the second pause's time", afternoon };
     if (!at2 || day.phases[rescreenPhase(2)] || day.phases[MIDDAY2_SKIPPED_PHASE]) return { list: null, afternoon };
     // Round 6 (group 2, non-blocking note of round 5): the second pause decides at its own time whether it runs, so a `go` after it is too late.
-    if (p1?.on) return { list: now < at2 ? `the second pause's re-screen (${centralClock(at2)}, if you send \`go\` before then)` : null, afternoon };
+    if (p1?.on) return { list: now < at2 ? `the second pause's ${word} (${centralClock(at2)}, if you send \`go\` before then)` : null, afternoon };
     if (secondPauseSkipWhy({ p1, afternoonStarted: false })) return { list: null, afternoon };
     // Round 6 (group 2 finding 1 of round 5): the second pause's own record. Once it has resumed and is not on, its re-screen (if not already
     // recorded above) is skipped at the next pass, so none is promised. A failed read promises none.
@@ -1146,7 +1169,7 @@ export class CommandProcessor {
       return { list: null, afternoon };
     }
     if (p2?.resumedAt && !p2.on) return { list: null, afternoon };
-    return { list: now < at2 ? `the second pause's re-screen (${centralClock(at2)})` : "the second pause's re-screen", afternoon };
+    return { list: now < at2 ? `the second pause's ${word} (${centralClock(at2)})` : `the second pause's ${word}`, afternoon };
   }
 
   // For the `resume` reply only (fix of 2026-11-11: at 1:31 PM it said "Entries still need the day's limits approved" on an approved,

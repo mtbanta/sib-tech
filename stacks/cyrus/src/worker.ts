@@ -528,6 +528,7 @@ export class Worker {
       afternoonScreen: (date, route, exits) => this.startAfternoonScreen(date, route, exits),
       cancelAfternoonScreen: (date) => this.cancelAfternoonScreen(date),
       loadAfternoonEnabled: deps.loadAfternoon === true,
+      pauseLists: Boolean(deps.buildWatchSet && deps.openWatch && deps.pauseWatch),
       // Michael's request of 2026-11-18: the day just written with an afternoon window's start becomes the copy the strategy reads.
       dayWritten: (d) => {
         if (d.tradeDate === etDate(this.d.now())) this.lastDay = d;
@@ -3874,7 +3875,9 @@ export class Worker {
     }
     for (const n of [1, 2] as const) {
       const r = day.phases[rescreenPhase(n)];
-      if (typeof r === "string" && r) lines.push(`Re-screen at ${pauseName(n)}: ${rescreenWords(r)}.`);
+      // Piece 5, answer 4: a second outcome with the second pause not run is the list built at its time while the mid-day pause stayed on.
+      const at = n === 2 && !day.phases[MIDDAY2_PHASE] ? "the second pause's time (the mid-day pause still on)" : pauseName(n);
+      if (typeof r === "string" && r) lines.push(`Re-screen at ${at}: ${rescreenWords(r)}.`);
     }
     if (this.startedAtMs !== null && day.openAt && this.startedAtMs > day.openAt.getTime()) {
       const t = centralClock(new Date(this.startedAtMs));
