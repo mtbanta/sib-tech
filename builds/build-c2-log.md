@@ -2561,3 +2561,41 @@ Build now, group 2: status shows the after-open settings (shadow watch, list tim
   - the start record's `shadowWatch: "on"`;
   - for 8:30 to 8:45, the names watched, the reads and their timing, how many would have qualified, and the request budget used.
 - **The build (group 2):** `status` gains one line with the after-open settings: shadow watch, list time, position cap and list check, as the worker has them. Words only, no decision changed. Branch `status-2026-12-14`. Group 2 review, up to three rounds, stopping at the first PASS. If it passes, it is deployed after the close (3:00 PM CT) through the off-hours checker from a clean copy, with a rollback branch for v69 already in place (`rollback-v69`).
+
+## Michael's answer on room in `status` (2026-12-14, received before 8:47 AM CT by `date`; first given as about 9:05 AM, a guess), saved verbatim
+
+The question: the after-open settings line (about 87 characters) pushes `status` past one Discord post in its longest state (stop flag on during an afternoon load window, a 30-name list, capped entries off for new entries; 13 characters free there; the command processor splits a reply at 1,800 characters). The options were: shorten the capped line (recommended), allow two posts, or a separate command. His answer, word for word:
+
+"Option 1, plus: trim the other long explanatory lines in status too (capped, trail, bracket) so the longest state leaves at least 200 characters free, keeping every line true. Words only, group 2. Status stays one post."
+
+## Michael's answer on the further trims (2026-12-14, received before 9:03 AM CT by `date`), saved verbatim
+
+The question: trimming only capped, trail, bracket and the new line leaves the longest approved `status` about 40 characters under one post, not 200; the longest pending `status` is 2,063 characters, two posts, because it repeats the evening post's full limit lines; may the R1 line, the afternoon load window line and the pending view also be trimmed, in `status` only (the evening post unchanged)? His answer, word for word:
+
+"Option 1, with two conditions: (a) in the short pending view, each limit still shows whether it is decided or waiting (for example "position 250 (waiting)"), since an undecided limit at the open means no trading; (b) the R1 line can be one short phrase, since R1 is inert under P-all. Words only, group 2, status only; the evening post unchanged."
+
+## The status build: `status-2026-12-14` at `40ad452`; group 2 round 1 started (written 9:12 AM CT Monday 2026-12-14, by `date`)
+
+Michael's decisions of 8:30 AM and his two answers above, built. Words only, in `status` only: the evening post, the `limits` reply and every other reply are unchanged (limitLines, bracketLine and trailLine untouched).
+
+- **New line:** after the "Settings:" line, "After-open settings: shadow watch on (logging only); list time off; position cap off; list check off" (v69's values). It is built from the worker's own settings; with all four on, it reads "list time 15 minutes after the open; position cap 20; list check on".
+- **Trimmed (`status` only):**
+  - capped: off for new entries, on, and load day;
+  - trail: the "that day only" and take-profit sentence dropped; the stop-flag words shortened;
+  - bracket;
+  - R1: "R1 today: on (sends nothing under P-all)";
+  - the afternoon window line while it is on;
+  - the pending view: one line, each limit marked "decided" or "waiting", with the bracket and trail in the short forms, in place of the "Today" line plus the evening post's lines 1 to 7.
+- **Measured in the rig** (every after-open setting on, the trail on, the stop flag on, capped off for new entries, exit pairs and R1 on, 30 names):
+  - longest approved state (with the afternoon window): 1,587 characters, 213 free under 1,800;
+  - longest pending state: 1,276.
+  - Before: the approved state with the trail on was 1,943 plus a second post (already two posts before this change; the 2026-12-07 length cases never set the trail), and the pending state was 2,063, in two posts.
+  - A new test holds both states to 1,600 or less and to one post with the worker's own lines added.
+- **Tests:**
+  - New file `test/status-settings-2026-12-14.test.ts`.
+  - Old pins replaced by the new wording in 6 files (capped, trail-rules, trail-r3, r1, load-stop-take, release-2026-11-11); nothing deleted or skipped.
+  - Deliberate breaks of the new line: 6 of 6 caught.
+  - Full suite on `40ad452`: 2,895 of 2,895.
+- **Branch:** pushed by name after the fetch check (main not behind).
+- **Group 2 round 1 (of up to 3; it stops at the first PASS):** started at about 9:12 AM, on a clean clone of `40ad452`. Group 1 is not run: no decision changes; the reviewer is asked to say so if it finds otherwise.
+- **Deploy:** only after the close (3:00 PM CT), if it passes, through the off-hours checker from a clean copy; `rollback-v69` is in place.
