@@ -3088,3 +3088,60 @@ The reviewer's report, received by message (summarized here):
 - **Stall file:** 16 of 16.
 
 **Round 2 (written 2:07 PM CT Monday 2026-12-14, by `date`; first given as "2:13 PM, approximately", a guess):** `b3c076f` committed and pushed. The full suite passed, 2,925 of 2,925. Group 2 round 2 has started on the same review copy, brought forward to `b3c076f`. Group 1's round 1 on `b4b783c` is still running. The new commit adds one records-only line to the worker's pass after the close; group 2 round 2 is asked to check that it cannot change the pass.
+
+### Group 1 round 1 (of 3) on `b4b783c`: PASS (written 2:09 PM CT Monday 2026-12-14, by `date`)
+
+The reviewer's report, received by message (summarized here):
+
+- **Verdict:** PASS, with no blocking findings and nothing under checks 2, 7 or 10. Under Michael's rule of 2026-12-14 group 1 stops here.
+- **Found true:**
+  - `WATCH_POLL_MS` is 15 s and shared by both watches and the list step: 61 rounds at the open, 59 at a pause, 21 slots with 17 needed.
+  - Rounds cannot stack.
+  - No pause round starts later than 25 s before the pause: the `OpenWatch` bound, the worker's pause-pass bound, and the shadow deadline.
+  - The waits are 15 s, then 30 s, never more, with the stop after 3 failures in a row. This meets "a limit and a backoff".
+  - The pause list step's own retries are unchanged.
+  - Only five source files changed. The gate, sells, limits, the governor, arming and the order path are untouched.
+  - The stall hooks cannot break a decision or the view refresh.
+  - N-B, N-C and O3 test what they claim. O3 is 1,800 characters, exactly 200 free, with both of its lines.
+  - The rewritten pins match the new rules and were not loosened.
+  - The request count is right (3 × (61 + 59 + 59) = 537).
+- **Full suite:** 2,921 of 2,921.
+- **Reviewer's breaks:** 18 run, 14 caught. Not caught:
+  - M5, `OpenWatch`'s busy skip at 30 s;
+  - M8, `OpenWatch`'s start bound loosened;
+  - M9, the pause first-read slot back to 30 s;
+  - M11, the worker's pause-pass bound loosened.
+- **Guard refusals:** 0.
+- **Slips (4):**
+  - a ";" compound read;
+  - large outputs read without the time-limit script;
+  - a read of the shared `runsuite.mjs` (the runner the brief names);
+  - PROJECT_STATE.md not read this round.
+
+**Non-blocking notes, held for Michael (not built: group 1 has passed, and test or code changes now would follow its pass):**
+
+1. **The pause start-price window shrank from 30 s to 15 s, a consequence of item 3 that the readings did not state.**
+   - `pauseListPhase` needs the window's first read within one poll interval of the window's start (`first.at >= win.startMs + WATCH_POLL_MS`). This matches `wouldBeList`'s own rule.
+   - It fails closed. Reverting only this check would turn a missing start price into a false "No names qualify".
+   - What is new: a worker pass that reaches the window's first read 15 to 30 s late now loses that pause's list, where before it would not have.
+   - It is unpinned (M9).
+   - The comment above it still says "from the window's first 30 s". Group 2 round 2 is on that file; the word fix goes with any later wording change.
+2. **"Never cut off" has a small caveat (probe P2).**
+   - Each request in a round gets at least 1 s of time limit (`Math.max(1_000, ...)` in `OpenWatch.round`).
+   - So the last request of a round that is already over its 15 s can run up to about 1 s into the 10-second quiet time.
+   - In the probe, the third of three slow requests was answered 0.4 s into the quiet time, and the round failed as "time limit", not as busy.
+3. **Two guards and a busy skip are unpinned:**
+   - `OpenWatch`'s busy skip (M5);
+   - the start bounds in `OpenWatch` and the worker's pause pass (M8, M11). These back each other up, and the reviewer's probe P1, a pass 7 s late at the list time, would make a good pin.
+   - Suggested: pins for these and for note 1.
+4. **Stale comments:**
+   - the worker's pause-pass comment, already fixed in `b3c076f`;
+   - the `pauseListPhase` "first 30 s";
+   - the shadow-watch test "R2 note 3", which still builds the old off-grid list time. That is valid as a unit test, but no longer today's timing.
+5. **Two pause-list fixtures cannot happen in practice:** the 4 and 5 failed rounds in a row, since the real watch stops after 3. They pin the hold rule's count, not the watch.
+6. **N-B runs on a 30 s grid** (a unit test with `pollMs` 30 s), not the 15 s grid used in production.
+7. **More missed slots are likely at 15 s.** A late pass or a slow round is a bigger share of a slot. The 80% rule absorbs this; watch it in the shadow rows.
+8. **For group 2:** a failed clock or settings read in the same refresh also opens a stall. This was answered in `b3c076f`'s header.
+9. **Request count:** the market-data allowance is shared with the moved take-profit's `latestQuotes` in the sale path. Both watches together use at most 24 a minute, and no round runs while a sale runs or waits.
+
+**Group 1 has not seen `b3c076f`.** That commit changes only the stall row (group 2's records) and adds one line to the worker's pass after the close, `noteStall(atClose)`, which catches every throw and waits on nothing. Group 2 round 2 checks that it is records only. **The review copy `rv-a-g1` is deleted below** (verdict logged; no later round reuses it).
