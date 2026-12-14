@@ -1152,7 +1152,13 @@ export class CommandProcessor {
   // read of the pause record names no pause (it never promises a list it cannot see).
   private async listChances(day: DayRecord, now: Date): Promise<ListChances> {
     const mt = middayTimes(day);
-    if (!mt || afternoonLoadStart(day) || isLoadDay(day)) return { list: null, afternoon: null };
+    if (!mt || isLoadDay(day)) return { list: null, afternoon: null };
+    // Round 7 (group 2 round 6 finding 2; Michael's decision 1 of 2026-12-13, night; wording only): once a window has started no pause re-screen runs, but if
+    // Michael's own `stop` or `flatten` ended it early, `load afternoon` may start another (loadAfternoonRefusal), until 1:30 PM CT.
+    if (afternoonLoadStart(day)) {
+      const again = this.d.loadAfternoonEnabled === true && afternoonMayStartAgain(day) && now < mt.resumeUntil;
+      return { list: null, afternoon: again ? centralClock(mt.resumeUntil) : null, afternoonAgain: again };
+    }
     const afternoon = this.d.loadAfternoonEnabled && now < mt.resumeUntil ? centralClock(mt.resumeUntil) : null;
     let p1: MiddayPause | null;
     try {
