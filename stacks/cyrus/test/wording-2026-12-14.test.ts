@@ -331,3 +331,28 @@ test("the first entry clause's step words (group 2 round 1 note 1): built and ma
   const unmarked = { [LIST_TIME_PHASE]: `${z("14:45:30").toISOString()}|failed|database timeout` } as Record<string, string>;
   assert.equal(firstEntryClause({ openAt, phases: unmarked }, 10, 15), "the live list could not be built at 8:45 AM CT (database timeout), so no entries until the mid-day pause's re-screen writes a list");
 });
+
+// Group 1 round 2 notes (s1 and s3): a failed stop flag read while an afternoon window runs leaves the route out and never throws.
+class StopReadFails extends MemoryStore {
+  failStop = false;
+  override async getControl<T>(key: string): Promise<T | null> {
+    if (this.failStop && key === "stop_flag") throw new Error("database down");
+    return super.getControl<T>(key);
+  }
+}
+
+test("item G (group 1 round 2, s1 and s3): a failed stop read during a running window gives no route and no throw; a readable flag that is off gives the route", async () => {
+  const store = new StopReadFails();
+  const r = rig<FakeBroker, MemoryStore>({ store, liveList: ["BBB"], liveListTime: 15, loadAfternoon: true });
+  await r.at("2026-11-01T22:10:00Z");
+  r.ownerSays("position 250\napprove", "2026-11-01T22:20:00Z");
+  await r.at("2026-11-01T22:20:10Z");
+  await r.at("14:15:00");
+  await settle();
+  const day0 = (await r.store.getDay(D))!;
+  const day = { ...day0, phases: { ...day0.phases, loadAfternoon: z("16:40:00").toISOString() } };
+  const c = r.worker as unknown as { commands: { listChances: (d: DayRecord, now: Date) => Promise<Record<string, unknown>> } };
+  assert.deepEqual(await c.commands.listChances(day, z("16:57:00")), { list: null, afternoon: null, afternoonAgain: false, windowRunning: "1:30 PM CT" });
+  store.failStop = true;
+  assert.deepEqual(await c.commands.listChances(day, z("16:57:00")), { list: null, afternoon: null, afternoonAgain: false });
+});
