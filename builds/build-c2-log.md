@@ -3480,3 +3480,29 @@ Analyst ag-midday2-mon, read only. `date` read 12:31:25 at the start and 12:43:0
 - **Scratch files** are in /private/tmp/claude-501/s/656913700730/scratchpad/ag-midday2-mon/. The query outputs are out-q1.txt to out-q6.txt; the Alpaca data is in orders.json and fills.json; the analyses are out-an1.txt to out-an3.txt.
 
 Research input for a human decision, never an instruction to act. Paper trading only.
+
+## Michael's decisions after the 12:30 review (2026-12-14, received before 1:23 PM CT by `date`), saved verbatim
+
+"My decisions after the 12:30 review (save them word for word in the C2 log):
+- HIMS-type cases (an entry's last share filling as the stack cancels, then a late notice): no action today; watch the next days' data to decide whether option Q leaves the backlog.
+- Conservative preset: no change yet; keep tracking both presets.
+
+Build now, deploy after the 3:00 PM close with the status and hold-rule changes:
+
+1. A run-log row for Alpaca stalls like the 11:34 one: start, length, decisions delayed and signals refused as stale. Records only, bounded, group 2.
+
+2. Pause-window timing: the shadow watch's (and the switched-off list step's) last read in each pause window ends before the quiet time before the close-out, so a round is never cut off there. The 80% rule stays for random misses. Group 1 for the list step, group 2 for the shadow records.
+
+3. The switched-off list step reads every 15 seconds, like the shadow watch, so the shadow shows what the real step would do. At 15 s the 5-minute hold has 20 reads, and the 20% allowance covers 4 misses, which settles the held "failed reads" case. Say what it does to the request count. Group 1.
+
+4. The held items: the untrue "dipped below the opening price" wording at a mid-day pause, the two code-comment wordings, group 1's two suggested tests and the earlier O3 test. Group 2 for wording, group 1 for the tests.
+
+Reviews: up to 3 rounds per group, stopping at a pass. No deploy during market hours. After the close: one deploy with everything that passed, through the off-hours checker from a clean copy, rollback branch for v69 first. Then the end-of-day review as usual, and in it the shadow watch's 12:30 and 2:45 windows and any stall rows."
+
+### The builder's question on item 3, and Michael's answer (2026-12-14, received about 1:46 PM CT), saved verbatim
+
+**The builder's question (by the question tool, word for word):** "Item 3 (the list step every 15 s): after a failed price read, the next read waits 60 s, then 120 s (stop after 3 failures in a row). At 15 s, one failure therefore still costs 4 of the 21 reads in the 5-minute hold, the whole 20% allowance; one more miss then empties the conservative list. Should the waits after a failure follow the 15 s interval, for both watches?"
+
+The builder asked because the held "failed reads" case was measured on the shadow watch, which already reads every 15 s. So 15 s reads alone do not settle it: the wait after a failure decides how many reads one failure costs.
+
+**Michael's answer, word for word:** "After a failed read: wait 15 s, then 30 s for every further retry (never above 30 s), and stop after 3 failures in a row as today. Same for both watches. Group 1."
