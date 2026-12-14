@@ -21,7 +21,7 @@ import { listHoldOn, listHoldState, writtenPhase, type ListChances } from "./lis
 import { rescreenPhase } from "./rescreen.ts";
 import { addMinutes, centralClock, dayWord, etDate, sessionPhase } from "./time.ts";
 import { blockedNext, goRefusal, lossPast, middayFlat, middayTimes, readHold, readPause, resumedByText, setHold, updatePause, type MiddayPause } from "./midday.ts";
-import { firstListEmpty, goListOutcome, goRefusedForNoList, goRefusedListNotReady } from "./pause-list.ts";
+import { heldForSecondTime, pauseGoRefusal } from "./pause-list.ts";
 import { MIDDAY2_PHASE, MIDDAY2_SKIPPED_PHASE, closeoutName, currentPause, holdTarget, middayPauseTimes, midday2Flat, pauseFlat, readPause2, secondCloseoutPending, secondPauseAt, secondPauseSkipWhy, type PauseNo } from "./midday.ts";
 import { clockWords } from "./config.ts";
 
@@ -610,23 +610,10 @@ export class CommandProcessor {
         // the list built at the second pause's time (pause-list.ts goListOutcome).
         const pauseLists = this.d.pauseLists === true && liveListMinutes(this.d.settings) !== undefined && Boolean(day) && !isLoadDay(day!);
         if (pauseLists) {
-          const d = day!;
-          const at2 = secondPauseAt(d);
-          const lastAt = middayTimes(d)?.lastEntryAt ?? null;
           // The list built at the second pause's time while the mid-day pause stays on (answer 4) is the one that counts after an empty or
-          // failed first list; the second pause's own close-out then never runs (its `midday2` phase is never written).
-          const held = cur.n === 1 && firstListEmpty(d) && at2 !== null && !d.phases[MIDDAY2_PHASE];
-          let refused: string | null;
-          if (held && !d.phases[rescreenPhase(2)] && !d.phases[writtenPhase(2)]) {
-            if (now < at2!) refused = goRefusedForNoList(d.phases[rescreenPhase(1)], centralClock(at2!));
-            else if (lastAt && now >= lastAt) refused = goRefusedForNoList(d.phases[rescreenPhase(1)]);
-            else refused = goRefusedListNotReady(1, true);
-          } else {
-            const outcome = goListOutcome(d, cur.n);
-            // A list written and its hold cleared whose outcome could not be recorded counts as ready (never "not ready" for ever).
-            const written = Boolean(d.phases[writtenPhase(held ? 2 : cur.n)]);
-            refused = goRefusedForNoList(outcome) ?? (outcome || written ? null : goRefusedListNotReady(cur.n));
-          }
+          // failed first list; the second pause's own close-out then never runs (its `midday2` phase is never written). pause-list.ts
+          // pauseGoRefusal, shared with the worker's lines that offer `go`.
+          const refused = await this.pauseGoRefusal(day!, cur.n, now);
           if (refused) {
             await this.say(`Not resumed: ${refused}.`);
             if (screenCancelled) await this.say(screenCancelledLine(screenCancelled, "go-refused", { lossStop: false, why: refused, tooLate: await this.afternoonTooLate(now), ownStop: plainStop(stop) }));
@@ -1135,6 +1122,18 @@ export class CommandProcessor {
   // pause's while it can still run (secondPauseSkipWhy; with the first pause still on, only once trading resumes by `go`). `load afternoon`:
   // while it is switched on and before its last time (1:30 PM CT). None after an afternoon load window started or on a load day. A failed
   // read of the pause record names no pause (it never promises a list it cannot see).
+  // Piece 5 (round 2): why a `go` for pause n would be refused now in pause-list mode, or null (pause-list.ts pauseGoRefusal), with the time
+  // until which `load afternoon` is accepted (listChances). Read by `go` and by the worker's lines that offer `go`. Reads only.
+  async pauseGoRefusal(day: DayRecord, n: 1 | 2, now: Date): Promise<string | null> {
+    const afternoon = (await this.listChances(day, now)).afternoon;
+    return pauseGoRefusal(day, { n, now, at2: secondPauseAt(day), lastAt: middayTimes(day)?.lastEntryAt ?? null, afternoonStarted: afternoonLoadStart(day) !== null, afternoon });
+  }
+
+  // Piece 5 (round 2, group 2 B3 of round 1): the hold's words for the worker's deploy-resume line (as the `go` reply uses them). Reads only.
+  holdWordsFor(day: DayRecord | null, now: Date): Promise<{ words: string; until: string } | null> {
+    return this.listHold(day, now);
+  }
+
   private async listChances(day: DayRecord, now: Date): Promise<ListChances> {
     const mt = middayTimes(day);
     if (!mt || afternoonLoadStart(day) || isLoadDay(day)) return { list: null, afternoon: null };
@@ -1155,7 +1154,7 @@ export class CommandProcessor {
     const at2 = secondPauseAt(day);
     // Piece 5, Michael's answer 4 of 2026-12-13 (evening): after an empty or failed first pause list, with the mid-day pause still on, a list
     // is built at the second pause's time (the second pause's own close-out is recorded as skipped, as today), and the pause stays on.
-    if (lists && at2 && p1?.on && firstListEmpty(day) && !day.phases[MIDDAY2_PHASE] && !day.phases[rescreenPhase(2)]) return { list: now < at2 ? `the list at the second pause's time (${centralClock(at2)})` : "the list at the second pause's time", afternoon };
+    if (lists && at2 && p1?.on && heldForSecondTime(day, { afternoonStarted: false }) && !day.phases[rescreenPhase(2)]) return { list: now < at2 ? `the list at the second pause's time (${centralClock(at2)})` : "the list at the second pause's time", afternoon };
     if (!at2 || day.phases[rescreenPhase(2)] || day.phases[MIDDAY2_SKIPPED_PHASE]) return { list: null, afternoon };
     // Round 6 (group 2, non-blocking note of round 5): the second pause decides at its own time whether it runs, so a `go` after it is too late.
     if (p1?.on) return { list: now < at2 ? `the second pause's ${word} (${centralClock(at2)}, if you send \`go\` before then)` : null, afternoon };

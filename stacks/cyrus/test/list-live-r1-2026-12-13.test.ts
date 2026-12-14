@@ -242,7 +242,7 @@ test("the first entry with the list on: the Armed line and status name the list 
 test("structure: the hold-clear alert is quiet in the list step's own tries and with the list off, and names the writer in words", () => {
   const w = src("src/worker.ts");
   assert.match(w, /if \(!quiet && !off\) await this\.say\("alerts", `The live list from \$\{LIST_WRITER_WORDS\[by\]\} was written/);
-  assert.match(w, /await this\.clearListHold\(date, "list_time", b\.list\.length, true\)/);
+  assert.match(w, /await this\.clearListHold\(date, "list_time", b\.list\.length, true, 0\)/);
 });
 
 // A store whose writes of one day phase can be made to fail (the test switches it).

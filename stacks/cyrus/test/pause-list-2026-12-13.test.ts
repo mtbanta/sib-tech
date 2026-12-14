@@ -135,7 +135,7 @@ test("no names qualify in the window: the hold stays, the stream ends and the da
   await m.r.at("16:32:05");
   await settle();
   // Michael's answer 4 of 2026-12-13 (evening): the 12:30 pause builds its own list; the go refusal says so.
-  assert.ok(m.r.said("commands").some((t) => t === "Not resumed: no names qualified for this session's live list, so there is no list and nothing can be entered. The pause stays on. A list is built at 12:30 PM CT from the minutes before it and posted in trading; send `go` then."), JSON.stringify(m.r.said("commands").slice(-2)));
+  assert.ok(m.r.said("commands").some((t) => t === "Not resumed: no names qualified for this session's live list, so there is no list and nothing can be entered. The pause stays on. A new list is tried at 12:30 PM CT from the minutes before it and posted in trading; send `go` once it is posted."), JSON.stringify(m.r.said("commands").slice(-2)));
   assert.equal((await readPause(m.r.store, D))?.on, true);
 });
 
@@ -150,7 +150,7 @@ test("the window's reads stopped: no list at once (no retry can change them), on
   m.r.ownerSays("go", "16:32:00");
   await m.r.at("16:32:05");
   await settle();
-  assert.ok(m.r.said("commands").some((t) => t === "Not resumed: this session's live list could not be built (the price reads stopped after 3 failed in a row), so there is no list and nothing can be entered. The pause stays on. A list is built at 12:30 PM CT from the minutes before it and posted in trading; send `go` then."), JSON.stringify(m.r.said("commands").slice(-2)));
+  assert.ok(m.r.said("commands").some((t) => t === "Not resumed: this session's live list could not be built (the price reads stopped after 3 failed in a row), so there is no list and nothing can be entered. The pause stays on. A new list is tried at 12:30 PM CT from the minutes before it and posted in trading; send `go` once it is posted."), JSON.stringify(m.r.said("commands").slice(-2)));
 });
 
 test("a restart inside the window (reads from 10:20 only): no start prices, so no list (fails closed), never 'none'", async () => {
@@ -238,7 +238,7 @@ test("the hold per session: the latest session's hold counts; a written list cle
   assert.equal(holdPhase(0), LIST_HOLD_PHASE);
   assert.equal(writtenPhase(0), LIST_WRITTEN_PHASE);
   // clearListHold writes the current session's phase.
-  assert.match(src("src/worker.ts"), /const w = await setPhase\(this\.d\.store, date, writtenPhase\(holdSession\(day\) \?\? 0\), listWrittenValue\(this\.d\.now\(\), by, names\)\);/);
+  assert.match(src("src/worker.ts"), /const w = await setPhase\(this\.d\.store, date, writtenPhase\(session \?\? holdSession\(day\) \?\? 0\), listWrittenValue\(this\.d\.now\(\), by, names\)\);/);
 });
 
 test("structure: the pause hold is written before each pause's flat mark (before `go` can be accepted); the pause list replaces the daily-bar screen only in pause-list mode", () => {
@@ -550,7 +550,7 @@ test("answer 4: a `go` at 12:30 before the 12:30 list is written is refused with
   m.r.ownerSays("go", "17:00:00");
   await m.r.at("17:00:05");
   await settle();
-  assert.ok(m.r.said("commands").some((t) => t === "Not resumed: no names qualified for this session's live list, so there is no list and nothing can be entered. The pause stays on. A list is built at 12:30 PM CT from the minutes before it and posted in trading; send `go` then."));
+  assert.ok(m.r.said("commands").some((t) => t === "Not resumed: no names qualified for this session's live list, so there is no list and nothing can be entered. The pause stays on. A new list is tried at 12:30 PM CT from the minutes before it and posted in trading; send `go` once it is posted."));
   await m.r.at("18:30:00");
   await settle();
   const n = m.r.said("commands").length;
