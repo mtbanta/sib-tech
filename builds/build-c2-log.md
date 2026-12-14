@@ -2524,3 +2524,11 @@ The reviewer's report, in summary:
 - **Size:** the live log is now 2,503 lines. The carried copies of Michael's decisions make up most of it, as in the earlier splits. The next split is due at the session restart.
 - **CLAUDE.md:** the C2 paragraph now points to where the live log starts and names archive 20. "The C2 log" now means all twenty-one files.
 - **Slip:** `git show a46bbe9:builds/build-c2-log.md --output=...` printed the file to the terminal. `--output` does not apply to `git show`'s file contents. The harness saved that output to a file under the home folder (`.claude/projects/.../tool-results/`). It was not opened, and the split script read the file from git itself.
+
+## v69 log check, 20 minutes after the start (written 1:52 AM CT Monday 2026-12-14, by `date` 1:51 AM)
+
+This was read with the approved Fly scripts at 1:51 AM CT. It covers only 07:31Z to 07:51Z.
+- **Release and machine:** "v69 complete 2026-12-14T07:31:02Z"; machine `847319a2d79518` "started" in sjc.
+- **The log reader:** 2 pages, 94 lines, stopped at an empty page.
+- **Since v69's `worker_started` at 07:31:13Z:** no further line. That means no restart, no `worker_stopping` and no error.
+- **What this check does not cover:** the worker writes little at night. The shadow watch's first real work (the pre-filter and the bulk asset read) starts at 8:16 AM CT, after the open's Armed step, so this check says nothing about it. Monday's reviews cover that.
