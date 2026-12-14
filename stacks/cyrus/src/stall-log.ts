@@ -2,13 +2,18 @@
 // start, length, decisions delayed and signals refused as stale. Records only, bounded, group 2."). Records only: nothing here changes what
 // the worker does, sends or refuses. Paper trading only; research input for a human decision, never an instruction to act.
 //
-// A stall runs from the last good refresh of the worker's view (the account, positions and orders, and the settings and clock reads made in
-// the same refresh; the failure behind the 11:34 alert "I could not refresh my view of the account") before a failed refresh, to the next good
-// refresh. Its row (`alpaca_stall`, a warn row, so the run log stores it) is written STALL_ROW_DELAY_MS after the stall ends, so that entry
-// decisions held up by it and answered just after it are counted:
-//  - startAt: the last good refresh before the first failure (the first failure's time when no good refresh was seen in the last
-//    STALL_RECENT_OK_MS); endAt: the next good refresh; lengthMs; firstFailureAt; failures (failed refreshes in it); error (the first
-//    failure's message, at most 120 characters);
+// A stall is seen through the worker's own refresh of its view in its pass (the account, positions and orders, and the settings and clock
+// reads made in the same refresh; the failure behind the 11:34 alert "I could not refresh my view of the account"): it runs from the worker's
+// last good refresh before a failed one to the worker's next good refresh. Other reads of the same view (the gate's re-read before an entry,
+// the carried-position scan) are not seen here: when one of them finds Alpaca answering again first, the worker skips its own refresh while
+// the view is fresh, so endAt comes up to one refresh interval later than Alpaca's recovery (about 5 s, or about 10 s while the order stream
+// is live), and lengthMs and decisions include that tail (group 2 round 2 of 2026-12-14; words only, so nothing outside this record changes).
+// Its row (`alpaca_stall`, a warn row, so the run log stores it) is written STALL_ROW_DELAY_MS after the stall ends, so that entry decisions
+// held up by it and answered just after it are counted:
+//  - startAt: the worker's last good refresh before the first failure (the first failure's time when no good refresh was seen in the last
+//    STALL_RECENT_OK_MS); endAt: the worker's next good refresh (see above); lengthMs; firstFailureAt (when the worker's failed refresh was
+//    noted: at its time limit when it timed out); failures (the worker's own failed refreshes in it, not the gate's or the scan's); error (the first failure's
+//    message, at most 120 characters);
 //  - decisions: entry decisions whose wait overlapped the stall (asked by its end, answered after its start) and answered by the time the row
 //    is written, counted as they are answered (exact, not from a kept list); delayed: those whose answer took more than STALL_DELAYED_MS (a
 //    normal decision takes well under it: per-minute decision medians of 24 to 197 ms, at most 479.5 ms outside the stall, in the 12:30
@@ -19,8 +24,9 @@
 // STALL_ROW_DELAY_MS wait is written at once, so a deploy after the close loses none. A restart loses what is in memory: a stall still
 // open and a row still in its wait (a restart in a session happens only under the two mid-day deploy exceptions).
 // Bounds: at most STALL_ROWS_A_DAY rows a trading date (the last one says so: further stalls that date are not recorded); the decisions
-// answered since the last good refresh are kept (to be counted into a stall that opens next) at most STALL_DECISIONS_KEPT of them, and a
-// stall that could not count some of them says so (decisionsPartial true); each open or waiting stall keeps only its counts.
+// answered since the worker's last good refresh, that day, are kept (to be counted into a stall that opens next), the latest
+// STALL_DECISIONS_KEPT of them; a stall says decisionsPartial true only when a dropped one was answered at or after its start; the kept ones
+// are cleared at every good refresh, at the close and on a new trading date; each open or waiting stall keeps only its counts.
 export const STALL_ROW_DELAY_MS = 30_000;
 export const STALL_DELAYED_MS = 1_000;
 export const STALL_ROWS_A_DAY = 20;
@@ -81,7 +87,9 @@ export class StallLog {
   private done: Stall[] = [];
   // Decisions answered since the last good refresh (a stall that opens next counts those answered after its start).
   private sinceOk: Decision[] = [];
-  private sinceOkCut = false;
+  private sinceOkDate = "";
+  // The latest answer time among decisions dropped from sinceOk (the oldest go first), or null.
+  private droppedAnswerMs: number | null = null;
   private rows = { date: "", count: 0 };
 
   // A good refresh of the view on trading date `date`: ends an open stall (one from another date never ended: endAt null).
@@ -91,8 +99,13 @@ export class StallLog {
       this.open = null;
     }
     this.lastOkMs = nowMs;
+    this.clearKept(date);
+  }
+
+  private clearKept(date: string): void {
     this.sinceOk = [];
-    this.sinceOkCut = false;
+    this.sinceOkDate = date;
+    this.droppedAnswerMs = null;
   }
 
   // A failed refresh of the view on trading date `date`: starts a stall, or adds to the open one.
@@ -107,7 +120,9 @@ export class StallLog {
     }
     const recent = this.lastOkMs !== null && nowMs - this.lastOkMs >= 0 && nowMs - this.lastOkMs <= STALL_RECENT_OK_MS;
     const startMs = recent ? this.lastOkMs! : nowMs;
-    const s: Stall = { date, startMs, firstFailMs: nowMs, failures: 1, error: String(error).slice(0, 120), endMs: null, openAtClose: false, dueNow: false, decisions: 0, delayed: 0, longestMs: null, staleRefused: 0, partial: this.sinceOkCut };
+    if (this.sinceOkDate !== date) this.clearKept(date); // decisions kept from another trading date never count into this one
+    const partial = this.droppedAnswerMs !== null && this.droppedAnswerMs >= startMs;
+    const s: Stall = { date, startMs, firstFailMs: nowMs, failures: 1, error: String(error).slice(0, 120), endMs: null, openAtClose: false, dueNow: false, decisions: 0, delayed: 0, longestMs: null, staleRefused: 0, partial };
     for (const d of this.sinceOk) if (d.askedMs + d.ms >= startMs) count(s, d);
     this.open = s;
   }
@@ -118,8 +133,11 @@ export class StallLog {
     const d: Decision = { askedMs, ms, stale };
     if (this.open && askedMs + ms >= this.open.startMs) count(this.open, d);
     for (const s of this.done) if (s.endMs !== null && askedMs <= s.endMs && askedMs + ms >= s.startMs) count(s, d);
-    if (this.sinceOk.length < STALL_DECISIONS_KEPT) this.sinceOk.push(d);
-    else this.sinceOkCut = true;
+    this.sinceOk.push(d);
+    if (this.sinceOk.length > STALL_DECISIONS_KEPT) {
+      const old = this.sinceOk.shift()!;
+      this.droppedAnswerMs = Math.max(this.droppedAnswerMs ?? -Infinity, old.askedMs + old.ms);
+    }
   }
 
   // The session is over (the worker's pass after the close, on trading date `date`): a stall still open is written with endAt null and
@@ -130,6 +148,7 @@ export class StallLog {
       this.open = null;
     }
     for (const s of this.done) s.dueNow = true;
+    this.clearKept(date);
   }
 
   // The rows due by `nowMs` (each finished stall STALL_ROW_DELAY_MS after its end; one that never ended or was cut by the close, at once),

@@ -284,3 +284,42 @@ test("through the worker (group 2 round 1, B1): a stall still open at the close 
   assert.equal(rows.length, 1);
   assert.deepEqual([rows[0]!.level, rows[0]!.data!.date, rows[0]!.data!.endAt, rows[0]!.data!.openAtClose], ["warn", "2026-11-02", null, true]);
 });
+
+test("group 2 round 2 (note 1): partial only when a dropped decision was answered at or after the stall's start; the kept ones clear at the close and on a new date", () => {
+  // Over 5,000 decisions, all answered more than 10 minutes after the last good read and before the failure: the stall starts at the failure,
+  // so nothing dropped belongs to it: 0 decisions, not partial.
+  const a = new StallLog();
+  a.viewOk(D, T);
+  for (let i = 0; i < STALL_DECISIONS_KEPT + 10; i++) a.decision(T + 700_000, 5, false);
+  a.viewFailed(D, T + 800_000, "timeout");
+  a.viewOk(D, T + 802_000);
+  const ra = a.take(T + 840_000)[0]!;
+  assert.deepEqual([ra.startAt, ra.decisions, ra.decisionsPartial], [new Date(T + 800_000).toISOString(), 0, undefined]);
+  // The day's last good read, over 5,000 decisions, the close, then the next morning's first failure: nothing from the day before counts.
+  const b = new StallLog();
+  b.viewOk(D, T);
+  for (let i = 0; i < STALL_DECISIONS_KEPT + 10; i++) b.decision(T + 1_000, 5, false);
+  b.atClose(D);
+  b.viewFailed("2026-12-15", T + 75_000_000, "timeout");
+  b.viewOk("2026-12-15", T + 75_002_000);
+  const rb = b.take(T + 75_040_000)[0]!;
+  assert.deepEqual([rb.date, rb.decisions, rb.decisionsPartial], ["2026-12-15", 0, undefined]);
+  // Without the close (a new date seen first at a failure), the same.
+  const c = new StallLog();
+  c.viewOk(D, T);
+  for (let i = 0; i < STALL_DECISIONS_KEPT + 10; i++) c.decision(T + 1_000, 5, false);
+  c.viewFailed("2026-12-15", T + 75_000_000, "timeout");
+  c.viewOk("2026-12-15", T + 75_002_000);
+  const rc = c.take(T + 75_040_000)[0]!;
+  assert.deepEqual([rc.decisions, rc.decisionsPartial], [0, undefined]);
+});
+
+test("decisions kept from one trading date never count into a stall on the next, even when the last good read was recent", () => {
+  const s = new StallLog();
+  s.viewOk(D, T);
+  s.decision(T + 500, 1_000, true);
+  s.viewFailed("2026-12-15", T + 60_000, "timeout"); // a contrived date change within 10 minutes: the start is still the last good read
+  s.viewOk("2026-12-15", T + 62_000);
+  const r = s.take(T + 100_000)[0]!;
+  assert.deepEqual([r.date, r.startAt, r.decisions, r.staleRefused], ["2026-12-15", new Date(T).toISOString(), 0, 0]);
+});

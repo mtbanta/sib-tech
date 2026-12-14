@@ -3167,7 +3167,7 @@ export class Worker {
       const res = watch.result();
       if (res.state === "pending") throw new Error("the window's price reads were still running");
       if (res.state === "failed") return await noList("nolist", res.why, { alert: failAlert(res.why) });
-      // The reference is the window's first read (section 3.3): it must be good and from the window's first 30 s. After a restart inside the
+      // The reference is the window's first read (section 3.3): it must be good and from the window's first poll interval (WATCH_POLL_MS, 15 s since item 3 of 2026-12-14; it was 30 s). After a restart inside the
       // window the reads begin late and there are no start prices: no list (fails closed).
       const first = res.rounds[0];
       if (!first || !first.ok || first.at >= win.startMs + WATCH_POLL_MS) {
