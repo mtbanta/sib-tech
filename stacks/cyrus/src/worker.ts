@@ -1902,6 +1902,9 @@ export class Worker {
     // forward: the protection loop looks at the entries that are due (`look`).
     if (inSession && now.getTime() - this.lastSync >= SYNC_EVERY_MS) this.startSync(current, day.closeAt);
     if (inSession || (day.closeAt && now < addMinutes(day.closeAt, 10))) {
+      // Michael's item 1 of 2026-12-14 (after the 12:30 review), group 2 round 1 (B1): after the close the view is no longer refreshed, so the
+      // stall log writes a stall still open (endAt null, openAtClose) and every row still in its wait now, before any deploy after the close.
+      if (!inSession && day.closeAt && now >= day.closeAt) this.noteStall((s) => s.atClose(date));
       await this.flushDigest();
       await this.stopGapStep(date, now);
       if (inSession && now.getTime() - this.lastStatsEvent >= STATS_EVERY_MS) {
@@ -2553,7 +2556,7 @@ export class Worker {
         const readFrom = this.d.now().getTime();
         await this.view.refreshFast();
         this.shadowRebase(readFrom, this.d.now().getTime());
-        this.noteStall((s) => s.viewOk(this.d.now().getTime()));
+        this.noteStall((s) => s.viewOk(date, this.d.now().getTime()));
       }
       // Decision 7 (2026-11-06): the request reserve follows the symbols open (held, or with an entry working). The gate counts them
       // before each entry; this keeps the count current as positions close.
@@ -3022,7 +3025,8 @@ export class Worker {
     return at ? pauseWindow(at, this.trendPreset()) : null;
   }
 
-  // Each pass: each pause window's reads, from its start to its last read (15 s before the pause), never waited on (the watch starts its own
+  // Each pass: each pause window's reads, from its start to its last read (30 s before the pause; none started later than 25 s before it),
+  // never waited on (the watch starts its own
   // rounds in the background, never while a close-out is near or a sale runs). Not after an afternoon load window started (its own list
   // stands; piece 7 waits for Michael's reading R1), and not for a second pause that will not run.
   private async pauseWindowPass(day: DayRecord, now: Date): Promise<void> {
