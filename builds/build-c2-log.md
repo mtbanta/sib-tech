@@ -2412,7 +2412,7 @@ One commit on `main` `480b729`, pushed by name (secret scan clean). It covers it
 - **Notes 2 to 7 are left for Michael:** each was already on main or falls outside his list, and each fails closed or is words only. The builder's view: note 3 (the `hold` branch's "Send `go` to trade") is the one most worth fixing next; it is in `worker.ts`, under his rule of 2026-11-03.
 - **Round 2 started at 1:11 AM CT, in both groups.**
 
-## Wording branch group 2 round 2 (of 3): PASS (written about 1:30 AM CT Monday 2026-12-14)
+## Wording branch group 2 round 2 (of 3): PASS (written before 1:22 AM CT Monday 2026-12-14; the time first given here, 1:30 AM, was a guess)
 
 `wording-2026-12-14` at `3c2f5c8`. The reviewer's report, in summary:
 
@@ -2431,7 +2431,7 @@ One commit on `main` `480b729`, pushed by name (secret scan clean). It covers it
 - **Guard refusals:** 0.
 - **Slips:** none.
 
-## Wording branch group 1 round 2 (of 3): PASS (written about 1:35 AM CT Monday 2026-12-14)
+## Wording branch group 1 round 2 (of 3): PASS (written before 1:22 AM CT Monday 2026-12-14; the time first given here, 1:35 AM, was a guess)
 
 `wording-2026-12-14` at `3c2f5c8`. The reviewer's report, in summary:
 
@@ -2460,7 +2460,7 @@ Next:
 - Add the two suggested pins (a failed stop read during a running window; the session 2 line's sentence in off mode) as tests only.
 - Pins group 1 round 2 runs on that merged tip. It checks the merge, the new pins, and the switch again.
 
-## Release branch `release-2026-12-14` at `98802be` (written about 1:50 AM CT Monday 2026-12-14)
+## Release branch `release-2026-12-14` at `98802be` (written by 1:22 AM CT Monday 2026-12-14, by `date` 1:22 AM just after; the time first given here, 1:50 AM, was a guess)
 
 - **Contents:**
   - `ea27803`: `main`, which is v68 `a29a368` plus log commits only.
@@ -2473,4 +2473,4 @@ Next:
 - Both merges were clean (git's own merge).
 - **Full suite:** 2,887 of 2,887.
 - **Pushed by name:** secret scan clean.
-- **Next:** pins group 1 round 2 (of 3) on this merged tip, started about 1:50 AM CT. It checks the merges, the pins in the merged tip, `98802be`, the switch, and the off-mode messages against v68.
+- **Next:** pins group 1 round 2 (of 3) on this merged tip, started just before 1:22 AM CT. It checks the merges, the pins in the merged tip, `98802be`, the switch, and the off-mode messages against v68.
