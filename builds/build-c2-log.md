@@ -2200,3 +2200,33 @@ Monday is v67's first trading day; nothing traded differs from v66 (every new pi
 **For the next session:** read this handoff and the entries since "New session: Michael's instructions (Sunday 2026-12-13, evening), saved verbatim". Archive at restart (Michael's rule; this log is at 2,200 lines). All worktrees are removed; every branch is on GitHub. The builder's break scripts are on `archive/builder-breaks-2026-12-13-evening` (archived, never reviewed, never merge). Every review copy is deleted. Guard refusals this session: 5 (builder), plus 2 by reviewers, all logged. Free space: 74 GB.
 
 **Stop checks (10:10 PM CT):** no test, break or wait process of this session is running (checked by process list); every review agent has reported. `git log --branches --not --remotes` lists only `guard-tests-2026-12-09` (not this session's; left as it is). Worktrees `p3`, `p3fix`, `p4`, `p5`, `p5fix` and the archive worktree removed after their branches were pushed; the deploy clone `deploy-b31981f` and three Depot builder files the deploy left in the scratch folder (certificate and key files, never opened) deleted; review copies deleted. Free space 74 GB.
+
+
+## New session: Michael's instructions (Sunday 2026-12-13, night), saved verbatim
+
+````text
+New session, Sunday 2026-12-13 night. Paper trading only.
+
+Start: read CLAUDE.md, PROJECT_STATE.md's resume note and the handoff at the end of builds/build-c2-log.md. Archive at restart if due. Use this session's own scratch folder. Live is v67 (b31981f): pieces 1, 2 and 2b deployed, switched off.
+
+My decisions (save them word for word in the C2 log):
+1. Piece 3: approved, up to 3 more rounds per group on its fixes (from piece3-r7-fixes-unreviewed-2026-12-13). Pieces 4 and 5 then take them by merge.
+2. Piece 5: approved, up to 3 more rounds per group on its fix (from piece5-r4-fix-unreviewed-2026-12-13), plus one addition: a mid-day deploy after an empty or failed pause list keeps the pause on, consistent with my answer 4 (a go is refused then, so a deploy must not end the pause either). Group 1.
+3. Piece 4: its group 1 pass stands; re-review only what changes when piece 3's fixes merge in.
+4. Wording rule for tonight: if a final approved round fails only on message wording where entries stay refused (fails closed), merge and deploy the piece switched off anyway, and record the wording as a known item to fix next. Any finding that could let a trade through, or on paper-only, secrets or hard stops, still stops and flags me.
+5. The other readings in the handoff stay readings.
+
+Deploy: pieces that pass (or pass under rule 4), merged, all switched off, through the off-hours checker from a clean copy with a rollback branch for v67 first, finishing before 8:00 AM CT Monday. Fetch right before every push.
+
+If this session is still open Monday morning: set Monday's three waits from the handoff before 10:25 AM CT.
+
+When you stop: log, update the handoff and PROJECT_STATE.md (which pieces passed, deployed and off; any wording items), push, disk hygiene, stop every process, then send "safe to restart". Subagents get the folder rule word for word.
+````
+
+## Session start and plan (written 11:16 PM CT Sunday 2026-12-13, by `date` 11:15 PM; the first `date` of the session read 11:11 PM)
+
+- `git fetch`: nothing new on GitHub; `main` and `origin/main` equal at `31092a6`. GitHub holds `rollback-v67` (`b31981f`, the live release) and `rollback-v66` (`cbd5102`). Free space 75 GB (`df`, 11:11 PM CT).
+- **Builder's slips at the start, for the count:** (1) the first five commands used `cd ... &&` chains, against Michael's command style rule of 2026-12-03 (the same slip as the evening session; every later command is one plain call with literal paths); (2) one `sed` of this evening's log entries (about 51 KB) whose output the harness saved to a file under the home folder (`~/.claude/projects/.../tool-results/`); the builder then tried to open it with the Read tool and the folder guard refused it (guard refusal 1: "folder-guard: refused by rule a (Read, Grep and Glob stay inside ~/Projects/sib-tech and the scratch folder)"); not worked around; the same lines were read in smaller parts from the log itself. A second `sed` was also saved there by the harness and not opened.
+- Working copies in the session's scratch folder (`wt/p3`, `wt/p4`, `wt/p5`): piece 3's branch fast-forwarded to `13203bb` (decision 1), piece 5's to `5ac335c` (decision 2).
+- **Plan (Michael's decisions above):** piece 3 round 7 for both groups on `13203bb` now (round 9 the last allowed; decision 4 applies to a last-round failure). Then piece 3's fixes merged into piece 4 (decision 3: group 1 reviews only what the merge changes) and piece 4 into piece 5. Piece 5: its round 3 fix plus the addition of decision 2, then round 4 for both groups (round 6 the last allowed). Every passing prefix (1 and 3; 1, 3 and 4; all) can be deployed alone, switched off, before 8:00 AM CT Monday, through the off-hours checker from a clean clone; `rollback-v67` is already on GitHub at `b31981f`. Archiving at restart (Michael's rule: the log is 2,202 lines) runs while round 7 is reviewed.
+- **Builder's reading of decision 2's scope (for Michael; his rule of 2026-11-03):** the deploy keeps the pause on exactly when a `go` would be refused now because of an empty or failed pause list: the current pause's own list ended "none" or "nolist", or answer 4's held wait after an empty or failed 10:30 list (before 12:30, after 12:30 before the held list is written, and after the last entry). It uses the same check as `go`, so the two never disagree. A normal pause whose list is simply not written yet ("isn't ready yet", no empty or failed list) is not "after an empty or failed pause list": a deploy there resumes as today, listed as a reading. A failed read in the new check keeps the pause on (fails closed). With `LIVE_LIST_TIME` "off" no new read is made. Paper trading only; research input for a human decision, never an instruction to act.
