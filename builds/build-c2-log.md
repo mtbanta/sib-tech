@@ -2553,7 +2553,7 @@ This updates "Handoff for the next session (written 1:43 AM CT Monday 2026-12-14
 3. In the 10:30 review, confirm from the start record that the shadow watch is on, and report what it recorded from 8:30 to 8:45: names watched, reads and their timing, how many would have qualified, and the request budget used.
 Build now, group 2: status shows the after-open settings (shadow watch, list time, position cap, list check). No deploy during market hours; deploy after the close if it passes."
 
-## Plan for Michael's decisions of 8:30 AM (written 8:44 AM CT Monday 2026-12-14, by `date` 8:32 AM; the time at writing was not read again)
+## Plan for Michael's decisions of 8:30 AM (written 8:33 AM CT Monday 2026-12-14, between `date` readings of 8:32 and 8:33 AM; first given as 8:44 AM, a guess)
 
 - **Decision 1 (rounds):** recorded in CLAUDE.md, under the standing rule of 2026-11-11, word for word, with the builder's reading marked for Michael to confirm. From now on a group stops at its first PASS.
 - **Decision 2 (wording notes):** held until the after-open list is switched on (`LIVE_LIST_TIME` not "off"). The notes are the ones listed in the handoff of 1:43 AM.
