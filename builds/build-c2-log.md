@@ -3270,3 +3270,36 @@ The builder asked two questions with the question tool. Michael's answers are hi
 The tail-and-tries probes are the reviewer's.
 
 **Round 4 started (written 2:40 PM CT Monday 2026-12-14, by `date` 2:40:32 PM; first given as 2:46 PM, a slip):** `8bf95ba` was committed and pushed (full suite 2,927 of 2,927). Group 2 round 4, the extra round Michael approved, has started on the same review copy, brought forward to `8bf95ba`.
+
+### Group 2 round 4 (the extra round Michael approved) on `8bf95ba`: PASS (written 2:45 PM CT Monday 2026-12-14, by `date`)
+
+The reviewer's report, received by message (summarized here):
+
+- **Verdict:** PASS, with no blocking findings and nothing under checks 2, 7 or 10.
+- **The commit is words only:**
+  - one file, `src/stall-log.ts`, 23 lines in and 10 out, all of them header comments;
+  - no dashes and no secrets.
+- **Every timing and definition was checked against the code:**
+  - **"Last good read":** `viewOk` comes only after `refreshFast`, which reads the account and positions. This matches Michael's confirmed item 3. "And orders" is gone; the order index has its own catch.
+  - **The client's tries:**
+    - 3 tries, each with a 10 s limit, waits of 500 ms then 1 s;
+    - `main.ts` does not override this;
+    - the worker's pass is not inside a request scope, so all 3 tries are allowed;
+    - so about 31.5 s when every try times out, and the pass waits that long.
+  - **A stall the tries ride through leaves no row.** True and said plainly, with "words now, hook later" cited. The gate's re-read gets the same 3 tries, so a decision can be held up for 20 s or more. The 11:34 decision of 22.4 s fits this.
+  - **The late `endAt`:** about 15 s with the order stream live and about 10 s without, matching round 3's probe (14.5 s and 9.5 s). The budget case and a try in flight are both mentioned.
+  - **A stall opened by a settings or clock failure** ends at the next good account-and-positions read.
+  - **The rest** is as round 3 found it.
+- **Full suite:** 2,927 of 2,927.
+- **Guard refusals:** 0.
+- **Slips:** none.
+
+**Non-blocking notes (wording; they go in the tests-and-comments commit after tonight's deploy, Michael's answer 4):**
+
+1. "Such as a 4xx answer" should read "a 4xx answer other than 429", since a 429 is retried.
+2. "About 21 s" is 21.5 s exactly.
+3. Settings and clock are due again 30 s after the failed reads began, not 30 s after they failed.
+4. "Up to about 15 s" holds while each pass finishes within its 5 s. A pass held by other awaited work, such as a Discord rate limit in the digest, delays `endAt` by as long. The definition itself is exact in every state.
+5. A stall the tries ride through leaves no row until the hook piece is built (Michael knows).
+
+**Both groups have passed:** group 1 in round 1 on `b4b783c`, and group 2 in round 4 on `8bf95ba`. Next: merge into `main` with `--no-ff` now (no deploy), then after the 3:00 PM close the clean-copy suite and the deploy. The review copy `rv-a-g2` is deleted below (verdict logged; no later round reuses it).
