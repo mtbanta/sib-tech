@@ -37,6 +37,13 @@ The earlier resume note of 2026-12-08 (3:00 AM CT) and the build-night paragraph
 
 ## Current Stage
 
+**Resume note, 2026-12-14 (Monday, 4:09 PM CT, by `date` 4:07 PM): restart before tonight's builds.** Live: **v70** (`8ff28be`), rollback `rollback-v69` (`59eb403`). Read the C2 log's "Handoff for the restart (written 4:09 PM CT Monday 2026-12-14 ...)" first. Tonight, in Michael's order:
+- (a) the tests-and-comments commit and its group 1 review (not started; round 0 of 3; no worker deploy);
+- (b) documentation hygiene (ask Michael for its scope; the open question on dropping older copies from the live C2 log is in the handoff);
+- (c) the records-only short-stall hook (group 2).
+
+Tuesday 2026-12-15: Michael decides on the shadow list after the two mid-day pauses; the three wait commands are in the handoff, to start before 10:25 AM CT. Tuesday's limits await Michael's decision. Paper trading only; research input for a human decision, never an instruction to act.
+
 **Update, 2026-12-14 (Monday, 3:12 PM CT, by `date` 3:11 PM): v70 (`8ff28be`) live, deployed at 3:10 PM CT after the daily summary and Tuesday's evening record.** Three pieces of Monday, each reviewed:
 - the `status` length trims (Michael's decisions of 8:30 AM and his answers after them): group 2 PASS in round 3;
 - the hold rule judging only the reads that exist, the shadow watch every 15 s, slot counts recorded (decisions 2 to 4 of 11:18 AM): group 1 PASS in round 2, group 2 PASS in round 3;
@@ -246,6 +253,8 @@ Research runs, oldest first. **Lever** is the one thing changed from the previou
 The full record of each run lives in `runs/`. This table is the index you read first.
 
 ## Next Steps
+
+**As of 2026-12-14 (4:09 PM CT, restart handoff):** see the resume note under Current Stage and the C2 log's "Handoff for the restart (written 4:09 PM CT Monday 2026-12-14 ...)": tonight (a) the tests-and-comments commit with its group 1 review, (b) documentation hygiene, (c) the records-only short-stall hook (group 2); Tuesday's three waits; Michael's shadow-list decision after Tuesday's two pauses.
 
 **As of 2026-12-04 (3:55 PM CT, weekend handoff):** Monday's session starts by reading the C2 log's "Weekend handoff (Friday 2026-12-04, ...)", does the restart archiving of the C2 log and this file, and sets Monday's mid-day and end-of-day waits. Next week, in Michael's order: (1) the `capped on` test day and its review; (2) close-out speed (Alpaca's about 4.9 s hold on the 2:45 market sales, the 3 s move window that cut 5 positions at 10:30, trade-priced moves that did not fill); (3) the guard's false refusals, the `~/.fly/bin/fly` path first; (4) the option C trial. Carried: the wording commit for "not finite" (comments and briefs, group 2); today's group notes; K1's 8 not-settled cases. The paragraphs below stay as history.
 

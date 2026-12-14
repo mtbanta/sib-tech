@@ -3367,3 +3367,56 @@ Research input for a human decision, never an instruction to act. Paper trading 
 
   ALL CHECKS PASSED.
 - **The length:** the live log is still about 3,350 lines, because the copies carried from archives 2 to 21 are about 2,950 lines by themselves. Getting under about 2,500 would need older copies dropped (their originals stay in the archives). That is for Michael to decide; nothing was dropped.
+
+## Michael's instructions before the restart (2026-12-14, received before 4:07 PM CT by `date`), saved verbatim
+
+"Prepare for a restart (I'm installing the Claude Code update and clearing context before tonight's builds):
+1. Commit the tests-and-comments work in progress to its own branch and push it, reviewed or not; say how far its group 1 review got.
+2. Save in the C2 log: my plan to decide on the shadow list after tomorrow's two mid-day pauses.
+3. Handoff and PROJECT_STATE.md: live v70 (8ff28be, rollback-v69); tonight's work for the new session: (a) finish the tests-and-comments commit and its group 1 review, (b) documentation hygiene, (c) the records-only short-stall hook (group 2); and Tuesday 2026-12-15's three wait commands.
+4. Push (fetch first), disk hygiene, stop every process, then send "safe to restart"."
+
+**Michael's plan (his item 2):** he decides on the shadow list after Tuesday 2026-12-15's two mid-day pauses. Until then the list time, the trend list, the open-position cap and the list check stay off, and the shadow watch keeps recording. So Tuesday's 10:30 and 12:30 reviews each report that pause's shadow window in full: the `shadow_list` row for "pause1" or "pause2", with rounds, roundsOk, skippedBusy, failedRounds, roundTimes' last entries, firstRound and lastRound, minRateRemaining, and for each preset qualified, listed and the skips. Both are the first windows under v70, so each review also says whether the last round now finishes before the quiet time (Monday's pause2 was blank because it did not). Each review also reports any `alpaca_stall` rows written so far. The end-of-day review sums up all three windows (open, pause1, pause2) for his decision.
+
+## Handoff for the restart (written 4:09 PM CT Monday 2026-12-14, by `date` 4:07 PM)
+
+- **Live:**
+  - Fly runs **v70** (`8ff28be`, image `deployment-01M9V68SM36P08BXYNVRENKAJT`), deployed at 3:10 PM CT.
+  - Rollback is `rollback-v69` (`59eb403`), then `rollback-v68` (`a29a368`). `rollback-v70` marks `8ff28be`.
+  - Tuesday 2026-12-15's limits were posted at 3:10 PM, every limit "waiting" for Michael.
+- **Michael's item 1, the tests-and-comments work:**
+  - None was started before his restart message (none existed at 4:07 PM), so there is no branch to push.
+  - Its group 1 review has not started: round 0 of 3.
+- **Tonight's work for the new session, in Michael's order:**
+  - **(a) The tests-and-comments commit and its group 1 review.**
+    - It is Michael's answer 4 of 2026-12-14: one commit with tests and comments only, group 1, up to 3 rounds stopping at a pass, and no worker deploy.
+    - Build it on a new branch from `main` (`9eeb31b` or later).
+    - Contents:
+      - the four timing-guard tests: M5 (`OpenWatch` busy skip), M8 and M11 (start bounds, with probe P1) and M9 (the 15 s first-read slot);
+      - N-B on the 15 s grid;
+      - N-C for `OpenWatch`;
+      - O3 as is;
+      - the comment wordings: group 1's R2 note 3, and group 2 round 4's notes ("4xx other than 429", the 21.5 s, "30 s after the failed reads began", and the pass caveat "while each pass finishes within 5 s").
+    - The sources, in this log's copies "(copy from archive 22) Group 1 round 1 (of 3) on `b4b783c`: PASS", "(copy from archive 22) Michael's answers on group 1's notes and the readings" and "(copy from archive 22) Group 2 round 4 (the extra round Michael approved) on `8bf95ba`: PASS".
+    - Michael's rule of 2026-11-03 applies: tests and comments only, no change to money-touching behaviour.
+  - **(b) Documentation hygiene.** Michael named it without detail, so ask him for its scope first. One open question for it, asked at 3:28 PM and not yet answered: the live log is about 3,350 lines after split 22, because the copies carried from archives 2 to 21 are about 2,950 lines. Should older copies leave the live log (their originals stay in the archives) to get it under about 2,500?
+  - **(c) The records-only short-stall hook, group 2.** It is Michael's answer "Words now, hook later" of 2026-12-14: a records-only hook on the Alpaca client's failed tries, so that a stall the client's own retries ride through also leaves a record. It is a separate piece from the `alpaca_stall` row of v70 (see `stacks/cyrus/src/stall-log.ts`, whose header says this). The Alpaca client sits in the order path: the hook may only record (bounded, never waited on), and if it would change anything the client does (its tries, waits or answers), stop and ask Michael first (his rule of 2026-11-03).
+- **Tuesday 2026-12-15's three waits.** Copy `builds/session-tools/phase-wait.mjs` into the session's own scratch folder and start each as its own background command of the session (`run_in_background`), before 10:25 AM CT:
+  - 10:30 review: `node phase-wait.mjs tue-midday 2026-12-15 midday 2026-12-15T16:30:30Z 30 300 2026-12-15T19:30:00Z 2026-12-15T19:32:00Z` (first look 10:30:30 AM CT, gives up 1:30 PM, hard exit 1:32 PM), then `builds/midday-review-brief.md`, with the shadow pause1 window and any stall rows (Michael's plan above).
+  - 12:30 review: `node phase-wait.mjs tue-midday2 2026-12-15 midday2 2026-12-15T18:30:30Z 30 300 2026-12-15T20:30:00Z 2026-12-15T20:32:00Z` (fires on midday2 flat or midday2Skipped; if skipped, just note it), with the shadow pause2 window and any stall rows.
+  - End-of-day review: `node phase-wait.mjs tue-eod 2026-12-15 summary 2026-12-15T21:05:30Z 30 300 2026-12-16T03:00:00Z 2026-12-16T03:02:00Z`, then `builds/daily-review-brief.md`, with all three shadow windows summed up for Michael's decision.
+  - Each writes `<name>.result` in the scratch folder when it ends. That file is its record after a compaction.
+- **Analyst slips of Monday's end-of-day review, for Michael:**
+  - It read the key file with `util.parseEnv`, where the rule names `process.loadEnvFile`. It printed key names only.
+  - One output was saved by the harness under the home folder; the analyst did not open it.
+- **Disk and processes:** recorded in the next entry, after the clean-up.
+
+## Restart clean-up (written 4:09 PM CT Monday 2026-12-14, by `date` 4:08 PM)
+
+- **Disk hygiene:**
+  - Deleted from the scratch folder: the finished review folders `rv-status-g2r1`, `ag-midday-mon`, `ag-midday2-mon` and `ag-eod-mon` (their verdicts and reports are in this log), the empty `wt` folder, and the deploy builder's temporary files.
+  - Already removed earlier: the worktree `wt/a1230` (merged and pushed as `8ff28be`) and the deploy copy `deploy-v70`.
+  - Kept: the scripts (`arch`, `waits`, `runsuite.mjs`), the prompts (`rv`) and the outputs (`out`).
+  - `git worktree list` shows only the main checkout. Nothing unpushed: `main` is pushed with this entry, and every other branch was already on GitHub or archived.
+- **Free space:** 74 GB.
+- **Processes:** none of this session's own is running. The next-day wait (21:10:11Z) and the end-of-day analyst both finished, and no wait is set for Tuesday yet (the handoff has the commands). The only node process listed is the browser tool's server, which this session did not start.
