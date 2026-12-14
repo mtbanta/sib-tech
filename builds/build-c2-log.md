@@ -1,8 +1,8 @@
-**Header of split 21, added 2026-12-14, about 1:57 PM CT by `date` (Michael's standing archiving rule: the log passed about 2,500 lines, at 3,571; nothing was changed or left out).** This file is the running C2 log; new entries go at its end. The whole log as committed at `47a4f9b` (the split 20 header with its copies, then the entries of Monday 2026-12-14 from "Michael's decisions of 2026-12-14 (about 12:30 AM CT), saved verbatim" through "Michael's decisions after the 12:30 review") is in `builds/build-c2-log-archive-21.md`, byte for byte as its body; the earlier parts are in `builds/build-c2-log-archive-20.md` down to `builds/build-c2-log-archive-1.md`, as the split 20 header (the first paragraph of archive 21's body) and its predecessors list them, each with an index of its headings. A heading cited from "the C2 log" that is not here is in an archive. Everything after the kept sections (from "The build of Michael's items 1 to 4 after the 12:30 review") was written after that commit.
+**Header of split 22, added 2026-12-14, about 3:26 PM CT (Michael's standing archiving rule: the log passed about 2,500 lines, at 3556; nothing was changed or left out).** This file is the running C2 log; new entries go at its end. The whole log as committed at `ee5ed81` (the split 21 header with its copies, then the entries of Monday 2026-12-14 afternoon from "The build of Michael's items 1 to 4 after the 12:30 review" through "Monday 2026-12-14 end-of-day review") is in `builds/build-c2-log-archive-22.md`, byte for byte as its body; the earlier parts are in `builds/build-c2-log-archive-21.md` down to `builds/build-c2-log-archive-1.md`, as the split 21 header (the first paragraph of archive 22's body) and its predecessors list them, each with an index of its headings. A heading cited from "the C2 log" that is not here is in an archive.
 
-Kept in the live log under the rule ("Keep in the live log the open work and every decision of Michael's still in force"), copied verbatim below, 156 sections: (a) all 142 of the split 20 header's copies, still headed "(copy from archive 2)" to "(copy from archive 20)" (their originals stay in those archives); (b) from the part now in archive 21, each headed "(copy from archive 21)" (14 sections; the originals stay there byte for byte): "Michael's decisions of 2026-12-14 (about 12:30 AM CT), saved verbatim"; "Handoff for the next session (written 1:43 AM CT Monday 2026-12-14, between `date` readings of 1:42 and 1:44 AM; first given as 1:48 AM, a guess; to be updated at 7:30 AM if this session is still open)"; "Handoff update: Monday's three waits set (written 7:27 AM CT Monday 2026-12-14, by `date` 7:27 AM)"; "Michael's decisions of 2026-12-14 (about 8:30 AM CT), saved verbatim"; "Michael's answer on room in `status` (2026-12-14, received before 8:47 AM CT by `date`; first given as about 9:05 AM, a guess), saved verbatim"; "Michael's answer on the further trims (2026-12-14, received before 9:03 AM CT by `date`), saved verbatim"; "A correction to Michael, and his answer on the 200 free (2026-12-14, received before 9:24 AM CT by `date`), saved verbatim"; "Michael's two answers on round 3 (2026-12-14, received before 9:56 AM CT by `date`), saved verbatim"; "Status branch group 2 round 3 (of 3): PASS (written 10:05 AM CT Monday 2026-12-14, by `date`)"; "Monday 2026-12-14 mid-day session review, with Michael's item 3 (received 10:48 AM CT by `date`), saved in full"; "Michael's decisions on the mid-day review (2026-12-14, received before 11:18 AM CT by `date`), saved verbatim"; "The hold-rule build (decisions 2 to 4 of 11:18 AM): branch `holdrule-2026-12-14` (written 11:24 AM CT Monday 2026-12-14, by `date`)"; "Monday 2026-12-14 session 2 review and the 12:30 close-out (received 12:44 PM CT by `date`), saved in full"; "Michael's decisions after the 12:30 review (2026-12-14, received before 1:23 PM CT by `date`), saved verbatim" (Michael's decisions and answers of Monday 2026-12-14, the status and hold-rule pieces that passed and wait for the deploy after the close, the two session reviews his decisions answer, and the handoffs with Monday's waits). Where a later answer of his changes one, the later one rules; one-time approvals among them are spent.
+Kept in the live log under the rule ("Keep in the live log the open work and every decision of Michael's still in force"), copied verbatim below, 162 sections: (a) all 156 of the split 21 header's copies, still headed "(copy from archive 2)" to "(copy from archive 21)" (their originals stay in those archives); the last of them, "(copy from archive 21) Michael's decisions after the 12:30 review (2026-12-14, received before 1:23 PM CT by `date`), saved verbatim", is trimmed back to its archive 21 original, byte for byte, with the blank line that followed it, because the afternoon's entries had been written under it as subsections; (b) from the part now in archive 22, each headed "(copy from archive 22)" (6 sections; subsections raised to sections, otherwise byte for byte; the originals stay there): "Group 1 round 1 (of 3) on `b4b783c`: PASS (written 2:09 PM CT Monday 2026-12-14, by `date`)"; "Michael's answers on group 1's notes and the readings (2026-12-14, received before 2:20 PM CT by `date`), saved verbatim"; "Michael's answers on the round 3 flag (2026-12-14, received before 2:37 PM CT by `date`), saved verbatim"; "Group 2 round 4 (the extra round Michael approved) on `8bf95ba`: PASS (written 2:45 PM CT Monday 2026-12-14, by `date`)"; "Release 8ff28be deployed (v70) (written 3:12 PM CT Monday 2026-12-14, by `date` 3:11 PM)"; "Monday 2026-12-14 end-of-day review (v69 all day; v70 deployed after it) (received 3:23 PM CT by `date`), saved in full" (Michael's answers of the afternoon, the two passing verdicts whose notes go into the tests-and-comments commit he approved, the v70 deploy with its rollback, and Monday's end-of-day review). Where a later answer of his changes one, the later one rules; one-time approvals among them are spent.
 
-Not carried this time (24 sections; each stays byte for byte in archive 21): "Plan (written 12:34 AM CT Monday 2026-12-14, by `date` 12:33 AM)"; "Pins and the shadow watch switch, group 1 round 1 (of 3): PASS (written 12:55 AM CT Monday 2026-12-14)"; "Wording branch built: `wording-2026-12-14` at `d990181` (written 12:55 AM CT Monday 2026-12-14)"; "Wording branch group 1 round 1 (of 3): PASS (written about 1:10 AM CT Monday 2026-12-14)"; "Wording branch group 2 round 1 (of 3): CHANGES REQUIRED (written 1:12 AM CT Monday 2026-12-14)"; "Wording round 2 build: `3c2f5c8` (written 1:12 AM CT)"; "Wording branch group 2 round 2 (of 3): PASS (written before 1:22 AM CT Monday 2026-12-14; the time first given here, 1:30 AM, was a guess)"; "Wording branch group 1 round 2 (of 3): PASS (written before 1:22 AM CT Monday 2026-12-14; the time first given here, 1:35 AM, was a guess)"; "Release branch `release-2026-12-14` at `98802be` (written by 1:22 AM CT Monday 2026-12-14, by `date` 1:22 AM just after; the time first given here, 1:50 AM, was a guess)"; "Pins and switch group 1 round 2 (of 3), on the merged tip `98802be`: PASS (written 1:27 AM CT Monday 2026-12-14, by `date`; the time first given here, 1:40 AM, was a guess)"; "Release 59eb403 deployed (v69; the shadow watch on, everything else off) (written 1:33 AM CT Monday 2026-12-14, by `date` 1:32 AM)"; "Round 3 after the deploy, and what a failure means (written 1:35 AM CT Monday 2026-12-14, by `date` 1:33 AM)"; "Round 3 (of 3) on the deployed commit `59eb403`: wording group 2 PASS, pins and switch group 1 PASS (written 1:42 AM CT Monday 2026-12-14, by `date` 1:41 AM)"; "Round 3 (of 3) on `59eb403`: wording group 1 PASS; every track has had three rounds (written 1:43 AM CT Monday 2026-12-14, by `date` 1:42 AM)"; "Split 20 of this log, and one slip (written 1:45 AM CT Monday 2026-12-14, by `date` 1:44 AM; the time first given here, 1:57 AM with `date` 1:56 AM, was written before `date` returned and was wrong)"; "v69 log check, 20 minutes after the start (written 1:52 AM CT Monday 2026-12-14, by `date` 1:51 AM)"; "Plan for Michael's decisions of 8:30 AM (written 8:33 AM CT Monday 2026-12-14, between `date` readings of 8:32 and 8:33 AM; first given as 8:44 AM, a guess)"; "The status build: `status-2026-12-14` at `40ad452`; group 2 round 1 started (written 9:12 AM CT Monday 2026-12-14, by `date`)"; "Status branch group 2 round 1 (of up to 3): CHANGES REQUIRED (written 9:20 AM CT Monday 2026-12-14, by `date`)"; "Status branch: round 2 fixes (written 9:26 AM CT Monday 2026-12-14, by `date`)"; "Status branch group 2 round 2 (of up to 3): CHANGES REQUIRED (written 9:37 AM CT Monday 2026-12-14, by `date`)"; "Status branch: round 3 change (written 9:58 AM CT Monday 2026-12-14, by `date`)"; "Monday 2026-12-14 mid-day: the wait fired; the 10:30 review started (written 10:30 AM CT, by `date` at 10:30:33)"; "Monday 2026-12-14 second mid-day: the wait fired; the 12:30 review started (written 12:31 PM CT, by `date` at 12:30:35)" (finished records: the overnight wording, pins and v69 release with its rounds, split 20, the status piece's earlier rounds and builds, and the notes that the mid-day waits fired).
+Not carried this time (5 sections; each stays byte for byte in archive 22): "The build of Michael's items 1 to 4 after the 12:30 review (branch `after1230-2026-12-14`; written 1:56 PM CT Monday 2026-12-14, by `date`)"; "Split 21 of this log (written 1:58 PM CT Monday 2026-12-14, by `date` 1:57 PM)"; "Group 2 round 1 (of 3) on `b4b783c`: CHANGES REQUIRED (written 2:04 PM CT Monday 2026-12-14, by `date`)"; "Group 2 round 2 (of 3) on `b3c076f`: CHANGES REQUIRED (written 2:18 PM CT Monday 2026-12-14, by `date`)"; "Group 2 round 3 (of 3) on `fba3723`: STOP AND FLAG MICHAEL (written 2:30 PM CT Monday 2026-12-14, by `date`)" (finished records: the build of items 1 to 4, split 21, and the group 2 rounds 1 to 3 that Michael's answers settled).
 
 ## (copy from archive 2) Michael's trailing-stop request (2026-11-30, about 12:55 PM CT), saved verbatim
 
@@ -2956,140 +2956,7 @@ The builder asked because the held "failed reads" case was measured on the shado
 
 **Michael's answer, word for word:** "After a failed read: wait 15 s, then 30 s for every further retry (never above 30 s), and stop after 3 failures in a row as today. Same for both watches. Group 1."
 
-### The build of Michael's items 1 to 4 after the 12:30 review (branch `after1230-2026-12-14`; written 1:56 PM CT Monday 2026-12-14, by `date`)
-
-**What was built (one commit, `b4b783c`, pushed, from `main` at `d81b8e9`):**
-
-1. **The stall row (item 1; group 2).**
-   - A new run-log row, `alpaca_stall`, at warn level (the run log always stores warn rows).
-   - A stall opens when the worker cannot refresh its view of the account (the read that failed at 11:34). It ends at the next good read.
-   - Its start is the last good read if there was one within 10 minutes; otherwise it is the first failure.
-   - The row gives:
-     - the start, the end and the length;
-     - the first failure, the number of failures and the error (its first 120 characters);
-     - how many entry decisions waited during the stall, how many waited over 1 second ("delayed"), and the longest wait;
-     - how many signals were refused as stale.
-   - It is written 30 seconds after the stall ends, so late answers are counted.
-   - Bounds: at most 20 rows a trading day (the 20th says it is the last), and at most 5,000 decisions remembered (only the last 10 minutes of them).
-   - Records only. The gate and the order path are unchanged, and a failure inside the record is caught.
-2. **Pause-window timing (item 2; group 1 for the list step, group 2 for the shadow records).**
-   - In each pause window the last read is due 30 seconds before the pause (10:29:30 and 12:29:30 CT).
-   - No read starts later than 25 seconds before the pause. That is the close-out's 10-second quiet time plus one read's 15-second time limit, so a read always finishes or gives up before the quiet time begins.
-   - The same applies to the shadow watch and to the switched-off list step. The 80% rule is unchanged.
-3. **The switched-off list step reads every 15 seconds (item 3; group 1).**
-   - Both watches now share one interval.
-   - The 5-minute hold has 21 expected reads (both ends counted), and 17 are needed, so 4 misses are allowed, as Michael wrote.
-   - At a pause the list time is now on the 15-second grid, so it is no longer an extra slot.
-4. **The waits after a failed read (Michael's answer; group 1).** 15 seconds, then 30 seconds for every further retry. Both watches still stop after 3 failures in a row.
-5. **Item 4.**
-   - Wording (group 2): at a pause the skip line now says "dipped below the window's first price in the hold time", because at a pause the reference is the window's first price, not the opening price. The open is unchanged. The two code comments now say that a round abandoned as busy also counts as not good.
-   - Tests (group 1):
-     - N-B: a read with no price does not count as present (with a control that does).
-     - N-C: after a round is skipped as busy, the next comes 15 seconds later.
-     - O3: added to the ordinary status-length test, with a check that it really is that state.
-
-**The request count (item 3; the builder's inference from the code, not a measurement).**
-- One read of up to 300 names is 3 requests (batches of 100). At 15 seconds that is 12 requests a minute for each watch.
-- Shadow watch:
-  - 61 reads in the 8:30 to 8:45 window (183 requests);
-  - 59 reads in each 15-minute pause window (177 requests), since the window now ends 30 seconds before the pause;
-  - about 537 a day, against about 279 at 30 seconds.
-- The list step, once switched on (15-minute list time, conservative preset), would add about the same again.
-- Together at most 24 requests a minute, all on the market-data allowance (200 a minute). The trading allowance is untouched.
-- A measurement would be the count of `snapshots` requests in a day's run log.
-
-**Tests.**
-- The old fixtures made one round every 30 seconds. They now make one every 15 seconds (open window), and the pause fixtures end at 10:29:30 or 12:29:30.
-- Pins rewritten to the new values (none deleted or skipped). The details are in the commit.
-- New file: `test/stall-log-2026-12-14.test.ts`.
-- Builder's deliberate breaks, each caught:
-  - the poll back to 30 s (8 failing);
-  - the pause gap back to 10 s (17);
-  - the waits back to 60 s and 120 s (5);
-  - stale refusals not counted (2);
-  - no 20-row cap (2);
-  - the pause wording back to the open's (1).
-- Full suite: 2,920 of 2,920 (the type check clean) before the last pin (the gate's own stale words), and that file 12 of 12 after.
-
-**Readings for Michael to confirm:**
-- what counts as a stall (a failed refresh of the worker's view, from the last good read to the next);
-- "delayed" means a wait over 1 second;
-- the 25-second gap (quiet time plus one read's time limit) and the 30-second last read;
-- the pause list's 21 slots.
-
-**Reviews started (1:56 PM CT):** group 1 round 1 and group 2 round 1, each in its own review copy of `b4b783c` (`rv-a-g1`, `rv-a-g2`). Up to 3 rounds each, stopping at a pass. No deploy before the 3:00 PM CT close.
-
-### Split 21 of this log (written 1:58 PM CT Monday 2026-12-14, by `date` 1:57 PM)
-
-- **Why:** the log was at 3,571 lines, past the "about 2,500" in Michael's archiving rule.
-- **What moved:** the log as committed at `47a4f9b` is now the body of `builds/build-c2-log-archive-21.md`, byte for byte, after a header and an index of its 180 headings.
-- **What stayed:** 156 sections are copied verbatim into this log:
-  - the 142 copies from earlier archives;
-  - 14 of today's own sections, now headed "(copy from archive 21)": Michael's decisions and answers, the status and hold-rule pieces waiting for the deploy, the two session reviews, and the handoffs.
-- **Not carried:** 24 finished records, each named in the header.
-- **The proof:**
-  - `split21.mjs` wrote the split;
-  - a second script, `split21-check.mjs`, parses line by line instead of with the first script's pattern, and checked it;
-  - the archive's body equals the old file (412,641 bytes, sha256 `003f3b3d...3d93`);
-  - the index matches the old headings in order;
-  - every kept section matches its original, in order;
-  - the entry written after that commit (4,886 bytes) ends the live log unchanged.
-- **Still long:** the live log is still about 3,020 lines. The kept copies of Michael's decisions in force take about 2,100 of them on their own.
-- **Pointer:** CLAUDE.md's pointer now names archive 21 and says "twenty-two files".
-- **Correction:** the headers first said "about 2:05 PM", a guess. Corrected to 1:57 PM by `date` before the commit.
-
-### Group 2 round 1 (of 3) on `b4b783c`: CHANGES REQUIRED (written 2:04 PM CT Monday 2026-12-14, by `date`)
-
-The reviewer's report, received by message (summarized here):
-
-- **Verdict:** CHANGES REQUIRED, with two blocking findings, both on the stall row. Nothing falls under checks 2, 7 or 10.
-- **B1:**
-  - The view is refreshed only in session. A stall still open at the close was closed by the next morning's first good read, which gave a false 17.5-hour length (probed).
-  - A stall that ends in the last 30 s before the close got its row only the next morning, and an after-close deploy (a restart) would lose it.
-  - Suggested fix: give `viewOk` the date, and write everything at the close.
-- **B2:** a stall longer than 10 minutes undercounted its decisions without saying so. Probed: 10 of 12.
-- **Notes:**
-  1. The worker's pause-pass comment still said "15 s before the pause".
-  2. The header's "median 77 ms" is the decision-to-acceptance figure, not the gate's. The gate's per-minute medians are 24 to 197 ms, with a maximum of 479.5 ms outside 11:34.
-  3. A decision that spans two stalls back to back is counted in both rows.
-  4. A settings or clock read failure in the same refresh also opens a stall.
-  5. A restart loses what is in memory.
-  6. A decision answered after its row is written is never counted.
-- **Found true:**
-  - the bounds, the warn level, and the error text (no secrets);
-  - records only (the gate is untouched, the hook is a `.then`, throws are swallowed);
-  - the shadow records at 15 s with the new pause timing;
-  - the item 4 wording, and that only the pause caller passes "pause";
-  - no dashes.
-- **Full suite:** 2,921 of 2,921.
-- **Guard refusals:** 0.
-- **Slips (3):** one ";" compound read, a read of the shared `runsuite.mjs` (the runner the brief names), and a probe file written while the suite ran (the totals were not affected; the file was deleted after).
-
-**Round 2 changes (builder), in `src/stall-log.ts`, `src/worker.ts` and the stall test file only:**
-
-- **B1:**
-  - `viewOk(date, now)`: a stall from another date closes with no end.
-  - New `atClose(date)`: a stall still open is written with `endAt` null and `openAtClose: true`, and every row still in its 30 s wait is written at once.
-  - The worker calls it in the pass's existing after-close block, only when `now >= closeAt`. That block runs for 10 minutes after the close, before any deploy.
-- **B2:** decisions are now counted exactly as they are answered, into each stall open or waiting for its row (counters, no kept list).
-  - The decisions answered since the last good refresh are kept, at most 5,000, so a stall that opens next counts those answered after its start.
-  - A stall that could not count some of them says `decisionsPartial: true`.
-  - `STALL_DECISION_WINDOW_MS` was renamed `STALL_RECENT_OK_MS`. It now only decides whether a good refresh is recent enough to be a stall's start.
-- **Notes 1 to 5:** the comment and the header were rewritten (the 24 to 197 ms and 479.5 ms figures; the double count; any part of the refresh; the restart).
-- **Tests:** new cases for the next morning's good read, the close (in the log alone and through the worker's pass after the close), a 12-minute stall (12 of 12), the partial flag, and back-to-back stalls.
-- **Builder's breaks, each caught:**
-  - no close call (1);
-  - the close on any pass (1);
-  - `viewOk` ignoring the date (1);
-  - the close ignoring waiting rows (1);
-  - no counting of decisions answered before the failure (2);
-  - no partial flag (1);
-  - waiting stalls not counted (2).
-- **Stall file:** 16 of 16.
-
-**Round 2 (written 2:07 PM CT Monday 2026-12-14, by `date`; first given as "2:13 PM, approximately", a guess):** `b3c076f` committed and pushed. The full suite passed, 2,925 of 2,925. Group 2 round 2 has started on the same review copy, brought forward to `b3c076f`. Group 1's round 1 on `b4b783c` is still running. The new commit adds one records-only line to the worker's pass after the close; group 2 round 2 is asked to check that it cannot change the pass.
-
-### Group 1 round 1 (of 3) on `b4b783c`: PASS (written 2:09 PM CT Monday 2026-12-14, by `date`)
+## (copy from archive 22) Group 1 round 1 (of 3) on `b4b783c`: PASS (written 2:09 PM CT Monday 2026-12-14, by `date`)
 
 The reviewer's report, received by message (summarized here):
 
@@ -3146,47 +3013,7 @@ The reviewer's report, received by message (summarized here):
 
 **Group 1 has not seen `b3c076f`.** That commit changes only the stall row (group 2's records) and adds one line to the worker's pass after the close, `noteStall(atClose)`, which catches every throw and waits on nothing. Group 2 round 2 checks that it is records only. **The review copy `rv-a-g1` is deleted below** (verdict logged; no later round reuses it).
 
-### Group 2 round 2 (of 3) on `b3c076f`: CHANGES REQUIRED (written 2:18 PM CT Monday 2026-12-14, by `date`)
-
-The reviewer's report, received by message (summarized here):
-
-- **Verdict:** CHANGES REQUIRED, with one blocking finding. Nothing falls under checks 2, 7 or 10.
-- **Round 1's B1 and B2 are fixed, and notes 1 to 5 are answered.** The new after-close line is records only: it is synchronous, caught, awaits nothing, and cannot change, delay or break the pass.
-- **B1 (round 2): `endAt` and `lengthMs` come late.**
-  - Two other reads of the same view tell the stall log nothing: the gate's re-read before an entry, and the carried-position scan.
-  - When one of them finds Alpaca answering first, the worker skips its own refresh while the view is fresh. The stall then ends only at the worker's next own read.
-  - This is up to about one refresh interval late (about 5 s, or about 10 s with the order stream live). Probed: 25 s recorded against a true 20 s.
-  - `decisions` counts that tail, and `failures` counts the worker's own failed reads only.
-  - The header's "to the next good refresh" was untrue in this, the ordinary way a stall ends.
-  - Suggested fixes: (a) say so truly in the words, or (b) end the stall at the view's last read time, which needs a rule for an end before the first failure.
-- **Notes:**
-  1. `decisionsPartial: true` could appear with 0 decisions, after over 5,000 decisions between good reads, or across the close or a new date.
-  2. A decision still being decided at the close is never counted (covered by "answered by the time the row is written").
-  3. Clock-backwards oddities, not worth fixing.
-- **Full suite:** 2,925 of 2,925.
-- **Guard refusals:** 0.
-- **Slips (2):** a probe written in its scratch folder while the suite ran, and one inline `awk` program (a read of the review copy's `worker.ts`).
-
-**Round 3 changes (builder): words for B1, plus note 1, in `src/stall-log.ts`, the test file, and one worker comment.**
-
-- **B1, option (a), words only.** Option (a) was chosen because round 3 is the last allowed and it changes nothing outside the record. The header now says:
-  - a stall is seen through the worker's own refresh in its pass;
-  - other reads (the gate's, the scan's) are not seen;
-  - `endAt` can come up to one refresh interval (about 5 s, or about 10 s with the order stream live) after Alpaca's recovery, and `lengthMs` and `decisions` include that tail;
-  - `failures` counts the worker's own failed refreshes only;
-  - `firstFailureAt` is when that failure was noted (at its time limit when it timed out).
-- **Note 1:**
-  - the latest 5,000 decisions are now kept (the oldest dropped first);
-  - `decisionsPartial` is set only when a dropped decision was answered at or after the stall's start;
-  - the kept decisions are cleared at every good refresh, at the close and on a new trading date.
-- **Group 1's note 1 (a wording item):** the `pauseListPhase` comment now says "the window's first poll interval (`WATCH_POLL_MS`, 15 s since item 3 of 2026-12-14; it was 30 s)".
-- **Tests:** stall file 18 of 18.
-- **Builder's breaks, each caught (1 failing each):**
-  - partial ignoring the start;
-  - no clear on a new date (caught after a test for a date change within 10 minutes was added);
-  - no record of the drop.
-
-### Michael's answers on group 1's notes and the readings (2026-12-14, received before 2:20 PM CT by `date`), saved verbatim
+## (copy from archive 22) Michael's answers on group 1's notes and the readings (2026-12-14, received before 2:20 PM CT by `date`), saved verbatim
 
 > Answers (save word for word in the C2 log):
 > 1. The first read within 15 s of the window opening: accepted (fails toward no list).
@@ -3206,42 +3033,7 @@ The reviewer's report, received by message (summarized here):
 
 **Round 3 started (written 2:20 PM CT Monday 2026-12-14, by `date` 2:20:58 PM just after; first given as 2:23 PM, a guess):** `fba3723` was committed and pushed (full suite 2,927 of 2,927). Group 2 round 3, the last allowed, has started on the same review copy, brought forward to `fba3723`.
 
-### Group 2 round 3 (of 3) on `fba3723`: STOP AND FLAG MICHAEL (written 2:30 PM CT Monday 2026-12-14, by `date`)
-
-The reviewer's report, received by message (summarized here):
-
-- **Verdict:** STOP AND FLAG MICHAEL, because round 3 is the last and it found one blocking finding. The finding is about the stall row's words only. Nothing falls under checks 2, 7 or 10, and nothing touches trading, orders, limits, the gate or keys.
-- **B1 (round 3): the header's timing words are still untrue.**
-  1. **The late end is understated.**
-     - The worker reads only when the view is at least 9.5 s old (order stream live) or 4.5 s old (no stream), and its pass runs every 5 s.
-     - So after another read finds Alpaca answering, `endAt` can come up to about 15 s later with the stream live (measured 14.5 s) and about 10 s without (measured 9.5 s). The header said about 10 s and about 5 s.
-  2. **`firstFailureAt` is not "at its time limit".**
-     - The Alpaca client makes up to 3 tries a read, each with a 10 s limit, with waits of 0.5 s and 1 s between them.
-     - A refresh is noted as failed only after the third try fails. When every try times out, that is about 31.5 s after the refresh began (reasoned, not measured; probed: 5 fetch calls, 1 failure noted).
-     - For the same reason, a try in flight when Alpaca recovers can run to its own 10 s limit and push `endAt` later.
-  - **Suggested fixes:** the corrected words, or round 2's option (b), ending the stall at the view's own last read time.
-- **For Michael, not blocking on its own:**
-  - **A stall the client's retries ride through leaves no row.** Probe: two timeouts per read with the real 10 s limits. The refresh took 43 s, no failure was noted, and no row was written.
-  - So a timeout stall of roughly 20 to 30 s, answered on a third try, is not recorded, though it can hold decisions up for over 20 s.
-  - The 11:34 stall itself (57 s) would be recorded.
-  - A records-only hook on the client's existing `ReadNote` could catch this.
-- **Notes:**
-  1. "Last good read" means the worker's own good account-and-positions read (`refreshFast`, client retries included), on the same trading date. This matches Michael's confirmed definition; only the timing words are off.
-  2. "Orders" is not part of what can fail. The order index is a database read whose failure is caught. That wording dates from `b3c076f`.
-  3. A stall opened by a settings or clock failure ends at the next account-and-positions read.
-  4. Round 2's note 1 is fixed with no new untrue record: a partial row with 0 decisions can no longer happen.
-  5. The date-change test pins a case that cannot happen in practice. That is harmless.
-  6. The `pauseListPhase` comment is true.
-  7. The rest is unchanged and true.
-- **Full suite:** 2,927 of 2,927.
-- **Guard refusals:** 0.
-- **Slips (1):** a `git diff --output=` run as a plain call. `--output` did not take effect, and the harness saved about 103 KB under the home folder. The reviewer did not open it, and redid the check with `git grep`.
-
-**Builder's position:** under the standing rule the builder stops and asks Michael. Nothing is merged or deployed from `after1230-2026-12-14`.
-- `main` already holds the status and hold-rule pieces, both of which passed their reviews earlier today.
-- Group 1 passed this branch at `b4b783c`. Its later commits change only the stall row's code and comments, plus the comment in `pauseListPhase`.
-
-### Michael's answers on the round 3 flag (2026-12-14, received before 2:37 PM CT by `date`), saved verbatim
+## (copy from archive 22) Michael's answers on the round 3 flag (2026-12-14, received before 2:37 PM CT by `date`), saved verbatim
 
 The builder asked two questions with the question tool. Michael's answers are his chosen options, word for word:
 
@@ -3271,7 +3063,7 @@ The tail-and-tries probes are the reviewer's.
 
 **Round 4 started (written 2:40 PM CT Monday 2026-12-14, by `date` 2:40:32 PM; first given as 2:46 PM, a slip):** `8bf95ba` was committed and pushed (full suite 2,927 of 2,927). Group 2 round 4, the extra round Michael approved, has started on the same review copy, brought forward to `8bf95ba`.
 
-### Group 2 round 4 (the extra round Michael approved) on `8bf95ba`: PASS (written 2:45 PM CT Monday 2026-12-14, by `date`)
+## (copy from archive 22) Group 2 round 4 (the extra round Michael approved) on `8bf95ba`: PASS (written 2:45 PM CT Monday 2026-12-14, by `date`)
 
 The reviewer's report, received by message (summarized here):
 
@@ -3304,7 +3096,7 @@ The reviewer's report, received by message (summarized here):
 
 **Both groups have passed:** group 1 in round 1 on `b4b783c`, and group 2 in round 4 on `8bf95ba`. Next: merge into `main` with `--no-ff` now (no deploy), then after the 3:00 PM close the clean-copy suite and the deploy. The review copy `rv-a-g2` is deleted below (verdict logged; no later round reuses it).
 
-## Release 8ff28be deployed (v70) (written 3:12 PM CT Monday 2026-12-14, by `date` 3:11 PM)
+## (copy from archive 22) Release 8ff28be deployed (v70) (written 3:12 PM CT Monday 2026-12-14, by `date` 3:11 PM)
 
 - **The release:**
   - `main` merged `after1230-2026-12-14` at `8bf95ba` with `--no-ff` as `8ff28be`.
@@ -3345,7 +3137,7 @@ The reviewer's report, received by message (summarized here):
   - Any Alpaca stall the worker's own refresh sees writes one `alpaca_stall` row.
 - **End-of-day review:** started at about 3:08 PM CT with a fresh analyst. It covers the afternoon, the shadow watch's 12:30 window, "the 2:45 window" (the code has none; the analyst is asked to say so) and the stalls seen another way, since v69 could not write a stall row.
 
-## Monday 2026-12-14 end-of-day review (v69 all day; v70 deployed after it) (received 3:23 PM CT by `date`), saved in full
+## (copy from archive 22) Monday 2026-12-14 end-of-day review (v69 all day; v70 deployed after it) (received 3:23 PM CT by `date`), saved in full
 
 The analyst's report, received by message, saved as received (its own headings lowered by one level):
 
@@ -3554,3 +3346,24 @@ Research input for a human decision, never an instruction to act. Paper trading 
 **Builder's note on the analyst's slips:**
 - Slip 1 is a harness-saved output that the analyst did not open.
 - Slip 4 is a read of the key file by another Node parser that printed names only. The rule names `process.loadEnvFile`; recorded for Michael.
+
+## Split 22 of this log (written 3:27 PM CT Monday 2026-12-14, by `date` 3:25 PM)
+
+- **Why:** Michael's standing archiving rule. The log passed about 2,500 lines: it was at 3,556 after the end-of-day review, as committed at `ee5ed81` (pushed).
+- **Archive 22:**
+  - `builds/build-c2-log-archive-22.md` is the log at `ee5ed81`, whole, behind a header and an index of headings. The afternoon's subsections are listed indented under the copy they were written in.
+  - Its body was checked identical: 419,691 bytes, sha256 `cab0c9ee96c8...`.
+- **The live log** (the header above) keeps 162 sections:
+  - all 156 earlier copies;
+  - 6 new copies "(copy from archive 22)": Michael's two sets of answers of the afternoon, the group 1 round 1 PASS and group 2 round 4 PASS (their notes go into the tests-and-comments commit), the v70 deploy, and the end-of-day review.
+- **Not carried:** 5 finished records. They are the build of items 1 to 4, split 21 and group 2 rounds 1 to 3.
+- **The last archive 21 copy:** "Michael's decisions after the 12:30 review" had the afternoon's entries written under it as subsections. It is trimmed back to its archive 21 original, byte for byte, plus the blank line that followed.
+- **The check:** an independent script parsed the files line by line. It found:
+  - the archive body identical to the old file;
+  - the index matching (158 sections, 9 subsections);
+  - every carried section equal to its original;
+  - every unit not carried listed in the header;
+  - the old file rebuilt exactly from its pieces.
+
+  ALL CHECKS PASSED.
+- **The length:** the live log is still about 3,350 lines, because the copies carried from archives 2 to 21 are about 2,950 lines by themselves. Getting under about 2,500 would need older copies dropped (their originals stay in the archives). That is for Michael to decide; nothing was dropped.
