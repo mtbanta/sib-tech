@@ -5,6 +5,10 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 **HOW TO READ THIS FILE.** It accretes. An entry is true as of its own date and may be superseded further down without either entry saying so. Use it for history and reasoning. **Measure the present value rather than quoting a number from here.** Cite it by its text and heading, never by line number.
 
 
+**Resume note (2026-12-14, Monday, early morning; written 1:50 AM CT, `date` 1:42 AM). Read "Handoff for the next session (written 1:48 AM CT Monday 2026-12-14, ...)" at the end of builds/build-c2-log.md first.** `main` is pushed. **Live: v69, `59eb403`** (v68 plus Michael's decisions 1 to 3 of 2026-12-14: the wording items, two test-only pins, and the shadow watch switched on, `SHADOW_WATCH = "on"`; everything else off: the start record shows `liveListTime: "off"`, `shadowWatch: "on"`, `maxOpenPositions: "off"`, so trading is unchanged); rollback `rollback-v68` (`a29a368`), then `rollback-v67`; `rollback-v69` marks `59eb403`. Each of the three items had three review rounds, all passed (v69 shipped after round 2; round 3 ran on the deployed commit). Monday's shadow watch paper test runs on its own (read only, run-log rows only). **Monday's three waits:** set at 7:30 AM if this session is still open; if the handoff is not updated after 7:30 AM, they are not set (commands in the handoff). Open for Michael: the reading of "at least 3 rounds", and the wording notes listed in the handoff. Free space 74 GB (1:30 AM). Paper trading only; research input for a human decision, never an instruction to act.
+
+The resume note below (2026-12-14, 12:22 AM) is superseded by the one above; it moves to the next archive at the session restart.
+
 **Resume note (2026-12-14, Monday, early morning; written 12:22 AM CT). Read "Handoff for the next session (written 12:22 AM CT Monday 2026-12-14, by `date` 12:21 AM)" at the end of builds/build-c2-log.md first.** `main` is pushed. **Live: v68, `a29a368`** (v67 plus pieces 3, 4 and 5, all switched off: `LIVE_LIST_TIME` "off"; the start record shows `liveListTime: "off"`, so trading is unchanged); rollback `rollback-v67` (`b31981f`), then `rollback-v66`; `rollback-v68` marks `a29a368`. Under Michael's decisions of 2026-12-13 (night): piece 3 PASS in both groups in round 8 (of 9); piece 4's group 1 pass stands, merge review PASS in round 6 (of 7); piece 5 PASS in both groups in round 5 (of 6), with decision 2's addition; no rule 4 case arose. Known wording and test items to fix next are listed in the C2 log (none built; each fails closed). **Monday 2026-12-14's three waits are not set** (their commands are in the handoff; start them before 10:25 AM CT). Monday's limits were "pending" at 12:17 AM (Michael's step). Test-only pins for two reviewer gaps are on branch `pins-2026-12-14` (unreviewed, not merged; see "After the handoff" in the C2 log). Position size stays 250 dollars. Free space 75 GB (12:27 AM). Paper trading only; research input for a human decision, never an instruction to act.
 
 The resume note below (2026-12-13, night) is superseded by the one above; it moves to the next archive at the session restart.
@@ -32,6 +36,15 @@ The earlier resume notes of 2026-12-08 (evening, from 5:46 PM CT) and of 2026-12
 The earlier resume note of 2026-12-08 (3:00 AM CT) and the build-night paragraph of 2026-12-08 (about 1:25 AM CT) are in `PROJECT_STATE-archive-6.md`, word for word (split 6, 2026-12-08, evening, at the session restart). No item in them is still open that the entries below and the C2 log do not carry.
 
 ## Current Stage
+
+**Update, 2026-12-14 (Monday, 1:50 AM CT): v69 (`59eb403`) live with the shadow watch on, everything else off.** By Michael's decisions of 2026-12-14 (about 12:30 AM CT):
+- decision 1, the wording items (words and messages only): PASS in both groups in round 2 and round 3 (of 3);
+- decision 2, two test-only pins: PASS in group 1 in rounds 1, 2 and 3;
+- decision 3, `SHADOW_WATCH = "on"`: reviewed with decision 2; a whole simulated day trades identically with it on and off, and matches v68.
+
+The shadow watch's paper test starts Monday 2026-12-14. Pieces 3 to 5 stay off (`LIVE_LIST_TIME` "off"); switching them on is Michael's call. Paper trading only; research input for a human decision, never an instruction to act.
+
+The entry below (2026-12-14, 12:22 AM) is superseded by the one above; it moves to the next archive at the session restart.
 
 **Update, 2026-12-14 (Monday, 12:22 AM CT): pieces 3, 4 and 5 passed and deployed switched off (v68, `a29a368`).** By Michael's decisions of 2026-12-13 (night):
 - piece 1, the shadow watch: deployed off since v67;

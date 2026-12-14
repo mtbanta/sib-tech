@@ -2623,3 +2623,42 @@ The reviewer's report, in summary:
   - Nothing prompted, and nothing was read outside the folders.
 
 **Builder:** each of tonight's three items has now had three rounds; all passed. Decision 1 had round 1 in both groups (group 2 CHANGES REQUIRED, fixed), then round 2 PASS and round 3 PASS in both groups. Decisions 2 and 3 had rounds 1, 2 (on the merged tip) and 3 (on the deployed commit), each PASS. v69 stays running. Nothing to flag under the failure rule written before round 3.
+
+## Handoff for the next session (written 1:48 AM CT Monday 2026-12-14, by `date` 1:42 AM; to be updated at 7:30 AM if this session is still open)
+
+- **Live:** v69, `59eb403`.
+  - It is v68 plus Michael's decisions 1 to 3 of 2026-12-14: the wording items, two test-only pins, and `SHADOW_WATCH = "on"`.
+  - Everything else is off: `LIVE_LIST_TIME`, `MAX_OPEN_POSITIONS` and `LIST_CHECK` are "off", so trading is unchanged.
+  - Rollback: `rollback-v68` (`a29a368`), then `rollback-v67` (`b31981f`); `rollback-v69` marks `59eb403`. All are on GitHub.
+- **Reviews:** each of tonight's three items had three rounds, and all passed. v69 shipped after round 2 of each track; round 3 ran on the deployed commit.
+- **Monday's shadow watch paper test:** it runs on its own on a normal approved day.
+  - Pre-filter 8:16 to before 8:28 (one bulk asset read).
+  - Windows 8:30:00 to 8:45:00, 10:15:00 to 10:29:45 and 12:15:00 to 12:29:45.
+  - Warm-up row about 8:55.
+  - It writes only run-log rows (`shadow_watch_set`, `shadow_list`, `shadow_warmup`, `shadow_error`) and posts nothing.
+  - Monday's limits read "approved" at 1:30 AM (the checker's read).
+- **For Monday's reviews (not done tonight; no approved database reader was in use):**
+  - Read the stored `worker_started` row of 07:31:13Z in full. It should show `"listCheck":"off"`, and there should be no `setting_invalid` row before it.
+  - Read the `self_monitor` memory rows around 8:16 to 8:28, and the `ms` field of `shadow_watch_set`. They measure the asset-list parse, guessed at tens of MB, briefly.
+  - The daily summary's "lowest budget seen" now also counts the 8:16 bulk read's answer. This is expected and true.
+- **Open for Michael:**
+  1. **Confirm or correct the reading of "at least 3 rounds".** Tonight it was read as the standing rule, and all three rounds were run anyway.
+  2. **Wording notes left (words only, each fails closed or is already on v68)**, in the wording review entries of 2026-12-14:
+     - group 2 round 1, notes 2 to 7. The builder's pick to fix next is note 3: in pause-list mode, with `hold` set, the flat-mark line says "Send `go` to trade until ..." though `go` is refused after an empty list. It is in `worker.ts`, under his rule of 2026-11-03.
+     - group 2 round 2, note 2: a rare restart edge where the alert and status disagree.
+     - group 2 round 3: optional polish of the double "but".
+     
+     None can appear in v69: the first two need the list time on, and so does the double "but". This applies except where noted as already on v68.
+  3. Switching any of pieces 3 to 5 on remains his call.
+- **Monday's three waits:** if this session is still open at 7:30 AM CT, it sets them then and updates this handoff. **If this entry is not updated after 7:30 AM, they are NOT set.** The next session then starts them before 10:25 AM CT: copy `builds/session-tools/phase-wait.mjs` to its scratch folder and run each as its own background command:
+  - `node phase-wait.mjs mon-midday 2026-12-14 midday 2026-12-14T16:30:30Z 30 300 2026-12-14T19:30:00Z 2026-12-14T19:32:00Z` (then `builds/midday-review-brief.md`)
+  - `node phase-wait.mjs mon-midday2 2026-12-14 midday2 2026-12-14T18:30:30Z 30 300 2026-12-14T20:30:00Z 2026-12-14T20:32:00Z`
+  - `node phase-wait.mjs mon-eod 2026-12-14 summary 2026-12-14T21:05:30Z 30 300 2026-12-15T03:00:00Z 2026-12-15T03:02:00Z` (then `builds/daily-review-brief.md`)
+- **Disk:**
+  - Worktrees `wt/pins`, `wt/words` and `wt/rel` were removed after their branches were checked on GitHub.
+  - Every review copy and the deploy clone were deleted after their verdicts were logged.
+  - The deploy's `depot-*` certificate files were deleted unopened.
+  - Branches `wording-2026-12-14`, `pins-2026-12-14` and `release-2026-12-14` stay on GitHub, all merged.
+  - Free space 74 GB (1:30 AM).
+- **Processes:** no review or test process of this session is running.
+- **Archiving due at the next restart:** the C2 log is past 2,500 lines, and the superseded resume notes and Current Stage entries of PROJECT_STATE.md are to be archived.
