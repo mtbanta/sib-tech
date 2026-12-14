@@ -2599,3 +2599,87 @@ Michael's decisions of 8:30 AM and his two answers above, built. Words only, in 
 - **Branch:** pushed by name after the fetch check (main not behind).
 - **Group 2 round 1 (of up to 3; it stops at the first PASS):** started at about 9:12 AM, on a clean clone of `40ad452`. Group 1 is not run: no decision changes; the reviewer is asked to say so if it finds otherwise.
 - **Deploy:** only after the close (3:00 PM CT), if it passes, through the off-hours checker from a clean copy; `rollback-v69` is in place.
+
+## Status branch group 2 round 1 (of up to 3): CHANGES REQUIRED (written 9:20 AM CT Monday 2026-12-14, by `date`)
+
+The reviewer's report, as received by message (summarized here; nothing under checks 2, 7 or 10):
+
+- **Blocking (length; the builder's figure was not the longest):** the builder's length test left out reachable states. The states it missed:
+  - the evening "Next session" additions (a next-day `pair on`, `capped on`, `trail on`);
+  - the after-window form of the afternoon line, with its mid-day line;
+  - the pause record `load afternoon` writes;
+  - a trail distance of "day" ("(the bracket's stop)");
+  - five-letter symbols;
+  - the loss stop's reason text.
+
+  Measured by the reviewer, every after-open setting on:
+  - an ordinary evening (the next day's switches stored): 1,616;
+  - the same evening with a stop flag, `hold` and "the regular close-out took over": 1,806;
+  - the loss stop's restart reason with the worker's two lines: 2,047, sent as two Discord messages.
+
+  Under v69's settings (only the shadow watch on), the ordinary evening is 1,567. So the builder's report of 1,587 as the longest state was not true, and the fault is the builder's.
+- **Non-blocking notes:**
+  1. The window-on line dropped "on" and "entries paused".
+  2. The capped off line reads as if one was sent; suggested "(any already sent follow the capped rules)".
+  3. "position cap 20" could be read as dollars.
+  4. On a load day the list time, cap and shadow watch do not apply; the line does not say so.
+- **Confirmed true:**
+  - the R1 line (`MOVE_PRICE_ALL_AT_FLOOR` is on);
+  - the trail's stop-flag words;
+  - the bracket line's cases;
+  - the pending view (condition (a) met; the dropped notes are still in the evening post and the `limits` reply);
+  - "shadow watch on (logging only)" (no broker or order code in shadow-watch.ts).
+- **Other checks:**
+  - no decision changed: the diff only builds strings, called only from `statusText`;
+  - no dashes;
+  - full suite 2,895 of 2,895;
+  - guard refusals 0; one quoting slip of its own.
+
+Next: the in-scope fixes (the after-window afternoon line, notes 1 to 3), then true measurements of these states, then Michael's call on any line he has not approved for trimming.
+
+## A correction to Michael, and his answer on the 200 free (2026-12-14, received before 9:24 AM CT by `date`), saved verbatim
+
+**The correction:** the builder had told Michael that the command processor splits a reply at 1,800 characters. That is wrong for `status`: 1,800 is only where several command replies are batched together (commands.ts). A single reply is split only by Discord's 2,000 limit (discord.ts `splitMessage`).
+
+**Measured after group 2's round 1 fixes** (counting the worker's own two status lines, with every after-open setting on):
+- an ordinary evening: 1,787 (213 free);
+- the rarest stacked state (the loss stop after a restart, `hold` set, the window's close-out overtaken, five-letter names): 1,995, one post, 5 free.
+
+**The question:** how should the 200 free apply? Option 1 was to trim 4 more lines (the mid-day line after an afternoon window, the second-pause "will not run" words, and after the close the first-entry line and the `load on` hint). Option 2 was "Ordinary states only".
+
+**His answer, word for word:** "Ordinary states only".
+
+**As the builder applies it:**
+- in ordinary states, `status` with the worker's own lines leaves at least 200 characters free of the 2,000 in one post;
+- the rarest stacked states only need to stay one post;
+- no further trims.
+
+## Status branch: round 2 fixes (written 9:26 AM CT Monday 2026-12-14, by `date`)
+
+Words only, `status` only.
+
+**Lines changed:**
+- The afternoon window line while it is on: "on, ... then a close-out to flat and entries paused" (note 1).
+- The after-window line, under Michael's approval of the afternoon window line before 9:03 AM: "ran 1:30 PM to 2:00 PM CT (...); close-out flat | close-out not flat when the regular close-out took over | close-out still selling, ...". The same three states, the same conditions.
+- The capped off line: "(any already sent follow the capped rules)" (note 2).
+- "position cap N names" (note 3). The builder first tried "N open positions". The new length test caught it putting the rarest state at 2,004 characters, two posts, so the builder kept "names".
+- Note 4 (the after-open line on a load day) is not taken: there is no room under "Ordinary states only" without a trim Michael declined. The round 2 reviewer is asked whether that line is untrue on a load day or only incomplete.
+
+**Length tests, rewritten under Michael's "Ordinary states only":** every case has every after-open setting on, the trail with distance "day", five-letter names and the `load afternoon` pause record. Measured with the worker's own two lines:
+
+| State | Characters | Free of 2,000 |
+|---|---|---|
+| Ordinary: in the window | 1,746 | 254 |
+| Ordinary: pending with a stop flag | 1,485 | 515 |
+| Ordinary: an evening after a window that finished flat, the next day's switches stored | 1,787 | 213 |
+| Rare: in the window with Michael's own stop flag | 1,819 | 181 |
+| Rare: evening, owner stop, `hold`, the regular close-out took over | 1,929 | 71 |
+| Rare: the same with the loss stop's restart reason | 1,995 | 5 |
+
+Each rare state is one post. The builder counts "in the window with a stop flag" as rare: in the window, the flag comes only from Michael's own `stop` or `flatten`. That figure is stated here rather than hidden.
+
+**Pins:** replaced in capped-2026-12-03, load-stop-take-2026-11-18, release-2026-11-11, release-2026-11-12-pm, closeout-setting and status-settings-2026-12-14. Nothing deleted or skipped.
+
+**A full suite was stopped by the builder mid-run**, because further edits were about to change its files. It was rerun after them.
+
+Round 2 fixes committed as `7106a8a`: full suite 2,896 of 2,896; secret scan clean; pushed by name ("SECRET SCAN (push): clean") after the fetch check (GitHub not ahead). Group 2 round 2 (of up to 3) started on a fresh clone of `7106a8a`, about 9:35 AM CT.
