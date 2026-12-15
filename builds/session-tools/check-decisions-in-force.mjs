@@ -14,8 +14,9 @@
 //     is one of Michael's decisions must appear in the decisions file; the copies that do not appear are listed so
 //     a reviewer can confirm each is a record, not a decision.
 //  6. Every date given for a source (entries and list lines) is one of the dates its heading names, when it names any.
-//  7. Nothing is silently dropped: every entry heading, list line and copy marker parses (else FAIL); entries are numbered 1, 2, 3 ...;
-//     every "Superseded in part" line names an entry by its number, archive and heading, and what replaced part of it.
+//  7. Nothing is silently dropped: every entry heading, list line and copy marker parses (else FAIL); entries are numbered 1, 2, 3 ...,
+//     skipping only the retired numbers (RETIRED below); every "Superseded in part" line names an entry by its number, archive and
+//     heading, and what replaced part of it.
 //  8. Every "Recorded only in CLAUDE.md" line names a paragraph label that CLAUDE.md holds.
 //  9. Every copy block is labelled, "<!-- copy begins: Michael's words -->" or "<!-- copy begins: the builder's record
 //     (not Michael's words) -->" (Michael's decision of 2026-12-14, evening); a block labelled as his words fails if any
@@ -81,6 +82,9 @@ const BEGIN_B = "<!-- copy begins: the builder's record (not Michael's words) --
 // name himself or "the builder" in the third person (some were drafted with his planning chat), so those words alone are not marks.
 const BUILDER_SIGNS = [/\bhis answer\b/i, /\bhe chose\b/i, /\bhis choice\b/i, /\bMichael's (?:answers?|choice|reply)\b/, /\bAsked\b/, /\(Recommended\)/, /^\s*(?:[-*] |> )?So[ ,]/, /\bBuilder's (?:note|reading|record)\b/, /\bword for word:\*\*/i, /\bverbatim:\*\*/i];
 const ENTRY = /^### (\d+)\. ([^,]+), (archive \d+|live log): "(.*)"$/;
+// Retired entry numbers: an entry that left "In force" keeps its number unused, so the logs' citations of later entries keep their
+// meaning. 188: Michael's correction of his answer 6 (2026-12-14, night; entry 190) sent it back to "Superseded".
+const RETIRED = new Set([188]);
 // A listed line: - DATE, SOURCE: "HEADING" (spent), or - DATE, SOURCE: "HEADING" | replaced by ... (superseded).
 const LISTED_HEAD = /^- ([^,]+), (archive \d+|live log): "/;
 function listedLine(l) {
@@ -197,9 +201,16 @@ dif.forEach((l, i) => {
 if (inCopy) fails.push("check 7: a copy block is not closed");
 if (seenSections.join("|") !== SECTIONS.join("|")) fails.push(`check 7: the sections are not exactly ${SECTIONS.map((s) => `"${s}"`).join(", ")} in that order (found: ${seenSections.join(", ") || "none"})`);
 console.log(`lists: superseded ${counts.superseded}, superseded in part ${counts.partial}, spent ${counts.spent}, recorded only in CLAUDE.md ${counts.claudeOnly}`);
-entries.forEach((e, k) => { if (e.n !== k + 1) fails.push(`check 7: entry numbers are not 1, 2, 3 ... in order (entry ${e.n} at place ${k + 1})`); });
+{
+  let want = 1;
+  entries.forEach((e, k) => {
+    while (RETIRED.has(want)) want++;
+    if (e.n !== want) fails.push(`check 7: entry numbers are not 1, 2, 3 ... in order, skipping only the retired ${[...RETIRED].join(", ")} (entry ${e.n} at place ${k + 1}, expected ${want})`);
+    want = e.n + 1;
+  });
+}
 for (const p of partials) {
-  const e = entries[p.n - 1];
+  const e = RETIRED.has(p.n) ? undefined : entries.find((x) => x.n === p.n);
   if (!e || e.heading !== p.heading || e.label !== p.label) fails.push(`check 4: "Superseded in part" line ${p.line} does not match entry ${p.n}`);
 }
 
