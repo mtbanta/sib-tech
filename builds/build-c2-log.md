@@ -1664,3 +1664,35 @@ The reviewer's report (a fresh reviewer), received by message (summarized):
    - entry 12's note names the 2.5 s wait and the 3 s measurement, both listed for Michael.
 
 **Proof:** PASS (checks 1 to 4 and 6 to 9), with 184 entries, 240 blocks (178 his words, 62 the builder's record) and 64 in part. All 17 breaks fail.
+
+## Decisions file, extra group 2 round 2 (of up to 3) on `ecd310e`: CHANGES REQUIRED, and the fixes (written 7:11 PM CT Monday 2026-12-14, by `date` 7:10 PM)
+
+The reviewer's report (a fresh reviewer), received by message (summarized):
+
+- **Verdict:** CHANGES REQUIRED. Nothing falls under checks 2, 7 or 10.
+- **Found true:**
+  - round 3's findings and extra round 1's fixes;
+  - about 105 blocks labelled as his words, read against their sources (every one in archive 1, all the "unsure" entries, and entries 48 and 75): every line is his;
+  - about 50 builder's-record blocks;
+  - about 60 uncorrected figures, all current or marked;
+  - all 19 numbered corrections and the 4 code-differs notes;
+  - the proof, which passes; 11 of the reviewer's 16 breaks failed, and the 5 that passed are what check 9 cannot catch, which the header says honestly;
+  - no dashes, no secrets, and only the two files changed on the branch.
+- **Blocking finding:** a builder's paraphrase sat in quotation marks as his words. Entry 112's note and in-part line quoted "no change now; capped entry for the strategy phase", which he never wrote. His words are "Entry slippage: no change now. For the strategy phase, a capped (limit) entry after the slow-fill paper test". The reviewer's scan of all 773 quoted strings outside the copy blocks found this, plus a few shortened headings, all non-blocking.
+- **Non-blocking notes:**
+  - entry 36's note lacked a full stop ("one-time Decision 2's");
+  - shortened citations: "Change (Michael, 2026-12-14, about 8:30 AM CT)", "Michael's night build request (2026-11-16, about 8:50 PM)" and "Michael's morning decisions (2026-11-17, about 5:05 AM)";
+  - check 9 could also list "Michael's answers" and plain "word for word:".
+- **Slips:** output files read with the Read tool; a few small commands outside the time-limit script. Guard refusals: 0.
+
+**Fixes (extra round 3, the last allowed):**
+1. **Entry 112** now quotes his exact words.
+2. **Every flagged quotation is fixed:**
+   - the three shortened headings are given whole, as "Michael's night build request (2026-11-16, about 8:50 PM, in the session), saved verbatim", "Michael's morning decisions (2026-11-17, about 5:05 AM, in the session), saved verbatim" and CLAUDE.md's "Change (Michael, 2026-12-14, about 8:30 AM CT; word for word)";
+   - an elided quote is restored whole ('Each piece gets its group 1 or group 2 reviews, at least 3 rounds each');
+   - entry 36's "2:55" loses its quotation marks: it was the builder's shorthand, and the scanner had paired its marks across the sentence.
+3. **New check 10 in the proof.** The reviewer's scan, rewritten into the proof: every quoted string of 8 or more characters outside the copy blocks (header, notes, lists) must be text that the C2 log, its archives or CLAUDE.md hold. Case and spacing are folded, and a "..." splits a quote into parts that must each be found. All 773 quotations now pass. The header describes it.
+4. **Entry 36's full stop.** An appended note now always follows a full stop. No note runs on before "Superseded in part" or "Refined later".
+5. **Check 9 marks.** Check 9 adds "Michael's answers". It does **not** add plain "word for word:": five of his own messages use it (for example "added to CLAUDE.md word for word:").
+
+**Proof:** `RESULT: PASS (checks 1 to 4 and 6 to 10)`, with 184 entries, 240 blocks (178 his words, 62 the builder's record) and 64 in part. 20 deliberate breaks all fail, including a paraphrase put in quotation marks in a note, a misquoted heading, and entry 19's block relabelled as his.
