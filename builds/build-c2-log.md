@@ -970,3 +970,37 @@ Which price the design uses is Michael's decision, still open (3 to 5 trading da
 - **Scratch files:** /private/tmp/claude-501/s/160513502140/scratchpad/tue-1030/ (out-q1.txt to out-q7.txt, out-alpaca.txt, alpaca-orders.json, alpaca-fills.json, alpaca-now.json, ext.json, out-*.txt, review.md).
 
 Research input for a human decision, never an instruction to act. Paper trading only.
+
+## The paging fix, parts 1 and 3: built on `paging-2026-12-15` (`b449668`); group 2 round 1 started (written 11:02 AM CT Tuesday 2026-12-15, by `date`)
+
+**Measured before building** (read only, Alpaca GET on the paper endpoint, 2 s apart; scripts in the session's scratch folder):
+1. **"Empty" never comes as such.** Asked for orders after the last order's own time, Alpaca sends that last order again (one order, already read). Every read ended this way, flat and nested. So the helper ends at a page that brings no order not already read; an empty page ends it the same way. This is the builder's reading of "until a page comes back empty", **to be put to Michael**.
+2. **Paged to the end this way, nested reads are complete for what the worker uses.**
+   - 2026-11-18, 8:40 to 9:40 AM CT (a load hour): 6,083 entries over 35 pages, against 16,854 flat orders. Not one flat order was missed by the parents and their legs.
+   - 2026-12-10 (whole day) and 2026-12-15 (morning): the only flat orders not shown are legs with status `replaced`, the history of the trailing stop's moves (92 this morning, all of them `replaced`).
+3. **Nested lists also return some exit legs as rows of their own.** There were 52 on 2026-12-10 in one whole-day read. In one-hour windows, a leg whose parent was sent in an earlier hour comes back alone. The script drops any row that is a leg of a parent it read. Its 2026-12-10 file had 269 buys, the same as the whole-day read, and this morning's 88 buys equal the 10:30 review's 88 entries.
+4. `created_at` is earlier than `submitted_at` for almost every entry (6,074 of 6,083 that hour, the rest equal). Alpaca's `after` is on the submitted time, so the helper's cursor is the submitted time (the created time only when there is none).
+
+**What was built (group 2: parts 1 and 3 of his decision):**
+- **`stacks/cyrus/src/order-pages.ts`, the one shared helper**, pure. It pages until a page brings nothing new.
+  - At most 50 pages (a caller may ask for fewer), and a time limit of 30 s checked before each page after the first.
+  - Backoff: no wait before pages 1 and 2, then 250 ms doubling to 2 s.
+  - It stops as incomplete if the cursor does not move, and says "complete" only at the end.
+  - Not used by the worker yet; part 2 (group 1) wires it in.
+- **Its tests**, `stacks/cyrus/test/order-pages.test.ts` (8).
+- **`builds/session-tools/alpaca-orders.mjs`, the analysts' kept script.** It imports that same file.
+  - One-hour windows, GET only, paper host only, 2 s between requests, at most 4 tries with waits of 2, 4 and 8 s, and 50 pages and 300 s per window.
+  - Leg rows are dropped, and `replaced` rows are counted apart.
+  - The output file must be under `/private/tmp/claude-501/`.
+- **Both review briefs** gain the paragraph "Reading Alpaca's order list", and their three "`nested=true`" or "count distinct ids" instructions now point to the script. The daily brief also carries his one-time recount for today: the five trading days 2026-12-08 to 2026-12-14, each figure called matches, cut or different.
+- **Part 3:** single-page notes in `tools/trail-trials-core.mjs` and `tools/pair-trials.mjs`. The pair trials run flat with his stop on, at the pause, not only off hours, and the note says so.
+- **Not changed, reported:** the deploy tools (`offhours-deploy.mjs`, `midday-deploy.mjs`) read one page of open orders only to refuse when any is open. A cut page cannot hide every open order.
+
+**Checks:**
+- The changed tests and the typecheck are clean.
+- Full suite 2,989 of 2,989 (143 s).
+- The script refused an output path inside the repo (exit 2).
+
+**Group 2 round 1 (of up to 3)** runs on a detached review copy at `b449668` (`rv/g2-paging`). Part 2 is being built in the worktree `wt/paging-worker` (branch `paging-worker-2026-12-15`).
+
+**Slip, logged:** at about 10:51 AM a test of the script's path check named a file in the home folder outside the project. The folder guard refused the whole command (rule b: "no path in the home folder outside ~/Projects/sib-tech"). Nothing ran; the test was redone with a path inside the project.
