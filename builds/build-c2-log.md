@@ -1849,3 +1849,15 @@ Documentation only. In `builds/c2-decisions-in-force.md` and CLAUDE.md:
 **Proof:** `RESULT: PASS (checks 1 to 4 and 6 to 10)`, with 188 entries, 245 blocks (183 his words, 62 the builder's record) and 66 in part. Check 5 lists the same 12 records as before. No dashes added.
 
 **Next:** group 2 round 1 (of up to 3, stopping at a pass).
+
+## Michael's request of 2026-11-11 (night), saved only at the head of `builds/c2-proposal-2026-11-12.md`, copied word for word (Monday 2026-12-14, night, by his answer 3)
+
+Builder's note (not Michael's words): copied by his answer 3 of 2026-12-14 (night), found by group 2 round 1 of that night. The source is the head of `builds/c2-proposal-2026-11-12.md`: the builder's line that introduces it (copied first, as the builder's, with his correction quoted in it) and his request, the quoted lines, copied byte for byte. The proposal file keeps the original.
+
+Michael's request, word for word (his correction later that night: "every group gets up to 3 review rounds, not 2", and "use all the time until 7:30 AM for both releases"; recorded in CLAUDE.md as a standing rule):
+
+> 2. Proposal, then build after my approval (group 1, up to two rounds; deploy before 7:30 AM only if it passes; load-day morning goes ahead either way):
+>    a. Positions without a stop. Using this week's 13+ cases and the five from this morning, confirm the cause (the take-profit and stop sitting together at Alpaca, so a partial fill or a cancel race cancels the stop). Propose entries that carry only the stop at Alpaca, with the stack selling at the take-profit price from live prices. Fallback: after a partial take-profit, cancel it and place a fresh stop on the remainder at once. Show the expected time without a stop for each.
+>    b. Blocked sales: using PCG at 2:55, say whether the held step 3 (selling against Alpaca's free count) would have helped, and propose it if so.
+>    c. The afternoon load window: the round 3 fix, included in this release.
+>    d. Waits inside Alpaca: the pass rule judges our own steps; the review reports total time without a stop (Alpaca's waits included) as a separate line, per position and the day's worst.
