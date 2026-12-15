@@ -29,6 +29,7 @@ export const STORED_INFO_EVENTS = new Set([
   "pause_list_failed",
   "shadow_list",
   "shadow_warmup",
+  "shadow_open_compare",
   "command",
   "limits_decision",
   "stream_started",

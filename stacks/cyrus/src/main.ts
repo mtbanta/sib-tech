@@ -103,6 +103,7 @@ const shadow = new ShadowWatch({
   dailyBars: (symbols, start, end) => data.dailyBars(symbols, start, end, "sip"),
   tradableSymbols: () => broker.activeTradableSymbols(),
   snapshots: (symbols, timeoutMs) => data.snapshotsRaw(symbols, timeoutMs),
+  trades: (symbols, startIso, endIso, pageToken, timeoutMs) => data.tradesPageRaw(symbols, startIso, endIso, pageToken, timeoutMs),
   busy: () => shadowBusy(),
 });
 
