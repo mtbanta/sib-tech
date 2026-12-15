@@ -1618,3 +1618,45 @@ Research input for a human decision, never an instruction to act. Paper trading 
   - `wt/paging-worker`: part 2, pushed; keep it for tonight;
   - every group 2 review copy is removed;
   - the baseline copy (`rv/p2-base`) is removed.
+
+## Release 5b0891e deployed (v73): the narrowing, alone (written 3:15 PM CT Tuesday 2026-12-15, by `date` 15:13)
+
+Research input for a human decision, never an instruction to act. Paper trading only.
+
+- **The order:** Michael's 1:00 PM item 3, "the narrowing deploys after the close (rollback branch for v72 first), then the end-of-day review". The `tue-eod` wait fired at 3:05:29 PM CT (summary row 3:05:11 PM). The deploy ran first, and the review's analyst started after it.
+- **Rollback branch first:** at 3:05:49 PM, `git ls-remote origin rollback-v72` showed `74fce68` (the live v72). `main` and `origin/main` were both at `3db6849`; the checkout was clean.
+- **The release is `5b0891e`, not `main`'s tip.**
+  - `5b0891e` is the reviewed narrowing merge (group 1 PASS in round 2; parents `8dd0990` and `4d549c4`). It is v72 (`74fce68`) plus the narrowing alone: `src/risk.ts` and three test files.
+  - `main` also holds part 1 of the paging fix (`083abf1`, adding `src/order-pages.ts`, not imported by the worker) and log commits. The checker requires the checkout to be exactly the reviewed commit. Deploying `5b0891e` keeps part 1 out of the image, which matches Michael's "deploy only the narrowing".
+  - The handoff of 1:03 PM said "from a clean clone of `main`". This is a builder's narrowing of that wording, recorded here.
+  - `5b0891e` is on GitHub (in `origin/main`).
+- **The deploy copy:**
+  - a clean clone `--no-local` at `5b0891e`;
+  - `npm ci`, then the full suite through the time-limit script: 2,981 of 2,981, 0 failed, 0 type errors;
+  - `node_modules` was then removed, and `git status --porcelain --ignored` was empty.
+- **The checker:** `offhours-deploy.mjs`, blob `4fbd02c12f64` (the same as v69 to v72).
+  - Check-only at 3:08:47 PM:
+    - checkout `5b0891e`;
+    - Alpaca clock closed, next open 2026-12-16 9:30 ET;
+    - positions 0, open orders 0;
+    - today 2026-12-15 "approved"; `nextDay` null (no row for Wednesday yet at that moment);
+    - stop flag off ("owner command (resume)");
+    - "all checks passed (outside market hours)".
+  - The deploy started at 3:08:55 PM and exited 0 at 21:12:21.566Z. Image `deployment-01M9XRK1V5KB317ZEST1EMAHKM` (69 MB); machine `847319a2d79518` "is now in a good state".
+- **Fly, read with the approved scripts:**
+  - "v73 complete 2026-12-15T21:12:01Z deployment-01M9XRK1V5KB317ZEST1EMAHKM";
+  - the machine is started in sjc.
+- **Logs (since 21:10Z, 22 lines):**
+  - v72's `worker_stopping` (SIGINT, 21:12:06.361Z), then "Main child exited normally with code: 0";
+  - v73's `worker_started` at 21:12:12.573Z with `"deploy":true`, `closeoutMinutesBeforeClose` 15, pauses 10:30 and 12:30, `liveListSize` 25, `liveListTime` "off", `trendPreset` "conservative", `shadowWatch` "on", `watchSetSize` 300;
+  - no error or warn line.
+- **Rollback:**
+  - `rollback-v73` marks `5b0891e`, pushed from the main checkout ("SECRET SCAN (push): clean", 0 commits);
+  - `rollback-v72` (`74fce68`) and `rollback-v71` (`6eed04e`) stay on GitHub.
+- **CLAUDE.md:**
+  - the state line now names v73;
+  - the v72 line is in `builds/claude-md-archive-1.md` after the v71 line, checked EQUAL by script (1,568 bytes);
+  - the range reads "to 2026-12-14 at 9:29 PM, releases v10 to v72".
+- **What runs on Wednesday:** v72's behaviour, plus the narrowing. A record counts as "position gone" only when the positions read was sent at least 10 s after the fill. With no fill time from Alpaca, the limit is more than 60 s after the record's creation, measured from the same moment.
+- **Next:** the end-of-day review (its analyst started at about 3:13 PM), then part 2's options to Michael tonight.
+- **Removed:** the deploy clone `deploy-v73`, after this entry. The live release's rollback needs only the `rollback-v72` branch on GitHub.

@@ -29,7 +29,7 @@ The earlier resume note of 2026-12-08 (3:00 AM CT) and the build-night paragraph
 
 ## Current Stage
 
-**Resume note, 2026-12-15 (Tuesday, 1:05 PM CT, by `date`): the paging work stopped by Michael at a clean point.** Live: **v72** (`74fce68`); rollback branches `rollback-v72` (`74fce68`, on GitHub) and `rollback-v71` (`6eed04e`). Read the C2 log's "Handoff for the next session (written 1:03 PM CT Tuesday 2026-12-15, by `date` 13:02)" and "The paging fix: state at the stop" first.
+**Resume note, 2026-12-15 (Tuesday, 1:05 PM CT, by `date`): the paging work stopped by Michael at a clean point.** **Update, 3:15 PM CT (by `date`): step 1 below is done.** Live: **v73** (`5b0891e`, the reviewed narrowing merge: v72 plus the narrowing alone; part 1 of the paging fix is not in it), deployed at 3:12 PM CT after a full suite (2,981 of 2,981); rollback branches `rollback-v72` (`74fce68`), `rollback-v71` (`6eed04e`), and `rollback-v73` marks `5b0891e`. The end-of-day review's analyst is running. See the C2 log's "Release 5b0891e deployed (v73)". Read the C2 log's "Handoff for the next session (written 1:03 PM CT Tuesday 2026-12-15, by `date` 13:02)" and "The paging fix: state at the stop" first.
 
 **In order, after the close:**
 1. Deploy the narrowing alone (Michael's answer, entry 198).
