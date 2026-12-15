@@ -142,8 +142,9 @@ test("after the route is tried, E1 stays watched: the next sync (positions read 
 });
 
 // The narrowing's limits. One entry E1 (20 AAA, final, its bracket ended), Alpaca's positions read without AAA. The positions read is sent at
-// the sync's clock time (no clock moves before it in these tests); `walkLateMs` moves the clock at E1's store write, inside the walk.
-async function gone(opts: { fillBeforeReadMs: number | null; createdBeforeReadMs: number; walkLateMs?: number }): Promise<boolean> {
+// the sync's clock time (no clock moves before it is sent); `readTakesMs` moves the clock inside the positions read, before it answers (a
+// slow read; group 1 round 1's finding B1 of 2026-12-15); `walkLateMs` moves the clock at E1's store write, inside the walk.
+async function gone(opts: { fillBeforeReadMs: number | null; createdBeforeReadMs: number; walkLateMs?: number; readTakesMs?: number }): Promise<boolean> {
   const s = await setup();
   const r1 = await s.gate.enter(s.signal("AAA"));
   assert.equal(r1.status, "sent");
@@ -154,6 +155,18 @@ async function gone(opts: { fillBeforeReadMs: number | null; createdBeforeReadMs
   const filledAt = opts.fillBeforeReadMs === null ? null : new Date(readAtMs - opts.fillBeforeReadMs).toISOString();
   s.broker.positions = [];
   s.broker.orders = [order({ id: e1.alpacaOrderId!, clientOrderId: e1.clientOrderId, symbol: "AAA", status: "filled", qty: 20, filledQty: 20, filledAvgPrice: 50, filledAt, legs: [order({ id: "e1-tp", side: "sell", type: "limit", limitPrice: 50.13, qty: 20, status: "canceled" }), order({ id: "e1-stop", side: "sell", type: "stop", stopPrice: 49.25, qty: 20, status: "canceled" })] })];
+  if (opts.readTakesMs) {
+    const realList = s.broker.listPositions.bind(s.broker);
+    let slowed = false;
+    s.broker.listPositions = async () => {
+      const out = await realList();
+      if (!slowed) {
+        slowed = true;
+        s.clock.ms += opts.readTakesMs!;
+      }
+      return out;
+    };
+  }
   if (opts.walkLateMs) {
     const realUpdate = s.store.updateOrder.bind(s.store);
     let moved = false;
@@ -189,4 +202,11 @@ test("the narrowing, no fill time from Alpaca: gone only when the record was cre
   assert.equal(await gone({ fillBeforeReadMs: null, createdBeforeReadMs: 60_001 }), true);
   assert.equal(await gone({ fillBeforeReadMs: null, createdBeforeReadMs: 60_000 }), false);
   assert.equal(await gone({ fillBeforeReadMs: null, createdBeforeReadMs: 60_000, walkLateMs: 120_000 }), false);
+});
+
+test("the narrowing: the age is taken when the positions read is sent, not when it answers (a read taking 2 s; group 1 round 1's finding B1)", async () => {
+  assert.equal(await gone({ fillBeforeReadMs: 9_000, createdBeforeReadMs: 12_000, readTakesMs: 2_000 }), false, "sent 9 s after the fill, answered 11 s after it: stays open");
+  assert.equal(await gone({ fillBeforeReadMs: 9_999, createdBeforeReadMs: 12_000, readTakesMs: 2_000, walkLateMs: 60_000 }), false, "and a late walk on top changes nothing");
+  assert.equal(await gone({ fillBeforeReadMs: 10_000, createdBeforeReadMs: 12_000, readTakesMs: 2_000 }), true, "sent 10 s after the fill: gone");
+  assert.equal(await gone({ fillBeforeReadMs: null, createdBeforeReadMs: 59_000, readTakesMs: 2_000 }), false, "no fill time: created 59 s before the read was sent stays open, though 61 s before it answered");
 });
