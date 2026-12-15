@@ -619,3 +619,354 @@ No deploy during market hours.
 - Part 3: the trial tools get the note or the helper, decided in the build.
 - The deploy tools (`offhours-deploy.mjs`, `midday-deploy.mjs`) read one page of open orders only to refuse when any is open. A cut page cannot hide every open order. They are not in his list and are reported, not changed, unless he says otherwise.
 - The deploy goes out after the close with the narrowing, through the off-hours checker, `rollback-v72` first.
+
+
+## Tuesday 2026-12-15 10:30 review (analyst tue-1030, read only), saved in full (written 10:49 AM CT Tuesday 2026-12-15, by `date` 10:48 AM)
+
+Per Michael's item 4 of 2026-12-15 (morning). The wait `tue-midday` fired at 10:30:30 (`midday` 16:30:21.550Z, `middayFlat` yes). The analyst's prompt was `analyst-common.txt`, with one addition from the builder: a method note from that morning's paging finding, telling it to read Alpaca's order list flat in bounded windows instead of `nested=true`.
+
+**Builder's notes on the hand-back (not the analyst's words):**
+- **The analyst's flat reads stopped at a page under 500.** That was the old end rule, but flat pages are not cut short (the paging finding), and its three windows held 374 orders in all. Michael's paging fix (entry 194), decided during this review, replaces that end rule for every later review.
+- **Fly route.** The analyst read Fly's metrics through Fly's managed Prometheus with `FLY_METRICS_TOKEN`, read by a Node reader. That is the route of CLAUDE.md's "Fly metrics token" rule and the brief's section 6. The builder's prompt named only the two Fly scripts: an omission in the prompt, not a slip by the analyst.
+- **Its slips** (2: a compound one-liner reading its own scratch file, and a key-names script run outside the time limit) and its 0 guard refusals are in its own words below.
+- **The builder's own refusal at 10:30:** reading the wait's task output file was refused by the folder guard (rule d: "claude temporary folders: only this project's; task outputs only this session's own, never from a subagent"). That file is under an earlier session id. The wait's own result file was read instead.
+
+### Tuesday 2026-12-15 mid-day session review (v72, `74fce68`; normal day; shadow watch on; capped entries on at 0.2%; exit pairs on; trail on, uncapped; bracket stop 1%, take-profit 2%; R1 off)
+
+Analyst tue-1030, read only, from about 10:31 to 10:45 AM CT (`date` read 10:31:15 at the start and 10:39:50 before writing). All times are CT unless marked UTC. Close-out seconds count from 10:30:00. They are on the worker's clock unless marked Alpaca or database; the gap between the clocks was not measured. M means measured, I means inferred. **Method note:** the brief's `nested=true` reads were replaced by the flat method in the builder's method note. That is 3 bounded windows (8:00 to 9:00, 9:00 to 10:00 and 10:00 to 10:45 CT), `status=all`, `direction=asc`, `limit=500`, `after` and `until` both set, paged until a page held under 500, and duplicates dropped by id. It gave 3 pages (145, 177, 52), all short, so 374 distinct orders. Per-fill times come from Alpaca's fill activities (270 fills today). This is research input for a human decision, never an instruction to act. Paper trading only.
+
+#### Michael's items for today: the shadow watch, both opening prices, stall rows
+
+**Stall rows:** no `alpaca_stall` or `alpaca_stall_ridden` row today (M; there was also no row whose name contains "stall"). No `shadow_error` row. The only warning today was `order_stream` "authenticating" at 8:25:06.678, at Armed; it was live 0.1 s later (M).
+
+**Shadow watch rows (all 5 today, in full; M).**
+1. **`shadow_watch_set`, stored 8:16:03.592 (database).**
+   - Universe 5,121. `passFloor` 716 and `passTradable` 716. Alpaca listed 13,551 tradable assets. `size` 300, `floor` 100,000,000 and `maxPrice` 250.
+   - `smallestAvgDollarVolume` 277,315,982. `newestBarDate` 2026-12-14. `tries` 1, `ms` 3,092.
+   - `fixedInCode`: `pollMs` 15,000; presets conservative and aggressive; `minPrice` 10; `holdMinPresent` 0.8.
+   - **This is the first day of Michael's decisions 2 and 3 of 2026-12-14** (reads every 15 s; the hold rule judges only the reads that exist, at least 80% present).
+2. **`shadow_list`, window "open", stored 8:45:01.188.**
+   - Rounds: first 8:30:00.956, last 8:45:00.652. 61 rounds, 61 good (`roundsOk` 61), `failedRounds` {}, `skippedBusy` 0, `stoppedAfterFailures` false.
+   - Round times: median 449 ms, longest 589 ms. `roundTimes` were every 15 s, from 1 s to 901 s after 8:30.
+   - `minRateRemaining` 197, `watchSet` 300, `ceilingUsd` 250, `cushionFraction` 0.002.
+   - **Aggressive:** 105 qualified, 30 listed. Skips: "not up enough" 195. The list: ANT 2.38% 128.81, SPCX 1.67% 149.41, ORCL 4.48% 107.48, CBRS 2.57% 106.93, SHOP 1.99% 169.53, INTC 1.15% 52.8, CRWV 2.31% 41.22, MRVL 1.49% 152.68, VZ 0.7% 48.31, KLAC 0.31% 137.325, IREN 1.66% 11.92, MDLZ 0.42% 63.235, NBIS 0.94% 88.22, DVN 0.98% 40.19, TEVA 1.69% 39.21, STM 0.78% 40.09, XEL 0.78% 77.9, BE 1.72% 181.11, LYB 1.37% 47.06, PLD 1.84% 129.58, GLW 0.75% 101.205, NU 1.52% 12.73, BA 1% 153.1, SMCI 1.25% 21.49, PSX 1.11% 232.935, CEG 1.79% 242.74, TGT 0.89% 164.265, SCHW 0.37% 91.07, SN 0.61% 245.84, RKLB 3.17% 58.83.
+   - **Conservative:** 44 qualified, 30 listed. Skips: "not up enough" 254, "not held above the reference" 2. `holdGap` false; `holdSlots` 21, `holdSlotsGood` 21, `holdSlotsNeeded` 17. The list: ANT 2.38% 128.81, SPCX 1.67% 149.41, ORCL 4.48% 107.48, CBRS 2.57% 106.93, SHOP 1.99% 169.53, INTC 1.15% 52.8, CRWV 2.31% 41.22, MRVL 1.49% 152.68, TEVA 1.69% 39.21, BE 1.72% 181.11, LYB 1.37% 47.06, PLD 1.84% 129.58, NU 1.52% 12.73, SMCI 1.25% 21.49, PSX 1.11% 232.935, CEG 1.79% 242.74, RKLB 3.17% 58.83, ALAB 1.83% 193.97, PCG 1.73% 14.71, VST 2.25% 131.07, EOG 1.28% 137.84, NXPI 1.53% 247.98, HAL 1.71% 27.015, JBL 1.58% 237.78, KMI 1.09% 31.145, HZN 1.01% 77.57, IONQ 2.65% 29.07, VSAT 2.31% 64.71, APLD 2.93% 10.72, OKE 1.02% 88.54.
+   - `overlapWithLiveList` 1 and `overlapWithProvisional30` 8.
+   - **Unlike Monday, the conservative list is not empty.** All 21 hold slots had a read, with no busy skip.
+   - Snapshot requests: about 61 × 3 = 183 in 15 minutes, against Monday's 90 at 30 s (I: 300 names in batches of 100, every round good).
+3. **`shadow_open_compare`, stored 8:45:02.285 (1.1 s after the open window's row).** Its figures are in the next block.
+4. **`shadow_warmup`, stored 8:55:00.256.**
+   - All 25 names reached 12 prints (`reached` 25). The median was 52 s.
+   - Each name's seconds: BA 25, PM 85, RH 61, AFL 86, BIP 363, BMY 29, CMG 16, CNQ 22, EAT 52, EIX 76, FLS 335, FTI 39, LNC 164, PFG 40, SLS 63, UNM 280, VIK 290, BBIO 327, BRZE 100, DKNG 8, HIMS 43, ORCL 1, ORKA 48, RPRX 22, RYTM 38.
+5. **`shadow_list`, window "pause1", stored 10:29:30.689.**
+   - Rounds: first 10:15:00.284, last 10:29:30.253. 59 of 59 good, `skippedBusy` 0, median 432 ms, longest 589 ms, `minRateRemaining` 197.
+   - **Aggressive:** 26 qualified and 26 listed; "not up enough" 274. The list: ANT 0.54%, BAC 0.4%, RBLX 0.77%, CRWD 0.73%, PCG 0.65%, ROST 0.52%, ORLY 0.33%, MRK 0.3%, F 0.31%, GH 0.58%, NKE 0.38%, TGT 0.39%, CEG 0.32%, RIVN 0.46%, OKTA 1%, LYB 0.4%, STM 0.34%, FROG 0.84%, NTSK 0.63%, IONQ 0.45%, TER 0.33%, ALAB 0.78%, FIS 0.35%, ROIV 0.31%, RDDT 0.35%, TWST 1.77%.
+   - **Conservative:** 3 qualified and listed: ANT 1.48% 130.385, CRWD 1.15% 234.78, OKTA 1.43% 204.32. Skips: "not up enough" 296, "not held above the reference" 1. `holdSlotsGood` 21 of 21 (17 needed).
+   - `overlapWithLiveList` 0 and `overlapWithProvisional30` null. About 177 snapshot requests (I).
+
+**Both opening prices (`shadow_open_compare`; M).**
+- **Coverage:** `found` 300 of 300 in `watchSet`; `unknown` [] and `none` []. `opens` holds 300 names (checked).
+- **Spans** (each `complete` true, 1 page each):
+  - 0 to 10 s after the open: 274 of 300 found;
+  - 10 to 60 s: 18 of 26;
+  - 60 to 905 s: 8 of 8.
+  - The 8 names whose first trade came over 60 s after the open: ALNY 60.6 s, KYMR 60.8 s, DHI 69.3 s, DOCU 86.3 s, UPS 121.4 s, VIK 239 s, FTAI 267.2 s, HAS 333 s.
+- **Differences:**
+  - `differ` 167 of 300 (rechecked: 167).
+  - `medianAbsDiffPct` 0.019 over all 300 (rechecked: 0.0198). The median over the 167 that differ is 0.195% (mine).
+  - `maxAbsDiffPct` 1.893: MTSI (242.485 against 237.895, 0.4 s), with ACN close behind (230.87 against 235.24, 6.1 s), both 1.893%.
+  - The next largest: CHKP 1.694% [167.63, 170.47, 0.2 s], TWST 1.370% [99.625, 100.99, 0.4 s], BR 1.321% [190.82, 193.34, 33.2 s], RPRX 1.209% [67.415, 68.23, 46.1 s], DLR 1.203% [164.64, 162.66, 1.2 s], DASH 1.165% [172.48, 174.49, 0.7 s], LULU 1.116% [93.18, 94.22, 1.6 s], ORLY 1.072% [89.515, 90.475, 0.5 s].
+- **The read's cost:** `requests` 3, `minRateRemaining` 197, `ms` 1,095.
+- **Would the choice have changed a name's qualification (Michael's question 2)?** Counted from `changed`. A list change is a separate figure.
+  - **Aggressive: 16 names changed** (105 qualified on the day bar, 103 on the first trade).
+    - 7 became qualified on the first trade: DUK, AMT, ENTG, FANG, HAS, FSLR, AME.
+    - 9 stopped qualifying on the first trade: SO, KDP, MNST, DG, WM, LTH, AVAV, BR, TWST.
+    - **The 30-name list would differ by one swap:** ENTG in, RKLB out.
+  - **Conservative: 7 names changed** (44 qualified on the day bar, 47 on the first trade).
+    - 5 became qualified on the first trade: NBIS, BA, VRT, SN, DLR.
+    - 2 stopped qualifying: TEL, VKTX.
+    - **The 30-name list would differ by 4 swaps:** NBIS, BA, SN and VRT in; IONQ, VSAT, APLD and OKE out. Those 4 did not change qualification. The 30-name cap pushed them out (I, from the counts). DLR qualified but did not rank into the 30.
+- **Every watched name, as [IEX day bar open] / [first trade at or after 8:30] ([its seconds after the open]):**
+
+```
+AAL 12.92 / 12.92 (1 s); AAOI 32.89 / 32.89 (0.3 s); ABNB 186.6 / 188.26 (1.1 s); ABT 104.1 / 104.54 (6.6 s); ACN 230.87 / 235.24 (6.1 s); ADBE 203.155 / 203.155 (0.2 s)
+ADSK 227.33 / 227.265 (3.8 s); AEE 105.9 / 105.875 (9.8 s); AEM 167.66 / 167.66 (2.6 s); AEP 123.03 / 122.75 (3.1 s); AER 172.55 / 172.55 (0.8 s); AFL 111.785 / 111.785 (2.1 s)
+AFRM 65.04 / 65.04 (1.9 s); AKAM 110.015 / 110.59 (0.4 s); ALAB 190.49 / 190.49 (1.6 s); ALL 249.63 / 249.63 (4.6 s); ALNY 168.75 / 168.75 (60.6 s); AME 230.24 / 228.075 (1.6 s)
+AMT 190.4 / 190 (2.2 s); ANET 191.92 / 191.92 (0.9 s); ANT 125.81 / 125.81 (0.2 s); APH 73.09 / 73.065 (0.9 s); APLD 10.415 / 10.415 (0.1 s); APO 107.58 / 107.58 (0.9 s)
+ASTS 23.305 / 23.305 (0.3 s); ATI 205.63 / 205.63 (0.8 s); AVAV 130.6 / 131.6 (0.4 s); AWK 158.08 / 158.08 (5.1 s); AZN 181.16 / 181.16 (0.3 s); B 33.78 / 33.82 (16.7 s)
+BA 151.59 / 151.48 (4.8 s); BAC 44.145 / 44.145 (1.1 s); BAH 106.42 / 106.41 (25.4 s); BBY 93.94 / 93.94 (2.3 s); BDX 207.41 / 208.92 (0.9 s); BE 178.04 / 178.04 (1.7 s)
+BKNG 155.22 / 154.53 (0.8 s); BKR 44.55 / 44.55 (1.5 s); BMNR 11.1 / 11.1 (0.5 s); BMY 54.22 / 54.23 (1.6 s); BNY 135.83 / 135.83 (0.9 s); BR 190.82 / 193.34 (33.2 s)
+BSX 45.14 / 45.14 (1.2 s); BTSG 68.76 / 68.76 (1.5 s); BURL 222.93 / 223.94 (3.9 s); BX 110.64 / 110.64 (1.3 s); C 105.545 / 105.46 (4.8 s); CARR 50.3 / 50.3 (1.6 s)
+CBRE 132.58 / 132.635 (1.2 s); CBRS 104.25 / 104.25 (0.7 s); CCL 28.795 / 28.795 (0.9 s); CDE 12.48 / 12.51 (0.9 s); CEG 238.46 / 237.57 (1.1 s); CFG 53.62 / 53.9 (10.1 s)
+CHKP 167.63 / 170.47 (0.2 s); CHRW 144.53 / 144 (6 s); CHTR 175.5 / 175.5 (2.4 s); CHWY 28.01 / 28.01 (1 s); CHYM 33.875 / 33.92 (0.3 s); CIEN 254.97 / 255.28 (2.4 s)
+CL 95.97 / 96.08 (0.8 s); CLS 203.335 / 203.335 (2.3 s); CMCSA 26.7 / 26.87 (1.1 s); CMG 38.165 / 38.165 (12.6 s); CNC 60.26 / 60.29 (2 s); CNP 39.85 / 39.97 (5.1 s)
+CNQ 43.335 / 43.335 (0.4 s); COF 167.625 / 167.7 (1.1 s); COIN 94.25 / 94.18 (1.1 s); COP 123.84 / 123.81 (1.1 s); CPRT 32.81 / 32.81 (0.2 s); CRCL 43.19 / 43.21 (2.8 s)
+CRDO 85.69 / 85.69 (4 s); CRH 88.23 / 88.32 (1.7 s); CRM 165.265 / 165.265 (5 s); CRWD 230.92 / 230.745 (0.2 s); CRWV 40.29 / 40.25 (0.2 s); CSCO 120.55 / 120.805 (0.1 s)
+CSX 48.02 / 48.135 (0.7 s); CTAS 219.74 / 220.51 (9.9 s); CTSH 60.485 / 60.485 (0.4 s); CVNA 79.01 / 79.01 (1.1 s); CVS 79.86 / 79.86 (1.5 s); CVX 193.51 / 193.51 (7.7 s)
+D 63.735 / 63.67 (3.1 s); DAL 83.17 / 83.17 (0.9 s); DASH 172.48 / 174.49 (0.7 s); DDOG 178.93 / 178.55 (0.3 s); DECK 76.54 / 76.54 (0.9 s); DG 140.485 / 140.93 (4.8 s)
+DHI 138.58 / 138.25 (69.3 s); DHR 222.1 / 223.925 (5.1 s); DIS 133.89 / 133.81 (5 s); DKS 131.96 / 132.29 (1.4 s); DLR 164.64 / 162.66 (1.2 s); DLTR 146.2 / 147.015 (0.6 s)
+DOCU 80.35 / 80.35 (86.3 s); DUK 126.88 / 126.745 (1.1 s); DVN 39.8 / 39.8 (1 s); DXCM 77.1 / 77.405 (0.6 s); EBAY 103.955 / 103.76 (2 s); EL 107.54 / 107.75 (2 s)
+EMR 153.76 / 153.76 (0.7 s); ENTG 134.74 / 134.075 (0.4 s); EOG 136.1 / 136.1 (0.5 s); EQT 47.96 / 47.92 (0.9 s); ETR 100.8 / 100.8 (0.8 s); EW 106.56 / 106.56 (1.3 s)
+EXC 43.26 / 43.24 (0.2 s); EXPE 246.6 / 245.185 (6.5 s); F 11.59 / 11.62 (5.3 s); FANG 165.91 / 164.65 (9.2 s); FAST 51.99 / 51.98 (5 s); FCX 48.58 / 48.58 (2.9 s)
+FER 61.36 / 61.36 (1.8 s); FERG 241.02 / 241.02 (1.5 s); FIS 23.04 / 23.04 (1.1 s); FISV 48.13 / 48.275 (3 s); FITB 45.75 / 45.75 (0.8 s); FLEX 72.3 / 72.3 (1.8 s)
+FOXA 70.17 / 69.93 (3 s); FROG 105.72 / 105.72 (4.3 s); FSLR 145.35 / 144.81 (0.2 s); FTAI 183.945 / 185.75 (267.2 s); FTNT 171.1 / 171.51 (1 s); GDDY 102.09 / 102.09 (0.8 s)
+GH 166.01 / 165.2 (1.1 s); GILD 159.66 / 159.6 (0.1 s); GIS 31.41 / 31.41 (1 s); GLW 100.45 / 100.53 (1.2 s); GM 82.75 / 83.02 (0.8 s); GME 20.17 / 20.17 (1 s)
+HAL 26.56 / 26.56 (2.6 s); HAS 118.57 / 117.81 (333 s); HBAN 12.81 / 12.84 (1.7 s); HL 11.745 / 11.745 (2.7 s); HON 223.98 / 223.98 (1.1 s); HONA 162.27 / 162.45 (0.3 s)
+HOOD 66.765 / 66.735 (0.6 s); HPE 41.75 / 41.75 (2.7 s); HPQ 27.475 / 27.475 (1.6 s); HSY 178.51 / 178.42 (1 s); HUT 54.16 / 54.05 (1.1 s); HWM 239.165 / 238.995 (0.9 s)
+HZN 76.795 / 76.73 (1.1 s); IBKR 77.7 / 77.7 (1.1 s); ICE 176.86 / 176.83 (0.8 s); INSM 170.42 / 170.37 (2.6 s); INTC 52.2 / 52.2 (0.1 s); IONQ 28.32 / 28.32 (1.2 s)
+IP 30.69 / 30.69 (5.7 s); IR 82.945 / 82.95 (1.2 s); IREN 11.725 / 11.725 (0.3 s); JBL 234.09 / 234.01 (0.9 s); JCI 133.76 / 133.76 (10.6 s); KDP 32.98 / 33.1 (0.4 s)
+KEY 17.555 / 17.555 (1 s); KHC 24.38 / 24.38 (0.9 s); KKR 87.82 / 87.49 (7.2 s); KLAC 136.895 / 136.895 (0.4 s); KMB 104.49 / 104.425 (1.5 s); KMI 30.81 / 30.78 (2.1 s)
+KO 93.395 / 93.395 (1.7 s); KR 67.92 / 68.17 (2 s); KYMR 156.63 / 156.63 (60.8 s); LEN 72.81 / 72.81 (1 s); LOW 224.985 / 225.37 (2.6 s); LPLA 246.36 / 246.36 (0.1 s)
+LRCX 175.925 / 175.925 (0.2 s); LSCC 158.44 / 157.075 (0.4 s); LTH 44.935 / 45.11 (41.5 s); LULU 93.18 / 94.22 (1.6 s); LUV 42.94 / 42.94 (15.5 s); LYB 46.425 / 46.425 (1 s)
+LYV 193.67 / 194.04 (0.7 s); MCHP 57.51 / 57.35 (0.4 s); MDLN 40.99 / 40.99 (12.6 s); MDLZ 62.97 / 62.98 (1.1 s); MDT 94.2 / 94.17 (1.1 s); MET 87.61 / 87.445 (1.8 s)
+MMM 181.72 / 181.72 (1.1 s); MNST 43 / 43.015 (0.6 s); MO 75.785 / 75.785 (1.5 s); MRK 137.085 / 138.03 (12.3 s); MRNA 231.32 / 231.32 (1.3 s); MRSH 208.045 / 208.045 (10 s)
+MRVL 150.44 / 150.44 (0.5 s); MS 160.45 / 160.45 (1.2 s); MSTR 58.35 / 58.53 (0.2 s); MTSI 242.485 / 237.895 (0.4 s); NBIS 87.4 / 87.02 (0.2 s); NDAQ 109.5 / 109.5 (1 s)
+NEE 80.38 / 80.38 (1 s); NEM 104.765 / 104.5 (1.7 s); NFLX 59.44 / 59.47 (0.8 s); NKE 34.54 / 34.55 (1.3 s); NOW 78.6 / 78.65 (1.3 s); NRG 101.21 / 100.805 (25.9 s)
+NTAP 166.15 / 166.26 (5.7 s); NTSK 33.51 / 33.64 (1.1 s); NU 12.54 / 12.54 (1.2 s); NUE 244.25 / 244.25 (1.2 s); NVDA 123.1 / 123.11 (0 s); NVO 39.51 / 39.52 (1.1 s)
+NVT 112.52 / 112.5 (2.6 s); NXPI 244.25 / 244.25 (0.5 s); O 59.13 / 59.13 (1 s); ODFL 167.39 / 167.715 (1 s); OKE 87.645 / 87.21 (1.2 s); OKTA 201.26 / 201.26 (1.4 s)
+ON 61.685 / 61.505 (0.1 s); ORCL 102.87 / 102.87 (0.8 s); ORLY 89.515 / 90.475 (0.5 s); OXY 48.35 / 48.35 (1 s); PBR 15.18 / 15.18 (1.1 s); PCAR 107.26 / 107.26 (1.1 s)
+PCG 14.46 / 14.46 (1 s); PEP 139.11 / 139.11 (0.5 s); PFE 27.33 / 27.33 (1.1 s); PG 172.35 / 172.42 (11.5 s); PGR 219.73 / 219.73 (6 s); PLD 127.245 / 127.245 (0.9 s)
+PLTR 179.66 / 179.705 (0.2 s); PM 182.64 / 182.64 (2.9 s); PNC 193.12 / 194.77 (0.9 s); PPL 32.56 / 32.56 (2.4 s); PR 18.8 / 18.8 (3.4 s); PSX 230.37 / 230.37 (0.9 s)
+PYPL 54.88 / 54.885 (0.1 s); QCOM 149.55 / 149.385 (0.5 s); RBLX 69.705 / 69.705 (0.1 s); RBRK 102.06 / 101.85 (3.2 s); RDDT 91.95 / 91.82 (5.5 s); RF 23.91 / 23.91 (0.9 s)
+RIOT 16.18 / 16.125 (0.1 s); RIVN 12.02 / 12.025 (0.4 s); RKLB 57.02 / 57.03 (1.4 s); RKT 15.68 / 15.68 (0.9 s); ROIV 44.25 / 44.285 (0.3 s); ROST 194.97 / 194.645 (2.8 s)
+RPRX 67.415 / 68.23 (46.1 s); RTX 205.67 / 206.475 (1.3 s); RVMD 177.83 / 179.14 (55.4 s); S 30.98 / 30.98 (0.9 s); SAIL 24.88 / 24.93 (0.5 s); SAP 197.93 / 197.94 (1.7 s)
+SBUX 104.58 / 104.58 (3.7 s); SCHW 90.73 / 90.75 (1.1 s); SHOP 166.215 / 166.215 (0.8 s); SLB 42.385 / 42.385 (1.3 s); SMCI 21.225 / 21.225 (0.3 s); SN 244.34 / 242.33 (2.3 s)
+SNDK 86.82 / 86.82 (0.1 s); SO 92.51 / 92.68 (0.1 s); SOFI 12.55 / 12.55 (1 s); SPCX 146.955 / 146.925 (0.3 s); SPG 226.41 / 226.37 (3.1 s); SRE 78.41 / 78.29 (5.7 s)
+STM 39.78 / 39.78 (0.5 s); SUNB 76.39 / 76.39 (2 s); SYY 77.88 / 77.88 (4.5 s); T 22.53 / 22.53 (0.8 s); TEAM 124.93 / 125.03 (2.1 s); TEL 202.77 / 203.2 (5.6 s)
+TER 223.69 / 223.72 (0.8 s); TEVA 38.56 / 38.56 (2.1 s); TFC 40.93 / 40.95 (5 s); TGT 162.815 / 163.365 (1.6 s); TJX 137.83 / 138 (2.5 s); TKO 218.43 / 218.62 (1.3 s)
+TMUS 157.52 / 159.18 (1 s); TSCO 35.1 / 35.1 (0.4 s); TTWO 209 / 210.34 (0.5 s); TWLO 172.68 / 172.68 (3 s); TWST 99.625 / 100.99 (0.4 s); U 48.985 / 49.24 (1 s)
+UAL 111.515 / 111.515 (1.4 s); UBER 60.48 / 60.48 (1.2 s); UPS 109.41 / 109.33 (121.4 s); USB 51.315 / 51.31 (1 s); VIK 95.79 / 95.97 (239 s); VKTX 40.28 / 40.335 (0.4 s)
+VMRK 66.53 / 66.53 (1.1 s); VRNS 49.69 / 49.69 (1.4 s); VRSK 211.975 / 211.965 (1 s); VRT 172.54 / 171.78 (1.5 s); VSAT 63.25 / 63.25 (0.6 s); VST 128.185 / 127.795 (1.2 s)
+VZ 47.975 / 47.975 (1.3 s); WCN 171.155 / 171.155 (1.2 s); WDAY 163.44 / 164.73 (0.2 s); WFC 73.39 / 73.63 (0.9 s); WM 238.45 / 239.95 (16.5 s); WMB 69.43 / 69.37 (2.9 s)
+WMT 122.68 / 122.8 (1 s); XEL 77.3 / 77.29 (1.2 s); XOM 149.045 / 148.53 (5.3 s); XYZ 73.83 / 74 (18.8 s); YUM 170.97 / 171 (10.7 s); ZTS 80.8 / 80.8 (0.9 s)
+```
+
+Which price the design uses is Michael's decision, still open (3 to 5 trading days of both prices, from today; this is day 1). No recommendation is made here.
+
+#### Close-out lead lines (10:30, 25 positions)
+
+1. **Time without a stop. Worst UNM 11.68 s, median 0.97 s, total 74.05 s.** Each figure runs from the stop's `canceled_at` to the last share sold, both Alpaca's clock, from Alpaca's records (M). `stop_raise_ended.withoutStopMs` agrees for VIK, RYTM, RPRX and UNM to the millisecond.
+   - **Over the 5.4 s benchmark: 6 positions.**
+     - 5 were never moved: UNM 11.68, VIK 11.49, SLS 9.83, RPRX 9.35, RYTM 8.62. Their stops lasted until the cancel-all (Alpaca 09.456 to 09.482), then they waited for their market sales.
+     - ORKA 10.74: the move sold 1 of 2 shares at 05.359, its raised stop was cancelled by Alpaca at that piece (05.361), and the last share was sold at market at 16.096.
+   - 7 moves filled in pieces: LNC 3.88, BRZE 2.19, EIX 1.93, PFG 1.20, ORCL 1.19, FLS 0.99, AFL 0.97.
+   - 12 moves filled in one piece and kept their stop until the fill: 0 s (BA, BBIO, BIP, BMY, CMG, CNQ, DKNG, EAT, FTI, HIMS, PM, RH).
+   - Monday was 4.60 / 0.37 / 20.68 (worst / median / total, 20 positions). Friday was 4.26 / 0 / 17.24.
+2. **Leftovers: 6.**
+   - 5 positions were never moved. The lane held them with "the sale's read is over 4000 ms old" (`move_phase_skips`). Each was sold whole at market: RPRX 3, RYTM 1, SLS 20, UNM 3 (2 then 1 piece) and VIK 2.
+   - ORKA: the move filled 1 of 2 shares; its rest was cancelled by the cancel-all at 09.467 (Alpaca), and the remaining share was sold at market.
+3. **Market sales below the stop: 1.** ORKA, 1 share at 109.40 against its stop of 109.46: 0.06 dollars below the stop (M). The other 5 market sales filled above their stops: RPRX 67.05 against 66.28; RYTM 127.10 against 126.11; SLS 11.79 against 11.65; UNM 70.32 against 69.54; VIK 94.99 against 94.80. **Totals: 1 share, 0.06 dollars.**
+4. **Time to last sale: 21.14 s** (UNM's last piece, Alpaca 21.136; the due time is on the worker's clock, so two clocks). Monday was 7.48 s and Friday 7.90 s.
+5. **Time to confirmed flat: 21.51 s.** This is the `liquidation_result` with `flat` true, stored at 16:30:21.512 (database). Monday was 13.84 s and Friday 11.86 s. The `closeout_result` was stored at 21.535 and the day phase `midday` at 21.550 (`middayFlat` yes).
+
+**Why the close-out was slow (M, with the cause marked I):**
+- **Five positions were held out of the move phase** by the lane's view-age check (`MOVE_VIEW_MAX_AGE_MS`, 4,000 ms). This is a designed hold. The phrase "over 4000 ms old" does not appear in archives 19 to 24 of the C2 log (grep, M), so this is likely its first live appearance (I). `move_phase_sends` shows:
+  - 20 replaces from 01.822 to 04.563, a span of 2,741 ms;
+  - at most 4 in flight (`parallel` 4);
+  - `stoppedBy` "the sale's read is over 4000 ms old".
+- The sale's positions read began at 00.572 (361 ms) and its open orders read at 00.933 (593 ms). So the view passed 4 s at about 04.57, just as the 21st replace was due (I).
+- **The replaces were answered slowly:** `answerMs` ranged from 105 to 1,378 ms (LNC 1,378, ORCL 1,282). Monday's 20 replaces took 2,287 ms in all.
+- Today there were 25 positions against Monday's 20. With 4 in flight and these answer times, about 20 fit inside the 4 s (I).
+- **The five held positions waited for the fill wait and the cancel-all, then for one-at-a-time market sales.** Each market sale ran the sell gate's own two reads first, open orders then positions, taking 220 to 930 ms each (`timing.reads`, `by: "gate"`). So the six market sales went out at Alpaca 14.344, 16.235, 17.329, 17.513, 19.401 and 20.459.
+- **Alpaca's reads were slow throughout:**
+  - the wait's open-orders reads took 825, 1,239 and 755 ms;
+  - an order sync overlapped the close-out, from about 16:30:03.8 to 14.06 (`sync_slow`, 10,279 ms, 13 older lookups of 237 to 1,507 ms);
+  - a second sync was slow at 17.167 (3,068 ms).
+
+**Close-out detail (M).**
+- **Timing (B):** `triggeredBy` "timer"; due 00.000, triggered 00.002, started 00.047, sale 00.496, move phase 01.527, first replace sent 01.822, last 04.563, fill wait end 07.563 (I: last send plus 3 s), cancel-all sent 09.133 and answered 09.563.
+  - Monday: cancel-all sent 07.780. Friday: 06.249.
+- **Moves:** 20 tried, 20 accepted, 0 refused. No `move_replace_refused` row; **no refused replace at all**.
+  - `floorWhy`: fresh_bid 14, stale_quote 5 (BBIO, EIX, ORKA, PM, RH), under_floor 1 (FLS), trade 0, no_quote 0.
+  - No "fresh_bid" move fell in the skip case (bid less 1 cent at or above the old limit).
+  - Every move's limit was its stop plus 2 cents (20 of 20), and all 20 were accepted.
+  - **Every fill was at or above its limit, and every fresh_bid fill at or above its bid less 1 cent** (M, from Alpaca's fills).
+  - Filled within the fill wait: 18 of 20. LNC finished 10 ms after it (07.573); ORKA was partial (1 of 2).
+  - Time to fill (`timeToFillMs`): lowest 599 (BMY), median 2,107, highest 4,367 (LNC).
+  - `fallback` true: 1 (ORKA; backup sold 1).
+  - `stopCancelledByAlpaca`: true 20 of 20. `liveUpdates` true for all.
+  - Against Friday's 60% whole: 19 of 20 moves sold the whole position (95%).
+- **Per-move table** (requests sent on the worker's clock; fills on Alpaca's):
+
+| Sent (10:30:) | Symbol | Shares | Old TP | New limit | Stop | Bid | Quote age ms | Why | Accepted | Answer ms | Filled (Alpaca) | Time to fill ms | Fallback | Backup sold | Stop cxl by Alpaca |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 01.822 | AFL | 2 | 133.81 | 111.76 | 111.74 | 112.08 | 625 | fresh_bid | yes | 758 | 05.291 | 3,470 | no | 0 | yes |
+| 01.822 | BBIO | 2 | 108.82 | 90.22 | 90.20 | 90.92 | 21,322 | stale_quote | yes | 105 | 02.674 | 852 | no | 0 | yes |
+| 01.822 | BA | 1 | 181.92 | 150.98 | 150.96 | 151.15 | 729 | fresh_bid | yes | 334 | 03.329 | 1,507 | no | 0 | yes |
+| 01.823 | BIP | 5 | 55.80 | 46.60 | 46.58 | 47.00 | 965 | fresh_bid | yes | 487 | 03.293 | 1,470 | no | 0 | yes |
+| 01.928 | BMY | 4 | 64.00 | 52.82 | 52.80 | 53.27 | 135 | fresh_bid | yes | 278 | 02.527 | 599 | no | 0 | yes |
+| 02.156 | BRZE | 5 | 55.96 | 46.18 | 46.16 | 46.67 | 52 | fresh_bid | yes | 510 | 06.004 | 3,848 | no | 0 | yes |
+| 02.206 | CMG | 6 | 44.72 | 36.91 | 36.89 | 37.22 | 52 | fresh_bid | yes | 899 | 04.354 | 2,148 | no | 0 | yes |
+| 02.310 | CNQ | 5 | 51.64 | 42.62 | 42.60 | 42.89 | 316 | fresh_bid | yes | 267 | 04.417 | 2,107 | no | 0 | yes |
+| 02.577 | DKNG | 15 | 18.78 | 15.93 | 15.91 | 16.08 | 345 | fresh_bid | yes | 450 | 03.864 | 1,287 | no | 0 | yes |
+| 02.579 | EAT | 1 | 255.24 | 210.59 | 210.57 | 211.61 | 743 | fresh_bid | yes | 455 | 04.035 | 1,456 | no | 0 | yes |
+| 02.666 | EIX | 3 | 76.25 | 62.92 | 62.90 | 63.51 | 4,066 | stale_quote | yes | 540 | 05.626 | 2,960 | no | 0 | yes |
+| 03.028 | FLS | 3 | 94.21 | 77.74 | 77.72 | 74.20 | 924 | under_floor | yes | 254 | 05.519 | 2,492 | no | 0 | yes |
+| 03.035 | FTI | 4 | 68.32 | 56.38 | 56.36 | 56.96 | 733 | fresh_bid | yes | 629 | 03.667 | 632 | no | 0 | yes |
+| 03.105 | HIMS | 21 | 14.03 | 11.77 | 11.75 | 11.82 | 270 | fresh_bid | yes | 516 | 04.073 | 968 | no | 0 | yes |
+| 03.206 | LNC | 6 | 43.42 | 35.84 | 35.82 | 36.21 | 615 | fresh_bid | yes | 1,378 | 07.573 | 4,367 | no | 0 | yes |
+| 03.281 | ORCL | 2 | 128.76 | 107.67 | 107.65 | 108.49 | 425 | fresh_bid | yes | 1,282 | 06.350 | 3,069 | no | 0 | yes |
+| 03.622 | ORKA | 2 | 131.45 | 109.48 | 109.46 | 95.21 | 34,332 | stale_quote | yes | 979 | not filled (1 of 2) | null | yes | 1 | yes |
+| 03.664 | PFG | 2 | 113.62 | 93.75 | 93.73 | 94.54 | 1,241 | fresh_bid | yes | 406 | 06.488 | 2,824 | no | 0 | yes |
+| 04.071 | PM | 1 | 220.33 | 181.79 | 181.77 | 175.25 | 11,850 | stale_quote | yes | 762 | 06.710 | 2,639 | no | 0 | yes |
+| 04.563 | RH | 4 | 70.87 | 59.38 | 59.36 | 51.35 | 56,261 | stale_quote | yes | 756 | 06.172 | 1,609 | no | 0 | yes |
+
+- **The old take-profits were about 20% above the entry** (trail on uncapped), as expected.
+  - Each move's `stopPrice` was the raised stop in force. No `stop_raise` was sent from 10:29:45 onward, so none fell within 10 s before the due time (M).
+  - The four stale bids far below the stop (FLS 74.20, ORKA 95.21, PM 175.25, RH 51.35) are IEX quotes. Every one of those moves still filled at or above its floor (ORKA in part).
+- **Wait looks:**
+  - **The blind look at 09.563** (open orders 1,239 ms; the wait does not act on it) saw `openList` true. It listed the six take-profit orders as "new" or "partially_filled": ORKA, RPRX and SLS carried `reported` "canceled", while RYTM, UNM and VIK were not yet reported. Alpaca's `canceled_at` for those orders was 09.456 to 09.501, so Alpaca's open list was lagging (I).
+  - **The look at 11.631**, the first non-blind look, found the shares free (`holding` false, both halves false). So no look held the wait.
+  - Alpaca's last `canceled_at` (09.501) to that look is 2.13 s, on two clocks. The look's answer reflects a moment between 11.631 and 12.386.
+  - No non-blind look used a report (`openListAsListed` true with `openList` false: none).
+- **Queue waits (Nov 18 ruling: they do not fail the 5 s).** Each runs from the selling step's look (12.872, worker) to the sale's `created_at` (Alpaca), on two clocks: ORKA 1.47 (its own gate reads; no sale ahead of it), RPRX 3.36, RYTM 4.46, SLS 4.64, UNM 6.53, VIK 7.59.
+  - Lowest 1.47, median 4.55, highest 7.59. Two were over 5 s in the queue: UNM and VIK.
+  - **The stack's own part for the first sale (ORKA):** from the look that found the shares free (11.631) to the sale (Alpaca 14.344) was about 2.7 s, made of reads only (I). That is under 5 s.
+  - **Score: holds on the stack's own steps** (moves, fill wait, cancel-all and Alpaca's list lag are designed or Alpaca's; queue waits are excluded). Beside it, the raw time without a stop is worst 11.68 s, as line 1 says.
+- **First try's requests:** the minute ending 10:30:15.3 had 119 requests (lowest remaining 181); the minute ending 10:31:15.3 had 85 (lowest 180). Reserve 80, no rate-limit answers (M).
+  - `sent.first` was 35 and then 13, so 48 in all.
+  - The close-out's own requests were about 47 (I): 20 timed trading reads (`timing.reads` lists 23, 3 of them clock reads in a separate bucket), 20 replaces, 1 cancel-all and 6 market sales. Monday's was about 31.
+- **Other:** no `move_wait_cap_reached`, `sale_recheck`, `sale_blocked` (at 10:30), `sell_refused` or `sell_failed` row, and no R1 row. R1 was off (no `r1_switch` for today). No retry: `waitedMs` 0, 2 rounds, `remaining` [], `goneWithoutOwnSale` [].
+- **Trail rows at 10:30:**
+  - 9 `hidden_stop_end_seen` rows (BBIO, BIP, BA, DKNG, HIMS, AFL, ORCL, ORKA, RH; all `ownSaleRunning` true, all `canceled`).
+  - 8 `trail_stop_cancelled_at_partial_take_profit` rows (LNC, EIX, BRZE, AFL, FLS, ORCL, PFG, ORKA), each `msAfterPiece` 2 to 4 ms, `cancelAtClock` "Alpaca" and `cancelledBy` "not known", as ruled for close-outs.
+- **After the close-out:**
+  - No entry was accepted after the pause: Alpaca has 0 buys submitted at or after 10:30:00. The last entry was BMY-3 at 10:11:34, filled.
+  - Alpaca now shows 0 positions and 0 open orders (read at about 10:37).
+
+#### Morning safety work
+
+**Piece d (capped entry partly filled, rest cancelled, kept with an exit pair): 6 cases.** Each pair was placed at the entry's own stop price, and each pair covered exactly the bought shares (M).
+- **A 7th `capped_partial_at_limit` row, ORCL-1 (1 of 2), is not a case.** Its rest filled at Alpaca 14:40:07.148, before the cancel took effect, so the entry ended filled 2 of 2, with no `capped_partial_final` (M).
+- Both measures are scored below. Measure (1) runs from Alpaca's cancel of the exits (`times.stopGoneAt`) to the pair accepted (`times.acceptedAt`). Measure (2) runs from the entry's first bought share (Alpaca's fill activities, the first piece) to the same `acceptedAt`. Both mix two clocks.
+- No `sale_recheck` row was written, so the queue wait is given as its upper bound: `capped_partial_final.decidedAt` to `times.saleStartedAt`.
+
+| Case | Bought / asked | Pair stop = entry stop | (1) raw s | Queue bound s | (1) less bound s | (2) raw s | How the pair ended |
+|---|---|---|---|---|---|---|---|
+| DKNG-1 (8:40) | 11 / 15 | 15.83 = 15.83 | 3.380 | 0.203 | 3.177 | 7.635 | stop filled 11 at 15.82, 8:56:45 |
+| SLS-1 (8:40) | 11 / 18 | 13.30 = 13.30 | 4.008 | 0.120 | 3.888 | 6.561 | stop filled 11 at 13.296, 8:46:49.8 |
+| SLS-3 (8:49) | 18 / 19 | 12.89 = 12.89 | 1.361 | 0.078 | 1.283 | 5.241 | stop filled 18 at 12.89, 8:50:12 |
+| **SLS-7 (9:00)** | 3 / 19 | 12.38 = 12.38 | **5.845** | 0.263 | **5.582** | 8.111 | stop filled 3 at 12.41, 9:01:16 |
+| ORKA-6 (9:08) | 1 / 2 | 108.97 = 108.97 | 2.267 | 0.078 | 2.189 | 4.868 | stop filled 1 at 108.59, 9:37:44 |
+| SLS-16 (9:36) | 20 / 21 | 11.65 = 11.65 | 2.288 | 0.079 | 2.209 | 5.902 | cancelled by the 10:30 close-out; sold at market 11.79 |
+
+- **Measure (1):** worst SLS-7 5.845 s (5.582 less the queue bound), median 2.834 s, total 19.149 s. **1 of 6 over 5 s.**
+- **Measure (2):** worst SLS-7 8.111 s, median 6.232 s, total 38.318 s, 5 of 6 over 5 s. As ruled, measure (2) does not fail the session on its own.
+- **SLS-7's split** (`fresh_stop.times`; worker's clock except `stopGoneAt`):
+
+| Span | Seconds | Whose |
+|---|---|---|
+| `stopGoneAt` 9:00:33.495 (Alpaca) to `learnedAt` 33.547 (order sync start) | 0.05 | the sync's timing |
+| learned to `decidedAt` 36.254 | 2.71 | the sync's order list and positions read took 2,680 ms (`sync_slow` at 15:00:36.266), which is Alpaca answering; walk 28 ms |
+| decided to `saleStartedAt` 36.517 | 0.26 | queue bound |
+| sale start to `askedAt` 37.931 | 1.41 | the try's own fresh look and reads; no cancels |
+| asked to `sentAt` 38.785 | 0.85 | the gate's reads |
+| sent to `acceptedAt` 39.340 | 0.56 | Alpaca |
+
+  - **Scored: over 5 s by both of the brief's readings.**
+    - The item d paragraph ("every other wait counts"; measure (1) decides the rule) gives 5.58 s less the queue bound.
+    - The fresh-stop times paragraph counts every span above as the stack's except `sentAt` to `acceptedAt`. That gives 5.29 s, or 5.03 s less the queue bound.
+  - **Context, not a reason to pass it (I):** about 2.7 s of the span was the order sync's own list read, while Alpaca was answering slowly around 9:00. The 9:00:22 sync took 11.4 s (list 6,778 ms), and the capped cancel's answer took 967 ms.
+- **The alerts:** each case had one plain alert in `alerts` (no mention of Michael), and its wording matches the brief.
+
+**SLS-1's pair, closed by its own stop (records, not a gap; M).**
+- **What Alpaca did:** the pair's stop leg (`8944bc8b`, an Alpaca-assigned client id, 11 shares, stop 13.30) triggered at Alpaca 8:46:47.361, and Alpaca's one-cancels-the-other cancelled the pair's limit leg (`cyrus-p-...-s1`) at 47.338. The stop filled 11 at 13.296 at 8:46:49.794.
+- **The rows the stack wrote:**
+  - `fresh_stop_ended` "canceled" (47.400), `unprotected_position` and `fresh_stop_gone` (47.678);
+  - a `late_notice` labelled "fresh stop ended (canceled): the gap began at its end ..." with `notAGap` false (47.842);
+  - two `sale_blocked` rows (48.459 and 49.564; `qtyAvailable` 0, `openSellQty` 11, the open sell being that stop, "new", `hiddenHold` false, `waitedMs` 0);
+  - `remainder_recount` (counted 11, recounted 0, sold 0);
+  - `missing_exit_sale_checks` (flat, sold 0).
+- **The outcome:** no sale was sent, nothing was oversold, and no alert was posted. The shares were never without a stop: the pair's stop leg was selling them.
+- **The finding:** the `late_notice` label calls it a gap when it was the pair's own stop selling. This is the known exit-pair-closed-by-its-stop case (held by Michael's choice (d) of 2026-11-27).
+- **The other pair ends:** the pairs of DKNG-1, SLS-3, SLS-7 and ORKA-6 also ended by their stops, with no such rows.
+
+**Other safety rows (M).**
+- No `held_exits_of_cancelled_entry`, `lost_exit_fast*`, `sell_refused`, `sell_failed`, `bare_remainder`, `exit_pair_broken`, `fresh_stop_unclear` or `fresh_stop_refused` row.
+- Fresh stops sent: 6 (all pairs), all confirmed by Alpaca's answer within 15 s (`msToConfirm` 244 to 1,409).
+- **Fresh stops over 5 s from `learnedAt` to `acceptedAt`: 1,** SLS-7 at 5.79 s (split above).
+- `startup_protection_check` at 8:40:07.021 (positions 2, unconfirmed 0, storedTimedOut 0). There was no restart today: the last `worker_started` is 03:28:49Z, v72's deploy. It is stored at the first look that found positions after that start (I).
+- **Every alert:** the 6 piece d alerts. None mentioned Michael, and each matches its event.
+- No position went without a stop for more than 10 s in the morning: the longest was SLS-7's 5.85 s. The close-out's own figures are above.
+
+#### Pass rule and the morning (8:30 to 10:30)
+
+- **Verdict: does not hold, on one criterion: "no safety sale is delayed".** SLS-7's exit pair, a remainder's fresh protection and a safety step by Michael's answer 2 of 2026-12-14, was accepted 5.58 s after Alpaca's cancel of its exits by measure (1), less the queue bound. That is over 5 s. Every other criterion holds (M):
+  - Rate-limit answers: 0. `rateLimitAnswers` is 0 in every `governor_stats` row since the 03:28Z start.
+  - The lowest remaining in session was 180 (the minute ending 10:31:15, which holds the close-out's tail; 181 in the minutes ending 9:36:45 and 10:30:15), against a reserve of 80. The 14:30:08Z row's 179 is a running low since the start.
+  - Flat at 10:30:21.5 (database), well before 10:35.
+  - Governor refusals 0 and overdrafts 0. The close-out scores within the rules (queue waits excluded, Nov 18 ruling). No other safety step went over 5 s.
+- **Highest accepted orders a minute:** 17 in the 8:40 calendar minute (orders table). The busiest 60 s was 18, from 8:40:03.6 (Alpaca's `submitted_at`). `peakTradesPerMinute` 18.
+- **Entries:** 88 entries from 8:40:01.16 to 10:11:34; all 88 at Alpaca with distinct ids, and 0 rejected.
+  - Alpaca: 68 filled and 20 cancelled, 6 of the cancelled being the partials. The orders table counts 74 filled.
+  - First entry 8:40:01.552 (Alpaca), against the setting of 10 minutes after the open.
+- **Requests and timing:**
+  - Requests a minute: 17 to 94 before the close-out (highest 94 at 9:36:45, a piece d minute), then 119 in the close-out minute.
+  - Decision to acceptance: median 238.5 ms, maximum 1,423 ms.
+  - Largest filled entry 249.44 dollars (limit 250).
+  - Every buy fill was at or under its limit (0 pieces above).
+- **Capped entries (`capped_entry` rows):** filled_within_limit 42, filled_at_once 25, expired 14, partial_at_limit 7, crossed 0. `entryExpiry`: scheduled 88, filledFirst 74, cancelled 14.
+- **Refusals:** first minutes of the session 254; already holding this symbol 105; paused for the mid-day cycle 21 (after 10:30); an entry for this symbol is still working 2. There was no "position limit smaller than one share" today.
+- **P and L:** -60.00 dollars (equity 15,388.06 to 15,328.06; the morning summary agrees).
+- **Shadow book:** largest gap 3.00 (at 8:57:20). The lowest equity of the morning was not read.
+- **SLS:** it was entered 16 times in the morning, many stopped out (I: observation only).
+- **Long fills (entries filled over more than 10 s):** none. **Can a stop trigger during a fill: 0 cases today; evidence "none".**
+  - The slowest send-to-first-piece among the 26 entries of 8:40 to 8:45 was ORKA-4 at 3.36 s. The proposal gave 27 to 102 s on its long-fill days.
+- **Trail:**
+  - `stop_raise` rows: 72, all "in force", 0 refused, 0 unclear. 7 were dropped ("the price or the position changed meanwhile").
+  - `stop_raise_ended`: "its stop sold" 44, "close-out move filled" 20, and null 4 (VIK, RYTM, RPRX and UNM, `exitedBy` "market sale").
+  - No `stop_raise_wait`, `stop_raise_reverted`, `stop_raise_late`, `stop_raise_failed`, `hidden_stop_sale` or `stop_unanswered_wait` row.
+  - **K1 cases were not tallied in this review** (time). The 44 "its stop sold" rows are the candidates for the end-of-day review.
+- **The screen:**
+  - The 8:15 screen listed 25 names and skipped 2 for price (RACE 392.13, KEYS 303.38; ceiling 250).
+  - The re-screen at the pause (`rescreen_done`, 10:30:33.7) brought 20 names in and took 20 out, size 25, in 8,187 ms. It skipped NET 340.51, WDC 327.513, SAIA 305.56 and AXP 293.76. `newestBarDate` was 2026-12-15, today's date, so a partial daily bar (a measurement).
+  - The names in: KOD, PFE, BP, AAOI, ERAS, HSBC, ICLR, ANT, BCS, ILMN, AA, BTI, BB, BSP, RKLB, CRCL, RXO, OKLO, IREN, EQNR.
+- **The pause:** on since 10:30:00.002. As of about 10:38 there was no deploy (no `worker_started` today after 03:28Z), it was not resumed (`resumedAt` null) and there was no `go`.
+- **Order syncs:**
+  - `sync_lookups`: 404 rows and 2,774 lookups, with 0 retried, 0 unknown and a maximum of 4,149 ms.
+  - `sync_slow`: 43 rows, against Monday's 23, clustered at 5-minute marks. The slowest were 11.4 s at 9:00:22 (list 6,778 ms), 10.3 s at 10:30:14 (older lookups 9,643 ms), 8.4 s at 10:00:16 and 7.0 s at 9:30:13 (I: Alpaca slow at the half hours).
+- **Machine:**
+  - Fly (M): burst balance full (50,000; lowest 49,999.0 at 9:04); no throttling; CPU in use 0.83 to 3.17 (peak 10:31) and about 1.4 to 2.0 at each 10-minute mark; steal at most 0.23 (8:45); load at most 0.18; memory available 318.1 to 344.2 MB.
+  - `self_monitor` (M): loop delay at most 111.7 ms; steal at most 0.2%; memory 318 to 343.5 MB.
+  - The slowest decision was 2,408.9 ms in the window ending 8:31:05, before the first entry (25 decisions, all refused as first minutes, I). After entries began the slowest was 1,423 ms (the window ending 9:01:00, queue max 1,099.9 ms).
+- **Discord** (bot posts, read only):
+  - `alerts`: 6, all before 10:30, no mentions.
+  - `trading`: 20 before 10:30 (22 to now).
+  - `commands`: Armed at 8:25:06 and the morning summary at 10:30:22 ("88 entries sent (74 filled); P and L -60.00 dollars ...; rate-limit answers from Alpaca: 0").
+- **Healthchecks:** the worker check is "up", last ping 10:37:35.
+
+#### Not as designed, or worth Michael's eye
+
+1. **The 10:30 close-out took 21.5 s to flat (Monday 13.8) and its worst time without a stop was 11.68 s (Monday 4.60).**
+   - The lane's 4,000 ms view age held 5 of 25 positions out of the move phase (a designed hold, first seen here). They were sold at market one at a time after the cancel-all.
+   - Slow Alpaca answers (replaces up to 1.4 s, reads up to 1.2 s) and 25 positions made the cut (I).
+   - The score holds under the Nov 18 ruling. The raw figures are well above Monday's.
+2. **SLS-7 piece d failed the 5 s rule.** Measure (1) was 5.85 s raw, or 5.58 s less the queue bound. About 2.7 s of it was the order sync's slow list read at 9:00, while Alpaca was slow (I).3. **The ORKA leftover share** sold 0.06 dollars below its stop.
+4. **SLS-1's `late_notice`** labels its pair's own stop sale as a gap. No sale or alert followed.
+5. **43 slow syncs** (Monday 23), the worst 11.4 s at 9:00.
+
+**For Michael (nothing built):**
+- whether the move lane's 4 s view age should be revisited for close-outs with more than about 20 positions;
+- whether SLS-7 (an order sync slowed by Alpaca's list read) calls for any action.
+
+**Not done in this review (time):**
+- the K1 tally of raised stops that sold (44 candidates);
+- the morning's lowest equity;
+- how close the loss stop came: P and L was -60.00 dollars, and today's loss limit was not read.
+
+#### Reads, refusals, slips
+- **Reads:**
+  - Supabase: 7 read-only runs (`begin read only` ... `rollback`).
+  - Alpaca paper: 9 GETs (3 order pages, 3 fill-activity pages, positions, open orders, account), at least 2 s apart; lowest remaining seen 199. No order, cancel or write.
+  - Discord: 4 GETs. Healthchecks: 1 GET.
+  - Fly: 6 GETs to Fly's managed Prometheus (`api.fly.io/prometheus/personal/.../query_range`) with `FLY_METRICS_TOKEN`, read by a Node reader. This is the route of brief section 6, CLAUDE.md's Fly metrics token rule and Monday's review. The task's Fly line named only `fly-releases.mjs` and `fly-logs.mjs`, so this route is named here for the builder to judge. Neither of those scripts was used.
+  - Nothing was posted, sent or changed, and no key or token was printed (one script printed key names only).
+- **Guard refusals:** 0.
+- **Slips: 2.**
+  1. A compound one-liner: `grep -n -v '"take_profit_moved"' .../out-q3.txt | tail -n +5 | cut -c1-2500`, against the one-plain-command rule. It read only my scratch file.
+  2. `node .../keys.mjs` (prints the env file's key names only, no values) ran outside `timelimit.pl`.
+  - A few plain `cat`, `cut`, `head` and `wc` reads of my own scratch output files also ran outside the time-limit script; they are reads, not runs.
+- Every other script ran through `timelimit.pl` and ended. **No process of mine is running.**
+- **Scratch files:** /private/tmp/claude-501/s/160513502140/scratchpad/tue-1030/ (out-q1.txt to out-q7.txt, out-alpaca.txt, alpaca-orders.json, alpaca-fills.json, alpaca-now.json, ext.json, out-*.txt, review.md).
+
+Research input for a human decision, never an instruction to act. Paper trading only.
