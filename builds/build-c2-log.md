@@ -1989,3 +1989,24 @@ Proof: PASS (checks 1 to 4 and 6 to 10), 189 entries.
   - a trade for a name not asked for is ignored.
 - Both briefs now say "within seconds, at most about 70 s", and say that a first trade with no day bar open is a real change.
 - 17 tests. Ten deliberate faults (the builder's five, the reviewer's four, and the 1 s floor removed) are each caught.
+
+## The answers documentation commit, group 2 round 3 (the last allowed) on `a1cd35c`: PASS; merged into main (written 9:12 PM CT Monday 2026-12-14, by `date` 9:11 PM)
+
+The reviewer's report, received by message (summarized):
+
+- **Verdict:** PASS, with no blocking findings and nothing under checks 2, 7 or 10. Under Michael's rule the group stops here.
+- **His answers:** all nine are carried out faithfully and no further than he said. Answer 1 now cites the real 11:25 PM question. Answer 6's flag is stated plainly. Answer 9: no current deadline says 7:30 AM, his quoted words keep it, and the C2 brief is unchanged.
+- **The copies:** all three are byte for byte (by script). No decision in force is left only in a proposal file.
+- **Labels and quotations:** every new block labelled as his words is his, and the new quotations are exact.
+- **The six minor notes:** all taken.
+- **The proof:** PASS (checks 1 to 4 and 6 to 10), with 189 entries and 246 blocks. Check 5 lists the same 12 records. Every in-part note matches its list line. 13 of 16 breaks fail; the 3 that pass are the non-blocking notes below.
+- **No dashes and no secrets;** only the expected five files changed.
+- **Non-blocking notes** (for a later documentation commit, in the handoff):
+  1. Entry 187's note says "(entries 185 and 186)" where 189 belongs too.
+  2. Check 6 accepts a date found anywhere in a heading, a file name's date included.
+  3. Check 10 does not scan a single-quoted string written right after a non-space character; the header's list of limits leaves this out.
+  4. A "Superseded in part" list line removed while its note still refers to it passes the proof.
+  5. Answer 6's flag must reach Michael in the handoff.
+- **Slips:** one `cut`; one large diff saved by the harness (not opened); a glob error and a refused grep printed to the harness; about 15 short reads outside the time-limit script. Guard refusals: 0.
+
+**Merged:** `docs-answers-2026-12-14` at `a1cd35c` into `main` with `--no-ff`. The proof is rerun on `main` before the push.
