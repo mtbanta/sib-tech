@@ -2510,3 +2510,18 @@ The reviewer's report, received by message (summarized):
 **For Michael (asked at about 5:40 AM and again at about 5:50 AM; no answer yet):** whether to build the narrowing (count `goneForGood` only when the positions read started at least 10 s after the fill; money-touching, group 1, deployed only after the close), or leave the route open and watched. Nothing is built.
 
 **Disk:** the review copy `rv/g1-leftover` and the worktree `wt/leftover` are removed after this entry (clean; their commits are on GitHub).
+
+## Michael's answer on the open route (Tuesday 2026-12-15, received about 7:01 AM CT by `date`), saved verbatim
+
+```
+Build the narrowing: close a record as "position gone" only when the positions read started at least 10 seconds after the fill. Group 1, up to 3 rounds, stopping at a pass. No deploy during market hours; deploy after the close through the off-hours checker, rollback branch for v72 first.
+```
+
+**Builder's reading (not Michael's words):**
+- The change is in `syncOrders` (`src/risk.ts`), the only place a record is closed as "position gone" (`goneForGood`). The sync notes the time just before it sends the positions read. A record then counts as gone only when that time is at least 10,000 ms after the entry's fill time (`>=`, his "at least"; today it is `>` measured at the walk).
+- When Alpaca gives no fill time, the 60 s from the record's creation stays as it is, but it too is measured at the start of the positions read, not at the walk. A fill that lands after the positions read started can then never count as gone, whatever its timestamp.
+- The exit-leg close (`exitFilledQty(o) >= o.filledQty`) and the live-update closes (`src/order-stream.ts`) are unchanged.
+- It touches money (it decides when an entry stops being watched), so group 1 runs up to 3 rounds and stops at a pass.
+- The two route tests pinned this morning as OPEN ROUTE are turned round: the record stays open, and the second entry is refused.
+- No deploy during market hours. After the close (after 3:00 PM CT, once the end-of-day review is saved), the builder first checks the rollback branch `rollback-v72` (already on GitHub at `74fce68`, checked at 7:03 AM: local and `origin` agree), then deploys through `offhours-deploy.mjs` from a clean clone of the reviewed commit.
+- His words go to `builds/c2-decisions-in-force.md` as entry 192.

@@ -2037,6 +2037,14 @@ Builder's note (not Michael's words): Item 2's two answers are in force. Questio
 - Question 2: "The opening-price choice stays open until I have 3 to 5 trading days of both prices, starting today. The reviews report, each day, how often the choice would have changed a name's qualification."
 <!-- copy ends -->
 
+### 192. 2026-12-15 about 7:01 AM CT, live log: "Michael's answer on the open route (Tuesday 2026-12-15, received about 7:01 AM CT by `date`), saved verbatim"
+
+Builder's note (not Michael's words): In force: the order sync closes a record as "position gone" only when its positions read started at least 10 seconds after the entry's fill. The rest (the group 1 rounds, no deploy in market hours, the deploy after the close through the off-hours checker, the v72 rollback branch first) is that day's plan under standing rules.
+
+<!-- copy begins: Michael's words -->
+Build the narrowing: close a record as "position gone" only when the positions read started at least 10 seconds after the fill. Group 1, up to 3 rounds, stopping at a pass. No deploy during market hours; deploy after the close through the off-hours checker, rollback branch for v72 first.
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).
