@@ -423,3 +423,48 @@ The reviewer's report, received by message (summarized):
 **Builder:**
 - The non-blocking notes 1 to 3 join Michael's list of smaller notes for a later commit (his item 3 of 2026-12-14, night: "Leave the smaller non-blocking review notes for a later commit."). For note 3, the same reason as round 1's applies: CLAUDE.md states the standing arrangement.
 - **Disk:** the review copy `rv/g2-split` was removed (clean; `ab6f749` is on GitHub), and the reviewer's scratch clone `g2s2/brk` was deleted (clean).
+
+## The narrowing, group 1 round 2 (of up to 3) on `4d549c4`: PASS; merged into main (written 7:30 AM CT Tuesday 2026-12-15, by `date`)
+
+The reviewer's report, received by message (summarized; a fresh reviewer, the whole change reviewed again):
+
+- **Verdict:** PASS, with no blocking findings and nothing under checks 2, 7 or 10. Under Michael's rule the group stops here.
+- **Check 1, his request and nothing more:**
+  - Only `positionsReadAtMs` and `goneForGood` changed in `src/risk.ts`.
+  - The recorded read time errs on the safe side: `listPositions` goes through `read()`, which may retry and wait, and no cached `listPositions` exists in `src`. Any error makes ages smaller, which keeps a record open longer.
+  - `trail.ts`'s `view()` keeps `filledAt`.
+  - Every write of `closedAt` was searched: exactly three.
+    - The changed one in `syncOrders`.
+    - `order-stream.ts` for an entry cancelled or expired unfilled (no shares).
+    - `order-stream.ts` for an exit fill leaving the position flat (the fill event itself, not a positions read, so it is outside his words).
+    
+    Nothing else needs the narrowing.
+- **Check 9, tests:**
+  - The changed file passes 10 of 10. The full suite passes 2,981 of 2,981 (about 143 s), and the typecheck is clean.
+  - Eight deliberate breaks, all caught, each restored:
+    - read time after the reads: 1 fail;
+    - both ages at the walk: 7;
+    - `>` 10,000: 3;
+    - `>=` 60,000: 1;
+    - the no-fill-time age only at the walk: 2;
+    - 9,000: 3;
+    - read time 1 s late: 4;
+    - fallback cut to 10 s: 2.
+- **Checks 2, 7, 8 and 10:** no endpoint, key or limit changed; only the two files; no dashes; no key-like strings; no new retry loop.
+- **Non-blocking notes:**
+  1. The comment above `positionsReadAtMs` says "so a fill that lands after the read started never closes one". That holds only for a known fill time: with `filledAt` null, the 60 s fallback can still close such a record. The longer comment at `goneForGood` states it correctly.
+  2. **For Michael, round 1's note, now narrower.** For the limit entries cancelled after 5 s (`LOAD_ENTRY_WAIT_MS` and `CAPPED_WAIT_MS`), "created more than 60 s before the read" means a fill about 55 s or more before it, unless the cancel was late. This is not proven for every entry type. Whether Alpaca leaves `filled_at` empty on a partly filled, cancelled order is a guess, not a measurement.
+  3. From before this change: two near-duplicate "// Closed:" comment lines in `syncOrders`.
+- **Housekeeping:** no guard refusals, no prompts, no process running; the review copy is clean at `4d549c4`. One slip: an early `git status` without `--no-optional-locks` (rerun with it).
+
+**Builder:**
+- Notes 1 and 3 are comment wording in money-touching code. They join Michael's list of smaller notes for a later commit, unchanged now: a change would need another group 1 round, and his item 3 of 2026-12-14 (night) says to leave them.
+- Note 2 is for Michael.
+- **Merged:** `narrowing-2026-12-15` at `4d549c4` into `main` with `--no-ff` (`5b0891e`). `git diff 4d549c4 5b0891e -- stacks` is empty.
+- **No deploy now (market hours).** After the close and the end-of-day review, the plan is:
+  1. `rollback-v72` (on GitHub at `74fce68`, checked at 7:03 AM) stays as the rollback;
+  2. a clean clone of the merged commit;
+  3. a full suite;
+  4. `offhours-deploy.mjs`;
+  5. a `rollback-v73` marker, and CLAUDE.md's state line.
+- **Disk:** the review copy `rv/g1-narrow` and the worktree `wt/narrowing` are removed after this entry (clean; their commits are on GitHub).
