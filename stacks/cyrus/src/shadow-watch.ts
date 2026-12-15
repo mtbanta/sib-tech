@@ -48,6 +48,14 @@ export const WATCH_PREFILTER_WAITS_MS = [30_000, 60_000];
 export const WATCH_MIN_PRICE = 10;
 export const WATCH_MIN_SESSIONS = 4;
 export const WATCH_DEFAULT_MAX_PRICE = 500; // when the largest position is not decided at the pre-filter (today's screen's maximum)
+// The opening-price record (Michael, 2026-12-14, night; records only): after the open window's row, the first IEX trade at or after the open
+// for every watched name, read from the trades history in three spans (the open to 10 s after, to 60 s after, to the window's deadline), each
+// span only for the names with no trade found yet. Bounds (his standing rule of 2026-11-13): at most 5 pages a span; each page tried at most 3
+// times, waiting 2 s and then 4 s; each request's own limit is at most 10 s; the whole read stops at 60 s; none starts while busy().
+export const OPEN_TRADE_SPAN_ENDS_MS = [10_000, 60_000] as const; // after the open; the last span runs to the open window's deadline
+export const OPEN_TRADE_MAX_PAGES = 5;
+export const OPEN_TRADE_TRY_WAITS_MS = [2_000, 4_000] as const;
+export const OPEN_TRADE_READ_LIMIT_MS = 60_000;
 export const WARMUP_PRINTS = 12;
 export const WARMUP_REPORT_MINUTES = 10; // the warm-up row is written this long after the list time
 
@@ -97,6 +105,8 @@ export interface ShadowDeps {
   dailyBars: (symbols: string[], startIso: string, endIso: string) => Promise<ReadonlyMap<string, readonly Bar[]>>;
   tradableSymbols: () => Promise<ReadonlySet<string>>;
   snapshots: (symbols: string[], timeoutMs: number) => Promise<SnapshotAnswer>;
+  // One page of the trades history (the opening-price record). Unset: no record, and nothing else changes.
+  trades?: (symbols: string[], startIso: string, endIso: string, pageToken: string | null, timeoutMs: number) => Promise<SnapshotAnswer>;
   // True while a close-out or a sale is near or running (the worker's own view); read before each round and each request.
   busy: () => boolean;
   sleep?: (ms: number) => Promise<void>;
@@ -169,6 +179,12 @@ export interface ListOptions {
   cushionFraction: number | null;
   size: number;
   pollMs: number; // the interval the rounds were read at: the hold rule's grid (WATCH_POLL_MS, 15 s, for both watches)
+  // The opening-price record only (Michael, 2026-12-14, night): for kind "open", each name's opening price to use in place of the IEX day bar's
+  // open (its first trade at or after the open); a name not in the map keeps the day bar's open. Never given by the list step.
+  openRefs?: ReadonlyMap<string, number>;
+  // The opening-price record only: when given, filled with each watched name's outcome, "qualified" (passed every check; the list is the top
+  // `size` of these) or its skip reason. The result is the same with or without it.
+  outcomes?: Record<string, string>;
 }
 
 export interface ListResult {
@@ -190,7 +206,11 @@ export interface ListResult {
 // The would-be list from a window's rounds (sections 3.3, 4.1 step 2 and 6). Fails closed: a name with any missing piece is skipped, with why.
 export function wouldBeList(watchSet: readonly string[], rounds: readonly Round[], o: ListOptions): ListResult {
   const skips: Record<string, number> = {};
-  const skip = (why: string) => void (skips[why] = (skips[why] ?? 0) + 1);
+  const outcomes: Record<string, string> = o.outcomes ?? {};
+  const skip = (why: string, sym?: string) => {
+    skips[why] = (skips[why] ?? 0) + 1;
+    if (sym !== undefined) outcomes[sym] = why;
+  };
   const start = o.kind === "pause" ? Math.max(o.windowStartMs, o.endMs - o.preset.windowMinutes * 60_000) : o.windowStartMs;
   const inWin = rounds.filter((r) => r.at >= start && r.at <= o.endMs);
   const okRounds = inWin.filter((r) => r.ok);
@@ -226,30 +246,30 @@ export function wouldBeList(watchSet: readonly string[], rounds: readonly Round[
   const holdGap = holdMin > 0 && !(slotsGood === gridTimes.length && gridTimes.length > 0 && holdRounds.every((r) => r.ok));
   const holdInfo = holdMin > 0 ? { holdSlots: gridTimes.length, holdSlotsGood: slotsGood, holdSlotsNeeded: slotsNeeded, holdThin } : {};
   if (!last) {
-    for (let i = 0; i < watchSet.length; i++) skip("no usable watch data at the list time");
+    for (const sym of watchSet) skip("no usable watch data at the list time", sym);
     return { list: [], skips, qualified: 0, holdGap, holdMinutes: holdMin, ...holdInfo };
   }
   for (const sym of watchSet) {
     const now = last.reads.get(sym);
-    if (!now || now.p === null || now.tt === null) { skip("no read"); continue; }
-    if (now.tt < start) { skip(o.kind === "open" ? "no trade since the open" : "no trade in the window"); continue; }
+    if (!now || now.p === null || now.tt === null) { skip("no read", sym); continue; }
+    if (now.tt < start) { skip(o.kind === "open" ? "no trade since the open" : "no trade in the window", sym); continue; }
     let ref: number | null;
-    if (o.kind === "open") ref = now.dayO !== null && now.dayT !== null && dayIsToday(now.dayT, o.tradeDate) ? now.dayO : null;
+    if (o.kind === "open") ref = o.openRefs?.has(sym) ? o.openRefs.get(sym)! : now.dayO !== null && now.dayT !== null && dayIsToday(now.dayT, o.tradeDate) ? now.dayO : null;
     else ref = first && first.ok ? (first.reads.get(sym)?.p ?? null) : null;
-    if (ref === null || !(ref > 0)) { skip(o.kind === "open" ? "no opening price" : "no start price"); continue; }
+    if (ref === null || !(ref > 0)) { skip(o.kind === "open" ? "no opening price" : "no start price", sym); continue; }
     const chg = ((now.p - ref) / ref) * 100;
-    if (!(chg > o.preset.upPct)) { skip("not up enough"); continue; }
+    if (!(chg > o.preset.upPct)) { skip("not up enough", sym); continue; }
     if (holdMin > 0) {
       // The latest minute bar's low at or above the reference (a bar from before the window does not count); no minute bar fails closed.
-      if (now.mL === null || now.mT === null) { skip("no minute bar"); continue; }
+      if (now.mL === null || now.mT === null) { skip("no minute bar", sym); continue; }
       const has = (r: Round) => typeof r.reads.get(sym)?.p === "number";
       const present = slotRounds.filter((rs) => rs.some(has)).length;
-      if (gridTimes.length === 0 || present < slotsNeeded) { skip("too few reads in the hold time"); continue; }
+      if (gridTimes.length === 0 || present < slotsNeeded) { skip("too few reads in the hold time", sym); continue; }
       const held = holdRounds.every((r) => !has(r) || r.reads.get(sym)!.p! >= ref!) && (now.mT < start || now.mL >= ref);
-      if (!held) { skip("not held above the reference"); continue; }
+      if (!held) { skip("not held above the reference", sym); continue; }
     }
-    if (ceiling === null) { skip("no decided ceiling"); continue; }
-    if (!(now.p < ceiling)) { skip("above the ceiling"); continue; }
+    if (ceiling === null) { skip("no decided ceiling", sym); continue; }
+    if (!(now.p < ceiling)) { skip("above the ceiling", sym); continue; }
     let dv: number | null;
     if (o.kind === "open") dv = now.dayV !== null && now.dayVW !== null ? now.dayV * now.dayVW : null;
     else {
@@ -259,8 +279,9 @@ export function wouldBeList(watchSet: readonly string[], rounds: readonly Round[
       const prices = okRounds.map((r) => r.reads.get(sym)?.p).filter((p): p is number => typeof p === "number");
       dv = today(r0) && today(now) && prices.length > 0 ? Math.max(0, now.dayV! - r0!.dayV!) * (prices.reduce((a, b) => a + b, 0) / prices.length) : null;
     }
-    if (dv === null) { skip("no volume"); continue; }
+    if (dv === null) { skip("no volume", sym); continue; }
     out.push({ symbol: sym, chgPct: Math.round(chg * 100) / 100, dollarVolume: Math.round(dv), price: now.p });
+    outcomes[sym] = "qualified";
   }
   out.sort((a, b) => b.dollarVolume - a.dollarVolume || a.symbol.localeCompare(b.symbol));
   return { list: out.slice(0, o.size), skips, qualified: out.length, holdGap, holdMinutes: holdMin, ...holdInfo };
@@ -277,6 +298,65 @@ export function dayIsToday(dayT: string, tradeDate: string): boolean {
   const t = Date.parse(dayT);
   if (!Number.isFinite(t)) return false;
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(t)) === tradeDate;
+}
+
+// The earliest trade of each symbol in one page of a multi-symbol trades answer ({ trades: { SYM: [{ t, p }, ...] } }); a trade with no price
+// above 0 or no time is left out.
+export function firstTradesFromPage(body: Record<string, unknown>): Map<string, { p: number; t: number }> {
+  const out = new Map<string, { p: number; t: number }>();
+  const trades = body && typeof body === "object" ? (body as { trades?: unknown }).trades : undefined;
+  if (!trades || typeof trades !== "object") return out;
+  for (const [sym, list] of Object.entries(trades as Record<string, unknown>)) {
+    if (!Array.isArray(list)) continue;
+    for (const raw of list) {
+      const p = num((raw as { p?: unknown } | null)?.p);
+      const t = ms((raw as { t?: unknown } | null)?.t);
+      if (p === null || !(p > 0) || t === null) continue;
+      const prev = out.get(sym);
+      if (!prev || t < prev.t) out.set(sym, { p, t });
+    }
+  }
+  return out;
+}
+
+export interface OpenCompare {
+  // Per watched name: [the IEX day bar's open, the first trade's price, the first trade's seconds after the open] (null where there is none).
+  opens: Record<string, [number | null, number | null, number | null]>;
+  differ: number; // names with both prices that differ
+  medianAbsDiffPct: number | null;
+  maxAbsDiffPct: number | null;
+  presets: Record<string, { dayBar: { qualified: number; listed: number }; firstTrade: { qualified: number; listed: number }; changed: string[]; listAdded: string[]; listRemoved: string[] }>;
+}
+
+// The comparison (pure): the would-be open list of each preset with the day bar's open, as the row has it, and with the first trade in its
+// place where one was found; and every name whose qualification would change, with both outcomes. A name with no first trade found keeps
+// the day bar's open in both, so it never shows as changed.
+export function compareOpens(watchSet: readonly string[], rounds: readonly Round[], base: Omit<ListOptions, "openRefs" | "preset" | "outcomes">, firsts: ReadonlyMap<string, { p: number; t: number }>): OpenCompare {
+  const lastOk = [...rounds].reverse().find((r) => r.ok);
+  const opens: OpenCompare["opens"] = {};
+  const diffs: number[] = [];
+  for (const sym of watchSet) {
+    const r = lastOk?.reads.get(sym);
+    const dayO = r && r.dayO !== null && r.dayT !== null && dayIsToday(r.dayT, base.tradeDate) ? r.dayO : null;
+    const ft = firsts.get(sym);
+    opens[sym] = [dayO, ft ? ft.p : null, ft ? Math.round((ft.t - base.openAtMs) / 100) / 10 : null];
+    if (dayO !== null && dayO > 0 && ft) diffs.push(Math.abs(((ft.p - dayO) / dayO) * 100));
+  }
+  const refs = new Map([...firsts].filter(([s]) => watchSet.includes(s)).map(([s, ft]) => [s, ft.p]));
+  const presets: OpenCompare["presets"] = {};
+  for (const preset of PRESETS) {
+    const oa: Record<string, string> = {};
+    const ob: Record<string, string> = {};
+    const a = wouldBeList(watchSet, rounds, { ...base, preset, outcomes: oa });
+    const b = wouldBeList(watchSet, rounds, { ...base, preset, openRefs: refs, outcomes: ob });
+    const changed = watchSet.filter((s) => refs.has(s) && (oa[s] === "qualified") !== (ob[s] === "qualified")).map((s) => `${s} dayBar: ${oa[s] ?? "none"}; firstTrade: ${ob[s] ?? "none"}`);
+    const la = new Set(a.list.map((x) => x.symbol));
+    const lb = new Set(b.list.map((x) => x.symbol));
+    presets[preset.name] = { dayBar: { qualified: a.qualified, listed: la.size }, firstTrade: { qualified: b.qualified, listed: lb.size }, changed, listAdded: [...lb].filter((s) => !la.has(s)), listRemoved: [...la].filter((s) => !lb.has(s)) };
+  }
+  const sorted = [...diffs].sort((x, y) => x - y);
+  const r3 = (x: number) => Math.round(x * 1000) / 1000;
+  return { opens, differ: diffs.filter((d) => d > 0).length, medianAbsDiffPct: sorted.length ? r3(sorted[Math.floor((sorted.length - 1) / 2)]!) : null, maxAbsDiffPct: sorted.length ? r3(sorted[sorted.length - 1]!) : null, presets };
 }
 
 // The next round's wait after a failure: 15 s after the first, 30 s after each further one, never more; for both watches.
@@ -437,6 +517,98 @@ export class ShadowWatch {
     })().catch(() => undefined); // never an unhandled rejection (main.ts exits on one)
   }
 
+  // The opening-price record (Michael, 2026-12-14, night; records only, never waited on): the first trade at or after the open for every
+  // watched name, then one row comparing it with the day bar's open (compareOpens). A span read in full (no page left) passes the names with
+  // no trade in it to the next span; a span cut short (busy, the 60 s limit, the page limit, or a page failed 3 times) leaves the names it did
+  // not reach "unknown", and no later span is read. Names with no trade by the window's deadline are "none".
+  private startOpenCompare(date: string, set: readonly string[], rounds: readonly Round[], deadlineMs: number, base: Omit<ListOptions, "openRefs" | "preset" | "outcomes">): void {
+    const trades = this.d.trades!;
+    const sleep = this.d.sleep ?? ((n: number) => new Promise<void>((r) => setTimeout(r, n)));
+    const t0 = this.clock();
+    const left = () => OPEN_TRADE_READ_LIMIT_MS - (this.clock() - t0);
+    const open = base.openAtMs;
+    void (async () => {
+      const firsts = new Map<string, { p: number; t: number }>();
+      const unknown: string[] = [];
+      const spans: Array<Record<string, unknown>> = [];
+      let pending = [...set];
+      let requests = 0;
+      let minRate: number | null = null;
+      const bounds = [open, ...OPEN_TRADE_SPAN_ENDS_MS.map((x) => open + x), deadlineMs];
+      for (let k = 0; k + 1 < bounds.length && pending.length > 0; k++) {
+        const from = bounds[k]!;
+        const to = bounds[k + 1]!;
+        if (!(to > from)) continue;
+        const names = pending;
+        const seen = new Set<string>();
+        let token: string | null = null;
+        let pages = 0;
+        let complete = false;
+        let cause: string | null = null;
+        for (;;) {
+          if (pages >= OPEN_TRADE_MAX_PAGES) { cause = "page limit"; break; }
+          let answer: SnapshotAnswer | null = null;
+          for (let tr = 0; tr < 1 + OPEN_TRADE_TRY_WAITS_MS.length; tr++) {
+            if (tr > 0) await sleep(OPEN_TRADE_TRY_WAITS_MS[tr - 1]!);
+            if (this.d.busy()) { cause = "busy"; break; }
+            if (left() <= 0) { cause = "time limit"; break; }
+            try {
+              requests++;
+              answer = await trades(names, new Date(from).toISOString(), new Date(to).toISOString(), token, Math.max(1_000, Math.min(WATCH_REQUEST_TIMEOUT_MS, left())));
+              cause = null;
+              break;
+            } catch (err) {
+              const code = /answered (\d{3})/.exec(String((err as Error)?.message ?? ""));
+              cause = code ? `http ${code[1]}` : "error";
+            }
+          }
+          if (!answer) break;
+          pages++;
+          if (answer.rateRemaining !== null) minRate = minRate === null ? answer.rateRemaining : Math.min(minRate, answer.rateRemaining);
+          for (const [s, ft] of firstTradesFromPage(answer.body)) {
+            if (!names.includes(s)) continue;
+            seen.add(s);
+            const prev = firsts.get(s);
+            if (!prev || ft.t < prev.t) firsts.set(s, ft);
+          }
+          const next = (answer.body as { next_page_token?: unknown }).next_page_token;
+          token = typeof next === "string" && next.length > 0 ? next : null;
+          if (!token) { complete = true; break; }
+        }
+        spans.push({ fromS: (from - open) / 1000, toS: (to - open) / 1000, names: names.length, found: seen.size, pages, complete, ...(cause ? { cause } : {}) });
+        if (complete) pending = names.filter((s) => !seen.has(s));
+        else {
+          for (const s of names) if (!seen.has(s)) unknown.push(s);
+          pending = [];
+        }
+      }
+      if (this.date !== date) return;
+      const c = compareOpens(set, rounds, base, firsts);
+      this.d.log("info", "shadow_open_compare", {
+        date,
+        watchSet: set.length,
+        found: firsts.size,
+        unknown,
+        none: pending,
+        spans,
+        requests,
+        ms: this.clock() - t0,
+        minRateRemaining: minRate,
+        differ: c.differ,
+        medianAbsDiffPct: c.medianAbsDiffPct,
+        maxAbsDiffPct: c.maxAbsDiffPct,
+        presets: c.presets,
+        opens: c.opens,
+      });
+    })().catch((err) => {
+      try {
+        this.d.log("warn", "shadow_error", { where: "open compare", error: String((err as Error)?.message ?? err).slice(0, 200) });
+      } catch {
+        /* records only */
+      }
+    }); // never an unhandled rejection (main.ts exits on one)
+  }
+
   private async runRound(w: WindowState): Promise<void> {
     this.roundRunning = true;
     const started = this.d.now().getTime();
@@ -538,6 +710,14 @@ export class ShadowWatch {
       overlapWithProvisional30: w.key === "open" ? provisional.filter((s) => listed.has(s)).length : null,
     });
     // (The warm-up count, for today's listed names, was set up with the open window and counts from the list time.)
+    // The opening-price record (records only): the open window's reads go to it, then are dropped with it.
+    if (w.key === "open" && this.d.trades && set.length > 0) {
+      try {
+        this.startOpenCompare(ctx.date, set, w.rounds, w.deadlineMs, { kind: "open", openAtMs: ctx.openAt.getTime(), windowStartMs: ctx.openAt.getTime(), endMs, listAtMs: w.endMs, tradeDate: ctx.date, ceilingUsd: ctx.ceilingUsd, cushionFraction: ctx.cushionFraction, size: WATCH_LIST_SIZE, pollMs: WATCH_POLL_MS });
+      } catch (err) {
+        this.d.log("warn", "shadow_error", { where: "open compare", error: String((err as Error)?.message ?? err).slice(0, 200) });
+      }
+    }
     w.rounds = []; // the window's reads are not kept after its row
   }
 }
