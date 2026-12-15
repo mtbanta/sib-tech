@@ -26,11 +26,12 @@ for (const l of oldLines) {
   if (fence) continue;
   if (l.startsWith("## ")) heads.push("- " + l.slice(3));
   else if (l.startsWith("### ")) heads.push("  - " + l.slice(4));
+  else if (l.startsWith("#### ")) heads.push("    - " + l.slice(5)); // group 2 round 1, finding 2: level 4 too, as archive 23
 }
 const a = archive.split("\n");
 ok(a[0].startsWith("**Header of split 24,"), "archive: line 1 is the split 24 header");
 ok(a[1] === "", "archive: line 2 is blank");
-ok(JSON.stringify(a.slice(2, 2 + heads.length)) === JSON.stringify(heads), `archive: the index lists all ${heads.length} headings of the old log, in order`);
+ok(JSON.stringify(a.slice(2, 2 + heads.length)) === JSON.stringify(heads), `archive: the index lists all ${heads.length} headings of the old log at levels 2 to 4 (## to ####, outside code fences), in order`);
 ok(a[2 + heads.length] === "", "archive: a blank line follows the index");
 const body = a.slice(3 + heads.length).join("\n");
 ok(body === old, `archive: its body equals the log at ${base} byte for byte (${Buffer.byteLength(old)} bytes, ${oldLines.length - 1} lines)`);

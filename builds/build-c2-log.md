@@ -1,6 +1,6 @@
 **Header of split 24, added 2026-12-15, morning (Michael's standing archiving rule: the log passed about 2,500 lines; the live log holds only open work and recent entries).** This file is the running C2 log; new entries go at its end.
 
-- **Michael's decisions in force are in `builds/c2-decisions-in-force.md`,** each once, word for word, with its date and the archive and heading it came from, followed by the superseded and the spent ones. This log carries no copies of his decisions. Each new decision of his is saved here word for word when he makes it, and added to that file at the same time.
+- **Michael's decisions in force are in `builds/c2-decisions-in-force.md`,** each once, word for word, with its date and the archive and heading it came from, followed by the superseded and the spent ones. This log carries no copies of older decisions of his; today's two (his message of this morning and his answer on the open route) stand here only inside the copied entries, and the decisions file cites them as archive 24. Each new decision of his is saved here word for word when he makes it, and added to that file at the same time.
 - **The archives.** The whole log as committed at `c9ae481` (the split 23 header, then every section from "(copy from archive 21) Handoff for the next session (written 1:43 AM CT Monday 2026-12-14, between `date` readings of 1:42 and 1:44 AM; first given as 1:48 AM, a guess; to be updated at 7:30 AM if this session is still open)" through "The narrowing: built on `narrowing-2026-12-15` (`386efcd`); group 1 round 1 started (written 7:08 AM CT Tuesday 2026-12-15, by `date`)") is in `builds/build-c2-log-archive-24.md`, byte for byte as its body. The earlier parts are in `builds/build-c2-log-archive-23.md` down to `builds/build-c2-log-archive-1.md`. A heading not found here is in an archive.
 - **Kept here, as copies (byte for byte apart from the "(copy from archive 24) " prefix on each heading; originals stay in archive 24):** Monday night's last handoff, and every entry of Tuesday 2026-12-15 written before this split, from "New session: Michael's instructions (Tuesday 2026-12-15, morning), saved verbatim" through "The narrowing: built on `narrowing-2026-12-15` (`386efcd`); group 1 round 1 started (written 7:08 AM CT Tuesday 2026-12-15, by `date`)". They hold today's open work: the three review waits, question 1's tests and the 2026-11-24 question kept open, and the narrowing in its group 1 review.
 - **Not kept here:** every older record (finished builds, reviews, deploys and handoffs), each superseded by the handoff and entries kept here. All stay in the archives, byte for byte.
@@ -321,3 +321,35 @@ Michael's words (item 3 of his message of this morning, saved in archive 24 unde
   - **`builds/c2-decisions-in-force.md`:** the 10 source labels "live log" (entries 184 to 187 and 189 to 192, and the two "Superseded in part" lines of entries 186 and 187) become "archive 24", under the file's own "Adding a decision" rule. Its first paragraph now names archives 1 to 24.
   - The decisions proof passes: 191 entries in force, 249 blocks.
 - **Group 2 round 1 (of up to 3)** follows on the split commit.
+
+## Split 24, group 2 round 1 (of up to 3) on `b58b9d7`: CHANGES REQUIRED, and the fixes (written 7:18 AM CT Tuesday 2026-12-15, by `date`)
+
+The reviewer's report, received by message (summarized):
+
+- **Verdict:** CHANGES REQUIRED. Nothing under checks 2, 7 or 10. Nothing was lost; the byte-for-byte proof holds.
+- **Blocking finding 1:** six "live log" pointers in `builds/c2-decisions-in-force.md` were not relabelled.
+  - "live log, entry 187" appeared four times: entries 12 and 26, each in its Builder's note and in its "Superseded in part" line.
+  - "live log, entry 190" appeared twice: the Superseded line of "Michael's answers of Tuesday 2026-11-24 (evening), saved verbatim", and the end of entry 187's "Superseded in part" line.
+  - The proof checks only each line's leading label, not where its "replaced by" text points. The split entry above wrongly said all the labels were relabelled; this entry corrects it.
+- **Blocking finding 2:** archive 24's index left out the 24 level-4 headings, though archive 23 indexes them. The proof's line "the index lists all 60 headings", and the split entry's "an index of its 60 headings", were false as written.
+- **Non-blocking notes:**
+  1. The live log header's "This log carries no copies of his decisions" is not quite true: two kept copies hold his words.
+  2. The kept 10:00 PM handoff points to two texts that are now only in archive 24 (the 5:34 PM handoff's wait commands, and "saved verbatim above"). They are reachable through the header, and the waits are already running.
+  3. CLAUDE.md's state line ("See `builds/build-c2-log.md`, from "The shadow watch build, group 2 round 3"") now names a heading that is in archive 24 only. The "C2 log means all files" rule covers it, and the next release's state line replaces it.
+  4. Older staleness, not caused by the split: the review briefs' live-log pointer, and two notes in the decisions file.
+  5. The 8 kept sections are the right set, and no open work lives only in the archive.
+  6. CLAUDE.md's diff shows only the intended changes, and there are 25 log files.
+- **Checks the reviewer ran:**
+  - Its own independent check passed: the archive body byte for byte, and all 8 copies.
+  - The builder's two proofs passed.
+  - Five deliberate breaks of the split proof were each caught.
+  - No dashes and no key-like strings were found. No guard refusals and no prompts. The review copy is clean, and no process of the reviewer's is running.
+
+**The fixes (made by the scratch script `split24/fix-r1.mjs`):**
+- Finding 1: the six pointers now read "archive 24, entry 187" and "archive 24, entry 190", and no "live log, entry" is left. The decisions proof passes.
+- Finding 2: archive 24's index is regenerated with all 84 headings: 52 at level 2, 8 at level 3, and 24 at level 4 with a 4-space indent, as in archive 23. The body is unchanged. `check-split24.mjs` now checks levels 2 to 4 and passes: "the index lists all 84 headings of the old log at levels 2 to 4 (## to ####, outside code fences), in order". ALL CHECKS PASSED.
+- Note 1: the live log header now says it "carries no copies of older decisions of his; today's two (his message of this morning and his answer on the open route) stand here only inside the copied entries, and the decisions file cites them as archive 24".
+- Left as they are:
+  - notes 2 and 3, which are true under the "C2 log means all files" rule;
+  - note 4, which is older and not caused by the split. It joins Michael's list of smaller notes for a later commit.
+  - The decisions file's opening sentence, "the live C2 log no longer carries copies of his decisions and points here instead", is also left. It describes the standing arrangement, and it is true of every decision before today.

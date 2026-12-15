@@ -5,6 +5,11 @@
 - (copy from archive 21) Status branch group 2 round 3 (of 3): PASS (written 10:05 AM CT Monday 2026-12-14, by `date`)
 - (copy from archive 21) Monday 2026-12-14 mid-day session review, with Michael's item 3 (received 10:48 AM CT by `date`), saved in full
   - Monday 2026-12-14 mid-day session review, with Michael's item 3 (v69, `59eb403`; normal day; shadow watch on; capped entries on at 0.2%; exit pairs on; trail on, uncapped; bracket stop 1%, take-profit 2%; R1 off)
+    - Item 3 (Michael, 8:30 AM): the shadow watch
+    - Close-out lead lines (10:30, 20 positions)
+    - Morning safety cases
+    - Pass rule and the rest
+    - Reads, refusals, slips
 - (copy from archive 21) The hold-rule build (decisions 2 to 4 of 11:18 AM): branch `holdrule-2026-12-14` (written 11:24 AM CT Monday 2026-12-14, by `date`)
   - Hold rule, group 2 round 1 (of up to 3): CHANGES REQUIRED (reported by about 11:35 AM CT, logged 11:36 AM CT by `date`)
   - Hold rule, group 1 round 1 (of up to 3): CHANGES REQUIRED (reported by about 11:38 AM CT, logged 11:40 AM CT by `date`)
@@ -13,11 +18,30 @@
   - Hold rule, group 2 round 3 (of up to 3): PASS on `4847104` (reported by about 11:59 AM CT, logged 11:59 AM CT by `date`)
 - (copy from archive 21) Monday 2026-12-14 session 2 review and the 12:30 close-out (received 12:44 PM CT by `date`), saved in full
   - Monday 2026-12-14, session 2 review (11:15 AM to 12:30 PM CT) and the 12:30 close-out
+    - Bottom line
+    - Resume and what traded (M)
+    - Safety work in session 2
+    - The 11:34 stall (not as designed)
+    - The 12:30 close-out (25 positions)
+    - Pause 2 and the re-screens (M)
+    - Shadow watch, one line per window (M)
+    - Machine, order syncs, Discord, Healthchecks
+    - Not as designed (for Michael; nothing built)
+    - Reads, refusals, slips
 - (copy from archive 22) Group 1 round 1 (of 3) on `b4b783c`: PASS (written 2:09 PM CT Monday 2026-12-14, by `date`)
 - (copy from archive 22) Group 2 round 4 (the extra round Michael approved) on `8bf95ba`: PASS (written 2:45 PM CT Monday 2026-12-14, by `date`)
 - (copy from archive 22) Release 8ff28be deployed (v70) (written 3:12 PM CT Monday 2026-12-14, by `date` 3:11 PM)
 - (copy from archive 22) Monday 2026-12-14 end-of-day review (v69 all day; v70 deployed after it) (received 3:23 PM CT by `date`), saved in full
   - End-of-day review, Monday 2026-12-14 (v69, `59eb403`): the afternoon from 12:30 PM to the 3:05 PM summary
+    - Verdict, and what Michael needs to do this evening
+    - Michael's three items
+    - The afternoon (section 3; the three sessions)
+    - The 2:45 regular close-out (section 4)
+    - Every alert that mentioned Michael (section 5)
+    - The 3:05 PM daily summary against Alpaca, to the cent (section 7, all M)
+    - Shadow loss-stop book, Discord, Healthchecks, Fly (sections 8 to 10)
+    - Not as designed, and proposals (sections 11 and 12, proposals only, no code)
+    - What I read, refusals and slips
 - (copy from archive 23) Handoff for the restart (written 4:09 PM CT Monday 2026-12-14, by `date` 4:07 PM)
 - (copy from archive 23) Restart clean-up (written 4:09 PM CT Monday 2026-12-14, by `date` 4:08 PM)
 - Item 1, documentation hygiene: the decisions-in-force file and split 23 (written 4:37 PM CT Monday 2026-12-14, by `date` 4:36 PM)
