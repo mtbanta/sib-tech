@@ -2474,3 +2474,39 @@ The reviewer's report, received by message (summarized):
 **Commit `3f1d0c5` on `leftover-test-2026-12-15` (comments only):** the route file's header carries the corrected protection answer above and the background view refresh; both headers say "more than 10 s". The two files 13 of 13; the full suite 2,977 of 2,977; the commit and push scans clean.
 
 **Next:** group 1 round 3 (the last allowed) on `3f1d0c5` and this entry's correction.
+
+## Question 1, group 1 round 3 (the last allowed) on `3f1d0c5`: PASS; merged into main; the question stays open for Michael (written 5:55 AM CT Tuesday 2026-12-15, by `date` 5:54 AM)
+
+The reviewer's report, received by message (summarized):
+
+- **Verdict:** PASS, no blocking findings, nothing under checks 2, 7 or 10. Under Michael's rule the group stops here.
+- **Found true from the code:**
+  - since `c460fa8` nothing under `src` changed; since `7619883` comments only;
+  - the route as both headers state it (`goneForGood`'s strict `fillAge > 10_000`, the age taken at the walk);
+  - the gate's view (up to 15 s old) and `refreshView` (every 10 s with the live updates connected, 5 s without; skipped when `governor.canSpend()` is false; in session and armed only);
+  - every whole-account sale the answer lists is real and reads Alpaca's positions (checked every caller of `liquidator.flatten`, `closeOut`, `gate.sell`, `replaceInLane` and `raise`): `middayPhase`, `middayPhase2`, `afternoonCloseoutPhase`, `closeoutPhase`, `emergencyCloseoutIfNeeded`, `enforceDailyLoss` with `retryLossStopSale`, and `case "flatten"`; the one-entry `cleanupSale` never takes a closed record's shares or exits;
+  - `stop` sells nothing;
+  - nothing else acts on a closed record's shares: `scanForCarried` counts closed rows as known; the trailing stop's `prune` drops a closed entry and sends nothing, so its bracket stays as it was.
+- **Non-blocking notes (wording; none points toward less caution):**
+  1. the `stop` bullet understates the protection: the mid-day close-outs and the emergency close-out do not check the stop flag, so after a `stop` the shares wait for the next close-out that runs (mid-day, 2:45 PM, or the emergency close-out), or a `flatten`;
+  2. the daily loss stop does not act after Michael's own `stop` (`enforceDailyLoss` returns early: "An owner's plain `stop` is left alone: it keeps positions");
+  3. a closed record's stop stays where the trailing stop last raised it;
+  4. the carried-position sale (`carriedPhase`) is also a whole-account sale, but only while the not-flat flag is already on (in practice a fallback for the next day);
+  5. "2:45 PM" is 15 minutes before the actual close (earlier on an early-close day); the emergency close-out runs only when the database is unreachable or the main loop is stuck near the close; with no fill time from Alpaca, `goneForGood` uses 60 s from the record's creation instead of 10 s;
+  6. `a4e2d96`'s commit title still states the over-claim (pushed and cited, so it stays).
+- **Tests:** the two files 13 of 13; typecheck clean; the full suite 2,977 of 2,977 (about 141 s). No breaks this round (comments only; round 2's breaks cover the pinned tests). `git status` clean after.
+- **Slips:** none known. Guard refusals: 0. No process of the reviewer's is running; no command prompted.
+
+**Merged:** `leftover-test-2026-12-15` at `3f1d0c5` into `main` with `--no-ff` (`6c3eb74`), two test files, 363 lines. No worker deploy (tests only; nothing under `src`).
+
+**The protection answer, with round 3's notes 1 and 2 folded in (the builder's wording, from the code; to Michael):**
+- their own bracket at Alpaca while it is intact;
+- once Alpaca cancels the stop at a take-profit's partial fill, only the take-profit's working rest (it sells on a rise only, no protection on a fall);
+- otherwise only the whole-account sales: the mid-day close-outs on days they run, the afternoon load window's close-out on days it runs, the 2:45 PM close-out (15 minutes before the actual close), the emergency close-out (only when the database is unreachable or the main loop is stuck near the close), the daily loss stop, and Michael's `flatten`;
+- Michael's `stop` blocks new entries but sells nothing, and while it is on the daily loss stop does not act; the shares then wait for the next close-out that runs (mid-day, 2:45 PM or the emergency one) or a `flatten`.
+
+**The 2026-11-24 question stays open** (Michael's rule: closed only if a test shows a new entry can't open beside a held leftover; the tests show it can, by the route above). PROJECT_STATE.md's Open Issues item gets a note pointing here.
+
+**For Michael (asked at about 5:40 AM and again at about 5:50 AM; no answer yet):** whether to build the narrowing (count `goneForGood` only when the positions read started at least 10 s after the fill; money-touching, group 1, deployed only after the close), or leave the route open and watched. Nothing is built.
+
+**Disk:** the review copy `rv/g1-leftover` and the worktree `wt/leftover` are removed after this entry (clean; their commits are on GitHub).
