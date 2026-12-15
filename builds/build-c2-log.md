@@ -2442,3 +2442,35 @@ The reviewer's report, received by message (summarized):
 - **Not measured:** how often the route's conditions meet (a positions read just before a fill, a walk reaching the entry 10 s or more later, and, for the second entry, a missed or late live fill with a view under 15 s old). Rows that would bound it: `sync_slow` (sync durations) and order-stream disconnects in the run log.
 
 **Next:** group 1 round 2 (of up to 3) on `7619883`, its scope the corrected wording and the pinned route; closing the question is not the goal. The route and the protection answer go to Michael now, with the narrowing as a proposal only. No code changes without his yes.
+
+## Question 1, group 1 round 2 (of up to 3) on `7619883`: CHANGES REQUIRED (text only); the protection answer corrected (written 5:49 AM CT Tuesday 2026-12-15, by `date` 5:48 AM)
+
+The reviewer's report, received by message (summarized):
+
+- **Verdict:** CHANGES REQUIRED, one blocking finding (check 1), text only. Nothing under checks 2, 7 or 10. The commit `7619883` is truthful and its tests are sound; the finding is in the protection answer in the log entry above and in the message to Michael.
+- **B1, blocking:** the answer on how a closed record's shares are protected named a protection that sells nothing and left out two that do.
+  - Michael's `stop` sells nothing. `case "stop"` in `src/commands.ts` sets the stop flag and cancels unfilled entries; its reply says open positions "will be closed at the end of the day (or type `flatten`)". It does block new entries, which stops the route's second-entry half. Only `flatten` sells.
+  - Two whole-account sales were left out, both reading Alpaca's positions through `closeOut` and `liquidator.flatten`: the afternoon load window's close-out (`afternoonCloseoutPhase`, on days `load afternoon` runs) and the emergency close-out (`emergencyCloseoutIfNeeded`, near the close when the database is unreachable or the main loop is stuck).
+  - One partial protection was left out: the closed entry's take-profit rest still sits at Alpaca. It sells on a rise only and gives no protection on a fall.
+- **Checked and confirmed, nothing else acts on a closed record's shares:** the sync walks open records only; `onStopCancelled` and `onExitsLost` only wake the protection loop; `stopCancelFollowUp` and `lostExitsFollowUp` drop a row with `closedAt`; `fastLostExit` returns on `closedAt` (and when a newer open entry exists); `scanForCarried` and the gate's carried check count closed rows as known; `notFlatCheck` reads positions only outside the session or when already flagged; `startupProtectionCheck` only confirms or times out the stack's own fresh stops for a stock held by exactly one open entry; protect-first is switched off and sends nothing.
+- **(a)** The corrected header and the new file state the route truthfully, nothing overstated.
+- **(b)** No pinned test passes for the wrong reason. Breaks, each undone (`src` unchanged; `git status` clean at the end):
+  - m1, `goneForGood`'s age from the sync's start instead of the walk: both OPEN ROUTE route tests fail at the record's close (tests 5 and 6 fail only as a side effect). The first file passes 7 of 7 under m1, so only the new file can tell a fix from today's code;
+  - m2, the gate's view limit 15 s to 10 s: both route tests fail at the second entry;
+  - m3, a live fill's non-zero count not applied to the view: test 3 fails, and the first file's `position_qty` 12 test;
+  - m4, the sync counting nested legs as open sells: test 6 fails;
+  - m7, the one-entry sale's cap raised to 10 times the entry's shares: test 6 fails (32 sold, not 20); the reviewer's probe confirms "E2's own 20" comes from the entry's own cap.
+- **(d)** Only the two test files changed since `c460fa8`; fakes only; made-up ids; no limit or stack D change.
+- **Non-blocking notes:** both headers said "10 s or more", the code is strictly more than 10 s; the new header could mention the worker's background view refresh; `a4e2d96`'s message still states the over-claim (pushed and cited, so it stays; the CORRECTION paragraph and the log carry the fix).
+- **Tests:** the two files 13 of 13; typecheck clean; the full suite 2,977 of 2,977.
+- **Slips:** one `grep` ran outside the time-limit script, its large output saved by the harness under the home folder; not read, rerun into scratch. A script defines two breaks never run. Guard refusals: 0. No process of the reviewer's is running.
+
+**Correction to the round 1 entry above ("Question 1, group 1 round 1 ..."), its bullet "How the shares are protected once their record is closed", and to the builder's 5:40 AM message to Michael (which said the same).** The builder checked `case "stop"` in `src/commands.ts` (its reply: "Open positions keep their protective stops ... and will be closed at the end of the day (or type `flatten`)"). The corrected answer, from the code:
+- their own bracket at Alpaca while it is intact;
+- once Alpaca cancels the stop at a take-profit's partial fill, only the take-profit's working rest (it sells on a rise only, no protection on a fall);
+- otherwise only the whole-account sales: the mid-day close-outs on days they run, the afternoon load window's close-out on days it runs, the 2:45 PM close-out, the emergency close-out near the close, the daily loss stop, and Michael's `flatten`;
+- Michael's `stop` blocks new entries (so no second entry) but sells nothing; the shares then wait for the 2:45 PM close-out or a `flatten`.
+
+**Commit `3f1d0c5` on `leftover-test-2026-12-15` (comments only):** the route file's header carries the corrected protection answer above and the background view refresh; both headers say "more than 10 s". The two files 13 of 13; the full suite 2,977 of 2,977; the commit and push scans clean.
+
+**Next:** group 1 round 3 (the last allowed) on `3f1d0c5` and this entry's correction.
