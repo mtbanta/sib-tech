@@ -2214,3 +2214,25 @@ Builder's reading (not Michael's words):
 - **Group 1:** nothing to review. No test gap in money code is listed in the 9:31 PM handoff.
 
 **Reviews:** group 2 round 1 (of up to 3) for each item, run in parallel on clean detached copies in this session's scratch folder.
+
+## Item 2, group 2 round 1 (of up to 3) on `0716b4c`: PASS; merged into main (written 9:56 PM CT Monday 2026-12-14, by `date` 9:55 PM)
+
+The reviewer's report, received by message (summarized):
+
+- **Verdict:** PASS, with no blocking findings and nothing under checks 2, 7 or 10. Under Michael's rule the group stops here.
+- **Found true:**
+  - only the test file changed (39 lines added), nothing under `src`;
+  - the scope: the 9:31 PM handoff lists only N8, N9 and N10 as test gaps; its documentation round 3 notes are not test gaps;
+  - N8 catches zeros left out of the median, `differ` counting equal prices, and the median made a mean;
+  - N9 catches the removed `cause = null`;
+  - N10 reaches the pause window's row (its list rows are open and pause1 on the real code), and catches the read started by any window (2 comparison rows, not 1), by any window but pause2, and by the open window or any pause.
+- **Tests:** the file 22 of 22; typecheck clean; the full suite 2,964 of 2,964 (the midday timing failure was not seen).
+- **The reviewer's own breaks:** 10. Eight are caught. Two survive:
+  - M8 is equivalent, so no test could catch it: `cause` kept only when a span is not complete; a span is complete only right after a good answer, which has just cleared `cause`.
+  - M6 is a note below.
+- **Non-blocking notes** (for a later commit, by Michael's item 3):
+  - with an even number of gaps, the median takes the lower of the two middle values (as `medianRoundMs` does); nothing pins it; gaps 0, 0, 2, 2 giving 0 would;
+  - N10's context has one pause; a contrived break that started the read for pause2 alone would not be caught.
+- **Slips:** an unquoted glob that did not run (rerun quoted); one run listed the 22 passing names instead of totals only. Guard refusals: 0. No process of the reviewer's is running.
+
+**Merged:** `shadow-tests-2026-12-14` at `0716b4c` into `main` with `--no-ff`. No worker deploy (Michael's item 2).
