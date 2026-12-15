@@ -14,6 +14,11 @@
 //   - the record closes only when its own exits filled its whole fill (Alpaca's order record), or Alpaca's own positions list (read by the
 //     sync itself, not the cached view) no longer shows the stock and the fill is more than 10 seconds old, or a live fill shows the stock
 //     flat as above.
+// CORRECTION (group 1 round 1, 2026-12-15): the 10 seconds are measured when the sync's walk reaches the entry, not when its positions read
+// was taken. A read taken just before the fill, with a walk that reaches the entry 10 s or more after it, closes the record while every share
+// is held, with Alpaca's records right; with the gate's view also from before the fill, a second entry can then go out. So these tests do
+// NOT show that a new entry can never open beside a held leftover. That route is pinned, as current behaviour reported to Michael, in
+// test/leftover-open-route-2026-12-15.test.ts, and the 2026-11-24 question stays open.
 // Paper trading only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
