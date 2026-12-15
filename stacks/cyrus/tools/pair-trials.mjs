@@ -27,10 +27,6 @@
 // has no order for today draws the worker's carried-position alert and sale. Without it, the first three accepted names, as before.
 // With 1 or 2 names T1 cannot read "pass" (the criteria need three stocks) and T2 needs two judged; the runner says so before it starts.
 // Never prints a key. Paper only. Research input for a human decision, never an instruction to act.
-// SINGLE-PAGE TOOL (Michael's paging fix of 2026-12-15, part 3: "The trial tools: same helper or a note that they're single-page tools
-// for off-hours only."): its reads of Alpaca's order list ask for one page of 500 and do not page. That holds only for these trials, which
-// run on a flat account with Michael's own stop on (the conditions above), so the list holds a handful of orders. It is not a reader for a
-// busy account and must not be copied into one: every other reader of the order list pages to the end through src/order-pages.ts.
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";

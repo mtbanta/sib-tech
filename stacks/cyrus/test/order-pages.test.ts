@@ -2,7 +2,7 @@
 // empty, never stopping because a page is under 500. One shared helper, used everywhere." These are the shared helper's own tests.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pageOrders, orderPageWaitMs, MAX_ORDER_PAGES, ORDER_PAGES_TIME_LIMIT_MS } from "../src/order-pages.ts";
+import { pageOrders, orderPageWaitMs, orderTimeKey, MAX_ORDER_PAGES, ORDER_PAGES_TIME_LIMIT_MS } from "../src/order-pages.ts";
 
 type O = { id: string; t: string };
 const at = (i: number) => new Date(Date.UTC(2026, 11, 15, 15, 0, 0, i)).toISOString();
@@ -57,7 +57,10 @@ test("the page limit stops it as incomplete; a caller's limit is held between 1 
   const a = await run(endless.slice(), { maxPages: 2 }).p;
   assert.deepEqual([a.complete, a.pages, a.stoppedBy, a.orders.length], [false, 2, "page limit", 20]);
   const b = await run(endless.slice(), { maxPages: 80, timeLimitMs: 10_000_000 }).p;
-  assert.equal(b.pages, MAX_ORDER_PAGES, "never more than 50 pages, whatever is asked");
+  assert.equal(MAX_ORDER_PAGES, 50, "Michael's example: at most 50 pages");
+  assert.equal(b.pages, 50, "never more than 50 pages, whatever is asked");
+  const d = await run(endless.slice(), { timeLimitMs: 10_000_000 }).p;
+  assert.equal(d.pages, 50, "no limit asked: still 50 at most");
   assert.equal(b.complete, false);
   const c = await run(endless.slice(), { maxPages: 0 }).p;
   assert.equal(c.pages, 1, "at least one page is read");
@@ -79,6 +82,31 @@ test("a page whose last order does not move the cursor stops it as incomplete (n
   assert.deepEqual([r.complete, r.stoppedBy, r.pages], [false, "cursor stuck", 1]);
   const noTime = await run([[{ id: "a", t: "" }]]).p;
   assert.deepEqual([noTime.complete, noTime.stoppedBy], [false, "cursor stuck"]);
+});
+
+test("the cursor never goes back: the next page starts after the page's latest order, and a page whose latest is not later stops it as incomplete", async () => {
+  // The last row is older than another row on its page: the cursor is the latest, not the last.
+  const p1 = [{ id: "a", t: at(5) }, { id: "b", t: at(9) }, { id: "c", t: at(7) }];
+  const { p, asked } = run([p1, [{ id: "c", t: at(7) }], ]);
+  const r = await p;
+  assert.equal(asked[1], at(9));
+  assert.deepEqual([r.complete, r.stoppedBy], [true, "end"]);
+  // A page of new orders, all older than the cursor: stopped, not complete, and no third page asked.
+  const back = run([orders(10, 3), [{ id: "x", t: at(1) }, { id: "y", t: at(2) }]]);
+  const rb = await back.p;
+  assert.deepEqual([rb.complete, rb.stoppedBy, rb.pages], [false, "cursor stuck", 2]);
+});
+
+test("times compare to the microsecond (Alpaca's), which Date.parse would lose", async () => {
+  assert.ok(orderTimeKey("2026-12-15T14:40:17.428029Z")! > orderTimeKey("2026-12-15T14:40:17.428Z")!);
+  assert.ok(orderTimeKey("2026-12-15T14:40:17.4Z")! > orderTimeKey("2026-12-15T14:40:17.39999Z")!);
+  assert.equal(orderTimeKey("2026-12-15T14:40:17Z"), "2026-12-15T14:40:17.000000000");
+  assert.equal(orderTimeKey("not a time"), null);
+  // Two pages inside one millisecond still move the cursor on.
+  const a = [{ id: "m1", t: "2026-12-15T15:00:00.123401Z" }];
+  const b = [{ id: "m2", t: "2026-12-15T15:00:00.123402Z" }];
+  const r = await run([a, b, b]).p;
+  assert.deepEqual([r.orders.length, r.complete, r.pages], [2, true, 3]);
 });
 
 test("the backoff: no wait before pages 1 and 2, then 250 ms doubling to at most 2 s", async () => {

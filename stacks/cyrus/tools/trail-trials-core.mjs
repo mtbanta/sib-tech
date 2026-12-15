@@ -2,10 +2,6 @@
 // reaches outside (Alpaca, the database, the clock, the record file) is handed in, so the tests run every path against a fake broker with no
 // network. The verdicts are in trail-trials-judge.mjs, by the rules written in trail-trials.mjs's header.
 // Paper only. Research input for a human decision, never an instruction to act.
-// SINGLE-PAGE TOOL, OFF HOURS ONLY (Michael's paging fix of 2026-12-15, part 3: "The trial tools: same helper or a note that they're
-// single-page tools for off-hours only."): its reads of Alpaca's order list ask for one page of 500 and do not page. That holds only for
-// these trials, run off hours or flat with the stop on, on an account with a handful of orders. It is not a reader for a busy account and
-// must not be copied into one: every other reader of the order list pages to the end through src/order-pages.ts.
 import { AlpacaTrading, parseOrder } from "../src/alpaca-trading.ts";
 export * from "./trail-trials-judge.mjs";
 import { criteriaLines, judgeK8Trigger, judgeRow, overall, readSummary } from "./trail-trials-judge.mjs";

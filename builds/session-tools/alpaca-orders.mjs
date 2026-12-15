@@ -15,6 +15,16 @@
 // "replaced" rows). With `flat`, every order is its own row: entries, sells, legs and replaced legs. The file holds { from, to, nested,
 // status, complete, requests, legRowsDropped, replacedRows, buys, windows: [...], orders: [...] }; it prints only counts. `complete` is
 // true only when every window ended at a page that brought no new order. Count entries as rows with side "buy".
+//
+// Read these before counting (group 2 round 1's notes):
+// - Sells: a leg whose parent was sent before FROM stays in the file as a row of its own (a sell with order_class "bracket", or an "oco"
+//   sell with no legs); `legRowsUnmatched` counts them. To count the day's sells, start FROM at midnight Central (06:00Z) and leave such
+//   rows out.
+// - Open orders: `status=open` is bounded by FROM and TO like any other read, so open orders sent before FROM are not in it. For every open
+//   order, give FROM 2000-01-01T00:00:00Z and TO now (the range cap below does not apply to status=open).
+// - A failed read: a request that fails 4 times stops the script with an error and writes no file. That is "no figure", never zero: say
+//   so beside the figure.
+// - The range is at most 10 days (status=open excepted).
 import { writeFileSync } from "node:fs";
 import { pageOrders } from "../../stacks/cyrus/src/order-pages.ts";
 
@@ -29,6 +39,7 @@ const fail = (why) => {
 if (!from || !to || !Number.isFinite(Date.parse(from)) || !Number.isFinite(Date.parse(to)) || Date.parse(to) <= Date.parse(from)) fail("give FROM_ISO and TO_ISO, FROM before TO");
 if (!out || !out.startsWith("/private/tmp/claude-501/") || out.includes("..")) fail("OUT_FILE must be a literal path inside /private/tmp/claude-501/ (your scratch folder)");
 if (!["all", "open", "closed"].includes(status)) fail("status must be all, open or closed");
+if (status !== "open" && Date.parse(to) - Date.parse(from) > 10 * 86_400_000) fail("the range is at most 10 days");
 
 process.loadEnvFile("/Users/mtbanta/Projects/sib-tech/stacks/cyrus/.env.local");
 const BASE = "https://paper-api.alpaca.markets";
@@ -92,8 +103,11 @@ let legRowsDropped = 0;
 for (const id of [...seen.keys()]) if (legIds.has(id)) { seen.delete(id); legRowsDropped++; }
 const orders = [...seen.values()].sort((a, b) => Date.parse(a.submitted_at ?? a.created_at) - Date.parse(b.submitted_at ?? b.created_at));
 const replacedRows = orders.filter((o) => o.status === "replaced").length;
+// Legs whose parent is not in the file (sent before FROM): a bracket's legs are sells with order_class "bracket" (its parent is a buy), and
+// an exit pair's stop is an "oco" sell with no legs of its own (its parent, the pair's limit, carries it as a leg). Replaced rows are counted apart.
+const legRowsUnmatched = flat ? 0 : orders.filter((o) => o.side === "sell" && o.status !== "replaced" && (o.order_class === "bracket" || (o.order_class === "oco" && (o.legs ?? []).length === 0))).length;
 const buys = orders.filter((o) => o.side === "buy").length;
 const complete = windows.every((w) => w.complete);
-writeFileSync(out, JSON.stringify({ from, to, nested: !flat, status, complete, requests, legRowsDropped, replacedRows, buys, windows, orders }));
+writeFileSync(out, JSON.stringify({ from, to, nested: !flat, status, complete, requests, legRowsDropped, legRowsUnmatched, replacedRows, buys, windows, orders }));
 const short = windows.filter((w) => !w.complete);
-console.log(`rows ${orders.length} (${flat ? "flat: every order and leg" : `nested: parents with their current legs, ${legRowsDropped} leg rows dropped`}; buys ${buys}; replaced rows ${replacedRows}), windows ${windows.length}, requests ${requests}, complete ${complete}${short.length ? `; incomplete windows: ${short.map((w) => `${w.after} (${w.stoppedBy})`).join(", ")}` : ""}`);
+console.log(`rows ${orders.length} (${flat ? "flat: every order and leg" : `nested: parents with their current legs, ${legRowsDropped} leg rows dropped`}; buys ${buys}; replaced rows ${replacedRows}; leg rows without their parent ${legRowsUnmatched}), windows ${windows.length}, requests ${requests}, complete ${complete}${short.length ? `; incomplete windows: ${short.map((w) => `${w.after} (${w.stoppedBy})`).join(", ")}` : ""}`);

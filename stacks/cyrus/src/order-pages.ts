@@ -13,7 +13,8 @@
 // only already-read orders is the end. An empty page ends it the same way.
 //
 // Pure: it sends nothing itself. `fetchPage(after)` asks Alpaca for one page of orders after `after` (oldest first); the caller decides
-// the rest of the query (status, nested, until). Read only; nothing here can send, cancel or size an order.
+// the rest of the query (status, nested, until), and must ask for the oldest first (`direction=asc`): the next page starts after the page's
+// latest order, so a newest-first list would skip the older ones. Read only; nothing here can send, cancel or size an order.
 
 // The hard ceiling on pages for any one read (Michael's example: "at most 50 pages"); a caller may ask for fewer, never more.
 export const MAX_ORDER_PAGES = 50;
@@ -38,6 +39,7 @@ export interface PagedOrders<T> {
 export interface PageOrdersOptions<T> {
   // The first page's `after` (exclusive at Alpaca, which still sends an order at exactly that time).
   after: string;
+  // One page of orders after `after`, OLDEST FIRST (Alpaca's `direction=asc`).
   fetchPage: (after: string) => Promise<T[]>;
   idOf: (o: T) => string;
   // The time the next page starts after: the order's submitted time (Alpaca's `after` is on the submitted time), or its created time
@@ -54,6 +56,18 @@ export interface PageOrdersOptions<T> {
 export function orderPageWaitMs(pageNo: number): number {
   if (pageNo <= 2) return 0;
   return Math.min(ORDER_PAGE_WAIT_MAX_MS, ORDER_PAGE_WAIT_FIRST_MS * 2 ** (pageNo - 3));
+}
+
+// A time as a key that sorts in time order to the microsecond and beyond (Alpaca's times carry microseconds, which Date.parse drops):
+// "YYYY-MM-DDTHH:MM:SS" and nine fraction digits, in UTC. Null when the text is not a time.
+export function orderTimeKey(t: string | null | undefined): string | null {
+  if (!t) return null;
+  const m = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d+))?Z$/.exec(t);
+  if (m) return `${m[1]}.${(m[2] ?? "").padEnd(9, "0").slice(0, 9)}`;
+  const ms = Date.parse(t);
+  if (!Number.isFinite(ms)) return null;
+  const iso = new Date(ms).toISOString(); // UTC, milliseconds
+  return `${iso.slice(0, 19)}.${iso.slice(20, 23)}000000`;
 }
 
 export async function pageOrders<T>(o: PageOrdersOptions<T>): Promise<PagedOrders<T>> {
@@ -79,8 +93,20 @@ export async function pageOrders<T>(o: PageOrdersOptions<T>): Promise<PagedOrder
       seen.set(id, x);
     }
     if (fresh === 0) return done(true, "end");
-    const last = o.timeOf(page[page.length - 1]!);
-    if (!last || last === cursor) return done(false, "cursor stuck");
-    cursor = last;
+    // The next page starts after the page's latest order (round 1's note 4: not simply its last row, so a cursor can never go back). A page
+    // whose latest time is missing or not later than the cursor stops the read as incomplete (never a loop, never "complete" by mistake).
+    let latest: string | null = null;
+    let latestKey: string | null = null;
+    for (const x of page) {
+      const t = o.timeOf(x);
+      const k = orderTimeKey(t);
+      if (k !== null && (latestKey === null || k > latestKey)) {
+        latest = t as string;
+        latestKey = k;
+      }
+    }
+    const cursorKey = orderTimeKey(cursor);
+    if (latest === null || latestKey === null || (cursorKey !== null && latestKey <= cursorKey)) return done(false, "cursor stuck");
+    cursor = latest;
   }
 }
