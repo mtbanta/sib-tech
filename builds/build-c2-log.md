@@ -1734,3 +1734,29 @@ The reviewer's report (a fresh reviewer), received by message (summarized):
 1. Merge `docs-r3-fixes-2026-12-14` at `817831d` into `main` (`--no-ff`).
 2. Rerun the proof on `main`.
 3. Push.
+
+## Handoff for the next session (written 7:25 PM CT Monday 2026-12-14, by `date` 7:24 PM)
+
+This replaces the 5:34 PM handoff, except for Tuesday's three wait commands, which stand as written there.
+
+- **Live:** v71 (`6eed04e`, the short-stall hook, records only). Rollback is `rollback-v70` (`8ff28be`). No worker change or deploy since.
+- **Documentation hygiene: done.** `docs-r3-fixes-2026-12-14` passed extra group 2 round 3 at `817831d` and is merged into `main` (`cfa1efe`). The proof passes on `main`: `node builds/session-tools/check-decisions-in-force.mjs` gives `RESULT: PASS (checks 1 to 4 and 6 to 10)`. From now on, each new decision of Michael's is saved word for word in the live log first, then its in-force lines are copied to `builds/c2-decisions-in-force.md` citing "live log", and the proof is rerun.
+- **For a later documentation commit (group 2), not built:** the five non-blocking notes of extra round 3, listed in its entry above. The first is the header's check 10 sentence, which is stronger than the check. The others are listed in that entry.
+- **Sent to Michael for his decision:** the short list of open questions about his older decisions, each with the builder's recommendation. The list is in the session's final message. Its items:
+  1. Archive 1's "Proposals for tonight (2026-11-12)" fallback (close as spent).
+  2. The 2026-11-13 mid-day review question (a remainder's fresh stop counts as a safety step).
+  3. The two answers saved only in the 2026-11-09 and 2026-11-12 proposal files (add a "Recorded outside the C2 log" section).
+  4. The Spent grouping (confirm).
+  5. Entry 48's overnight priority (keep as standing).
+  6. The 2026-11-24 evening item 1 watching clause (in force; only the blocking form dropped).
+  7. The four code-differs items (accept the code).
+  8. Entry 12's 2.5 s and 3 s figures (1 to 2 s as a target; drop the 3 s measure).
+  9. CLAUDE.md's two builder's readings "for Michael to confirm" (confirm and mark).
+- **Carried:** group 1's two wording notes on the tests-and-comments commit, for a later commit.
+- **Left as it is:** `guard-tests-2026-12-09`.
+- **Tuesday 2026-12-15:**
+  - the morning session sets the three waits from the 5:34 PM handoff before 10:25 AM CT;
+  - Michael decides on the shadow list after the two mid-day pauses;
+  - pieces 3 to 5 stay off.
+- **Disk:** the review copy `rv/g2-docs4` and the worktree `wt/docs-r3` are removed (both clean; `817831d` is on GitHub on `main` and on the branch), and so are the finished reviewers' scratch folders. Free space is 75 GB.
+- **Processes:** no test or wait processes running.
