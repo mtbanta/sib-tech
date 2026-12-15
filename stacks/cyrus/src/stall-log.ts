@@ -220,8 +220,13 @@ export class StallLog {
 //    for each read that rode through it (a day's rows are not one row a stall).
 //  - When written: kept in memory and written at the close (the same passes, in the 10 minutes after the market's close, that write the
 //    alpaca_stall rows still waiting), and at once when the date changes (the worker's first pass on another date writes every row of an
-//    earlier date). A row kept after the close's passes (a read in the evening) is written by the first pass on the next date. A restart
-//    loses what is in memory, as for alpaca_stall. Never written from inside the read itself: the client only hands the row over.
+//    earlier date). A row kept after the close's passes (a read in the evening) is written by the first pass on the next date. Since
+//    Michael's decision 5 of 2026-12-15 (evening; "write the overnight stall row at the open too"; records only), a row of the trading
+//    date answered before the open (a read overnight or in the morning, after midnight New York) is also written at the open: the worker's
+//    first pass at or after the day's open time writes every kept row answered before that time (takeAnsweredBefore), once a date, whether
+//    or not the day's limits were approved, so the 10:30 and 12:30 reviews can see it. Rows answered from the open on still wait for the
+//    close. Each row is written once: a row taken at the open is no longer kept. A restart loses what is in memory, as for alpaca_stall.
+//    Never written from inside the read itself: the client only hands the row over.
 //  - Bounds: at most RIDDEN_ROWS_A_DAY rows a date, its own count, apart from the alpaca_stall rows' (the last one says so: further ones
 //    that date are not recorded).
 export const RIDDEN_ROWS_A_DAY = 20;
@@ -264,6 +269,16 @@ export class RiddenLog {
     if (this.held.length === 0) return [];
     const out = closed ? this.held : this.held.filter((r) => r.date !== date);
     this.held = closed ? [] : this.held.filter((r) => r.date === date);
+    return out;
+  }
+
+  // Michael's decision 5 of 2026-12-15, evening (records only): the rows to write at the open, every kept row answered before `ms` (the
+  // day's open time). They are no longer kept; the rest stay kept for the close.
+  takeAnsweredBefore(ms: number): RiddenRow[] {
+    if (this.held.length === 0) return [];
+    const before = (r: RiddenRow) => Date.parse(r.answeredAt) < ms;
+    const out = this.held.filter(before);
+    this.held = this.held.filter((r) => !before(r));
     return out;
   }
 }

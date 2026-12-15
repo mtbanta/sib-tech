@@ -19,6 +19,7 @@ import { CachingStore } from "./caching-store.ts";
 import { Governor } from "./governor.ts";
 import { RequestBudget } from "./request-budget.ts";
 import { makeLogAndStore, type LogAndStore } from "./run-log.ts";
+import { makeShutdown } from "./shutdown.ts";
 import { FeedAlerter } from "./feed-alert.ts";
 import { Worker } from "./worker.ts";
 import { ShadowWatch, WATCH_DEFAULT_MAX_PRICE, prefilter } from "./shadow-watch.ts";
@@ -167,13 +168,10 @@ worker.setStartInfo({ deploy: started.deploy, release: started.release });
 shadowBusy = () => worker.shadowBusy();
 worker.start();
 
-const shutdown = (why: string) => {
-  log("info", "worker_stopping", { why });
-  worker.stop();
-  void pool.end().finally(() => process.exit(0));
-};
-process.on("SIGTERM", () => shutdown("SIGTERM"));
-process.on("SIGINT", () => shutdown("SIGINT"));
+// Michael's decision 5 of 2026-12-15, evening (records only): the worker_stopping row is stored before the exit (shutdown.ts).
+const shutdown = makeShutdown({ log, store, redact, stopWorker: () => worker.stop(), endPool: () => pool.end(), exit: (code) => process.exit(code) });
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
+process.on("SIGINT", () => void shutdown("SIGINT"));
 process.on("uncaughtException", (err) => {
   log("error", "uncaught", { error: describeError(err, redact) });
   process.exit(1);
