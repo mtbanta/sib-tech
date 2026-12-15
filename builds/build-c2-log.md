@@ -1760,3 +1760,34 @@ This replaces the 5:34 PM handoff, except for Tuesday's three wait commands, whi
   - pieces 3 to 5 stay off.
 - **Disk:** the review copy `rv/g2-docs4` and the worktree `wt/docs-r3` are removed (both clean; `817831d` is on GitHub on `main` and on the branch), and so are the finished reviewers' scratch folders. Free space is 75 GB.
 - **Processes:** no test or wait processes running.
+
+## Michael's answers to the open questions, the shadow watch build and the disk report (Monday 2026-12-14, received before 8:27 PM CT by `date`), saved verbatim
+
+```
+My answers to your open questions (save them word for word in the C2 log and add them to the decisions-in-force file):
+1. The 2026-11-12 fallback: closed as spent.
+2. A remainder's fresh stop counts as a safety step in future reviews.
+3. Answers saved only in proposal files are recorded in the C2 log and in the decisions file too.
+4. The Spent list: keep your grouping.
+5. Entry 48's overnight priority stays a standing rule.
+6. Keep the "watch by entry id" part in force.
+7. Accepted as the code has them: 35 kept for P1, the capped 0.05 margin, R1's extra 2 per move. The shadow watch's opening price stays open until I decide (see the build below).
+8. Drop the 3 s sale measurement.
+9. Your two CLAUDE.md readings: confirmed. Change the build and review deadline in the docs from 7:30 AM to 8:00 AM CT, matching the off-hours checker.
+Fold the five minor notes from round 3 into this documentation commit. Group 2, up to 3 rounds, stopping at a pass.
+
+Build, records only, group 2 (up to 3 rounds, stopping at a pass): the shadow watch stores both opening prices for every watched name, the IEX day bar's open and the first trade at or after 8:30, and records whether using the other one would have changed each name's qualification. The reviews report the difference daily. Deploy through the off-hours checker from a clean copy, rollback branch for v71 first, before 8:00 AM CT.
+
+Disk: report where this project's space goes (the repo and .git, scratch folders including old session ones, any node_modules), and clean only what is yours under the disk hygiene rule. Report free space before and after.
+
+When done: log, handoff, push (fetch first), stop every process, then "safe to restart". Tuesday's waits stay for the morning session.
+```
+
+Builder's reading (not Michael's words):
+- **The questions he answered** are the nine in the 7:25 PM handoff's list.
+- **The two CLAUDE.md readings** are:
+  - "or a maximum rate of tries or requests a minute, such as the stuck retry allowance" in the retry rule;
+  - "the 7:30 AM rule's spare time still goes to tests and measurements, never to more review rounds after a pass" in the rounds rule.
+- **The deadline change:** the 7:30 AM build, review and deploy deadline becomes 8:00 AM CT in CLAUDE.md's own wording. His quoted words of 2026-11-11 stay as he wrote them, with this decision added after them, as CLAUDE.md does with his other changes.
+- **Not answered by item 8:** entry 12's 2.5 s against his "1 to 2 s". It stays listed.
+- **Free space before:** 75 GB.
