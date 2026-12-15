@@ -1,6 +1,6 @@
 # Michael's decisions in force (build C2)
 
-This file holds every decision of Michael's still in force from the C2 log (`builds/build-c2-log.md` and its archives `builds/build-c2-log-archive-1.md` to `builds/build-c2-log-archive-23.md`), each once, copied word for word from the log, with every copied block labelled as his own words or as the builder's record. It was made under his decision of 2026-12-14 (evening), which is itself an entry below ("New session: Michael's instructions (Monday 2026-12-14, evening; ...)"). The archives keep the originals untouched; the live C2 log no longer carries copies of his decisions and points here instead.
+This file holds every decision of Michael's still in force from the C2 log (`builds/build-c2-log.md` and its archives `builds/build-c2-log-archive-1.md` to `builds/build-c2-log-archive-24.md`), each once, copied word for word from the log, with every copied block labelled as his own words or as the builder's record. It was made under his decision of 2026-12-14 (evening), which is itself an entry below ("New session: Michael's instructions (Monday 2026-12-14, evening; ...)"). The archives keep the originals untouched; the live C2 log no longer carries copies of his decisions and points here instead.
 
 **How to read an entry.**
 
@@ -1949,7 +1949,7 @@ Builder's note (not Michael's words): His decision of 2026-12-14 on the decision
 Leave guard-tests-2026-12-09 as it is.
 <!-- copy ends -->
 
-### 184. 2026-12-14 before 6:30 PM CT, live log: "Michael's decision on the documentation hygiene piece (Monday 2026-12-14, received before 6:30 PM CT by `date`), saved verbatim"
+### 184. 2026-12-14 before 6:30 PM CT, archive 24: "Michael's decision on the documentation hygiene piece (Monday 2026-12-14, received before 6:30 PM CT by `date`), saved verbatim"
 
 Builder's note (not Michael's words): Addition 1 (every line presented as his words is his words; anything of the builder's is labelled as the builder's) stands for this file; the rest (up to 3 more group 2 rounds on the fixes branch, the number audit, the list of smaller open questions, documentation only, the stop steps, Tuesday's waits left for the morning session) is that night's plan.
 
@@ -1960,7 +1960,7 @@ Builder's note (not Michael's words): Addition 1 (every line presented as his wo
 > Then send me the smaller open questions about my older decisions as one short list, each with your recommendation, so I can decide them. Documentation only; no worker change, no deploy. When done: log, handoff, push, disk hygiene, stop every process, then "safe to restart". Tuesday's waits stay for the morning session.
 <!-- copy ends -->
 
-### 185. 2026-11-09, live log: "Michael's request of 2026-11-09 (the mid-day cycle), saved only in `builds/c2-proposal-2026-11-09.md`, copied word for word (Monday 2026-12-14, night, by his answer 3)"
+### 185. 2026-11-09, archive 24: "Michael's request of 2026-11-09 (the mid-day cycle), saved only in `builds/c2-proposal-2026-11-09.md`, copied word for word (Monday 2026-12-14, night, by his answer 3)"
 
 Builder's note (not Michael's words): The mid-day cycle as he asked for it on 2026-11-09: trade from the open until the mid-day pause, block entries and run the mid-day close-out until flat, deploys in market hours only while flat and paused, resume after a deploy under the same day's approved limits with the loss stop counting from the open, his command to resume or keep paused, and stay paused if nothing is deployed by 1:30 PM. In force as built; his later answers refine it (entry 16: go and hold, a plain restart stays paused, automatic resume after a deploy unless hold). Copied into the live log on 2026-12-14 (night) from the proposal file, by his answer 3 of that night (entry 187). Refined later (not replaced): a deploy by this route also needs his written yes in market hours ("Michael's decisions of 2026-11-13 (about 12:50 AM, on the stopped night release), saved verbatim" item 5; CLAUDE.md).
 
@@ -1968,7 +1968,7 @@ Builder's note (not Michael's words): The mid-day cycle as he asked for it on 20
 > Trade from the open until 10:30 AM Central. At 10:30, block entries and run a mid-day close-out (the 2:55 close-out code, not flatten) until flat. Deploys are allowed during market hours only while the account is flat and entries are paused; this replaces the no-deploy-during-market-hours rule for that state only. After a deploy, resume trading under the same day's approved limits, with the loss stop still counting from the open. A command for me to resume or keep paused. If nothing is deployed by 1:30 PM, stay paused unless I resume.
 <!-- copy ends -->
 
-### 186. 2026-11-11 about 10:15 PM, live log: "Michael's answers of 2026-11-11 (about 10:15 PM Central), saved only in `builds/c2-proposal-2026-11-12.md`, copied word for word (Monday 2026-12-14, night, by his answer 3)"
+### 186. 2026-11-11 about 10:15 PM, archive 24: "Michael's answers of 2026-11-11 (about 10:15 PM Central), saved only in `builds/c2-proposal-2026-11-12.md`, copied word for word (Monday 2026-12-14, night, by his answer 3)"
 
 Builder's note (not Michael's words): Answers 1 (A4: a remainder ends at its fresh stop or the next close-out), 2 (A5, the fast sale for lost exits), 3 (A3 set aside unless the fallback's measured times disappoint), 5 (on a normal morning the cheap-symbol screen runs when load afternoon is sent), 6 (reply and ask him to send again), 7 (the pass-rule wording of part D: the stack's own part fails past 5 seconds of any wait the design does not list) and 8 (step 3 stays on hold) are in force, as entry 27 records them; answer 4 (the split) and the closing lines' rounds, deploy and the line saying whether load afternoon is on were for that night; "Never print any token or key" is also a standing rule in CLAUDE.md. Copied into the live log on 2026-12-14 (night) from the proposal file, by his answer 3 of that night (entry 187). Superseded in part (listed under "Superseded in part"): as in entry 27, build-c2-log-archive-1.md, "Michael's approval of the exit pair (2026-11-21, Saturday afternoon), saved verbatim" item 1 ((a) the original take-profit price, when exit pairs are on); "Michael's change to the remainder rechecks (2026-11-13, evening), saved verbatim": answer 1's remainder (A4), in part
 
@@ -1985,7 +1985,7 @@ Builder's note (not Michael's words): Answers 1 (A4: a remainder ends at its fre
 > Group 1 and group 2, up to 3 rounds each, using all the time until 7:30 AM. Deploy only if group 1 passes. Post the "live" line saying whether load afternoon is on. Never print any token or key.
 <!-- copy ends -->
 
-### 187. 2026-12-14 before 8:27 PM CT, live log: "Michael's answers to the open questions, the shadow watch build and the disk report (Monday 2026-12-14, received before 8:27 PM CT by `date`), saved verbatim"
+### 187. 2026-12-14 before 8:27 PM CT, archive 24: "Michael's answers to the open questions, the shadow watch build and the disk report (Monday 2026-12-14, received before 8:27 PM CT by `date`), saved verbatim"
 
 Builder's note (not Michael's words): Items 2 to 5 and 7 to 9 are in force: a remainder's fresh stop counts as a safety step in future reviews; his words saved only in proposal files are recorded in the C2 log and here (entries 185 and 186); the Spent list keeps its grouping; entry 48's overnight priority stays a standing rule; the code's 35 kept for P1 (entry 36), the capped 0.05 margin (entries 124 and 125) and R1's extra 2 per move (entry 147) are accepted as the code has them, while the shadow watch's opening price stays open until he decides (entry 166); the 3 s sale measurement is dropped (entry 12); CLAUDE.md's two builder's readings (the retry rule's maximum rate; the spare time before the deadline never goes to review rounds after a pass) are confirmed, and the build and review deadline is 8:00 AM CT in the docs. The build line's standing part: the shadow watch records both opening prices for every watched name, and whether the other would change each name's qualification, and the reviews report the difference daily. Item 1 closed as spent the builder's open question in archive 1's "Release of 2026-11-12 (built 2026-11-11, night)" (entry 27): "Asked Michael at about 11:25 PM: if part A fails its last group 1 round, deploy part C alone on v18, or nothing?" The rest (the minor notes, the build's review and deploy, the disk report and the stop steps) is that night's plan. Superseded in part (listed under "Superseded in part"): item 6 (keep watching by entry id in force), given on the builder's wrong framing, was corrected by him later that night (entry 190): the watch-by-entry-id change stays dropped, as entry 73 ruled.
 
@@ -2004,7 +2004,7 @@ Builder's note (not Michael's words): Items 2 to 5 and 7 to 9 are in force: a re
 Build, records only, group 2 (up to 3 rounds, stopping at a pass): the shadow watch stores both opening prices for every watched name, the IEX day bar's open and the first trade at or after 8:30, and records whether using the other one would have changed each name's qualification. The reviews report the difference daily. Deploy through the off-hours checker from a clean copy, rollback branch for v71 first, before 8:00 AM CT.
 <!-- copy ends -->
 
-### 189. 2026-11-11 night, live log: "Michael's request of 2026-11-11 (night), saved only at the head of `builds/c2-proposal-2026-11-12.md`, copied word for word (Monday 2026-12-14, night, by his answer 3)"
+### 189. 2026-11-11 night, archive 24: "Michael's request of 2026-11-11 (night), saved only at the head of `builds/c2-proposal-2026-11-12.md`, copied word for word (Monday 2026-12-14, night, by his answer 3)"
 
 Builder's note (not Michael's words): Item 2d (the pass rule judges the stack's own steps; the review reports total time without a stop, Alpaca's waits included, as a separate line, per position and the day's worst) is in force; both review briefs quote it, and his answer 7 of that night (entry 186) set the stack's own part's limit at 5 seconds. Items 2a to 2c (the proposal on positions without a stop, the blocked-sales question, the afternoon window's fix in that release) and the opening line's rounds, 7:30 AM deploy and load-day morning were for that night, answered by entry 186. Copied into the live log on 2026-12-14 (night) by his answer 3 (entry 187); found by that night's group 2 round 1.
 
@@ -2016,7 +2016,7 @@ Builder's note (not Michael's words): Item 2d (the pass rule judges the stack's 
 >    d. Waits inside Alpaca: the pass rule judges our own steps; the review reports total time without a stop (Alpaca's waits included) as a separate line, per position and the day's worst.
 <!-- copy ends -->
 
-### 190. 2026-12-14 night, live log: "New session: Michael's instructions (Monday 2026-12-14, night), saved verbatim"
+### 190. 2026-12-14 night, archive 24: "New session: Michael's instructions (Monday 2026-12-14, night), saved verbatim"
 
 Builder's note (not Michael's words): Item 1's quoted answer is in force. It corrects his answer 6 of that night (entry 187, item 6): the watch-by-entry-id change stays dropped, as entry 73 (2026-11-24, about 6:45 PM) ruled, and nothing is built for it. So his answers of 2026-11-24 (evening), which answer 6 had listed in force as entry 188, are back under "Superseded", and the number 188 is retired. Item 3, as the builder reads it, holds two lines in force until their condition is met: the smaller non-blocking review notes wait for a later commit, and about 75 GB free is fine until he moves the strategy data (the disk hygiene rule's own thresholds are unchanged). The rest (item 2's tests and their reviews, Tuesday's waits, the stop steps and the folder rule for subagents, already standing) is that night's plan.
 
@@ -2028,7 +2028,7 @@ Builder's note (not Michael's words): Item 1's quoted answer is in force. It cor
 3. Leave the smaller non-blocking review notes for a later commit. Disk: about 75 GB is fine until I move the strategy data.
 <!-- copy ends -->
 
-### 191. 2026-12-15 morning, live log: "New session: Michael's instructions (Tuesday 2026-12-15, morning), saved verbatim"
+### 191. 2026-12-15 morning, archive 24: "New session: Michael's instructions (Tuesday 2026-12-15, morning), saved verbatim"
 
 Builder's note (not Michael's words): Item 2's two answers are in force. Question 1: every held share must stay watched and protected (a standing requirement); the Open Issues item of 2026-11-24 ("once a newer entry opens on a symbol, an older remainder's unprotected shares stop being watched") is closed only if the builder shows from the code, with a test, that a new entry cannot open on a stock while an older leftover of it is held; if it can, the builder reports how the leftover's shares are protected then and changes nothing without asking him. Question 2: the opening-price choice (entry 187, item 7) stays open until he has 3 to 5 trading days of both prices, counted from 2026-12-15, and each day's reviews report how often the choice would have changed a name's qualification. The rest (the waits, the question 1 test's review, the split if due, the day's reviews, no deploys in market hours, the push and the folder rule for subagents, already standing) is that morning's plan.
 
@@ -2037,7 +2037,7 @@ Builder's note (not Michael's words): Item 2's two answers are in force. Questio
 - Question 2: "The opening-price choice stays open until I have 3 to 5 trading days of both prices, starting today. The reviews report, each day, how often the choice would have changed a name's qualification."
 <!-- copy ends -->
 
-### 192. 2026-12-15 about 7:01 AM CT, live log: "Michael's answer on the open route (Tuesday 2026-12-15, received about 7:01 AM CT by `date`), saved verbatim"
+### 192. 2026-12-15 about 7:01 AM CT, archive 24: "Michael's answer on the open route (Tuesday 2026-12-15, received about 7:01 AM CT by `date`), saved verbatim"
 
 Builder's note (not Michael's words): In force: the order sync closes a record as "position gone" only when its positions read started at least 10 seconds after the entry's fill. The rest (the group 1 rounds, no deploy in market hours, the deploy after the close through the off-hours checker, the v72 rollback branch first) is that day's plan under standing rules.
 
@@ -2126,8 +2126,8 @@ Entries above whose original also holds an item or clause that a later decision 
 - Entry 167, 2026-12-13 about 11:15 AM CT, archive 18: "New session: Michael's instructions (Sunday 2026-12-13, about 11:15 AM CT), saved verbatim" | replaced in part by 'Each piece gets its group 1 or group 2 reviews, at least 3 rounds each' is replaced by build-c2-log-archive-21.md, 'Michael's decisions of 2026-12-14 (about 8:30 AM CT), saved verbatim' (2026-12-14), item 1, and CLAUDE.md's standing rule: up to three rounds per group, stopping at the first pass
 - Entry 171, 2026-12-14 about 12:30 AM CT, archive 21: "Michael's decisions of 2026-12-14 (about 12:30 AM CT), saved verbatim" | replaced in part by 'At least 3 rounds each' is replaced by build-c2-log-archive-21.md, 'Michael's decisions of 2026-12-14 (about 8:30 AM CT), saved verbatim' (2026-12-14), item 1, and CLAUDE.md's standing rule: up to three rounds per group, stopping at the first pass
 - Entry 176, 2026-12-14 before 9:56 AM CT, archive 21: "Michael's two answers on round 3 (2026-12-14, received before 9:56 AM CT by `date`), saved verbatim" | replaced in part by Answer 1's example pointer '... full text in alerts' is replaced within the section by answer 2 ('Option 1': the full text goes to the run log)
-- Entry 186, 2026-11-11 about 10:15 PM, live log: "Michael's answers of 2026-11-11 (about 10:15 PM Central), saved only in `builds/c2-proposal-2026-11-12.md`, copied word for word (Monday 2026-12-14, night, by his answer 3)" | replaced in part by as in entry 27, build-c2-log-archive-1.md, "Michael's approval of the exit pair (2026-11-21, Saturday afternoon), saved verbatim" item 1 ((a) the original take-profit price, when exit pairs are on), and "Michael's change to the remainder rechecks (2026-11-13, evening), saved verbatim": answer 1's remainder (A4), in part
-- Entry 187, 2026-12-14 before 8:27 PM CT, live log: "Michael's answers to the open questions, the shadow watch build and the disk report (Monday 2026-12-14, received before 8:27 PM CT by `date`), saved verbatim" | replaced in part by live log, entry 190, "New session: Michael's instructions (Monday 2026-12-14, night), saved verbatim", item 1 (the watch-by-entry-id change stays dropped, as entry 73 ruled; nothing is built for it): item 6 here (keep watching by entry id in force)
+- Entry 186, 2026-11-11 about 10:15 PM, archive 24: "Michael's answers of 2026-11-11 (about 10:15 PM Central), saved only in `builds/c2-proposal-2026-11-12.md`, copied word for word (Monday 2026-12-14, night, by his answer 3)" | replaced in part by as in entry 27, build-c2-log-archive-1.md, "Michael's approval of the exit pair (2026-11-21, Saturday afternoon), saved verbatim" item 1 ((a) the original take-profit price, when exit pairs are on), and "Michael's change to the remainder rechecks (2026-11-13, evening), saved verbatim": answer 1's remainder (A4), in part
+- Entry 187, 2026-12-14 before 8:27 PM CT, archive 24: "Michael's answers to the open questions, the shadow watch build and the disk report (Monday 2026-12-14, received before 8:27 PM CT by `date`), saved verbatim" | replaced in part by live log, entry 190, "New session: Michael's instructions (Monday 2026-12-14, night), saved verbatim", item 1 (the watch-by-entry-id change stays dropped, as entry 73 ruled; nothing is built for it): item 6 here (keep watching by entry id in force)
 
 ## Spent (one-time, carried out)
 
