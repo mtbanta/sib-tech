@@ -766,7 +766,7 @@ When you stop: log, update the handoff and PROJECT_STATE.md, push (fetch first),
 - Tonight's release, if the records items pass, is `main` (which already holds part 1 of the paging fix, `083abf1`, not imported by the worker) plus the two records items. The reviewer is asked to confirm the worker's imports change only for those two items.
 - The two group 2 pieces (the brief's paragraph, and the two records items together) are reviewed separately, each up to 3 rounds and stopping at a pass.
 
-## Group 2 builds of 2026-12-15 evening: the recount paragraph removed (PASS, round 1, merged) and the two records items built (written 4:35 PM CT Tuesday 2026-12-15, by `date` 16:33)
+## Group 2 builds of 2026-12-15 evening: the recount paragraph removed (PASS, round 1, merged) and the two records items built (written 4:33 PM CT Tuesday 2026-12-15, by `date` 16:33; first pushed as 4:35 PM, a slip corrected at 4:42 PM)
 
 Michael's decision 5 of 2026-12-15 (evening) and his instructions of that evening, item 1. Records and text only. Research input for a human decision, never an instruction to act. Paper trading only.
 
@@ -795,7 +795,7 @@ Michael's decision 5 of 2026-12-15 (evening) and his instructions of that evenin
 - (c) paging part 2: the analyst is still measuring.
 - The 2:30 close-out trial for Thursday 2026-12-17: `builds/c2-proposal-closeout-230-trial-2026-12-17.md` (the builder's plan; Alpaca's calendar read at about 4:30 PM CT shows Wednesday to Friday as full days).
 
-## Paging part 2: the design proposal, and the cause of the re-sell's 2 extra requests (written 4:55 PM CT Tuesday 2026-12-15)
+## Paging part 2: the design proposal, and the cause of the re-sell's 2 extra requests (written 4:41 PM CT Tuesday 2026-12-15, by `date` 16:41)
 
 Read only; nothing built. Research input for a human decision, never an instruction to act. Paper trading only. The analyst's proposal, as sent, is saved as `builds/c2-proposal-paging-part2-2026-12-15.md` (M = measured in the simulator or tests, G = guess).
 
