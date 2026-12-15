@@ -1004,3 +1004,57 @@ Research input for a human decision, never an instruction to act. Paper trading 
 **Group 2 round 1 (of up to 3)** runs on a detached review copy at `b449668` (`rv/g2-paging`). Part 2 is being built in the worktree `wt/paging-worker` (branch `paging-worker-2026-12-15`).
 
 **Slip, logged:** at about 10:51 AM a test of the script's path check named a file in the home folder outside the project. The folder guard refused the whole command (rule b: "no path in the home folder outside ~/Projects/sib-tech"). Nothing ran; the test was redone with a path inside the project.
+
+## Michael's answers on the paging fix (Tuesday 2026-12-15, about 11:00 to 11:23 AM CT, in the session), saved verbatim
+
+The builder asked through the session's question tool. Each question and his chosen answer, word for word:
+
+```
+Q: Paging fix, the trailing-stop raise: each raise reads Alpaca's open orders in one page and is budgeted as exactly 3 requests (open orders, positions, the replace), within the trail's own 36 requests a minute (12 raises a minute). Under your rule, one page can never show the list's end, so the raise needs a second page: 4 requests per raise. How should the raise be counted?
+A: 4 requests, raise to 48 ("A raise is counted as 4 and the trail's own budget goes from 36 to 48 a minute (12 in 5 s), keeping 12 raises a minute. More of Alpaca's shared 200 a minute can go to raises; the 100-remaining floor for raises is unchanged.")
+
+Q: Alpaca never sends a literally empty page: asked for orders after the last order's time, it sends that last order again. So the helper ends at 'a page that brings no order not already read' (an empty page ends it too). Is that your 'until a page comes back empty'?
+A: Yes, that counts ("A page with nothing new is the end. Measured: paged this way, nested reads missed no order on a 6,083-entry load hour and on three normal days (only 'replaced' leg history is not shown, by Alpaca's design).")
+
+Q: Paging fix part 3 (the trial tools): the review found that neither trial tool is off-hours only. The exit pair trials and the trailing-stop trials both run during market hours, at the mid-day pause, flat, with your own stop on. So 'a note that they're single-page tools for off-hours only' would be untrue. Which do you want?
+A: Use the helper ("Both trial tools read Alpaca's order list through the shared helper, paging until a page brings nothing new, like every other reader. Their tests are updated; no note needed.")
+```
+
+**Builder's reading (not Michael's words):**
+- **Raises:** `RAISE_REQUESTS` goes from 3 to 4, and the trail's own budget from 36 to 48 a minute and from 9 to 12 in 5 s. `RAISES_PER_MINUTE` (12) and `RAISES_PER_5S` (3) are unchanged, as is the 100-remaining floor. The raise's open-orders read gets 2 pages. This is part 2 (group 1).
+- **The end of the list** is a page that brings no new order, as built.
+- **The trial tools** read the order list through the helper (part 3, group 2 round 2), and the notes are removed.
+- His answers go to `builds/c2-decisions-in-force.md` as entry 195.
+
+## The paging fix, group 2 round 1 (of up to 3) on `b449668`: CHANGES REQUIRED (written 11:24 AM CT Tuesday 2026-12-15, by `date`)
+
+The reviewer's report, received by message (summarized):
+
+- **Verdict:** CHANGES REQUIRED. Nothing under checks 2, 7 or 10.
+- **Blocking findings:**
+  1. **The trial-tool notes do not fit part 3.** Both tools run in market hours, at the mid-day pause (`pair-trials.mjs` refuses unless Alpaca's clock is open, before 11:15 AM CT, flat; `trail-trials` before 11:13 AM CT, flat).
+     - `trail-trials-core.mjs`'s note is headed "OFF HOURS ONLY" but says otherwise.
+     - `pair-trials.mjs`'s note is a third option Michael did not offer, and wrongly says the tool never pages: it calls `listOrdersPaged("open", ..., 2)`.
+     - Fix: the helper in both tools, or Michael's choice. **He chose the helper** (above).
+  2. **No test holds the 50-page ceiling.** Raising `MAX_ORDER_PAGES` to 60 passed every test, because the test compares with the constant. Fix: assert 50 as a literal.
+- **Non-blocking notes:**
+  3. The "end" reading is faithful and safe; the reviewer measured the re-sent last order itself.
+  4. Harden the cursor: take the page's latest time and stop as incomplete if it is not later than the cursor (a cursor that goes backwards would end a read as complete). Measured: no backward step on a load window, 5 pages.
+  5. Leg rows whose parent came before FROM stay as sell rows, so sell counts can be too high. Say to start at the day's first order when counting sells, or mark those rows.
+  6. The script has no tests of its own. A request that fails 4 times writes no file; the briefs should say that means "no figure", not zero.
+  7. `status=open` uses FROM and TO too, so open orders sent before FROM are missed. Name it.
+  8. The output-path check accepts any folder under `/private/tmp/claude-501/` (acceptable).
+  9. No cap on the whole range (30 days is about 48 minutes).
+  10. Wording: the briefs call the helper "the worker's" before part 2 is deployed. The one-time recount should be removed after today. `src/tools/paper-check.ts` reads `listOrders("open")` as one page, so name it in part 2.
+- **The reviewer's runs:**
+  - The helper's tests: 8 of 8.
+  - The full suite: 2,989 of 2,989 (141 s), typecheck clean.
+  - 10 breaks: 8 caught. M4 (the ceiling at 60) survived, which is finding 2. M10 (a time check before the first page) changes nothing.
+  - The script, once: 8:30 to 9:00 AM CT, 44 buys, complete.
+  - Two probes of its own.
+- **Its slip:** one `git diff` was not run through the time limit, so the harness saved the large output under the home folder. The reviewer did not open it.
+- **Housekeeping:** 0 guard refusals; the review copy is clean; no process running.
+
+**Builder:**
+- Fixing both blocking findings, and notes 4, 5, 6, 7, 9 and 10 (wording) in round 2's commit.
+- The 12:30 review uses the method note again: flat reads in bounded windows, paged until a page brings no new order. The script is not yet reviewed.

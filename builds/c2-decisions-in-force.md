@@ -2065,6 +2065,21 @@ Paging fix (my decision, save word for word): "Every reader of Alpaca's order li
 No deploy during market hours.
 <!-- copy ends -->
 
+### 195. 2026-12-15 about 11:00 to 11:23 AM CT, live log: "Michael's answers on the paging fix (Tuesday 2026-12-15, about 11:00 to 11:23 AM CT, in the session), saved verbatim"
+
+Builder's note (not Michael's words): In force: (1) a trailing-stop raise is counted as 4 requests (its open-orders read gets a second page), and the trail's own budget is 48 requests a minute (12 in 5 s), keeping 12 raises a minute; the 100-remaining floor for raises is unchanged; (2) the end of Alpaca's order list is a page that brings no order not already read (an empty page too), his reading of entry 194's "until a page comes back empty"; (3) the trial tools read the order list through the shared helper, like every other reader (entry 194, part 3). The question tool's wording of each option is quoted after each answer.
+
+<!-- copy begins: Michael's words -->
+Q: Paging fix, the trailing-stop raise: each raise reads Alpaca's open orders in one page and is budgeted as exactly 3 requests (open orders, positions, the replace), within the trail's own 36 requests a minute (12 raises a minute). Under your rule, one page can never show the list's end, so the raise needs a second page: 4 requests per raise. How should the raise be counted?
+A: 4 requests, raise to 48 ("A raise is counted as 4 and the trail's own budget goes from 36 to 48 a minute (12 in 5 s), keeping 12 raises a minute. More of Alpaca's shared 200 a minute can go to raises; the 100-remaining floor for raises is unchanged.")
+
+Q: Alpaca never sends a literally empty page: asked for orders after the last order's time, it sends that last order again. So the helper ends at 'a page that brings no order not already read' (an empty page ends it too). Is that your 'until a page comes back empty'?
+A: Yes, that counts ("A page with nothing new is the end. Measured: paged this way, nested reads missed no order on a 6,083-entry load hour and on three normal days (only 'replaced' leg history is not shown, by Alpaca's design).")
+
+Q: Paging fix part 3 (the trial tools): the review found that neither trial tool is off-hours only. The exit pair trials and the trailing-stop trials both run during market hours, at the mid-day pause, flat, with your own stop on. So 'a note that they're single-page tools for off-hours only' would be untrue. Which do you want?
+A: Use the helper ("Both trial tools read Alpaca's order list through the shared helper, paging until a page brings nothing new, like every other reader. Their tests are updated; no note needed.")
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).
