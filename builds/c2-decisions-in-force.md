@@ -2156,6 +2156,18 @@ Builder's note (not Michael's words): In force: with entry 200's raise of the lo
 for the re-sell question, record the cause of the 2 extra requests when you find it
 <!-- copy ends -->
 
+### 202. 2026-12-15 evening about 4:10 PM CT, live log: "Michael's decisions of 2026-12-15 evening (Tuesday, received about 4:10 PM CT by `date` 16:13), saved verbatim"
+
+Builder's note (not Michael's words): In force: (1) the close-out's move phase takes a fresh read when its read passes 4 s and keeps moving the remaining positions, by a design proposal to him first, then group 1; (2) option Q (the exit pair started from Alpaca's live update for a partly filled capped entry) leaves the backlog, a design proposal this week, then group 1; (3) one trading day this week runs the close-out at 2:30 (CLOSEOUT_MINUTES_BEFORE_CLOSE 30, a deploy-time setting) as a trial against the 2:45 days, the 2:45 ruling of 2026-11-24 otherwise unchanged; the reuse-fresh-reads option (L1) stays in the backlog; (4) the shadow watch's pause windows are watched two more days, and get their own smaller up and down values if the conservative preset stays near zero at the pauses; (5) BSP no action; the one-time recount paragraph is removed from the daily brief (group 2); the worker_stopping row is stored and the overnight stall row is written at the open too (group 2).
+
+<!-- copy begins: Michael's words -->
+1. Close-out view age: when the move phase's read ages past 4 s, take a fresh read and continue moving the remaining positions instead of stopping. Design proposal first, then group 1.
+2. Option Q leaves the backlog: design proposal this week, then group 1.
+3. Run the 2:30 close-out for one trading day this week as a trial (deploy-time setting), compared against the 2:45 days. Keep the reuse-fresh-reads option (L1) in the backlog.
+4. Shadow watch pause windows: watch two more days; if conservative stays near zero at the pauses, they get their own smaller up and down values.
+5. BSP: no action. Remove the one-time recount paragraph from the daily brief (group 2). Build the two records-only items: store the worker_stopping row, and write the overnight stall row at the open too (group 2).
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).

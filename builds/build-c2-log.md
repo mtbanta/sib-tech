@@ -2089,3 +2089,39 @@ Asked for by message after its report, it wrote them to `tue-eod/slips.md` in on
 - Wait `bvxuy53p3` fired and ended.
 - Wait `b0dtww7lg` was stopped by me.
 - Every other run ended through the time-limit script.
+
+## Michael's decisions of 2026-12-15 evening (Tuesday, received about 4:10 PM CT by `date` 16:13), saved verbatim
+
+In the session, with "Prepare for a restart". His five decisions, word for word:
+
+```
+1. Close-out view age: when the move phase's read ages past 4 s, take a fresh read and continue moving the remaining positions instead of stopping. Design proposal first, then group 1.
+2. Option Q leaves the backlog: design proposal this week, then group 1.
+3. Run the 2:30 close-out for one trading day this week as a trial (deploy-time setting), compared against the 2:45 days. Keep the reuse-fresh-reads option (L1) in the backlog.
+4. Shadow watch pause windows: watch two more days; if conservative stays near zero at the pauses, they get their own smaller up and down values.
+5. BSP: no action. Remove the one-time recount paragraph from the daily brief (group 2). Build the two records-only items: store the worker_stopping row, and write the overnight stall row at the open too (group 2).
+```
+
+The rest of his message, also word for word: "Make sure today's paging answers are also saved word for word (open reads: design fewer reads per sale, to me first; the loss stop's re-sell reservation 15 to 17, recording the cause of the 2 extra; the close-out retry reservation: find the cause first, building nothing). Then the handoff and PROJECT_STATE.md: live v73 (5b0891e, the narrowing; rollback-v72); paging part 2 paused on its branch with what's left; tonight's work for the new session (items 1 to 5 above, plus the paging designs); and Wednesday 2026-12-16's three wait commands. Split the C2 log if it's due. Push (fetch first), disk hygiene, stop every process, then send "safe to restart"."
+
+**Builder's reading (not Michael's words):**
+1. **The close-out's view age.**
+   - Today the move phase holds out any position whose view is older than `MOVE_VIEW_MAX_AGE_MS` (4,000 ms). At 10:30 that held 5 positions back, which were then sold at market after the cancel-all (the 10:30 review).
+   - His change: when the read passes 4 s, the phase takes a fresh read and goes on moving the rest.
+   - It touches money. A design proposal goes to him first, then group 1, up to 3 rounds.
+2. **Option Q** leaves the backlog: start the exit pair from Alpaca's live update for a partly filled capped entry (archive 23, "Option Q: start the exit pair from Alpaca's live update for a partly filled capped entry"). A design proposal goes to him this week, then group 1.
+3. **The 2:30 close-out trial.**
+   - The close-out time is a deploy-time setting, `CLOSEOUT_MINUTES_BEFORE_CLOSE` (`src/config.ts`; today 15, allowed 5 to 30; 30 gives 2:30 PM). So the trial is one trading day this week run at 30, then back to 15. The standing ruling of 2026-11-24 ("the regular close-out at 2:45 PM CT for good") stays, apart from that one day.
+   - It is compared against the 2:45 days.
+   - The trial still needs a deploy (a restart) after the close of the day before, and one after its own close to go back.
+   - The day is not yet chosen. The builder brings Michael the day and the comparison measures before the first of those deploys.
+   - "The reuse-fresh-reads option (L1)" stays in the backlog. The name "L1" does not appear in the repo (the C2 log, its archives, PROJECT_STATE.md or the decisions file), so it is recorded as he wrote it. Its definition is to come from Michael or his build chat's review of today's reviews.
+4. **The shadow watch's pause windows:** watched for two more trading days. If the conservative preset stays near zero at the pauses (today: 3 at 10:30, 0 at 12:30), the pause windows get their own smaller up and down values. Records only until then; nothing is built now.
+5. **The rest:**
+   - BSP: no action.
+   - Removing the one-time recount paragraph from the daily brief goes through group 2.
+   - Two records-only items, built together under group 2:
+     - the `worker_stopping` row stored in the run log (today it reaches Fly's log only);
+     - the overnight ridden-stall row written at the open as well as at the close.
+- **Today's paging answers** are saved word for word as Q and A in this log ("Michael's answers on part 2's options ..." and "Michael's note on the re-sell question ...") and in the decisions file (entries 200 and 201).
+- His in-force lines go to `builds/c2-decisions-in-force.md` as entry 202.
