@@ -75,6 +75,17 @@ test("compareOpens: both prices for every name, the names whose qualification ch
   assert.deepEqual([agg.listAdded, agg.listRemoved], [[], ["B"]]);
 });
 
+test("compareOpens: a day bar from another day is not today's open; the name keeps its first trade and is left out of the differences", () => {
+  const at = OPEN + 15 * 60_000;
+  const rs = [round(at, { A: { p: 50, dayO: 49.6, tt: at - 60_000 }, B: { p: 50, dayO: 40, dayT: "2026-12-11T05:00:00Z", tt: at - 60_000 } })];
+  const firsts = new Map([["A", { p: 49.4, t: OPEN + 2_000 }], ["B", { p: 49.9, t: OPEN + 3_000 }]]);
+  const c = compareOpens(["A", "B"], rs, { ...base, endMs: at + 5_000 }, firsts);
+  assert.deepEqual(c.opens, { A: [49.6, 49.4, 2], B: [null, 49.9, 3] });
+  assert.equal(c.differ, 1, "only A has both prices");
+  assert.equal(c.medianAbsDiffPct, 0.403);
+  assert.equal(c.maxAbsDiffPct, 0.403);
+});
+
 // ---------------- the watch with the record (fake clock, fake reads) ----------------
 
 const syms = Array.from({ length: 150 }, (_, i) => `S${String(i).padStart(3, "0")}`.replace(/\d/g, (d) => "ABCDEFGHIJ"[Number(d)]!));
@@ -168,6 +179,22 @@ test("the normal day: after the 8:45 row, the read takes the spans in turn (page
     const x = (r.presets as Record<string, { changed: string[]; listAdded: string[]; listRemoved: string[] }>)[p]!;
     assert.deepEqual([x.changed, x.listAdded, x.listRemoved], [[], [], []], p);
   }
+});
+
+test("a name whose trades run onto a later page keeps its earliest trade (a later page never replaces it)", async () => {
+  const h = harness(async (c) => {
+    const from = Date.parse(c.start);
+    const names = symbolsOf(150);
+    if (from !== OPEN) return { body: { trades: {} }, rateRemaining: null };
+    // Page 1: every name, SAAA at 2 s for 49.7; page 2: SAAA again, later and at another price (the 10,000-trade limit is shared by all names).
+    if (c.token === null) return { body: { trades: { ...Object.fromEntries(names.map((x) => [x, [{ t: iso(OPEN + 5_000), p: 50.1 }]])), SAAA: [{ t: iso(OPEN + 2_000), p: 49.7 }] }, next_page_token: "p2" }, rateRemaining: null };
+    return { body: { trades: { SAAA: [{ t: iso(OPEN + 8_000), p: 52 }] }, next_page_token: null }, rateRemaining: null };
+  });
+  await h.run(OPEN + 16 * 60_000);
+  await h.flush();
+  const r = rowOf(h.logs, "shadow_open_compare")[0]!.data!;
+  assert.deepEqual((r.opens as Record<string, unknown[]>).SAAA, [50, 49.7, 2]);
+  assert.deepEqual((r.opens as Record<string, unknown[]>).SAAB, [50, 50.1, 5]);
 });
 
 test("the open window's row is the same with the record as without it", async () => {
