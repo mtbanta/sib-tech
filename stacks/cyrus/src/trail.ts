@@ -66,8 +66,10 @@ export const RAISES_PER_5S = 3;
 // Michael's rule (A2 of 2026-11-30, about 8:00 PM CT; the floor stays at 100): "Raises never draw on the stack's safety budget. At Alpaca's shared
 // 200 a minute they can delay a safety try only on a day already running near that limit."
 export const RAISE_MIN_REMAINING = 100;
-// A raise's requests: the gate's open orders and positions, always read afresh, and the replace (fewer only when it is dropped before the replace).
-export const RAISE_REQUESTS = 3;
+// A raise's requests: the gate's open orders (two pages: the list read to its end, Michael's paging fix of 2026-12-15) and positions, always
+// read afresh, and the replace (fewer only when it is dropped before the replace). Michael's answer of 2026-12-15 (entry 195): "A raise is
+// counted as 4 and the trail's own budget goes from 36 to 48 a minute (12 in 5 s), keeping 12 raises a minute." (3 before.)
+export const RAISE_REQUESTS = 4;
 export const RAISE_TIMEOUT_MS = 1_000;
 // How long after its replace was sent a raise counts as in flight (a sale then waits for it, at most RAISE_SALE_WAIT_MS, 1 s, in all: sells.ts).
 export const RAISE_IN_FLIGHT_MS = 2_000;
@@ -88,7 +90,7 @@ const CHECK_GOOD_MS = 200;
 // that sighting (the same take-profit, as open, as much sold). A copy that shows a loss is not asked about (Michael's choice (c) of 2026-12-01, 4:25 PM: it is
 // protected at once). THE EXCEPTION to the 20 s, where a live update told that one exit ended and the copy still shows the take-profit whole: asked by the
 // order sync at once, then 9, 18, 36, then up to 60 s apart, and a sighting counts as long (9 s, below the sync's own 10 s). With 20 and 30 hidden positions the
-// 36 a minute below do not allow the 20 s pace: an ask is then up to 14.5 s late (measured).
+// 36 a minute then in force did not allow the 20 s pace: an ask was then up to 14.5 s late (measured; 48 a minute since 2026-12-15).
 export const STOP_ASK_FIRST_MS = 20_000;
 export const STOP_ASK_MAX_MS = 20_000;
 export const STOP_ASK_SLACK_MS = 10_000;
@@ -140,9 +142,10 @@ const STOP_LISTED_MS = 15_000;
 const HIDES_MS = 60_000;
 const WAIT_ALERT_MS = 5 * 60_000;
 const WAITS_KEPT = 2_000;
-// The trail's own requests (raises, their lookups, and these), in all: what the 12 raises a minute and 3 in 5 s may use (36 a minute, 9 in 5 s).
-export const TRAIL_REQUESTS_PER_MINUTE = 36;
-export const TRAIL_REQUESTS_PER_5S = 9;
+// The trail's own requests (raises, their lookups, and these), in all: what the 12 raises a minute and 3 in 5 s may use (48 a minute, 12 in 5 s,
+// at 4 requests a raise; 36 and 9 at 3 a raise before Michael's answer of 2026-12-15, entry 195).
+export const TRAIL_REQUESTS_PER_MINUTE = 48;
+export const TRAIL_REQUESTS_PER_5S = 12;
 export const STOP_ASKS_PER_PASS = 3;
 // Bounds on the records kept.
 const EXITS_KEPT = 40;
@@ -1349,7 +1352,7 @@ export class Trail {
     this.sends = this.sends.filter((t) => now - t < 60_000);
     if (this.sends.length >= RAISES_PER_MINUTE) return "12 a minute";
     if (this.sends.filter((t) => now - t < 5_000).length >= RAISES_PER_5S) return "3 in 5 s";
-    if (!this.requestRoom(RAISE_REQUESTS)) return "the trail's own 36 requests a minute (9 in 5 s)";
+    if (!this.requestRoom(RAISE_REQUESTS)) return "the trail's own 48 requests a minute (12 in 5 s)";
     if (!this.leavesAsksRoom()) return "room for the asks of hidden stops";
     if (!this.d.gate().idle()) return "the sell queue is not empty";
     if (this.d.remaining() < RAISE_MIN_REMAINING) return "Alpaca's remaining under 100";
@@ -1369,7 +1372,7 @@ export class Trail {
     for (let i = 0; i < n; i++) this.raiseRequests.push(this.d.now());
   }
   // The asks go first inside the one shared limit (Michael: "raises give up room to them"): from the moment an order list has hidden a raised stop (and
-  // for HIDES_MS after the last time), a raise starts only if, with the raises' requests of the last minute and its own three, every ask that can come
+  // for HIDES_MS after the last time), a raise starts only if, with the raises' requests of the last minute and its own four, every ask that can come
   // due in the next minute (its own new stop's too, three) and in the next 5 s still has its room. While the list shows every stop nothing is kept.
   private leavesAsksRoom(): boolean {
     const now = this.d.now();
@@ -1454,7 +1457,7 @@ export class Trail {
       timeoutMs: RAISE_TIMEOUT_MS,
       // The last word, with Alpaca's own open orders and positions, right before the replace is sent (no await between this and the send).
       decide: (v) => {
-        if (req.used >= RAISE_REQUESTS) return { drop: "its reads took more than their two requests" };
+        if (req.used >= RAISE_REQUESTS) return { drop: "its reads took more than their three requests" };
         // Alpaca's remaining again, its own reads apart (they were made above 100).
         if (this.d.remaining() < RAISE_MIN_REMAINING - req.used) return { drop: "Alpaca's remaining fell under 100" };
         if (p.stopId !== oldId) return { drop: "its stop changed meanwhile" };

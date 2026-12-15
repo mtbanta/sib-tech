@@ -60,7 +60,12 @@ export class FakeBroker implements FullBroker {
   }
   async getCalendar(start: string, end: string) { this.rec("getCalendar", start, end); return this.calendar.filter((c) => c.date >= start && c.date <= end); }
   async listPositions() { this.rec("listPositions"); return this.positions; }
+  // A plain read pages to the end like the real client: its page, then the page that brings nothing new (two requests).
   async listOrders(status: "open" | "closed" | "all", afterIso?: string) {
+    this.rec("listOrdersEndPage", status, afterIso);
+    return this.listOrdersOnePage(status, afterIso);
+  }
+  async listOrdersOnePage(status: "open" | "closed" | "all", afterIso?: string) {
     this.rec("listOrders", status, afterIso);
     const open = new Set(["new", "accepted", "pending_new", "partially_filled", "held"]);
     return this.orders.filter((o) => (status === "all" ? true : status === "open" ? open.has(o.status) : !open.has(o.status)));
@@ -98,10 +103,12 @@ export class FakeBroker implements FullBroker {
     });
     return { orders, complete: true, pages: 1 };
   }
+  // As the real client pages (Michael's paging fix of 2026-12-15): the orders (fewer than 500 here, one page) and then the page that brings
+  // nothing new: two requests, charged as listOrdersPaged and the listOrders below.
   async listOrdersPaged(status: "open" | "closed" | "all", afterIso: string, _maxPages = 20) {
     this.rec("listOrdersPaged", status, afterIso);
-    const orders = await this.listOrders(status, afterIso);
-    return { orders, complete: true, pages: 1 };
+    const orders = await this.listOrdersOnePage(status, afterIso);
+    return { orders, complete: true, pages: 2 };
   }
   async submitEntry(e: EntryOrder) {
     this.rec("submitEntry", e);

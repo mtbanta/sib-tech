@@ -42,7 +42,7 @@ test("off by default: the bracket alone, prices rising, no replace and no trail 
   quiet(w, "off");
 });
 
-test("one raise: the resting stop replaced (never cancelled), 99.98 at 101 and 1%, three requests (the gate's two reads and the replace), its own client id, one stored row, protected throughout", async () => {
+test("one raise: the resting stop replaced (never cancelled), 99.98 at 101 and 1%, four requests (the gate's open orders in two pages, its positions, and the replace), its own client id, one stored row, protected throughout", async () => {
   const w = await trailRig();
   const id = await w.hold("AAA", 10, 100);
   await w.go(11_000);
@@ -52,7 +52,7 @@ test("one raise: the resting stop replaced (never cancelled), 99.98 at 101 and 1
   await w.go(100, 100);
   const before = w.sim.requests;
   await w.print("AAA", 101);
-  assert.equal(w.sim.requests - before, 3, "open orders, positions, replace");
+  assert.equal(w.sim.requests - before, 4, "open orders (2 pages), positions, replace");
   assert.equal(w.sim.replaceLog.length, 1);
   assert.deepEqual({ ...w.sim.replaceLog[0]!.change, clientOrderId: "x" }, { stopPrice: 99.98, clientOrderId: "x" });
   const s = w.stopOf(id);
@@ -329,7 +329,7 @@ test("Alpaca's remaining under 100, dropped at once; the shared safety budget, f
   const before = w.sim.requests;
   await w.print("AAA", 101);
   assert.equal(w.sim.replaceLog.length, 1);
-  assert.equal(w.sim.requests - before, 3);
+  assert.equal(w.sim.requests - before, 4);
   assert.deepEqual(w.r.worker.budget.inUse(), use);
   assert.equal(w.r.worker.budget.givingWay(), false);
   assert.equal(w.r.worker.budget.takeMinute().sent.raise, 3, "counted under their own tag");

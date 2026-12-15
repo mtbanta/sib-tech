@@ -553,7 +553,7 @@ test("a raise stopped by the gate after it asked Alpaca has its own row (no repl
   (w.sim as any).positionsMap.set("AAA", { qty: 9, avg: 100 });
   await w.prints("AAA", 101);
   const [r] = w.rows("stop_raise_dropped");
-  assert.deepEqual([r.symbol, r.requests, r.waitMs, /9 (AAA|held)|10 AAA named, 9 held/.test(r.why)], ["AAA", 2, 10_000, true]);
+  assert.deepEqual([r.symbol, r.requests, r.waitMs, /9 (AAA|held)|10 AAA named, 9 held/.test(r.why)], ["AAA", 3, 10_000, true]); // open orders (2 pages), positions
   assert.equal(w.rows("stop_raise").length, 0);
 });
 

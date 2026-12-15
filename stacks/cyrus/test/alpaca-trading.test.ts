@@ -189,17 +189,56 @@ test("an entry with a take-profit is a bracket: a limit sell and a protective st
   await assert.rejects(fake([]).client.submitEntry({ ...entry, takeProfitPrice: 99 }), /Take-profit must be above/);
 });
 
-test("the order list is read in pages of 500 so a busy day is read in full", async () => {
-  const page = (from: number, n: number) => Array.from({ length: n }, (_, i) => orderJson({ id: `o${from + i}`, client_order_id: `cyrus-x-${from + i}`, created_at: new Date(Date.UTC(2026, 10, 2, 14, 30, 0, from + i)).toISOString() }));
-  const { client, calls } = fake([json(page(0, 500)), json(page(500, 500)), json(page(1000, 120))]);
+// Michael's paging fix of 2026-12-15 (entries 194 and 195): every reader pages until a page brings no order not already read, never
+// stopping because a page is under 500 (with nested=true Alpaca counts the exit legs against the 500, so a page of parents can be short).
+const listAt = (i: number) => new Date(Date.UTC(2026, 10, 2, 14, 30, 0, i)).toISOString();
+const listPage = (from: number, n: number) => Array.from({ length: n }, (_, i) => orderJson({ id: `o${from + i}`, client_order_id: `cyrus-x-${from + i}`, created_at: listAt(from + i) }));
+const pagedFake = (replies: Reply[]) => {
+  const waits: number[] = [];
+  const f = fake(replies);
+  const client = new AlpacaTrading(settings, { fetchImpl: (f.client as any).fetchImpl, retryDelayMs: 0, pageClock: { now: () => 0, sleep: async (ms) => { waits.push(ms); } } });
+  return { client, calls: f.calls, waits };
+};
+
+test("the order list is read to its end, a short page included, so a busy day is read in full", async () => {
+  const { client, calls, waits } = pagedFake([json(listPage(0, 500)), json(listPage(500, 500)), json(listPage(1000, 120)), json(listPage(1119, 1))]);
   const r = await client.listOrdersPaged("all", "2026-11-02T05:00:00.000Z");
-  assert.equal(r.orders.length, 1120);
-  assert.equal(r.complete, true);
-  assert.equal(r.pages, 3);
-  assert.equal(calls[1]!.url.searchParams.get("after"), new Date(Date.UTC(2026, 10, 2, 14, 30, 0, 499)).toISOString());
-  const stuck = fake([json(page(0, 500)), json(page(0, 500))]);
-  const s2 = await stuck.client.listOrdersPaged("all", "x", 2);
-  assert.equal(s2.complete, false, "it never claims completeness when it stopped early");
+  assert.deepEqual([r.orders.length, r.complete, r.pages], [1120, true, 4], "the page of 120 is not the end; the page with nothing new is, and it is counted");
+  assert.equal(calls[0]!.url.searchParams.get("after"), "2026-11-02T05:00:00.000Z");
+  assert.equal(calls[1]!.url.searchParams.get("after"), listAt(499));
+  assert.equal(calls[3]!.url.searchParams.get("after"), listAt(1119));
+  for (const c of calls) assert.deepEqual([c.url.searchParams.get("nested"), c.url.searchParams.get("direction"), c.url.searchParams.get("limit")], ["true", "asc", "500"]);
+  assert.deepEqual(waits, [250, 500], "the helper's backoff before pages 3 and 4");
+  // A nested page cut short by Alpaca (300 parents, their legs filling the 500): the next page is still asked.
+  const cutShort = pagedFake([json(listPage(0, 300)), json(listPage(300, 200)), json([])]);
+  const c2 = await cutShort.client.listOrdersPaged("open", "2000-01-01T00:00:00Z", 5);
+  assert.deepEqual([c2.orders.length, c2.complete, c2.pages], [500, true, 3]);
+  // Stopped by the caller's page limit: never claimed complete.
+  const capped = pagedFake([json(listPage(0, 500)), json(listPage(500, 500))]);
+  const s2 = await capped.client.listOrdersPaged("all", "x", 2);
+  assert.deepEqual([s2.complete, s2.pages], [false, 2], "it never claims completeness when it stopped early");
+  // A page whose orders are new but no later than the cursor: stopped, not complete.
+  const stuck = pagedFake([json(listPage(0, 3)), json([orderJson({ id: "late", created_at: listAt(1) })])]);
+  const s3 = await stuck.client.listOrdersPaged("all", "x", 10);
+  assert.deepEqual([s3.complete, s3.pages], [false, 2]);
+});
+
+test("a plain read of the order list pages to the end too, and throws when it cannot reach it", async () => {
+  const { client, calls } = pagedFake([json(listPage(0, 300)), json(listPage(300, 100)), json(listPage(399, 1))]);
+  const open = await client.listOrders("open");
+  assert.equal(open.length, 400);
+  assert.equal(calls[0]!.url.searchParams.get("after"), null, "the first page of open orders has no lower bound");
+  assert.equal(calls[1]!.url.searchParams.get("after"), listAt(299));
+  assert.equal(calls[0]!.url.searchParams.get("status"), "open");
+  // More than LIST_ORDERS_MAX_PAGES (5) pages of new orders: an error, never part of the list taken for the whole.
+  const { LIST_ORDERS_MAX_PAGES } = await import("../src/alpaca-trading.ts");
+  assert.equal(LIST_ORDERS_MAX_PAGES, 5);
+  const long = pagedFake(Array.from({ length: 6 }, (_, i) => json(listPage(i * 10, 10))));
+  await assert.rejects(long.client.listOrders("open"), (e: Error) => e instanceof AlpacaError && /not read to its end \(page limit, 5 pages\)/.test(e.message));
+  assert.equal(long.calls.length, 5);
+  // A page that is not answered: the read's error is passed on.
+  const down = pagedFake([json(listPage(0, 2)), json({ message: "forbidden" }, 403)]);
+  await assert.rejects(down.client.listOrders("open"));
 });
 
 test("every answer's rate-limit headers are reported to a listener, and a listener that throws changes nothing", async () => {
@@ -260,22 +299,20 @@ test("a first send refused outright (a clean 403) is still a definite refusal an
   assert.equal(calls.length, 1);
 });
 
-test("the summary's bounded window: status all, nested, oldest first, after and until sent, paged by each page's last submitted time", async () => {
+test("the summary's bounded window: status all, nested, oldest first, after and until sent on every page, paged by each page's latest submitted time to the end", async () => {
   const at = (i: number) => new Date(Date.UTC(2026, 10, 11, 15, 0, 0, i)).toISOString();
   const page = (from: number, n: number) => Array.from({ length: n }, (_, i) => orderJson({ id: `w${from + i}`, client_order_id: `cyrus-w-${from + i}`, created_at: at(from + i - 1), submitted_at: at(from + i) }));
-  const { client, calls } = fake([json(page(0, 500)), json(page(500, 20))]);
+  const { client, calls } = pagedFake([json(page(0, 500)), json(page(500, 20)), json(page(519, 1))]);
   const r = await client.listOrdersWindow("2026-11-11T14:59:59.999Z", "2026-11-11T15:05:00.000Z");
-  assert.equal(r.orders.length, 520);
-  assert.equal(r.complete, true);
-  assert.equal(r.pages, 2);
+  assert.deepEqual([r.orders.length, r.complete, r.pages], [520, true, 3], "the page of 20 is not the end");
   const q = calls[0]!.url.searchParams;
   assert.equal(calls[0]!.url.pathname, "/v2/orders");
   assert.deepEqual([q.get("status"), q.get("nested"), q.get("direction"), q.get("limit"), q.get("after"), q.get("until")], ["all", "true", "asc", "500", "2026-11-11T14:59:59.999Z", "2026-11-11T15:05:00.000Z"]);
-  assert.equal(calls[1]!.url.searchParams.get("after"), at(499), "the cursor is the last order's submitted time, not its created time");
-  assert.equal(calls[1]!.url.searchParams.get("until"), "2026-11-11T15:05:00.000Z");
+  assert.equal(calls[1]!.url.searchParams.get("after"), at(499), "the cursor is the latest submitted time, not the created time");
+  for (const c of calls) assert.equal(c.url.searchParams.get("until"), "2026-11-11T15:05:00.000Z");
   assert.equal(r.orders[0]!.submittedAt, at(0));
-  const stuck = fake([json(page(0, 500)), json(page(0, 500))]);
-  const s2 = await stuck.client.listOrdersWindow("a", "b", 2);
+  const capped = pagedFake([json(page(0, 500)), json(page(500, 500))]);
+  const s2 = await capped.client.listOrdersWindow("a", "b", 2);
   assert.equal(s2.complete, false, "it never claims completeness when it stopped early");
 });
 

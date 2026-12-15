@@ -324,11 +324,11 @@ export class SellGate {
     let v: { positions: Position[]; open: Order[] };
     try {
       if (state.gone) return gone;
-      // Open orders first, then positions, as `read`; one page (a raise is three requests); not kept as the gate's view (a sale may have taken the
-      // queue meanwhile).
-      const listed = await this.d.broker.listOrdersPaged("open", FAR_PAST, 1);
+      // Open orders first, then positions, as `read`; at most two pages, the list read to its end (a raise is four requests: Michael's paging
+      // fix and his answer of 2026-12-15, entries 194 and 195); not kept as the gate's view (a sale may have taken the queue meanwhile).
+      const listed = await this.d.broker.listOrdersPaged("open", FAR_PAST, 2);
       if (state.gone) return gone;
-      if (!listed.complete) return { status: "dropped", why: "the list of open orders is longer than one page" };
+      if (!listed.complete) return { status: "dropped", why: "the list of open orders did not end within two pages" };
       const positions = await this.d.broker.listPositions();
       v = { positions, open: listed.orders };
     } catch (err) {

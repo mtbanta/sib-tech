@@ -392,7 +392,7 @@ test("the Armed and morning lines on a load day say nothing of trailing (line 7 
 
 test("the numbers the design fixes, and every new row is stored", () => {
   assert.equal(RAISE_SALE_WAIT_MS, 1_000);
-  assert.equal(RAISE_REQUESTS, 3);
+  assert.equal(RAISE_REQUESTS, 4); // Michael's answer of 2026-12-15 (entry 195); 3 before
   // The replace calls live in the sell gate alone, by call: SellGate's own body, and nowhere else in the source.
   for (const f of readdirSync(new URL("../src/", import.meta.url)).filter((x) => x.endsWith(".ts"))) {
     const text = readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");

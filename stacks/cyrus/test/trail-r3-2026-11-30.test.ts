@@ -120,7 +120,7 @@ test("the rule's steps: asked 10 s after a raise never seen, then every 20 s; a 
   const gaps = at.map((t, i) => Math.round((t - (i === 0 ? t0 : at[i - 1]!)) / 1_000));
   assert.ok(gaps[0]! <= 16, `${gaps}`);
   assert.ok(gaps.slice(1).every((x) => x >= 20 && x <= 25), `${gaps}`);
-  assert.deepEqual([STOP_ASK_FIRST_MS, STOP_ASK_MAX_MS, STOP_ASK_SLACK_MS, TRAIL_REQUESTS_PER_MINUTE], [20_000, 20_000, 10_000, 36]);
+  assert.deepEqual([STOP_ASK_FIRST_MS, STOP_ASK_MAX_MS, STOP_ASK_SLACK_MS, TRAIL_REQUESTS_PER_MINUTE], [20_000, 20_000, 10_000, 48]);
   const n = at.length;
   const bare = w.rows("bare_remainder").length;
   (w.sim as any).getOrderById = async () => {
@@ -147,7 +147,7 @@ test("the rule's steps: asked 10 s after a raise never seen, then every 20 s; a 
   assert.equal(w.sim.oversellAttempts, 0);
 });
 
-test("the asks stand aside: under 100 of Alpaca's remaining, with a sell in the queue, and past the trail's own 36 requests a minute none is made; and raises leave room by the same count", async () => {
+test("the asks stand aside: under 100 of Alpaca's remaining, with a sell in the queue, and past the trail's own 48 requests a minute none is made; and raises leave room by the same count", async () => {
   const { w } = await raised({ midday: false }, (x) => void (x.sim.hideSuccessors = true));
   const trail: any = w.r.worker.trail;
   let looks = 0;
@@ -170,20 +170,20 @@ test("the asks stand aside: under 100 of Alpaca's remaining, with a sell in the 
   await tick();
   assert.equal(looks, 0);
   gate.idle = idle;
-  trail.requests = Array.from({ length: 36 }, () => w.sim.simMs - 10_000);
+  trail.requests = Array.from({ length: 48 }, () => w.sim.simMs - 10_000);
   due();
   await tick();
   assert.equal(looks, 0);
-  assert.match(String(trail.limits(null)), /36 requests/);
-  trail.requests = Array.from({ length: 34 }, () => w.sim.simMs - 10_000);
-  assert.match(String(trail.limits(null)), /36 requests/, "a raise needs three");
+  assert.match(String(trail.limits(null)), /48 requests/);
+  trail.requests = Array.from({ length: 45 }, () => w.sim.simMs - 10_000);
+  assert.match(String(trail.limits(null)), /48 requests/, "a raise needs four");
   await tick();
   assert.equal(looks, 1);
-  assert.equal(trail.requests.length, 35, "counted");
-  trail.requests = Array.from({ length: 9 }, () => w.sim.simMs - 1_000);
+  assert.equal(trail.requests.length, 46, "counted");
+  trail.requests = Array.from({ length: 12 }, () => w.sim.simMs - 1_000);
   due();
   await tick();
-  assert.equal(looks, 1, "9 in 5 s");
+  assert.equal(looks, 1, "12 in 5 s");
 });
 
 // The masking: the live updates connected but saying nothing, the list hiding the successor throughout, the stop seen open once.
@@ -482,7 +482,7 @@ test("held back: old trades and too few trades are counted, once each time they 
 });
 
 // ------------------------------------------------ the gate's and the sale's own checks ------------------------------------------------
-test("a raise whose reads take more than their two requests sends nothing; nor does one whose open orders do not fit one page", async () => {
+test("a raise whose reads take more than their three requests sends nothing; nor does one whose open orders do not end within two pages", async () => {
   const w = await trailRig({ midday: false });
   await w.hold("AAA", 10, 100);
   await w.go(11_000);
@@ -490,14 +490,14 @@ test("a raise whose reads take more than their two requests sends nothing; nor d
   (w.sim as any).listPositions = async () => (requestScope.getStore()?.reservation?.charge("/v2/positions"), pos());
   await w.prints("AAA", 101);
   assert.equal(w.sim.replaceLog.length, 0);
-  assert.match(w.rows("stop_raise_dropped")[0].why, /more than their two requests/);
+  assert.match(w.rows("stop_raise_dropped")[0].why, /more than their three requests/);
   (w.sim as any).listPositions = pos;
   await w.go(15_000);
   const lp = w.sim.listOrdersPaged.bind(w.sim);
-  (w.sim as any).listOrdersPaged = async (st: any, a: any, p: any) => ({ ...(await lp(st, a, p)), ...(p === 1 ? { complete: false } : {}) });
+  (w.sim as any).listOrdersPaged = async (st: any, a: any, p: any) => ({ ...(await lp(st, a, p)), ...(p === 2 ? { complete: false } : {}) });
   await w.prints("AAA", 101);
   assert.equal(w.sim.replaceLog.length, 0);
-  assert.match(w.rows("stop_raise_dropped")[1].why, /longer than one page/);
+  assert.match(w.rows("stop_raise_dropped")[1].why, /did not end within two pages/);
 });
 
 test("which stop is in force cannot be told (after a restart): asked once a try, not four times; nothing sold or cancelled before the second ask 0.5 s later; a rejected successor is not taken for the stop; told later, the next time starts afresh", async () => {
@@ -657,20 +657,20 @@ test("a pass asks about at most 3 stops, one after the other, and never starts a
   }
   assert.equal(asked.length, 3);
   assert.equal(trail.requests.length, 3);
-  // A raise counts three, its own lookup one.
+  // A raise counts four (entry 195), its own lookup one.
   trail.requests = [];
   trail.hidesAtMs = -Infinity; // (with twelve hidden stops no raise has room)
   trail.d.lookup = async () => null;
   for (const p of trail.byEntry.values()) Object.assign(p, { seenOpenAtMs: w.sim.simMs, askedMs: w.sim.simMs, okSinceMs: w.sim.simMs });
   w.sim.refuseReplaceIf = () => 503;
   await w.prints("AAA", 104);
-  assert.equal(trail.requests.length, 3);
+  assert.equal(trail.requests.length, 4);
   const p = [...trail.byEntry.values()].find((x: any) => x.symbol === "AAA") as any;
   assert.ok(p.pending);
   p.pending.sentAtMs -= 3_000;
   trail.tick();
   await settle();
-  assert.equal(trail.requests.length, 4);
+  assert.equal(trail.requests.length, 5);
 });
 
 test("tracking started by a lookup: the whole chain of replaced stops, only today's entry, only an open stop; a copy with something sold ends its raises for the right reason", async () => {
@@ -807,7 +807,7 @@ test("the freshness asks and a raise's own lookup are made under the raise tag (
 });
 
 // ------------------------------------------------ the asks go first ------------------------------------------------
-test("the asks go first: with raises wanted all the time and hidden stops, no ask due is ever refused or kept waiting for room because of raises, at the minute's 36 and at the 5 s's 9; the trail's requests never pass either; with a list that shows the stops the raises keep their own 12", async () => {
+test("the asks go first: with raises wanted all the time and hidden stops, no ask due is ever refused or kept waiting for room because of raises, at the minute's 48 and at the 5 s's 12; the trail's requests never pass either; with a list that shows the stops the raises keep their own 12", async () => {
   for (const n of [1, 6, 12]) {
     const w = await trailRig({ midday: false });
     const names = TWELVE.slice(0, n);
@@ -828,7 +828,7 @@ test("the asks go first: with raises wanted all the time and hidden stops, no as
       const now = w.sim.simMs;
       const raises = (ms: number) => trail.raiseRequests.filter((t: number) => now - t < ms).length;
       const all = (ms: number) => trail.requests.filter((t: number) => now - t < ms).length;
-      if (!ok && k === 1 && all(60_000) - raises(60_000) + 1 <= 36 && all(5_000) - raises(5_000) + 1 <= 9) because++;
+      if (!ok && k === 1 && all(60_000) - raises(60_000) + 1 <= 48 && all(5_000) - raises(5_000) + 1 <= 12) because++;
       return ok;
     };
     let late = 0;
@@ -844,14 +844,14 @@ test("the asks go first: with raises wanted all the time and hidden stops, no as
     assert.equal(because, 0, `${n}`);
     assert.ok(late <= 5_500, `${n}: ${late} ms past its time (a pass is every 5 s)`);
     for (const t of spent) {
-      assert.ok(spent.filter((x) => x >= t && x < t + 60_000).length <= 36);
-      assert.ok(spent.filter((x) => x >= t && x < t + 5_000).length <= 9);
+      assert.ok(spent.filter((x) => x >= t && x < t + 60_000).length <= 48);
+      assert.ok(spent.filter((x) => x >= t && x < t + 5_000).length <= 12);
     }
     assert.ok(w.sim.replaceLog.length >= 1);
   }
 });
 
-test("the asks go first, at the limits: the raises' 36 a minute or 9 in 5 s as they would stand, with asks to come, hold a raise back; a list that has hidden nothing keeps no room", async () => {
+test("the asks go first, at the limits: the raises' 48 a minute or 12 in 5 s as they would stand, with asks to come, hold a raise back; a list that has hidden nothing keeps no room", async () => {
   const w = await twelve(true);
   const trail: any = w.r.worker.trail;
   const now = () => w.sim.simMs;
@@ -861,12 +861,12 @@ test("the asks go first, at the limits: the raises' 36 a minute or 9 in 5 s as t
   const all = [...trail.byEntry.values()] as any[];
   const hidden = (k: number, due: number) => all.forEach((p, i) => Object.assign(p, { listedAtMs: i < k ? -Infinity : now(), seenOpenAtMs: now() - 20_000 + due, askedMs: 0, askAfterMs: 0, askMs: 20_000 }));
   trail.hidesAtMs = now();
-  for (const [k, sent, ok] of [[0, 30, true], [0, 31, false], [5, 15, true], [5, 16, false], [10, 0, true], [11, 0, false]] as const) {
+  for (const [k, sent, ok] of [[0, 41, true], [0, 42, false], [5, 26, true], [5, 27, false], [12, 5, true], [12, 6, false]] as const) {
     hidden(k, 10_000); // due in 10, 30 and 50 s: three each, and the new stop's own three
     trail.raiseRequests = Array.from({ length: sent }, () => now() - 30_000);
     assert.equal(trail.leavesAsksRoom(), ok, `${k} hidden, ${sent} raise requests`);
   }
-  for (const [k, sent, ok] of [[1, 3, true], [3, 3, true], [5, 3, true], [1, 6, false], [0, 6, true], [0, 7, false]] as const) {
+  for (const [k, sent, ok] of [[1, 7, true], [3, 5, true], [5, 5, true], [1, 8, false], [0, 8, true], [0, 9, false]] as const) {
     hidden(k, 4_000);
     if (k === 5) trail.raiseRequests = [];
     trail.raiseRequests = Array.from({ length: sent }, () => now() - 1_000);

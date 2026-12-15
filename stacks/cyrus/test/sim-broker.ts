@@ -7,7 +7,8 @@
 //   - the order list returns at most 500 orders at a time, oldest first
 //   - failures can be injected: a bulk cancel that cancels and then fails, sells that are refused
 // Time here is the simulation's own counter (`simMs`), moved by `sleep()` and `advance()`, not the test's wall clock.
-import { AlpacaError, type Account, type AccountConfig, type CalendarDay, type Clock, type EntryOrder, type Order, type Position, type ReplaceOrder, type SellOrder } from "../src/alpaca-trading.ts";
+import { pageOrders } from "../src/order-pages.ts";
+import { AlpacaError, LIST_ORDERS_MAX_PAGES, type Account, type AccountConfig, type CalendarDay, type Clock, type EntryOrder, type Order, type Position, type ReplaceOrder, type SellOrder } from "../src/alpaca-trading.ts";
 import type { FullBroker } from "../src/broker.ts";
 import { chargeFromScope } from "../src/request-scope.ts";
 import { noteSafetyCall } from "./tag-audit.ts";
@@ -492,7 +493,8 @@ export class SimBroker implements FullBroker {
       return { symbol, qty: p.qty, qtyAvailable: this.reportQtyAvailable ? Math.max(0, p.qty - this.reservedBySells(symbol) - (this.staleHeld.get(symbol) ?? 0)) : undefined, marketValue: p.qty * price, avgEntryPrice: p.avg, unrealizedPl: (price - p.avg) * p.qty };
     });
   }
-  async listOrders(status: "open" | "closed" | "all", afterIso?: string): Promise<Order[]> {
+  // One page of the order list (one request), oldest first, at most 500: as Alpaca, `after` and `until` on the submitted time.
+  private async listPage(status: "open" | "closed" | "all", afterIso?: string, untilIso?: string): Promise<Order[]> {
     this.spend();
     const src = this.listed();
     let rows = src.filter((o) => (status === "all" ? true : status === "open" ? OPEN.has(o.status) || (!this.hideFilledParents && o.legs.some((l) => OPEN.has(l.status))) : !OPEN.has(o.status)));
@@ -508,56 +510,35 @@ export class SimBroker implements FullBroker {
       // The exit pair's other possible list shapes (see `pairListShape`).
       rows = rows.flatMap((o) => (o.side === "sell" && o.orderClass === "oco" && o.type === "limit" ? [{ ...o, legs: [] }, ...(this.pairListShape === "separate" ? o.legs.filter((l) => OPEN.has(l.status)) : [])] : [o]));
     }
-    if (afterIso) rows = rows.filter((o) => (o.createdAt ?? "") > afterIso);
+    if (afterIso) rows = rows.filter((o) => (o.submittedAt ?? o.createdAt ?? "") > afterIso);
+    if (untilIso) rows = rows.filter((o) => (o.submittedAt ?? o.createdAt ?? "") < untilIso);
     rows = rows.filter((o) => !this.hiddenFromListing.has(o.clientOrderId));
     return rows.slice(0, 500).map((o) => structuredClone(o)); // oldest first, at most 500
   }
+  private pagesOf(status: "open" | "closed" | "all", afterIso: string, maxPages: number, untilIso?: string) {
+    return pageOrders<Order>({
+      after: afterIso,
+      fetchPage: (after) => this.listPage(status, after, untilIso),
+      idOf: (o) => o.id,
+      timeOf: (o) => o.submittedAt ?? o.createdAt,
+      maxPages,
+      now: () => this.simMs,
+      sleep: this.sleep,
+    });
+  }
+  // As the real client (Michael's paging fix of 2026-12-15): every reader pages until a page brings nothing new.
+  async listOrders(status: "open" | "closed" | "all", afterIso?: string): Promise<Order[]> {
+    const r = await this.pagesOf(status, afterIso ?? "", LIST_ORDERS_MAX_PAGES);
+    if (!r.complete) throw new AlpacaError(`Alpaca's order list was not read to its end (${r.stoppedBy}, ${r.pages} pages)`, 0);
+    return r.orders;
+  }
   async listOrdersWindow(afterIso: string, untilIso: string, maxPages = 10) {
-    const seen = new Map<string, Order>();
-    let cursor = afterIso;
-    let pages = 0;
-    let complete = false;
-    while (pages < maxPages) {
-      this.spend();
-      const page = this.orders
-        .filter((o) => !this.hiddenFromListing.has(o.clientOrderId))
-        .filter((o) => {
-          const t = o.submittedAt ?? o.createdAt ?? "";
-          return t > cursor && t < untilIso;
-        })
-        .slice(0, 500)
-        .map((o) => structuredClone(o));
-      pages++;
-      for (const o of page) seen.set(o.id, o);
-      if (page.length < 500) {
-        complete = true;
-        break;
-      }
-      const lastOrder = page[page.length - 1]!;
-      const last = lastOrder.submittedAt ?? lastOrder.createdAt;
-      if (!last || last === cursor) break;
-      cursor = last;
-    }
-    return { orders: [...seen.values()], complete, pages };
+    const r = await this.pagesOf("all", afterIso, maxPages, untilIso);
+    return { orders: r.orders, complete: r.complete, pages: r.pages };
   }
   async listOrdersPaged(status: "open" | "closed" | "all", afterIso: string, maxPages = 20) {
-    const seen = new Map<string, Order>();
-    let cursor = afterIso;
-    let pages = 0;
-    let complete = false;
-    while (pages < maxPages) {
-      const page = await this.listOrders(status, cursor);
-      pages++;
-      for (const o of page) seen.set(o.id, o);
-      if (page.length < 500) {
-        complete = true;
-        break;
-      }
-      const last = page[page.length - 1]!.createdAt;
-      if (!last || last === cursor) break;
-      cursor = last;
-    }
-    return { orders: [...seen.values()], complete, pages };
+    const r = await this.pagesOf(status, afterIso, maxPages);
+    return { orders: r.orders, complete: r.complete, pages: r.pages };
   }
   async findOrderByClientId(id: string): Promise<Order | null> {
     this.spend();

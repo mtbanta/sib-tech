@@ -5,6 +5,10 @@
 // asks Alpaca whether that id already exists before it sends again.
 import { assertPaperHost, PAPER_TRADING_BASE_URL, type Settings } from "./config.ts";
 import { chargeFromScope, retryAllowedInScope } from "./request-scope.ts";
+import { pageOrders, type PagedOrders } from "./order-pages.ts";
+
+// A plain read of the order list (`listOrders`) pages to the end in at most this many pages, or throws (Michael's paging fix of 2026-12-15).
+export const LIST_ORDERS_MAX_PAGES = 5;
 
 // The bulk asset list's own time limit (the shadow watch, piece 1): measured 13.1 s on 2026-12-13.
 export const ASSETS_TIMEOUT_MS = 30_000;
@@ -232,6 +236,9 @@ export interface TradingClientOptions {
   onRiddenStall?: (info: RiddenStall) => void;
   // The clock RiddenStall's times are read from (milliseconds). Tests set it; the worker uses Date.now. Used for nothing else.
   nowMs?: () => number;
+  // The clock and waits between pages of the order list (src/order-pages.ts: its time limit and backoff). Tests set it; the worker uses
+  // Date.now and real waits.
+  pageClock?: { now: () => number; sleep: (ms: number) => Promise<void> };
 }
 
 export class AlpacaTrading {
@@ -243,6 +250,7 @@ export class AlpacaTrading {
   private readonly onSend: ((path: string) => void) | undefined;
   private readonly onRiddenStall: ((info: RiddenStall) => void) | undefined;
   private readonly nowMs: () => number;
+  private readonly pageClock: { now: () => number; sleep: (ms: number) => Promise<void> };
 
   constructor(settings: Settings, options: TradingClientOptions = {}) {
     assertPaperHost(PAPER_TRADING_BASE_URL);
@@ -254,6 +262,7 @@ export class AlpacaTrading {
     this.onSend = options.onSend;
     this.onRiddenStall = options.onRiddenStall;
     this.nowMs = options.nowMs ?? Date.now;
+    this.pageClock = options.pageClock ?? { now: Date.now, sleep: async (ms: number) => { await sleep(ms); } };
   }
 
   // One HTTP call. No retry here.
@@ -455,58 +464,58 @@ export class AlpacaTrading {
     }));
   }
 
-  async listOrders(status: "open" | "closed" | "all", afterIso?: string): Promise<Order[]> {
+  // Michael's paging fix of 2026-12-15 (his decision, entry 194 of builds/c2-decisions-in-force.md: "Every reader of Alpaca's order list
+  // keeps paging until a page comes back empty, never stopping because a page is under 500. One shared helper, used everywhere."; his
+  // answer of entry 195: the end is a page that brings no order not already read). Measured that day: with nested=true Alpaca counts the
+  // exit legs against the 500, so a page of parents can be short and not the last. Every reader below pages through src/order-pages.ts:
+  // at most 50 pages (fewer where a caller asks), 30 s, the helper's backoff between pages, oldest first, the next page after the page's
+  // latest submitted time.
+
+  // One page of the order list, oldest first. `after` empty: no lower bound (the first page of a read of open orders).
+  private async ordersPage(status: "open" | "closed" | "all", after: string, until?: string): Promise<Order[]> {
     const query: Record<string, string> = { status, limit: "500", nested: "true", direction: "asc" };
-    if (afterIso) query.after = afterIso;
+    if (after) query.after = after;
+    if (until) query.until = until;
     return ((await this.read("/v2/orders", query)) as Json[]).map(parseOrder);
   }
 
-  // Every order since `afterIso`, page by page (Alpaca returns at most 500 at a time, oldest first). A day with
-  // thousands of orders needs this: one call would show only the oldest 500 and hide the newest. Stops at
-  // `maxPages` and says so, rather than looping for ever.
+  private pages(status: "open" | "closed" | "all", afterIso: string, maxPages: number, untilIso?: string): Promise<PagedOrders<Order>> {
+    return pageOrders<Order>({
+      after: afterIso,
+      fetchPage: (after) => this.ordersPage(status, after, untilIso),
+      idOf: (o) => o.id,
+      timeOf: (o) => o.submittedAt ?? o.createdAt,
+      maxPages,
+      now: this.pageClock.now,
+      sleep: this.pageClock.sleep,
+    });
+  }
+
+  // Every order of `status` (since `afterIso`, when given), read to the end of the list: at most LIST_ORDERS_MAX_PAGES pages. A read that
+  // stops before the end throws (an AlpacaError with status 0, as a read that was not answered), so no caller can take part of the list
+  // for the whole of it.
+  async listOrders(status: "open" | "closed" | "all", afterIso?: string): Promise<Order[]> {
+    const r = await this.pages(status, afterIso ?? "", LIST_ORDERS_MAX_PAGES);
+    if (!r.complete) throw new AlpacaError(`Alpaca's order list was not read to its end (${r.stoppedBy}, ${r.pages} pages)`, 0);
+    return r.orders;
+  }
+
+  // Every order since `afterIso`, page by page, to the end of the list (a page that brings no new order). Stops at `maxPages` (at most
+  // 50) or the helper's time limit and says so (`complete` false), rather than looping for ever. `pages` counts every page asked,
+  // the last one (which brings nothing new) included.
   async listOrdersPaged(status: "open" | "closed" | "all", afterIso: string, maxPages = 20): Promise<{ orders: Order[]; complete: boolean; pages: number }> {
-    const seen = new Map<string, Order>();
-    let cursor = afterIso;
-    let pages = 0;
-    let complete = false;
-    while (pages < maxPages) {
-      const page = await this.listOrders(status, cursor);
-      pages++;
-      for (const o of page) seen.set(o.id, o);
-      if (page.length < 500) {
-        complete = true;
-        break;
-      }
-      const last = page[page.length - 1]!.createdAt;
-      if (!last || last === cursor) break; // cannot advance: do not claim completeness
-      cursor = last;
-    }
-    return { orders: [...seen.values()], complete, pages };
+    const r = await this.pages(status, afterIso, maxPages);
+    return { orders: r.orders, complete: r.complete, pages: r.pages };
   }
 
   // The daily summary only (fix of 2026-11-11): every order submitted inside one bounded window (`after` and `until`, both
   // exclusive at Alpaca), oldest first, 500 a page. On 2026-11-11 Alpaca took about 28 s to answer an open-ended listing of a day of
   // about 8,000 orders (past the 10 s limit, so the summary never posted) and then sent back a short page; a 5 minute window
-  // answered in under a second with full pages. Read only. Stops at `maxPages` and says so.
+  // answered in under a second with full pages. Read only. Pages to the end of the window like every reader; stops at `maxPages` and
+  // says so.
   async listOrdersWindow(afterIso: string, untilIso: string, maxPages = 10): Promise<{ orders: Order[]; complete: boolean; pages: number }> {
-    const seen = new Map<string, Order>();
-    let cursor = afterIso;
-    let pages = 0;
-    let complete = false;
-    while (pages < maxPages) {
-      const page = ((await this.read("/v2/orders", { status: "all", limit: "500", nested: "true", direction: "asc", after: cursor, until: untilIso })) as Json[]).map(parseOrder);
-      pages++;
-      for (const o of page) seen.set(o.id, o);
-      if (page.length < 500) {
-        complete = true;
-        break;
-      }
-      const lastOrder = page[page.length - 1]!;
-      const last = lastOrder.submittedAt ?? lastOrder.createdAt;
-      if (!last || last === cursor) break; // cannot advance: do not claim completeness
-      cursor = last;
-    }
-    return { orders: [...seen.values()], complete, pages };
+    const r = await this.pages("all", afterIso, maxPages, untilIso);
+    return { orders: r.orders, complete: r.complete, pages: r.pages };
   }
 
   // B1 of 2026-12-10, records only: `note` (optional) is filled in by `read()` (tries sent, each failed try's answer); see ReadNote.
