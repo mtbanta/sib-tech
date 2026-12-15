@@ -2010,3 +2010,32 @@ The reviewer's report, received by message (summarized):
 - **Slips:** one `cut`; one large diff saved by the harness (not opened); a glob error and a refused grep printed to the harness; about 15 short reads outside the time-limit script. Guard refusals: 0.
 
 **Merged:** `docs-answers-2026-12-14` at `a1cd35c` into `main` with `--no-ff`. The proof is rerun on `main` before the push.
+
+## The shadow watch build, group 2 round 2 (of up to 3) on `0556af8`: CHANGES REQUIRED (tests only), and the fixes (written 9:17 PM CT Monday 2026-12-14, by `date` 9:16 PM)
+
+The reviewer's report, received by message (summarized):
+
+- **Verdict:** CHANGES REQUIRED, in the tests only. The code does what Michael asked, and nothing falls under checks 2, 7 or 10.
+- **Round 1's fixes:** the reviewer made each fault again (busy only before the first try, a fixed 10 s limit, no 1 s floor, no date check, no asked-names filter). Each is now caught.
+- **Found true:**
+  - **Records only.** A differential run of the old `wouldBeList` (taken from git at `f89645b`) against the new one, over 12,000 cases: every result deep-equal, with no options, with the collector and with an empty `openRefs`. The callers pass neither option.
+  - **The trades read and the earliest trade.** The first-trade side, rebuilt separately, matched. Across 17,222 checks, no name without a first trade showed as changed.
+  - **The bounds**, and the other market-data reads near 8:45.
+  - **The briefs.**
+  - **The files:** only the 7 listed; no dashes and no secrets.
+  - **The full suite:** 2,959 of 2,959. The midday timing failure was not seen.
+- **Blocking findings:** of 18 new faults, two that matter survived:
+  1. a later page replacing a name's first trade (Alpaca's 10,000-trade limit is shared by all names in a request, so a name can run onto a second page);
+  2. `compareOpens` taking a day bar from another day as today's open. That would change the figures the briefs report.
+- **Non-blocking notes:**
+  - three display or equivalent faults survived (the median's middle pick, seconds rounding, and one fault that cannot change the result);
+  - a first trade in the last second or so before the read starts may show "none";
+  - symbols outside the name pattern show "none", not "unknown" (rare);
+  - parsing a full 10,000-trade page is not measured;
+  - the briefs could say there is no row when the watch set is empty.
+- **Slips:** one harness-saved diff (not opened); many short reads outside the time-limit script; a 41 MB scratch copy. Guard refusals: 0.
+
+**Fixes (`wt/shadow`, committed on `shadow-opens-2026-12-14`):**
+- A ShadowWatch test: SAAA's earliest trade is on page 1 (2 s, 49.7) and a later one on page 2 (8 s, 52). The row keeps 49.7 at 2 s.
+- A `compareOpens` test: B's day bar is from 2026-12-11. B's open shows null, `differ` is 1, and the median and maximum leave B out.
+- **Results:** the file has 19 tests. Twelve deliberate faults (round 1's ten plus these two) are each caught. The full suite passes 2,961 of 2,961.
