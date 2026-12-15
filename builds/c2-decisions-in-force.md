@@ -1,6 +1,6 @@
 # Michael's decisions in force (build C2)
 
-This file holds every decision of Michael's still in force from the C2 log (`builds/build-c2-log.md` and its archives `builds/build-c2-log-archive-1.md` to `builds/build-c2-log-archive-24.md`), each once, copied word for word from the log, with every copied block labelled as his own words or as the builder's record. It was made under his decision of 2026-12-14 (evening), which is itself an entry below ("New session: Michael's instructions (Monday 2026-12-14, evening; ...)"). The archives keep the originals untouched; the live C2 log no longer carries copies of his decisions and points here instead.
+This file holds every decision of Michael's still in force from the C2 log (`builds/build-c2-log.md` and its archives `builds/build-c2-log-archive-1.md` to `builds/build-c2-log-archive-26.md`), each once, copied word for word from the log, with every copied block labelled as his own words or as the builder's record. It was made under his decision of 2026-12-14 (evening), which is itself an entry below ("New session: Michael's instructions (Monday 2026-12-14, evening; ...)"). The archives keep the originals untouched; the live C2 log no longer carries copies of his decisions and points here instead.
 
 **How to read an entry.**
 
@@ -2168,7 +2168,7 @@ Builder's note (not Michael's words): In force: (1) the close-out's move phase t
 5. BSP: no action. Remove the one-time recount paragraph from the daily brief (group 2). Build the two records-only items: store the worker_stopping row, and write the overnight stall row at the open too (group 2).
 <!-- copy ends -->
 
-### 203. 2026-12-15 evening about 4:20 PM CT, live log: "New session: Michael's instructions (Tuesday 2026-12-15, evening; received about 4:20 PM CT by `date` 16:20), saved verbatim"
+### 203. 2026-12-15 evening about 4:20 PM CT, archive 26: "New session: Michael's instructions (Tuesday 2026-12-15, evening; received about 4:20 PM CT by `date` 16:20), saved verbatim"
 
 Builder's note (not Michael's words): In force until carried out: each design proposal of item 2 (the close-out view age, option Q, paging part 2's fewer reads per sale and the close-out retry's cause, with measured sizes) comes to him read only, with options, costs, a test plan and every guess marked, before any code; the 2:30 close-out trial is planned for one trading day this week and not deployed on the night of 2026-12-15. The rest (the group 2 builds and their deploy, Wednesday's waits and reviews, no deploys in market hours, the stop steps and the folder rule for subagents, already standing) is that night's plan.
 
