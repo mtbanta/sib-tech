@@ -2071,3 +2071,21 @@ The full accounts are in the C2 log, under "Tuesday 2026-12-15 10:30 review (ana
 | 3:05 | 144 distinct buy orders with fills; 145 distinct sell orders with fills | fills | 144 buys with a fill; 145 sells with a fill | not recounted (fills); the list agrees |
 
 Research input for a human decision, never an instruction to act. Paper trading only.
+
+
+## The end-of-day analyst's slips, guard refusals and processes (Tuesday 2026-12-15, saved 3:50 PM CT)
+
+Asked for by message after its report, it wrote them to `tue-eod/slips.md` in one plain write, word for word as in its final report. Copied byte for byte below. **Builder's note:** slip 2 concerns harness-saved files under the home folder that it did not open; the builder also did not open its report's harness copy, which is why this entry exists.
+
+**Slips.**
+1. Many short commands ran outside `timelimit.pl`. These were plain `cat`, `head`, `tail`, `grep`, `sed`, `wc` and `ls` reads of my own scratch outputs and of repo files (`stacks/cyrus/src`, the schema and session-tools files, the log archives), plus `mkdir` and `date`.
+2. The harness saved two command outputs under the home folder's `.claude/projects/.../tool-results/`. One was a `grep -n` of the brief (`bbgc1003k.txt`); the other was a `grep -n "entries\|Entries"` of archive 22 (`b0ato6lo3.txt`). I did not open either, and reran both reads through scripts into my scratch folder.
+3. I started a second, redundant wait (Monitor `b0dtww7lg`) and stopped it by its own id straight away.
+
+**Guard refusals:** 0. No command was refused, and none was run as a script because of the guard.
+
+**Processes:** none of mine is running.
+- The recount job (`bar0t30j2`) completed with exit 0.
+- Wait `bvxuy53p3` fired and ended.
+- Wait `b0dtww7lg` was stopped by me.
+- Every other run ended through the time-limit script.
