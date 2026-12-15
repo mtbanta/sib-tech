@@ -398,3 +398,28 @@ The reviewer's report, received by message (summarized):
 - The route file passes 10 of 10. The full suite passes 2,981 of 2,981, and the typecheck is clean. The commit scan and the branch push scan were clean.
 
 **Next:** group 1 round 2 on `4d549c4`.
+
+## Split 24, group 2 round 2 (of up to 3) on `ab6f749`: PASS (written 7:24 AM CT Tuesday 2026-12-15, by `date` 7:23 AM)
+
+The reviewer's report, received by message (summarized):
+
+- **Verdict:** PASS, with no blocking findings and nothing under checks 2, 7 or 10. Under Michael's rule the group stops here.
+- **Both of round 1's findings are fixed fully:**
+  - The decisions file changes exactly the six named lines. A search of every form of "live" finds no pointer-shaped mention left. The rest is rule text, his quoted words, or dated history.
+  - The reviewer's own check (`g2s2/indep.mjs`, CommonMark-style fences) finds 84 headings (52, 8 and 24). The index matches them line for line and in order. The archive's body is `c9ae481`'s log byte for byte, and its sha256 matches the header.
+  - All 8 live copies equal their originals apart from the prefix.
+- **The builder's proofs:**
+  - `check-split24.mjs c9ae481 ab6f749` reports ALL CHECKS PASSED.
+  - The decisions proof passes, and its check 5 on the live log finds 2 decisions (191 and 192) and 6 records.
+  - One deliberate break, the first level-4 index line dropped in a scratch clone, was caught.
+- **The round 1 entry and the reworded header are true.** Between `b58b9d7` and `ab6f749` only the 4 files the entry names changed, and CLAUDE.md's diff shows only the intended changes. No dashes and no key-like strings.
+- **Non-blocking notes:**
+  1. Entry 16's and entry 27's Builder's notes in the decisions file say "is now copied into the live log" and "are now copied into the live log". Those copies are now only in archive 24.
+  2. The notes at the two "as the live log's copy heading names" places are older staleness, round 1's note 4.
+  3. CLAUDE.md's "the live log carries no copies of them" is true of every decision before today. The round 1 entry gave the reason for leaving the decisions file's matching line, but did not mention CLAUDE.md.
+  4. PROJECT_STATE.md has no stale pointer.
+- **Housekeeping:** no guard refusals, no prompts, no process running. The review copy is clean.
+
+**Builder:**
+- The non-blocking notes 1 to 3 join Michael's list of smaller notes for a later commit (his item 3 of 2026-12-14, night: "Leave the smaller non-blocking review notes for a later commit."). For note 3, the same reason as round 1's applies: CLAUDE.md states the standing arrangement.
+- **Disk:** the review copy `rv/g2-split` was removed (clean; `ab6f749` is on GitHub), and the reviewer's scratch clone `g2s2/brk` was deleted (clean).
