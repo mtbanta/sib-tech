@@ -20,11 +20,12 @@
 //  9. Every copy block is labelled, "<!-- copy begins: Michael's words -->" or "<!-- copy begins: the builder's record
 //     (not Michael's words) -->" (Michael's decision of 2026-12-14, evening); a block labelled as his words fails if any
 //     line shows a mark of the builder's writing (BUILDER_SIGNS below). Whether every such line is truly his is left to review.
+// 10. Every quoted string outside the copy blocks (header, notes, lists) is text the C2 log, its archives or CLAUDE.md hold.
 // Not checked by script (left to review): whether a block holds the whole of an item, and whether each judgment is right.
 //
 // Usage: node builds/session-tools/check-decisions-in-force.mjs [--file DRAFT.md] [path/to/an-old-live-log.md]
 // Reads only files under builds/. Prints no file contents except headings.
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -78,7 +79,7 @@ const BEGIN_M = "<!-- copy begins: Michael's words -->";
 const BEGIN_B = "<!-- copy begins: the builder's record (not Michael's words) -->";
 // Marks of the builder's writing; none may appear in a block labelled as Michael's words (check 9). A message Michael sent can
 // name himself or "the builder" in the third person (some were drafted with his planning chat), so those words alone are not marks.
-const BUILDER_SIGNS = [/\bhis answer\b/i, /\bhe chose\b/i, /\bhis choice\b/i, /\bMichael's (?:answer|choice|reply)\b/, /\bAsked\b/, /\(Recommended\)/, /^\s*(?:[-*] |> )?So[ ,]/, /\bBuilder's (?:note|reading|record)\b/, /\bword for word:\*\*/i, /\bverbatim:\*\*/i];
+const BUILDER_SIGNS = [/\bhis answer\b/i, /\bhe chose\b/i, /\bhis choice\b/i, /\bMichael's (?:answers?|choice|reply)\b/, /\bAsked\b/, /\(Recommended\)/, /^\s*(?:[-*] |> )?So[ ,]/, /\bBuilder's (?:note|reading|record)\b/, /\bword for word:\*\*/i, /\bverbatim:\*\*/i];
 const ENTRY = /^### (\d+)\. ([^,]+), (archive \d+|live log): "(.*)"$/;
 // A listed line: - DATE, SOURCE: "HEADING" (spent), or - DATE, SOURCE: "HEADING" | replaced by ... (superseded).
 const LISTED_HEAD = /^- ([^,]+), (archive \d+|live log): "/;
@@ -258,5 +259,31 @@ if (logArg) {
   for (const x of missing) console.log(`  - ${x}`);
 }
 
+// Check 10 (extra group 2 round 2 of 2026-12-14): every quoted string of 8 or more characters outside the copy blocks
+// (in the header, the notes and the lists) must be text that the C2 log, its archives or CLAUDE.md hold (case and spacing
+// folded; a "..." in a quote splits it into parts, each of which must be found). So a note cannot put the builder's
+// paraphrase in quotation marks as if it were Michael's words, or misquote a heading.
+{
+  const fold = (s) => s.replace(/\s+/g, " ").toLowerCase();
+  const corpus = fold(readdirSync(builds).filter((f) => /^build-c2-log(?:-archive-\d+)?\.md$/.test(f)).sort().map((f) => readFileSync(path.join(builds, f), "utf8")).join("\n") + "\n" + claudeMd);
+  let quoted = 0, inBlock = false;
+  dif.forEach((l, i) => {
+    if (l === BEGIN_M || l === BEGIN_B) { inBlock = true; return; }
+    if (l === "<!-- copy ends -->") { inBlock = false; return; }
+    if (inBlock) return;
+    const t = l.replace(/\\"/g, "\u0001");
+    const found = [];
+    for (const m of t.matchAll(/(?:^|[\s(])'([^']{8,}?)'(?=[\s).,;:]|$)/g)) found.push(m[1]);
+    for (const m of t.matchAll(/"([^"]{8,}?)"/g)) found.push(m[1]);
+    for (const q0 of found) {
+      quoted++;
+      const q = q0.replace(/\u0001/g, '"');
+      const parts = q.split(/ ?\.\.\. ?/).filter((p) => p.trim());
+      if (!parts.every((p) => corpus.includes(fold(p)))) fails.push(`check 10: line ${i + 1}: a quotation the logs and CLAUDE.md do not hold: "${q.slice(0, 120)}"`);
+    }
+  });
+  console.log(`quoted strings outside the copy blocks: ${quoted}`);
+}
+
 if (fails.length) { for (const f of fails) console.log(`FAIL ${f}`); console.log("RESULT: FAIL"); process.exit(1); }
-console.log("RESULT: PASS (checks 1 to 4 and 6 to 9)");
+console.log("RESULT: PASS (checks 1 to 4 and 6 to 10)");
