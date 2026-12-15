@@ -1068,6 +1068,9 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
   const fromMs = Math.max(midnight, oldest - 60_000, opts.streamLive ? nowMs - RECENT_WINDOW_MS : midnight);
   const since = new Date(fromMs).toISOString();
   mark("store");
+  // Michael's answer of 2026-12-15 (about 7:01 AM CT), the narrowing: when the positions read below is sent. A record counts as "position
+  // gone" only when this moment is at least 10 s after the entry's fill, so a fill that lands after the read started never closes one.
+  const positionsReadAtMs = d.now().getTime();
   const [listed, positions] = await Promise.all([d.broker.listOrdersPaged("all", since, opts.streamLive ? RECENT_MAX_PAGES : 20), d.broker.listPositions()]);
   mark("orderListAndPositions");
   // Logging only (Michael's decision of 2026-11-09): how old this order list and these positions are when the sync acts on them.
@@ -1295,10 +1298,15 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
     // final (not still working at Alpaca) and its fill is clearly old: the orders and positions are read at nearly the same
     // moment, and an entry that fills between the two reads would otherwise look closed. An unknown fill time is treated as
     // recent unless the entry itself is more than a minute old.
+    // Michael's answer of 2026-12-15 (about 7:01 AM CT), word for word: "Build the narrowing: close a record as "position gone" only when
+    // the positions read started at least 10 seconds after the fill." So both ages are taken when the positions read was sent
+    // (positionsReadAtMs), not when the walk reaches the entry: a slow lookup or a slow walk no longer ages a fill that the positions read
+    // could not yet have seen (the route pinned on 2026-12-15, test/leftover-open-route-2026-12-15.test.ts). Known fill time: at least
+    // 10 s (his "at least"). Unknown fill time: more than 60 s from the record's creation, as before, measured from the same moment.
     const orderFinal = o.status === "filled" || o.status === "canceled" || o.status === "expired";
-    const ageMs = (iso: string | null) => (iso ? d.now().getTime() - new Date(iso).getTime() : null);
-    const fillAge = ageMs(o.filledAt) ?? ageMs(s.createdAt ?? null);
-    const goneForGood = !held.has(s.symbol) && orderFinal && fillAge !== null && fillAge > (o.filledAt ? 10_000 : 60_000);
+    const ageAtRead = (iso: string | null) => (iso ? positionsReadAtMs - new Date(iso).getTime() : null);
+    const fillAge = ageAtRead(o.filledAt) ?? ageAtRead(s.createdAt ?? null);
+    const goneForGood = !held.has(s.symbol) && orderFinal && fillAge !== null && (o.filledAt ? fillAge >= 10_000 : fillAge > 60_000);
     if (exitFilledQty(o) >= o.filledQty - 1e-9 || goneForGood) {
       await d.store.updateOrder(s.clientOrderId, { closedAt: d.now().toISOString() });
       (opts.loop as { forget?: (id: string) => void } | undefined)?.forget?.(s.clientOrderId);
