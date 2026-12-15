@@ -971,7 +971,7 @@ Which price the design uses is Michael's decision, still open (3 to 5 trading da
 
 Research input for a human decision, never an instruction to act. Paper trading only.
 
-## The paging fix, parts 1 and 3: built on `paging-2026-12-15` (`b449668`); group 2 round 1 started (written 11:02 AM CT Tuesday 2026-12-15, by `date`)
+## The paging fix, parts 1 and 3: built on `paging-2026-12-15` (`b449668`); group 2 round 1 started (written 10:57 AM CT Tuesday 2026-12-15, by `date`; first written as 11:02, a guess, corrected)
 
 **Measured before building** (read only, Alpaca GET on the paper endpoint, 2 s apart; scripts in the session's scratch folder):
 1. **"Empty" never comes as such.** Asked for orders after the last order's own time, Alpaca sends that last order again (one order, already read). Every read ended this way, flat and nested. So the helper ends at a page that brings no order not already read; an empty page ends it the same way. This is the builder's reading of "until a page comes back empty", **to be put to Michael**.
