@@ -1559,3 +1559,71 @@ The reviewer's report (a fresh reviewer), received by message (summarized):
 - **Addition 1:** every copied block in the decisions file gets a label. A block labelled as Michael's words holds only lines that are wholly his words. Any line that is the builder's, or mixes the builder's words with his (a question, a summary, a "So ..." line, a line quoting him inside the builder's sentence), goes in a block labelled as the builder's record. The proof checks the labels.
 - **Addition 2:** every number and limit in an in-force entry is checked against his later decisions (the decisions file and the C2 log) and the current code (`main`, v71). A number a later decision of his replaced is marked superseded in part. A number where the code differs from a decision still in force, with no later decision, is not "corrected": the code is not touched (documentation only). It is listed for him. Every correction is listed in the log and in the reply.
 - This decision goes into the decisions file as an entry citing the live log.
+
+## Michael's two additions, done on `docs-r3-fixes-2026-12-14` before its extra group 2 rounds (written 6:45 PM CT Monday 2026-12-14, by `date` 6:44 PM)
+
+Documentation only: no worker change and no deploy. Six read-only agents ran in parallel (scratch folders `lab1`, `lab2`, `aud1` to `aud4`): two labellers and four auditors.
+
+**Addition 1: every copied block is labelled.**
+- **The labels.** Every copied block now opens with one of two markers:
+  - `<!-- copy begins: Michael's words -->`: only lines that are wholly his;
+  - `<!-- copy begins: the builder's record (not Michael's words) -->`: the builder's lines, including its questions, option texts (even the one he chose), summaries and readings, and any line that mixes its words with his.
+- **How the lines were sorted.** The two labellers sorted every copied line of the 183 entries. Where unsure, a line was labelled as the builder's.
+  - Result: 178 blocks labelled as his words, 62 as the builder's record.
+  - No line under a heading not saved verbatim was labelled as his, except two. Each sits in a blockquote directly under a bold line that says his words follow verbatim. They are in "Night build, round 1 (1622f8c): group 1 CHANGES REQUIRED" and "Michael's answers on item 3 (2026-11-25, about 3:15 PM CT), verbatim".
+- **Messages that name him or "the builder".** Some of his own messages, drafted with his planning chat and sent by him, name him or "the builder" in the third person (for example "post the alert mentioning Michael at once", "Drop the 5% to 20% range you gave the builder"). They are his messages, so they stay labelled as his words.
+- **The notes and the header.** The notes no longer describe who wrote which lines; the labels do. The header says everything outside the blocks labelled as his words is the builder's.
+- **The proof's new check 9.** Every block must carry one of the two labels. A block labelled as his words fails if any line shows a mark only the builder writes: "his answer", "he chose", "his choice", "Michael's answer", "Michael's choice" or "Michael's reply", "Asked", "(Recommended)", a line opening "So", "Builder's note", "Builder's reading" or "Builder's record", or "word for word:**" or "verbatim:**".
+  - 17 deliberate breaks all fail, including an unlabelled marker, an unknown label, and a builder's block relabelled as his.
+- **Tonight's decision** is entry 184, citing the live log.
+
+**Addition 2: every number and limit checked.**
+- **What was checked.** The four auditors checked every figure the notes treat as in force (391 audit lines in all, including one "none" line for each entry with no figure) against his later decisions and the code on `main` (v71):
+  - entries 1 to 46: 64 current, 16 replaced (9 of them not marked);
+  - entries 47 to 92: 63 current, 9 replaced (4 not marked);
+  - entries 93 to 138: 32 current, 4 replaced (none marked);
+  - entries 139 to 183: 53 current, 5 replaced (2 not marked);
+  - the rest are one-time, process rules or none.
+- **Corrected (26 entries; each now has its own "Superseded in part" line or a corrected note, 64 in-part lines in all):**
+  1. **Entry 3.** "Back off only on a rate-limit error" was replaced by the 2026-11-13 retry rule (item 3: "always with backoff"); refused sales now back off from 5 s, doubling to 30 s.
+  2. **Entries 10 and 11.** The 100 a minute ceiling holds on normal days; on load days it is 150 ("Michael's decisions after the Friday review (2026-11-06, after the close)" item 5).
+  3. **Entry 12.** The 150 ceiling now lasts only until the mid-day pause (his approval of 2026-11-10 evening, item 3).
+  4. **Entry 14.** The request to propose a loss-stop retry budget above 60 a minute was closed by "Free to 75" (2026-11-17, about 9:10 AM).
+  5. **Entry 15.** Note: the "2:55 close-out code" is a name; the close-out has been at 2:45 PM since 2026-11-24.
+  6. **Entry 17.** "Each retry counted at 10" is **current**, not superseded (`STUCK_TRY_REQUESTS = 10`; his 2026-11-17 decision 1, "admits on today's 10"). Only 40 a minute and 15 in 5 seconds were replaced. This corrects tonight's earlier fix.
+  7. **Entry 19.** The fixed "every 20 seconds" was replaced by the 2026-11-13 retry rule (20 s is now the first wait, then up to 60 s).
+  8. **Entry 36.** B's "2:55" is now 2:45 (2026-11-24 item 3); "from 2:58 PM never refused" stands.
+  9. **Entries 57 and 58.** The moved take-profit's 2 s fill wait is now 3 s ("Fill wait: change it from 2 s to 3 s.", 2026-12-08; `MOVE_FILL_WAIT_MS = 3_000`).
+  10. **Entry 71.** The mark said the not-flat alert's 30 minute cadence was unchanged on trading days. In fact it was also replaced on trading days outside market hours ("All outside hours", "Same as no-session days", "Option 2", 2026-12-12), and the 7:25 AM alert keeps its mention ("The 7:25 AM alert's @-mention: accepted, keep it.").
+  11. **Entry 91.** Note: his condition for a lookup cap was later met (lookups allowed down to 83 remaining, 2026-12-01, about 9:40 PM).
+  12. **Entries 93 and 95.** The 1 s lookup limit, and accepting its remainder, were replaced by "Sale line: (c)" (2026-12-01, about 4:25 PM); the timer is gone.
+  13. **Entry 101.** Item 5, the trial rerun, was replaced by "Trial rerun: shelved" (2026-12-02, about 11:20 AM).
+  14. **Entry 118.** The note named the wrong outcome. The test showed a command that keeps the guard busy past 10 s is refused, not let through.
+  15. **Entry 133.** "One alert per symbol per sale" was replaced by "At most one alert per stock every 10 minutes: OK." (2026-12-04).
+  16. **Entry 139.** Item 2a's "a few seconds" became 3 seconds, and its "fresh bid less 1 cent" was replaced by P-all (2026-12-08). This also settles round 2's note on the uneven P-all wording.
+  17. **Entry 165.** "Group 2 review, at least 3 rounds" was replaced by the 2026-12-14 rounds rule, as in the other entries.
+  18. **Entry 166.** The 50-name list with a cap of 25, later 10, was replaced by answers 10 and 11 ("Position cap 20", "a list of 30 with a cap of 20").
+  19. **Entries 180 and 181.** The notes now say item 4 (the tests-and-comments commit) is done, and the hook is live in v71.
+- **The code differs from his words, with no later decision of his.** The code is not touched. Notes are added to the entries, and these are listed for Michael:
+  1. **Entry 36, decision 2.** "20 kept for P1": the code keeps 35 (`P1_KEEP = 35`). That figure was the builder's arithmetic in the release he approved on 2026-11-17.
+  2. **Entries 124 and 125.** The capped entries' cushion check refuses within 0.05 points of the take-profit distance (`CAPPED_TAKE_MARGIN_PCT = 0.05`). The code marks this as "the builder's choice, for Michael to confirm".
+  3. **Entry 147.** With R1 switched on, the wait cap adds 2 per move. That term was in the build summary he answered, not in his words. R1 is off.
+  4. **Entry 166.** The shadow watch's opening price is the IEX day bar's open, not "the first trade at or after 8:30"; step 0 found the two equal for 11 of 20 names.
+- **Checked and kept:**
+  - entry 33's recheck steps, which were extended and stay marked;
+  - the 2:45 PM close-out, from `fly.toml` (`CLOSEOUT_MINUTES_BEFORE_CLOSE = "15"`; the code's fallback is 5, which is 2:55);
+  - "load days stay 30", current while the after-open list is off.
+- **Not acted on (smaller notes):**
+  - entry 12 item 1's "target 1 to 2 seconds" (the code waits up to 2.5 s);
+  - entry 12 item 3's 3 second sale measurement (reviews now judge by the 5-second rule).
+
+**Proof on the draft:** `RESULT: PASS (checks 1 to 4 and 6 to 9)`, with:
+- 184 entries;
+- 240 blocks (178 labelled as his words, 62 as the builder's record);
+- 8 superseded, 64 in part, 50 spent, and 2 recorded only in CLAUDE.md.
+
+**The builder's slips:**
+- One `cd` into `builds/` chained with `;` (against his command rule of 2026-12-03, about 5:50 PM). The shell stayed there; every later command used absolute paths.
+- The agents' slips: several harness-saved outputs under the home folder (none opened), piped and chained commands, and one inline awk. Guard refusals: 0.
+
+**Next:** extra group 2 round 1 of up to 3 on the branch.
