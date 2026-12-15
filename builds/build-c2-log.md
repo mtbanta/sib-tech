@@ -2072,3 +2072,93 @@ The reviewer's report, received by message (summarized):
 - **Slips:** a harness-saved diff and a background suite's task file (neither opened); short reads outside the time-limit script. Guard refusals: 0.
 
 **Merged:** `shadow-opens-2026-12-14` at `0493355` into `main` with `--no-ff`. The deploy follows, from a clean clone.
+
+## Release 74fce68 deployed (v72): the shadow watch's two opening prices (written 9:30 PM CT Monday 2026-12-14, by `date` 9:30 PM)
+
+- **The release:**
+  - `main` merged `shadow-opens-2026-12-14` at `0493355` with `--no-ff` as `74fce68`;
+  - `git diff --stat 0493355 main -- stacks builds/daily-review-brief.md builds/midday-review-brief.md` was empty;
+  - pushed after a fetch (GitHub was not ahead; push scan clean) before the deploy.
+- **The deploy copy:**
+  - a clean clone `--no-local` at `74fce68`;
+  - `npm ci`, then the full suite there (through the time-limit script): 2,961 of 2,961, 0 failed;
+  - then `node_modules` was removed, and `git status --ignored` was clean.
+- **When:** 9:28 PM CT, after the close.
+- **The checker:** `offhours-deploy.mjs`, blob `4fbd02c12f64` (the same as v69 to v71).
+  - Check-only, then the deploy: `checkout 74fce68`, Alpaca clock closed, next open 2026-12-15 9:30 ET, positions 0, open orders 0, today approved, Tuesday 2026-12-15 "approved", stop flag off. "all checks passed (outside market hours)".
+  - Fly image `deployment-01M9VVWR7P6DTQBW50A6P65F75`; machine `847319a2d79518` "is now in a good state".
+  - Exit 0 at 03:28:57.849Z.
+- **Fly, read with the approved scripts:**
+  - "v72 complete 2026-12-15T03:28:40Z deployment-01M9VVWR7P6DTQBW50A6P65F75";
+  - the machine is started in sjc.
+- **Logs:**
+  - v71's `worker_stopping` (SIGINT, 03:28:44.073Z), then "Main child exited normally with code: 0";
+  - v72's `worker_started` at 03:28:49.929Z with `"deploy":true`, `closeoutMinutesBeforeClose` 15, pauses 10:30 and 12:30, `liveListSize` 25, `liveListTime` "off", `trendPreset` "conservative", `shadowWatch` "on", `watchSetSize` 300;
+  - no error or warn line after the start.
+- **Rollback:**
+  - `rollback-v72` marks `74fce68`, pushed with this entry;
+  - `rollback-v71` (`6eed04e`, Michael's "rollback branch for v71 first", on GitHub since v71's deploy), `rollback-v70` (`8ff28be`) and the older ones stay on GitHub.
+- **CLAUDE.md:**
+  - the state line now names v72;
+  - the v71 line is archived in `builds/claude-md-archive-1.md` after the v70 line, checked EQUAL by script (1,636 bytes);
+  - the range reads "to 2026-12-14 at 5:32 PM, releases v10 to v71";
+  - the decisions proof still passes.
+- **What runs on Tuesday:** v71's behaviour unchanged, plus one `shadow_open_compare` info row a few seconds after the 8:45 `shadow_list` row. The daily and mid-day reviews report it (daily item 11, mid-day item 8). Guess, not measured: whether Alpaca takes about 300 symbols in one trades request. If it refuses, the row shows the names as "unknown" with the cause.
+
+## The disk report (Michael's request of 2026-12-14, night) (written 9:30 PM CT Monday 2026-12-14, by `date` 9:30 PM)
+
+**Free space on the startup disk:** 75 GB before (when his message came), 76 GB after (`df -h /`, 228 GB disk).
+
+**Where this project's space goes** (`du`, rounded):
+
+| Where | Size | Notes |
+|---|---|---|
+| `~/Projects/sib-tech` in all | 8.7 GB | |
+| `strategy/data` | 8.4 GB | `raw` 7.8 GB and `work` 573 MB: the strategy work's market data, git-ignored (nothing of it in the repo). Not created by this session, so not cleaned. |
+| `strategy/runs` | 179 MB | tracked files of the strategy runs |
+| `.git` | 158 MB on disk | 74 MB packed, no garbage (`git count-objects -vH`) |
+| `stacks` | 41 MB | of it `stacks/cyrus/node_modules` 34 MB, the only `node_modules` in the repo |
+| `builds` | 11 MB | logs, archives, briefs |
+| `runs`, the rest | under 3 MB | |
+
+**Scratch folders:**
+- **This session's** (`/private/tmp/claude-501/s/845604839552/scratchpad`): about 883 MB before, 12 MB after. Removed under the disk hygiene rule:
+  - two working copies and two review copies (about 430 MB each pair, `node_modules` included);
+  - the deploy clone;
+  - the reviewers' folders;
+  - earlier pieces' folders (verdicts recorded, work merged and pushed);
+  - Fly's three temporary builder certificate files (not opened).
+  - Kept: the small `dif` folder of tonight's scripts and the Node compile cache.
+- **Older sessions' scratch folders:** not measured. The guard refused the listing, word for word: "PreToolUse:Bash hook error: [command hook]: folder-guard: refused by rule d (claude temporary folders: only this project's; task outputs only this session's own, never from a subagent): /private/tmp/claude-501". Not worked around. Measuring them needs a guard change or Michael's own look.
+- The guard tally this session is 2: this one, and the earlier refusal of a grep of the session transcript (rule b).
+
+## Handoff for the next session (written 9:31 PM CT Monday 2026-12-14, by `date` 9:30 PM)
+
+This replaces the 7:25 PM handoff, except for Tuesday's three wait commands, which stand as written in the 5:34 PM handoff.
+
+**Done tonight, from Michael's message of before 8:27 PM:**
+- **His nine answers:** saved verbatim in the log. They are in `builds/c2-decisions-in-force.md` as entries 185 to 189, with his words from the proposal files copied into the log. The deadline is now 8:00 AM CT in CLAUDE.md and the decisions file. Answer 2 is word for word in both review briefs. The five minor notes are folded in. Group 2 PASS in round 3; merged (`bff93e3`); the proof passes on `main`.
+- **The shadow watch build:** group 2 PASS in round 3. Deployed as **v72** (`74fce68`) at 9:28 PM CT; `rollback-v72` marks it, and `rollback-v71` is in place.
+- **The disk report:** the entry above.
+
+**For Michael:**
+1. **The flag on answer 6 ("Keep the 'watch by entry id' part in force."):** it was given on the builder's wrong framing. On 2026-11-24 (evening) his "Drop the entry-id version." dropped the watch-by-entry-id change itself; the builder had judged it unsafe, and it was never built. The record (entries 73 and 188) now says so. He should confirm answer 6 knowing this. Nothing is built for it; any build would be money-touching (group 1).
+2. **His opening-price choice stays open** (answer 7). From Tuesday, the reviews report both prices and what changes.
+3. **Non-blocking notes for a later commit, none blocking:**
+   - Documentation round 3: entry 187's "(entries 185 and 186)" should add 189. Check 6 accepts a date inside a file name in a heading. Check 10 does not scan a single-quoted string right after a non-space character. A removed in-part list line whose note remains passes the proof.
+   - Build round 3: no test pins the read to the open window (N10); none covers a span's cause being cleared after a retry succeeds (N9); the median includes equal prices (N8, intended).
+
+**Tuesday 2026-12-15:**
+- The morning session sets the three waits from the 5:34 PM handoff before 10:25 AM CT.
+- The reviews follow the briefs, now with the `shadow_open_compare` row.
+- Michael decides on the shadow list after the two pauses.
+- Limits are approved, and pieces 3 to 5 stay off.
+- Paper trading only; research input for a human decision, never an instruction to act.
+
+**Branches:**
+- `docs-answers-2026-12-14` and `shadow-opens-2026-12-14` are merged and on GitHub.
+- `guard-tests-2026-12-09` is left as it is.
+
+**Free space:** 76 GB. No worktrees besides the main checkout.
+
+**Processes:** every agent finished; no background command, test or wait process of this session's is running.
