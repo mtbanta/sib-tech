@@ -378,3 +378,42 @@ test("the comparison row is stored in the run log; main.ts gives the shadow watc
   assert.equal(shouldStoreEvent("info", "shadow_open_compare"), true);
   assert.match(src("src/main.ts"), /trades: \(symbols, startIso, endIso, pageToken, timeoutMs\) => data\.tradesPageRaw\(symbols, startIso, endIso, pageToken, timeoutMs\),/);
 });
+
+// ---------------- the round 3 notes N8 to N10 of 2026-12-14 (night), pinned by Michael's item 2 of that night (tests only) ----------------
+
+test("N8, compareOpens: equal prices count in the median as zero gaps (intended); `differ` counts only the names whose prices differ", () => {
+  const at = OPEN + 15 * 60_000;
+  const rs = [round(at, { A: { dayO: 49, tt: at - 60_000 }, B: { dayO: 49, tt: at - 60_000 }, C: { dayO: 50, tt: at - 60_000 } })];
+  const firsts = new Map([["A", { p: 49, t: OPEN + 1_000 }], ["B", { p: 49, t: OPEN + 2_000 }], ["C", { p: 49, t: OPEN + 3_000 }]]);
+  const c = compareOpens(["A", "B", "C"], rs, { ...base, endMs: at + 5_000 }, firsts);
+  assert.equal(c.differ, 1, "only C's two prices differ");
+  assert.equal(c.medianAbsDiffPct, 0, "gaps 0, 0 and 2: the middle one is 0 (with the zeros left out it would be 2)");
+  assert.equal(c.maxAbsDiffPct, 2);
+});
+
+test("N9: a page that fails once and then answers clears the span's cause; the span is complete, with no cause, after one 2 s wait", async () => {
+  let n = 0;
+  const h = harness(async (c) => {
+    if (n++ === 0) throw new Error("Alpaca data /v2/stocks/trades answered 500");
+    return { body: { trades: page(symbolsOf(150), Date.parse(c.start), Date.parse(c.end) + 60_000), next_page_token: null }, rateRemaining: null };
+  });
+  await h.run(OPEN + 16 * 60_000);
+  await h.flush();
+  assert.equal(h.calls.length, 2);
+  assert.deepEqual(h.sleeps, [OPEN_TRADE_TRY_WAITS_MS[0]]);
+  const r = rowOf(h.logs, "shadow_open_compare")[0]!.data!;
+  assert.deepEqual(r.spans, [{ fromS: 0, toS: 10, names: 150, found: 150, pages: 1, complete: true }], "no `cause` key: the failed try's cause was cleared");
+  assert.deepEqual([r.requests, r.found, r.unknown, r.none], [2, 150, [], []]);
+});
+
+test("N10: only the open window starts the read; the mid-day pause window's row starts none, and there is one comparison row a day", async () => {
+  const h = harness(async () => ({ body: { trades: {} }, rateRemaining: null }));
+  const pause = h.ctx.pauses[0]!.getTime();
+  await h.run(pause);
+  await h.flush();
+  const lists = rowOf(h.logs, "shadow_list");
+  assert.deepEqual(lists.map((l) => l.data!.window), ["open", "pause1"], "the pause window's row was written (the test reaches it)");
+  assert.equal(rowOf(h.logs, "shadow_open_compare").length, 1);
+  assert.equal(h.calls.length, 3, "the open window's three spans only");
+  assert.ok(h.calls.every((c) => c.at >= lists[0]!.at && c.at < lists[1]!.at), "every trades read follows the open window's row and none follows the pause window's");
+});
