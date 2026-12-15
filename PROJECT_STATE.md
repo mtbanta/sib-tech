@@ -29,12 +29,14 @@ The earlier resume note of 2026-12-08 (3:00 AM CT) and the build-night paragraph
 
 ## Current Stage
 
-**Resume note, 2026-12-14 (Monday, 7:25 PM CT, by `date` 7:24 PM): stop before a restart.** Live: **v71** (`6eed04e`, the short-stall hook, records only), rollback `rollback-v70` (`8ff28be`). Read the C2 log's "Handoff for the next session (written 7:25 PM CT Monday 2026-12-14, by `date` 7:24 PM)" first (Tuesday's three wait commands are in the 5:34 PM handoff before it). Tonight's items, in Michael's order:
-- (1) documentation hygiene: done. After Michael's go of about 6:30 PM, the decisions file passed extra group 2 round 3 and is merged into `main` (`cfa1efe`); the proof passes there (checks 1 to 4 and 6 to 10). Michael has the short list of open questions about his older decisions to decide;
-- (2) the tests-and-comments commit: group 1 PASS in round 1, merged (`1a4b6dc`), no worker deploy;
-- (3) the short-stall hook: group 2 PASS in round 1, deployed as v71 at 5:31 PM CT.
+**Resume note, 2026-12-14 (Monday, 9:32 PM CT, by `date` 9:30 PM): stop before a restart.** Live: **v72** (`74fce68`, the shadow watch's two opening prices, records only), rollback `rollback-v71` (`6eed04e`). Read the C2 log's "Handoff for the next session (written 9:31 PM CT Monday 2026-12-14, by `date` 9:30 PM)" first (Tuesday's three wait commands are in the 5:34 PM handoff). Tonight, from Michael's message of before 8:27 PM:
+- his nine answers: in the decisions file (entries 185 to 189), the 8:00 AM CT deadline in the docs, answer 2 in both review briefs; group 2 PASS in round 3, merged (`bff93e3`);
+- the shadow watch build (both opening prices, records only): group 2 PASS in round 3, deployed as v72 at 9:28 PM CT;
+- the disk report: in the C2 log; free space 75 GB before, 76 GB after.
 
-Tuesday 2026-12-15: Michael decides on the shadow list after the two mid-day pauses; the three wait commands are in the handoff, to start before 10:25 AM CT. Tuesday's limits are approved (the off-hours checker read "approved"). Pieces 3 to 5 stay off (`LIVE_LIST_TIME` "off"); switching any on is Michael's call. Paper trading only; research input for a human decision, never an instruction to act.
+For Michael: answer 6 was given on the builder's wrong framing (his "Drop the entry-id version." of 2026-11-24 dropped the watching change itself, never built); he should confirm it knowing this. His opening-price choice stays open. Tuesday 2026-12-15: the morning session sets the three waits before 10:25 AM CT; the reviews report the new `shadow_open_compare` row; Michael decides on the shadow list after the two pauses. Limits are approved; pieces 3 to 5 stay off. Paper trading only; research input for a human decision, never an instruction to act.
+
+The resume note of 2026-12-14 (Monday, 7:25 PM CT) is in `PROJECT_STATE-archive-17.md`, word for word (split 17, 2026-12-14, about 9:32 PM CT, at the session's stop before a restart). No item in it is still open that the note above and the C2 log do not carry.
 
 The Current Stage entries of 2026-12-14 (Monday, 4:09 PM, 3:12 PM, 1:44 AM and 12:22 AM CT) and 2026-12-13 (night, Sunday, 10:10 PM CT), with the lines that introduced them, are in `PROJECT_STATE-archive-16.md`, word for word (split 16, 2026-12-14, about 5:35 PM CT, at the session's stop before a restart). No item in them is still open that the entries above and the C2 log do not carry.
 
@@ -212,9 +214,9 @@ The full record of each run lives in `runs/`. This table is the index you read f
 
 ## Next Steps
 
-**As of 2026-12-14 (7:25 PM CT, stop before a restart):** see the C2 log's "Handoff for the next session (written 7:25 PM CT Monday 2026-12-14, by `date` 7:24 PM)": the decisions file is merged; Michael decides the short list of open questions about his older decisions; extra round 3's five non-blocking notes go in a later documentation commit; Tuesday's three waits (commands in the 5:34 PM handoff) before 10:25 AM CT; Michael's shadow-list decision after Tuesday's two pauses.
+**As of 2026-12-14 (9:32 PM CT, stop before a restart):** see the C2 log's "Handoff for the next session (written 9:31 PM CT Monday 2026-12-14, by `date` 9:30 PM)": v72 is live; Michael confirms answer 6 knowing the flag, and decides the opening price and the shadow list; Tuesday's three waits (commands in the 5:34 PM handoff) before 10:25 AM CT; the non-blocking notes go in a later commit.
 
-**As of 2026-12-14 (5:35 PM CT, stop before a restart):** see the resume note under Current Stage and the C2 log's "Handoff for the next session (written 5:34 PM CT Monday 2026-12-14, by `date` 5:33 PM)": Michael's decision on the documentation hygiene piece (stopped at group 2 round 3; unreviewed fixes on `docs-r3-fixes-2026-12-14`) and its other open questions; Tuesday's three waits; Michael's shadow-list decision after Tuesday's two pauses; group 1's two wording notes on the tests-and-comments commit, for a later commit.
+The Next Steps lines of 2026-12-14 (7:25 PM and 5:35 PM CT) are in `PROJECT_STATE-archive-17.md`, word for word (split 17, 2026-12-14, about 9:32 PM CT, at the session's stop before a restart).
 
 **As of 2026-12-04 (3:55 PM CT, weekend handoff):** Monday's session starts by reading the C2 log's "Weekend handoff (Friday 2026-12-04, ...)", does the restart archiving of the C2 log and this file, and sets Monday's mid-day and end-of-day waits. Next week, in Michael's order: (1) the `capped on` test day and its review; (2) close-out speed (Alpaca's about 4.9 s hold on the 2:45 market sales, the 3 s move window that cut 5 positions at 10:30, trade-priced moves that did not fill); (3) the guard's false refusals, the `~/.fly/bin/fly` path first; (4) the option C trial. Carried: the wording commit for "not finite" (comments and briefs, group 2); today's group notes; K1's 8 not-settled cases. The paragraphs below stay as history.
 
