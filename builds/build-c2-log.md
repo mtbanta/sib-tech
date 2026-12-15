@@ -2399,3 +2399,46 @@ Builder's reading and the start (not Michael's words):
 **Review:** group 1 round 1 (of up to 3), on a clean detached copy at `a4e2d96` in this session's scratch folder. The Open Issues item stays open until the group passes.
 
 **The builder's slips so far:** several commands used `cd ... &&` chains, against the no-inline-code rule; the first test runs used `timeout`, which macOS lacks (no test ran), before the shared time-limit script was used.
+
+## Question 1, group 1 round 1 (of up to 3) on `a4e2d96`: CHANGES REQUIRED; the route it found is pinned and reported to Michael (written 5:37 AM CT Tuesday 2026-12-15, by `date` 5:36 AM)
+
+The reviewer's report, received by message (summarized):
+
+- **Verdict:** CHANGES REQUIRED, one blocking finding (check 1). Nothing under checks 2, 7 or 10. The new tests are sound and pass, but the builder's conclusion went further than the code supports.
+- **B1, blocking:** the order sync can close a record while its shares are held, with Alpaca's records right, and the gate can then send a second entry.
+  - In `src/risk.ts`, `syncOrders`, `goneForGood` closes a record when the sync's positions read lacks the stock, the entry is final, and the fill is more than 10 s old. The fill's age is taken when the walk reaches the entry (`d.now()`), not when the positions were read.
+  - The sequence (the reviewer's probe, two variants):
+    1. E1, 20 AAA, is sent at T0, and the gate's view is read then.
+    2. The sync reads positions at T0 + 2 s. AAA is not filled yet, so the read is right.
+    3. E1 fills at T0 + 2.5 s.
+    4. The walk sees E1 filled, through a lookup by id (Alpaca's list left it out, as on 2026-11-04) or through the list served just after the fill. It reaches E1 11 s after the fill (a slow lookup, or a slow store write standing in for a slow walk).
+    5. `goneForGood` is true, and the record is closed while Alpaca holds 20 AAA.
+    6. The gate's view, 13.5 s old (under its 15 s limit), is the read from before the fill, and no live fill was applied. Check A (held) does not see AAA, check B (still working) is gone, and check C (carried) does not fire, because closed rows count as today's orders.
+    7. A second entry is sent at the full 1,000 dollars, so AAA is near twice the approved largest position.
+  - **What normally closes the window** (from the code; how often it opens is a guess): the live fill update (its `position_qty` puts AAA in the view; the reviewer's second probe shows the gate then refuses); the worker's view refresh (every 10 s with the stream live, 5 s without, skipped at the request reserve); and the walk must reach the entry 10 s after the fill, which needs a degraded day (slow syncs in the log were about 3.3 s).
+  - **The record-closing half alone** needs only the read before the fill and a walk of 10 s or more. The shares are then unwatched even if no second entry follows.
+  - **How the shares are protected once their record is closed** (the reviewer's reading of the code): their own bracket at Alpaca while it is intact. If Alpaca cancels that stop at a take-profit's partial fill, nothing in the stack acts on them: the sync walks open records only; the fast lost-exit path returns on `closedAt` (and when a newer open entry exists on the stock); the carried scan and the gate's carried check count closed rows as known. What is left is the mid-day close-outs, the 2:45 PM close-out, the daily loss stop, and Michael's `stop` or `flatten`, which read Alpaca's positions and sell what is held.
+  - **The reviewer's fix for this round, with no `src` change:** do not close the 2026-11-24 question; correct the claim in the log entry and the new file's header; report the route and the protection to Michael; optionally pin the probe as current behaviour. A narrowing for Michael only (money-touching, needs his yes): count `goneForGood` only when the positions read started at least 10 s after `filledAt`.
+- **Non-blocking notes:**
+  - "Only the gate sends a buy" holds for the worker. The hand-run plumbing tool (`src/tools/paper-check.ts --trade`) also calls `submitEntry` (1 SPY, then flattens the account); the structure test lists both.
+  - No double count from a replaced take-profit: the old leg drops out of the nested legs (the measured paper shape in `test/sim-broker.ts`).
+  - Three of the reviewer's breaks are caught only by older files: m9 (the live updates closing a partly filled entry on its cancel), m10 (the sync marking a cancelled, partly filled entry as cancelled), m12 (the 10 s fill-age guard removed; the new file passes 7 of 7 with it).
+  - No restart case in the new file; older files cover the caching store's quick closes.
+- **Tests:** the new file 7 of 7; typecheck clean; the full suite 2,971 of 2,971. The reviewer's 12 breaks: m1 to m8 and m11 caught by the new file, m9, m10 and m12 by older files. `src` unchanged after (`git status` clean).
+- **Slips:** a `grep -l` on a folder without `-r` (rerun); one break run passed 120 s and moved to the background on its own, its result read from the reviewer's own output file. Guard refusals: 0. No process of the reviewer's is running.
+
+**The builder's check and response:**
+- **Reproduced:** the builder ran the reviewer's probe on the review copy. Both variants: the view 13,500 ms old, the second entry sent, `submitEntry` called twice.
+- **Correction to the 5:18 AM entry ("Question 1, the leftover test ..."):** its line "So both A and B clear only on Alpaca's own word that the leftover's shares are gone. A newer entry beside a held leftover would need Alpaca's own records to be wrong." is wrong. B1's route clears both with Alpaca's records right. The 2026-11-24 question stays open.
+- **Commit `7619883` on `leftover-test-2026-12-15` (tests only; nothing under `src`; `a4e2d96` is left as it is):**
+  - the first file's header carries a CORRECTION paragraph saying the above;
+  - a new file, `stacks/cyrus/test/leftover-open-route-2026-12-15.test.ts`, pins the route as **current behaviour, not a requirement**, its tests marked OPEN ROUTE (they must fail and be turned round if Michael approves a fix):
+    1. and 2. the route in both variants: E1's record closed while 20 shares are held, and a second entry of 20 sent;
+    3. with the live fill applied to the view, the gate refuses;
+    4. with a view read after the fill, the gate refuses;
+    5. after the route, E1's 12 shares left without a stop (its take-profit sold 8, its stop cancelled) get no sale, no fresh stop and no alert from the sync, while E2 is intact;
+    6. the reviewer's open question, settled by test: E1's still-working take-profit leg is nested under E1 in Alpaca's list (`nested: "true"`), so it does not put AAA among the stocks with an open sell; with E2's stop cancelled, the sync sells E2's own 20, and E1's 12 are still not acted on.
+- **Results:** the new file 6 of 6; typecheck clean; the full suite 2,977 of 2,977. The pre-commit scan and the push scan ("SECRET SCAN (push): clean (1 commits, 2 file versions, ...)") were both clean.
+- **Not measured:** how often the route's conditions meet (a positions read just before a fill, a walk reaching the entry 10 s or more later, and, for the second entry, a missed or late live fill with a view under 15 s old). Rows that would bound it: `sync_slow` (sync durations) and order-stream disconnects in the run log.
+
+**Next:** group 1 round 2 (of up to 3) on `7619883`, its scope the corrected wording and the pinned route; closing the question is not the goal. The route and the protection answer go to Michael now, with the narrowing as a proposal only. No code changes without his yes.
