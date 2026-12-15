@@ -1058,3 +1058,68 @@ The reviewer's report, received by message (summarized):
 **Builder:**
 - Fixing both blocking findings, and notes 4, 5, 6, 7, 9 and 10 (wording) in round 2's commit.
 - The 12:30 review uses the method note again: flat reads in bounded windows, paged until a page brings no new order. The script is not yet reviewed.
+
+## The paging fix, group 2 round 2 started on `27f6bcc` (Tuesday 2026-12-15, about 11:30 AM CT by `date`); the trial tools held back
+
+**What round 2's commit carries** (branch `paging-2026-12-15`, `27f6bcc`, on `b449668`; 5 files changed from `main` at `3e19032`):
+- **Blocking 2:** `MAX_ORDER_PAGES` is held as the literal 50, and a read with no limit asked stops at 50 pages.
+- **Note 4:** the cursor is now the page's latest time, compared to the microsecond (`orderTimeKey`; Alpaca's times carry microseconds, which `Date.parse` drops). A page whose latest time is not later than the cursor stops the read as incomplete ("cursor stuck"). The helper's header says every page must be asked oldest first (`direction=asc`). Tests are added for a backwards last row, a page that would move the cursor back, and two pages inside one millisecond.
+- **Notes 5, 6, 7 and 9** (the script and both briefs):
+  - the script counts leg rows whose parent came before FROM (`legRowsUnmatched`, leaving out "replaced" rows) and caps the range at 10 days (status=open excepted);
+  - its header and both briefs say: count sells from midnight Central; for open orders give FROM 2000-01-01; a script that stopped with an error is "not read", never zero.
+  - Run on today, midnight to 11:30 AM CT: 141 rows, 114 buys, 15 replaced, 0 leg rows without their parent, complete. A first version counted the 15 replaced rows as unmatched legs; fixed before the commit.
+- **Note 10:** the briefs call it "the one shared helper", and the worker's readers use it from the release that carries part 2. The one-time recount stays until today's end-of-day review.
+- **Tests:** the helper's 10 of 10; the full suite 2,991 of 2,991 (`npm test`, before the commit). Push scan not yet run (branch not pushed).
+
+**Blocking 1, the trial tools: built, then held back (the builder's call, to be put to Michael).**
+- Michael's answer was "Use the helper". Both trial tools were moved onto it: one adapter each, every order-list read paged through `pageOrders` and through the tool's own request pacing.
+- That made **9 trial-tool tests fail**. Sorted by cause:
+  - **1, a test stub:** "the open list feeds the hold record" fakes an open list whose orders carry no time, so the helper stops it as "cursor stuck" and the look reads nothing. The fix is the stub.
+  - **2, what the tools measure:** "the final look waits 8 s for a slow list" and "K1's early whole look needs a live take-profit". A look is now 2 or more pages read moments apart, and the helper keeps an order's later copy. So a look mixes two moments and shows the take-profit's later state (`pending_cancel`, not `new`). The trial tools exist to measure how fast Alpaca's list shows a change, so this changes the instrument, not only its pace.
+  - **6, pacing and time limits:** "the run's limit cuts a trial's steps short" (11.1 s against its 11 s), "a slow broker and a price that never moves" (trial order), "K2 and K6", "200, then rejected", "the 12 s look" and "an open list that never catches up" (the trial's time limit while waiting for request room). The extra page per look spends the trials' own request room and time.
+- So the change is not a re-wiring: the trials' pacing and the meaning of a look need re-design, then their own review. The trial tools run only from the Mac, off hours or flat with the stop on; they are not deployed, and only part 1 was marked "Now".
+- **Round 2's commit leaves both tool files byte for byte as on `main`** (round 1's notes removed too), and the question goes to Michael.
+
+**Round 2 started** about 11:30 AM CT: a fresh `build-reviewer`, round 2 of up to 3, on the review copy moved to `27f6bcc`. Its prompt asks it to judge whether the round may pass without part 3. Per the advisor, that judgment is Michael's, not the reviewer's, so the question goes to him now.
+
+## Michael's answer on the trial tools (Tuesday 2026-12-15, about 11:50 AM CT, in the session), saved verbatim
+
+The builder asked through the session's question tool. The question and his chosen answer, word for word (the option's label also carried the builder's mark (Recommended), left out here as in entry 195):
+
+```
+Q: Paging fix, part 3 (the trial tools): you chose "Use the helper". I built it, and 9 of the trial tools' tests failed. 1 is a test stub. 2 show that a look now reads 2 or more pages moments apart and keeps the later copy, which changes what the tools measure (how fast Alpaca's list shows a change). 6 are their own pacing and time limits. Fixing it properly means re-designing their pacing and what a 'look' means, then a review. The trial tools run only from the Mac, off hours, and are not deployed. What should I do?
+A: Own piece, later ("Leave both trial tools exactly as on main today; build the helper into them as a piece of its own after tonight's deploy (re-tuned pacing, a 'look' defined, group 2 review). Group 2 round 2 judges parts 1 only.")
+```
+
+**Builder's reading (not Michael's words):**
+- Part 3 (entry 195's "Use the helper") stands, but as a piece of its own after tonight's deploy: re-tuned pacing, a defined "look", its own group 2 review. Until then both trial tools stay byte for byte as on `main`. His answer goes to `builds/c2-decisions-in-force.md` as entry 196.
+- **Builder's slip in the question:** it said the trial tools "run only from the Mac, off hours". Round 1's reviewer had found, and his own earlier question had said, that both trial tools run during market hours at the mid-day pause, flat, with his own stop on. "Only from the Mac" and "not deployed" are right; "off hours" is not. Reported to Michael so he can reconsider his answer. Until part 3 is built, the trial tools read open orders in one nested page (round 2's reviewer: "should not be run" until then). The builder will not run them, and no trial is planned today.
+
+## The paging fix, group 2 round 2 (of up to 3) on `27f6bcc`: CHANGES REQUIRED; round 3 started on `cba43ed`
+
+**Round 2's reviewer** (fresh `build-reviewer`, report by message, summarized):
+- **Blocking 1:** both briefs and the script header said to read open orders with FROM 2000-01-01, but the script walked any range in one-hour windows. That is about 236,000 windows and requests at 2 s apart, about 5.5 days, drawing from the worker's Alpaca account. Fix: read `status=open` as one window, and add a test that counts requests. The script had no tests.
+- **Non-blocking:**
+  - 2: the part 3 split is Michael's call; until then the trial tools should not be run.
+  - 3: the deploy checkers (`offhours-deploy.mjs`, `midday-deploy.mjs`) read one nested page of open orders. A cut page still holds an order, so neither can read "none" wrongly, but the count they print could be low. Neither part 2 nor part 3 names them: put to Michael.
+  - 4: the script draws up to 30 requests a minute from the worker's account.
+  - 5: the output path check was wider than the analyst's scratch folder.
+  - 6: "06:00Z" holds only in standard time.
+  - 7: `legRowsUnmatched` was only a count.
+  - 8: estimate, not measured: a full load hour at 150 a minute would need about 54 pages and stop at "page limit", reported as incomplete.
+  - 9: the helper is faithful and sound.
+  - 10: checks 2, 7 and 10 are clean.
+  - 11: check 1 is clean.
+- **Runs:** the helper's tests 10 of 10; full suite 2,991 of 2,991; 15 deliberate breaks on `order-pages.ts`, all caught; one live run, 14:30Z to 16:30Z: 101 rows, 88 buys, 7 replaced, complete.
+- **Slips:** 1, a plain `ps` whose 74 KB output the harness saved under the home folder (not read; re-run into scratch); 2, a leftover-process grep that matched its own command line (only its own ended shell). 0 guard refusals; the copy is clean; no process left running.
+
+**Round 3's commit, `cba43ed`:**
+- The script's windows, paging and counts moved to `builds/session-tools/alpaca-orders-core.mjs` (with a `.d.mts` for the tests).
+- `status=open` is one window, FROM to TO. Live at 11:54 AM CT from 2000-01-01: 1 window, 2 requests, 25 rows (all exit legs of filled entries), complete.
+- 6 new tests (`stacks/cyrus/test/alpaca-orders-core.test.ts`) with a fake that counts requests.
+- Each leg row without its parent is marked `legWithoutParent`. The output must be in an analyst's own scratch folder.
+- The header and both briefs give daylight time, say an open read counts every row as one open order, and note the shared request budget (notes 4 to 7).
+- Tests: 16 of 16 in the two files; full suite 2,997 of 2,997.
+- Note 3 (deploy checkers) goes to Michael, not built.
+
+**Round 3 started** about 11:58 AM CT: a fresh reviewer, the last round allowed, on the review copy moved to `cba43ed`.

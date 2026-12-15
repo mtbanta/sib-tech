@@ -2080,6 +2080,15 @@ Q: Paging fix part 3 (the trial tools): the review found that neither trial tool
 A: Use the helper ("Both trial tools read Alpaca's order list through the shared helper, paging until a page brings nothing new, like every other reader. Their tests are updated; no note needed.")
 <!-- copy ends -->
 
+### 196. 2026-12-15 about 11:50 AM CT, live log: "Michael's answer on the trial tools (Tuesday 2026-12-15, about 11:50 AM CT, in the session), saved verbatim"
+
+Builder's note (not Michael's words): In force: part 3 of the paging fix (entry 195's "Use the helper") is built as a piece of its own after tonight's deploy (the trial tools' pacing re-tuned, a look defined, a group 2 review); until then both trial tools stay as on `main`. The question's words off hours were the builder's error (the trial tools run at the mid-day pause, flat, with Michael's own stop on), reported to him; this entry stands unless he changes it.
+
+<!-- copy begins: Michael's words -->
+Q: Paging fix, part 3 (the trial tools): you chose "Use the helper". I built it, and 9 of the trial tools' tests failed. 1 is a test stub. 2 show that a look now reads 2 or more pages moments apart and keeps the later copy, which changes what the tools measure (how fast Alpaca's list shows a change). 6 are their own pacing and time limits. Fixing it properly means re-designing their pacing and what a 'look' means, then a review. The trial tools run only from the Mac, off hours, and are not deployed. What should I do?
+A: Own piece, later ("Leave both trial tools exactly as on main today; build the helper into them as a piece of its own after tonight's deploy (re-tuned pacing, a 'look' defined, group 2 review). Group 2 round 2 judges parts 1 only.")
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).
