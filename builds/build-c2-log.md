@@ -1657,6 +1657,10 @@ Research input for a human decision, never an instruction to act. Paper trading 
   - the state line now names v73;
   - the v72 line is in `builds/claude-md-archive-1.md` after the v71 line, checked EQUAL by script (1,568 bytes);
   - the range reads "to 2026-12-14 at 9:29 PM, releases v10 to v72".
+- **Wednesday's limits were not disturbed by the restart** (checked after the deploy, read only):
+  - `trading_days` for 2026-12-16 was created at 21:10:01.127Z (3:10 PM CT), before the restart at 21:12:06Z;
+  - it has suggested limits, status "pending" (awaiting Michael's approval, as every evening), and the phase `request` at 21:10:01.812Z.
+  - The checker's `nextDay: null` at 3:08:47 PM came before that row was written.
 - **What runs on Wednesday:** v72's behaviour, plus the narrowing. A record counts as "position gone" only when the positions read was sent at least 10 s after the fill. With no fill time from Alpaca, the limit is more than 60 s after the record's creation, measured from the same moment.
 - **Next:** the end-of-day review (its analyst started at about 3:13 PM), then part 2's options to Michael tonight.
 - **Removed:** the deploy clone `deploy-v73`, after this entry. The live release's rollback needs only the `rollback-v72` branch on GitHub.
