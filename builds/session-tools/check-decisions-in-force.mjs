@@ -4,7 +4,7 @@
 // Checks, and prints PASS or FAIL for each:
 //  1. Every in-force entry names a source file and a heading; that heading occurs exactly once in that file as an
 //     original heading (one not starting "(copy from"), outside code fences.
-//  2. Every copy block of the entry (between "<!-- copy begins -->" and "<!-- copy ends -->") is, byte for byte,
+//  2. Every copy block of the entry (between a labelled "<!-- copy begins: ... -->" and "<!-- copy ends -->") is, byte for byte,
 //     a run of whole lines inside that heading's lead (the lines after the heading line, before the next heading of
 //     any level), and occurs there exactly once.
 //  3. No source (file and heading) is an in-force entry twice; no two copy blocks are identical.
@@ -17,6 +17,9 @@
 //  7. Nothing is silently dropped: every entry heading, list line and copy marker parses (else FAIL); entries are numbered 1, 2, 3 ...;
 //     every "Superseded in part" line names an entry by its number, archive and heading, and what replaced part of it.
 //  8. Every "Recorded only in CLAUDE.md" line names a paragraph label that CLAUDE.md holds.
+//  9. Every copy block is labelled, "<!-- copy begins: Michael's words -->" or "<!-- copy begins: the builder's record
+//     (not Michael's words) -->" (Michael's decision of 2026-12-14, evening); a block labelled as his words fails if any
+//     line shows a mark of the builder's writing (BUILDER_SIGNS below). Whether every such line is truly his is left to review.
 // Not checked by script (left to review): whether a block holds the whole of an item, and whether each judgment is right.
 //
 // Usage: node builds/session-tools/check-decisions-in-force.mjs [--file DRAFT.md] [path/to/an-old-live-log.md]
@@ -71,6 +74,11 @@ const listed = new Map(); // source key -> where
 let section = "";
 let cur = null;
 let inCopy = null;
+const BEGIN_M = "<!-- copy begins: Michael's words -->";
+const BEGIN_B = "<!-- copy begins: the builder's record (not Michael's words) -->";
+// Marks of the builder's writing; none may appear in a block labelled as Michael's words (check 9). A message Michael sent can
+// name himself or "the builder" in the third person (some were drafted with his planning chat), so those words alone are not marks.
+const BUILDER_SIGNS = [/\bhis answer\b/i, /\bhe chose\b/i, /\bhis choice\b/i, /\bMichael's (?:answer|choice|reply)\b/, /\bAsked\b/, /\(Recommended\)/, /^\s*(?:[-*] |> )?So[ ,]/, /\bBuilder's (?:note|reading|record)\b/, /\bword for word:\*\*/i, /\bverbatim:\*\*/i];
 const ENTRY = /^### (\d+)\. ([^,]+), (archive \d+|live log): "(.*)"$/;
 // A listed line: - DATE, SOURCE: "HEADING" (spent), or - DATE, SOURCE: "HEADING" | replaced by ... (superseded).
 const LISTED_HEAD = /^- ([^,]+), (archive \d+|live log): "/;
@@ -110,7 +118,7 @@ const counts = { superseded: 0, partial: 0, spent: 0, claudeOnly: 0 };
 let sub = "";
 dif.forEach((l, i) => {
   if (inCopy) {
-    if (l === "<!-- copy ends -->") { cur.copies.push(inCopy); inCopy = null; } else inCopy.push(l);
+    if (l === "<!-- copy ends -->") { if (cur) cur.copies.push(inCopy); inCopy = null; } else inCopy.push(l);
     return;
   }
   const bad = (what) => fails.push(`check 7: line ${i + 1}: ${what}`);
@@ -124,11 +132,14 @@ dif.forEach((l, i) => {
   if (seenSections.length === 0) return; // the opening text
   if (l.trim() === "") return;
   if (!SECTIONS.includes(section)) return; // already failed at its heading
-  if (l === "<!-- copy begins -->") {
+  // Michael's decision of 2026-12-14 (evening): every copied block is labelled, his own words or the builder's record.
+  if (l === BEGIN_M || l === BEGIN_B) {
     if (section !== "In force" || !cur) bad("a copy block outside an entry");
     inCopy = [];
+    inCopy.kind = l === BEGIN_M ? "M" : "B";
     return;
   }
+  if (l.startsWith("<!-- copy")) { bad("a copy marker without a known label"); return; }
   if (section === "In force") {
     if (l.startsWith("### ")) {
       const e = ENTRY.exec(l);
@@ -194,6 +205,14 @@ for (const p of partials) {
 const seenSrc = new Set();
 const seenCopy = new Set();
 let copies = 0, bytes = 0;
+const kinds = { M: 0, B: 0 };
+for (const e of entries) {
+  for (const c of e.copies) {
+    kinds[c.kind]++;
+    // Check 9: a block labelled as Michael's words must show none of the builder's usual marks.
+    if (c.kind === "M") c.forEach((t, j) => { for (const re of BUILDER_SIGNS) if (re.test(t)) fails.push(`check 9: entry ${e.n}: a block labelled as Michael's words has a builder's mark (${re}) in its line ${j + 1}`); });
+  }
+}
 for (const e of entries) {
   const key = `${e.label}|${e.heading}`;
   if (seenSrc.has(key)) fails.push(`check 3: entry ${e.n} repeats a source: ${e.label} "${e.heading}"`);
@@ -219,6 +238,7 @@ for (const e of entries) {
     if (found !== 1) fails.push(`check 2: entry ${e.n}: a copy block occurs ${found} times in its source's lead (must be 1)`);
   }
 }
+console.log(`copy blocks labelled as Michael's words: ${kinds.M}; as the builder's record: ${kinds.B}`);
 console.log(`entries in force: ${entries.length}; copy blocks: ${copies} (${bytes} bytes); superseded or spent listed: ${listed.size}; superseded in part: ${partials.length}`);
 
 const logArg = argv[0];
@@ -239,4 +259,4 @@ if (logArg) {
 }
 
 if (fails.length) { for (const f of fails) console.log(`FAIL ${f}`); console.log("RESULT: FAIL"); process.exit(1); }
-console.log("RESULT: PASS (checks 1 to 4 and 6 to 8)");
+console.log("RESULT: PASS (checks 1 to 4 and 6 to 9)");
