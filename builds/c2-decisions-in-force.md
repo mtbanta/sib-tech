@@ -2101,6 +2101,18 @@ Q: The deploy checkers (offhours-deploy.mjs and midday-deploy.mjs) each read Alp
 A: Helper, after tonight ("Tonight's deploy uses the checkers as they are (safe: they can't miss 'not flat'). Then move both onto the helper as a small group 1 piece, since they gate deploys.")
 <!-- copy ends -->
 
+### 198. 2026-12-15 about 12:40 to 12:55 PM CT, live log: "Michael's answers on part 2's reservations and tonight's deploy (Tuesday 2026-12-15, about 12:40 to 12:55 PM CT, in the session), saved verbatim"
+
+Builder's note (not Michael's words): In force: in part 2 of the paging fix, each fixed request reservation of a try grows by one request for each open-orders read in it, measured in the tests by what the try really sends, the per-minute limits unchanged; tonight the narrowing is deployed alone after the close, and part 2 is deployed before 8:00 AM only if it passes group 1, otherwise another evening (spent once deployed).
+
+<!-- copy begins: Michael's words -->
+Q: Paging fix part 2: three money-touching steps reserve a fixed number of Alpaca requests before they start: the timed-out stop's check (2), its sale try (13) and a stuck entry's retry (10). Each includes single-page reads of open orders that now need at least one more page. A timed-out stop's try lets its own retries go only while its reservation has room, so if the extra pages use that room, a protective sale's retry could be refused. How should the reservations change?
+A: Raise by the extra pages ("Each fixed reservation grows by one request for each open-orders read in it (counted in the tests by the requests a try really sends; for example the check 2 to 3). The budget's per-minute limits stay as they are; only what each try sets aside grows.")
+
+Q: Paging fix part 2 (the worker's readers) is bigger than expected. I made the tests' fake brokers page like the real client, and 70 tests now differ. Many are measured timings on money paths: with Alpaca's remaining requests nearly used up, one protective sale finished 18 s later (60.05 s vs 42.05 s); a 5-position flatten kept 7 requests of headroom where the test requires 10. Each has to be examined, and several reservations resized (I will bring you the measured sizes). It will not be ready by the close. Tonight's deploy?
+A: Narrowing alone tonight ("After the close, deploy only the narrowing (group 1 PASS this morning) through the off-hours checker, rollback branch for v72 first. Part 2 continues tonight; deployed before 8:00 AM only if it passes group 1, otherwise another evening.")
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).
