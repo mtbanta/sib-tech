@@ -1,21 +1,20 @@
-// OPEN ROUTE, reported to Michael on 2026-12-15 (group 1 round 1's blocking finding B1 on the question 1 test; builds/build-c2-log.md). These
-// tests pin CURRENT behaviour so the route is on record; they are not a requirement. If Michael approves a fix, the tests marked OPEN ROUTE
-// must fail and be turned round. Tests only; no running code changes (Michael's answer to question 1: "If it can, report how the leftover's
-// shares are protected then, and change nothing without asking me.").
+// THE ROUTE, CLOSED (2026-12-15). Group 1 round 1 on the question 1 test found it (finding B1; builds/build-c2-log.md), and this file first
+// pinned it as current behaviour. Michael then approved the fix (2026-12-15, about 7:01 AM CT; word for word): "Build the narrowing: close a
+// record as "position gone" only when the positions read started at least 10 seconds after the fill." The tests once marked OPEN ROUTE are
+// turned round here and are now requirements.
 //
-// The route: the order sync closes an entry's record when its positions read lacks the stock, the entry is final, and the fill is more
-// than 10 s old (`goneForGood` in src/risk.ts, syncOrders). The fill's age is taken when the walk reaches the entry, not when the positions
-// were read. So a positions read taken just BEFORE the fill (correct at that moment), followed by a walk that reaches the entry more than
-// 10 s AFTER the fill (a slow lookup by id, or a slow walk), closes the record while every share is held. If the gate's cached view is
-// still a read from before the fill (it may be up to 15 s old) and the live fill update did not reach it, the gate then sends a second
-// entry on the stock, sized as if nothing were held. The worker's background view refresh (every 10 s with the live updates connected,
-// 5 s without, skipped while the request budget is at its reserve) narrows that second half; these tests do not run it.
-// How a closed record's shares are protected then (groups 1, rounds 1 and 2, from the code): their own bracket at Alpaca while it is intact;
-// once Alpaca cancels the stop at a take-profit's partial fill, only the take-profit's working rest (it sells on a rise only, no protection
-// on a fall); otherwise only the whole-account sales: the mid-day close-outs on days they run, the afternoon load window's close-out on days
-// it runs, the 2:45 PM close-out, the emergency close-out near the close, the daily loss stop, and Michael's `flatten`. Michael's `stop`
-// blocks new entries (so no second entry) but sells nothing: the shares then wait for the 2:45 PM close-out or a `flatten`. The order sync,
-// the fast sale for lost exits, the stop-cancel follow-ups and the carried checks all pass over a closed record.
+// The route: the order sync closed an entry's record when its positions read lacked the stock, the entry was final, and the fill was more
+// than 10 s old (`goneForGood` in src/risk.ts, syncOrders). The fill's age was taken when the walk reached the entry, not when the positions
+// were read. So a positions read taken just BEFORE the fill (correct at that moment), followed by a walk reaching the entry more than 10 s
+// AFTER the fill (a slow lookup by id, or a slow walk), closed the record while every share was held. If the gate's cached view was still a
+// read from before the fill (up to 15 s old) and the live fill update had not reached it, the gate then sent a second entry on the stock,
+// sized as if nothing were held.
+//
+// The narrowing: both ages are now taken when the positions read was sent. A known fill time counts as gone only at 10,000 ms or more
+// before that moment. An unknown fill time counts only when the record was created more than 60 s before it. The boundary tests below
+// pin both limits and show that a late walk no longer ages a fill.
+//
+// Michael's standing requirement (2026-12-15): "Every held share must stay watched and protected."
 // Paper trading only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -91,20 +90,21 @@ async function route(how: "lookup" | "slow walk") {
 }
 
 for (const how of ["lookup", "slow walk"] as const) {
-  test(`OPEN ROUTE (${how}): the sync closes E1's record while Alpaca holds all 20 shares, and the gate, its view still from before the fill and no live fill applied, sends a second full-size entry`, async () => {
+  test(`ROUTE CLOSED (${how}): the sync keeps E1's record open while Alpaca holds all 20 shares, and the gate, its view still from before the fill and no live fill applied, refuses a second entry`, async () => {
     const { s, e1 } = await route(how);
     assert.equal(s.broker.positions.find((p) => p.symbol === "AAA")?.qty, 20, "Alpaca holds all 20 shares");
-    assert.ok((await s.store.getOrder(e1.clientOrderId))!.closedAt, "E1's record is closed while its shares are held");
+    const rec = (await s.store.getOrder(e1.clientOrderId))!;
+    assert.equal(rec.status, "filled", "the walk saw the fill");
+    assert.equal(rec.closedAt ?? null, null, "E1's record stays open: its fill came after the positions read was sent");
     assert.ok(s.view.fastAgeMs() < 15_000, "the gate's view is the read made before the fill, under its 15 s limit");
     const r2 = await s.gate.enter(s.signal("AAA"));
-    assert.equal(r2.status, "sent", "the second entry goes out");
-    assert.equal(s.broker.count("submitEntry"), 2);
-    const e2 = (await s.store.listOrders(D)).find((o) => o.clientOrderId !== e1.clientOrderId)!;
-    assert.equal(e2.qty, 20, "sized at the full largest position, as if AAA were not held");
+    assert.equal(r2.status, "refused");
+    assert.equal((r2 as { reason: string }).reason, "an entry for this symbol is still working", "the open record refuses it (B)");
+    assert.equal(s.broker.count("submitEntry"), 1, "no second entry goes out");
   });
 }
 
-test("the route's second half needs the stale view: with the live fill applied to the view (position_qty 20), the gate refuses", async () => {
+test("with the live fill applied to the view (position_qty 20), the gate refuses by the view (A)", async () => {
   const { s } = await route("lookup");
   s.view.setPositionFromUpdate("AAA", 20, 50);
   const r2 = await s.gate.enter(s.signal("AAA"));
@@ -113,7 +113,7 @@ test("the route's second half needs the stale view: with the live fill applied t
   assert.equal(s.broker.count("submitEntry"), 1);
 });
 
-test("the route's second half needs the stale view: a view read after the fill shows AAA held, and the gate refuses", async () => {
+test("a view read after the fill shows AAA held, and the gate refuses by the view (A)", async () => {
   const { s } = await route("lookup");
   s.view.invalidate();
   const r2 = await s.gate.enter(s.signal("AAA"));
@@ -121,40 +121,72 @@ test("the route's second half needs the stale view: a view read after the fill s
   assert.equal((r2 as { reason: string }).reason, "already holding this symbol");
 });
 
-// After the route: E1 (closed record, 20 shares) and E2 (open, 20 shares) both on AAA; Alpaca holds 40.
-async function afterRoute() {
+test("after the route is tried, E1 stays watched: the next sync (positions read after the fill) keeps its record open, and once its take-profit has sold 8 and both exits are cancelled, the sync sells E1's 12 left", async () => {
   const { s, e1, filled } = await route("lookup");
-  await s.gate.enter(s.signal("AAA"));
-  await s.gate.settled();
-  const e2 = (await s.store.listOrders(D)).find((o) => o.clientOrderId !== e1.clientOrderId)!;
   s.broker.findOrderByClientId = async (id: string) => s.broker.orders.find((o) => o.clientOrderId === id) ?? null;
-  s.broker.sellsStick = true; // a sale is accepted but the shares stay until it fills: the test only counts what is sent
+  s.broker.orders = [filled];
   s.clock.ms += 30_000;
-  const e2Order = (stop: "new" | "canceled") => order({ id: e2.alpacaOrderId!, clientOrderId: e2.clientOrderId, symbol: "AAA", status: "filled", qty: 20, filledQty: 20, filledAvgPrice: 50, filledAt: new Date(s.clock.ms - 20_000).toISOString(), legs: [order({ id: "e2-tp", side: "sell", type: "limit", limitPrice: 50.13, qty: 20, status: "new" }), order({ id: "e2-stop", side: "sell", type: "stop", stopPrice: 49.25, qty: 20, status: stop })] });
-  // E1's take-profit sold 8 and is still working; Alpaca cancelled E1's stop at that partial fill: 12 of E1's shares have no stop.
-  const e1Leftover = { ...filled, legs: [order({ id: "e1-tp", side: "sell", type: "limit", limitPrice: 50.13, qty: 20, filledQty: 8, status: "partially_filled" }), order({ id: "e1-stop", side: "sell", type: "stop", stopPrice: 49.25, qty: 20, status: "canceled" })] };
-  s.broker.positions = [AAA(32)];
-  return { s, e1, e2, e2Order, e1Leftover };
-}
-
-test("OPEN ROUTE: after it, E1's 12 shares left without a stop (its take-profit partly filled, its stop cancelled) get no sale, no fresh stop and no alert from the order sync, while E2 is intact", async () => {
-  const w = await afterRoute();
-  w.s.broker.orders = [w.e1Leftover, w.e2Order("new")];
-  const sellsBefore = w.s.broker.count("submitSell");
-  const r = await syncOrders({ ...w.s.deps }, (await w.s.store.getDay(D))!, { protect: true });
-  assert.deepEqual(r.unprotected, [], "nothing is reported unprotected");
-  assert.equal(w.s.broker.count("submitSell"), sellsBefore, "nothing is sold and no fresh stop is placed");
-  assert.equal(w.s.said.filter((m) => m.text.includes("AAA")).length, 0, "no alert names AAA");
-  assert.equal((await w.s.store.getOrder(w.e2.clientOrderId))!.closedAt ?? null, null, "E2 is still watched");
+  await syncOrders({ ...s.deps }, (await s.store.getDay(D))!, { protect: true });
+  assert.equal((await s.store.getOrder(e1.clientOrderId))!.closedAt ?? null, null, "still open: Alpaca lists AAA");
+  assert.equal(s.broker.count("submitSell"), 0, "its bracket is intact: nothing to sell");
+  s.broker.sellsStick = true; // a sale is accepted but the shares stay until it fills: the test only counts what is sent
+  s.broker.orders = [{ ...filled, legs: [order({ id: "e1-tp", side: "sell", type: "limit", limitPrice: 50.13, qty: 20, filledQty: 8, status: "canceled" }), order({ id: "e1-stop", side: "sell", type: "stop", stopPrice: 49.25, qty: 20, status: "canceled" })] }];
+  s.broker.positions = [AAA(12)];
+  s.clock.ms += 30_000;
+  const sellsBefore = s.broker.count("submitSell");
+  const r = await syncOrders({ ...s.deps }, (await s.store.getDay(D))!, { protect: true });
+  const sells = s.broker.calls.filter((c) => c.fn === "submitSell").slice(sellsBefore).map((c) => (c.args[0] as { qty: number }).qty);
+  assert.ok(r.unprotected.includes("AAA") || sells.length > 0, "E1's lost exits are acted on");
+  assert.deepEqual(sells, [12], "E1's 12 left are sold");
+  assert.equal((await s.store.getOrder(e1.clientOrderId))!.closedAt ?? null, null, "and its record is still open while they are held");
 });
 
-test("E1's still-working take-profit leg (nested under E1 in Alpaca's order list) does not mute E2's own missing-exit check: with E2's stop cancelled, the sync sells E2's own 20 (OPEN ROUTE: E1's 12 still not acted on)", async () => {
-  const w = await afterRoute();
-  w.s.broker.orders = [w.e1Leftover, w.e2Order("canceled")];
-  const sellsBefore = w.s.broker.count("submitSell");
-  const r = await syncOrders({ ...w.s.deps }, (await w.s.store.getDay(D))!, { protect: true });
-  assert.ok(r.unprotected.includes("AAA") || w.s.broker.count("submitSell") > sellsBefore, "E2's lost stop is acted on");
-  const sells = w.s.broker.calls.filter((c) => c.fn === "submitSell").slice(sellsBefore).map((c) => (c.args[0] as { qty: number }).qty);
-  // OPEN ROUTE: the sale is E2's own 20 shares; E1's 12 (closed record) are still not acted on.
-  assert.deepEqual(sells, [20], "E2's own shares only");
+// The narrowing's limits. One entry E1 (20 AAA, final, its bracket ended), Alpaca's positions read without AAA. The positions read is sent at
+// the sync's clock time (no clock moves before it in these tests); `walkLateMs` moves the clock at E1's store write, inside the walk.
+async function gone(opts: { fillBeforeReadMs: number | null; createdBeforeReadMs: number; walkLateMs?: number }): Promise<boolean> {
+  const s = await setup();
+  const r1 = await s.gate.enter(s.signal("AAA"));
+  assert.equal(r1.status, "sent");
+  await s.gate.settled();
+  const e1 = (await s.store.listOrders(D))[0]!;
+  const readAtMs = T0 + opts.createdBeforeReadMs;
+  s.clock.ms = readAtMs;
+  const filledAt = opts.fillBeforeReadMs === null ? null : new Date(readAtMs - opts.fillBeforeReadMs).toISOString();
+  s.broker.positions = [];
+  s.broker.orders = [order({ id: e1.alpacaOrderId!, clientOrderId: e1.clientOrderId, symbol: "AAA", status: "filled", qty: 20, filledQty: 20, filledAvgPrice: 50, filledAt, legs: [order({ id: "e1-tp", side: "sell", type: "limit", limitPrice: 50.13, qty: 20, status: "canceled" }), order({ id: "e1-stop", side: "sell", type: "stop", stopPrice: 49.25, qty: 20, status: "canceled" })] })];
+  if (opts.walkLateMs) {
+    const realUpdate = s.store.updateOrder.bind(s.store);
+    let moved = false;
+    s.store.updateOrder = async (id: string, patch: any) => {
+      if (!moved) {
+        moved = true;
+        s.clock.ms += opts.walkLateMs!;
+      }
+      return realUpdate(id, patch);
+    };
+  }
+  await syncOrders({ ...s.deps }, (await s.store.getDay(D))!, { protect: true });
+  const rec = (await s.store.getOrder(e1.clientOrderId))!;
+  if (!rec.closedAt) assert.equal(s.broker.count("submitSell"), 0, "nothing is sold: Alpaca shows nothing held");
+  return Boolean(rec.closedAt);
+}
+
+test("the narrowing, known fill time: gone at exactly 10,000 ms before the positions read was sent (his \"at least\"), not at 9,999", async () => {
+  assert.equal(await gone({ fillBeforeReadMs: 10_000, createdBeforeReadMs: 12_000 }), true);
+  assert.equal(await gone({ fillBeforeReadMs: 9_999, createdBeforeReadMs: 12_000 }), false);
+});
+
+test("the narrowing, known fill time: a late walk no longer ages the fill (9,999 ms before the read stays open with the walk 60 s later)", async () => {
+  assert.equal(await gone({ fillBeforeReadMs: 9_999, createdBeforeReadMs: 12_000, walkLateMs: 60_000 }), false);
+  assert.equal(await gone({ fillBeforeReadMs: 10_000, createdBeforeReadMs: 12_000, walkLateMs: 60_000 }), true);
+});
+
+test("the narrowing: a fill time after the positions read was sent never counts as gone, however late the walk", async () => {
+  assert.equal(await gone({ fillBeforeReadMs: -1, createdBeforeReadMs: 12_000, walkLateMs: 120_000 }), false);
+});
+
+test("the narrowing, no fill time from Alpaca: gone only when the record was created more than 60 s before the positions read was sent, however late the walk", async () => {
+  assert.equal(await gone({ fillBeforeReadMs: null, createdBeforeReadMs: 60_001 }), true);
+  assert.equal(await gone({ fillBeforeReadMs: null, createdBeforeReadMs: 60_000 }), false);
+  assert.equal(await gone({ fillBeforeReadMs: null, createdBeforeReadMs: 60_000, walkLateMs: 120_000 }), false);
 });
