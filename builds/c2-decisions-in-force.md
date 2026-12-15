@@ -2113,6 +2113,26 @@ Q: Paging fix part 2 (the worker's readers) is bigger than expected. I made the 
 A: Narrowing alone tonight ("After the close, deploy only the narrowing (group 1 PASS this morning) through the off-hours checker, rollback branch for v72 first. Part 2 continues tonight; deployed before 8:00 AM only if it passes group 1, otherwise another evening.")
 <!-- copy ends -->
 
+### 199. 2026-12-15 about 1:00 PM CT, live log: "Michael's stop of the paging work (Tuesday 2026-12-15, received about 1:00 PM CT by `date` 13:01), saved verbatim"
+
+Builder's note (not Michael's words): In force: the paging work stopped at a clean point on 2026-12-15; for part 2, the options (the symbol-filtered reads for the protective steps among them) and the measured sizes go to Michael before anything is built. One-time and spent once done: the work-in-progress branch, the state entry, the handoff and PROJECT_STATE.md, the two reviews sent; no paging questions until after the close of 2026-12-15.
+
+<!-- copy begins: Michael's words -->
+Stop the paging work at the next clean point, and write it up so tonight's session can pick it up with no ambiguity:
+
+1. Commit the part 2 work in progress to its own branch and push it (fetch first). It's unreviewed and not merged; say so in the commit message.
+
+2. In the C2 log, one entry for the paging fix's state:
+- my decisions so far, word for word: the shared helper and the end-of-list rule ("a page with nothing new ends it"); a raise counts as 4 requests and the trail budget goes from 36 to 48 a minute; trial tools stay as they are, unrun, until their own later piece; deploy checkers move onto the helper after tonight (group 1); reservations grow by the pages each try really sends; the narrowing deploys alone after today's close;
+- what's done (part 1, the review helper and briefs, with its review state);
+- what's left in part 2: the 70 differing tests, the reservation sizes still to measure, the 18 s slower protective sale (60.05 s against 42.05 s) and the flatten's headroom (7 against the 10 required);
+- the open idea for tonight: protective steps reading open orders filtered to their own symbol, so they stay one page, while the sync and summary page fully. Options and measured sizes come to me tonight before anything is built.
+
+3. Update the handoff and PROJECT_STATE.md with the same, plus: the narrowing deploys after the close (rollback branch for v72 first), then the end-of-day review.
+
+4. Send me the 10:30 and 12:30 reviews now. No more paging questions until after the close.
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).

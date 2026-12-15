@@ -1467,3 +1467,154 @@ Research input for a human decision, never an instruction to act. Paper trading 
 - **Routine requests about doubled from 11:35.** This was inferred from the older lookups after the order list's 10-minute window.
 - **Not done in this review:** the morning's K1 tally, the session's lowest equity, and Fly's metrics (the task named only the two Fly scripts).
 - **The start was 10 minutes late** (logged above).
+
+## Michael's stop of the paging work (Tuesday 2026-12-15, received about 1:00 PM CT by `date` 13:01), saved verbatim
+
+```
+Stop the paging work at the next clean point, and write it up so tonight's session can pick it up with no ambiguity:
+
+1. Commit the part 2 work in progress to its own branch and push it (fetch first). It's unreviewed and not merged; say so in the commit message.
+
+2. In the C2 log, one entry for the paging fix's state:
+- my decisions so far, word for word: the shared helper and the end-of-list rule ("a page with nothing new ends it"); a raise counts as 4 requests and the trail budget goes from 36 to 48 a minute; trial tools stay as they are, unrun, until their own later piece; deploy checkers move onto the helper after tonight (group 1); reservations grow by the pages each try really sends; the narrowing deploys alone after today's close;
+- what's done (part 1, the review helper and briefs, with its review state);
+- what's left in part 2: the 70 differing tests, the reservation sizes still to measure, the 18 s slower protective sale (60.05 s against 42.05 s) and the flatten's headroom (7 against the 10 required);
+- the open idea for tonight: protective steps reading open orders filtered to their own symbol, so they stay one page, while the sync and summary page fully. Options and measured sizes come to me tonight before anything is built.
+
+3. Update the handoff and PROJECT_STATE.md with the same, plus: the narrowing deploys after the close (rollback branch for v72 first), then the end-of-day review.
+
+4. Send me the 10:30 and 12:30 reviews now. No more paging questions until after the close.
+```
+
+**Builder's reading (not Michael's words):**
+- The paging work stops here, at a clean point. Part 2 is committed as work in progress on its own branch and pushed. The state entry below, the handoff, and PROJECT_STATE.md carry it.
+- **No more paging questions to him until after the close.**
+- **Tonight:** the options and the measured sizes for part 2, including the symbol-filtered idea, go to him before anything is built.
+- Both reviews were sent to him at about 1:02 PM CT: the 10:30 and 12:30 review files, each as saved in this log.
+- His in-force lines go to `builds/c2-decisions-in-force.md` as entry 199.
+
+## The paging fix: state at the stop (written 1:05 PM CT Tuesday 2026-12-15, by `date`)
+
+Research input for a human decision, never an instruction to act. Paper trading only.
+
+**1. Michael's decisions so far, word for word** (each copied from its block in this log; the question tool's option descriptions are his chosen answers):
+
+```
+The shared helper (entry 194, his decision, word for word):
+Paging fix (my decision, save word for word): "Every reader of Alpaca's order list keeps paging until a page comes back empty, never stopping because a page is under 500. One shared helper, used everywhere."
+
+The end of the list (entry 195):
+A: Yes, that counts ("A page with nothing new is the end. Measured: paged this way, nested reads missed no order on a 6,083-entry load hour and on three normal days (only 'replaced' leg history is not shown, by Alpaca's design).")
+
+The raise and the trail's budget (entry 195):
+A: 4 requests, raise to 48 ("A raise is counted as 4 and the trail's own budget goes from 36 to 48 a minute (12 in 5 s), keeping 12 raises a minute. More of Alpaca's shared 200 a minute can go to raises; the 100-remaining floor for raises is unchanged.")
+
+The trial tools (entries 196 and 197):
+A: Own piece, later ("Leave both trial tools exactly as on main today; build the helper into them as a piece of its own after tonight's deploy (re-tuned pacing, a 'look' defined, group 2 review). Group 2 round 2 judges parts 1 only.")
+A: Stands ("Trial tools stay as on main; nobody runs them until their own piece (helper, re-tuned pacing, a defined look, group 2 review) passes, after tonight's deploy.")
+
+The deploy checkers (entry 197):
+A: Helper, after tonight ("Tonight's deploy uses the checkers as they are (safe: they can't miss 'not flat'). Then move both onto the helper as a small group 1 piece, since they gate deploys.")
+
+The reservations (entry 198):
+A: Raise by the extra pages ("Each fixed reservation grows by one request for each open-orders read in it (counted in the tests by the requests a try really sends; for example the check 2 to 3). The budget's per-minute limits stay as they are; only what each try sets aside grows.")
+
+Tonight's deploy (entry 198):
+A: Narrowing alone tonight ("After the close, deploy only the narrowing (group 1 PASS this morning) through the off-hours checker, rollback branch for v72 first. Part 2 continues tonight; deployed before 8:00 AM only if it passes group 1, otherwise another evening.")
+```
+
+**2. Done: part 1, the shared helper, the analysts' script and both review briefs.** Merged into `main` as `083abf1` (group 2 PASS in round 3, after CHANGES REQUIRED in rounds 1 and 2). It holds:
+- `stacks/cyrus/src/order-pages.ts`: the one shared helper. It pages until a page brings nothing new; at most 50 pages and 30 s; backoff 250 ms doubling to 2 s from page 3; the cursor is the page's latest submitted time to the microsecond; a cursor that cannot move stops the read as incomplete. Tests: `test/order-pages.test.ts` (10).
+- `builds/session-tools/alpaca-orders.mjs` and its core `alpaca-orders-core.mjs`: the analysts' kept script. One-hour windows; open orders in one window; leg rows dropped or marked `legWithoutParent`; a 10-day cap; the output only in an analyst's own scratch folder. Tests: `test/alpaca-orders-core.test.ts` (6).
+- `builds/daily-review-brief.md` and `builds/midday-review-brief.md`: every Alpaca order count goes through the script. The daily brief carries today's one-time recount of the reviews of 2026-12-08 to 2026-12-11 and 2026-12-14; it is removed after today's end-of-day review.
+- Round 3's non-blocking notes, still to do as small follow-ups:
+  - no core test of a window that stops short;
+  - the output-path test does not cover each half of the check alone;
+  - Alpaca's `status=open` leaves out held bracket stops (inferred), and the briefs could say so;
+  - the script's network part has no tests.
+- The worker does not import the helper yet, so part 1 changes nothing the worker does.
+
+**3. Left in part 2, the worker's readers** (branch `paging-worker-2026-12-15`, `41e55ea`, pushed; WORK IN PROGRESS, UNREVIEWED, NOT MERGED, NOT DEPLOYED; its suite does not pass):
+- **What the branch holds:**
+  - `alpaca-trading.ts` reads every order list through the helper, and `listOrders` throws when it cannot read to the end (at most 5 pages);
+  - `trail.ts`: `RAISE_REQUESTS` 4, the budget 48 a minute and 12 in 5 s;
+  - `sells.ts`: the raise's open-orders read gets 2 pages;
+  - the two test fakes (`test/sim-broker.ts`, `test/helpers.ts`) page like the real client;
+  - the client's tests and part of the trail tests are updated: `trail-2026-11-30`, `trail-r2`, `trail-r3` and `trail-rules`.
+- **The 70 differing tests** (with the fakes paging; counted before the trail updates):
+  - release-2026-11-12-night 27, trail-r3 6, r1-2026-12-07 6, rulings-2026-11-14 4, r1-recancel-2026-12-08 4, release-2026-11-12 3, reads-2026-11-21 3, closeout-pa-2026-12-07 3, trail-2026-11-30 2, night-cancel-once 2;
+  - one each in wake-fix, wait-cap-2026-12-08, trail-rules, trail-r8, trail-r5, trail-r2, release-r1, release-11, pause-2026-11-24 and moved-take-profit-2026-11-18.
+  - The trail ones pinned to 36, 9 and 3 are partly updated. `trail-r5`'s "room is kept for the asks" (36 raise requests) and `trail-r8`'s "every sell and stop refused" are not yet. Each of the rest is to be examined, not changed to fit.
+- **The reservation sizes still to measure.** A temporary count (reverted) of the requests each budgeted try sends in the tests:
+
+| Reservation | Size | Most sent on `main` | Most sent on the branch |
+|---|---|---|---|
+| timed-out stop check | 2 | 1 | 2 |
+| timed-out stop try | 13 | 10 | 12 |
+| stuck retry | 10 | 27 (over its size in 202 of 1,271 tries) | 38 (297 of 1,216) |
+| 15 second limit lookup | 2 or 3 | 3 | 3 |
+| loss stop re-sell | 15 | 17 | 17 |
+| close-out retry (`CLOSEOUT_RETRY_MOST` 49, else the last cost) | 49 | 70 | 70 |
+
+  - The loss stop's re-sell and the close-out retry measure the same on both, because `helpers.ts` already charged two requests a paged read. They are over their sizes already on `main`; that is not new.
+  - **Still to do:** count the open-orders reads in each try's own path, then size each by Michael's rule (entry 198). The loss stop's re-sell and the close-out retry are outside the three he was asked about, so their sizes go to him first.
+- **The 18 s slower protective sale:** "night build, item 1", with Alpaca's remaining set to 0 and a refill of 30 a minute. QAA sold at 60,050 ms against v24's 42,050 ms (test `night-cancel-once`). With remaining 2 and a refill of 60 a minute: 29,300 against 28,300.
+- **The flatten's headroom:** "wake-up limits ... a full flatten of 1 to 30 positions ... 10 or more left". 5 positions, cancels 200 ms, seed 7: 7 left against the 10 required.
+- **Other differences seen:** R1-8 "28 requests" (more now); the request math "with moves 21, today 18"; the A1 gate reads during a replace; a close-out's reads "at exactly the old code's moments".
+
+**4. The open idea for tonight (Michael's words: "Options and measured sizes come to me tonight before anything is built"):** the protective steps read open orders filtered to their own symbol (Alpaca's `symbols` filter), so their read stays one page plus the end page in the common case; the order sync and the daily summary page fully. To bring him:
+- which steps would use the filter;
+- what each would send, measured;
+- whether a symbol filter keeps "every reader keeps paging until a page brings nothing new" (it still pages, over a shorter list);
+- the effect on the 60.05 s sale and the flatten's headroom.
+
+Nothing is built for it.
+
+**5. Also noted:**
+- `tools/pair-trials.mjs` (unchanged and not run, entry 196) calls `listOrdersPaged` and so would page through the new client.
+- The order sync's `RECENT_MAX_PAGES` (3) now buys two pages of data plus the end page. A list that used to fill 3 pages would now stop as incomplete; such a list was already incomplete or wrongly complete before. Measured: on December normal days the busiest 10 minutes held at most 198 flat orders. Still to measure: the sync's added time per read.
+- Every plain open-order read's caller already treats an error as "not read".
+
+## Handoff for the next session (written 1:03 PM CT Tuesday 2026-12-15, by `date` 13:02)
+
+Research input for a human decision, never an instruction to act. Paper trading only.
+
+**Live:** Fly **v72** (`74fce68`). Rollback branch `rollback-v72` is on GitHub at `74fce68`, and `rollback-v71` at `6eed04e`. `main` is at `5d2b8be` before this handoff's commit. Free space: 75 GB.
+
+**This afternoon and tonight, in order:**
+1. **The narrowing, deployed alone after the close** (Michael's answer, entry 198).
+   - Use the off-hours checker `stacks/cyrus/tools/offhours-deploy.mjs` (record its blob hash), from a clean clone of `main`, after a full suite.
+   - `rollback-v72` is already on GitHub at `74fce68`; check it is there before the deploy.
+   - `main` carries the narrowing (`5b0891e`, group 1 PASS in round 2) and part 1 of the paging fix. Part 1 is not imported by the worker, so the worker's change is the narrowing alone.
+   - Then read Fly with `stacks/cyrus/tools/fly-releases.mjs` (expect v73), push a `rollback-v73` marker, move the CLAUDE.md state line (the v72 line to `builds/claude-md-archive-1.md`), and update PROJECT_STATE.md. Log and push.
+   - First after the close, by Michael's item 3 of 1:00 PM: "the narrowing deploys after the close (rollback branch for v72 first), then the end-of-day review". The review reads the day's records, which a deploy after the close does not change.
+2. **The end-of-day review**, after the deploy.
+   - The wait `tue-eod` (pid 16156) fires at 3:05:30 PM CT. It writes `/private/tmp/claude-501/s/160513502140/scratchpad/tue-eod.result`; check that file after any compaction and at least every 30 minutes.
+   - Then start the analyst with the daily brief on `main`. Every Alpaca order count goes through `builds/session-tools/alpaca-orders.mjs`.
+   - It includes the one-time recount of the reviews of 2026-12-08, 09, 10, 11 and 14, each figure marked matches, cut or different.
+   - It reports the shadow watch's windows in full, both opening prices, and any stall rows (Michael's item 4).
+   - Save it in full here. Then remove the one-time recount paragraph from the daily brief (group 2 text change).
+3. **Part 2 of the paging fix, tonight:** see "The paging fix: state at the stop" just above.
+   - Bring Michael the options, including the symbol-filtered reads for the protective steps, with measured sizes, **before anything is built**.
+   - No paging questions to him before the close.
+   - The branch is `paging-worker-2026-12-15` (`41e55ea`; work in progress, unreviewed, not merged). Its worktree is `/private/tmp/claude-501/s/160513502140/scratchpad/wt/paging-worker`.
+   - Group 1, up to 3 rounds, stopping at a pass. Deploy before 8:00 AM only if it passes; otherwise another evening.
+
+**Later pieces (Michael's answers):**
+- **The trial tools onto the helper** (entries 196 and 197): its own piece, group 2. The tools are not run until it passes.
+- **The deploy checkers onto the helper** (entry 197): a small group 1 piece, after tonight's deploy.
+- **Part 1's round 3 notes:** small follow-ups to the script's tests and the briefs.
+
+**Open for Michael from today's reviews** (nothing built):
+- the 10:30 review's SLS-7 piece d (5.58 s), and the close-out's 4 s view age;
+- the 12:30 review's BSP (a stale quote far below the stop, and a floor move that never filled);
+- the 4 s view age again, given 12:30, where no move was held back;
+- the morning's K1 tally (44 candidates).
+- The opening-price choice stays open (day 1 of 3 to 5).
+
+**Waits and copies:**
+- Running: only `tue-eod` (pid 16156). The 10:30 and 12:30 waits have fired and ended.
+- Worktrees:
+  - `wt/paging-worker`: part 2, pushed; keep it for tonight;
+  - every group 2 review copy is removed;
+  - the baseline copy (`rv/p2-base`) is removed.

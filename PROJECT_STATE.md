@@ -29,6 +29,44 @@ The earlier resume note of 2026-12-08 (3:00 AM CT) and the build-night paragraph
 
 ## Current Stage
 
+**Resume note, 2026-12-15 (Tuesday, 1:05 PM CT, by `date`): the paging work stopped by Michael at a clean point.** Live: **v72** (`74fce68`); rollback branches `rollback-v72` (`74fce68`, on GitHub) and `rollback-v71` (`6eed04e`). Read the C2 log's "Handoff for the next session (written 1:03 PM CT Tuesday 2026-12-15, by `date` 13:02)" and "The paging fix: state at the stop" first.
+
+**In order, after the close:**
+1. Deploy the narrowing alone (Michael's answer, entry 198).
+   - Check that `rollback-v72` is on GitHub first.
+   - Run the off-hours checker from a clean clone of `main`, after a full suite.
+   - `main` also holds part 1 of the paging fix, which the worker does not import.
+   - Expect v73, then push a `rollback-v73` marker and update the state line in CLAUDE.md.
+2. The end-of-day review. The wait `tue-eod` fires at 3:05:30 PM CT. Its analyst follows the daily brief, with the kept order-list script and the one-time recount of the reviews of 2026-12-08 to 2026-12-14.
+3. Part 2 of the paging fix, tonight.
+   - The options, including symbol-filtered open-order reads for the protective steps, and the measured sizes go to Michael before anything is built.
+   - Then group 1, up to 3 rounds.
+   - Deploy before 8:00 AM only if it passes.
+
+**The paging fix:**
+- **Done:** part 1, the shared helper `src/order-pages.ts`, the analysts' kept script and both review briefs. Group 2 PASS in round 3, merged as `083abf1`.
+- **Left:** part 2, the worker's readers.
+  - Branch `paging-worker-2026-12-15` (`41e55ea`): work in progress, unreviewed, not merged, not deployed.
+  - 70 tests differ.
+  - Reservation sizes still to measure.
+  - A protective sale is 18 s slower in one test (60.05 s against 42.05 s).
+  - A flatten keeps 7 requests of headroom against the 10 required.
+- **Later pieces:**
+  - the trial tools onto the helper (not run until then);
+  - the deploy checkers onto the helper (group 1, after tonight).
+
+**Michael's decisions today:** entries 192 to 199 in `builds/c2-decisions-in-force.md`.
+
+**Open for Michael from today's reviews:**
+- the 10:30 review: SLS-7 piece d (5.58 s);
+- the close-out's 4 s view age (no move held back at 12:30, against 5 at 10:30);
+- BSP at 12:30;
+- the opening-price choice (day 1 of 3 to 5).
+
+Free space: 75 GB. Paper trading only; research input for a human decision, never an instruction to act.
+
+The resume note of 2026-12-14 (Monday, 10:00 PM CT) follows, superseded by the note above; it is moved to the next archive at the next split.
+
 **Resume note, 2026-12-14 (Monday, 10:00 PM CT, by `date` 9:59 PM): stop before a restart.** Live: **v72** (`74fce68`), unchanged tonight; rollback `rollback-v71` (`6eed04e`). Read the C2 log's "Handoff for the next session (written 10:00 PM CT Monday 2026-12-14, by `date` 9:59 PM)" first (Tuesday's three wait commands are in the 5:34 PM handoff). Tonight, from Michael's message of 9:41 PM:
 - item 1, his correction of answer 6 (the watch-by-entry-id change stays dropped): entry 190 in the decisions file, entry 188 back under "Superseded" with its number retired; group 2 PASS in round 1, merged;
 - item 2, the shadow watch's three test gaps (N8 to N10): tests only; group 2 PASS in round 1, merged, no worker deploy;
