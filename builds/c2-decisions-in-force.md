@@ -2053,6 +2053,18 @@ Builder's note (not Michael's words): The check was one-time and is done: all 33
 On "when Alpaca gives no fill time": don't wait for a new case. Read only, from Alpaca's records: take every partly filled, cancelled capped entry since 2026-12-09 (the piece d cases) and report whether each carries a fill time (filled_at). If all do, record the fallback as not reachable in practice and close the question. If any don't, list them and tell me before changing anything. Do it before the 10:30 review fires, or after it if time is short.
 <!-- copy ends -->
 
+### 194. 2026-12-15 about 10:36 AM CT, live log: "Michael's paging fix decision (Tuesday 2026-12-15, received about 10:36 AM CT by `date`), saved verbatim"
+
+Builder's note (not Michael's words): In force: every reader of Alpaca's order list pages until a page comes back empty (never stopping because a page is under 500), through one shared helper; every such loop has a page limit and a backoff (and a time limit). The builds (part 1, group 2; part 2, group 1), today's one-time recompute in the end-of-day review, and the deploy after the close are that day's plan.
+
+<!-- copy begins: Michael's words -->
+Paging fix (my decision, save word for word): "Every reader of Alpaca's order list keeps paging until a page comes back empty, never stopping because a page is under 500. One shared helper, used everywhere."
+1. Now, for today's reviews (group 2, up to 3 rounds, stopping at a pass): give the review analysts that helper as a kept script, and update both review briefs to use it for every Alpaca order count. In today's end-of-day review, recompute the last few days' Alpaca order counts with it and say whether any earlier review figure was cut.
+2. Build the same fix into the worker's readers: the order sync, the close-out, sell path and missing-exit reads, and the daily summary (group 1, up to 3 rounds, stopping at a pass). Every loop keeps a limit and a backoff (for example at most 50 pages and a time limit). Deploy after the close with the narrowing, through the off-hours checker, rollback branch for v72 first.
+3. The trial tools: same helper or a note that they're single-page tools for off-hours only.
+No deploy during market hours.
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).

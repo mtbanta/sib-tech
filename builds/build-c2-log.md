@@ -598,3 +598,24 @@ So a nested read is cut short once its window holds more than about 500 orders c
 - Nothing was built or changed.
 
 **Slip, logged:** at about 9:44 AM a Write to `/private/tmp/claude-501/s/160513502140/paging-probe2.mjs` (the scratch folder's parent, missing `scratchpad/`) was refused by the folder guard (rule f). Nothing was written; the file was written to the scratch folder instead.
+
+## Michael's paging fix decision (Tuesday 2026-12-15, received about 10:36 AM CT by `date`), saved verbatim
+
+```
+Paging fix (my decision, save word for word): "Every reader of Alpaca's order list keeps paging until a page comes back empty, never stopping because a page is under 500. One shared helper, used everywhere."
+1. Now, for today's reviews (group 2, up to 3 rounds, stopping at a pass): give the review analysts that helper as a kept script, and update both review briefs to use it for every Alpaca order count. In today's end-of-day review, recompute the last few days' Alpaca order counts with it and say whether any earlier review figure was cut.
+2. Build the same fix into the worker's readers: the order sync, the close-out, sell path and missing-exit reads, and the daily summary (group 1, up to 3 rounds, stopping at a pass). Every loop keeps a limit and a backoff (for example at most 50 pages and a time limit). Deploy after the close with the narrowing, through the off-hours checker, rollback branch for v72 first.
+3. The trial tools: same helper or a note that they're single-page tools for off-hours only.
+No deploy during market hours.
+```
+
+**Builder's reading (not Michael's words):**
+- One helper, `stacks/cyrus/src/order-pages.ts`, a pure page loop: it asks for the next page after the last order's time, stops only at an empty page, its page limit or its time limit, and says "complete" only at an empty page.
+- Part 1 (group 2):
+  - The analysts' kept script `builds/session-tools/alpaca-orders.mjs` imports that same file (Node 24 runs TypeScript directly).
+  - Both review briefs name the script for every Alpaca order count.
+  - The end-of-day brief carries his one-time recompute for today.
+- Part 2 (group 1): the worker's order-list readers in `src/alpaca-trading.ts` page through the helper, with their callers' page limits kept or raised so a full read still fits its final empty page.
+- Part 3: the trial tools get the note or the helper, decided in the build.
+- The deploy tools (`offhours-deploy.mjs`, `midday-deploy.mjs`) read one page of open orders only to refuse when any is open. A cut page cannot hide every open order. They are not in his list and are reported, not changed, unless he says otherwise.
+- The deploy goes out after the close with the narrowing, through the off-hours checker, `rollback-v72` first.
