@@ -1930,3 +1930,62 @@ The reviewer's report, received by message (summarized):
    - 13 new tests, and the 64 shadow watch tests unchanged;
    - five deliberate faults (6 pages, no busy check, opening prices ignored, every span asking all names, no wait between tries) are each caught;
    - full suite 2,955 of 2,955.
+
+## The answers documentation commit, group 2 round 2 (of up to 3) on `89fb10b`: CHANGES REQUIRED, and the fixes; the build's round 1: CHANGES REQUIRED (tests only), and the fixes (written 8:59 PM CT Monday 2026-12-14, by `date` 8:59 PM)
+
+**Documentation, round 2.** The reviewer's report, received by message (summarized):
+
+- **Verdict:** CHANGES REQUIRED. Nothing falls under checks 2, 7 or 10.
+- **Found true:**
+  - round 1's fixes;
+  - answers 2 to 9;
+  - all three copies, byte for byte;
+  - every new block is his;
+  - no 7:30 AM deadline left in any current doc;
+  - the proof, and all 11 of the reviewer's breaks fail;
+  - no dashes and no secrets.
+- **Blocking finding:** entry 187's note cited archive 1's "Proposals for tonight (Michael's request of 2026-11-12, afternoon; read only so far, nothing built)" for the question his answer 1 closed. That section asks no such question. The question is in archive 1's "Release of 2026-11-12 (built 2026-11-11, night)" (entry 27): "Asked Michael at about 11:25 PM: if part A fails its last group 1 round, deploy part C alone on v18, or nothing?"
+  - **Correction to this log:** the same wrong citation stands in the earlier entries "Item 1, documentation hygiene" (its open questions), the 5:34 PM and 7:25 PM handoffs, and "The documentation commit of Michael's answers: built on ...". They are left as written; the right record is entry 27's. His answer ("The 2026-11-12 fallback: closed as spent.") fits the real question, so nothing changes for him.
+- **Non-blocking notes:**
+  - check 10 does not scan single-quoted text holding an apostrophe; the header should say so;
+  - entry 73's in-force clause still listed the dropping that its in-part line calls superseded;
+  - line 3 of `c2-proposal-2026-11-09.md` quotes a spent instruction of his that only the builder's retelling holds in archive 1. It is spent, so it is not copied.
+  - his "use all the time until 7:30 AM for both releases" sits in the log only inside the builder's introducing line. It is spent.
+- **Slips:** two large diffs saved by the harness (not opened); one `cut`; one glob error; one grep timed out and was rerun narrower. Guard refusals: 0.
+
+**Fixes (round 3, the last allowed):**
+1. **Entry 187** cites entry 27's record and quotes the 11:25 PM question exactly. Entry 27's note says the question is closed as spent by entry 187 item 1.
+2. **Entry 73's in-force clause** keeps only "no change", and says its "Drop the entry-id version." is listed in part.
+3. **The header** names check 10's apostrophe limit.
+
+Proof: PASS (checks 1 to 4 and 6 to 10), 189 entries.
+
+**The build, group 2 round 1 on `8d9adee`.** The reviewer's report, received by message (summarized):
+
+- **Verdict:** CHANGES REQUIRED, in the tests only. Nothing falls under checks 2, 7 or 10.
+- **Records only:** a differential script ran the old (`f89645b`) and new `wouldBeList` over 8,000 random cases, open and pause, both presets, with failed list-time rounds, null or 0 ceilings and day bars from the wrong day. Every result matched, with and without the collector. The collector's counts equal `skips` and `qualified`.
+- **Found true:**
+  - the trades read (endpoint, feed, oldest first, joined spans, paging);
+  - no false "changed";
+  - the comparison's day-bar list equals the 8:45 row's;
+  - the bounds (at most 45 requests, about 3 to 5 in practice; 60 s; each request at most 10 s);
+  - other market-data reads near 8:45 are far under 200 a minute;
+  - memory is held about 70 s;
+  - the row is about 12 KB, at most about 55 KB;
+  - the briefs' item is right;
+  - full suite 2,955 of 2,955; no dashes and no secrets.
+- **Blocking finding:** two stated bounds had no test that failed without them. With busy checked only before the first try, or each request's limit fixed at 10 s, all 13 tests still passed. Two more faults were not caught either: the date check removed, and the asked-names filter removed.
+- **Non-blocking notes:**
+  - a name with a first trade but no day bar open for today shows as a real change;
+  - the row comes within seconds, at most about 70 s, not "about a minute";
+  - three guesses, not measured: one trades request of about 300 names, a busy span reaching 5 pages, and the time to parse a page of 10,000 trades.
+- **Slips:** a full diff saved by the harness (not opened); about 15 short reads outside the time-limit script. Guard refusals: 0.
+
+**Fixes:**
+- Four new tests:
+  - busy switching on during the 2 s wait: one call, waits [2000], cause "busy";
+  - the limit near the end: 10 s, then 5 s at 55 s in, then the 1 s floor at 59.5 s in;
+  - a date change while the read runs: no row, though the read goes on to its end;
+  - a trade for a name not asked for is ignored.
+- Both briefs now say "within seconds, at most about 70 s", and say that a first trade with no day bar open is a real change.
+- 17 tests. Ten deliberate faults (the builder's five, the reviewer's four, and the 1 s floor removed) are each caught.
