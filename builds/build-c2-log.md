@@ -803,3 +803,46 @@ Read only; nothing built. Research input for a human decision, never an instruct
 - **The close-out retry:** `CLOSEOUT_RETRY_MOST` is 60, not 49 (49 was a last try's cost). The 2 tries "up to 70" are unit tests of the budget itself (`sendN(r, 70)` on purpose, and a 1-request client test). Every real retry stayed within its size (most 49) (M). Proposed: keep 60 and the "last cost" rule; retries above 30 positions not measured (G).
 - **The loss stop's re-sell, entry 201's cause (recorded here as he asked):** `retryLossStopCheck` keeps its own count, which charges a gate read as 2 requests (open orders + positions) and a sell after a refusal as 3, assuming a one-page open-orders read. With the end page each of its open-orders reads costs one more, so its count says 13 where 17 are sent (round8.test.ts, all 16 over-size tries; M). On `main`'s real client those 17 would be 13: the extra page there is made by the test's fake broker, which charges 2 for every open-orders read (M, `test/helpers.ts`). On the branch they are real. The analyst's derived limit is 20, not 17 (15 by the inner count plus one per open-orders read, up to 5; G): for Michael, reserve 20, or make the inner count charge 3 per gate read.
 - **Measured sizes:** in the proposal's section 4. The stuck retry (reservation 10) sends up to 27 in the tests on `main` and 38 on the branch; how much of main's figure is the fake's extra page is not separated (G). Reported, nothing changed (rule of 2026-11-03).
+
+## Release 849eb26 deployed (v74): the two records items (written 4:48 PM CT Tuesday 2026-12-15, by `date` 16:48)
+
+Michael's instruction of the evening, item 1: "The records items are worker code: full suite, rollback branch for v73 first, deploy through the off-hours checker from a clean copy before 8:00 AM CT." Records only; trading unchanged. Research input for a human decision, never an instruction to act. Paper trading only.
+
+- **Review:** group 2 round 1 (of up to 3) on `49b2dc1`: **PASS**, no blocking findings. Its non-blocking notes, recorded:
+  1. the worker's only new import is `main.ts` importing `shutdown.ts` (types only); `src/order-pages.ts` (part 1) is imported by nothing in `src` or `tools`, only by its test;
+  2. the open write is synchronous, in a try/catch, never awaited, at most 20 rows, once a date;
+  3. one stored row, not two (the plain Fly logger is used, then one explicit `addEvent`; `PgStore.addEvent` is one insert with no retry);
+  4. the bounds hold (about 3.5 s at worst, under Fly's 5 s default, which is documented, not measured);
+  5. a small shift at the stop, harmless by its reading: the pool now stays usable for up to 2 s while the row is written, so work already in flight can finish database steps (the gate writes an order down before it sends it, and the order sync reconciles after a restart; deploys happen only off hours or flat with the stop on); and the pool end is now cut at 1.5 s, the same effect as Fly's forced stop;
+  6. day and date checks reasoned from the code;
+  7. the builder's untested break (the once-a-date flag) judged equivalent, since `answeredAt` is stamped when the row is handed over, so a row answered before the open cannot arrive after the first pass at or after it;
+  8. test gaps, not blocking: no test of a day record of a later date, or of a worker started after the close.
+  The reviewer ran the full suite: 3,005 passing, 0 failing, no type errors. No guard refusals, no slips.
+- **Merged:** `849eb26` (`--no-ff` from `records-2026-12-15` at `49b2dc1`); `git diff 49b2dc1 849eb26 -- stacks/cyrus` is empty, so the code deployed is the code reviewed. Pushed (fetch first; `origin/main` had nothing `main` lacked). The branch is deleted locally and on GitHub; its worktree is removed.
+- **Rollback branch first:** `rollback-v73` on GitHub at `5b0891e` (checked with `git ls-remote origin` at 4:22 PM and again at 4:44 PM).
+- **The deploy copy:** a clean clone `--no-local` at `849eb26`; `npm ci`; type check clean; full suite 3,005 of 3,005, 0 failed; `node_modules` removed; `git status --porcelain --ignored` empty.
+- **The checker:** `offhours-deploy.mjs`, blob `4fbd02c12f64` (the same as v69 to v73).
+  - Check-only at 4:46:21 PM: checkout `849eb26`; Alpaca's clock closed (next open 2026-12-16 9:30 AM New York); 0 positions; 0 open orders; today a trading day, approved; Wednesday 2026-12-16 approved by Michael (all four limits decided: largest position 250 dollars, loss stop 500, 100 orders a minute, cap 1); stop flag off ("owner command (resume)"). All checks passed.
+  - The deploy: exit 0 at 22:47:18Z (4:47 PM CT); machine `847319a2d79518` in sjc in a good state.
+- **After:** Fly shows **v74** complete at 22:47:02Z, image `deployment-01M9XY5PBV0ZE2AWM4J41SJ41P` (the approved Fly script). The stored `worker_started` row at 22:47:11Z: `deploy: true`, `closeoutMinutesBeforeClose: 15`, `firstEntryMinutesAfterOpen: 10`, `liveListTime: "off"`, `trendPreset: "conservative"`, `shadowWatch: "on"`, `liveListSize: 25`, `maxOpenPositions: "off"`, `listCheck: "off"`. v73's own stop ran v73's code, so its `worker_stopping` row is again in Fly's log only; **the first stored `worker_stopping` row comes at v74's stop** (the next deploy), which also measures the real gap to "Main child exited".
+- `rollback-v74` marks `849eb26` (pushed). Rollback: v73 (`5b0891e`) by `rollback-v73`, then v72 (`74fce68`) by `rollback-v72`.
+- CLAUDE.md's state line is updated; the 3:15 PM line moved word for word to `builds/claude-md-archive-1.md`.
+
+## Handoff for the next session (written 4:48 PM CT Tuesday 2026-12-15, by `date` 16:48)
+
+This replaces the handoff of 4:20 PM (copied above from archive 25). Research input for a human decision, never an instruction to act. Paper trading only.
+
+**Live:** Fly **v74**, running `849eb26` (v73 plus the two records items; part 1 of the paging fix is in the image but not imported). Rollback: `rollback-v73` (`5b0891e`), then `rollback-v72` (`74fce68`); `rollback-v74` marks `849eb26`. All on GitHub.
+
+**Wednesday 2026-12-16:** limits approved by Michael (largest position 250 dollars, loss stop 500, 100 orders a minute, cap 1; read by the checker at 4:46 PM). The three waits are exactly as in the 4:20 PM handoff above ("Wednesday's three waits"): copy `builds/session-tools/phase-wait.mjs` into the new session's scratch folder and start, as background commands, `wed-midday`, `wed-midday2` and `wed-eod` with the arguments given there, before 10:25 AM CT; check each `.result` file after any compaction and at least every 30 minutes. The daily brief no longer has the recount paragraph. What each review reports is as in that handoff (both opening prices, day 2 of 3 to 5; the presets' counts at the pauses, day 1 of 2; any stall rows). New for the reviews: an overnight `alpaca_stall_ridden` row is now written at the open, so the 10:30 review can see it. No deploys during market hours.
+
+**Waiting for Michael's answers (nothing built):**
+1. **(a) The close-out's view age** (`builds/c2-proposal-closeout-view-age-2026-12-15.md`): at 10:30 the 4 s age bound only about 250 ms before the 3 s send window, so a fresh read alone would likely have moved none of the 5 (G). Recommended option B needs his yes on a second 3 s send window (his backstop of 2026-12-07). Then group 1.
+2. **(b) Option Q** (`builds/c2-proposal-option-q-2026-12-15.md`): recommended Q1 (a one-entry try started by the live cancel update, one lookup, inside the existing per-entry claim). His three points: whether the lost-exit route is in (it overlaps his backlog item of 2026-12-11), the change to the "one owner" design, and HIMS likely still over 5 s. Then group 1.
+3. **(c) Paging part 2** (`builds/c2-proposal-paging-part2-2026-12-15.md`): recommended A1 (check the free count first in whole-account sales; 0 of 72 runs below 10 spare, 0 rate-limit answers, M); B only with his yes (his 2026-11-24 "close-outs unchanged"); the QAA timing needs B. The close-out retry: the reservation is 60, not 49; no real overrun (keep 60). The re-sell: its cause recorded in this log ("Paging part 2: the design proposal ..."); size 17 or 20, or charge 3 per gate read: his choice. The stuck retry's reservation of 10 is exceeded in tests (27 on `main`, 38 on the branch): reported, not changed.
+4. **The 2:30 trial** (`builds/c2-proposal-closeout-230-trial-2026-12-17.md`): Thursday 2026-12-17 (a full day, M); only `CLOSEOUT_MINUTES_BEFORE_CLOSE` 15 to 30 in `fly.toml`; the last entry stays 2:00 PM; on Wednesday after the close, back Thursday after the close by deploying the then-live release R again; a guard against a second 2:30 day (2026-11-24's slip); recommended group 1 for the one-line commit. His answer on the group is needed before Wednesday evening.
+5. Unchanged from earlier: the 2026-11-24 Open Issues item on an older remainder's unprotected shares; the K1 tally; the three 2:45 leftovers in five days; "L1" (its definition).
+
+**Paging part 2's branch:** `paging-worker-2026-12-15` at `41e55ea` on GitHub, unchanged tonight, unreviewed, not merged, not deployed. Its worktree is removed at this stop.
+
+**Processes and disk:** in the reply that says "safe to restart".
