@@ -121,7 +121,7 @@ function harness(trades?: (call: TradesCall) => Promise<SnapshotAnswer>, over: P
       now += 5_000;
     }
   };
-  return { logs, calls, sleeps, run, flush, setBusy: (b: boolean) => void (busy = b), addClock: (n: number) => void (clockMs += n) };
+  return { sw, ctx, logs, calls, sleeps, run, flush, setBusy: (b: boolean) => void (busy = b), addClock: (n: number) => void (clockMs += n) };
 }
 const rowOf = <T extends { event: string }>(logs: T[], event: string): T[] => logs.filter((l) => l.event === event);
 // Each name trades first at 2 s after the open (even positions) or 20 s (odd); the first trade 49.9 (even) or 50.2 (odd).
@@ -248,6 +248,57 @@ test("busy (a close-out or a sale near or running): no request starts; the names
   assert.equal(h.calls.length, 0);
   const r = rowOf(h.logs, "shadow_open_compare")[0]!.data!;
   assert.deepEqual(r.spans, [{ fromS: 0, toS: 10, names: 150, found: 0, pages: 0, complete: false, cause: "busy" }]);
+});
+
+test("busy after a failed try: no further request starts after the wait; the span stops with the cause", async () => {
+  let h: ReturnType<typeof harness>;
+  h = harness(async () => {
+    h.setBusy(true);
+    throw new Error("Alpaca data /v2/stocks/trades answered 503");
+  });
+  await h.run(OPEN + 16 * 60_000);
+  await h.flush();
+  assert.equal(h.calls.length, 1);
+  assert.deepEqual(h.sleeps, [OPEN_TRADE_TRY_WAITS_MS[0]]);
+  const r = rowOf(h.logs, "shadow_open_compare")[0]!.data!;
+  assert.deepEqual(r.spans, [{ fromS: 0, toS: 10, names: 150, found: 0, pages: 0, complete: false, cause: "busy" }]);
+});
+
+test("each request's own limit shrinks to the time left near the 60 s end, never below 1 s", async () => {
+  const add = [55_000, 4_500, 0];
+  let h: ReturnType<typeof harness>;
+  h = harness(async () => {
+    h.addClock(add[h.calls.length - 1]!);
+    throw new Error("Alpaca data /v2/stocks/trades answered 500");
+  });
+  await h.run(OPEN + 16 * 60_000);
+  await h.flush();
+  assert.deepEqual(h.calls.map((c) => c.timeoutMs), [10_000, 5_000, 1_000], "0 s in: 10 s; 55 s in: 5 s left; 59.5 s in: 0.5 s left, the 1 s floor");
+});
+
+test("a date change while the read runs: no row is written", async () => {
+  let release: (() => void) | null = null;
+  let n = 0;
+  const h = harness(async () => {
+    if (n++ === 0) await new Promise<void>((r) => { release = r; }); // only the first page waits; the later spans answer at once
+    return { body: { trades: {} }, rateRemaining: null };
+  });
+  await h.run(OPEN + 16 * 60_000);
+  assert.equal(h.calls.length, 1, "the first page is still being read");
+  h.sw.onPass({ ...h.ctx, date: "2026-12-15", openAt: new Date(OPEN + 86_400_000), closeAt: new Date(OPEN + 86_400_000 + 390 * 60_000) });
+  release!();
+  await h.flush();
+  assert.equal(h.calls.length, 3, "the read went on to its end");
+  assert.equal(rowOf(h.logs, "shadow_open_compare").length, 0);
+});
+
+test("a trade for a name not asked for is ignored", async () => {
+  const h = harness(async (c) => ({ body: { trades: { ...page(symbolsOf(150), Date.parse(c.start), Date.parse(c.end) + 60_000), ZZZZ: [{ t: iso(OPEN), p: 7 }] } }, rateRemaining: null }));
+  await h.run(OPEN + 16 * 60_000);
+  await h.flush();
+  const r = rowOf(h.logs, "shadow_open_compare")[0]!.data!;
+  assert.equal(r.found, 150);
+  assert.equal((r.opens as Record<string, unknown>).ZZZZ, undefined);
 });
 
 test("a fault inside the record is caught and logged once as shadow_error; the watch goes on", async () => {
