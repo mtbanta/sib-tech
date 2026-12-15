@@ -2045,15 +2045,15 @@ Builder's note (not Michael's words): In force: the order sync closes a record a
 Build the narrowing: close a record as "position gone" only when the positions read started at least 10 seconds after the fill. Group 1, up to 3 rounds, stopping at a pass. No deploy during market hours; deploy after the close through the off-hours checker, rollback branch for v72 first.
 <!-- copy ends -->
 
-### 193. 2026-12-15 about 9:22 AM CT, live log: "Michael's instruction on the missing fill time (Tuesday 2026-12-15, received about 9:22 AM CT by `date`), saved verbatim"
+### 193. 2026-12-15 about 9:22 AM CT, archive 25: "Michael's instruction on the missing fill time (Tuesday 2026-12-15, received about 9:22 AM CT by `date`), saved verbatim"
 
-Builder's note (not Michael's words): The check was one-time and is done: all 33 partly filled, cancelled capped entries from 2026-12-09 to the morning of 2026-12-15 carry `filled_at` (live log, "The missing fill time: every partly filled, cancelled capped entry since 2026-12-09 carries `filled_at`; the question is closed"). What stays in force is its outcome: the 60 s fallback in `goneForGood` is recorded as not reachable in practice, and the question is closed; it is a measurement over those cases, not a guarantee. His rule "If any don't, list them and tell me before changing anything" would apply again should a later case without `filled_at` be seen.
+Builder's note (not Michael's words): The check was one-time and is done: all 33 partly filled, cancelled capped entries from 2026-12-09 to the morning of 2026-12-15 carry `filled_at` (archive 25, "The missing fill time: every partly filled, cancelled capped entry since 2026-12-09 carries `filled_at`; the question is closed"). What stays in force is its outcome: the 60 s fallback in `goneForGood` is recorded as not reachable in practice, and the question is closed; it is a measurement over those cases, not a guarantee. His rule "If any don't, list them and tell me before changing anything" would apply again should a later case without `filled_at` be seen.
 
 <!-- copy begins: Michael's words -->
 On "when Alpaca gives no fill time": don't wait for a new case. Read only, from Alpaca's records: take every partly filled, cancelled capped entry since 2026-12-09 (the piece d cases) and report whether each carries a fill time (filled_at). If all do, record the fallback as not reachable in practice and close the question. If any don't, list them and tell me before changing anything. Do it before the 10:30 review fires, or after it if time is short.
 <!-- copy ends -->
 
-### 194. 2026-12-15 about 10:36 AM CT, live log: "Michael's paging fix decision (Tuesday 2026-12-15, received about 10:36 AM CT by `date`), saved verbatim"
+### 194. 2026-12-15 about 10:36 AM CT, archive 25: "Michael's paging fix decision (Tuesday 2026-12-15, received about 10:36 AM CT by `date`), saved verbatim"
 
 Builder's note (not Michael's words): In force: every reader of Alpaca's order list pages until a page comes back empty (never stopping because a page is under 500), through one shared helper; every such loop has a page limit and a backoff (and a time limit). The builds (part 1, group 2; part 2, group 1), today's one-time recompute in the end-of-day review, and the deploy after the close are that day's plan.
 
@@ -2065,7 +2065,7 @@ Paging fix (my decision, save word for word): "Every reader of Alpaca's order li
 No deploy during market hours.
 <!-- copy ends -->
 
-### 195. 2026-12-15 about 11:00 to 11:23 AM CT, live log: "Michael's answers on the paging fix (Tuesday 2026-12-15, about 11:00 to 11:23 AM CT, in the session), saved verbatim"
+### 195. 2026-12-15 about 11:00 to 11:23 AM CT, archive 25: "Michael's answers on the paging fix (Tuesday 2026-12-15, about 11:00 to 11:23 AM CT, in the session), saved verbatim"
 
 Builder's note (not Michael's words): In force: (1) a trailing-stop raise is counted as 4 requests (its open-orders read gets a second page), and the trail's own budget is 48 requests a minute (12 in 5 s), keeping 12 raises a minute; the 100-remaining floor for raises is unchanged; (2) the end of Alpaca's order list is a page that brings no order not already read (an empty page too), his reading of entry 194's "until a page comes back empty"; (3) the trial tools read the order list through the shared helper, like every other reader (entry 194, part 3). The question tool's wording of each option is quoted after each answer.
 
@@ -2080,7 +2080,7 @@ Q: Paging fix part 3 (the trial tools): the review found that neither trial tool
 A: Use the helper ("Both trial tools read Alpaca's order list through the shared helper, paging until a page brings nothing new, like every other reader. Their tests are updated; no note needed.")
 <!-- copy ends -->
 
-### 196. 2026-12-15 about 11:50 AM CT, live log: "Michael's answer on the trial tools (Tuesday 2026-12-15, about 11:50 AM CT, in the session), saved verbatim"
+### 196. 2026-12-15 about 11:50 AM CT, archive 25: "Michael's answer on the trial tools (Tuesday 2026-12-15, about 11:50 AM CT, in the session), saved verbatim"
 
 Builder's note (not Michael's words): In force: part 3 of the paging fix (entry 195's "Use the helper") is built as a piece of its own after tonight's deploy (the trial tools' pacing re-tuned, a look defined, a group 2 review); until then both trial tools stay as on `main`. The question's words off hours were the builder's error (the trial tools run at the mid-day pause, flat, with Michael's own stop on), reported to him; this entry stands unless he changes it.
 
@@ -2089,7 +2089,7 @@ Q: Paging fix, part 3 (the trial tools): you chose "Use the helper". I built it,
 A: Own piece, later ("Leave both trial tools exactly as on main today; build the helper into them as a piece of its own after tonight's deploy (re-tuned pacing, a 'look' defined, group 2 review). Group 2 round 2 judges parts 1 only.")
 <!-- copy ends -->
 
-### 197. 2026-12-15 about 12:00 PM CT, live log: "Michael's answers on the trial tools correction and the deploy checkers (Tuesday 2026-12-15, about 12:00 PM CT, in the session), saved verbatim"
+### 197. 2026-12-15 about 12:00 PM CT, archive 25: "Michael's answers on the trial tools correction and the deploy checkers (Tuesday 2026-12-15, about 12:00 PM CT, in the session), saved verbatim"
 
 Builder's note (not Michael's words): In force: entry 196 stands after the builder's correction, and nobody runs the trial tools until their own piece passes; tonight's deploy uses both deploy checkers as they are, and after it both move onto the shared helper as a small group 1 piece.
 
@@ -2101,7 +2101,7 @@ Q: The deploy checkers (offhours-deploy.mjs and midday-deploy.mjs) each read Alp
 A: Helper, after tonight ("Tonight's deploy uses the checkers as they are (safe: they can't miss 'not flat'). Then move both onto the helper as a small group 1 piece, since they gate deploys.")
 <!-- copy ends -->
 
-### 198. 2026-12-15 about 12:40 to 12:55 PM CT, live log: "Michael's answers on part 2's reservations and tonight's deploy (Tuesday 2026-12-15, about 12:40 to 12:55 PM CT, in the session), saved verbatim"
+### 198. 2026-12-15 about 12:40 to 12:55 PM CT, archive 25: "Michael's answers on part 2's reservations and tonight's deploy (Tuesday 2026-12-15, about 12:40 to 12:55 PM CT, in the session), saved verbatim"
 
 Builder's note (not Michael's words): In force: in part 2 of the paging fix, each fixed request reservation of a try grows by one request for each open-orders read in it, measured in the tests by what the try really sends, the per-minute limits unchanged; tonight the narrowing is deployed alone after the close, and part 2 is deployed before 8:00 AM only if it passes group 1, otherwise another evening (spent once deployed).
 
@@ -2113,7 +2113,7 @@ Q: Paging fix part 2 (the worker's readers) is bigger than expected. I made the 
 A: Narrowing alone tonight ("After the close, deploy only the narrowing (group 1 PASS this morning) through the off-hours checker, rollback branch for v72 first. Part 2 continues tonight; deployed before 8:00 AM only if it passes group 1, otherwise another evening.")
 <!-- copy ends -->
 
-### 199. 2026-12-15 about 1:00 PM CT, live log: "Michael's stop of the paging work (Tuesday 2026-12-15, received about 1:00 PM CT by `date` 13:01), saved verbatim"
+### 199. 2026-12-15 about 1:00 PM CT, archive 25: "Michael's stop of the paging work (Tuesday 2026-12-15, received about 1:00 PM CT by `date` 13:01), saved verbatim"
 
 Builder's note (not Michael's words): In force: the paging work stopped at a clean point on 2026-12-15; for part 2, the options (the symbol-filtered reads for the protective steps among them) and the measured sizes go to Michael before anything is built. One-time and spent once done: the work-in-progress branch, the state entry, the handoff and PROJECT_STATE.md, the two reviews sent; no paging questions until after the close of 2026-12-15.
 
@@ -2133,7 +2133,7 @@ Stop the paging work at the next clean point, and write it up so tonight's sessi
 4. Send me the 10:30 and 12:30 reviews now. No more paging questions until after the close.
 <!-- copy ends -->
 
-### 200. 2026-12-15 about 3:35 PM CT, live log: "Michael's answers on part 2's options (Tuesday 2026-12-15, about 3:35 PM CT, in the session), saved verbatim"
+### 200. 2026-12-15 about 3:35 PM CT, archive 25: "Michael's answers on part 2's options (Tuesday 2026-12-15, about 3:35 PM CT, in the session), saved verbatim"
 
 Builder's note (not Michael's words): In force: his end rule (entries 194 and 195) stays for every reader of the order list; in part 2, a sale is to read open orders less often, by a design brought to him with its measurements before anything is built, and part 2 is not deployed on the morning of 2026-12-16; the loss stop's re-sell reservation is raised from 15 to 17 within part 2 and its review; for the close-out retry (CLOSEOUT_RETRY_MOST 49) the builder finds the cause of the extra requests and brings him a size, building nothing.
 
@@ -2148,7 +2148,7 @@ Q: The close-out retry reserves 49 requests (CLOSEOUT_RETRY_MOST) but sends up t
 A: Find the cause first (I find what the extra requests are and bring you a size, building nothing.)
 <!-- copy ends -->
 
-### 201. 2026-12-15 about 3:41 PM CT, live log: "Michael's note on the re-sell question (Tuesday 2026-12-15, about 3:41 PM CT, in the session), saved verbatim"
+### 201. 2026-12-15 about 3:41 PM CT, archive 25: "Michael's note on the re-sell question (Tuesday 2026-12-15, about 3:41 PM CT, in the session), saved verbatim"
 
 Builder's note (not Michael's words): In force: with entry 200's raise of the loss stop's re-sell reservation to 17, the builder finds the cause of its 2 extra requests and records it in the C2 log when found.
 
@@ -2156,7 +2156,7 @@ Builder's note (not Michael's words): In force: with entry 200's raise of the lo
 for the re-sell question, record the cause of the 2 extra requests when you find it
 <!-- copy ends -->
 
-### 202. 2026-12-15 evening about 4:10 PM CT, live log: "Michael's decisions of 2026-12-15 evening (Tuesday, received about 4:10 PM CT by `date` 16:13), saved verbatim"
+### 202. 2026-12-15 evening about 4:10 PM CT, archive 25: "Michael's decisions of 2026-12-15 evening (Tuesday, received about 4:10 PM CT by `date` 16:13), saved verbatim"
 
 Builder's note (not Michael's words): In force: (1) the close-out's move phase takes a fresh read when its read passes 4 s and keeps moving the remaining positions, by a design proposal to him first, then group 1; (2) option Q (the exit pair started from Alpaca's live update for a partly filled capped entry) leaves the backlog, a design proposal this week, then group 1; (3) one trading day this week runs the close-out at 2:30 (CLOSEOUT_MINUTES_BEFORE_CLOSE 30, a deploy-time setting) as a trial against the 2:45 days, the 2:45 ruling of 2026-11-24 otherwise unchanged; the reuse-fresh-reads option (L1) stays in the backlog; (4) the shadow watch's pause windows are watched two more days, and get their own smaller up and down values if the conservative preset stays near zero at the pauses; (5) BSP no action; the one-time recount paragraph is removed from the daily brief (group 2); the worker_stopping row is stored and the overnight stall row is written at the open too (group 2).
 
@@ -2306,7 +2306,7 @@ Not copied: one-time instructions and approvals that were carried out (the build
 - 2026-12-11 about 11:15 AM CT, archive 14: "New session: Michael's instructions (Friday 2026-12-11, about 11:15 AM CT), saved verbatim"
 - 2026-12-12 about 6:32 PM CT, archive 16: "The Fly log reader built and tested once (written 6:31 PM CT by `date`)"
 - 2026-12-13 evening, archive 19: "New session: Michael's instructions (Sunday 2026-12-13, evening), saved verbatim"
-- 2026-12-15 about 9:28 AM CT, live log: "Michael's request on the paging finding (Tuesday 2026-12-15, received about 9:28 AM CT; the last `date` before it read 9:27 AM), saved verbatim" | a read-only report, done the same morning (live log, "The paging finding: who reads Alpaca's order list in nested mode, and whether a page can be cut short")
+- 2026-12-15 about 9:28 AM CT, archive 25: "Michael's request on the paging finding (Tuesday 2026-12-15, received about 9:28 AM CT; the last `date` before it read 9:27 AM), saved verbatim" | a read-only report, done the same morning (archive 25, "The paging finding: who reads Alpaca's order list in nested mode, and whether a page can be cut short")
 
 ## Recorded only in CLAUDE.md
 
