@@ -2125,3 +2125,73 @@ The rest of his message, also word for word: "Make sure today's paging answers a
      - the overnight ridden-stall row written at the open as well as at the close.
 - **Today's paging answers** are saved word for word as Q and A in this log ("Michael's answers on part 2's options ..." and "Michael's note on the re-sell question ...") and in the decisions file (entries 200 and 201).
 - His in-force lines go to `builds/c2-decisions-in-force.md` as entry 202.
+
+## Handoff for the next session (written 4:20 PM CT Tuesday 2026-12-15, by `date` 16:15): stop before a restart
+
+This replaces the handoff of 1:03 PM. Research input for a human decision, never an instruction to act. Paper trading only.
+
+**Live:**
+- Fly **v73**, running `5b0891e`: Michael's narrowing of the "position gone" record, deployed alone at 3:12 PM CT. See "Release 5b0891e deployed (v73)".
+- Rollback: `rollback-v72` (`74fce68`), then `rollback-v71` (`6eed04e`). `rollback-v73` marks `5b0891e`. All are on GitHub.
+- `main` is ahead of the release by part 1 of the paging fix (`083abf1`; the worker does not import it) and log commits only.
+
+**Wednesday 2026-12-16's limits:** posted at 3:10:01 PM CT with the same suggested limits as Tuesday (largest position 250 dollars, loss stop 500, 100 orders a minute, cap 1). They await Michael's approval. If a limit is undecided at the open, there is no trading.
+
+**Wednesday's three waits.**
+- Copy `builds/session-tools/phase-wait.mjs` into the new session's own scratch folder. Start each command below as its own background command of the session, from that folder, and confirm each with its process id.
+- After any compaction, and at least every 30 minutes while a wait runs, check its own `.result` file in that folder.
+- The commands:
+  - **10:30 review:** `node phase-wait.mjs wed-midday 2026-12-16 midday 2026-12-16T16:30:30Z 30 300 2026-12-16T19:30:00Z 2026-12-16T19:32:00Z`. First look at 10:30:30 AM CT; it gives up at 1:30 PM and exits at 1:32 PM at the latest. Then follow `builds/midday-review-brief.md`.
+  - **12:30 review:** `node phase-wait.mjs wed-midday2 2026-12-16 midday2 2026-12-16T18:30:30Z 30 300 2026-12-16T20:30:00Z 2026-12-16T20:32:00Z`. It fires on `midday2Flat` yes or `midday2Skipped`; if skipped, just note it. Then follow the mid-day brief for session 2.
+  - **End-of-day review:** `node phase-wait.mjs wed-eod 2026-12-16 summary 2026-12-16T21:05:30Z 30 300 2026-12-17T03:00:00Z 2026-12-17T03:02:00Z`. Then follow `builds/daily-review-brief.md`, after its one-time recount paragraph is removed (item 5 below). If it has not been removed by then, skip the recount, which is done.
+- What each review reports, by Michael's standing answers:
+  - both opening prices, and how often the choice would have changed a name's qualification (question 2 of 2026-12-15, day 2 of 3 to 5);
+  - the conservative and aggressive counts at each pause (his decision 4 of the evening, day 1 of 2);
+  - any stall rows.
+- Every Alpaca order count goes through `builds/session-tools/alpaca-orders.mjs`.
+
+**Paging fix, part 2: paused on its branch.**
+- **The branch:** `paging-worker-2026-12-15` at `41e55ea`, on GitHub. It is WORK IN PROGRESS, UNREVIEWED, NOT MERGED and NOT DEPLOYED, and its suite does not pass.
+  - It holds the client reading every order list through the helper, the trail at 4 requests a raise with 48 a minute and 12 in 5 s, the raise's 2-page read, the paging fakes, and part of the trail tests.
+  - The worktree `wt/paging-worker` is removed at this stop. Recreate it from the branch when work resumes.
+- **What is left, by Michael's answers (entries 194 to 201):**
+  1. **Fewer open-order reads per sale** (entry 200). His end rule stays and the symbol filter is dropped.
+     - Design a change so a sale reads open orders less often. The Liquidator's own reads made 360 of 398 reads in one flatten run (`sells.ts`, "openOrdersR", up to three a round).
+     - Bring Michael the design with measurements before building anything.
+     - The baseline is "Part 2 of the paging fix: the options' measurements": the flatten sweep table, where the branch has 20 of 72 runs below 10 and 235 simulated rate-limit answers, against 0 and 0 on `main`.
+  2. **The loss stop's re-sell reservation goes from 15 to 17** inside part 2 and its group 1 review (entry 200). Find what the 2 extra requests are, and record that cause in this log when found (entry 201).
+  3. **The close-out retry (`CLOSEOUT_RETRY_MOST` 49, at most 70 sent):** find the cause first and bring Michael a size, building nothing (entry 200).
+  4. **The remaining tests:** 70 differed before the trail updates. Each is to be examined, not changed to fit.
+  5. **The reservation sizes for the timed-out stop check, the timed-out stop try and the stuck retry** (entry 198: one more request per open-orders read). Measure them again on the redesign; the branch's figures are in "The paging fix: state at the stop".
+- Part 2 is **not** deployed on the morning of 2026-12-16 (entry 200).
+- **Later pieces:**
+  - the trial tools onto the helper (entries 196 and 197; group 2; not run until then);
+  - the deploy checkers onto the helper (entry 197; group 1);
+  - part 1's round 3 notes.
+
+**Tonight's work for the new session** (Michael's decisions of the evening, entry 202, plus the paging designs). Designs go to Michael before anything is built; group 1 is up to 3 rounds and stops at a pass.
+1. **The close-out's view age:** a design proposal so that, when the move phase's read passes 4 s (`MOVE_VIEW_MAX_AGE_MS`), it takes a fresh read and keeps moving the remaining positions. Then group 1. Evidence: the 10:30 review (5 held), the 12:30 review (none held).
+2. **Option Q** (start the exit pair from Alpaca's live update for a partly filled capped entry; archive 23): a design proposal this week, then group 1.
+3. **The 2:30 close-out trial:** `CLOSEOUT_MINUTES_BEFORE_CLOSE` 30 for one trading day this week, compared against the 2:45 days.
+   - Bring Michael the day and the comparison measures first.
+   - It needs a deploy after the close of the day before, and another after the trial day's close to go back to 15.
+   - "L1", the reuse-fresh-reads option, stays in the backlog. Its definition is not in the repo; ask Michael, or his build chat's review of 2026-12-15's reviews.
+4. **The shadow watch's pause windows:** watch two more trading days (Wednesday and Thursday). If the conservative preset stays near zero at the pauses, propose their own smaller up and down values. Nothing is built now.
+5. **Group 2 work, which can be built tonight:**
+   - remove the one-time recount paragraph from `builds/daily-review-brief.md`;
+   - the two records-only items: store the `worker_stopping` row in the run log, and write the overnight ridden-stall row at the open as well as at the close. Deploy only after the close or before 8:00 AM CT, and only if it passes.
+   - BSP: no action.
+6. **The paging designs:** items 1 to 3 of part 2 above.
+
+**Open for Michael (from earlier, unchanged):**
+- the Open Issues item of 2026-11-24 on an older remainder's unprotected shares (confirm whether it is closed);
+- the morning's K1 tally (44 raised-stop sales, 44 PASS);
+- the 2:45 leftovers sold at market: three in five trading days (Thursday VRNS, Friday VG, Tuesday DKNG). The end-of-day review proposes nothing.
+
+**Disk and processes at this stop:**
+- Free space 74 GB before the cleanup.
+- Removed:
+  - the worktree `wt/paging-worker` (its branch is on GitHub);
+  - the review copies and scratch clones of the day.
+- No wait or test process of the session is running. The `tue-eod` wait fired and ended.
+- Figures after the cleanup are in the reply that says "safe to restart".
