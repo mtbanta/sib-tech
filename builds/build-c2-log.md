@@ -1791,3 +1791,24 @@ Builder's reading (not Michael's words):
 - **The deadline change:** the 7:30 AM build, review and deploy deadline becomes 8:00 AM CT in CLAUDE.md's own wording. His quoted words of 2026-11-11 stay as he wrote them, with this decision added after them, as CLAUDE.md does with his other changes.
 - **Not answered by item 8:** entry 12's 2.5 s against his "1 to 2 s". It stays listed.
 - **Free space before:** 75 GB.
+
+## Michael's request of 2026-11-09 (the mid-day cycle), saved only in `builds/c2-proposal-2026-11-09.md`, copied word for word (Monday 2026-12-14, night, by his answer 3)
+
+Builder's note (not Michael's words): copied by Michael's answer 3 of 2026-12-14 (night), "Answers saved only in proposal files are recorded in the C2 log and in the decisions file too." The source is `builds/c2-proposal-2026-11-09.md`, section "D. The mid-day cycle", the line beginning "Michael's request, word for word:"; below are his words from inside its quotation marks, as one quoted line. The proposal file keeps the original.
+
+> Trade from the open until 10:30 AM Central. At 10:30, block entries and run a mid-day close-out (the 2:55 close-out code, not flatten) until flat. Deploys are allowed during market hours only while the account is flat and entries are paused; this replaces the no-deploy-during-market-hours rule for that state only. After a deploy, resume trading under the same day's approved limits, with the loss stop still counting from the open. A command for me to resume or keep paused. If nothing is deployed by 1:30 PM, stay paused unless I resume.
+
+## Michael's answers of 2026-11-11 (about 10:15 PM Central), saved only in `builds/c2-proposal-2026-11-12.md`, copied word for word (Monday 2026-12-14, night, by his answer 3)
+
+Builder's note (not Michael's words): copied by the same answer 3. The source is `builds/c2-proposal-2026-11-12.md`, "Michael's answers (2026-11-11, about 10:15 PM Central), word for word"; the quoted lines below are copied byte for byte. The proposal file keeps the original.
+
+> 1. Approved: the fallback (A4). A remainder ends at its fresh stop or the next close-out (option a).
+> 2. Approved: the fast sale for lost exits (A5), in this release.
+> 3. Option 1 (A3): set aside; revisit only if the fallback's measured times disappoint.
+> 4. The split: pre-approved. I expect the afternoon load window to pass within 3 rounds; if the last round fails on part C alone, deploy A and A5 with C off.
+> 5. Confirmed: on a normal morning the cheap-symbol screen runs when load afternoon is sent.
+> 6. Reply and ask me to send again.
+> 7. Approved: the new pass-rule wording in part D. The stack's own part fails past 5 seconds of any wait the design does not list.
+> 8. Agreed: step 3 stays on hold.
+>
+> Group 1 and group 2, up to 3 rounds each, using all the time until 7:30 AM. Deploy only if group 1 passes. Post the "live" line saying whether load afternoon is on. Never print any token or key.
