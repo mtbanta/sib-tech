@@ -2133,6 +2133,29 @@ Stop the paging work at the next clean point, and write it up so tonight's sessi
 4. Send me the 10:30 and 12:30 reviews now. No more paging questions until after the close.
 <!-- copy ends -->
 
+### 200. 2026-12-15 about 3:35 PM CT, live log: "Michael's answers on part 2's options (Tuesday 2026-12-15, about 3:35 PM CT, in the session), saved verbatim"
+
+Builder's note (not Michael's words): In force: his end rule (entries 194 and 195) stays for every reader of the order list; in part 2, a sale is to read open orders less often, by a design brought to him with its measurements before anything is built, and part 2 is not deployed on the morning of 2026-12-16; the loss stop's re-sell reservation is raised from 15 to 17 within part 2 and its review; for the close-out retry (CLOSEOUT_RETRY_MOST 49) the builder finds the cause of the extra requests and brings him a size, building nothing.
+
+<!-- copy begins: Michael's words -->
+Q: Paging fix part 2: on the branch, every read of Alpaca's open orders costs 2 requests (the page, then your 'nothing new' end page). In simulated flattens that leaves fewer than your 10 spare requests in 20 of 72 runs up to 20 positions, and brings 235 rate-limit answers (today's code: none). Your symbol-filter idea doesn't help: a filtered read still costs 2. Which way for the open-order reads that protect positions (sales, stop checks)?
+A: Fewer reads per sale (Your end rule stays. I design a change so a sale reads open orders less often (one step made 360 of 398 reads in a flatten run), and bring you the design and its measurements before building. Touches money. Part 2 is not deployed tomorrow morning.)
+
+Q: The loss stop's re-sell reserves 15 requests but sends up to 17 in the tests (16 of 239 tries go over). This is already true of today's live code, not new. A reservation never blocks a request; going over only makes the budget think more room is left than there is. What should happen?
+A: Raise it to 17 (Set the reservation to the measured most, as part of part 2's review.)
+
+Q: The close-out retry reserves 49 requests (CLOSEOUT_RETRY_MOST) but sends up to 70 in the tests (2 of 35 tries go over). This is also already true of today's live code. What should happen?
+A: Find the cause first (I find what the extra requests are and bring you a size, building nothing.)
+<!-- copy ends -->
+
+### 201. 2026-12-15 about 3:41 PM CT, live log: "Michael's note on the re-sell question (Tuesday 2026-12-15, about 3:41 PM CT, in the session), saved verbatim"
+
+Builder's note (not Michael's words): In force: with entry 200's raise of the loss stop's re-sell reservation to 17, the builder finds the cause of its 2 extra requests and records it in the C2 log when found.
+
+<!-- copy begins: Michael's words -->
+for the re-sell question, record the cause of the 2 extra requests when you find it
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).
