@@ -2039,3 +2039,36 @@ The reviewer's report, received by message (summarized):
 - A ShadowWatch test: SAAA's earliest trade is on page 1 (2 s, 49.7) and a later one on page 2 (8 s, 52). The row keeps 49.7 at 2 s.
 - A `compareOpens` test: B's day bar is from 2026-12-11. B's open shows null, `differ` is 1, and the median and maximum leave B out.
 - **Results:** the file has 19 tests. Twelve deliberate faults (round 1's ten plus these two) are each caught. The full suite passes 2,961 of 2,961.
+
+## The shadow watch build, group 2 round 3 (the last allowed) on `0493355`: PASS; merged into main (written 9:25 PM CT Monday 2026-12-14, by `date` 9:24 PM)
+
+The reviewer's report, received by message (summarized):
+
+- **Verdict:** PASS, with no blocking findings and nothing under checks 2, 7 or 10. Under Michael's rule the group stops here.
+- **Records only:** the old and new `wouldBeList` were compared over 20,000 random cases and were identical (with no options, with the collector, and with an empty `openRefs`). No caller passes the new options. The 8:45 row is unchanged.
+- **His request:** a 300-name scratch test showed each preset's `dayBar` figures in `shadow_open_compare` equal the same 8:45 `shadow_list` row's (conservative 67, aggressive 146 qualified; 36 and 28 names changed). Unreached names are "unknown", never a wrong price. A name without a first trade never shows as changed.
+- **Bounds:**
+  - at most about 45 requests, about 2 to 4 on a normal day;
+  - `busy()` checked before every try;
+  - 3 tries, waiting 2 s then 4 s;
+  - each request limited to min(10 s, time left), with a 1 s floor;
+  - the whole read stops at 60 s, at most 5 pages a span;
+  - no row after a date change;
+  - no other REST market-data read at 8:45 to 8:47;
+  - row measured at about 11 KB, about 23 KB in the worst case.
+- **Tests:**
+  - full suite 2,961 of 2,961 (the midday timing failure was not seen);
+  - the new file 19 of 19;
+  - all 7 faults from rounds 1 and 2 are caught;
+  - 8 of the reviewer's 12 new faults are caught; the 4 that survive are notes below.
+- **Briefs:** they name real fields, make no recommendation, and hold the "Safety steps" line once each after the merge.
+- **Files:** no dashes, no keys, only the listed files. The read sends no order and uses `redirect: "error"`.
+- **Non-blocking notes** (not acted on; a later change would need its own review):
+  - N10: no test pins the read to the open window (`w.key === "open"`).
+  - N9: no test covers a span's cause being cleared after a retry succeeds.
+  - N8: the median includes equal prices (zero gaps); this is intended but not pinned.
+  - Guess, not measured: whether Alpaca accepts about 300 symbols in one trades request. If not, the names show "unknown" with the cause; the first live day will show it.
+- **Correction:** my round 3 prompt named `584b6ed` as round 2's fix commit. That is main's log commit; the fix commit is `1ab5597`. The reviewer reviewed `f89645b..0493355` whole.
+- **Slips:** a harness-saved diff and a background suite's task file (neither opened); short reads outside the time-limit script. Guard refusals: 0.
+
+**Merged:** `shadow-opens-2026-12-14` at `0493355` into `main` with `--no-ff`. The deploy follows, from a clean clone.
