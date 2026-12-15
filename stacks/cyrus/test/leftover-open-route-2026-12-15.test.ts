@@ -5,10 +5,17 @@
 //
 // The route: the order sync closes an entry's record when its positions read lacks the stock, the entry is final, and the fill is more
 // than 10 s old (`goneForGood` in src/risk.ts, syncOrders). The fill's age is taken when the walk reaches the entry, not when the positions
-// were read. So a positions read taken just BEFORE the fill (correct at that moment), followed by a walk that reaches the entry 10 s or
-// more AFTER the fill (a slow lookup by id, or a slow walk), closes the record while every share is held. If the gate's cached view is
+// were read. So a positions read taken just BEFORE the fill (correct at that moment), followed by a walk that reaches the entry more than
+// 10 s AFTER the fill (a slow lookup by id, or a slow walk), closes the record while every share is held. If the gate's cached view is
 // still a read from before the fill (it may be up to 15 s old) and the live fill update did not reach it, the gate then sends a second
-// entry on the stock, sized as if nothing were held.
+// entry on the stock, sized as if nothing were held. The worker's background view refresh (every 10 s with the live updates connected,
+// 5 s without, skipped while the request budget is at its reserve) narrows that second half; these tests do not run it.
+// How a closed record's shares are protected then (groups 1, rounds 1 and 2, from the code): their own bracket at Alpaca while it is intact;
+// once Alpaca cancels the stop at a take-profit's partial fill, only the take-profit's working rest (it sells on a rise only, no protection
+// on a fall); otherwise only the whole-account sales: the mid-day close-outs on days they run, the afternoon load window's close-out on days
+// it runs, the 2:45 PM close-out, the emergency close-out near the close, the daily loss stop, and Michael's `flatten`. Michael's `stop`
+// blocks new entries (so no second entry) but sells nothing: the shares then wait for the 2:45 PM close-out or a `flatten`. The order sync,
+// the fast sale for lost exits, the stop-cancel follow-ups and the carried checks all pass over a closed record.
 // Paper trading only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
