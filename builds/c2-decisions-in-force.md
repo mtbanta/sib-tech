@@ -2045,6 +2045,14 @@ Builder's note (not Michael's words): In force: the order sync closes a record a
 Build the narrowing: close a record as "position gone" only when the positions read started at least 10 seconds after the fill. Group 1, up to 3 rounds, stopping at a pass. No deploy during market hours; deploy after the close through the off-hours checker, rollback branch for v72 first.
 <!-- copy ends -->
 
+### 193. 2026-12-15 about 9:22 AM CT, live log: "Michael's instruction on the missing fill time (Tuesday 2026-12-15, received about 9:22 AM CT by `date`), saved verbatim"
+
+Builder's note (not Michael's words): The check was one-time and is done: all 33 partly filled, cancelled capped entries from 2026-12-09 to the morning of 2026-12-15 carry `filled_at` (live log, "The missing fill time: every partly filled, cancelled capped entry since 2026-12-09 carries `filled_at`; the question is closed"). What stays in force is its outcome: the 60 s fallback in `goneForGood` is recorded as not reachable in practice, and the question is closed; it is a measurement over those cases, not a guarantee. His rule "If any don't, list them and tell me before changing anything" would apply again should a later case without `filled_at` be seen.
+
+<!-- copy begins: Michael's words -->
+On "when Alpaca gives no fill time": don't wait for a new case. Read only, from Alpaca's records: take every partly filled, cancelled capped entry since 2026-12-09 (the piece d cases) and report whether each carries a fill time (filled_at). If all do, record the fallback as not reachable in practice and close the question. If any don't, list them and tell me before changing anything. Do it before the 10:30 review fires, or after it if time is short.
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).

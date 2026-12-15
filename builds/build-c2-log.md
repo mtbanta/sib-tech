@@ -468,3 +468,76 @@ The reviewer's report, received by message (summarized; a fresh reviewer, the wh
   4. `offhours-deploy.mjs`;
   5. a `rollback-v73` marker, and CLAUDE.md's state line.
 - **Disk:** the review copy `rv/g1-narrow` and the worktree `wt/narrowing` are removed after this entry (clean; their commits are on GitHub).
+
+## Michael's instruction on the missing fill time (Tuesday 2026-12-15, received about 9:22 AM CT by `date`), saved verbatim
+
+```
+On "when Alpaca gives no fill time": don't wait for a new case. Read only, from Alpaca's records: take every partly filled, cancelled capped entry since 2026-12-09 (the piece d cases) and report whether each carries a fill time (filled_at). If all do, record the fallback as not reachable in practice and close the question. If any don't, list them and tell me before changing anything. Do it before the 10:30 review fires, or after it if time is short.
+```
+
+**Builder's reading (not Michael's words):** a read-only check of Alpaca's own order records (GET requests to the paper endpoint only, keys read by `process.loadEnvFile`, no order sent, nothing changed). The question is note 2 of the narrowing's group 1 round 2 above: whether the 60 s fallback in `goneForGood` (used only when an entry has no `filled_at`) is ever reached. His words go to `builds/c2-decisions-in-force.md` as entry 193.
+
+## The missing fill time: every partly filled, cancelled capped entry since 2026-12-09 carries `filled_at`; the question is closed (written 9:27 AM CT Tuesday 2026-12-15, by `date`)
+
+**How it was read:**
+- Script `filled-at-check.mjs` in the session's scratch folder, under the time limit tool.
+  - `GET /v2/orders` on `https://paper-api.alpaca.markets`, with `status=all`, `direction=asc` and `limit=500`.
+  - One window per Central day (midnight to midnight) from 2026-12-09 to 2026-12-15, paged with a 1 s overlap, duplicates dropped by order id.
+  - At least 2 s between requests, at most 4 tries a page.
+  - Nothing printed but counts and order fields; no key printed.
+- **Two earlier tries were incomplete, and were thrown away.**
+  1. One window from 2026-12-09 with no end time and `nested=true` returned only 193 orders, from 2026-12-09 and 2026-12-15 alone.
+  2. Per-day windows with `nested=true` returned 28 cases, but the Dec 10 review's verified list of 9 piece d cases (archive 12, "Piece d: 9 cases, verified") named PL, which was missing. A one-symbol read found PL's capped entry (18 of 19, cancelled, `filled_at` present). A probe then showed the cause: with `nested=true`, Alpaca counts the exit legs toward the 500 limit but returns only the parent orders. So a page of 149 looked like the last page while the day went on.
+- **The counted read is flat** (`nested` off; every page is full until the day ends):
+  - 12 pages, 3,999 orders (entries and their legs), 950 of them buy entries.
+  - Buy entries per Central day: 2026-12-09 204, 2026-12-10 269, 2026-12-11 221, 2026-12-14 193, 2026-12-15 63 (up to about 9:26 AM).
+- A case counted when it was a buy whose status is final but not filled (canceled, expired, done for day, rejected, stopped or suspended), with filled shares above 0 and below the order's shares.
+- **Cross-check:** the 9 Dec 10 cases match the review's verified list name for name (SAIL, VKTX, ALK, LULU, NAVN, RXO, DNTH, MWH, PL). The other days were not matched against a review list.
+
+**Result:** 33 cases, all `canceled`, all `limit` / `bracket`, and **all 33 carry `filled_at`; none lacks it.** Each was cancelled 4.0 to 8.7 s after Alpaca's `submitted_at`, the capped entry's 5 s limit.
+
+| CT day | Symbol | Filled / shares | Limit | `filled_at` (UTC) | Fill after sent | Cancel after sent |
+|---|---|---|---|---|---|---|
+| 2026-12-09 | NAVN | 5/7 | 34.68 | 14:49:33.658 | 4.7 s | 5.2 s |
+| 2026-12-10 | SAIL | 9/10 | 23.92 | 14:40:13.533 | 3.9 s | 5.0 s |
+| 2026-12-10 | VKTX | 5/7 | 34.97 | 14:40:39.321 | 4.8 s | 5.1 s |
+| 2026-12-10 | ALK | 5/6 | 35.82 | 14:41:49.630 | 0.5 s | 5.3 s |
+| 2026-12-10 | LULU | 1/2 | 97.79 | 14:43:02.075 | 0.7 s | 5.1 s |
+| 2026-12-10 | NAVN | 6/7 | 32.70 | 14:55:10.662 | 4.1 s | 5.1 s |
+| 2026-12-10 | RXO | 6/8 | 29.06 | 15:00:23.639 | 2.9 s | 4.3 s |
+| 2026-12-10 | DNTH | 1/2 | 94.70 | 15:00:27.326 | 4.1 s | 4.3 s |
+| 2026-12-10 | MWH | 7/9 | 27.11 | 15:26:05.955 | 5.0 s | 5.3 s |
+| 2026-12-10 | PL | 18/19 | 12.54 | 19:40:09.072 | 4.7 s | 5.0 s |
+| 2026-12-11 | BIRK | 7/9 | 25.25 | 14:40:20.581 | 3.5 s | 4.5 s |
+| 2026-12-11 | FIG | 13/15 | 15.66 | 14:40:21.495 | 3.8 s | 4.2 s |
+| 2026-12-11 | COMP | 22/23 | 10.78 | 14:40:48.174 | 3.9 s | 5.1 s |
+| 2026-12-11 | ORA | 2/3 | 81.81 | 14:42:58.821 | 4.5 s | 5.1 s |
+| 2026-12-11 | RH | 2/3 | 73.36 | 14:57:56.307 | 1.6 s | 5.2 s |
+| 2026-12-11 | ORA | 2/3 | 81.05 | 15:00:18.064 | 6.9 s | 8.7 s |
+| 2026-12-11 | VKTX | 5/6 | 40.85 | 15:02:47.530 | 2.3 s | 5.1 s |
+| 2026-12-11 | PL | 20/22 | 11.07 | 16:04:57.225 | 4.0 s | 5.1 s |
+| 2026-12-11 | RH | 2/3 | 70.31 | 16:08:15.458 | 0.9 s | 5.3 s |
+| 2026-12-11 | BHF | 6/9 | 27.57 | 19:34:17.801 | 4.3 s | 5.0 s |
+| 2026-12-14 | BTSG | 2/3 | 68.66 | 14:40:35.361 | 2.8 s | 4.0 s |
+| 2026-12-14 | TWST | 1/2 | 105.02 | 14:40:39.609 | 3.4 s | 4.8 s |
+| 2026-12-14 | CARR | 3/4 | 50.19 | 14:40:49.628 | 2.2 s | 5.0 s |
+| 2026-12-14 | SYM | 4/7 | 31.64 | 14:40:56.293 | 4.3 s | 5.1 s |
+| 2026-12-14 | TEVA | 5/6 | 38.29 | 14:41:14.215 | 3.0 s | 5.2 s |
+| 2026-12-14 | TEVA | 4/6 | 37.95 | 14:46:40.353 | 3.1 s | 5.0 s |
+| 2026-12-14 | BLLN | 1/2 | 89.57 | 15:01:06.504 | 1.6 s | 5.1 s |
+| 2026-12-14 | DKNG | 13/15 | 16.13 | 17:59:22.252 | 4.3 s | 5.1 s |
+| 2026-12-15 | DKNG | 11/15 | 16.03 | 14:40:07.915 | 4.3 s | 5.9 s |
+| 2026-12-15 | SLS | 11/18 | 13.46 | 14:40:17.293 | 1.7 s | 4.3 s |
+| 2026-12-15 | SLS | 18/19 | 13.05 | 14:49:09.926 | 3.7 s | 5.1 s |
+| 2026-12-15 | SLS | 3/19 | 12.53 | 15:00:31.229 | 3.7 s | 6.0 s |
+| 2026-12-15 | ORKA | 1/2 | 110.30 | 15:08:49.209 | 2.5 s | 5.1 s |
+
+Beside it, from the same read: none of the 3,999 orders (entries, sells and legs) with filled shares lacks `filled_at`.
+
+**Closed, by Michael's words "If all do, record the fallback as not reachable in practice and close the question":**
+- The 60 s fallback in `goneForGood` (taken only when an entry has no `filled_at`) is recorded as **not reachable in practice**. In 33 of 33 partly filled, cancelled capped entries over five trading days, Alpaca gave a fill time.
+- **This is a measurement over those 33 cases, not a guarantee.** Alpaca's documentation was not consulted and promises nothing here.
+- The code is unchanged; the fallback stays as built and reviewed. Nothing else was changed.
+- Note 2 of the narrowing's group 1 round 2 is closed with it.
+
+**A slip, logged as promised:** at about 7:30 AM a process listing (`ps -axo` without a process id filter) gave more output than the tool shows, so the harness saved it to a file under the home folder. That file was not opened. The waits have been checked since with `ps -o pid,etime,command -p 16152,16154,16156` only.
