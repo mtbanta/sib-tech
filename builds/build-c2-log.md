@@ -1849,3 +1849,84 @@ Documentation only. In `builds/c2-decisions-in-force.md` and CLAUDE.md:
 **Proof:** `RESULT: PASS (checks 1 to 4 and 6 to 10)`, with 188 entries, 245 blocks (183 his words, 62 the builder's record) and 66 in part. Check 5 lists the same 12 records as before. No dashes added.
 
 **Next:** group 2 round 1 (of up to 3, stopping at a pass).
+
+## Michael's request of 2026-11-11 (night), saved only at the head of `builds/c2-proposal-2026-11-12.md`, copied word for word (Monday 2026-12-14, night, by his answer 3)
+
+Builder's note (not Michael's words): copied by his answer 3 of 2026-12-14 (night), found by group 2 round 1 of that night. The source is the head of `builds/c2-proposal-2026-11-12.md`: the builder's line that introduces it (copied first, as the builder's, with his correction quoted in it) and his request, the quoted lines, copied byte for byte. The proposal file keeps the original.
+
+Michael's request, word for word (his correction later that night: "every group gets up to 3 review rounds, not 2", and "use all the time until 7:30 AM for both releases"; recorded in CLAUDE.md as a standing rule):
+
+> 2. Proposal, then build after my approval (group 1, up to two rounds; deploy before 7:30 AM only if it passes; load-day morning goes ahead either way):
+>    a. Positions without a stop. Using this week's 13+ cases and the five from this morning, confirm the cause (the take-profit and stop sitting together at Alpaca, so a partial fill or a cancel race cancels the stop). Propose entries that carry only the stop at Alpaca, with the stack selling at the take-profit price from live prices. Fallback: after a partial take-profit, cancel it and place a fresh stop on the remainder at once. Show the expected time without a stop for each.
+>    b. Blocked sales: using PCG at 2:55, say whether the held step 3 (selling against Alpaca's free count) would have helped, and propose it if so.
+>    c. The afternoon load window: the round 3 fix, included in this release.
+>    d. Waits inside Alpaca: the pass rule judges our own steps; the review reports total time without a stop (Alpaca's waits included) as a separate line, per position and the day's worst.
+
+## The answers documentation commit, group 2 round 1 (of up to 3) on `a80e285`: CHANGES REQUIRED, and the fixes; the shadow watch build committed (written 8:45 PM CT Monday 2026-12-14, by `date` 8:44 PM)
+
+The reviewer's report, received by message (summarized):
+
+- **Verdict:** CHANGES REQUIRED. Nothing falls under checks 2, 7 or 10.
+- **Found true:**
+  - answers 1, 2, 4, 5, 7, 8 and 9 are carried out faithfully and no further;
+  - no current doc keeps a 7:30 AM deadline, and the C2 brief is unchanged;
+  - both copies in `0264adc` are byte for byte;
+  - the new blocks are his;
+  - the six minor notes are taken;
+  - the proof passes, and check 5 lists the same 12 records;
+  - all 9 of the reviewer's breaks fail;
+  - no dashes and no secrets.
+- **Blocking finding 1:** the head of `builds/c2-proposal-2026-11-12.md` also holds his request of 2026-11-11 (night). No C2 log file holds it, and its item 2d (the pass rule judges the stack's own steps; time without a stop reported apart) is in force.
+- **Blocking finding 2:** entry 73's note and entry 188's in-part line misread the record.
+  - "Item 1 of Michael's answers of 2026-11-24 (evening): one position per stock, measured; no code changed" found that the gate already keeps one position per stock. It judged the literal change (keeping an older position's record active by its own entry id) unsafe, and asked whether he still wanted it.
+  - His "Drop the entry-id version." dropped that change itself. There was never a "blocking version".
+  - So the builder's question 6 in the 7:25 PM handoff ("only the blocking form dropped") was framed wrongly. His answer 6 was given on that framing, and he should confirm it knowing this. **The builder's error; flagged to Michael.**
+- **Non-blocking notes:**
+  - entry 12's item 3 is wholly the dropped measurement;
+  - answer 2 is in neither review brief;
+  - entry 186's 7:30 AM time is spent, not superseded;
+  - check 10 also ignores case and checks a quotation with an ellipsis part by part;
+  - CLAUDE.md reworded the confirmed reading ("the deadline rule's" for "the 7:30 AM rule's").
+- **Slips:** one grep outside the time-limit script; one large output saved by the harness (not opened); `cut` reads; two errors rerun. Guard refusals: 0.
+
+**Fixes (round 2):**
+1. **His request of 2026-11-11 (night)** is copied into the live log by script (the section above), with the proposal's own introducing line as the builder's. It is entry 189: item 2d is in force; items 2a to 2c and the opening line were that night's.
+2. **Entries 73 and 188:**
+   - Entry 73's note gives back its own reading: the entry-id version dropped is the watching change itself. It is listed in part by his answer 6, "given on the builder's wrong framing and flagged to Michael".
+   - Entry 188's note tells the record as it is: the wrong framing, his decision of 2026-11-24 evening, never built, and no code does it. It is flagged to him, and nothing is built without his word (any build would touch money).
+   - The rest of item 1 is spent, so entry 188's in-part line is removed.
+3. **Non-blocking notes, all taken:**
+   - entry 12 lists item 3 as dropped whole, with items 1, 2, 4 and 5 in force;
+   - both review briefs carry his answer 2 word for word, after their pass rule;
+   - entry 186's 7:30 AM time is spent only;
+   - the header names check 10's two further limits;
+   - CLAUDE.md keeps "the 7:30 AM rule's spare time (now 8:00 AM CT, by the change below)".
+
+**Proof:** PASS (checks 1 to 4 and 6 to 10), with 189 entries, 246 blocks (184 his words, 62 the builder's record) and 66 in part.
+
+**The shadow watch build (his build line of tonight), committed on `shadow-opens-2026-12-14`:** records only. The design:
+
+1. **When it reads:** after the open window's 8:45 `shadow_list` row is written, a background read starts. It is never waited on, and no read starts while `busy()` says a close-out or a sale is near or running.
+2. **What it reads:** the IEX trades history (`/v2/stocks/trades`, the configured feed, oldest first, 10,000 a page), for the first trade at or after the open of every watched name. It reads in three spans: the open to 10 s, 10 s to 60 s, and 60 s to the open window's deadline. Each span asks only for the names with no trade found yet.
+   - A span read in full passes the names with no trade on to the next span.
+   - A span cut short leaves the names it did not reach "unknown", and no later span is read.
+   - Names with no trade by the deadline are "none".
+3. **Its bounds (his rule of 2026-11-13):**
+   - at most 5 pages a span;
+   - each page tried at most 3 times, waiting 2 s then 4 s;
+   - each request's own limit is at most 10 s, never below 1 s;
+   - the whole read stops at 60 s.
+4. **What it writes:** one stored row, `shadow_open_compare`, with:
+   - for every watched name, [the day bar's open, the first trade, its seconds after the open];
+   - how many differ, and the median and largest gap;
+   - for each preset, the would-be list with the day bar's open (as the 8:45 row has it) and with the first trade in its place;
+   - every name whose qualification would change, with both outcomes;
+   - the list difference;
+   - the read's spans, causes, requests and rate left.
+   - A name with no first trade keeps the day bar's open in both lists, so it never shows as changed.
+5. **What it changes elsewhere:** `wouldBeList` gains two optional options, used only by this row: opening prices in place of the day bar's, and an outcomes collector. The list step never passes them, and the result is the same with or without the collector (a test shows it). The 8:45 row is unchanged (a test compares the whole run with and without the record). The new row is added to the stored info events, and `main.ts` gives the watch `data.tradesPageRaw`.
+6. **The reviews:** both review briefs gain an item that reports the difference daily and makes no recommendation, since the choice is his and still open.
+7. **Tests:**
+   - 13 new tests, and the 64 shadow watch tests unchanged;
+   - five deliberate faults (6 pages, no busy check, opening prices ignored, every span asking all names, no wait between tries) are each caught;
+   - full suite 2,955 of 2,955.
