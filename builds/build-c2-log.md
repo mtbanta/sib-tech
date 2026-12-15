@@ -1627,3 +1627,40 @@ Documentation only: no worker change and no deploy. Six read-only agents ran in 
 - The agents' slips: several harness-saved outputs under the home folder (none opened), piped and chained commands, and one inline awk. Guard refusals: 0.
 
 **Next:** extra group 2 round 1 of up to 3 on the branch.
+
+## Decisions file, extra group 2 round 1 (of up to 3) on `9dece16`: CHANGES REQUIRED, and the fixes (written 6:58 PM CT Monday 2026-12-14, by `date` 6:57 PM)
+
+The reviewer's report (a fresh reviewer), received by message (summarized):
+
+- **Verdict:** CHANGES REQUIRED. Nothing falls under checks 2, 7 or 10.
+- **Round 3's three findings:** fixed.
+- **Labels:** the reviewer read all 178 blocks labelled as his words against their sources and found every line his. It read all 62 builder's-record blocks too: none is his words mislabelled in a way that misstates who decided.
+- **The audit:**
+  - a sample of 45 uncorrected figures is all current;
+  - the 19 numbered corrections are true, quoted exactly and point at the right decision;
+  - the 4 code-differs notes are true.
+- **Blocking findings:**
+  1. **The header's account of check 9 is untrue.** It names "the builder" as a mark, which the check deliberately does not have, and implies the opening text is parsed, which it is not.
+  2. **Three notes call option texts his words.** Entries 125, 130 and 133 say so of texts the builder wrote, each with "(Recommended)".
+- **Breaks:** the reviewer's own breaks showed check 9 catches only its listed phrases. Plain builder's wording relabelled as his words passes, and so does the reverse.
+- **Non-blocking notes:**
+  - missing full stops before "Superseded in part" in 13 notes, and a stray ".;" in three;
+  - entry 17's "15 in any 5 seconds" lives on as the shared budget's `BUDGET_PER_5S = 15`;
+  - entry 12's 2.5 s fast-sale wait is noted only in the log;
+  - this log's earlier "Corrected (26 entries ...)" lists 23 entries, the other 3 (entries 124, 125 and 147) being in the code-differs list. **That count is corrected here.**
+- **Slips:**
+  - several large greps were printed straight to the harness;
+  - some short node runs were not time-limited;
+  - output files were read with the Read tool.
+
+  Guard refusals: 0.
+
+**Fixes (extra round 2):**
+1. **The header** now names marks the check really has ("his answer", "Asked", "(Recommended)"). It says that his own messages can name him or "the builder", and that plain wording or his words under the wrong label pass the check, so the labels rest on review (this review read every block labelled as his). It also says the opening text is not parsed.
+2. **The three notes** now say "the builder's wording of the option(s) he chose; only his choice is his". No other note calls anything of the builder's his words; a search for "is his words" or "are his words" finds only Michael's rule itself.
+3. **Non-blocking notes, all taken:**
+   - every note sentence now ends with a full stop before the next part, and joined in-part texts drop a trailing "." or ";";
+   - entry 17 says its 15 in any 5 seconds is now the whole shared budget's;
+   - entry 12's note names the 2.5 s wait and the 3 s measurement, both listed for Michael.
+
+**Proof:** PASS (checks 1 to 4 and 6 to 9), with 184 entries, 240 blocks (178 his words, 62 the builder's record) and 64 in part. All 17 breaks fail.
