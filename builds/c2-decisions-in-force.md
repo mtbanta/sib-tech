@@ -2089,6 +2089,18 @@ Q: Paging fix, part 3 (the trial tools): you chose "Use the helper". I built it,
 A: Own piece, later ("Leave both trial tools exactly as on main today; build the helper into them as a piece of its own after tonight's deploy (re-tuned pacing, a 'look' defined, group 2 review). Group 2 round 2 judges parts 1 only.")
 <!-- copy ends -->
 
+### 197. 2026-12-15 about 12:00 PM CT, live log: "Michael's answers on the trial tools correction and the deploy checkers (Tuesday 2026-12-15, about 12:00 PM CT, in the session), saved verbatim"
+
+Builder's note (not Michael's words): In force: entry 196 stands after the builder's correction, and nobody runs the trial tools until their own piece passes; tonight's deploy uses both deploy checkers as they are, and after it both move onto the shared helper as a small group 1 piece.
+
+<!-- copy begins: Michael's words -->
+Q: Correction to my last question: I wrote that the trial tools run 'only from the Mac, off hours'. That was wrong. Both run during market hours at the mid-day pause, flat, with your own stop on (they do run only from the Mac and are not deployed). Until the helper is built into them, they read open orders in one page, and I will not run them. Does your answer 'Own piece, later' stand?
+A: Stands ("Trial tools stay as on main; nobody runs them until their own piece (helper, re-tuned pacing, a defined look, group 2 review) passes, after tonight's deploy.")
+
+Q: The deploy checkers (offhours-deploy.mjs and midday-deploy.mjs) each read Alpaca's open orders in one page and refuse a deploy if any is there. A cut page still holds at least one order, so neither can wrongly say 'none'; only the count it prints could be low. Your rule says 'one shared helper, used everywhere', but neither part 2 nor part 3 names them. What do you want?
+A: Helper, after tonight ("Tonight's deploy uses the checkers as they are (safe: they can't miss 'not flat'). Then move both onto the helper as a small group 1 piece, since they gate deploys.")
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).

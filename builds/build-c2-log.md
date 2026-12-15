@@ -1123,3 +1123,40 @@ A: Own piece, later ("Leave both trial tools exactly as on main today; build the
 - Note 3 (deploy checkers) goes to Michael, not built.
 
 **Round 3 started** about 11:58 AM CT: a fresh reviewer, the last round allowed, on the review copy moved to `cba43ed`.
+
+## Michael's answers on the trial tools correction and the deploy checkers (Tuesday 2026-12-15, about 12:00 PM CT, in the session), saved verbatim
+
+The builder asked through the session's question tool (the first question corrects the builder's slip above). Each question and his chosen answer, word for word (the label's builder's mark (Recommended) is left out, as in entry 195):
+
+```
+Q: Correction to my last question: I wrote that the trial tools run 'only from the Mac, off hours'. That was wrong. Both run during market hours at the mid-day pause, flat, with your own stop on (they do run only from the Mac and are not deployed). Until the helper is built into them, they read open orders in one page, and I will not run them. Does your answer 'Own piece, later' stand?
+A: Stands ("Trial tools stay as on main; nobody runs them until their own piece (helper, re-tuned pacing, a defined look, group 2 review) passes, after tonight's deploy.")
+
+Q: The deploy checkers (offhours-deploy.mjs and midday-deploy.mjs) each read Alpaca's open orders in one page and refuse a deploy if any is there. A cut page still holds at least one order, so neither can wrongly say 'none'; only the count it prints could be low. Your rule says 'one shared helper, used everywhere', but neither part 2 nor part 3 names them. What do you want?
+A: Helper, after tonight ("Tonight's deploy uses the checkers as they are (safe: they can't miss 'not flat'). Then move both onto the helper as a small group 1 piece, since they gate deploys.")
+```
+
+**Builder's reading (not Michael's words):** entry 196 stands; the trial tools are not run until their piece passes. Tonight's deploy uses both deploy checkers as they are; after it, both move onto the helper as a small group 1 piece. Both go to `builds/c2-decisions-in-force.md` as entry 197.
+
+## The paging fix, group 2 round 3 (the last) on `cba43ed`: PASS; merged as `083abf1`
+
+**Round 3's reviewer** (fresh `build-reviewer`, report by message, summarized): **PASS**, no blocking finding, checks 2, 7 and 10 clean.
+- Faithful: 8 files, the trial tools untouched, no worker file imports the helper yet, both briefs send every count through the script, one helper file.
+- **Non-blocking:**
+  - 5: no core test has a window that stops short, so `complete` always true was not caught.
+  - 6: the output-path test's bad paths fail both parts of the check at once, so dropping either part alone was not caught.
+  - 7: inferred from two live runs: Alpaca's `status=open` leaves out bracket stops in "held" status (25 open rows, all take-profit limits). So "every row is one open order" holds for Alpaca's meaning of open, and the briefs could say the protective stops are not in it.
+  - 8: the script's network part (gap, retries, host, no file on failure) has no tests; checked by reading.
+  - 9: wording.
+- **Runs:** the two test files 16 of 16; full suite 2,997 of 2,997; 26 deliberate breaks, 23 caught (the 3 not caught are notes 5 and 6); live `status=open` reads, nested and flat: 25 rows, 2 requests each, complete.
+- **Slips:** none. 0 guard refusals; the copy is clean; no process left running.
+
+**Merged** into `main` with `--no-ff` as `083abf1` and pushed (push scan clean). The 12:30 analyst uses the script from it.
+
+**Builder:** notes 5 to 8 go into the part 2 build as small follow-ups to the script's tests and the briefs' wording, under group 1's review. Round 3's review copy (`rv/g2-paging`) is no longer needed and is removed.
+
+## The 12:30 review started (Tuesday 2026-12-15, about 12:40 PM CT by `date`)
+
+- The `tue-midday2` wait fired at 18:30:29.9Z: phase `midday2` stored at 18:30:16Z, `midday2Flat: yes`.
+- The analyst (`tue-1230`) started about 12:40 PM CT with the common prompt and the midday brief at `083abf1`. Every Alpaca order count goes through the kept script.
+- **The start was about 10 minutes late:** the builder was in group 2's round 3 and the questions to Michael when the wait fired, and checked its result at 12:39.
