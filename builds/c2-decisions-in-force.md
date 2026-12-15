@@ -2191,6 +2191,7 @@ Not copied: one-time instructions and approvals that were carried out (the build
 - 2026-12-11 about 11:15 AM CT, archive 14: "New session: Michael's instructions (Friday 2026-12-11, about 11:15 AM CT), saved verbatim"
 - 2026-12-12 about 6:32 PM CT, archive 16: "The Fly log reader built and tested once (written 6:31 PM CT by `date`)"
 - 2026-12-13 evening, archive 19: "New session: Michael's instructions (Sunday 2026-12-13, evening), saved verbatim"
+- 2026-12-15 about 9:28 AM CT, live log: "Michael's request on the paging finding (Tuesday 2026-12-15, received about 9:28 AM CT; the last `date` before it read 9:27 AM), saved verbatim" | a read-only report, done the same morning (live log, "The paging finding: who reads Alpaca's order list in nested mode, and whether a page can be cut short")
 
 ## Recorded only in CLAUDE.md
 

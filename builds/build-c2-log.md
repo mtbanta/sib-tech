@@ -541,3 +541,60 @@ Beside it, from the same read: none of the 3,999 orders (entries, sells and legs
 - Note 2 of the narrowing's group 1 round 2 is closed with it.
 
 **A slip, logged as promised:** at about 7:30 AM a process listing (`ps -axo` without a process id filter) gave more output than the tool shows, so the harness saved it to a file under the home folder. That file was not opened. The waits have been checked since with `ps -o pid,etime,command -p 16152,16154,16156` only.
+
+## Michael's request on the paging finding (Tuesday 2026-12-15, received about 9:28 AM CT; the last `date` before it read 9:27 AM), saved verbatim
+
+```
+Your paging finding: check, read only, whether any stack code or review tool reads Alpaca's order list in nested mode with paging (the order sync, close-out reads, the reviews' tools). For each, say whether a page with exit orders could be cut short and orders missed, and the largest page it has actually seen. Report only; nothing built. After the 10:30 review is fine.
+```
+
+**Builder's reading (not Michael's words):** a read-only report: code, the run log (Supabase, read-only transactions) and Alpaca (GET only, paper endpoint, 2 s apart). Nothing built or changed. It was done before the 10:30 review, as there was time.
+
+## The paging finding: who reads Alpaca's order list in nested mode, and whether a page can be cut short (written 9:50 AM CT Tuesday 2026-12-15, by `date` 9:48 AM)
+
+**What Alpaca does today (measured this morning):** with `nested=true`, Alpaca applies the 500 limit to the orders counting their exit legs, then returns only the parent orders. A page can then hold well under 500 orders while more remain, and a reader that stops at "fewer than 500" takes it as the last page. The same windows were read both ways:
+
+| Window | Nested, paged as the worker pages | Flat, paged to the end |
+|---|---|---|
+| 2026-11-18 load day, 10 minutes to 9:18 AM CT (the sync's 3-page read) | 1 page, 182 parents, then stops | 7 pages, 3,224 orders (about 1,000 entries) |
+| 2026-11-16 load day, 10 minutes to 9:30 AM CT | 1 page, 179 parents, then stops | 6 pages, 2,555 orders |
+| 2026-12-10, 8:40 to 9:55 AM CT | 1 page, 149 parents, all of them | 1 page, 499 orders |
+
+So a nested read is cut short once its window holds more than about 500 orders counting legs (about 150 to 180 entries). Every parent order a nested read did return was also in the flat read.
+
+**But on 2026-11-16 and 2026-11-18 the worker's own nested reads got full pages of 500 parents.** The run log's `sync_slow` rows show 2 pages (up to 672 listed) and once 3 pages (1,066 listed, 9:18 AM CT on 2026-11-18). Today the same windows are cut at 182 and 179. So Alpaca answered these reads differently then; when it changed is **unknown** (a guess that it changed at all, from these two facts). The C2 log's "Summary fix" of 2026-11-11 recorded a nested listing that "sent back a short page (172 of 500)", which it put down to Alpaca's slowness; it may have been this. Nothing in the run log can date the change: no sync since 2026-11-18 has faced more than 500 orders (below).
+
+**Each reader** (code read at main `8da2ce0`; `src` is `stacks/cyrus/src`):
+
+1. **The order sync** (`src/risk.ts` `syncOrders` via `listOrdersPaged("all", since, ...)` in `src/alpaca-trading.ts`, nested, stops at a page under 500, up to 3 pages with the live stream up, 20 without).
+   - **Can it be cut?** Yes, if its window holds more than about 500 orders counting legs. It would then mark the list complete (no `order_list_incomplete` row; there are none in the whole run log). The newest entries in the window would be missing. The walk skips them for that look ("not seen in this look"), and they are not looked up by id, since only entries older than the window are. **Nothing is closed by it**: a missing entry is skipped, never counted as gone.
+   - **With the live stream up** the window is the last 10 minutes at most. On 2026-12-09 to 2026-12-15 the most orders in any 10 minutes, legs included, was 198 (2026-12-10). The other days: 184, 144, 192, and 112 today so far. That is well under 500. **On a load day it would be cut**: 2,555 to 3,224 orders in a 10-minute window on 2026-11-16 and 2026-11-18. While cut, the newest entries would go unseen by the sync until they leave the 10-minute window, about 10 minutes, the live updates still covering them.
+   - **With the live stream down** the window runs from the oldest open entry (less 60 s), possibly hours. The most orders in any 60 minutes this month was 474 (2026-12-11), so a window past about an hour could be cut on a normal day. **This has not happened:** every `sync_slow` row since 2026-11-19 (251) ran with the stream live. The run log's `order_stream` rows show the stream went down only at worker starts: 7 starts in market hours, 2026-11-19 to 2026-12-08, each live again within 1 s. A drop would be logged as a warning, and none is.
+   - **Largest page actually seen:** 500 parents (full pages, 2026-11-16 and 2026-11-18; 1,066 over 3 pages). Since 2026-11-19, the largest in a `sync_slow` row is 101 listed, one page (2026-11-25); in December, 71 (2026-12-10). Only slow syncs are logged, so this is the largest recorded, not every sync.
+2. **Open-order reads, paged and not:**
+   - Paged: the close-out (`src/closeout.ts`, `listOrdersPaged("open", ..., 5)`), the sell path's counts of sells already open (`src/sells.ts`, three places, 1 or 5 pages), and the missing-exit check (`src/risk.ts`, 5 pages).
+   - One page: `listOrders("open")` in `src/commands.ts` (two), `src/risk.ts` (three) and `src/worker.ts` (one).
+   - **Can it be cut?** Only if more than about 500 orders, legs included, are open at once. From Alpaca's records, the most orders open at the same moment, held legs counted (an upper bound), was 50, 51, 50, 50 and 50 on 2026-12-09, 10, 11, 14 and 15. The open list at 9:47 AM today held 25 orders (25 nested, 1 leg). A load day's open count was not measured.
+   - **Largest page actually seen:** not recorded in the run log; the measured upper bound is 51.
+3. **The daily summary** (`src/summary-listing.ts` via `listOrdersWindow`, nested, 5-minute windows, stops at a page under 500).
+   - **Can it be cut?** Only past about 500 orders in 5 minutes; this month's most was 129 (2026-12-14). On a load day it would be cut, and its own design already catches it: a window missing 3 or more stored entries is read again in 1-minute windows, and any still missing are looked up one by one. Orders the stack never stored (Alpaca's legs, outside sells) have no such check.
+   - **Largest page actually seen:** not found; no `summary_listing` row is in the run log.
+4. **The deploy checks** (`tools/offhours-deploy.mjs`, `tools/midday-deploy.mjs`): one nested page of open orders, refusing if any is there. A cut page still holds at least one order when any is open, so a cut cannot turn "orders open" into "none". Largest seen: not recorded (they run flat, normally 0).
+5. **The trial tools** (`tools/trail-trials-core.mjs`, `tools/pair-trials.mjs`): one nested page each (open orders, or all orders since a trial began), no paging. Off-hours tests with a handful of orders. Not cut in practice, but not safe on a busy account.
+6. **The reviews' tools:** no review tool is kept in the repo. Each analyst writes its own scripts in the session's scratch folder, and they are gone after the session. The briefs tell them to read Alpaca's orders with `nested=true`: `builds/daily-review-brief.md` ("Where the records are") and `builds/midday-review-brief.md` (the load-window fill rate, item 1). They do not say how to page.
+   - **Can it be cut?** Yes: any analyst script that stops at a page under 500 in nested mode misses orders once its window holds more than about 500 counting legs. A whole trading day always does: 843 to 1,033 orders a day this month.
+   - The mid-day brief has analysts fetch entries missing from Alpaca's listing by client id before counting accepted orders. That catches the stack's own entries, but not legs or other counts.
+   - Whether past review figures were cut **cannot be checked**: the scripts are not kept. Recomputing a past figure with a flat read would measure it.
+   - My own read earlier today was cut exactly this way (see "The missing fill time" above).
+7. **Session tools** (`builds/session-tools/`): none reads Alpaca's order list.
+
+**Summary for Michael:**
+- With the live stream up on normal days, no reader is near the limit. The busiest 10 minutes reached 198 of about 500, and the most open at once was 51.
+- The exposures are:
+  - (a) the sync with the stream down for more than about an hour, not seen since 2026-11-19;
+  - (b) any load day, for the sync (about 10 minutes of blindness for each new entry) and the summary (caught by its re-read and lookups);
+  - (c) the reviews' analysts, whose briefs ask for nested mode without saying how to page.
+- In every case the cut list is reported as complete.
+- Nothing was built or changed.
+
+**Slip, logged:** at about 9:44 AM a Write to `/private/tmp/claude-501/s/160513502140/paging-probe2.mjs` (the scratch folder's parent, missing `scratchpad/`) was refused by the folder guard (rule f). Nothing was written; the file was written to the scratch folder instead.
