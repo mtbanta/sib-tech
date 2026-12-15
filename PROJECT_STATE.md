@@ -29,7 +29,7 @@ The earlier resume note of 2026-12-08 (3:00 AM CT) and the build-night paragraph
 
 ## Current Stage
 
-**Resume note, 2026-12-15 (Tuesday, 4:48 PM CT, by `date` 16:48): stop before a restart.** Read the C2 log's "Handoff for the next session (written 4:48 PM CT Tuesday 2026-12-15, by `date` 16:48)" first. It replaces the 4:20 PM note below for everything it covers.
+**Resume note, 2026-12-15 (Tuesday, 4:48 PM CT, by `date` 16:48): stop before a restart.** Read the C2 log's "Handoff for the next session (written 4:48 PM CT Tuesday 2026-12-15, by `date` 16:48)" first. It replaces the 4:20 PM note (now in `PROJECT_STATE-archive-20.md`) for everything it covers.
 - **Live:** **v74** (`849eb26`, deployed at 4:47 PM CT): v73 plus the two records items (the `worker_stopping` row stored before the exit; the overnight `alpaca_stall_ridden` row also written at the open), group 2 PASS in round 1, full suite 3,005 of 3,005. Rollback: `rollback-v73` (`5b0891e`), then `rollback-v72`; `rollback-v74` marks `849eb26`.
 - **Done tonight:** the daily brief's one-time recount paragraph removed (group 2 PASS in round 1); Michael's instructions saved (entry 203); four proposals written for him, nothing built: (a) the close-out's view age, (b) option Q, (c) paging part 2 (with the re-sell's 2 extra requests explained, entry 201), and the 2:30 trial plan for Thursday 2026-12-17 (files `builds/c2-proposal-*-2026-12-15.md` and `builds/c2-proposal-closeout-230-trial-2026-12-17.md`).
 - **Wednesday 2026-12-16:** limits approved; the three waits as in the handoff, before 10:25 AM CT; the usual reviews; no deploys during market hours. If Michael approves the trial and its review, the 2:30 switch is deployed Wednesday after the close.
