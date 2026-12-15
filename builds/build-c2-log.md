@@ -2355,3 +2355,47 @@ Builder's reading and the start (not Michael's words):
 - **Item 2:** his two answers are entry 191 of `builds/c2-decisions-in-force.md` (two copied blocks under one entry, since the proof allows one entry per source heading), citing "live log". Question 1's work is read only plus a test (tests only, group 1, up to 3 rounds, stopping at a pass), with no change to running code; the Open Issues item of 2026-11-24 stays open until that test passes review.
 - **Item 3:** the C2 log is at 2,322 lines before this entry, under about 2,500, so it is not split now. Today's reviews may take it past 2,500; the split is then due at the next restart or when it passes, whichever comes first.
 - **Item 4:** the three reviews follow `builds/midday-review-brief.md` and `builds/daily-review-brief.md`, each with the shadow watch's windows in full, both opening prices (`shadow_open_compare`), and any `alpaca_stall` or `alpaca_stall_ridden` rows. Each also reports, by his answer to question 2, how often the other opening price would have changed a name's qualification.
+
+## Question 1, the leftover test: built on `leftover-test-2026-12-15`; group 1 round 1 started (written 5:18 AM CT Tuesday 2026-12-15, by `date` 5:17 AM)
+
+**Michael's instruction:** close the 2026-11-24 question only if a test shows, from the code, that a new entry can't open on a stock while an older leftover of it is held; otherwise report how the leftover's shares are protected, and change nothing. Read only plus tests; group 1.
+
+**The builder's reading of the code (not yet reviewed):**
+- **Only the order gate sends a buy.** `src/broker.ts` hands `submitEntry` to the gate alone, and the structure test in `test/gate.test.ts` pins it. The gate decides one signal at a time (its own queue).
+- **The gate refuses an entry on a stock in three ways, any one enough:**
+  - A. its cached view of the account shows the stock held ("already holding this symbol", `src/limits.ts`; nothing before that line in `checkEntry` returns an approval);
+  - B. an entry record on the stock is still open while the view does not show it ("an entry for this symbol is still working", `src/gate.ts`);
+  - C. any held stock has no order from today, so it is carried (every entry is refused).
+- **What clears A:** the view drops a stock only on Alpaca's word: a positions read that does not list it, a live fill whose `position_qty` is 0, or, when a live fill carries no `position_qty`, the entry's own bracket exits adding up to its whole fill (a moved take-profit is linked to the order it replaced by Alpaca's own `replaces` field, so it is not counted twice).
+- **What clears B:** a record closes only when:
+  - its own bracket exits filled its whole fill (Alpaca's order record); or
+  - the order sync's own read of Alpaca's positions (not the cached view) lacks the stock and the fill is over 10 s old; or
+  - a live fill shows the stock flat as above; or
+  - an entry that never filled was cancelled.
+- **So both A and B clear only on Alpaca's own word that the leftover's shares are gone.** A newer entry beside a held leftover would need Alpaca's own records to be wrong. A test cannot show that Alpaca's records are right; that part rests on Alpaca.
+- **A note, not a change:** `limits.ts` describes `heldSymbols` as "symbols held, or with an entry still working", but the gate passes only the held symbols; the working entries are refused separately by check B.
+
+**The test (commit `a4e2d96`, one new file `stacks/cyrus/test/leftover-new-entry-2026-12-15.test.ts`; nothing under `src` changed):** a leftover is an entry filled 20, its take-profit sold 8 and still working, its stop cancelled, 12 shares held. Seven tests:
+1. the order sync keeps the leftover's record open, however old its fill;
+2. a new entry is refused by A and B together, by B alone (the view made to lose the stock), and by A alone (the record closed by hand while Alpaca still lists the shares);
+3. the control: once Alpaca's list is without the stock, the entry still waits ("still working") until the sync closes the record, and only then is sent;
+4. a carried stock (no order from today) refuses every entry (C);
+5. and 6. live updates: a take-profit's partial fill (with `position_qty` 12, and without it) and the stop's cancel keep the stock held in the view and the record open, so the entry is refused;
+7. live updates: the stack's own sale of the 12 frees the view only on Alpaca's 0, and the record stays open, so the entry still waits.
+
+**Results:**
+- The file: 7 of 7. Typecheck clean. The full suite: 2,971 of 2,971.
+- **Deliberate faults, each made in the worktree's copy of `src` and undone (`src` unchanged after; script `mutate-leftover.mjs` in the scratch folder):**
+  - M1, no "already holding" check: caught by 3 tests;
+  - M2, no "still working" check: 3;
+  - M3, no carried check: 1;
+  - M4, the sync closing a record without reading held: 3;
+  - M5, the sync closing on any exit fill: 3;
+  - M6, the stream's own-legs fallback freeing on any exit fill: 1;
+  - M7, the stream ignoring Alpaca's count: 2;
+  - M8, the view re-applying an old drop to a newer read: 1.
+- **Push:** the branch is on GitHub. The builder's `tail -3` cut the push scan's line from the output, so "SECRET SCAN (push): clean" was not seen. The push went through (the hook refuses on any finding or error). Under the rule the builder then scanned by hand: `node scripts/secret-scan.mjs --tree` on the branch's copy printed "SECRET SCAN: clean (538 files, 16 local secret values checked)". The pre-commit scan was also clean.
+
+**Review:** group 1 round 1 (of up to 3), on a clean detached copy at `a4e2d96` in this session's scratch folder. The Open Issues item stays open until the group passes.
+
+**The builder's slips so far:** several commands used `cd ... &&` chains, against the no-inline-code rule; the first test runs used `timeout`, which macOS lacks (no test ran), before the shared time-limit script was used.
