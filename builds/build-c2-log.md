@@ -1377,3 +1377,185 @@ The reviewer's report, received by message (summarized):
   Guard refusals: 0.
 
 **Next:** merge `tests-comments-2026-12-14` into `main` with `--no-ff` (no worker deploy, by Michael's words). The two notes go to the handoff as wording for a later commit, not built now, because group 1 has passed.
+
+## Item 1: unreviewed fixes for round 3's findings, on their own branch; item 2 merged; item 3 in review (written 5:20 PM CT Monday 2026-12-14, by `date` 5:19 PM)
+
+**Item 2** is merged into `main` as `1a4b6dc` (`--no-ff` from `tests-comments-2026-12-14` at `8f631cd`) and pushed (push scan clean). There is no worker deploy, by Michael's words.
+
+**Item 1's fixes.** These are for Michael's choice, and are not merged. They sit on branch `docs-r3-fixes-2026-12-14` at `8fded2e`, pushed by name with the push scan clean. They are made from new copies of the builder's scratch inputs, so the inputs that built `main`'s file are kept. The three fixes:
+
+1. **Builder's lines named.** The notes of the 9 verbatim-headed entries the reviewer named now say which lines are the builder's:
+   - Michael's rulings of 2026-11-14 (Saturday night);
+   - his decisions of 2026-11-17 (about 9:10 AM); its second block's build lines are named as spent build text;
+   - the moved take-profit of 2026-11-18;
+   - the request of 2026-11-19 (evening);
+   - the decisions of 2026-11-24;
+   - the answer of 2026-12-11 (evening);
+   - the answers of 2026-12-12 (evening);
+   - the two answers on round 3 of 2026-12-14;
+   - the answers on the round 3 flag of 2026-12-14.
+
+   The header now says a verbatim-headed block is his words "except lines the note names as the builder's".
+2. **Three entries superseded in part.** The two release 1 entries and the release 2 round 1 fixes entry of 2026-11-09 now have "Superseded in part" lines:
+   - the stuck-retry allowance (40 a minute and 15 in 5 seconds, each counted at 10) was replaced by the redesign approval of 2026-11-14 (decision 1) and then by the decisions of 2026-11-17 (about 8:25 AM), decision 2 (60 within a shared 75);
+   - "never below the reserve of 80" was replaced by change A (a floor of 20).
+
+   The code agrees: `STUCK_RETRY_MINUTE_CAP = 60` in `risk.ts`, and `P1_FLOOR = 20` in `request-budget.ts`. Their notes keep in force what stays: first sales are never limited, fair turns, the clock alert, the 20 s pace, 60 a minute, and the alerts.
+3. **The missing requirement.** A new entry, 24, copies the bold line "Michael's standing requirement (2026-11-11), recorded in CLAUDE.md: ..." from archive 1's "Wednesday 2026-11-11 slowdown investigation: simulation and Fly metrics (written at about 12:40 PM; local and read only)". Its note says it is the builder's record, refined later by his answers of 2026-11-11, his rulings of 2026-11-12 and his decision E of 2026-11-13. Entries after it are renumbered by one.
+
+**The proof on the draft:** `RESULT: PASS (checks 1 to 4 and 6 to 8)`, with 183 entries, 238 blocks, 8 superseded, 55 in part, 50 spent and 2 recorded only in CLAUDE.md.
+
+**Not reviewed.** Merging it needs Michael's choice, either an extra group 2 round on `8fded2e` or another course. `main` keeps the reviewed-and-flagged file from `7bfa315`.
+
+**Disk hygiene.** Removed:
+- item 1's review copy (`rv/g2-docs`);
+- item 2's review copy (`rv/g1-tc`, left clean by its reviewer);
+- item 2's build copy (`wt/tests-comments`, merged and on GitHub).
+
+The last two needed `--force` only for their untracked `node_modules` link.
+
+**Item 3:** group 2 round 1 on `d2cd7dd` is running (a fresh reviewer).
+
+## Item 3, group 2 round 1 (of up to 3) on `d2cd7dd`: PASS (written 5:27 PM CT Monday 2026-12-14, by `date` 5:26 PM)
+
+The reviewer's report (a fresh reviewer), received by message (summarized):
+
+- **Verdict:** PASS, with no blocking findings. Group 2 stops here.
+- **Records only, proved two ways:**
+  - **Reading the diff:**
+    - In `read()`, one start-time read, one push of each failed answer, and one `tellRidden` call between the answering try and `return`;
+    - nothing new is awaited;
+    - `tellRidden` is wholly in try/catch and swallows a rejecting promise;
+    - `once()`, `postOrder`, `replaceOrder`, `cancelOrder` and `cancelAllOrders` are unchanged.
+  - **The reviewer's own equivalence test:**
+    - it ran the old client from `8f631cd` beside the new one;
+    - 1,500 seeded random answer scripts across 12 public paths (reads, entries, sells, the exit-pair sell, replace, cancel, cancel all), some in limited retry scopes;
+    - each with no observer and with a recording, a throwing, a rejecting and a slow observer;
+    - every send, scope charge, wait, final value or error and the fake clock matched the old client exactly;
+    - there were no unhandled rejections.
+  - **The order-path lookup** (`findOrderByClientId` after an unclear send): 5 scripted cases, with and without a scope, all matched the old client. A row came only from a lookup that rode through and was answered.
+- **Cost of the observer:** it runs synchronously before the read returns, about 0.04 ms a call once warm, and only for reads that already took 20 s or more. The delay is bounded and negligible.
+- **The row:**
+  - it is raised only for a read answered on try 2 or 3 with 20,000 ms or more from just before the first try;
+  - it is never raised for a first-try answer, a failed read, a write or a cancel;
+  - its date is New York's at the answer, and its path carries no query.
+- **Bounded:**
+  - at most 20 rows a date, the 20th marked `lastRowToday`;
+  - written only by the worker's pass (on a date change and at the close), as warn rows into the existing run log;
+  - no new table or column, and no Discord;
+  - a restart loses only memory.
+- **The words:** the header and comments are true, with no dashes.
+- **Tests:**
+  - the new file passes 10 of 10;
+  - the reviewer's 15 deliberate breaks of the new code were all caught by the builder's tests;
+  - typecheck clean, and the full suite 2,942 of 2,942.
+- **Checks 2, 7 and 10:** clean. Michael's go is **not needed**: nothing changes how the client sends orders or retries, shown against the old client.
+- **Non-blocking notes:**
+  - reads that alternate dates around New York midnight could in theory reset the count (practically unreachable);
+  - a non-finite time counts with no row (harmless);
+  - a stall that began before a read's first try is counted only from that read's start (the header says one stall can leave several rows);
+  - the data client is not watched, which matches "the Alpaca client's own retries".
+- **Slips:**
+  - one `git show --output=` printed to the screen, and the harness saved 35.3 KB under the home folder (not opened);
+  - it left an empty file in the review copy, deleted later.
+  - The review copy was left clean. Guard refusals: none.
+
+**Next, by Michael's item 3:**
+1. Merge into `main` and push.
+2. Deploy through the off-hours checker from a clean clone of the merged commit, after a full suite there. `rollback-v70` (`8ff28be`) is already on GitHub, checked by `git ls-remote`.
+3. Then mark the new release's rollback branch, and update the CLAUDE.md state line.
+
+## Release 6eed04e deployed (v71): the short-stall hook (written 5:33 PM CT Monday 2026-12-14, by `date` 5:31 PM)
+
+- **The release:**
+  - `main` merged `stall-hook-2026-12-14` at `d2cd7dd` with `--no-ff` as `6eed04e`;
+  - `git diff --stat d2cd7dd main -- stacks` was empty;
+  - pushed after a fetch (GitHub was not ahead; push scan clean) before the deploy;
+  - `main` already held item 2's merge `1a4b6dc`.
+- **The deploy copy:**
+  - a clean clone `--no-local` at `6eed04e`;
+  - the full suite there (through the time-limit script): 2,942 of 2,942, 0 failed;
+  - then the `node_modules` link was removed, and `git status` was clean.
+- **When:** 5:31 PM CT, after the close, the 3:05 PM summary and Tuesday's evening record. The checker showed Tuesday 2026-12-15 already "approved".
+- **The checker:** `offhours-deploy.mjs`, blob `4fbd02c12f64` (the same as v69 and v70).
+  - Check-only, then the deploy: `checkout 6eed04e`, Alpaca clock closed, next open 2026-12-15 9:30 ET, positions 0, open orders 0, today approved. "all checks passed (outside market hours)".
+  - Fly image `deployment-01M9VE95GQ5T7JJPTV7J92Z2X3`; machine `847319a2d79518` "is now in a good state".
+  - Exit 0 at 23:31:06.379Z.
+- **Fly, read with the approved scripts:**
+  - "v71 complete 2026-12-14T23:30:49Z deployment-01M9VE95GQ5T7JJPTV7J92Z2X3";
+  - the machine is started in sjc.
+- **Logs:**
+  - v70's `worker_stopping` (SIGINT, 23:30:52.263Z), then "Main child exited normally with code: 0";
+  - v71's `worker_started` at 23:30:58.200Z with `"deploy":true`, `closeoutMinutesBeforeClose` 15, pauses 10:30 and 12:30, `liveListSize` 25, `liveListTime` "off", `trendPreset` "conservative", `shadowWatch` "on", `watchSetSize` 300;
+  - no error or warn line after the start.
+- **Rollback:**
+  - `rollback-v71` marks `6eed04e`, pushed;
+  - `rollback-v70` (`8ff28be`), `rollback-v69` (`59eb403`) and `rollback-v68` (`a29a368`) stay on GitHub.
+- **CLAUDE.md:**
+  - the state line now names v71;
+  - the v70 line is archived in `builds/claude-md-archive-1.md` after the v69 line, checked EQUAL by script (2,214 bytes);
+  - the range reads "to 2026-12-14 at 3:11 PM, releases v10 to v70".
+- **What runs on Tuesday:** v70's behaviour unchanged, plus `alpaca_stall_ridden` warn rows, records only. A read answered on the client's 2nd or 3rd try 20 s or more after its first try began leaves one. They are written at the close (at most 20).
+
+## Handoff for the next session (written 5:34 PM CT Monday 2026-12-14, by `date` 5:33 PM)
+
+**Live:** v71 (`6eed04e`), deployed at 5:31 PM CT. Rollback: `rollback-v70` (`8ff28be`), then `rollback-v69` (`59eb403`). `main` is at the commit that carries this entry, pushed. Paper trading only; research input for a human decision, never an instruction to act.
+
+**Tonight's three items, in Michael's order:**
+
+1. **Documentation hygiene: stopped at group 2 round 3 (STOP AND FLAG), for Michael's decision.**
+   - Its commits `0fc92cd`, `d5527d3` and `7bfa315` are on `main`:
+     - the decisions file;
+     - split 23 (archive 23, with a live log of open work and recent records);
+     - the proof script;
+     - CLAUDE.md's archiving rule ("Decisions in force ...") and the key-file wording.
+   - The reviewers found the split, CLAUDE.md and `common-rules.txt` true. The three findings left are in the decisions file's content. They are listed in "Item 1, group 2 round 3 (the last allowed) on `7bfa315`: STOP AND FLAG MICHAEL".
+   - Unreviewed fixes for all three are on branch `docs-r3-fixes-2026-12-14` at `8fded2e` (on GitHub, not merged), and the proof passes on them. See "Item 1: unreviewed fixes for round 3's findings, on their own branch; item 2 merged; item 3 in review".
+   - **Question for Michael:** run one extra group 2 round on `8fded2e` and merge it if it passes, or another course?
+   - **Other open questions from item 1, for Michael** (in the item 1 entries):
+     - the two open questions found in archive 1 ("Proposals for tonight (2026-11-12)": if part A fails, deploy part C alone or nothing; the 2026-11-13 mid-day review: does a remainder's fresh stop count as a safety step);
+     - his two answers saved only in `builds/c2-proposal-2026-11-09.md` and `builds/c2-proposal-2026-11-12.md`;
+     - the "Spent" grouping;
+     - entry 47 (the overnight priority kept as standing);
+     - the 2026-11-24 evening answers' item 1 first clause (round 3's note: superseded, or still in force);
+     - entry 3's "back off only on a rate-limit error" against the 2026-11-13 retry rule's "always with backoff".
+   - **The scratch inputs** that generated the decisions file (the classifier records and the assembler, in the session's scratch folder) are not in the repo and may not survive a restart. From now on the file is edited by hand, and `node builds/session-tools/check-decisions-in-force.mjs` must pass after every change.
+2. **The tests-and-comments commit: group 1 PASS in round 1.** It is merged as `1a4b6dc`, with no worker deploy (it is in v71's code, unchanged in behaviour). Group 1's two non-blocking wording notes are for a later commit:
+   - the new test file's header "no round starts more than 5 s after ..." should read "no round started by its own passes ...";
+   - the M11 test's title names `onPass` but checks only `begin`.
+3. **The short-stall hook: group 2 PASS in round 1, deployed as v71.** On Tuesday, look for `alpaca_stall_ridden` warn rows in the run log. They are written at the close, at most 20 a day.
+
+**Tuesday 2026-12-15's three waits** (unchanged from the restart handoff; set them before 10:25 AM CT if the session is open). Copy `builds/session-tools/phase-wait.mjs` into the session's own scratch folder and start each as its own background command (`run_in_background`):
+- 10:30 review: `node phase-wait.mjs tue-midday 2026-12-15 midday 2026-12-15T16:30:30Z 30 300 2026-12-15T19:30:00Z 2026-12-15T19:32:00Z` (first look 10:30:30 AM CT, gives up 1:30 PM, hard exit 1:32 PM). Then follow `builds/midday-review-brief.md`, with the shadow pause1 window and any stall rows.
+- 12:30 review: `node phase-wait.mjs tue-midday2 2026-12-15 midday2 2026-12-15T18:30:30Z 30 300 2026-12-15T20:30:00Z 2026-12-15T20:32:00Z` (it fires on midday2 flat or midday2Skipped; if skipped, just note it), with the shadow pause2 window and any stall rows (both `alpaca_stall` and the new `alpaca_stall_ridden`).
+- End-of-day review: `node phase-wait.mjs tue-eod 2026-12-15 summary 2026-12-15T21:05:30Z 30 300 2026-12-16T03:00:00Z 2026-12-16T03:02:00Z`. Then follow `builds/daily-review-brief.md`, with all three shadow windows summed up for Michael's decision on the shadow list.
+- Each writes `<name>.result` in the scratch folder when it ends. That file is its record after a compaction.
+
+**Slips and refusals this session, for Michael:**
+- Guard refusals: 1 (rule e, a sed pattern that looked like a path; done with the Edit tool and counted).
+- The guard also refused one Read of the memory note `never-source-env-file.md` (rule a). It was not worked around.
+- Agents' slips are in each review entry, mostly small commands outside the time-limit script, and outputs saved by the harness under the home folder. None of those saved outputs was opened.
+- The builder ran `git worktree remove --force` on clean copies whose only untracked file was the `node_modules` link.
+
+**Disk and processes:**
+- Removed, all clean, with their commits on GitHub:
+  - the review copies `rv/g2-docs`, `rv/g1-tc` and `rv/g2-hook`;
+  - the build copies `wt/tests-comments`, `wt/stall-hook` and `wt/docs-r3`;
+  - the deploy clone.
+- `git worktree list` shows only the main checkout.
+- Free space: 74 GB.
+- No wait is set, and no process of this session's is running: every agent finished, and no background command was started.
+- Left as Michael said: `guard-tests-2026-12-09`.
+- **PROJECT_STATE.md** was split (archive 16) at this stop, as the restart handoff asked. Its resume note points here.
+
+## Michael's decision on the documentation hygiene piece (Monday 2026-12-14, received before 6:30 PM CT by `date`), saved verbatim
+
+> Yes: run up to 3 more group 2 rounds on docs-r3-fixes-2026-12-14, stopping at a pass, then merge it into main and push. Two additions before the first round:
+> 1. Every line presented as my words must be my words. Anything of yours (questions, summaries, notes) is labelled as yours.
+> 2. Cross-check every number and limit in the decisions file against my later decisions and the current code, not only the three found. List any you correct.
+> Then send me the smaller open questions about my older decisions as one short list, each with your recommendation, so I can decide them. Documentation only; no worker change, no deploy. When done: log, handoff, push, disk hygiene, stop every process, then "safe to restart". Tuesday's waits stay for the morning session.
+
+**Builder's reading (not Michael's words):**
+- **Addition 1:** every copied block in the decisions file gets a label. A block labelled as Michael's words holds only lines that are wholly his words. Any line that is the builder's, or mixes the builder's words with his (a question, a summary, a "So ..." line, a line quoting him inside the builder's sentence), goes in a block labelled as the builder's record. The proof checks the labels.
+- **Addition 2:** every number and limit in an in-force entry is checked against his later decisions (the decisions file and the C2 log) and the current code (`main`, v71). A number a later decision of his replaced is marked superseded in part. A number where the code differs from a decision still in force, with no later decision, is not "corrected": the code is not touched (documentation only). It is listed for him. Every correction is listed in the log and in the reply.
+- This decision goes into the decisions file as an entry citing the live log.
