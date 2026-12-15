@@ -2162,3 +2162,29 @@ This replaces the 7:25 PM handoff, except for Tuesday's three wait commands, whi
 **Free space:** 76 GB. No worktrees besides the main checkout.
 
 **Processes:** every agent finished; no background command, test or wait process of this session's is running.
+
+## New session: Michael's instructions (Monday 2026-12-14, night), saved verbatim
+
+Received at the start of this session (by `date` 9:41 PM CT, the session's first reading).
+
+```
+New session, Monday 2026-12-14 night. Paper trading only.
+
+Start: read CLAUDE.md, PROJECT_STATE.md's resume note and the handoff at the end of builds/build-c2-log.md. main should be at f4af92e, level with GitHub. Use this session's own scratch folder. Live is v72.
+
+1. Correct my answer 6 (save word for word in the C2 log and fix the decisions-in-force file): "Answer 6: the watch-by-entry-id change stays dropped, as I ruled on 2026-11-24. Nothing is built for it." Group 2, up to 3 rounds, stopping at a pass.
+
+2. Close the test gaps named in the handoff from tonight's reviews (the last build review's gaps, and any other test-only gaps listed there). Tests only, no change to running code. Group 1 for tests that cover money code, group 2 for the rest; up to 3 rounds each, stopping at a pass. No worker deploy.
+
+3. Leave the smaller non-blocking review notes for a later commit. Disk: about 75 GB is fine until I move the strategy data.
+
+If this session is still open Tuesday morning: set Tuesday's three waits from the handoff before 10:25 AM CT.
+
+When done: log, handoff, push (fetch first), disk hygiene, stop every process except any waits, then "safe to restart". Subagents get the folder rule word for word.
+```
+
+Builder's reading (not Michael's words):
+- **Start:** `main` was at `f4af92e`, level with `origin/main` after a fetch; v72 is live (the 9:31 PM handoff). Free space at the start: 76 GB.
+- **Item 1** answers the 9:31 PM handoff's flag on answer 6. In the decisions file, entry 188 goes back to "Superseded" (replaced by entry 73's "Drop the entry-id version.", as before answer 6), entry 73's item 1 is whole again, entry 187's item 6 is listed as superseded in part, and this message becomes entry 190.
+- **Item 2's scope:** the 9:31 PM handoff names three test-only gaps, all from the shadow watch build's group 2 round 3: N10 (no test pins the trades read to the open window), N9 (no test covers a span's cause being cleared after a retry succeeds) and N8 (the median includes equal prices, intended but not pinned). The shadow watch writes records only and sends no order, so they are group 2. No test gap in money code is listed there, so group 1 has nothing to review. The handoff's documentation round 3 notes are about the proof's own checks and one note's wording, not tests; they wait under item 3.
+- **The C2 log is not split at this start** (2,164 lines, under about 2,500), as at the two restarts since split 23 this evening.
