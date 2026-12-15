@@ -29,7 +29,17 @@ The earlier resume note of 2026-12-08 (3:00 AM CT) and the build-night paragraph
 
 ## Current Stage
 
-**Resume note, 2026-12-15 (Tuesday, 1:05 PM CT, by `date`): the paging work stopped by Michael at a clean point.** **Update, 3:15 PM CT (by `date`): step 1 below is done.** Live: **v73** (`5b0891e`, the reviewed narrowing merge: v72 plus the narrowing alone; part 1 of the paging fix is not in it), deployed at 3:12 PM CT after a full suite (2,981 of 2,981); rollback branches `rollback-v72` (`74fce68`), `rollback-v71` (`6eed04e`), and `rollback-v73` marks `5b0891e`. The end-of-day review's analyst is running. See the C2 log's "Release 5b0891e deployed (v73)". Read the C2 log's "Handoff for the next session (written 1:03 PM CT Tuesday 2026-12-15, by `date` 13:02)" and "The paging fix: state at the stop" first.
+**Resume note, 2026-12-15 (Tuesday, 1:05 PM CT, by `date`): the paging work stopped by Michael at a clean point.** **Update, 3:45 PM CT (by `date` 15:41): steps 1 and 2 below are done, and step 3 is replaced by Michael's answers (entries 200 and 201).**
+- The end-of-day review is saved in full in the C2 log. Its one-time recount is done, so the recount paragraph is to be removed from the daily brief, a group 2 text change.
+- **Part 2, by entries 200 and 201:**
+  - his end rule stays, and the symbol filter is dropped;
+  - next is a design so a sale reads open orders less often, brought to him with measurements before anything is built;
+  - the loss stop's re-sell reservation goes from 15 to 17 within part 2, and the cause of its 2 extra requests is recorded in the C2 log when found;
+  - for the close-out retry (49 against 70), the cause is found first and a size brought to him, building nothing;
+  - part 2 is not deployed on the morning of 2026-12-16.
+- The C2 log's "Part 2 of the paging fix: the options' measurements" corrects the flatten headroom: 20 of 72 runs fall below 10 on the branch, with 235 simulated rate-limit answers.
+
+**Update, 3:15 PM CT (by `date`): step 1 below is done.** Live: **v73** (`5b0891e`, the reviewed narrowing merge: v72 plus the narrowing alone; part 1 of the paging fix is not in it), deployed at 3:12 PM CT after a full suite (2,981 of 2,981); rollback branches `rollback-v72` (`74fce68`), `rollback-v71` (`6eed04e`), and `rollback-v73` marks `5b0891e`. The end-of-day review's analyst is running. See the C2 log's "Release 5b0891e deployed (v73)". Read the C2 log's "Handoff for the next session (written 1:03 PM CT Tuesday 2026-12-15, by `date` 13:02)" and "The paging fix: state at the stop" first.
 
 **In order, after the close:**
 1. Deploy the narrowing alone (Michael's answer, entry 198).
