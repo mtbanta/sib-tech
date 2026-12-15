@@ -732,3 +732,36 @@ This replaces the handoff of 1:03 PM. Research input for a human decision, never
   - the review copies and scratch clones of the day.
 - No wait or test process of the session is running. The `tue-eod` wait fired and ended.
 - Figures after the cleanup are in the reply that says "safe to restart".
+
+## New session: Michael's instructions (Tuesday 2026-12-15, evening; received about 4:20 PM CT by `date` 16:20), saved verbatim
+
+In the session, after the restart. His message, word for word:
+
+```
+New session, Tuesday 2026-12-15 evening. Paper trading only.
+
+Start: read CLAUDE.md, PROJECT_STATE.md's resume note, the handoff at the end of builds/build-c2-log.md and builds/c2-decisions-in-force.md. Use this session's own scratch folder. Live is v73 (5b0891e, the narrowing).
+
+Tonight, in this order (my decisions of 2026-12-15 evening, already saved):
+
+1. Builds, group 2, up to 3 rounds each, stopping at a pass:
+- remove the one-time recount paragraph from the daily brief;
+- records only: store the worker_stopping row before the worker exits, and write the overnight ridden-stall row at the open as well as at the close.
+The records items are worker code: full suite, rollback branch for v73 first, deploy through the off-hours checker from a clean copy before 8:00 AM CT.
+
+2. Design proposals, read only, no code (each comes to me with options, costs, test plan and every guess marked):
+a. Close-out view age: when the move phase's read ages past 4 s, take a fresh read and continue moving the remaining positions instead of stopping. Use today's 10:30 (5 held) and 12:30 (0 held) as the cases.
+b. Option Q: start the exit pair (and the lost-exit sale) from Alpaca's live cancel update instead of waiting for the order sync. Use RXO, DNTH, ORA-4, SLS-7 and HIMS as the cases, and say how it avoids deciding the same entry twice.
+c. Paging part 2: the "fewer reads per sale" design for open-order reads on the protective paths, and the cause of the close-out retry's extra requests (49 reserved, up to 70 sent). Measured sizes for each reservation.
+
+3. The 2:30 close-out trial: plan it for one trading day this week (I suggest Thursday 2026-12-17). Say exactly what changes (the close-out time, the last-entry time if it moves, the reviews' comparison against the 2:45 days), how it's switched on the evening before and back the evening after, and the review group. Don't deploy it tonight.
+
+If this session is still open Wednesday morning: set Wednesday's three waits from the handoff before 10:25 AM CT, and run the reviews as usual. No deploys during market hours.
+
+When you stop: log, update the handoff and PROJECT_STATE.md, push (fetch first), disk hygiene, stop every process, then send "safe to restart". Subagents get the folder rule word for word.
+```
+
+**Builder's notes (not Michael's words):**
+- The rollback branch for v73: `rollback-v73` already exists on GitHub at `5b0891e` (checked with `git ls-remote origin` at 4:22 PM CT; `rollback-v72` at `74fce68` too). It is not recreated.
+- Tonight's release, if the records items pass, is `main` (which already holds part 1 of the paging fix, `083abf1`, not imported by the worker) plus the two records items. The reviewer is asked to confirm the worker's imports change only for those two items.
+- The two group 2 pieces (the brief's paragraph, and the two records items together) are reviewed separately, each up to 3 rounds and stopping at a pass.

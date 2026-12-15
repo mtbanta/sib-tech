@@ -2168,6 +2168,19 @@ Builder's note (not Michael's words): In force: (1) the close-out's move phase t
 5. BSP: no action. Remove the one-time recount paragraph from the daily brief (group 2). Build the two records-only items: store the worker_stopping row, and write the overnight stall row at the open too (group 2).
 <!-- copy ends -->
 
+### 203. 2026-12-15 evening about 4:20 PM CT, live log: "New session: Michael's instructions (Tuesday 2026-12-15, evening; received about 4:20 PM CT by `date` 16:20), saved verbatim"
+
+Builder's note (not Michael's words): In force until carried out: each design proposal of item 2 (the close-out view age, option Q, paging part 2's fewer reads per sale and the close-out retry's cause, with measured sizes) comes to him read only, with options, costs, a test plan and every guess marked, before any code; the 2:30 close-out trial is planned for one trading day this week and not deployed on the night of 2026-12-15. The rest (the group 2 builds and their deploy, Wednesday's waits and reviews, no deploys in market hours, the stop steps and the folder rule for subagents, already standing) is that night's plan.
+
+<!-- copy begins: Michael's words -->
+2. Design proposals, read only, no code (each comes to me with options, costs, test plan and every guess marked):
+a. Close-out view age: when the move phase's read ages past 4 s, take a fresh read and continue moving the remaining positions instead of stopping. Use today's 10:30 (5 held) and 12:30 (0 held) as the cases.
+b. Option Q: start the exit pair (and the lost-exit sale) from Alpaca's live cancel update instead of waiting for the order sync. Use RXO, DNTH, ORA-4, SLS-7 and HIMS as the cases, and say how it avoids deciding the same entry twice.
+c. Paging part 2: the "fewer reads per sale" design for open-order reads on the protective paths, and the cause of the close-out retry's extra requests (49 reserved, up to 70 sent). Measured sizes for each reservation.
+
+3. The 2:30 close-out trial: plan it for one trading day this week (I suggest Thursday 2026-12-17). Say exactly what changes (the close-out time, the last-entry time if it moves, the reviews' comparison against the 2:45 days), how it's switched on the evening before and back the evening after, and the review group. Don't deploy it tonight.
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).
