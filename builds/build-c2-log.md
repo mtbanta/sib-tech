@@ -353,3 +353,48 @@ The reviewer's report, received by message (summarized):
   - notes 2 and 3, which are true under the "C2 log means all files" rule;
   - note 4, which is older and not caused by the split. It joins Michael's list of smaller notes for a later commit.
   - The decisions file's opening sentence, "the live C2 log no longer carries copies of his decisions and points here instead", is also left. It describes the standing arrangement, and it is true of every decision before today.
+
+## The narrowing, group 1 round 1 (of up to 3) on `386efcd`: CHANGES REQUIRED (tests only), and the fix (written 7:22 AM CT Tuesday 2026-12-15, by `date`)
+
+The reviewer's report, received by message (summarized):
+
+- **Verdict:** CHANGES REQUIRED. There is one blocking finding, in the tests only. The change in `src/risk.ts` is correct and does what Michael asked and nothing more. Nothing falls under checks 2, 7 or 10.
+- **B1 (blocking):** nothing caught `positionsReadAtMs` being taken after the reads.
+  - The reviewer moved the line to just after `mark("orderListAndPositions")`. The changed file still passed 9 of 9, and the full suite 2,980 of 2,980.
+  - The fake broker's reads do not move the clock, so the time before and after a read was the same number.
+  - A real positions read can take seconds: `read()` makes up to 3 tries with growing waits. A later edit moving the line would reopen part of the route.
+  - The reviewer's scratch probe (`g1n1/probe-slowread.test.ts`) passes on `386efcd` and fails under the break.
+- **Answers to the brief's questions:**
+  1. Faithful, nothing beyond. `>=` is the literal "at least" and adds only the exact 10,000 ms case. The 60 s fallback measured from the read can only close a record later, never sooner.
+  2. `positionsReadAtMs` marks the read: nothing is awaited before the `Promise.all`, and `d.broker` is the raw Alpaca client with no cache. `held` comes only from this read, and a lookup by id never changes `held`.
+  3. Take a record that is waiting to close (final, not held, filled under 10 s before the read):
+     - with its bracket ended, the missing-exit sale's own look finds nothing held, logs `unprotected_position_already_gone`, and sells and posts nothing;
+     - with its bracket intact, nothing is sent;
+     - the gate refuses the stock for about one more sync, and the next sync closes the record.
+     
+     This already happened for fills under 10 s, so it is not new, and it errs on the safe side.
+  4. Clock skew existed before and is not made worse. Only a worker clock 10 s or more ahead of Alpaca's could let a fill after the read count. A clock behind only keeps a record open longer.
+  5. Deliberate breaks:
+     - caught: ages measured at the walk (6 fail), `>` 10,000 (2), `>=` 60,000 (1), the fallback measured at the walk (1), and 9,000 ms (2);
+     - not caught: the read-after break, which is B1.
+  6. Comments true; no dashes.
+- **Non-blocking notes:**
+  - **For Michael, from before this change:** with no fill time from Alpaca, "more than 60 s after creation" cannot prove his 10 s condition. A long-working entry cancelled after a partial fill with an empty `filled_at` could in theory close too soon. Whether Alpaca leaves `filled_at` empty on such orders is the reviewer's guess, not a measurement; one paper order of that kind would settle it. The change makes this narrower, not wider.
+  - The morning's two-entry test (one entry's working take-profit not muting another's missing-exit check) went with the route's setup, which the narrowing makes unreachable through `risk.ts`. The reviewer does not ask for it back.
+- **Housekeeping:** no guard refusals, no prompts. The review copy is clean, and no process of the reviewer's is running.
+
+**The fix, `4d549c4` on `narrowing-2026-12-15` (tests only):**
+- The `gone()` helper gains `readTakesMs`, which moves the clock inside the fake positions read before it answers.
+- A new test covers a read that takes 2 s:
+  - filled 9,000 ms before the read was sent (11,000 before it answered): stays open;
+  - with a 60 s late walk on top: stays open;
+  - filled 10,000 ms before it was sent: gone;
+  - with no fill time, created 59 s before it was sent (61 s before it answered): stays open.
+- The builder's deliberate breaks, each restored after (scratch `narrow-breaks.mjs`), all caught:
+  - read-after: 1 fail;
+  - walk time: 7 fail;
+  - `>` 10,000: 3 fail;
+  - `>=` 60,000: 1 fail.
+- The route file passes 10 of 10. The full suite passes 2,981 of 2,981, and the typecheck is clean. The commit scan and the branch push scan were clean.
+
+**Next:** group 1 round 2 on `4d549c4`.
