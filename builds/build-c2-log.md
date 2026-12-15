@@ -1547,3 +1547,15 @@ The reviewer's report (a fresh reviewer), received by message (summarized):
 - No wait is set, and no process of this session's is running: every agent finished, and no background command was started.
 - Left as Michael said: `guard-tests-2026-12-09`.
 - **PROJECT_STATE.md** was split (archive 16) at this stop, as the restart handoff asked. Its resume note points here.
+
+## Michael's decision on the documentation hygiene piece (Monday 2026-12-14, received before 6:30 PM CT by `date`), saved verbatim
+
+> Yes: run up to 3 more group 2 rounds on docs-r3-fixes-2026-12-14, stopping at a pass, then merge it into main and push. Two additions before the first round:
+> 1. Every line presented as my words must be my words. Anything of yours (questions, summaries, notes) is labelled as yours.
+> 2. Cross-check every number and limit in the decisions file against my later decisions and the current code, not only the three found. List any you correct.
+> Then send me the smaller open questions about my older decisions as one short list, each with your recommendation, so I can decide them. Documentation only; no worker change, no deploy. When done: log, handoff, push, disk hygiene, stop every process, then "safe to restart". Tuesday's waits stay for the morning session.
+
+**Builder's reading (not Michael's words):**
+- **Addition 1:** every copied block in the decisions file gets a label. A block labelled as Michael's words holds only lines that are wholly his words. Any line that is the builder's, or mixes the builder's words with his (a question, a summary, a "So ..." line, a line quoting him inside the builder's sentence), goes in a block labelled as the builder's record. The proof checks the labels.
+- **Addition 2:** every number and limit in an in-force entry is checked against his later decisions (the decisions file and the C2 log) and the current code (`main`, v71). A number a later decision of his replaced is marked superseded in part. A number where the code differs from a decision still in force, with no later decision, is not "corrected": the code is not touched (documentation only). It is listed for him. Every correction is listed in the log and in the reply.
+- This decision goes into the decisions file as an entry citing the live log.
