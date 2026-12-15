@@ -2320,3 +2320,38 @@ This replaces the 9:31 PM handoff, except for Tuesday's three wait commands, whi
   - "folder-guard: refused by rule b (a word that starts with a variable or command output the guard cannot know): *". The command was rerun with literal paths.
 
 **Processes:** both reviewers finished. No background command, test or wait process of this session's is running.
+
+## New session: Michael's instructions (Tuesday 2026-12-15, morning), saved verbatim
+
+Received at the start of this session (by `date` 5:06 AM CT, the session's first reading).
+
+```
+Tuesday 2026-12-15, morning. Paper trading only.
+
+Start: read CLAUDE.md, PROJECT_STATE.md's resume note and the handoff at the end of builds/build-c2-log.md. main should be at aef28db, level with GitHub. Use this session's own scratch folder. Live is v72.
+
+1. Set Tuesday's three waits now, from the handoff's commands (copy builds/session-tools/phase-wait.mjs into your scratch folder, run them as background commands of the session). Confirm each with its process id. Skip the 30-minute checks (I'm at the Mac); check each wait's log after any compaction.
+
+2. My answers to your two questions (save them word for word in the C2 log and the decisions-in-force file):
+- Question 1: "Every held share must stay watched and protected. Close the 2026-11-24 question only if you show from the code, with a test, that a new entry can't open on a stock while an older leftover of it is held. If it can, report how the leftover's shares are protected then, and change nothing without asking me."
+- Question 2: "The opening-price choice stays open until I have 3 to 5 trading days of both prices, starting today. The reviews report, each day, how often the choice would have changed a name's qualification."
+For question 1: read only, plus a test if needed (tests only, group 1, up to 3 rounds, stopping at a pass). No change to running code.
+
+3. If the C2 log is past about 2,500 lines, split it now under the archiving rule. Decisions in force live in builds/c2-decisions-in-force.md, so the live log keeps only open work and recent entries. Prove it byte for byte. Group 2 if any wording changes.
+
+4. The reviews today: the 10:30, 12:30 and end-of-day reviews per their briefs, each reporting the shadow watch's windows in full, both opening prices, and any stall rows.
+
+No deploys during market hours. Log everything, push (fetch first). Subagents get the folder rule word for word.
+```
+
+Builder's reading and the start (not Michael's words):
+- **Start:** `main` was at `aef28db`, level with `origin/main` after a fetch. v72 is live (the 10:00 PM handoff). Free space at the start: 76 GB.
+- **Item 1, the waits:** `phase-wait.mjs` was copied into this session's scratch folder. The three commands of the 5:34 PM handoff of 2026-12-14 were started at about 5:07 AM CT, each as its own background command of the session. `ps` shows them running:
+  - `tue-midday`, process 16152 (first look 10:30:30 AM CT);
+  - `tue-midday2`, process 16154 (first look 12:30:30 PM CT);
+  - `tue-eod`, process 16156 (first look 3:05:30 PM CT).
+  Each writes `<name>.result` in the scratch folder when it ends. After a compaction, that file and `ps` are the record.
+- **A guard refusal (1):** reading the three waits' first output lines from the session's task output folder was refused, word for word: "folder-guard: refused by rule d (claude temporary folders: only this project's; task outputs only this session's own, never from a subagent)". It was not worked around. The process ids above come from `ps` instead, and each wait's `.result` file in the scratch folder is how it is checked.
+- **Item 2:** his two answers are entry 191 of `builds/c2-decisions-in-force.md` (two copied blocks under one entry, since the proof allows one entry per source heading), citing "live log". Question 1's work is read only plus a test (tests only, group 1, up to 3 rounds, stopping at a pass), with no change to running code; the Open Issues item of 2026-11-24 stays open until that test passes review.
+- **Item 3:** the C2 log is at 2,322 lines before this entry, under about 2,500, so it is not split now. Today's reviews may take it past 2,500; the split is then due at the next restart or when it passes, whichever comes first.
+- **Item 4:** the three reviews follow `builds/midday-review-brief.md` and `builds/daily-review-brief.md`, each with the shadow watch's windows in full, both opening prices (`shadow_open_compare`), and any `alpaca_stall` or `alpaca_stall_ridden` rows. Each also reports, by his answer to question 2, how often the other opening price would have changed a name's qualification.

@@ -8,7 +8,7 @@ This file holds every decision of Michael's still in force from the C2 log (`bui
 - The "Builder's note" line says which items of that original are still in force. It is the builder's reading, not Michael's words.
 - Each copied block is the log's original text, byte for byte, as whole lines under the named heading, and carries a label (Michael's decision of 2026-12-14, evening: "Every line presented as my words must be my words. Anything of yours (questions, summaries, notes) is labelled as yours."). A block opened by `<!-- copy begins: Michael's words -->` holds only lines that are wholly his own words. A block opened by `<!-- copy begins: the builder's record (not Michael's words) -->` holds the builder's lines: its questions, options, summaries, readings and notes, and any line that mixes the builder's words with his; there his words are only those in quotation marks. Everything in this file outside the blocks labelled as his words (headings, notes, lists and this text) is the builder's.
 - A block can hold an item that is spent or superseded, on a line of its own or sharing a line with one in force; the note names it.
-- Where two entries differ, the later decision by date rules. Entries are numbered in date order up to 184; entries 185 to 189 were added on 2026-12-14 (night) under Michael's answers of that night (entry 187): 185, 186 and 189 are his older words that only the proposal files held, copied into the live log by his answer 3; 188 was an older answer that his answer 6 returned to force, and it went back to the superseded list when he corrected answer 6 later that night (entry 190). The number 188 is retired, never reused, so the logs' citations of entries 189 and 190 keep their meaning; the proof skips it. Each heading gives its own date.
+- Where two entries differ, the later decision by date rules. Entries are numbered in date order up to 184; entries 185 to 189 were added on 2026-12-14 (night) under Michael's answers of that night (entry 187): 185, 186 and 189 are his older words that only the proposal files held, copied into the live log by his answer 3; 188 was an older answer that his answer 6 returned to force, and it went back to the superseded list when he corrected answer 6 later that night (entry 190). The number 188 is retired, never reused, so the logs' citations of entries 189 and 190 keep their meaning; the proof skips it. Entries from 190 on are again in date order, each added when he makes the decision. Each heading gives its own date.
 
 **Lists follow the entries; none copies text.**
 
@@ -2026,6 +2026,15 @@ Builder's note (not Michael's words): Item 1's quoted answer is in force. It cor
 
 <!-- copy begins: Michael's words -->
 3. Leave the smaller non-blocking review notes for a later commit. Disk: about 75 GB is fine until I move the strategy data.
+<!-- copy ends -->
+
+### 191. 2026-12-15 morning, live log: "New session: Michael's instructions (Tuesday 2026-12-15, morning), saved verbatim"
+
+Builder's note (not Michael's words): Item 2's two answers are in force. Question 1: every held share must stay watched and protected (a standing requirement); the Open Issues item of 2026-11-24 ("once a newer entry opens on a symbol, an older remainder's unprotected shares stop being watched") is closed only if the builder shows from the code, with a test, that a new entry cannot open on a stock while an older leftover of it is held; if it can, the builder reports how the leftover's shares are protected then and changes nothing without asking him. Question 2: the opening-price choice (entry 187, item 7) stays open until he has 3 to 5 trading days of both prices, counted from 2026-12-15, and each day's reviews report how often the choice would have changed a name's qualification. The rest (the waits, the question 1 test's review, the split if due, the day's reviews, no deploys in market hours, the push and the folder rule for subagents, already standing) is that morning's plan.
+
+<!-- copy begins: Michael's words -->
+- Question 1: "Every held share must stay watched and protected. Close the 2026-11-24 question only if you show from the code, with a test, that a new entry can't open on a stock while an older leftover of it is held. If it can, report how the leftover's shares are protected then, and change nothing without asking me."
+- Question 2: "The opening-price choice stays open until I have 3 to 5 trading days of both prices, starting today. The reviews report, each day, how often the choice would have changed a name's qualification."
 <!-- copy ends -->
 
 ## Superseded
