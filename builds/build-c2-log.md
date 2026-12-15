@@ -1664,3 +1664,75 @@ Research input for a human decision, never an instruction to act. Paper trading 
 - **What runs on Wednesday:** v72's behaviour, plus the narrowing. A record counts as "position gone" only when the positions read was sent at least 10 s after the fill. With no fill time from Alpaca, the limit is more than 60 s after the record's creation, measured from the same moment.
 - **Next:** the end-of-day review (its analyst started at about 3:13 PM), then part 2's options to Michael tonight.
 - **Removed:** the deploy clone `deploy-v73`, after this entry. The live release's rollback needs only the `rollback-v72` branch on GitHub.
+
+## Part 2 of the paging fix: the options' measurements, before anything is built (written 3:30 PM CT Tuesday 2026-12-15, by `date` 15:28)
+
+Research input for a human decision, never an instruction to act. Paper trading only. Nothing here is built. The measurements ran in two throwaway clones in the scratch folder (`rv/p2-sym` from the branch at `41e55ea`, `rv/p2-main` at `5b0891e`). Neither is pushed, and both are removed after this entry. Every figure comes from the simulator (`test/sim-broker.ts`) and the repo's own tests, not from Alpaca.
+
+**1. Correction to "The paging fix: state at the stop": the flatten's headroom is much worse than "7 against the 10 required".**
+- That figure was only the first failing case in the test `wake-fix`, "wake-up limits: a full flatten of 1 to 30 positions ... 10 or more left up to 20 positions".
+- The whole sweep was run with the assertions turned into records, on `main` and on the branch: 5 sizes, 3 paths, 2 cancel speeds and 3 seeds, so 90 runs each.
+- The branch run was repeated on a clean copy without any instrumentation. Its output matched the first run byte for byte.
+
+| Positions, path | `main`: fewest left | Branch: fewest left | Rate-limit answers (429), `main` / branch, summed over the 6 runs |
+|---|---|---|---|
+| 1 close-out | 56 | 46 | 0 / 0 |
+| 1 loss stop | 56 | 46 | 0 / 0 |
+| 1 flatten | 40 | 10 | 0 / 0 |
+| 5 close-out | 42 | 16 | 0 / 0 |
+| 5 loss stop | 52 | 40 | 0 / 0 |
+| 5 flatten | 27 | **0** | 0 / **2** |
+| 12 close-out | 35 | **9** | 0 / 0 |
+| 12 loss stop | 46 | 33 | 0 / 0 |
+| 12 flatten | 18 | **0** | 0 / **43** |
+| 20 close-out | 27 | **1** | 0 / 0 |
+| 20 loss stop | 38 | 25 | 0 / 0 |
+| 20 flatten | 11 | **0** | 0 / **42** |
+| 30 close-out | 17 | 0 | 0 / **48** |
+| 30 loss stop | 28 | 15 | 0 / 0 |
+| 30 flatten | 0 | 0 | 0 / **100** |
+
+- **Up to 20 positions** (the test's "10 or more left"): 20 of 72 branch runs fall below 10, against 0 of 72 on `main`.
+- **Rate-limit answers:** none on `main` in any run, against 235 on the branch, in flattens and the 30-position close-out.
+- **Oversells:** 0 on both.
+
+**2. Why (measured): every open-order read now costs 2 requests.**
+- Under Michael's end rule (entry 195: "a page with nothing new ends it"), a read whose first page holds any order needs a second request, which brings back the cursor order and nothing new. Only an empty list ends at 1 request.
+- A count of every simulated order-list read in the tests `night-cancel-once`, `wake-fix` and `release-11`:
+  - open orders: 2,434 reads took 2 pages and 206 took 1, the empty ones;
+  - all orders: 190 took 1 page and 13 took 2;
+  - no open-order read held more than 30 orders.
+- Most of the extra requests come from the Liquidator's own open-order reads (`openOrders`, read up to three times a round at `sells.ts` "openOrdersR"): 360 of 398 reads in one run of the flatten test.
+
+**3. The symbol filter (the open idea): no measured gain.**
+- A read filtered to the sale's symbols still holds that symbol's take-profit, so under the end rule it is still 2 requests, the same as the whole account's read in every measured case (at most 30 open orders, far below one page).
+- It would also split the sale gate's shared view of the whole account (`SellGate.read`, kept for every sale within its age limit) into one read per symbol, so a flatten of several names would make more reads, not fewer (inferred, not measured).
+- Its only gain would be on an account whose open orders fill more than a page. With the live list at 30 names, that has not been seen (inferred).
+- Michael's words were "so they stay one page". A filtered read stays one page only with an exception to his end rule for those reads. That is his decision.
+
+**4. A diagnostic, not an option within his rule: ending a read at a page whose orders, counting their returned legs, are fewer than 500.**
+- In `rv/p2-sym`, `src/order-pages.ts` and the simulator were changed so a read ends at such a page. Results:
+  - the flatten sweep matched `main` in all 90 runs: the same fewest-left in every row, 0 rate-limit answers;
+  - `night-cancel-once`'s "QAA sold no later than on v24" passed again;
+  - the reservations measured as on `main`: stuck retry at most 27 (the branch 38), timed-out stop check 1 (2), timed-out stop try 10 (12);
+  - the full suite showed 39 differing tests (the branch: 70, counted before the trail updates), most of them pinned to the branch's four-request raise.
+- **This is a diagnostic only.** In the simulator, the whole regression comes from the extra end page on each read.
+- **It is not proof about Alpaca.**
+  - The simulator's open lists hold at most 30 orders, so there such an end behaves exactly like the old "under 500" end.
+  - Entry 194 says "never stopping because a page is under 500", and a page under 500 counting its legs is still a page under 500. So this would reverse his rule for the reads it covers.
+  - What Alpaca counts toward the 500 for `status=open` is **not measured**. This morning's reading was that held bracket stops are not listed (inferred). If Alpaca counts orders it does not return, such a read is taken as complete when it is not. These reads are the sale gate's, which counts the sells already open, so an undercount weakens the oversell guard.
+
+**5. What can move the headroom (each needs Michael's yes; nothing is built):**
+- **(a) An exception to the end rule for the protective open-order reads.** It is the diagnostic above, with a margin well below 500, while the order sync and the summary keep full paging. Its risk is the unmeasured count in item 4.
+- **(b) Fewer open-order reads per sale.** The end rule stays, and the Liquidator reads open orders less often. This touches money; it is neither designed nor measured, and a design would come to him first.
+- **(c) Accept the cost.** As built, this changes his "10 or more left" requirement and leaves rate-limit answers in simulated flattens of 5 to 30 positions.
+
+**6. Two reservations that were already over their sizes on `main`** (outside his answer of entry 198; the same on `main`, the branch and the diagnostic):
+- **The loss stop's re-sell:** size 15, at most 17 sent (16 of 239 tries went over).
+- **The close-out retry:** `CLOSEOUT_RETRY_MOST` 49, at most 70 sent (2 of 35 tries went over).
+- A reservation never refuses (`Reservation.charge` counts and lets the request go). An overrun means the budget held back less room than the work used, so other work's estimate of the room left was too high by the overrun.
+
+**Guard refusals this afternoon** (3, each word for word; none was worked around except the third, by the allowed script route):
+- "folder-guard: refused by rule d (claude temporary folders: only this project's; task outputs only this session's own, never from a subagent): /private/tmp/claude-501/-Users-mtbanta-Projects-sib-tech/485fda53-4941-4518-a981-046c9d11840b/tasks/b9ojd55au.output". This was the end-of-day wait's output file. I read its own result file in the scratch folder instead.
+- "folder-guard: refused by rule b (a word that starts with a variable or command output the guard cannot know): *p". This was a `sed` loop over line ranges. I re-ran it as plain `sed -n` calls.
+- "folder-guard: refused by rule e (the settings files and the guard are changed by Michael by hand): /Users/mtbanta/Projects/sib-tech/s#parse("hr-branch.txt")#parse(process.argv[2] ?? "hr-branch.txt")#". This was a `sed` edit to my own scratch script, whose text looked like a path. I made the edit through a script file in the scratch folder (Michael's rule of 2026-12-03 for normal commands).
