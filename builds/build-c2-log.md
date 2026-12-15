@@ -1696,3 +1696,41 @@ The reviewer's report (a fresh reviewer), received by message (summarized):
 5. **Check 9 marks.** Check 9 adds "Michael's answers". It does **not** add plain "word for word:": five of his own messages use it (for example "added to CLAUDE.md word for word:").
 
 **Proof:** `RESULT: PASS (checks 1 to 4 and 6 to 10)`, with 184 entries, 240 blocks (178 his words, 62 the builder's record) and 64 in part. 20 deliberate breaks all fail, including a paraphrase put in quotation marks in a note, a misquoted heading, and entry 19's block relabelled as his.
+
+## Decisions file, extra group 2 round 3 (the last allowed) on `817831d`: PASS (written 7:24 PM CT Monday 2026-12-14, by `date` 7:23 PM)
+
+The reviewer's report (a fresh reviewer), received by message (summarized):
+
+- **Verdict:** PASS, with no blocking findings and nothing under checks 2, 7 or 10. Under Michael's rule the group stops here.
+- **Round 2's fixes:** made, except one. See the correction below.
+- **Labels:**
+  - 120 or more blocks labelled as his words, read against their sources with context (every one in archive 1, entries 78 to 184, the unsure entries, entries 48 and 75, and the 7 lines over 700 characters in full): every line is his;
+  - about 40 builder's-record blocks: none misstates who decided;
+  - no quotation outside the blocks presents the builder's text as his;
+  - the header's account of the labels is true.
+- **Audit:**
+  - about 55 uncorrected figures, all current or marked;
+  - every numbered correction is true, quoted exactly and aimed at the right decision;
+  - all four code-differs notes are true.
+- **Proof:** PASS (checks 1 to 4 and 6 to 10), and check 5 lists 12 copies, all records. 25 breaks were run; the ones that pass show the stated limits of checks 9 and 10.
+- **No dashes and no secrets.** The branch's own commits touch only the decisions file and the proof.
+- **Non-blocking notes** (not built, since the group passed; for a later documentation commit, in the handoff):
+  1. The header's check 10 sentence ("so no paraphrase of the builder's stands in quotation marks") is stronger than the check. The check accepts any text the logs hold, whoever wrote it, and does not scan curly quotes or quotes under 8 characters. A limits clause like check 9's is suggested.
+  2. See the correction below.
+  3. Entries 17 and 18 disagree on "15 in 5 seconds": entry 18 calls it superseded, while entry 17 says it lives on as the shared budget's.
+  4. Entry 52's note names "Free to 75" as in force, but no copy block holds that line.
+  5. Entries 17, 18, 38, 57, 71 and 72 quote option labels as "his choice" or "his answers" without the caveat entries 125, 130 and 133 carry (consistency only).
+  6. Entry 112's in-part line reads awkwardly ("replaced in part by Item 2's ... was overtaken by").
+- **Slips:**
+  - output files read with Read, `cat` and `cut`;
+  - two zsh glob errors printed to the harness, then rerun correctly;
+  - two first breaks aimed at the header's example text, then redone.
+
+  Guard refusals: 0.
+
+**Correction to the extra round 2 entry.** It said "an elided quote is restored whole ('Each piece gets its group 1 or group 2 reviews, at least 3 rounds each')". That is untrue. Entry 167's note and its in-part line still read 'Each piece gets... at least 3 rounds each'. The builder's replacement in the scratch merge step did not match that text, and the builder did not check the output. The "..." marks the cut honestly, both parts are his words, and check 10 passes it.
+
+**Next, by Michael's decision:**
+1. Merge `docs-r3-fixes-2026-12-14` at `817831d` into `main` (`--no-ff`).
+2. Rerun the proof on `main`.
+3. Push.
