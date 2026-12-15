@@ -2236,3 +2236,28 @@ The reviewer's report, received by message (summarized):
 - **Slips:** an unquoted glob that did not run (rerun quoted); one run listed the 22 passing names instead of totals only. Guard refusals: 0. No process of the reviewer's is running.
 
 **Merged:** `shadow-tests-2026-12-14` at `0716b4c` into `main` with `--no-ff`. No worker deploy (Michael's item 2).
+
+## Item 1, group 2 round 1 (of up to 3) on `faa5baf`: PASS; merged into main (written 9:57 PM CT Monday 2026-12-14, by `date` 9:56 PM)
+
+The reviewer's report, received by message (summarized):
+
+- **Verdict:** PASS, with no blocking findings. Under Michael's rule the group stops here.
+- **Found true:**
+  - entry 188 is out of "In force", and its line under "Superseded" is byte for byte its line at `817831d`, with a note naming answer 6, the retired number and entry 190;
+  - entry 73's item 1 is whole again; archive 1 holds the events in this order: his answers of the evening, then the builder's measured report, then the 6:45 PM decisions;
+  - entry 187 names item 6 as superseded in part, and its partial line points at entry 187;
+  - entry 190's two blocks are his words, byte for byte under the live log heading;
+  - nothing in the decisions file, CLAUDE.md, PROJECT_STATE.md or the two review briefs still keeps watching by entry id in force. The briefs' "settled, answer 6: no change" is a different, older answer 6, from the trailing-stop work (first in archive 3);
+  - entry 190's note is a fair reading: item 3's two lines stand until their condition is met, and the 75 GB line does not conflict with the disk hygiene thresholds.
+- **The proof:**
+  - It passes, and also with the live log given for check 5 (its list unchanged).
+  - The reviewer made 10 faulty drafts, and each one fails: entry 188 put back, with or without its Superseded line; 189 renumbered 188; a gap; a duplicate; entries out of order; a partial line naming 188; a partial line renumbered; two entries numbered 189; entry 1 renumbered 0.
+  - The unchanged control passes. One draft passes as expected: a removed partial line whose note remains, the documentation round 3 gap Michael deferred.
+  - The retired-number loop is no weaker for any other number.
+- **Non-blocking notes:**
+  - three lines outside the range are now out of date: PROJECT_STATE.md's resume note and its "As of 2026-12-14 (9:32 PM CT ...)" line (both ask Michael to confirm answer 6), and CLAUDE.md's state line "(entries 185 to 189 ...)". The handoff updates the first two. The CLAUDE.md line stays as v72's release record until the next release replaces it, and the handoff names it;
+  - entry 190's note does not say outright that item 1's other instructions (save, fix, group 2) are that night's plan;
+  - the retired set is fixed in the proof, so a future retirement means editing the proof.
+- **Slips:** one `git show` printed about 293 KB outside the time-limit script, and the harness saved it under the home folder. The reviewer did not open it and reran the command into scratch. One grep ran outside the time-limit script. Guard refusals: 0. No process of the reviewer's is running.
+
+**Merged:** `answer6-2026-12-14` at `faa5baf` into `main` with `--no-ff`; the proof is run again on `main` after the merge.
