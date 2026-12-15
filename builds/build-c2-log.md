@@ -1578,7 +1578,7 @@ Documentation only: no worker change and no deploy. Six read-only agents ran in 
 - **Tonight's decision** is entry 184, citing the live log.
 
 **Addition 2: every number and limit checked.**
-- **What was checked.** The four auditors checked every figure the notes treat as in force (391 figures in all) against his later decisions and the code on `main` (v71):
+- **What was checked.** The four auditors checked every figure the notes treat as in force (391 audit lines in all, including one "none" line for each entry with no figure) against his later decisions and the code on `main` (v71):
   - entries 1 to 46: 64 current, 16 replaced (9 of them not marked);
   - entries 47 to 92: 63 current, 9 replaced (4 not marked);
   - entries 93 to 138: 32 current, 4 replaced (none marked);
