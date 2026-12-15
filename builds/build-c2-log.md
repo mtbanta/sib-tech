@@ -1812,3 +1812,40 @@ Builder's note (not Michael's words): copied by the same answer 3. The source is
 > 8. Agreed: step 3 stays on hold.
 >
 > Group 1 and group 2, up to 3 rounds each, using all the time until 7:30 AM. Deploy only if group 1 passes. Post the "live" line saying whether load afternoon is on. Never print any token or key.
+
+## The documentation commit of Michael's answers: built on `docs-answers-2026-12-14` (written 8:34 PM CT Monday 2026-12-14, by `date` 8:33 PM)
+
+Documentation only. In `builds/c2-decisions-in-force.md` and CLAUDE.md:
+
+- **His answers become entries:** his answers of tonight are entry 187 (two blocks of his words: items 2 to 9, and the build line).
+- **Answer 1:** the builder's open question in archive 1's "Proposals for tonight (Michael's request of 2026-11-12, afternoon; ...)" is closed as spent (entry 187's note).
+- **Answer 3:** his words that only the proposal files held are copied into the live log, byte for byte by script, under the two sections above:
+  - his 2026-11-09 request (the mid-day cycle) is entry 185;
+  - his answers of 2026-11-11, about 10:15 PM, are entry 186.
+  - Entries 16 and 27 now point to them. The header says why entries 185 to 188 stand out of date order, and that the later decision by date rules.
+- **Answer 4:** the Spent list's intro says he kept the grouping.
+- **Answer 5:** entry 48's note says it stays a standing rule.
+- **Answer 6:** the 2026-11-24 evening answers leave the Superseded list and become entry 188.
+  - Its block of his words is item 1, and its note says only the first sentence (watching by entry id) is in force.
+  - The rest of item 1 is listed in part under entry 73.
+  - Entry 73's note says the dropped entry-id version is the blocking one.
+- **Answer 7:**
+  - entries 36, 124, 125 and 147 say he accepted the code's figures;
+  - entry 166 says the choice stays open and that tonight's records-only build records both prices.
+- **Answer 8:** entry 12 says the 3 s measurement is dropped, listed in part. The 2.5 s against his "target 1 to 2 seconds" stays listed: his answer did not cover it.
+- **Answer 9:**
+  - CLAUDE.md's two builder's readings are marked confirmed;
+  - the deadline is 8:00 AM CT in CLAUDE.md's own wording (the rounds rule and the market-hours line), with his words added after the 2026-11-11 quote, which keeps 7:30 AM as he wrote it;
+  - entry 26 and entry 186 list the 7:30 AM time as replaced.
+  - No other current doc names a 7:30 AM deadline; the 7:30 PM times in the review briefs are other things, and `builds/build-c2-brief.md` is saved word for word and never edited.
+- **Round 3's minor notes, all taken:**
+  - the header's check 10 sentence gains its limits (it scans straight quotations of 8 characters or more; it cannot tell who wrote a quoted line the logs hold);
+  - entry 167's quote is given whole, in its note and its in-part line;
+  - entry 18 now agrees with entry 17 on 15 in 5 seconds;
+  - entry 52 says where "Free to 75" is quoted;
+  - entries 17, 18, 38, 57, 71 and 72 carry the option-label caveat;
+  - entry 112's in-part line reads "replaced in part by capped entries, ...: item 2's ...".
+
+**Proof:** `RESULT: PASS (checks 1 to 4 and 6 to 10)`, with 188 entries, 245 blocks (183 his words, 62 the builder's record) and 66 in part. Check 5 lists the same 12 records as before. No dashes added.
+
+**Next:** group 2 round 1 (of up to 3, stopping at a pass).
