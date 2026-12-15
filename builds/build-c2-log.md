@@ -2188,3 +2188,29 @@ Builder's reading (not Michael's words):
 - **Item 1** answers the 9:31 PM handoff's flag on answer 6. In the decisions file, entry 188 goes back to "Superseded" (replaced by entry 73's "Drop the entry-id version.", as before answer 6), entry 73's item 1 is whole again, entry 187's item 6 is listed as superseded in part, and this message becomes entry 190.
 - **Item 2's scope:** the 9:31 PM handoff names three test-only gaps, all from the shadow watch build's group 2 round 3: N10 (no test pins the trades read to the open window), N9 (no test covers a span's cause being cleared after a retry succeeds) and N8 (the median includes equal prices, intended but not pinned). The shadow watch writes records only and sends no order, so they are group 2. No test gap in money code is listed there, so group 1 has nothing to review. The handoff's documentation round 3 notes are about the proof's own checks and one note's wording, not tests; they wait under item 3.
 - **The C2 log is not split at this start** (2,164 lines, under about 2,500), as at the two restarts since split 23 this evening.
+
+## Items 1 and 2 built; group 2 round 1 of each started (written 9:52 PM CT Monday 2026-12-14, by `date` 9:51 PM)
+
+**Item 1, Michael's correction of answer 6 (branch `answer6-2026-12-14`, commit `faa5baf`; documentation and the proof only):**
+- **`builds/c2-decisions-in-force.md`:**
+  - entry 188 (his answers of 2026-11-24, evening) leaves "In force" and goes back to "Superseded", with its line as it stood at `817831d` (before answer 6) and a note naming the correction;
+  - entry 73's item 1 ("Drop the entry-id version.") is whole again: its note no longer names it superseded in part, and its "Superseded in part" line is removed;
+  - entry 187's note names item 6 as replaced, with a "Superseded in part" line;
+  - new entry 190 copies his item 1 and item 3 lines from tonight's message, labelled as his words;
+  - the header's numbering sentence says the number 188 is retired.
+- **The proof (`builds/session-tools/check-decisions-in-force.mjs`):** check 7 required entries numbered 1, 2, 3 with no gap, and found a "Superseded in part" line's entry by its place. Renumbering 189 to 188 would have made the logs' citations of entry 189 point at another entry. So the proof now holds a fixed set of retired numbers (188) that check 7 skips, and finds a partial line's entry by its number (a retired number finds none).
+- **Results:** the proof passes on the branch (189 entries in force, 247 copy blocks). Four faulty drafts each fail: 190 renumbered 191 (a gap), 189 renumbered 188 (a reused number), a "Superseded in part" line naming entry 188, and entry 12 renumbered 13.
+
+**Item 2, the three test gaps (branch `shadow-tests-2026-12-14`, commit `0716b4c`; tests only, nothing under `src` changed):**
+- **N8:** `compareOpens` with gaps 0, 0 and 2: the median is 0 and `differ` is 1.
+- **N9:** a page that fails once with 500 and then answers: the span is complete with no `cause`, after one 2 s wait, and 2 requests.
+- **N10:** a run past the mid-day pause window's row: two `shadow_list` rows (open, pause1), one `shadow_open_compare` row, 3 trades reads, all between the two list rows.
+- **Deliberate faults, each made in the worktree's copy of `src/shadow-watch.ts` and undone (`src` unchanged after):**
+  - zeros left out of the median: caught by N8;
+  - `differ` counting equal prices: caught by N8 and the older `compareOpens` test;
+  - `cause = null` removed: caught by N9;
+  - the read started by any window: caught by N10.
+- **Tests:** the file passes 22 of 22. Typecheck clean. The full suite: 2,963 of 2,964; the one failure was the known midday timing test ("item 4 of 2026-11-16: at most 20 lookups ..."), which passed 33 of 33 alone three times.
+- **Group 1:** nothing to review. No test gap in money code is listed in the 9:31 PM handoff.
+
+**Reviews:** group 2 round 1 (of up to 3) for each item, run in parallel on clean detached copies in this session's scratch folder.
