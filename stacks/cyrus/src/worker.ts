@@ -3476,7 +3476,7 @@ export class Worker {
   // the symbol at all), then ONE try inside the protection loop's claim for the entry (`loop.act`): while the walk's own action for it runs,
   // this stands aside (a `q_start` row says so) and the walk decides as today. No retry of its own. `alpacaAtMs`: the update's own time when
   // it carried one (else its arrival). Never throws. Piece 2 (the same decision): the same try also takes the lost exit of an entry Alpaca
-  // shows filled whole (risk.ts lostExitFinal; the fast sale's own sale), and it stands aside once the fast sale (A5) has taken the entry.
+  // shows filled whole (risk.ts lostExitFinal; the fast sale's own sale); that route alone stands aside once the fast sale (A5) has taken the entry.
   private async liveCancelPair(clientOrderId: string, symbol: string, alpacaAtMs: number): Promise<void> {
     const arrivedMs = this.d.now().getTime();
     const mem = this.syncMemory;
@@ -3497,8 +3497,9 @@ export class Worker {
       let ran = false;
       await this.loop.act(clientOrderId, "live cancel pair", async () => {
         ran = true;
-        // Piece 2: also no once the fast sale (A5) has taken the entry (`dropCappedPartial`: item d, and this try, leave it alone from then on).
-        return liveCancelPairTry(risk, s.day, mem, row, { alpacaAtMs, arrivedMs }, () => this.protectNow(s.closeAt) && this.entryExpiry.cappedCancelSent(clientOrderId));
+        // Piece 2 (its route only): the lost-exit sale stands aside once the fast sale (A5) has taken the entry (`dropCappedPartial`); the
+        // pair route's checks are piece 1's, unchanged.
+        return liveCancelPairTry(risk, s.day, mem, row, { alpacaAtMs, arrivedMs }, () => this.protectNow(s.closeAt), () => this.entryExpiry.cappedCancelSent(clientOrderId));
       });
       if (!ran) handBack("the entry's claim is held (its own action runs), or its last action failed moments ago");
     } catch (err) {

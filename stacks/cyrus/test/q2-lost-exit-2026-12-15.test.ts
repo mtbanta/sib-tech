@@ -139,7 +139,7 @@ test("A5 first: once the fast sale has taken the entry (dropCappedPartial), the 
   soldOnce(s);
 });
 
-test("A5 after the trigger: a try started after the fast sale took the entry stands aside before its lookup (stillProtect); one sale", async () => {
+test("A5 after the trigger: a try started after the fast sale took the entry stands aside after its lookup (the lost-exit route's own guard); one sale", async () => {
   const s = await setup();
   await s.toLost();
   s.w.entryExpiry.dropCappedPartial(s.e.clientOrderId);
@@ -147,7 +147,8 @@ test("A5 after the trigger: a try started after the fast sale took the entry sta
   for (let i = 0; i < 30; i++) await settle();
   const q = s.ev("q_start");
   assert.deepEqual([q.length, q[0]?.data.route], [1, "handed back"], JSON.stringify(q.map((x) => x.data)));
-  assert.match(q[0]!.data.why, /another sale/);
+  assert.equal(q[0]!.data.why, "the fast sale has taken the entry");
+  assert.equal(q[0]!.data.piece, "lost-exit sale");
   assert.equal(s.sim.sellLog.length, 0, "the try sent nothing");
   s.release();
   await s.runOn(7_000, 120);

@@ -3240,7 +3240,8 @@ export function lostExitFinal(o: Order): LostExitFinal {
   return { ok: true, filledQty: o.filledQty, exits };
 }
 export type LiveCancelInfo = { alpacaAtMs: number | null; arrivedMs: number };
-export async function liveCancelPairTry(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: OrderRecord, info: LiveCancelInfo, stillProtect: () => boolean): Promise<{ recheckAt?: number; room?: RoomNeed } | void> {
+// `lostExitAllowed` (piece 2, its route only): false once the fast sale (A5) has taken the entry; the pair route never reads it.
+export async function liveCancelPairTry(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: OrderRecord, info: LiveCancelInfo, stillProtect: () => boolean, lostExitAllowed: () => boolean = () => true): Promise<{ recheckAt?: number; room?: RoomNeed } | void> {
   const id = s.clientOrderId;
   const startedMs = d.now().getTime();
   // Piece 2: which piece the row belongs to is known only from the lookup ("exit pair" or "lost-exit sale"); before it, "either".
@@ -3272,9 +3273,10 @@ export async function liveCancelPairTry(d: RiskDeps, day: DayRecord, mem: SyncMe
         piece = "lost-exit sale";
         const lost = lostExitFinal(o);
         if (!lost.ok) return row("handed back", { why: lost.why, exits: lost.exits, lookupMs });
-        // Asked again after the lookup's await, as for the pair (a close-out, another sale of the whole account, or the fast sale may have
-        // taken the entry meanwhile; the worker's stillProtect also says no once the fast sale has taken it).
+        // Asked again after the lookup's await, as for the pair (a close-out or another sale of the whole account may have started
+        // meanwhile); and, for this route only, the fast sale (A5) may have taken the entry.
         if (!stillProtect()) return row("handed back", { why: "selling is owned by a close-out or another sale", lookupMs });
+        if (!lostExitAllowed()) return row("handed back", { why: "the fast sale has taken the entry", lookupMs });
         if (mem.freshStops.has(id) || mem.stuck.has(id)) return row("handed back", { why: "the entry was taken meanwhile", lookupMs });
         const nowMs = d.now().getTime();
         // From here on the try may send the sale: a walk whose reads began before now must not act on its older copy (its re-check).
