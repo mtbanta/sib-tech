@@ -3216,14 +3216,38 @@ async function fastLostExitSaleInner(d: RiskDeps, day: DayRecord, mem: SyncMemor
 //
 // Records only: one `q_start` row per try (Alpaca's time of the update when known, its arrival here, the lookup's time, the route and the
 // outcome). Never throws.
+//
+// OPTION Q, PIECE 2 (the same decision: "The lost-exit sale is included, as a second piece after the exit-pair piece."): the same try, from
+// the same trigger, claim, once-per-entry set, exclusions and ONE lookup, also takes the lost exit of an entry FILLED WHOLE (the HIMS type of
+// 2026-12-14: the last share filled as the 5 second cancel landed, and Alpaca then cancelled both exits). If that lookup shows the entry
+// filled whole and both exits ended with nothing sold (`lostExitFinal`), it runs the fast sale's own sale at once (cleanupSale "missing"
+// with `fast`, as fastLostExitSale does after its lookup; A5 itself is unchanged) instead of waiting for the walk's missing-exit check. The
+// sell path's own checks stay: no sale above the shares held counting sells already open, and a sale of ours that already covers the entry
+// (A5's, or the walk's) makes this one do nothing ("a sale of ours already covers it"). No retry of its own.
 export const LIVE_CANCEL_KEPT = 2_000;
+const LEG_ENDED = new Set(["canceled", "expired", "rejected"]);
+export type LostExitFinal = { ok: true; filledQty: number; exits: string[] } | { ok: false; why: string; exits: string[] };
+// Option Q, piece 2: Alpaca's own copy of an entry (one lookup) shows a lost exit of an entry filled whole: a buy, filled (all its shares),
+// at least its 2 exits shown, every exit ended (cancelled, expired or rejected) and none of them sold a share. Pure.
+export function lostExitFinal(o: Order): LostExitFinal {
+  const legs = flattenLegs(o).filter((l) => l.side === "sell");
+  const exits = legs.map((l) => l.status);
+  if (o.side !== "buy") return { ok: false, why: "not a buy", exits };
+  if (o.status !== "filled" || !(o.filledQty > 1e-9) || !(o.filledQty >= o.qty - 1e-9)) return { ok: false, why: `the entry is ${o.status} with ${o.filledQty} of ${o.qty} bought, not filled whole`, exits };
+  if (legs.some((l) => l.filledQty > 1e-9)) return { ok: false, why: "an exit has sold shares", exits };
+  if (legs.length < 2) return { ok: false, why: `Alpaca's copy shows ${legs.length} of its 2 exits`, exits };
+  if (!legs.every((l) => LEG_ENDED.has(l.status))) return { ok: false, why: `its exits are ${exits.join("/")}, not both ended`, exits };
+  return { ok: true, filledQty: o.filledQty, exits };
+}
 export type LiveCancelInfo = { alpacaAtMs: number | null; arrivedMs: number };
 export async function liveCancelPairTry(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: OrderRecord, info: LiveCancelInfo, stillProtect: () => boolean): Promise<{ recheckAt?: number; room?: RoomNeed } | void> {
   const id = s.clientOrderId;
   const startedMs = d.now().getTime();
+  // Piece 2: which piece the row belongs to is known only from the lookup ("exit pair" or "lost-exit sale"); before it, "either".
+  let piece = "either";
   const row = (route: string, extra: Record<string, unknown> = {}): void => {
     try {
-      d.log?.("q_start", { symbol: s.symbol, clientOrderId: id, piece: "exit pair", alpacaAt: info.alpacaAtMs !== null ? new Date(info.alpacaAtMs).toISOString() : null, arrivedAt: new Date(info.arrivedMs).toISOString(), msFromAlpaca: info.alpacaAtMs !== null ? Math.max(0, info.arrivedMs - info.alpacaAtMs) : null, msToStart: startedMs - info.arrivedMs, route, ...extra });
+      d.log?.("q_start", { symbol: s.symbol, clientOrderId: id, piece, alpacaAt: info.alpacaAtMs !== null ? new Date(info.alpacaAtMs).toISOString() : null, arrivedAt: new Date(info.arrivedMs).toISOString(), msFromAlpaca: info.alpacaAtMs !== null ? Math.max(0, info.arrivedMs - info.alpacaAtMs) : null, msToStart: startedMs - info.arrivedMs, route, ...extra });
     } catch {
       /* records must never break the try */
     }
@@ -3243,6 +3267,28 @@ export async function liveCancelPairTry(d: RiskDeps, day: DayRecord, mem: SyncMe
       }
       const lookupMs = d.now().getTime() - t0;
       if (!o) return row("handed back", { why: "the lookup found no order", lookupMs });
+      // Option Q, piece 2: an entry Alpaca shows filled whole goes to the lost-exit sale's test, never item d's.
+      if (o.status === "filled") {
+        piece = "lost-exit sale";
+        const lost = lostExitFinal(o);
+        if (!lost.ok) return row("handed back", { why: lost.why, exits: lost.exits, lookupMs });
+        // Asked again after the lookup's await, as for the pair (a close-out, another sale of the whole account, or the fast sale may have
+        // taken the entry meanwhile; the worker's stillProtect also says no once the fast sale has taken it).
+        if (!stillProtect()) return row("handed back", { why: "selling is owned by a close-out or another sale", lookupMs });
+        if (mem.freshStops.has(id) || mem.stuck.has(id)) return row("handed back", { why: "the entry was taken meanwhile", lookupMs });
+        const nowMs = d.now().getTime();
+        // From here on the try may send the sale: a walk whose reads began before now must not act on its older copy (its re-check).
+        mem.liveCancelStarted.set(id, nowMs);
+        if (mem.liveCancelStarted.size > LIVE_CANCEL_KEPT) mem.liveCancelStarted.delete(mem.liveCancelStarted.keys().next().value!);
+        const filledAtMs = Date.parse(o.filledAt ?? "");
+        const fillAtMs = Number.isFinite(filledAtMs) ? filledAtMs : (info.alpacaAtMs ?? info.arrivedMs);
+        // The fast sale's own sale (fastLostExitSale after its lookup: a filled buy, no exit sold, then this), from this try's lookup.
+        const c = await cleanupSale(d, day, mem, s, o, "missing", undefined, { fast: { fillAtMs } });
+        row("lost-exit sale", { lookupMs, attempted: c.attempted, stuck: c.stuck, msToEnd: d.now().getTime() - startedMs });
+        if (c.attempted) mem.protectFirst?.mark(id, s.symbol, "the live cancel update's try");
+        return c.recheckAt !== undefined ? { recheckAt: c.recheckAt } : undefined;
+      }
+      piece = "exit pair";
       const cp = cappedPartialFinal(o);
       if (!cp.ok) return row("handed back", { why: cp.why, exits: cp.exits, lookupMs });
       if (!(s.stopPrice > 0)) return row("handed back", { why: "no stop price recorded", lookupMs });

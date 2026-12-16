@@ -3402,8 +3402,9 @@ export class Worker {
         this.protectFirst.mark(info.clientOrderId, info.symbol, "both exits lost");
         this.lostExitsPending.set(info.clientOrderId, { symbol: info.symbol, at: this.d.now().getTime(), tries: 0 });
         this.loop.wake(info.clientOrderId, this.d.now().getTime(), "protect");
-        // Option Q, piece 1 (Michael's decision 3 of 2026-12-15): a capped entry whose 5 second cancel this worker sent (item d) starts its
-        // one try at once, inside the entry's claim (liveCancelPair). The wake above stays, as the backstop.
+        // Option Q, pieces 1 and 2 (Michael's decision 3 of 2026-12-15): a capped entry whose 5 second cancel this worker sent (item d) starts
+        // its one try at once, inside the entry's claim (liveCancelPair): item d's pair or fresh stop for a part bought, or (piece 2) the
+        // lost-exit sale for an entry filled whole. The wake above stays, as the backstop.
         if (this.entryExpiry.cappedCancelSent(info.clientOrderId)) void this.liveCancelPair(info.clientOrderId, info.symbol, info.atMs);
       },
       entryForGroup: (groupId) => [...this.syncMemory.lastSeen.values()].find((o) => o.groupId === groupId) ?? null,
@@ -3474,11 +3475,12 @@ export class Worker {
   // close-out time, not with the daily loss stop in force, only the newest open entry of its symbol, and here also no other open entry of
   // the symbol at all), then ONE try inside the protection loop's claim for the entry (`loop.act`): while the walk's own action for it runs,
   // this stands aside (a `q_start` row says so) and the walk decides as today. No retry of its own. `alpacaAtMs`: the update's own time when
-  // it carried one (else its arrival). Never throws.
+  // it carried one (else its arrival). Never throws. Piece 2 (the same decision): the same try also takes the lost exit of an entry Alpaca
+  // shows filled whole (risk.ts lostExitFinal; the fast sale's own sale), and it stands aside once the fast sale (A5) has taken the entry.
   private async liveCancelPair(clientOrderId: string, symbol: string, alpacaAtMs: number): Promise<void> {
     const arrivedMs = this.d.now().getTime();
     const mem = this.syncMemory;
-    const handBack = (why: string): void => this.d.log?.("info", "q_start", { symbol, clientOrderId, piece: "exit pair", alpacaAt: new Date(alpacaAtMs).toISOString(), arrivedAt: new Date(arrivedMs).toISOString(), route: "handed back", why });
+    const handBack = (why: string): void => this.d.log?.("info", "q_start", { symbol, clientOrderId, piece: "either", alpacaAt: new Date(alpacaAtMs).toISOString(), arrivedAt: new Date(arrivedMs).toISOString(), route: "handed back", why });
     try {
       if (mem.liveCancelTriggered.has(clientOrderId)) return; // once per entry: a repeated update does nothing
       mem.liveCancelTriggered.add(clientOrderId);
@@ -3495,7 +3497,8 @@ export class Worker {
       let ran = false;
       await this.loop.act(clientOrderId, "live cancel pair", async () => {
         ran = true;
-        return liveCancelPairTry(risk, s.day, mem, row, { alpacaAtMs, arrivedMs }, () => this.protectNow(s.closeAt));
+        // Piece 2: also no once the fast sale (A5) has taken the entry (`dropCappedPartial`: item d, and this try, leave it alone from then on).
+        return liveCancelPairTry(risk, s.day, mem, row, { alpacaAtMs, arrivedMs }, () => this.protectNow(s.closeAt) && this.entryExpiry.cappedCancelSent(clientOrderId));
       });
       if (!ran) handBack("the entry's claim is held (its own action runs), or its last action failed moments ago");
     } catch (err) {
