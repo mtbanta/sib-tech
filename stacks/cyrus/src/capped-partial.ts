@@ -6,7 +6,17 @@
 // option C test answers what Alpaca does") is replaced; his 5:20 PM item 4 ("A partly filled capped entry after stop: keep working as built
 // until Friday's option C test answers what Alpaca does with a cancelled rest") is not.
 //
-// Who does what (one owner, the order sync's walk; nothing here sends anything):
+// Who does what (nothing here sends anything). Until 2026-12-15 the order sync's walk was the one owner of this route. Michael's decision 3
+// of 2026-12-15 (about 6:05 PM CT), word for word: "Option Q: Q1, Alpaca's live cancel update starts a one-entry try with one lookup, using
+// the one-action-per-entry claim plus a re-check before the order sync acts. I accept the change to the one-owner design." So there are now
+// two starters of the same route, never both for one entry at once:
+//   - Option Q, piece 1 (worker.ts liveCancelPair, risk.ts liveCancelPairTry): when the live updates tell that both exits ended with nothing
+//     sold, ONE try, once per entry a day, inside the protection loop's claim for the entry (`loop.act`): one lookup of the entry, and only if
+//     that copy passes `cappedPartialFinal` below, the same route the walk takes (the fresh stop or pair, sized by the sell gate). Anything
+//     else is left to the walk as described next. While the walk's action holds the claim, the try stands aside.
+//   - The walk (risk.ts protectEntry), as described below, re-checks before it acts: a live cancel try that began after its reads began, or a
+//     fresh stop recorded since it decided, and it does nothing and looks again at once.
+// The rest, as before:
 //   - The 5 second limit (entry-expiry.ts): a capped entry partly filled then (from the live updates, or from the read just before the
 //     cancel) gets the same single cancel the unfilled ones get, so its unfilled rest is cancelled; while the stop flag is on (or cannot be
 //     read) it keeps working instead (item 4). A capped entry whose 5 second cancel was sent and whose first fill then arrives in pieces (the

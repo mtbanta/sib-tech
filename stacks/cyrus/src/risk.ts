@@ -423,6 +423,11 @@ export class SyncMemory {
   readonly cappedPartialDone = new Set<string>();
   readonly cappedPartialTold = new Set<string>();
   readonly cappedSettleSeen = new Map<string, { first: number; looks: number }>();
+  // Option Q, piece 1 (Michael's decision 3 of 2026-12-15, about 6:05 PM CT; liveCancelPairTry below): entries whose live cancel update
+  // has started (or stood aside from) its one try, once per entry; and when each try really began (inside the entry's claim), which the
+  // walk's re-check reads. Each at most LIVE_CANCEL_KEPT, oldest dropped first.
+  readonly liveCancelTriggered = new Set<string>();
+  readonly liveCancelStarted = new Map<string, number>();
   // A4 of the proposal of 2026-11-12: entries (client ids) whose remainder is protected by a fresh stop the stack placed.
   readonly freshStops = new Map<string, FreshStop>();
   // The exit pair, answer 3 (2026-11-21): client ids of pairs seen broken (take-profit part filled, or stop leg ended), kept after the entry's
@@ -1260,7 +1265,7 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
   mark("alerts");
   // Michael's change of 2026-11-13 (evening): one look serves every remainder whose list still lags (a list-lag wake of the loop; without the loop, gathered in `ctx.lag`).
   const walk = [...active.filter((s) => !shortRetry(s)), ...active.filter(shortRetry).sort((a, b) => mem.stuck.get(a.clientOrderId)!.lastTriedAt - mem.stuck.get(b.clientOrderId)!.lastTriedAt)];
-  const ctx: WalkCtx = { brokenPairs, d, day, mem, opts, nowMs, listed, held, heldQty, latestPerSymbol, sellingSymbols, lookedUp, listAgeMs, fromMs, createdMs, lateNotice, timedCleanup, unprotected, lag: { until: 0, lookups: 0 }, loop: undefined as unknown as ProtectionHooks };
+  const ctx: WalkCtx = { brokenPairs, d, day, mem, opts, nowMs, listed, held, heldQty, latestPerSymbol, sellingSymbols, lookedUp, listAgeMs, fromMs, createdMs, lateNotice, timedCleanup, unprotected, lag: { until: 0, lookups: 0 }, loop: undefined as unknown as ProtectionHooks, readFromMs: syncStartMs };
   ctx.loop = opts.loop ?? inlineLoop(ctx);
   mem.lastListPages = Math.max(1, listed.pages);
   for (const s of walk) {
@@ -1365,6 +1370,9 @@ interface WalkCtx {
   recheckAt?: number;
   lag: { gap?: number; until: number; lookups: number };
   loop: ProtectionHooks;
+  // Option Q, piece 1: when this sync (or look) began, before any of its reads; the walk's re-check skips an action for an entry whose live
+  // cancel try began at or after it (its copy may be older than that try's pair).
+  readFromMs: number;
 }
 
 // A sync run on its own (no protection loop, as in the risk tests): each action runs as the walk reaches it, and the wakes are gathered into
@@ -1617,6 +1625,15 @@ async function protectEntry(ctx: WalkCtx, s: OrderRecord, o: Order): Promise<voi
     if (cp) noteCappedPartialDecision(d, mem, s, o, cp, cappedStop !== null && asBare ? (exitPairOn(day) ? "fresh stop or exit pair" : "fresh stop") : "today's handling", cappedStop !== null && !asBare ? "another order of the symbol must be cancelled first" : cappedOk && cappedStop === null ? "its fresh-stop route is spent" : null, lookedUp.has(id) ? "lookup" : "listing", nowMs, viewAge(listAgeMs()));
     // Group 2, round 3 (logging only): the cancel's outcome is logged by the sale after it was tried (cleanupSale), not here before it.
     await ctx.loop.act(id, "missing-exit sale", async () => {
+      // Option Q, piece 1 (Michael's decision 3 of 2026-12-15): the re-check before the order sync acts. A live cancel try for this entry
+      // that began at or after this sync's reads began, or a fresh stop (or pair) recorded for it since this walk decided, means this copy may
+      // be older than that try's work: nothing is cancelled or sent, and the entry is looked at again at once (its next look decides from a
+      // fresh copy). Bounded: one wake per skip, and a try runs at most once per entry a day.
+      const qAt = mem.liveCancelStarted.get(id);
+      if (qAt !== undefined && (qAt >= ctx.readFromMs || (mem.freshStops.has(id) && fresh === undefined))) {
+        d.log?.("q_walk_skipped", { symbol: s.symbol, clientOrderId: id, liveCancelStartedAt: new Date(qAt).toISOString(), readFrom: new Date(ctx.readFromMs).toISOString(), freshStopNow: mem.freshStops.has(id) });
+        return { recheckAt: d.now().getTime() };
+      }
       if (pairIds.length > 0) {
         try {
           const t = d.now().getTime();
@@ -3177,5 +3194,72 @@ async function fastLostExitSaleInner(d: RiskDeps, day: DayRecord, mem: SyncMemor
     await cleanupSale(d, day, mem, s, o, "missing", undefined, { fast: { fillAtMs } });
   } catch (err) {
     d.log?.("lost_exit_fast_failed", { symbol: s.symbol, error: (err as Error).message.slice(0, 120) });
+  }
+}
+
+// OPTION Q, PIECE 1 (Michael's decision 3 of 2026-12-15, about 6:05 PM CT, word for word: "Option Q: Q1, Alpaca's live cancel update starts
+// a one-entry try with one lookup, using the one-action-per-entry claim plus a re-check before the order sync acts. I accept the change to the
+// one-owner design. The lost-exit sale is included, as a second piece after the exit-pair piece."). This is the first piece: the exit pair
+// (or fresh stop) of item d's capped entry. The design is builds/c2-proposal-option-q-2026-12-15.md, Q1.
+//
+// The worker calls it inside the protection loop's claim for the entry (`loop.act`), when the live updates tell that both exits of a capped
+// entry whose 5 second cancel this worker sent ended with nothing sold (`onExitsLost`). It makes ONE lookup of the entry (Alpaca's own copy,
+// never the live update's counts) and, only if that copy passes item d's own test (`cappedPartialFinal`: the entry cancelled with some, not
+// all, of its shares bought, both exits cancelled, nothing sold), runs item d's own route: cleanupSale "bare" at the entry's stop price, with
+// `cappedPartial` (a fresh stop, or an exit pair with `pair on`, sized by the sell gate from what is held; the failure handling unchanged).
+// Anything else (an exit still held or pending cancel, the lookup failed or found nothing, the route already spent, a stuck or timed-out
+// record, another open entry or a broken pair on the symbol) does nothing and leaves the entry to today's wake, its settle looks, the
+// follow-ups and the 10 second sync. No retry of its own: one lookup, one try, once per entry a day (the worker's `liveCancelTriggered`).
+// Its requests are a first try of the shared budget (`budget.first`, class P1, counted and never refused, as the walk's own first try and the
+// fast sale), so it never waits for room. The walk's re-check (protectEntry, "missing-exit sale") keeps the walk from acting on a copy older
+// than this try.
+//
+// Records only: one `q_start` row per try (Alpaca's time of the update when known, its arrival here, the lookup's time, the route and the
+// outcome). Never throws.
+export const LIVE_CANCEL_KEPT = 2_000;
+export type LiveCancelInfo = { alpacaAtMs: number | null; arrivedMs: number };
+export async function liveCancelPairTry(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: OrderRecord, info: LiveCancelInfo, stillProtect: () => boolean): Promise<{ recheckAt?: number; room?: RoomNeed } | void> {
+  const id = s.clientOrderId;
+  const startedMs = d.now().getTime();
+  const row = (route: string, extra: Record<string, unknown> = {}): void => {
+    try {
+      d.log?.("q_start", { symbol: s.symbol, clientOrderId: id, piece: "exit pair", alpacaAt: info.alpacaAtMs !== null ? new Date(info.alpacaAtMs).toISOString() : null, arrivedAt: new Date(info.arrivedMs).toISOString(), msFromAlpaca: info.alpacaAtMs !== null ? Math.max(0, info.arrivedMs - info.alpacaAtMs) : null, msToStart: startedMs - info.arrivedMs, route, ...extra });
+    } catch {
+      /* records must never break the try */
+    }
+  };
+  try {
+    if (!stillProtect()) return row("handed back", { why: "selling is owned by a close-out or another sale" });
+    const spent = mem.cappedPartialDone.has(id) ? "its fresh-stop route is spent" : mem.freshStops.has(id) ? "a fresh stop is already recorded" : mem.stuck.has(id) ? "a stuck record exists" : hasTimedOut(mem, id) ? "a timed-out stop" : [...mem.brokenPairIds.values()].some((b) => b.symbol === s.symbol && !b.cancelled) ? "a broken pair on the symbol" : null;
+    if (spent) return row("handed back", { why: spent });
+    if (d.sleep) await budgetOf(d, mem).paceFirst(FIRST_TRY_MOST, "live cancel pair", d.sleep, true);
+    return await withReservation(budgetOf(d, mem).first("live cancel pair"), async () => {
+      let o: Order | null = null;
+      const t0 = d.now().getTime();
+      try {
+        o = await d.broker.findOrderByClientId(id);
+      } catch (err) {
+        return row("handed back", { why: "the lookup failed", error: (err as Error).message.slice(0, 120), lookupMs: d.now().getTime() - t0 });
+      }
+      const lookupMs = d.now().getTime() - t0;
+      if (!o) return row("handed back", { why: "the lookup found no order", lookupMs });
+      const cp = cappedPartialFinal(o);
+      if (!cp.ok) return row("handed back", { why: cp.why, exits: cp.exits, lookupMs });
+      if (!(s.stopPrice > 0)) return row("handed back", { why: "no stop price recorded", lookupMs });
+      // Asked again after the lookup's await (a close-out may have started meanwhile, or the walk may have acted before this claim).
+      if (!stillProtect()) return row("handed back", { why: "selling is owned by a close-out or another sale", lookupMs });
+      if (mem.cappedPartialDone.has(id) || mem.freshStops.has(id)) return row("handed back", { why: "its fresh-stop route was taken meanwhile", lookupMs });
+      const nowMs = d.now().getTime();
+      // From here on the try may place a pair: a walk whose reads began before now must not act on its older copy (its re-check).
+      mem.liveCancelStarted.set(id, nowMs);
+      if (mem.liveCancelStarted.size > LIVE_CANCEL_KEPT) mem.liveCancelStarted.delete(mem.liveCancelStarted.keys().next().value!);
+      noteCappedPartialDecision(d, mem, s, o, cp, exitPairOn(day) ? "fresh stop or exit pair" : "fresh stop", "started by the live cancel update", "lookup", nowMs, viewAge(nowMs - t0));
+      const c = await cleanupSale(d, day, mem, s, o, "bare", undefined, { stopPrice: s.stopPrice, stopCancelledAt: stopLeg(o, mem.trail?.used() === true)?.canceledAt ?? null, learned: learnedGone(mem, id, mem.bareSeen.get(id) ?? nowMs), cappedPartial: { filledQty: cp.filledQty, qty: cp.qty } });
+      row(exitPairOn(day) ? "fresh stop or exit pair" : "fresh stop", { lookupMs, attempted: c.attempted, stuck: c.stuck, freshStopNow: mem.freshStops.has(id), msToEnd: d.now().getTime() - startedMs });
+      if (c.attempted) mem.protectFirst?.mark(id, s.symbol, "the live cancel update's try");
+      return c.recheckAt !== undefined ? { recheckAt: c.recheckAt } : undefined;
+    }, "first");
+  } catch (err) {
+    row("failed", { error: (err as Error).message.slice(0, 120) });
   }
 }
