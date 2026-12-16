@@ -10,7 +10,10 @@ primary_region = "sjc"
   # without this line, is 5 (2:55 PM Central). A whole number from 5 to 30 (15: 2:45 PM Central, or 11:45 AM on a half day).
   # 15 permanently: 2:45 PM Central (Michael's decision 3 of 2026-11-24, after the 2:30 test of Monday 2026-11-23: "Close-out time: set
   # it back to 2:45 PM permanently.").
-  CLOSEOUT_MINUTES_BEFORE_CLOSE = "15"
+  # TRIAL ONLY, ONE DAY: 30 (2:30 PM Central) for Wednesday 2026-12-16 (Michael's decisions of 2026-12-15, about 6:05 PM CT: "1. The 2:30
+  # close-out trial runs tomorrow, Wednesday 2026-12-16, not Thursday."). This commit is on its own branch and is never merged into main;
+  # the switch-back deploy on Wednesday evening brings 15 back. The last entry stays 2:00 PM Central (timed from the close, not from this).
+  CLOSEOUT_MINUTES_BEFORE_CLOSE = "30"
   # The first entry on a normal day, in minutes after the open: 10, so 8:40 AM Central on a regular day (Michael's decision of 2026-12-02,
   # option B of the slow-fill stop proposal: "10 minutes after the open"). Load days keep 5; their window starts at 8:45.
   FIRST_ENTRY_MINUTES_AFTER_OPEN = "10"
