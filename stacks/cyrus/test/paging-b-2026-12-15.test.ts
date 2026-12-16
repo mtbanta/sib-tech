@@ -110,6 +110,10 @@ test("one entry's own sale is unchanged: every look of its wait reads the open l
   assert.equal(fns.filter((f) => f === "positions").length >= opens, true, `${JSON.stringify(w.calls.slice(before).map((c) => [c.fn, c.at - MID]))}`);
   // (The round's own reads before its cancels are positions, then open orders, as before; the wait's looks start after them.)
   for (let i = 2; i < fns.length; i++) if (fns[i] === "open") assert.equal(fns[i + 1], "positions", `open list, then positions: ${JSON.stringify(w.calls.slice(before).map((c) => [c.fn, c.at - MID]))}`);
+  // No look reads positions alone (option A1's skipped look): after the round's own two reads, a positions read not right after an open-orders
+  // read is only the step's own and the one after the sell (2 measured; with option B wrongly applied to this sale, 7). Added after the deliberate break "option B in every sale" passed the checks above.
+  const lone = fns.filter((f, i) => i >= 2 && f === "positions" && fns[i - 1] !== "open").length;
+  assert.ok(lone <= 2, `no positions-only look in a one-entry sale (${lone}): ${JSON.stringify(w.calls.slice(before).map((c) => [c.fn, c.at - MID]))}`);
 });
 
 test("the wait's verdict: whenever the free count holds, the full test (open list OR free count) holds too, whatever the open list shows", () => {

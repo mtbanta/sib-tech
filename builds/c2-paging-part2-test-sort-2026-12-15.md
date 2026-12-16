@@ -75,3 +75,15 @@ Measured over the full suite (a preload logging each reservation's size and use,
 | Trailing-stop raise | 4 | 4 | within its size (entry 195) |
 | Fresh stop lookup (outside scope) | 1 | 3 | reported only |
 | 15 second limit lookup (outside scope) | 2 | 3 | reported only |
+
+## 6. Deliberate breaks of the changed money code (sells.ts)
+
+Each break was applied by `mutate.mjs` in the builder's scratch folder, the tests run (paging-b, closeout-looks, pause), and sells.ts restored byte for byte (checked).
+
+| Break | Caught | By |
+|---|---|---|
+| Remove the after-loop re-read (proposal test plan item 3) | yes, 1 failing | the clock-break test: step 3 never acts on a skipped look's list |
+| Remove the blind-look skip | yes, 4 failing | the blind-skip test, the closeout-looks record, the pause timeline, the close-out retry measurement |
+| Invert A1's free-count check | yes, 6 failing | A1, the clock-break test, closeout-looks (2), pause, the close-out retry measurement |
+| Drop the free count from the wait's holding test | yes, 3 failing | closeout-looks (bounded record; group 2 rounds 1 and 2) |
+| Apply option B to every sale (scope) | first run: NOT caught (0 failing). The one-entry test was strengthened (no positions-only look: 2 measured, 7 under the break); then caught, 1 failing | the one-entry test |
