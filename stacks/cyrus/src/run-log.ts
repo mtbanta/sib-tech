@@ -93,6 +93,10 @@ export const STORED_INFO_EVENTS = new Set([
   "capped_partial_final",
   "capped_partial_protect",
   "capped_partial_skipped",
+  // Option Q, piece 1 (Michael's decision 3 of 2026-12-15; records only): each live cancel try (or its hand-back), and each walk action the
+  // re-check skipped because a live cancel try began after the walk's reads.
+  "q_start",
+  "q_walk_skipped",
   // Michael's approved change of 2026-12-03 (about 6:55 PM CT): an entry Alpaca cancelled after it bought some shares, its exits left held
   // (no protection), found by the missing-exit check, whose sale then sells exactly those shares (one row an entry).
   "held_exits_of_cancelled_entry",

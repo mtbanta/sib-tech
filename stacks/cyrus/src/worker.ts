@@ -31,7 +31,7 @@ import { OrderGate, peakKey } from "./gate.ts";
 import { resetOldShapeFutureDays, armDay, calendarNote, ensureDay, lapseIfUndecided, NextSessionFinder, NudgeTries, postLimitsRequest, postMorningReview, postReminderIfNeeded, postUndecidedNudges, suggestedFromHistory, type MorningSteps } from "./morning.ts";
 import { ProgressGap, RetryBackoff } from "./retry-backoff.ts";
 import { NotFlatWatch, type BeforeOpen } from "./not-flat-watch.ts";
-import { BARE_GRACE_MS, enforceDailyLoss, fastLostExitSale, LossStopMemory, notePairBroken, notePairPartFilled, noteTimedOutStopEnded, settleFreshStop, SyncMemory, sweepEntriesWhileStopped, syncOrders } from "./risk.ts";
+import { BARE_GRACE_MS, enforceDailyLoss, fastLostExitSale, LIVE_CANCEL_KEPT, liveCancelPairTry, LossStopMemory, notePairBroken, notePairPartFilled, noteTimedOutStopEnded, settleFreshStop, SyncMemory, sweepEntriesWhileStopped, syncOrders } from "./risk.ts";
 import { isExitPair } from "./exit-pair.ts";
 import { bracketAt } from "./bracket.ts";
 import { CAPPED_WAIT_MS, cappedAt, cappedEntryAt } from "./capped.ts";
@@ -3402,6 +3402,10 @@ export class Worker {
         this.protectFirst.mark(info.clientOrderId, info.symbol, "both exits lost");
         this.lostExitsPending.set(info.clientOrderId, { symbol: info.symbol, at: this.d.now().getTime(), tries: 0 });
         this.loop.wake(info.clientOrderId, this.d.now().getTime(), "protect");
+        // Option Q, pieces 1 and 2 (Michael's decision 3 of 2026-12-15): a capped entry whose 5 second cancel this worker sent (item d) starts
+        // its one try at once, inside the entry's claim (liveCancelPair): item d's pair or fresh stop for a part bought, or (piece 2) the
+        // lost-exit sale for an entry filled whole. The wake above stays, as the backstop.
+        if (this.entryExpiry.cappedCancelSent(info.clientOrderId)) void this.liveCancelPair(info.clientOrderId, info.symbol, info.atMs);
       },
       entryForGroup: (groupId) => [...this.syncMemory.lastSeen.values()].find((o) => o.groupId === groupId) ?? null,
       onAnyUpdate: (u) => this.moveWatch.onUpdate(u),
@@ -3462,6 +3466,44 @@ export class Worker {
       await fastLostExitSale(this.riskDeps(), s.day, this.syncMemory, row, fillAtMs);
     } catch (err) {
       this.d.log?.("warn", "lost_exit_fast_failed", { symbol, error: (err as Error).message.slice(0, 120) });
+    }
+  }
+
+  // Option Q, piece 1 (Michael's decision 3 of 2026-12-15, about 6:05 PM CT; risk.ts liveCancelPairTry): the live update told that both
+  // exits of a capped entry whose 5 second cancel this worker sent ended with nothing sold. Once per entry a day (`liveCancelTriggered`, at
+  // most LIVE_CANCEL_KEPT kept): the same stand-aside rules as the fast sale (no close-out, mid-day selling or carried sale, not from the
+  // close-out time, not with the daily loss stop in force, only the newest open entry of its symbol, and here also no other open entry of
+  // the symbol at all), then ONE try inside the protection loop's claim for the entry (`loop.act`): while the walk's own action for it runs,
+  // this stands aside (a `q_start` row says so) and the walk decides as today. No retry of its own. `alpacaAtMs`: the update's own time when
+  // it carried one (else its arrival). Never throws. Piece 2 (the same decision): the same try also takes the lost exit of an entry Alpaca
+  // shows filled whole (risk.ts lostExitFinal; the fast sale's own sale); that route alone stands aside once the fast sale (A5) has taken the entry.
+  private async liveCancelPair(clientOrderId: string, symbol: string, alpacaAtMs: number): Promise<void> {
+    const arrivedMs = this.d.now().getTime();
+    const mem = this.syncMemory;
+    const handBack = (why: string): void => this.d.log?.("info", "q_start", { symbol, clientOrderId, piece: "either", alpacaAt: new Date(alpacaAtMs).toISOString(), arrivedAt: new Date(arrivedMs).toISOString(), route: "handed back", why });
+    try {
+      if (mem.liveCancelTriggered.has(clientOrderId)) return; // once per entry: a repeated update does nothing
+      mem.liveCancelTriggered.add(clientOrderId);
+      if (mem.liveCancelTriggered.size > LIVE_CANCEL_KEPT) mem.liveCancelTriggered.delete(mem.liveCancelTriggered.values().next().value!);
+      const s = this.sessionForSync;
+      if (!s) return handBack("no session");
+      if (!this.protectNow(s.closeAt)) return handBack("selling is owned by a close-out or another sale, or the close-out time has come");
+      if (await this.lossStopInForce(s.day.tradeDate)) return handBack("the daily loss stop is in force");
+      const rows = await this.d.store.listOrders(s.day.tradeDate);
+      const row = rows.find((r) => r.clientOrderId === clientOrderId);
+      if (!row || row.closedAt || row.symbol !== symbol) return handBack("no open entry of ours");
+      if (rows.some((r) => r.symbol === symbol && !r.closedAt && r.clientOrderId !== clientOrderId)) return handBack("another open entry of the symbol");
+      const risk = this.riskDeps();
+      let ran = false;
+      await this.loop.act(clientOrderId, "live cancel pair", async () => {
+        ran = true;
+        // Piece 2 (its route only): the lost-exit sale stands aside once the fast sale (A5) has taken the entry (`dropCappedPartial`); the
+        // pair route's checks are piece 1's, unchanged.
+        return liveCancelPairTry(risk, s.day, mem, row, { alpacaAtMs, arrivedMs }, () => this.protectNow(s.closeAt), () => this.entryExpiry.cappedCancelSent(clientOrderId));
+      });
+      if (!ran) handBack("the entry's claim is held (its own action runs), or its last action failed moments ago");
+    } catch (err) {
+      this.d.log?.("warn", "q_start_failed", { symbol, error: (err as Error).message.slice(0, 120) });
     }
   }
 
