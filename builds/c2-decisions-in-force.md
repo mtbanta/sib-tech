@@ -2183,7 +2183,7 @@ c. Paging part 2: the "fewer reads per sale" design for open-order reads on the 
 
 ### 204. 2026-12-15 evening about 6:05 PM CT, live log: "New session: Michael's instructions and decisions (Tuesday 2026-12-15, evening; received about 6:05 PM CT by `date` 18:06), saved verbatim"
 
-Builder's note (not Michael's words): In force: (1) the 2:30 close-out trial runs on Wednesday 2026-12-16 (trial commit T, v74 plus the one fly.toml line, on its own branch, never merged into main; group 1; deployed before 8:00 AM CT or Wednesday runs at 2:45), and the switch-back on Wednesday evening is main with whatever has passed, close-out back at 15, checked in the worker_started row, with the guard against a second 2:30 day; (2) paging part 2 is option B (A1 plus skipping, in whole-account sales, the look before the plain half second), replacing for that look his 2026-11-24 "close-outs unchanged" (entry 73 item 2), skipped looks recorded as "open list not read", every reservation (the re-sell, the close-out retry, the stuck retry) set to the final build's measured real maximum, replacing entry 200's "Raise it to 17"; group 1, not deployed on the night of 2026-12-15; (3) option Q is Q1 (one-entry try from the live cancel update with one lookup, in the one-action-per-entry claim, with a re-check before the order sync acts), the one-owner design changed, built as piece 1 (the exit pair) then piece 2 (the lost-exit sale, which brings the 2026-12-11 backlog item in for this trigger), each group 1, not deployed that night; (4) the close-out view age change is not built (backlog, to revisit before live sizes), replacing entry 202 item 1 and entry 203 item 2a. The rest (the order of the night, Wednesday's waits, no deploys in market hours, the stop steps, the folder rule) is that night's plan.
+Builder's note (not Michael's words): In force: (1) the 2:30 close-out trial runs on Wednesday 2026-12-16 (trial commit T, v74 plus the one fly.toml line, on its own branch, never merged into main; group 1; deployed before 8:00 AM CT or Wednesday runs at 2:45), and the switch-back on Wednesday evening is main with whatever has passed, close-out back at 15, checked in the worker_started row, with the guard against a second 2:30 day; (2) paging part 2 is option B (A1 plus skipping, in whole-account sales, the look before the plain half second), replacing for that look his 2026-11-24 "close-outs unchanged" (entry 73 item 2), skipped looks recorded as "open list not read", every reservation (the re-sell, the close-out retry, the stuck retry) set to the final build's measured real maximum, replacing entry 200's "Raise it to 17"; group 1, not deployed on the night of 2026-12-15; (3) option Q is Q1 (one-entry try from the live cancel update with one lookup, in the one-action-per-entry claim, with a re-check before the order sync acts), the one-owner design changed, built as piece 1 (the exit pair) then piece 2 (the lost-exit sale, which brings the 2026-12-11 backlog item in for this trigger), each group 1, not deployed that night; (4) the close-out view age change is not built (backlog, to revisit before live sizes), replacing entry 202 item 1 and entry 203 item 2a. The rest (the order of the night, Wednesday's waits, no deploys in market hours, the stop steps, the folder rule) is that night's plan. Replaced in part (entry 205, 2026-12-15 about 7:12 PM): instruction 2's group 1 review of paging B tonight is paused; paging B resumes only after he answers the reservation and overdraft design and the wake-limit proposal, and Q is done.
 
 <!-- copy begins: Michael's words -->
 "1. The 2:30 close-out trial runs tomorrow, Wednesday 2026-12-16, not Thursday.
@@ -2205,6 +2205,30 @@ If it can't be deployed by 8:00 AM, Wednesday runs at 2:45 and say so.
 3. Option Q, piece 1 (the exit pair from the live cancel update), then piece 2 (the lost-exit sale), each group 1, up to 3 rounds, stopping at a pass. Not deployed tonight.
 
 Wednesday evening, after the 3:05 PM summary: the switch-back deploy is main with whatever has passed (paging B, Q), with the close-out back at 15 minutes; check the worker_started row shows 15. Plan it in the handoff with the guard against a second 2:30 day.
+<!-- copy ends -->
+
+### 205. 2026-12-15 about 7:12 PM CT, live log: "Michael's answers on paging B and his reprioritisation (Tuesday 2026-12-15, answers received about 7:12 PM CT by `date` 19:12, the message just after), saved verbatim"
+
+Builder's note (not Michael's words): In force: option Q comes first (pieces 1 and 2, group 1, for Wednesday evening's switch-back if they pass); the 2:30 trial deploy before 8:00 AM stays first priority (carried out at 6:18 PM, v75); paging part 2 pauses after the builder writes, as documents only to him, a design for the reservations (the re-sell, the stuck retry, the close-out retry) with the stuck retries' overdraft as part of it, and a proposal on whether the wake limits are still needed; paging B resumes only after he answers them and Q is done; when it resumes, the re-cancel guard (read the open list while a re-cancel is armed) is built with a test pinning the re-cancel at about 2.8 s as before.
+
+<!-- copy begins: the builder's record (not Michael's words) -->
+A: Design first (Recommended)
+<!-- copy ends -->
+
+<!-- copy begins: the builder's record (not Michael's words) -->
+A: Part of the design (Recommended)
+<!-- copy ends -->
+
+<!-- copy begins: the builder's record (not Michael's words) -->
+A: Add the guard, with a test pinning the re-cancel at about 2.8 s as before.
+<!-- copy ends -->
+
+<!-- copy begins: the builder's record (not Michael's words) -->
+A: Review wake limits
+<!-- copy ends -->
+
+<!-- copy begins: Michael's words -->
+Reprioritise: option Q comes first. Build and review Q piece 1, then piece 2, tonight (group 1, up to 3 rounds each, stopping at a pass), for Wednesday evening's switch-back deploy if they pass. Paging part 2 pauses after you write the reservation and overdraft design and the wake-limit proposal (documents only, to me). Paging B resumes only after I answer them and Q is done. The 2:30 trial deploy before 8:00 AM stays first priority.
 <!-- copy ends -->
 
 ## Superseded
@@ -2294,6 +2318,7 @@ Entries above whose original also holds an item or clause that a later decision 
 - Entry 200, 2026-12-15 about 3:35 PM CT, archive 25: "Michael's answers on part 2's options (Tuesday 2026-12-15, about 3:35 PM CT, in the session), saved verbatim" | replaced in part by live log, entry 204, decision 2 ("Reservations are set to the final build's measured real maximums."): the re-sell answer "Raise it to 17", and the close-out retry's "bring you a size" (spent: the size was brought, and is now the measured real maximum)
 - Entry 202, 2026-12-15 evening about 4:10 PM CT, archive 25: "Michael's decisions of 2026-12-15 evening (Tuesday, received about 4:10 PM CT by `date` 16:13), saved verbatim" | replaced in part by live log, entry 204, decision 4 ("Skip the close-out view age change; it goes to the backlog, to revisit before live sizes."): item 1 (the close-out view age); and decision 1: item 3's trial day is Wednesday 2026-12-16
 - Entry 203, 2026-12-15 evening about 4:20 PM CT, archive 26: "New session: Michael's instructions (Tuesday 2026-12-15, evening; received about 4:20 PM CT by `date` 16:20), saved verbatim" | replaced in part by live log, entry 204, decision 4: item 2a (the close-out view age proposal, delivered; the change is not built); items 2b, 2c and 3 were carried out (the proposals and the plan were delivered)
+- Entry 204, 2026-12-15 evening about 6:05 PM CT, live log: "New session: Michael's instructions and decisions (Tuesday 2026-12-15, evening; received about 6:05 PM CT by `date` 18:06), saved verbatim" | replaced in part by live log, entry 205, "Michael's answers on paging B and his reprioritisation (Tuesday 2026-12-15, answers received about 7:12 PM CT by `date` 19:12, the message just after), saved verbatim" ("Paging part 2 pauses after you write the reservation and overdraft design and the wake-limit proposal (documents only, to me)."): instruction 2's group 1 review of paging B on the night of 2026-12-15
 
 ## Spent (one-time, carried out)
 
