@@ -330,6 +330,8 @@ export class Worker {
   private readonly stallLog = new StallLog();
   // Michael's item 3 of 2026-12-14, evening: reads the Alpaca client's tries rode through for 20 s or more (records only; see noteRiddenStall).
   private readonly riddenLog = new RiddenLog();
+  // Michael's decision 5 of 2026-12-15, evening (records only): the trading date whose rows answered before the open were written.
+  private riddenOpenDate = "";
   private lastLossCheckAlert = 0;
   private lastCommandReadOk: number | null = null;
   private startedAtMs: number | null = null;
@@ -1797,6 +1799,12 @@ export class Worker {
     }
     const day = current;
     if (!day.isTradingDay || !day.openAt || !day.closeAt) return;
+    // Michael's decision 5 of 2026-12-15, evening (records only, never throws): at the first pass at or after today's open, the ridden rows
+    // answered before the open (overnight or in the morning) are written, by the clock, approved or not; the rest wait for the close.
+    if (day.tradeDate === date && now >= day.openAt && this.riddenOpenDate !== date) {
+      this.riddenOpenDate = date;
+      this.writeRiddenBefore(day.openAt.getTime());
+    }
     const at = (minutesFromOpen: number) => now >= addMinutes(day.openAt!, minutesFromOpen);
     const alivePending = current.status === "approved" || current.status === "pending";
 
@@ -3587,6 +3595,15 @@ export class Worker {
   private writeRidden(date: string, closed: boolean): void {
     try {
       for (const row of this.riddenLog.take(date, closed)) this.d.log?.("warn", "alpaca_stall_ridden", row);
+    } catch {
+      /* records only */
+    }
+  }
+
+  // Michael's decision 5 of 2026-12-15, evening. Records only, never throws: writes the kept ridden rows answered before `ms` as warn rows.
+  private writeRiddenBefore(ms: number): void {
+    try {
+      for (const row of this.riddenLog.takeAnsweredBefore(ms)) this.d.log?.("warn", "alpaca_stall_ridden", row);
     } catch {
       /* records only */
     }

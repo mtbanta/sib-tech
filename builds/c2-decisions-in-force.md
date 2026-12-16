@@ -1,6 +1,6 @@
 # Michael's decisions in force (build C2)
 
-This file holds every decision of Michael's still in force from the C2 log (`builds/build-c2-log.md` and its archives `builds/build-c2-log-archive-1.md` to `builds/build-c2-log-archive-24.md`), each once, copied word for word from the log, with every copied block labelled as his own words or as the builder's record. It was made under his decision of 2026-12-14 (evening), which is itself an entry below ("New session: Michael's instructions (Monday 2026-12-14, evening; ...)"). The archives keep the originals untouched; the live C2 log no longer carries copies of his decisions and points here instead.
+This file holds every decision of Michael's still in force from the C2 log (`builds/build-c2-log.md` and its archives `builds/build-c2-log-archive-1.md` to `builds/build-c2-log-archive-26.md`), each once, copied word for word from the log, with every copied block labelled as his own words or as the builder's record. It was made under his decision of 2026-12-14 (evening), which is itself an entry below ("New session: Michael's instructions (Monday 2026-12-14, evening; ...)"). The archives keep the originals untouched; the live C2 log no longer carries copies of his decisions and points here instead.
 
 **How to read an entry.**
 
@@ -743,7 +743,7 @@ Builder's note (not Michael's words): Michael's answer "Fix it tonight": a live 
 
 ### 73. 2026-11-24 about 6:45 PM, archive 1: "Michael's decisions on the evening report (2026-11-24, about 6:45 PM CT), saved verbatim"
 
-Builder's note (not Michael's words): item 1 (no change: the existing entry check keeps one position per stock; its "Drop the entry-id version." dropped the change his answers of that evening asked for, watching every position by its own entry id, which was never built) and item 2 (the fresh-stop pause proposal as recommended, single-position sales only, close-outs unchanged). His correction of answer 6 on 2026-12-14 (night; entry 190) confirms item 1 whole: the watch-by-entry-id change stays dropped, and nothing is built for it.
+Builder's note (not Michael's words): item 1 (no change: the existing entry check keeps one position per stock; its "Drop the entry-id version." dropped the change his answers of that evening asked for, watching every position by its own entry id, which was never built) and item 2 (the fresh-stop pause proposal as recommended, single-position sales only, close-outs unchanged). His correction of answer 6 on 2026-12-14 (night; entry 190) confirms item 1 whole: the watch-by-entry-id change stays dropped, and nothing is built for it. Replaced in part (entry 204, decision 2, 2026-12-15 evening): item 2's "close-outs unchanged" no longer holds for the look before the plain half second in whole-account sales (option B skips it).
 
 <!-- copy begins: Michael's words -->
 "1. No change: the existing entry check covers it. Drop the entry-id version.
@@ -2045,15 +2045,15 @@ Builder's note (not Michael's words): In force: the order sync closes a record a
 Build the narrowing: close a record as "position gone" only when the positions read started at least 10 seconds after the fill. Group 1, up to 3 rounds, stopping at a pass. No deploy during market hours; deploy after the close through the off-hours checker, rollback branch for v72 first.
 <!-- copy ends -->
 
-### 193. 2026-12-15 about 9:22 AM CT, live log: "Michael's instruction on the missing fill time (Tuesday 2026-12-15, received about 9:22 AM CT by `date`), saved verbatim"
+### 193. 2026-12-15 about 9:22 AM CT, archive 25: "Michael's instruction on the missing fill time (Tuesday 2026-12-15, received about 9:22 AM CT by `date`), saved verbatim"
 
-Builder's note (not Michael's words): The check was one-time and is done: all 33 partly filled, cancelled capped entries from 2026-12-09 to the morning of 2026-12-15 carry `filled_at` (live log, "The missing fill time: every partly filled, cancelled capped entry since 2026-12-09 carries `filled_at`; the question is closed"). What stays in force is its outcome: the 60 s fallback in `goneForGood` is recorded as not reachable in practice, and the question is closed; it is a measurement over those cases, not a guarantee. His rule "If any don't, list them and tell me before changing anything" would apply again should a later case without `filled_at` be seen.
+Builder's note (not Michael's words): The check was one-time and is done: all 33 partly filled, cancelled capped entries from 2026-12-09 to the morning of 2026-12-15 carry `filled_at` (archive 25, "The missing fill time: every partly filled, cancelled capped entry since 2026-12-09 carries `filled_at`; the question is closed"). What stays in force is its outcome: the 60 s fallback in `goneForGood` is recorded as not reachable in practice, and the question is closed; it is a measurement over those cases, not a guarantee. His rule "If any don't, list them and tell me before changing anything" would apply again should a later case without `filled_at` be seen.
 
 <!-- copy begins: Michael's words -->
 On "when Alpaca gives no fill time": don't wait for a new case. Read only, from Alpaca's records: take every partly filled, cancelled capped entry since 2026-12-09 (the piece d cases) and report whether each carries a fill time (filled_at). If all do, record the fallback as not reachable in practice and close the question. If any don't, list them and tell me before changing anything. Do it before the 10:30 review fires, or after it if time is short.
 <!-- copy ends -->
 
-### 194. 2026-12-15 about 10:36 AM CT, live log: "Michael's paging fix decision (Tuesday 2026-12-15, received about 10:36 AM CT by `date`), saved verbatim"
+### 194. 2026-12-15 about 10:36 AM CT, archive 25: "Michael's paging fix decision (Tuesday 2026-12-15, received about 10:36 AM CT by `date`), saved verbatim"
 
 Builder's note (not Michael's words): In force: every reader of Alpaca's order list pages until a page comes back empty (never stopping because a page is under 500), through one shared helper; every such loop has a page limit and a backoff (and a time limit). The builds (part 1, group 2; part 2, group 1), today's one-time recompute in the end-of-day review, and the deploy after the close are that day's plan.
 
@@ -2065,7 +2065,7 @@ Paging fix (my decision, save word for word): "Every reader of Alpaca's order li
 No deploy during market hours.
 <!-- copy ends -->
 
-### 195. 2026-12-15 about 11:00 to 11:23 AM CT, live log: "Michael's answers on the paging fix (Tuesday 2026-12-15, about 11:00 to 11:23 AM CT, in the session), saved verbatim"
+### 195. 2026-12-15 about 11:00 to 11:23 AM CT, archive 25: "Michael's answers on the paging fix (Tuesday 2026-12-15, about 11:00 to 11:23 AM CT, in the session), saved verbatim"
 
 Builder's note (not Michael's words): In force: (1) a trailing-stop raise is counted as 4 requests (its open-orders read gets a second page), and the trail's own budget is 48 requests a minute (12 in 5 s), keeping 12 raises a minute; the 100-remaining floor for raises is unchanged; (2) the end of Alpaca's order list is a page that brings no order not already read (an empty page too), his reading of entry 194's "until a page comes back empty"; (3) the trial tools read the order list through the shared helper, like every other reader (entry 194, part 3). The question tool's wording of each option is quoted after each answer.
 
@@ -2080,7 +2080,7 @@ Q: Paging fix part 3 (the trial tools): the review found that neither trial tool
 A: Use the helper ("Both trial tools read Alpaca's order list through the shared helper, paging until a page brings nothing new, like every other reader. Their tests are updated; no note needed.")
 <!-- copy ends -->
 
-### 196. 2026-12-15 about 11:50 AM CT, live log: "Michael's answer on the trial tools (Tuesday 2026-12-15, about 11:50 AM CT, in the session), saved verbatim"
+### 196. 2026-12-15 about 11:50 AM CT, archive 25: "Michael's answer on the trial tools (Tuesday 2026-12-15, about 11:50 AM CT, in the session), saved verbatim"
 
 Builder's note (not Michael's words): In force: part 3 of the paging fix (entry 195's "Use the helper") is built as a piece of its own after tonight's deploy (the trial tools' pacing re-tuned, a look defined, a group 2 review); until then both trial tools stay as on `main`. The question's words off hours were the builder's error (the trial tools run at the mid-day pause, flat, with Michael's own stop on), reported to him; this entry stands unless he changes it.
 
@@ -2089,7 +2089,7 @@ Q: Paging fix, part 3 (the trial tools): you chose "Use the helper". I built it,
 A: Own piece, later ("Leave both trial tools exactly as on main today; build the helper into them as a piece of its own after tonight's deploy (re-tuned pacing, a 'look' defined, group 2 review). Group 2 round 2 judges parts 1 only.")
 <!-- copy ends -->
 
-### 197. 2026-12-15 about 12:00 PM CT, live log: "Michael's answers on the trial tools correction and the deploy checkers (Tuesday 2026-12-15, about 12:00 PM CT, in the session), saved verbatim"
+### 197. 2026-12-15 about 12:00 PM CT, archive 25: "Michael's answers on the trial tools correction and the deploy checkers (Tuesday 2026-12-15, about 12:00 PM CT, in the session), saved verbatim"
 
 Builder's note (not Michael's words): In force: entry 196 stands after the builder's correction, and nobody runs the trial tools until their own piece passes; tonight's deploy uses both deploy checkers as they are, and after it both move onto the shared helper as a small group 1 piece.
 
@@ -2099,6 +2099,112 @@ A: Stands ("Trial tools stay as on main; nobody runs them until their own piece 
 
 Q: The deploy checkers (offhours-deploy.mjs and midday-deploy.mjs) each read Alpaca's open orders in one page and refuse a deploy if any is there. A cut page still holds at least one order, so neither can wrongly say 'none'; only the count it prints could be low. Your rule says 'one shared helper, used everywhere', but neither part 2 nor part 3 names them. What do you want?
 A: Helper, after tonight ("Tonight's deploy uses the checkers as they are (safe: they can't miss 'not flat'). Then move both onto the helper as a small group 1 piece, since they gate deploys.")
+<!-- copy ends -->
+
+### 198. 2026-12-15 about 12:40 to 12:55 PM CT, archive 25: "Michael's answers on part 2's reservations and tonight's deploy (Tuesday 2026-12-15, about 12:40 to 12:55 PM CT, in the session), saved verbatim"
+
+Builder's note (not Michael's words): In force: in part 2 of the paging fix, each fixed request reservation of a try grows by one request for each open-orders read in it, measured in the tests by what the try really sends, the per-minute limits unchanged; tonight the narrowing is deployed alone after the close, and part 2 is deployed before 8:00 AM only if it passes group 1, otherwise another evening (spent once deployed).
+
+<!-- copy begins: Michael's words -->
+Q: Paging fix part 2: three money-touching steps reserve a fixed number of Alpaca requests before they start: the timed-out stop's check (2), its sale try (13) and a stuck entry's retry (10). Each includes single-page reads of open orders that now need at least one more page. A timed-out stop's try lets its own retries go only while its reservation has room, so if the extra pages use that room, a protective sale's retry could be refused. How should the reservations change?
+A: Raise by the extra pages ("Each fixed reservation grows by one request for each open-orders read in it (counted in the tests by the requests a try really sends; for example the check 2 to 3). The budget's per-minute limits stay as they are; only what each try sets aside grows.")
+
+Q: Paging fix part 2 (the worker's readers) is bigger than expected. I made the tests' fake brokers page like the real client, and 70 tests now differ. Many are measured timings on money paths: with Alpaca's remaining requests nearly used up, one protective sale finished 18 s later (60.05 s vs 42.05 s); a 5-position flatten kept 7 requests of headroom where the test requires 10. Each has to be examined, and several reservations resized (I will bring you the measured sizes). It will not be ready by the close. Tonight's deploy?
+A: Narrowing alone tonight ("After the close, deploy only the narrowing (group 1 PASS this morning) through the off-hours checker, rollback branch for v72 first. Part 2 continues tonight; deployed before 8:00 AM only if it passes group 1, otherwise another evening.")
+<!-- copy ends -->
+
+### 199. 2026-12-15 about 1:00 PM CT, archive 25: "Michael's stop of the paging work (Tuesday 2026-12-15, received about 1:00 PM CT by `date` 13:01), saved verbatim"
+
+Builder's note (not Michael's words): In force: the paging work stopped at a clean point on 2026-12-15; for part 2, the options (the symbol-filtered reads for the protective steps among them) and the measured sizes go to Michael before anything is built. One-time and spent once done: the work-in-progress branch, the state entry, the handoff and PROJECT_STATE.md, the two reviews sent; no paging questions until after the close of 2026-12-15.
+
+<!-- copy begins: Michael's words -->
+Stop the paging work at the next clean point, and write it up so tonight's session can pick it up with no ambiguity:
+
+1. Commit the part 2 work in progress to its own branch and push it (fetch first). It's unreviewed and not merged; say so in the commit message.
+
+2. In the C2 log, one entry for the paging fix's state:
+- my decisions so far, word for word: the shared helper and the end-of-list rule ("a page with nothing new ends it"); a raise counts as 4 requests and the trail budget goes from 36 to 48 a minute; trial tools stay as they are, unrun, until their own later piece; deploy checkers move onto the helper after tonight (group 1); reservations grow by the pages each try really sends; the narrowing deploys alone after today's close;
+- what's done (part 1, the review helper and briefs, with its review state);
+- what's left in part 2: the 70 differing tests, the reservation sizes still to measure, the 18 s slower protective sale (60.05 s against 42.05 s) and the flatten's headroom (7 against the 10 required);
+- the open idea for tonight: protective steps reading open orders filtered to their own symbol, so they stay one page, while the sync and summary page fully. Options and measured sizes come to me tonight before anything is built.
+
+3. Update the handoff and PROJECT_STATE.md with the same, plus: the narrowing deploys after the close (rollback branch for v72 first), then the end-of-day review.
+
+4. Send me the 10:30 and 12:30 reviews now. No more paging questions until after the close.
+<!-- copy ends -->
+
+### 200. 2026-12-15 about 3:35 PM CT, archive 25: "Michael's answers on part 2's options (Tuesday 2026-12-15, about 3:35 PM CT, in the session), saved verbatim"
+
+Builder's note (not Michael's words): In force: his end rule (entries 194 and 195) stays for every reader of the order list; in part 2, a sale is to read open orders less often, by a design brought to him with its measurements before anything is built, and part 2 is not deployed on the morning of 2026-12-16; the loss stop's re-sell reservation is raised from 15 to 17 within part 2 and its review; for the close-out retry (CLOSEOUT_RETRY_MOST 49) the builder finds the cause of the extra requests and brings him a size, building nothing. Replaced in part (entry 204, decision 2, 2026-12-15 evening): the re-sell's 17 becomes the final build's measured real maximum, as do the close-out retry's and the stuck retry's reservations.
+
+<!-- copy begins: Michael's words -->
+Q: Paging fix part 2: on the branch, every read of Alpaca's open orders costs 2 requests (the page, then your 'nothing new' end page). In simulated flattens that leaves fewer than your 10 spare requests in 20 of 72 runs up to 20 positions, and brings 235 rate-limit answers (today's code: none). Your symbol-filter idea doesn't help: a filtered read still costs 2. Which way for the open-order reads that protect positions (sales, stop checks)?
+A: Fewer reads per sale (Your end rule stays. I design a change so a sale reads open orders less often (one step made 360 of 398 reads in a flatten run), and bring you the design and its measurements before building. Touches money. Part 2 is not deployed tomorrow morning.)
+
+Q: The loss stop's re-sell reserves 15 requests but sends up to 17 in the tests (16 of 239 tries go over). This is already true of today's live code, not new. A reservation never blocks a request; going over only makes the budget think more room is left than there is. What should happen?
+A: Raise it to 17 (Set the reservation to the measured most, as part of part 2's review.)
+
+Q: The close-out retry reserves 49 requests (CLOSEOUT_RETRY_MOST) but sends up to 70 in the tests (2 of 35 tries go over). This is also already true of today's live code. What should happen?
+A: Find the cause first (I find what the extra requests are and bring you a size, building nothing.)
+<!-- copy ends -->
+
+### 201. 2026-12-15 about 3:41 PM CT, archive 25: "Michael's note on the re-sell question (Tuesday 2026-12-15, about 3:41 PM CT, in the session), saved verbatim"
+
+Builder's note (not Michael's words): In force: with entry 200's raise of the loss stop's re-sell reservation to 17, the builder finds the cause of its 2 extra requests and records it in the C2 log when found.
+
+<!-- copy begins: Michael's words -->
+for the re-sell question, record the cause of the 2 extra requests when you find it
+<!-- copy ends -->
+
+### 202. 2026-12-15 evening about 4:10 PM CT, archive 25: "Michael's decisions of 2026-12-15 evening (Tuesday, received about 4:10 PM CT by `date` 16:13), saved verbatim"
+
+Builder's note (not Michael's words): In force: (1) the close-out's move phase takes a fresh read when its read passes 4 s and keeps moving the remaining positions, by a design proposal to him first, then group 1; (2) option Q (the exit pair started from Alpaca's live update for a partly filled capped entry) leaves the backlog, a design proposal this week, then group 1; (3) one trading day this week runs the close-out at 2:30 (CLOSEOUT_MINUTES_BEFORE_CLOSE 30, a deploy-time setting) as a trial against the 2:45 days, the 2:45 ruling of 2026-11-24 otherwise unchanged; the reuse-fresh-reads option (L1) stays in the backlog; (4) the shadow watch's pause windows are watched two more days, and get their own smaller up and down values if the conservative preset stays near zero at the pauses; (5) BSP no action; the one-time recount paragraph is removed from the daily brief (group 2); the worker_stopping row is stored and the overnight stall row is written at the open too (group 2). Replaced in part (entry 204, 2026-12-15 evening): item 1 is not built (decision 4, backlog until before live sizes); item 3's day is Wednesday 2026-12-16 (decision 1).
+
+<!-- copy begins: Michael's words -->
+1. Close-out view age: when the move phase's read ages past 4 s, take a fresh read and continue moving the remaining positions instead of stopping. Design proposal first, then group 1.
+2. Option Q leaves the backlog: design proposal this week, then group 1.
+3. Run the 2:30 close-out for one trading day this week as a trial (deploy-time setting), compared against the 2:45 days. Keep the reuse-fresh-reads option (L1) in the backlog.
+4. Shadow watch pause windows: watch two more days; if conservative stays near zero at the pauses, they get their own smaller up and down values.
+5. BSP: no action. Remove the one-time recount paragraph from the daily brief (group 2). Build the two records-only items: store the worker_stopping row, and write the overnight stall row at the open too (group 2).
+<!-- copy ends -->
+
+### 203. 2026-12-15 evening about 4:20 PM CT, archive 26: "New session: Michael's instructions (Tuesday 2026-12-15, evening; received about 4:20 PM CT by `date` 16:20), saved verbatim"
+
+Builder's note (not Michael's words): In force until carried out: each design proposal of item 2 (the close-out view age, option Q, paging part 2's fewer reads per sale and the close-out retry's cause, with measured sizes) comes to him read only, with options, costs, a test plan and every guess marked, before any code; the 2:30 close-out trial is planned for one trading day this week and not deployed on the night of 2026-12-15. The rest (the group 2 builds and their deploy, Wednesday's waits and reviews, no deploys in market hours, the stop steps and the folder rule for subagents, already standing) is that night's plan. Replaced in part (entry 204, decision 4, 2026-12-15 evening): item 2a's change is not built; the proposals of items 2 and 3 were delivered that night.
+
+<!-- copy begins: Michael's words -->
+2. Design proposals, read only, no code (each comes to me with options, costs, test plan and every guess marked):
+a. Close-out view age: when the move phase's read ages past 4 s, take a fresh read and continue moving the remaining positions instead of stopping. Use today's 10:30 (5 held) and 12:30 (0 held) as the cases.
+b. Option Q: start the exit pair (and the lost-exit sale) from Alpaca's live cancel update instead of waiting for the order sync. Use RXO, DNTH, ORA-4, SLS-7 and HIMS as the cases, and say how it avoids deciding the same entry twice.
+c. Paging part 2: the "fewer reads per sale" design for open-order reads on the protective paths, and the cause of the close-out retry's extra requests (49 reserved, up to 70 sent). Measured sizes for each reservation.
+
+3. The 2:30 close-out trial: plan it for one trading day this week (I suggest Thursday 2026-12-17). Say exactly what changes (the close-out time, the last-entry time if it moves, the reviews' comparison against the 2:45 days), how it's switched on the evening before and back the evening after, and the review group. Don't deploy it tonight.
+<!-- copy ends -->
+
+### 204. 2026-12-15 evening about 6:05 PM CT, live log: "New session: Michael's instructions and decisions (Tuesday 2026-12-15, evening; received about 6:05 PM CT by `date` 18:06), saved verbatim"
+
+Builder's note (not Michael's words): In force: (1) the 2:30 close-out trial runs on Wednesday 2026-12-16 (trial commit T, v74 plus the one fly.toml line, on its own branch, never merged into main; group 1; deployed before 8:00 AM CT or Wednesday runs at 2:45), and the switch-back on Wednesday evening is main with whatever has passed, close-out back at 15, checked in the worker_started row, with the guard against a second 2:30 day; (2) paging part 2 is option B (A1 plus skipping, in whole-account sales, the look before the plain half second), replacing for that look his 2026-11-24 "close-outs unchanged" (entry 73 item 2), skipped looks recorded as "open list not read", every reservation (the re-sell, the close-out retry, the stuck retry) set to the final build's measured real maximum, replacing entry 200's "Raise it to 17"; group 1, not deployed on the night of 2026-12-15; (3) option Q is Q1 (one-entry try from the live cancel update with one lookup, in the one-action-per-entry claim, with a re-check before the order sync acts), the one-owner design changed, built as piece 1 (the exit pair) then piece 2 (the lost-exit sale, which brings the 2026-12-11 backlog item in for this trigger), each group 1, not deployed that night; (4) the close-out view age change is not built (backlog, to revisit before live sizes), replacing entry 202 item 1 and entry 203 item 2a. The rest (the order of the night, Wednesday's waits, no deploys in market hours, the stop steps, the folder rule) is that night's plan.
+
+<!-- copy begins: Michael's words -->
+"1. The 2:30 close-out trial runs tomorrow, Wednesday 2026-12-16, not Thursday.
+2. Paging part 2: option B (A1 plus skipping, in whole-account sales, the look before the plain half second whose answer is never acted on). This changes close-outs, replacing my 2026-11-24 'close-outs unchanged' for that look; the look record marks skipped looks honestly as 'open list not read'. Reservations are set to the final build's measured real maximums.
+3. Option Q: Q1, Alpaca's live cancel update starts a one-entry try with one lookup, using the one-action-per-entry claim plus a re-check before the order sync acts. I accept the change to the one-owner design. The lost-exit sale is included, as a second piece after the exit-pair piece.
+4. Skip the close-out view age change; it goes to the backlog, to revisit before live sizes."
+<!-- copy ends -->
+
+<!-- copy begins: Michael's words -->
+1. The 2:30 trial, per builds/c2-proposal-closeout-230-trial-2026-12-17.md, moved to Wednesday:
+- trial commit T = v74 plus the one fly.toml line (close-out 30 minutes before the close; last entry stays 2:00 PM), on its own branch, never merged into main;
+- group 1, up to 3 rounds, stopping at a pass;
+- rollback branch for v74 confirmed first, push T by name, deploy from a clean clone of T through the off-hours checker after a full suite, before 8:00 AM CT;
+- check the worker_started row shows closeoutMinutesBeforeClose 30, and tell me.
+If it can't be deployed by 8:00 AM, Wednesday runs at 2:45 and say so.
+
+2. Paging part 2, option B, on the paging branch: group 1, up to 3 rounds, stopping at a pass. Measure and set the reservations (the re-sell, the close-out retry, the stuck retry) to the real maximums. Not deployed tonight.
+
+3. Option Q, piece 1 (the exit pair from the live cancel update), then piece 2 (the lost-exit sale), each group 1, up to 3 rounds, stopping at a pass. Not deployed tonight.
+
+Wednesday evening, after the 3:05 PM summary: the switch-back deploy is main with whatever has passed (paging B, Q), with the close-out back at 15 minutes; check the worker_started row shows 15. Plan it in the handoff with the guard against a second 2:30 day.
 <!-- copy ends -->
 
 ## Superseded
@@ -2149,6 +2255,7 @@ Entries above whose original also holds an item or clause that a later decision 
 - Entry 69, 2026-11-23 about 12:45 PM, archive 1: "Michael's trial and mid-day decisions (2026-11-23, about 12:45 PM CT), saved verbatim" | replaced in part by item 4 (exclude ptest- orders from the 5-minute lines) restated and widened by "Michael's decisions from Monday's end-of-day review and Tuesday's mid-day review (2026-11-24, about 11:50 AM CT)" item 7
 - Entry 70, 2026-11-23 about 1:20 PM, archive 1: "Michael's answer on the cancel times and the close-out time (2026-11-23, about 1:20 PM CT), saved verbatim" | replaced in part by the close-out time fallback superseded by "Michael's decisions from Monday's end-of-day review and Tuesday's mid-day review (2026-11-24, about 11:50 AM CT)" item 3
 - Entry 71, 2026-11-24 about 11:50 AM and 12:05 PM, archive 1: "Michael's decisions from Monday's end-of-day review and Tuesday's mid-day review (2026-11-24, about 11:50 AM CT), saved verbatim" | replaced in part by item 2 and its 10 s trade-age answer (move priced from the latest trade) replaced by build-c2-log-archive-10.md, "New session: Michael's instructions (Tuesday 2026-12-08, about 4:05 PM CT), saved verbatim", item 1 (P-all: every close-out move priced at the stop plus 2 cents whatever the quote's age), with its reach kept by "Michael's answers to the \"Waiting on you\" list (Tuesday 2026-12-08, received by 7:14 PM CT by `date`), saved verbatim" answers 3 and 4; the older pricing stays in the code, dormant behind the switch MOVE_PRICE_ALL_AT_FLOOR (on); the answer "Not-flat, no mention" (at most once per 30 minutes, no mention) replaced for days with no session by build-c2-log-archive-15.md, "New session: Michael's instructions (Saturday 2026-12-12, evening), saved verbatim" items 1 to 3 (growing retry waits; one alert when failures start and one when they clear, a reminder at most every 6 hours), then for trading days outside market hours too by build-c2-log-archive-16.md, "Michael's answers on scope and alerts (Saturday 2026-12-12, evening), saved verbatim" ("All outside hours", "Same as no-session days", and on the alert cadence "Option 2. This covers only alerts about the check failing."), and its "no mention" for the 7:25 AM alert by "Michael's answers on the wrap-up (Saturday 2026-12-12, evening), saved verbatim" item 1 ("The 7:25 AM alert's @-mention: accepted, keep it.")
+- Entry 73, 2026-11-24 about 6:45 PM, archive 1: "Michael's decisions on the evening report (2026-11-24, about 6:45 PM CT), saved verbatim" | replaced in part by live log, entry 204, "New session: Michael's instructions and decisions (Tuesday 2026-12-15, evening; received about 6:05 PM CT by `date` 18:06), saved verbatim", decision 2 (option B: in whole-account sales the look before the plain half second is skipped): item 2's "close-outs unchanged", for that one look only
 - Entry 74, 2026-11-25 about 11:30 AM, archive 1: "Michael's decisions from Wednesday's mid-day review (2026-11-25, about 11:30 AM CT), saved verbatim" | replaced in part by item 3 held by build-c2-log-archive-1.md, "Michael's answers of 2026-11-27 (afternoon), saved verbatim" (item 3 held, option (d); also CLAUDE.md standing rulings); item 4 (move priced from the latest trade when the quote is over 30 s old) replaced by build-c2-log-archive-10.md, "New session: Michael's instructions (Tuesday 2026-12-08, about 4:05 PM CT), saved verbatim", item 1 (P-all: every close-out move priced at the stop plus 2 cents whatever the quote's age), with its reach kept by "Michael's answers to the \"Waiting on you\" list (Tuesday 2026-12-08, received by 7:14 PM CT by `date`), saved verbatim" answers 3 and 4; the older pricing stays in the code, dormant behind the switch MOVE_PRICE_ALL_AT_FLOOR (on)
 - Entry 75, 2026-11-25 about 2:45 PM and 3:15 PM, archive 1: "Item 3: built, Michael's answers, in review (2026-11-25, afternoon)" | replaced in part by item 3's deploy replaced by the hold in build-c2-log-archive-1.md, "Michael's answers of 2026-11-27 (afternoon), saved verbatim" (item 3 held, option (d); also CLAUDE.md standing rulings)
 - Entry 90, 2026-11-30 about 9:50 PM CT, archive 2: "Michael's answers on the pause option, 5a and the lookups (2026-11-30, about 9:50 PM CT), saved verbatim" | replaced in part by Item 3: "Michael's answers on the wider 20 s rule and the lookups' class (2026-11-30, about 9:55 PM CT)" item 2 (neither kind of lookup reserves from the 75); item 2 widened by the same section's item 1
@@ -2184,6 +2291,9 @@ Entries above whose original also holds an item or clause that a later decision 
 - Entry 176, 2026-12-14 before 9:56 AM CT, archive 21: "Michael's two answers on round 3 (2026-12-14, received before 9:56 AM CT by `date`), saved verbatim" | replaced in part by Answer 1's example pointer '... full text in alerts' is replaced within the section by answer 2 ('Option 1': the full text goes to the run log)
 - Entry 186, 2026-11-11 about 10:15 PM, archive 24: "Michael's answers of 2026-11-11 (about 10:15 PM Central), saved only in `builds/c2-proposal-2026-11-12.md`, copied word for word (Monday 2026-12-14, night, by his answer 3)" | replaced in part by as in entry 27, build-c2-log-archive-1.md, "Michael's approval of the exit pair (2026-11-21, Saturday afternoon), saved verbatim" item 1 ((a) the original take-profit price, when exit pairs are on), and "Michael's change to the remainder rechecks (2026-11-13, evening), saved verbatim": answer 1's remainder (A4), in part
 - Entry 187, 2026-12-14 before 8:27 PM CT, archive 24: "Michael's answers to the open questions, the shadow watch build and the disk report (Monday 2026-12-14, received before 8:27 PM CT by `date`), saved verbatim" | replaced in part by archive 24, entry 190, "New session: Michael's instructions (Monday 2026-12-14, night), saved verbatim", item 1 (the watch-by-entry-id change stays dropped, as entry 73 ruled; nothing is built for it): item 6 here (keep watching by entry id in force)
+- Entry 200, 2026-12-15 about 3:35 PM CT, archive 25: "Michael's answers on part 2's options (Tuesday 2026-12-15, about 3:35 PM CT, in the session), saved verbatim" | replaced in part by live log, entry 204, decision 2 ("Reservations are set to the final build's measured real maximums."): the re-sell answer "Raise it to 17", and the close-out retry's "bring you a size" (spent: the size was brought, and is now the measured real maximum)
+- Entry 202, 2026-12-15 evening about 4:10 PM CT, archive 25: "Michael's decisions of 2026-12-15 evening (Tuesday, received about 4:10 PM CT by `date` 16:13), saved verbatim" | replaced in part by live log, entry 204, decision 4 ("Skip the close-out view age change; it goes to the backlog, to revisit before live sizes."): item 1 (the close-out view age); and decision 1: item 3's trial day is Wednesday 2026-12-16
+- Entry 203, 2026-12-15 evening about 4:20 PM CT, archive 26: "New session: Michael's instructions (Tuesday 2026-12-15, evening; received about 4:20 PM CT by `date` 16:20), saved verbatim" | replaced in part by live log, entry 204, decision 4: item 2a (the close-out view age proposal, delivered; the change is not built); items 2b, 2c and 3 were carried out (the proposals and the plan were delivered)
 
 ## Spent (one-time, carried out)
 
@@ -2239,7 +2349,7 @@ Not copied: one-time instructions and approvals that were carried out (the build
 - 2026-12-11 about 11:15 AM CT, archive 14: "New session: Michael's instructions (Friday 2026-12-11, about 11:15 AM CT), saved verbatim"
 - 2026-12-12 about 6:32 PM CT, archive 16: "The Fly log reader built and tested once (written 6:31 PM CT by `date`)"
 - 2026-12-13 evening, archive 19: "New session: Michael's instructions (Sunday 2026-12-13, evening), saved verbatim"
-- 2026-12-15 about 9:28 AM CT, live log: "Michael's request on the paging finding (Tuesday 2026-12-15, received about 9:28 AM CT; the last `date` before it read 9:27 AM), saved verbatim" | a read-only report, done the same morning (live log, "The paging finding: who reads Alpaca's order list in nested mode, and whether a page can be cut short")
+- 2026-12-15 about 9:28 AM CT, archive 25: "Michael's request on the paging finding (Tuesday 2026-12-15, received about 9:28 AM CT; the last `date` before it read 9:27 AM), saved verbatim" | a read-only report, done the same morning (archive 25, "The paging finding: who reads Alpaca's order list in nested mode, and whether a page can be cut short")
 
 ## Recorded only in CLAUDE.md
 

@@ -29,12 +29,16 @@ The earlier resume note of 2026-12-08 (3:00 AM CT) and the build-night paragraph
 
 ## Current Stage
 
-**Resume note, 2026-12-14 (Monday, 10:00 PM CT, by `date` 9:59 PM): stop before a restart.** Live: **v72** (`74fce68`), unchanged tonight; rollback `rollback-v71` (`6eed04e`). Read the C2 log's "Handoff for the next session (written 10:00 PM CT Monday 2026-12-14, by `date` 9:59 PM)" first (Tuesday's three wait commands are in the 5:34 PM handoff). Tonight, from Michael's message of 9:41 PM:
-- item 1, his correction of answer 6 (the watch-by-entry-id change stays dropped): entry 190 in the decisions file, entry 188 back under "Superseded" with its number retired; group 2 PASS in round 1, merged;
-- item 2, the shadow watch's three test gaps (N8 to N10): tests only; group 2 PASS in round 1, merged, no worker deploy;
-- item 3: the smaller non-blocking notes wait for a later commit (listed in the handoff).
+**Resume note, 2026-12-15 (Tuesday, 4:48 PM CT, by `date` 16:48): stop before a restart.** Read the C2 log's "Handoff for the next session (written 4:48 PM CT Tuesday 2026-12-15, by `date` 16:48)" first. It replaces the 4:20 PM note (now in `PROJECT_STATE-archive-20.md`) for everything it covers.
+- **Live:** **v74** (`849eb26`, deployed at 4:47 PM CT): v73 plus the two records items (the `worker_stopping` row stored before the exit; the overnight `alpaca_stall_ridden` row also written at the open), group 2 PASS in round 1, full suite 3,005 of 3,005. Rollback: `rollback-v73` (`5b0891e`), then `rollback-v72`; `rollback-v74` marks `849eb26`.
+- **Done tonight:** the daily brief's one-time recount paragraph removed (group 2 PASS in round 1); Michael's instructions saved (entry 203); four proposals written for him, nothing built: (a) the close-out's view age, (b) option Q, (c) paging part 2 (with the re-sell's 2 extra requests explained, entry 201), and the 2:30 trial plan for Thursday 2026-12-17 (files `builds/c2-proposal-*-2026-12-15.md` and `builds/c2-proposal-closeout-230-trial-2026-12-17.md`).
+- **Wednesday 2026-12-16:** limits approved; the three waits as in the handoff, before 10:25 AM CT; the usual reviews; no deploys during market hours. If Michael approves the trial and its review, the 2:30 switch is deployed Wednesday after the close.
+- Paging part 2 stays paused on `paging-worker-2026-12-15` (`41e55ea`), unreviewed, not merged, not deployed.
+- Paper trading only; research input for a human decision, never an instruction to act.
 
-For Michael: confirm whether the Open Issues item of 2026-11-24 on an older remainder's unprotected shares is closed by his ruling; his opening-price choice stays open. Tuesday 2026-12-15: the morning session sets the three waits before 10:25 AM CT; the reviews report the `shadow_open_compare` row; Michael decides on the shadow list after the two pauses. Limits are approved; pieces 3 to 5 stay off. Paper trading only; research input for a human decision, never an instruction to act.
+The resume note of 2026-12-15 (Tuesday, 4:20 PM CT) is in `PROJECT_STATE-archive-20.md`, word for word (split 20, 2026-12-15, about 4:58 PM CT, at the session's stop before a restart). No item in it is still open that the note above and the C2 log do not carry.
+
+The resume notes of 2026-12-15 (Tuesday, 1:05 PM CT, with its updates of 3:15 and 3:45 PM) and 2026-12-14 (Monday, 10:00 PM CT) are in `PROJECT_STATE-archive-19.md`, word for word (split 19, 2026-12-15, about 4:20 PM CT, at the session's stop before a restart).
 
 The resume note of 2026-12-14 (Monday, 9:32 PM CT) is in `PROJECT_STATE-archive-18.md`, word for word (split 18, 2026-12-14, about 10:00 PM CT, at the session's stop before a restart). No item in it is still open that the note above and the C2 log do not carry.
 
@@ -216,7 +220,9 @@ The full record of each run lives in `runs/`. This table is the index you read f
 
 ## Next Steps
 
-**As of 2026-12-14 (10:00 PM CT, stop before a restart):** see the C2 log's "Handoff for the next session (written 10:00 PM CT Monday 2026-12-14, by `date` 9:59 PM)": v72 is live, unchanged; answer 6 is corrected (entry 190); the three test gaps are closed; Michael decides the opening price, the shadow list, and whether the 2026-11-24 open item is closed; Tuesday's three waits (commands in the 5:34 PM handoff) before 10:25 AM CT; the smaller notes go in a later commit.
+**As of 2026-12-15 (4:20 PM CT, stop before a restart):** see the C2 log's "Handoff for the next session (written 4:20 PM CT Tuesday 2026-12-15, by `date` 16:15): stop before a restart": v73 is live; part 2 of the paging fix is paused on its branch; tonight's work is Michael's five decisions of the evening (entry 202) and the paging designs, each design to him before anything is built.
+
+The Next Steps line of 2026-12-14 (10:00 PM CT) is in `PROJECT_STATE-archive-19.md`, word for word (split 19, 2026-12-15, about 4:20 PM CT, at the session's stop before a restart).
 
 The Next Steps line of 2026-12-14 (9:32 PM CT) is in `PROJECT_STATE-archive-18.md`, word for word (split 18, 2026-12-14, about 10:00 PM CT, at the session's stop before a restart).
 
