@@ -238,3 +238,38 @@ Michael's decision 2 and instruction 2 of 2026-12-15, about 6:05 PM CT. Money-to
   6. Two controls no longer prove what they were written for: the QAA control now sells with v24; with the wake limits off, 0 rate-limit answers in every case probed (they keep 1 to 4 more requests in hand).
 - **Wednesday's release path:** paging B is not in it unless these are answered and it then passes group 1, with the combined code reviewed. Otherwise the switch-back is `main` plus option Q if Q passes, or `main` as it stands.
 - The builder's guard refusal (folder-guard rule a: it tried to read a background task's output file under the harness folder; not worked around); slips: one harness-saved output under the home folder, not opened; `cd` chains and shell variables before it had `common-rules.txt`; `sed -i`, perl edits and a `for` loop; `sells.ts` edited while its baseline suite ran (the 61 failures matched the analyst's count). It reported test runs on the machine that were not its own (the other builders' and reviewers').
+
+## Michael's answers on paging B and his reprioritisation (Tuesday 2026-12-15, answers received about 7:12 PM CT by `date` 19:12, the message just after), saved verbatim
+
+**His answers to the builder's four questions** (the question tool; each question is the builder's, quoted as asked, with his answer word for word after "A:"):
+
+Q: Paging part 2 (option B is built; 10 tests fail pending you). Your rule says to set the re-sell, stuck-retry and close-out-retry reservations to their measured maximums, but none can be set by changing a number. The re-sell (worst case 20) and the stuck retry (38) run under a 5-second window that grants at most 15, so such a size would never be granted and those protective retries would stop. The close-out retry's worst case (74 at 30 positions) is above its 60 ceiling. What should happen?
+A: Design first (Recommended)
+
+Q: Paging B: on the branch, the stuck-sale retries overdraw the shared Alpaca request budget in tests (overdraft 12 and 36 where the tests require 0). This is on the protective path. How should it be treated?
+A: Part of the design (Recommended)
+
+Q: Paging B delays one protective step: a re-cancel (R1 fix 1) goes out at about 8.2 s instead of 2.8 s, because option B skips the open-orders read it used to ride on. The wait still ends on its 6 s bound and acts only on a freshly read list. The builder prototyped a guard (read the open list while a re-cancel is armed) and removed it as beyond option B. What do you want?
+A: Add the guard, with a test pinning the re-cancel at about 2.8 s as before.
+
+Q: Paging B: two control tests no longer prove what they were written to prove. The QAA control now sells at the same moment as v24 (B fixed the slowdown it pinned), and with the wake limits switched off there are now 0 rate-limit answers in every case probed (they keep only 1 to 4 more requests in hand). What should happen to them?
+A: Review wake limits
+
+The options offered for the first, second and fourth questions (the builder's wording): "Design first (Recommended)": "I write a design for each of the three (for example the re-sell charging 3 per gate read so it stays within 15, the stuck retry sized per try), with measurements, and bring it to you before building. Paging B waits; it is not in Wednesday's release." "Part of the design (Recommended)": "Treated together with the reservation design: a stuck retry must not overdraw the budget; the fix comes to you with the design." "Review wake limits": "Also bring you a proposal on whether the wake limits are still needed."
+
+**His message, received in the session just after, word for word:**
+
+```
+Reprioritise: option Q comes first. Build and review Q piece 1, then piece 2, tonight (group 1, up to 3 rounds each, stopping at a pass), for Wednesday evening's switch-back deploy if they pass. Paging part 2 pauses after you write the reservation and overdraft design and the wake-limit proposal (documents only, to me). Paging B resumes only after I answer them and Q is done. The 2:30 trial deploy before 8:00 AM stays first priority.
+```
+
+**Builder's notes (not Michael's words):** when the message came, the 2:30 trial was already deployed (v75, 6:18 PM) and both Q pieces had passed group 1 in round 1 (piece 2's verdict below). His answer "Add the guard ..." is held until paging B resumes (his message: it "resumes only after I answer them and Q is done"); nothing more is built on the paging branch tonight. The three documents (the reservation and overdraft design; the wake-limit proposal) are written read only.
+
+## Option Q piece 2: group 1 round 1 PASS (recorded 7:14 PM CT Tuesday 2026-12-15)
+
+- **Branch `q2-lost-exit-2026-12-15`, commits `17b92b5` and `c90e99a` on piece 1 (`62a5eef`), pushed by name.** Built by a builder subagent (a fork): after the try's one lookup, an entry Alpaca's copy shows `filled` goes to `lostExitFinal` (a buy filled whole, at least 2 exits, every exit cancelled, expired or rejected, none sold a share), then `stillProtect`, the A5 guard `lostExitAllowed`, the fresh-stop and stuck re-check, `liveCancelStarted`, and the fast sale's own `cleanupSale` "missing" with `fast`. A5 unchanged. Tests: `q2-lost-exit` (18), `q1-gaps` (9, tests only, piece 1's gaps), `q2-pair-unaffected` (1).
+- **The builder's slip, corrected before review:** in `17b92b5` it put the A5 guard (`cappedCancelSent`) on the try's shared `stillProtect`, which also narrowed piece 1's reviewed pair route without Michael's yes (rule of 2026-11-03); the coordinator had it moved to the lost-exit route only (`c90e99a`, a new commit, nothing amended) with a test that the pair route is unaffected. Records only: the hand-back rows now say `piece: "either"` until the lookup decides.
+- **Verdict: PASS** in round 1 of up to 3 on `62a5eef..c90e99a`; no blocking findings; nothing under checks 2, 7, 10. Full suite 3,050 of 3,050, type check clean (no `midday.test.ts` wall-clock failure in its run). It confirmed: the HIMS case reaches this route (A5 fires only on an entry's first fill ever); piece 1's pair route unchanged in behaviour (the new `filled` branch takes only entries `cappedPartialFinal` already refused); never two sales (the claim for try and walk; for try and A5, the guard plus `coveredByOwnSale`; the "both at once" test sells 9 once, 0 oversell attempts); `sells.ts` and its structure test untouched; the decision from the lookup only; exclusions through `protectNow`; no new loop; budget class as A5's (`budget.first`, counted, never refused).
+- **Non-blocking notes:** the lost-exit route's reservation still carries the label "live cancel pair" (records only); break L9 survived (dropping `fast` adds a second entry lookup; T5's bound `lookupsAtSale <= 2` allows it; speed only; a bound of 1 would catch it); L3 survived as an equivalent change; no test of a carried sale or `isLiquidatingOthers` for the lost-exit route (both inside the shared `protectNow`, tested in piece 1).
+- **Piece 1's gaps closed:** M4b, M8, M9, M11 all caught now. Breaks caught 21, survived 2 (L3 equivalent, L9 above).
+- Reviewer: no guard refusals; slips: a `cd` chain, two compound commands, `sed -i` on its own script. Its scratch folder is deleted after this record.
