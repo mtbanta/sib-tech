@@ -29,6 +29,14 @@ The earlier resume note of 2026-12-08 (3:00 AM CT) and the build-night paragraph
 
 ## Current Stage
 
+**Resume note, 2026-12-15 (Tuesday, 8:08 PM CT, by `date` 20:07).** Read the C2 log's "Handoff for the next session (written 8:08 PM CT Tuesday 2026-12-15, by `date` 20:07)" first; it updates the 7:31 PM note below.
+- **Live:** **v76** = T2 `f9f6d10`: `main`'s code (v74 plus option Q pieces 1 and 2) plus the 2:30 PM CT close-out, for Wednesday 2026-12-16 only (Michael's change of plan, entry 206); never merged into `main`; group 1 PASS in round 1; the `worker_started` row shows 30.
+- **Rollback:** `rollback-v74` (`849eb26`), never v75, v76 or a trial commit. **Wednesday evening:** the switch-back deploys `main` (15), confirmed in the `worker_started` row.
+- **Wednesday's reviews** report option Q's cases (each live-update try, its time without a stop, every case left to the order sync) separately from the 2:30 comparison.
+- Paper trading only; research input for a human decision, never an instruction to act.
+
+The resume note of 2026-12-15 (Tuesday, 7:31 PM CT), word for word:
+
 **Resume note, 2026-12-15 (Tuesday, 7:31 PM CT, by `date` 19:31).** Read the C2 log's "Handoff for the next session (written 7:31 PM CT Tuesday 2026-12-15, by `date` 19:31)" first. It replaces the 4:48 PM note (kept below, word for word) for everything it covers.
 - **Live:** **v75**, the one-day 2:30 PM CT close-out trial for Wednesday 2026-12-16 (trial commit T `ecd21cf` = v74 plus `CLOSEOUT_MINUTES_BEFORE_CLOSE` 30; never merged into `main`; group 1 PASS in round 1; the `worker_started` row shows 30). Rollback during the trial: `rollback-v74` (`849eb26`).
 - **`main` (`87468df`):** v74 plus option Q pieces 1 and 2 (the exit pair and the lost-exit sale from Alpaca's live cancel update), each group 1 PASS in round 1; `fly.toml` at 15; not deployed.
