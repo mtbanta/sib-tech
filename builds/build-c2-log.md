@@ -379,3 +379,12 @@ No later start: Fly shows v76 (complete 02:07:20Z) live on machine `847319a2d795
   - Healthchecks status;
   - per-minute entries filled (only totals given);
   - the morning's decision-to-acceptance time per entry.
+
+## Slip: the 12:30 review was not started when its wait fired (written 1:37 PM CT Wednesday 2026-12-16, by `date` 13:35)
+
+Research input for a human decision, never an instruction to act. Paper trading only.
+
+- **What happened (M, the wait's log and result file):** `wed-midday2` (process id 65691) fired at 12:30:30 PM CT on its first look: `midday2` 18:30:18.167Z, `midday2Flat` yes. The builder did not see it until Michael asked at about 1:35 PM ("why did the 12:30 review not occur?").
+- **The cause, the builder's:** each wait was started with a trailing `&` inside its background command, which detached it, so the session's completion notice came at once (when the launching shell exited) and none came when the wait itself ended. With Michael's 30-minute checks skipped, nothing else would have caught it. The wait itself worked as designed.
+- **The fix:** the 12:30 review (analyst `wed-1230`, read only) started at about 1:36 PM CT. For the end-of-day wait (`wed-eod`, process id 65694, still running), a watcher runs as a true background command of the session (`waits/watch-eod.mjs`): it checks only the result file every 30 s and ends on its own when the file appears or at 9:05 PM CT, so its completion notice wakes the builder. From now on a wait is started without `&`, so its own end is the notice.
+- **Guard refusal (count 1):** the builder's first watcher, a shell `until` loop, was refused word for word: "PreToolUse:Bash hook error: [node "${CLAUDE_PROJECT_DIR}/.claude/hooks/folder-guard.mjs"]: folder-guard: refused by rule b (a word that starts with a variable or command output the guard cannot know): *". Not worked around in the shell; written as the script above (no path outside the scratch folder involved).
