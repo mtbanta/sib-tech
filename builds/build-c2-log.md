@@ -577,3 +577,16 @@ Labels: M = measured (source given), G = guess (with what would measure it), I =
   4. No compound commands.
 - **Not done:** the K1 nine-point check, the comparison of "fresh_bid" fill prices with the bid less 1 cent, Healthchecks, and per-minute fills.
 - **Processes:** none started in the background; nothing of mine is running. Files are in `/private/tmp/claude-501/s/287672967643/scratchpad/wed-1230/` (scratch only, nothing in the repo).
+
+## The switch-back deployed (v77): `main` with the close-out back at 15 (written 3:12 PM CT Wednesday 2026-12-16, by `date` 15:11)
+
+Michael's item 3 of 2026-12-16 and the 7:31 PM handoff's steps 1 to 8. Research input for a human decision, never an instruction to act. Paper trading only.
+
+- **The wait:** `wed-eod` (process id 65694) fired at 3:05:30 PM CT: `summary` 21:05:14.163Z (M, its log; its watcher's notice reached the builder at 3:05:42). The end-of-day analyst `wed-eod` (read only) started at about 3:07 PM with `common-rules.txt`, the daily brief, section 5 of the trial plan, and Michael's items (the 2:30 comparison, option Q's cases apart, the shadow watch and stall rows, the setting).
+- **Before (step 2):** `rollback-v74` on GitHub at `849eb26` (`git ls-remote origin`); `main`'s `fly.toml` reads `CLOSEOUT_MINUTES_BEFORE_CLOSE = "15"`; `git diff 87468df main -- stacks/cyrus` empty, so the release is v74 plus option Q and nothing else (step 1; paging B not in it). `main` pushed at `3b3884c`.
+- **The clone (step 3):** `git clone --no-local` of `main` (`3b3884c`) into the session's scratch folder; `npm ci`; **the full suite run alone: 3,050 of 3,050, 0 failed** (M); `node_modules` removed; `git status --porcelain --ignored` empty.
+- **The checker (step 4):** `offhours-deploy.mjs`, blob `4fbd02c12f64`, `--reviewed 3b3884c`. Check-only at 3:09 PM: clock closed (next open 2026-12-17 9:30 AM New York), 0 positions, 0 open orders, Wednesday approved, stop flag off; "all checks passed (outside market hours)". Deploy: exit 0 at 21:10:00.941Z (3:10 PM CT).
+- **After (step 5):** Fly **v77** complete at 21:09:45Z, image `deployment-01MA0B03WQMA06FP13ABVMBGQK`, machine `847319a2d79518` started in sjc (M, the approved Fly script). The stored `worker_stopping` row (v76's stop) at 21:09:48Z; **the stored `worker_started` row at 21:09:53.382Z shows `closeoutMinutesBeforeClose: 15`**, `deploy: true`, the other settings unchanged from v76's row. Thursday 2026-12-17's day record shows the limits request sent at 21:10:04Z (status pending, Michael's approval). Marker `rollback-v77` pushed at `3b3884c`.
+- **Rollback (step 6): `rollback-v74` (`849eb26`, 15 minutes, no Q), never v75, v76, T, T2 or `rollback-trial-230`.** Fly's previous release is v76, the 2:30 trial.
+- **The guard against a second 2:30 day (step 7): closed.** The stored row shows 15, so Thursday's regular close-out is at 2:45 PM CT.
+- CLAUDE.md's state line now names v77 (the 8:08 PM line moved to `builds/claude-md-archive-1.md`); PROJECT_STATE has a resume note.
