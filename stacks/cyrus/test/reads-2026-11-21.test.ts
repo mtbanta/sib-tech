@@ -65,6 +65,14 @@ function countReads(sim: SimBroker) {
   sim.getClock = async () => (n.clock++, clock());
   sim.listPositions = async () => (n.positions++, positions());
   sim.listOrders = async (s: any, a?: any) => (n.pages++, list(s, a));
+  // Paging fix part 2 (Michael's paging rule of 2026-12-15): the sale's open-orders reads now go through the paged reader, which the simulator
+  // answers without `listOrders`; its pages are counted here from what it answers (before, every open-orders read called `listOrders`).
+  const paged = sim.listOrdersPaged.bind(sim);
+  sim.listOrdersPaged = async (...a: Parameters<typeof paged>) => {
+    const r = await paged(...a);
+    n.pages += r.pages;
+    return r;
+  };
   sim.getOrderById = async (id: string) => (n.lookups++, lookup(id));
   return n;
 }
@@ -98,7 +106,8 @@ test("item 1: a close-out stores its sale's reads in timing.reads: round 1's clo
   assert.ok(c.ok && p.ok && o.ok);
   assert.ok(p.ms >= 4_500, `the slow read took ${p.ms} ms`);
   assert.ok(c.ms < 100 && o.ms < 100, "the others were quick");
-  assert.equal(o.pages, 1, "one page of open orders");
+  // Paging fix part 2 (Michael's paging rule of 2026-12-15): read to the end, the page of orders and the page that brings nothing new (before: 1).
+  assert.equal(o.pages, 2, "two pages of open orders");
   assert.ok(iso(t.saleStartedAt) <= iso(c.at), "the first read at or after the sale's start");
   for (let i = 1; i < t.reads.length; i++) assert.ok(iso(t.reads[i - 1].at) <= iso(t.reads[i].at), "reads in the order they were made");
   assert.ok(iso(p.at) + p.ms <= iso(o.at), "the open orders were read after the positions answered");

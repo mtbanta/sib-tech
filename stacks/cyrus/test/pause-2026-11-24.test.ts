@@ -173,16 +173,37 @@ const OLD = {
   retry: { requests: 29, reads: [["p", 70], ["o", 140], ["o", 210], ["p", 280], ["o", 850], ["p", 920], ["p", 990], ["o", 1060], ["p", 1130], ["p", 2200], ["o", 2270], ["o", 2340], ["p", 2410], ["o", 2980], ["p", 3050], ["p", 3120], ["p", 4190]], sells: [["AAA", 4, 1130]] },
 };
 
-test("item 2: close-outs unchanged: a whole-account sale and a close-out retry of named symbols never ask for the confirmation, and read, pause and sell at exactly the old code's moments, with or without it", async () => {
+// Paging fix part 2, option B (Michael's decision 2 of 2026-12-15, about 6:05 PM CT: "This changes close-outs, replacing my 2026-11-24
+// 'close-outs unchanged' for that look"): the whole-account sales and close-out retries no longer make the look before the plain half second,
+// and a poll look whose free count shows the shares held reads no open list (A1). So their timelines are no longer the old code's (OLD above,
+// kept as the record of bd24705): this test now pins the timelines measured on this build (NEW below), with or without the confirmation, and
+// checks what decision 2 changed against OLD: the old look before the half second is gone, and the sales come no later than before.
+// Still unchanged: they never ask for the confirmation, and end flat. (Requests: OLD's figures count one request per open-orders read; on this
+// branch every open-orders read pages to the end, one more request each, Michael's paging rule of 2026-12-15.)
+// Measured in this rig on this build (2026-12-15, night), the same with or without the confirmation.
+const NEW = {
+  all: { requests: 29, reads: [["p", 70], ["o", 140], ["o", 710], ["p", 780], ["p", 850], ["o", 920], ["p", 990], ["p", 2060], ["o", 2130], ["o", 2200], ["p", 2270], ["p", 2590], ["o", 2660], ["p", 2730], ["p", 2800], ["p", 3870]], sells: [["AAA", 4, 990], ["BBB", 3, 990]] },
+  retry: { requests: 28, reads: [["p", 70], ["o", 140], ["o", 710], ["p", 780], ["p", 850], ["o", 920], ["p", 990], ["p", 2060], ["o", 2130], ["o", 2700], ["p", 2770], ["p", 2840], ["p", 3910]], sells: [["AAA", 4, 990]] },
+};
+
+test("item 2, changed by option B (decision 2 of 2026-12-15): a whole-account sale and a close-out retry of named symbols never ask for the confirmation, make no look before the plain half second, and read, pause and sell at this build's measured moments, with or without it, no later than the old code", async () => {
   for (const shape of ["all", "retry"] as const) {
     for (const withStub of [false, true]) {
       const r = await closeoutRun(withStub, shape);
       const label = `${shape}, ${withStub ? "with" : "without"} the confirmation`;
+      const reads = r.reads.map(([w, t]) => [(w as string)[0], (t as number) - MID]);
+      const sells = r.sells.map(([sym, q, t]) => [sym, q, (t as number) - MID]);
+      if (process.env.SHOW) console.log(JSON.stringify({ label, requests: r.requests, reads, sells }));
       assert.deepEqual(r.calls, [], `${label}: never asked`);
       assert.ok(r.flat, label);
-      assert.deepEqual(r.reads.map(([w, t]) => [(w as string)[0], (t as number) - MID]), OLD[shape].reads, `${label}: the old reads at the old moments`);
-      assert.deepEqual(r.sells.map(([sym, q, t]) => [sym, q, (t as number) - MID]), OLD[shape].sells, `${label}: the old sales at the old moments`);
-      assert.equal(r.requests, OLD[shape].requests, label);
+      // The round's own reads (positions, then the open orders), then nothing until the half second after the cancels: OLD's look at 210 and
+      // 280 (an open-orders read, then positions) is not made.
+      assert.deepEqual(reads.slice(0, 2), OLD[shape].reads.slice(0, 2), `${label}: the round's own reads as before`);
+      assert.ok(reads.slice(2).every(([, t]) => (t as number) >= 640), `${label}: no read before the half second: ${JSON.stringify(reads)}`);
+      for (const [sym, , t] of sells) assert.ok((t as number) <= (OLD[shape].sells.find((x) => x[0] === sym)?.[2] as number), `${label}: ${sym} sold no later than before (${t})`);
+      assert.deepEqual(reads, NEW[shape].reads, `${label}: this build's reads`);
+      assert.deepEqual(sells, NEW[shape].sells, `${label}: this build's sales`);
+      assert.equal(r.requests, NEW[shape].requests, label);
     }
   }
 });

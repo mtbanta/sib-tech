@@ -463,6 +463,10 @@ function hideAndFail(w: World) {
   const realPaged = w.sim.listOrdersPaged.bind(w.sim);
   const ctl = { hide: true, openFails: false };
   w.sim.listOrdersPaged = async (...a: any[]) => {
+    // Paging fix part 2 (Michael's paging rule of 2026-12-15): Alpaca's open orders are now read through this paged reader, which the
+    // simulator answers without `listOrders`, so the failing open-orders read is made here too (before, it was made only in `listOrders`
+    // below, which every open-orders read then called).
+    if (a[0] === "open" && ctl.openFails) throw new Error("timeout (test)");
     const r: any = await (realPaged as any)(...a);
     return ctl.hide && a[0] === "all" ? { ...r, orders: r.orders.filter((o: any) => !o.clientOrderId.startsWith("cyrus-p-")) } : r;
   };
@@ -1663,8 +1667,12 @@ test("the redesign of 2026-11-14, part 1: a recheck asks for its real cost (the 
     assert.ok(res.used <= cost, `sent ${res.used}, within its reservation of ${cost}`);
     return cost;
   }
-  assert.equal(await asked(false), 2, "a recent entry: one page of the order list and the positions");
-  assert.equal(await asked(true), 3, "an entry older than the window: and its lookup by id");
+  // Paging fix (Michael's paging rule of 2026-12-15): the order list is read to its end, so a list with orders in it is two pages (the orders,
+  // then the page that brings nothing new) and an empty one is one page; when written, every read was one page (2 and 3). The recent entry's
+  // list holds it: 2 pages and the positions (3). The older entry is outside the list's window, so the list comes back empty (1 page), plus
+  // the positions and its lookup by id (3). Measured, and each recheck still runs within the cost it asked (checked in `asked`).
+  assert.equal(await asked(false), 3, "a recent entry: two pages of the order list and the positions");
+  assert.equal(await asked(true), 3, "an entry older than the window: one (empty) page of the order list, the positions and its lookup by id");
 });
 
 test("the redesign of 2026-11-14, part 1: a sync that runs before the recheck is due (a live update's) is routine work and charges nothing; only the recheck that runs is charged", async () => {

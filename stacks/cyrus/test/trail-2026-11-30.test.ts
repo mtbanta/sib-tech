@@ -332,7 +332,9 @@ test("Alpaca's remaining under 100, dropped at once; the shared safety budget, f
   assert.equal(w.sim.requests - before, 4);
   assert.deepEqual(w.r.worker.budget.inUse(), use);
   assert.equal(w.r.worker.budget.givingWay(), false);
-  assert.equal(w.r.worker.budget.takeMinute().sent.raise, 3, "counted under their own tag");
+  // Paging fix (Michael's paging rule of 2026-12-15; his answer of entry 195: a raise is counted as 4): all four of its requests (the open
+  // orders in two pages, the positions, the replace) are counted under its own tag (3 when written, at one page).
+  assert.equal(w.r.worker.budget.takeMinute().sent.raise, 4, "counted under their own tag");
   assert.equal("raise" in w.r.worker.budget.takeMinute().sent, false, "and only in a minute that had one");
   (p1 as any).end(), (p2 as any).end();
 });

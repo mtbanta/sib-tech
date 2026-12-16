@@ -37,6 +37,14 @@ async function restingSale(wake: (sim: SimBroker, ms: number, inWait: () => bool
     inWait = false;
     return list(...a);
   };
+  // Paging fix part 2 (Michael's paging rule of 2026-12-15): the sale now reads the open orders through the paged reader, which this simulator
+  // answers without its `listOrders`, so the end of the fill wait is also marked there (before, the sale's open-orders read called `listOrders`;
+  // without this the sale's own later wake-ups were counted into the fill wait: 625 for 620).
+  const paged = sim.listOrdersPaged.bind(sim);
+  sim.listOrdersPaged = async (...a: Parameters<typeof paged>) => {
+    if (a[0] === "open") inWait = false;
+    return paged(...a);
+  };
   const replace = sim.replaceOrder.bind(sim);
   sim.replaceOrder = async (...a: Parameters<typeof replace>) => {
     const r = await replace(...a);

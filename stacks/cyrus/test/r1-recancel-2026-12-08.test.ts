@@ -7,7 +7,7 @@
 // R1's own clock, never the sale's. Research input for a human decision, never an instruction to act. Paper trading only.
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { AlpacaError } from "../src/alpaca-trading.ts";
+import { AlpacaError, type Order } from "../src/alpaca-trading.ts";
 import { requestScope, retryAllowedInScope } from "../src/request-scope.ts";
 import { STORED_INFO_EVENTS } from "../src/run-log.ts";
 import type { RaiseSale } from "../src/sells.ts";
@@ -251,6 +251,14 @@ test("fix 1: R1's new order listed as pending new at the first acted-on look (2,
         if (l) statusAt.push([w.sim.simMs - t0, l.status]);
         return list(...a);
       };
+      // Paging fix part 2 (Michael's paging rule of 2026-12-15): the sale's open-orders reads now go through the paged reader, which the
+      // simulator answers without `listOrders`; each is recorded here too.
+      const paged = w.sim.listOrdersPaged.bind(w.sim);
+      w.sim.listOrdersPaged = async (...a: Parameters<typeof paged>) => {
+        const l = r1Leg(w);
+        if (l && a[0] === "open") statusAt.push([w.sim.simMs - t0, l.status]);
+        return paged(...a);
+      };
     },
   });
   assert.ok(statusAt.some(([at, s]) => at === 2_500 && s === "pending_new"), "the look at 2,500 saw R1's order pending new");
@@ -274,9 +282,7 @@ test("fix 1 armed by an unanswered R1 alone: the list shows the order R1 changed
     setup: (w, t0) => {
       w.sim.how = ({ change }) => (change.limitPrice === 19.94 ? { hold: true, pendingAtAlpaca: true } : undefined);
       w.sim.plan.push({ at: t0 + 2_300, run: () => w.sim.pending.splice(0).forEach((p) => p.release(undefined)) });
-      const list = w.sim.listOrders.bind(w.sim);
-      w.sim.listOrders = async (...a: Parameters<typeof list>) => {
-        const rows = await list(...a);
+      const lag = (rows: Order[]) => {
         const at = w.sim.simMs - t0;
         if (at < 1_500 || at > 2_100) return rows;
         for (const x of rows.flatMap((y) => [y, ...y.legs])) {
@@ -286,6 +292,15 @@ test("fix 1 armed by an unanswered R1 alone: the list shows the order R1 changed
           }
         }
         return rows;
+      };
+      const list = w.sim.listOrders.bind(w.sim);
+      w.sim.listOrders = async (...a: Parameters<typeof list>) => lag(await list(...a));
+      // Paging fix part 2 (Michael's paging rule of 2026-12-15): the open-orders reads now go through the paged reader (the simulator answers
+      // it without `listOrders`), so the list lags there too.
+      const paged = w.sim.listOrdersPaged.bind(w.sim);
+      w.sim.listOrdersPaged = async (...a: Parameters<typeof paged>) => {
+        const r = await paged(...a);
+        return a[0] === "open" ? { ...r, orders: lag(r.orders) } : r;
       };
     },
   });
@@ -311,6 +326,9 @@ test("fix 1 never extends the wait: a re-cancel sent mid-wait (4,400) that never
     setup: (w, t0) => {
       const list = w.sim.listOrders.bind(w.sim);
       w.sim.listOrders = async (...a: Parameters<typeof list>) => (looks.push(w.sim.simMs - t0), list(...a));
+      // Paging fix part 2: the open-orders reads now go through the paged reader (answered without `listOrders`); recorded here too.
+      const paged = w.sim.listOrdersPaged.bind(w.sim);
+      w.sim.listOrdersPaged = async (...a: Parameters<typeof paged>) => (a[0] === "open" && looks.push(w.sim.simMs - t0), paged(...a));
     },
     cancelHook: async (id, isR1, orig) => {
       if (!isR1 || retryAllowedInScope()) return orig(id); // today's later cancel as usual
@@ -389,9 +407,7 @@ test("item e: R1 sent after waiting 150 ms behind a raise (answered at 650 ms): 
 // is normally answered "unclear"; if Alpaca's list then lags and shows the changed order as "new" instead of pending replace, fix 1 was not
 // armed. The lagging list: from 1,500 to 2,100 ms every pending replace it would show is shown as "new".
 const lagging = (w: R1World, t0: number, seen: number[]) => {
-  const list = w.sim.listOrders.bind(w.sim);
-  w.sim.listOrders = async (...a: Parameters<typeof list>) => {
-    const rows = await list(...a);
+  const lag = (rows: Order[]) => {
     const at = w.sim.simMs - t0;
     if (at < 1_500 || at > 2_100) return rows;
     for (const x of rows.flatMap((y) => [y, ...y.legs])) {
@@ -401,6 +417,15 @@ const lagging = (w: R1World, t0: number, seen: number[]) => {
       }
     }
     return rows;
+  };
+  const list = w.sim.listOrders.bind(w.sim);
+  w.sim.listOrders = async (...a: Parameters<typeof list>) => lag(await list(...a));
+  // Paging fix part 2 (Michael's paging rule of 2026-12-15): the open-orders reads now go through the paged reader (the simulator answers it
+  // without `listOrders`), so the list lags there too.
+  const paged = w.sim.listOrdersPaged.bind(w.sim);
+  w.sim.listOrdersPaged = async (...a: Parameters<typeof paged>) => {
+    const r = await paged(...a);
+    return a[0] === "open" ? { ...r, orders: lag(r.orders) } : r;
   };
 };
 

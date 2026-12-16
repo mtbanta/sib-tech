@@ -228,13 +228,16 @@ for (const [name, waitEvent, pieces] of [
 ] as const) {
   // Piece a's moments plus the 1 s the fill wait grew by (Michael's item 2 of 2026-12-08, evening): the cancel at 3.0 s (2.0 before), the
   // market sale at 3.5 s (2.5 before).
-  test(`R1-8, off: a partly filled move (${name}) is sold exactly as by piece a (with the 3 s fill wait): one replace, the cancel at 3.0 s, the leftover at market at 3.5 s, 28 requests, no R1 row`, async () => {
+  test(`R1-8, off: a partly filled move (${name}) is sold exactly as by piece a (with the 3 s fill wait): one replace, the cancel at 3.0 s, the leftover at market at 3.5 s, 30 requests (28 when written; see below), no R1 row`, async () => {
     const w = r1World({ waitEvent });
     const { t0 } = await partialScenario(w, pieces as unknown as Array<{ atMs: number; qty: number }>);
     const r0 = w.sim.requests;
     const res = await sale(w, false);
     assert.deepEqual(rel(w, t0), { replaces: [[0, 19.99]], sells: [["AAA", 4, 2_500 + SHIFT]], cancelAll: [2_000 + SHIFT] });
-    assert.equal(w.sim.requests - r0, 28);
+    // 28 when written. Measured: 34 with Michael's paging rule of 2026-12-15 alone (every open-orders read pages to its end, one more request
+    // each), 30 with option B on top (his decision 2 of 2026-12-15: the whole-account wait no longer makes the look before the plain half
+    // second, and skips the open list on looks its free count holds). The moments above are unchanged.
+    assert.equal(w.sim.requests - r0, 30);
     assert.equal(res.flat, true);
     assert.equal(w.logs.filter((l) => l.e.startsWith("r1")).length, 0);
     assert.equal(w.sim.oversellAttempts, 0);
@@ -270,7 +273,8 @@ for (const waitEvent of [true, false]) {
     assert.deepEqual(summary(w).map((s) => [s.due, s.sent, s.accepted, s.skipped, s.inFlightAtEnd, s.stoppedBy]), [[1, 1, 1, 0, 0, null]]);
     // Piece a's 28 (above) against 8: the clock, positions and open orders, the move, R1, then the second look (clock, positions, open
     // orders) finds the account flat; no cancel, no market sale, no waiting looks.
-    assert.equal(w.sim.requests - r0, 8, "the R1 replace is one request; the leftover's cancel, market sale and waits are not needed");
+    // Paging fix part 2 (Michael's paging rule of 2026-12-15): measured 9 on this build (8 when written): an open-orders read pages to its end.
+    assert.equal(w.sim.requests - r0, 9, "the R1 replace is one request; the leftover's cancel, market sale and waits are not needed");
     // The move's own row follows R1's order: the move completed (by R1's order), so it is counted filled.
     const mv = w.logs.find((l) => l.e === "take_profit_moved")!.d;
     assert.equal(mv.filledQtySeen, 10);
@@ -467,7 +471,9 @@ test("R1-5 (G1-1, the residual risk for Michael, since fix 1): a replace Alpaca 
   assert.deepEqual(off.soldAt("AAA"), [[4, 2_500]]);
   // Four requests more than R1 off (34 against 30; before fix 1, twice R1 off's): R1's replace, the one re-cancel, and one more look of
   // the wait (its open orders and positions).
-  assert.deepEqual([on.requests, off.requests], [34, 30]);
+  // 34 and 30 when written. Measured: 41 and 36 with Michael's paging rule of 2026-12-15 alone (every open-orders read pages to its end),
+  // 38 and 32 with option B on top (his decision 2 of 2026-12-15: fewer reads in the whole-account wait). The moments and sales are unchanged.
+  assert.deepEqual([on.requests, off.requests], [38, 32]);
   assert.equal((await on.w.sim.listOrders("open")).length, 0);
   assert.equal(on.w.sim.positionsCount(), 0);
   assert.equal(on.w.sim.oversellAttempts, 0);

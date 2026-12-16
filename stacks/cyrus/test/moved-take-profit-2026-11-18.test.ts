@@ -406,7 +406,9 @@ test("the request math: a sale with moves costs today's trading requests plus 2 
   const on = await run(true);
   assert.deepEqual([off.replaces, off.sells, off.flat], [0, 3, true]);
   assert.deepEqual([on.replaces, on.sells, on.flat], [2, 1, true]);
-  assert.equal(on.trading, off.trading + 2, `with moves ${on.trading}, today ${off.trading}`);
+  // Paging fix (Michael's paging rule of 2026-12-15): round 1's fresh reads after the moves are positions (1) and the open orders read to
+  // their end (2 pages: the orders and the page that brings nothing new), so plus 3 (plus 2 when written, one page).
+  assert.equal(on.trading, off.trading + 3, `with moves ${on.trading}, today ${off.trading}`);
 });
 
 // ---- through the worker (live updates connected, quotes wired, the order sync's copies, the close-out) ----

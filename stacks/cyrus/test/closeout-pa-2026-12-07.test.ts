@@ -141,6 +141,12 @@ class LaneSim extends SimBroker {
     const rows = await super.listOrders(status, afterIso);
     return rows.filter((o) => !(this.hideWhileReplacing.has(o.symbol) && (this.replacing.get(o.symbol) ?? 0) > 0));
   }
+  // Paging fix part 2 (Michael's paging rule of 2026-12-15): the sell gate now reads the open orders through the paged reader, which the
+  // simulator answers without `listOrders`, so the orders are hidden there too (before, every open-orders read went through `listOrders`).
+  async listOrdersPaged(status: "open" | "closed" | "all", afterIso: string, maxPages = 20) {
+    const r = await super.listOrdersPaged(status, afterIso, maxPages);
+    return { ...r, orders: r.orders.filter((o) => !(this.hideWhileReplacing.has(o.symbol) && (this.replacing.get(o.symbol) ?? 0) > 0)) };
+  }
   async cancelAllOrders() {
     this.cancelAllCalls++;
     return super.cancelAllOrders();

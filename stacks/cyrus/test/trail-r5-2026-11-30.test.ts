@@ -4,7 +4,7 @@ import { test as nodeTest } from "node:test";
 import assert from "node:assert/strict";
 import { trailRig, type TrailRig } from "./trail-rig.ts";
 import { D, settle } from "./rig.ts";
-import { UNANSWERED_STARTS_MS, trailStateKey } from "../src/trail.ts";
+import { TRAIL_REQUESTS_PER_MINUTE, UNANSWERED_STARTS_MS, trailStateKey } from "../src/trail.ts";
 
 const test = (name: string, fn: () => void | Promise<void>): void => void nodeTest(name, { timeout: 120_000 }, fn);
 const NAMES = Array.from({ length: 12 }, (_, i) => String.fromCharCode(65 + i).repeat(3));
@@ -318,7 +318,9 @@ test("a stop whose next raise is pending is not asked for, nor counted among the
 test("room is kept for the asks for a full minute after the last list that hid a stop, and no longer", async () => {
   const w = await hidden(1);
   const trail: any = w.r.worker.trail;
-  trail.raiseRequests = Array.from({ length: 36 }, () => w.sim.simMs - 30_000);
+  // A minute full of raise requests: the trail's own limit (48 a minute since Michael's answer of entry 195, 2026-12-15, a raise counted as 4
+  // under his paging rule; 36 when written). With 36 the minute now has room, so the test would no longer check what it is about.
+  trail.raiseRequests = Array.from({ length: TRAIL_REQUESTS_PER_MINUTE }, () => w.sim.simMs - 30_000);
   for (const [ago, kept] of [[0, true], [21_000, true], [59_000, true], [60_000, false]] as const) {
     trail.hidesAtMs = w.sim.simMs - ago;
     assert.equal(trail.leavesAsksRoom(), !kept, `${ago} ms ago`);

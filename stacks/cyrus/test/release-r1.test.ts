@@ -132,7 +132,9 @@ test("part A and C, Monday's IONQ case (with Michael's ruling 1 of 2026-11-14): 
   let r = await syncOrders(w.risk, day, { protect: true });
   assert.ok(w.sim.simMs - t0 < 2_000, `one short round, ${w.sim.simMs - t0} ms`);
   // 11 since A4 of 2026-11-12: the first sync after a start reads Alpaca's open orders once for resting fresh stops.
-  assert.ok(w.sim.requests - req0 <= 11, `${w.sim.requests - req0} requests`);
+  // Paging fix (Michael's paging rule of 2026-12-15): measured 12 (11 when written): of the sync's four order-list reads, the one with orders
+  // in it is read to its end, one page more; the empty ones are one page each, as before.
+  assert.ok(w.sim.requests - req0 <= 12, `${w.sim.requests - req0} requests`);
   assert.equal(w.sim.sellLog.length, 0);
   assert.equal(mentions(w).length, 1, "one alert");
   assert.match(mentions(w)[0]!.text, /can't confirm a protective stop for IONQ's 2 shares \(since \d{1,2}:\d{2} [AP]M CT\), and I could not sell them yet.*will post again when they are sold or gone\./);

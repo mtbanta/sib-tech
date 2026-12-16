@@ -113,23 +113,30 @@ test("the close-out stores closeout_result.checks: a blind look, looks that saw 
   assert.ok(c.rounds >= 1);
   assert.equal(c.looksMore, 0);
   const looks = c.looks as any[];
-  for (const l of looks) assert.deepEqual(Object.keys(l).filter((k) => k !== "blind"), ["round", "by", "at", "openMs", "positionsMs", "ok", "positions", "shares", "openSells", "openSellsMore", "notFree", "notFreeMore", "heldBy", "timedOut", "holding"]);
+  // Paging fix part 2, option B (Michael's decision 2 of 2026-12-15): a look that did not read the open list carries `notRead` ("open list not
+  // read"), and the skipped look before the plain half second `positionsNotRead` too, after `blind`; the other keys are as before.
+  for (const l of looks) assert.deepEqual(Object.keys(l).filter((k) => !["blind", "notRead", "positionsNotRead"].includes(k)), ["round", "by", "at", "openMs", "positionsMs", "ok", "positions", "shares", "openSells", "openSellsMore", "notFree", "notFreeMore", "heldBy", "timedOut", "holding"]);
   for (let i = 1; i < looks.length; i++) assert.ok(Date.parse(looks[i - 1].at) <= Date.parse(looks[i].at), "looks in the order they were made");
   const blind = looks.find((l) => l.blind);
-  assert.ok(blind && blind.by === "wait" && blind.holding === null && blind.ok, "the look before the plain half second is kept, not acted on");
-  assert.ok(blind.openSells.length >= 1 && blind.openSells.every((x: any) => x.status === "pending_cancel"), `it saw the cancels pending: ${JSON.stringify(blind.openSells)}`);
-  assert.equal(blind.openMs, READ_MS);
-  assert.equal(blind.positionsMs, READ_MS);
+  assert.ok(blind && blind.by === "wait" && blind.holding === null && blind.ok, "the look before the plain half second is kept in the record, not acted on");
+  // Option B (decision 2 of 2026-12-15): that look is no longer made; the record says so honestly and shows no list (before: it read the open
+  // list, which showed the cancels pending, and the positions, each READ_MS).
+  assert.deepEqual([blind.notRead, blind.positionsNotRead, blind.openSells, blind.openMs, blind.positionsMs, blind.positions, blind.notFree], ["open list not read", true, null, null, null, null, null], "the skipped look: open list not read, nothing read");
   const waits = looks.filter((l) => l.by === "wait" && !l.blind);
   assert.ok(waits.length >= 3, `several looks: ${waits.length}`);
-  const sawOpen = waits.filter((l) => l.holding && l.openSells.length > 0);
-  const sawFreeOnly = waits.filter((l) => l.holding && l.openSells.length === 0 && l.notFree.length > 0);
+  const sawOpen = waits.filter((l) => l.holding && l.openSells !== null && l.openSells.length > 0);
+  // Option A1 (the same decision): a poll look whose positions read shows the free count below the shares held does not read the open list
+  // (before: it read it and stored it empty, `heldBy.openList` false). It is recorded "open list not read", `openSells` and `heldBy.openList` null.
+  const sawFreeOnly = waits.filter((l) => l.holding && l.notRead === "open list not read" && l.notFree.length > 0);
   assert.ok(sawOpen.length >= 1, "a look held by the open list");
-  assert.ok(sawFreeOnly.length >= 1, "a look held only by the free count");
+  assert.ok(sawFreeOnly.length >= 1, "a look held only by the free count (the open list not read)");
   assert.deepEqual(sawOpen[0].heldBy.openList, true);
-  assert.deepEqual(sawFreeOnly[0].heldBy, { openList: false, freeCount: true });
-  for (const l of waits) assert.equal(l.holding, l.heldBy.openList || l.heldBy.freeCount, "holding is the two halves' or, before the time runs out");
-  assert.deepEqual(sawFreeOnly[0].notFree, [{ symbol: first, qty: 5, qtyAvailable: 3 }]);
+  assert.deepEqual(sawFreeOnly[0].heldBy, { openList: null, freeCount: true });
+  assert.deepEqual([sawFreeOnly[0].openSells, sawFreeOnly[0].openMs], [null, null]);
+  for (const l of waits) assert.equal(l.holding, (l.heldBy.openList ?? false) || l.heldBy.freeCount, "holding is the two halves' or, before the time runs out");
+  // Option A1: the free count also holds while the exits are still pending cancel, so the skipped looks start then (every free count 0); the
+  // free-count lag (only the first symbol, 3 of 5 free) is the last skipped look (before: the first look held only by the free count).
+  assert.deepEqual(sawFreeOnly.at(-1).notFree, [{ symbol: first, qty: 5, qtyAvailable: 3 }]);
   const lastWait = waits.at(-1);
   assert.equal(lastWait.holding, false, "the wait ended on a look that found the shares free");
   assert.deepEqual([lastWait.openSells, lastWait.notFree, lastWait.heldBy, lastWait.timedOut], [[], [], { openList: false, freeCount: false }, false], "found the shares free: both halves false, not timed out");
@@ -229,7 +236,9 @@ test("group 2, round 1: openSells and heldBy follow the wait's own symbols: a re
   assert.ok(waits.length >= 2);
   for (const l of looks) if (l.openSells) assert.ok(l.openSells.every((x: any) => x.symbol === "AAA"), `only AAA listed: ${JSON.stringify(l.openSells)}`);
   const held = waits.filter((l) => l.holding);
-  assert.ok(held.length >= 1 && held.every((l) => l.heldBy.freeCount === true && l.heldBy.openList === false), "held by AAA's free count only");
+  // Option A1 (Michael's decision 2 of 2026-12-15): a poll look held by the free count no longer reads the open list; it is recorded "open list
+  // not read" with `heldBy.openList` null (before: read, and false). A look that read it still shows false.
+  assert.ok(held.length >= 1 && held.every((l) => l.heldBy.freeCount === true && (l.heldBy.openList === false || (l.heldBy.openList === null && l.notRead === "open list not read"))), "held by AAA's free count only");
   assert.ok(w.sim.orders.some((o) => o.symbol === "BBB" && o.legs.some((x) => x.status === "new" || x.status === "held")), "BBB's exits still rest at Alpaca");
 
   // (b) The whole account: an unfilled entry (ZZZ, no position) whose cancel stays pending; AAA held only by its free count.

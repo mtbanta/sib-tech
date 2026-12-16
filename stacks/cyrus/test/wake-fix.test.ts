@@ -90,10 +90,25 @@ test("wake-up limits: a full flatten of 1 to 30 positions with early wake-ups an
   if (process.env.SHOW) console.log(rows.join("\n"));
 });
 
-test("wake-up limits: without them (v10 and v11 as deployed), the same spread case hits rate limits", { timeout: 300_000 }, async () => {
-  let worst = 0;
-  for (const n of [12, 20, 30]) for (const seed of [7, 11]) worst += (await flatten(n, "flatten", 7_000, { spread: true, scaled: false, seed, limit: false })).r429;
-  assert.ok(worst > 0, "the case this fix is for");
+// The control, reworked for paging fix part 2, option B (Michael's decision 2 of 2026-12-15). As written (v10 and v11 as deployed, the same
+// spread case: 12, 20 and 30 positions, the flatten command, 7 s cancels, seeds 7 and 11) it asserted that without the limits Alpaca answers
+// with rate limits. On this build the whole-account wait reads the open list far less often (option A1, and no look before the plain half
+// second), and that case no longer reaches a rate limit with or without the limits (measured 2026-12-15, night: 0 rate-limit answers in every
+// case of 12, 20 and 30 positions, all three paths, cancels of 0.2, 2 and 7 s, seeds 7, 11, 23, 31 and 47). The limits still keep requests in
+// hand: in every one of those cases the fewest left was 1 to 4 higher with them. So the control now proves that effect, on the case it was
+// written for; whether the limits are still needed at all is for Michael (reported with this build).
+test("wake-up limits: without them (v10 and v11 as deployed), the same spread case leaves fewer requests in hand than with them (it no longer reaches a rate limit on this build, option B)", { timeout: 300_000 }, async () => {
+  let sumOn = 0;
+  let sumOff = 0;
+  for (const n of [12, 20, 30]) for (const seed of [7, 11]) {
+    const off = await flatten(n, "flatten", 7_000, { spread: true, scaled: false, seed, limit: false });
+    const on = await flatten(n, "flatten", 7_000, { spread: true, scaled: false, seed, limit: true });
+    assert.ok(on.lowest >= off.lowest, `${n} positions, seed ${seed}: fewest left ${on.lowest} with the limits, ${off.lowest} without`);
+    assert.equal(off.r429 + on.r429, 0, "no rate-limit answer either way on this build");
+    sumOn += on.lowest;
+    sumOff += off.lowest;
+  }
+  assert.ok(sumOn > sumOff, `more in hand with the limits over the six cases (${sumOn} against ${sumOff})`);
 });
 
 test("wake-up limits, worker: a live update ends a sale's wait early only while the request budget is 20 or more above the reserve", async () => {

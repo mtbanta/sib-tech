@@ -47,6 +47,20 @@ async function hold(w: World, symbol: string, qty: number, price: number, n: num
   if (stored) await w.store.insertOrder({ clientOrderId: id, tradeDate: D, symbol, qty, referencePrice: price, stopPrice: price - 0.13, takeProfitPrice: price + 0.08, status: "filled", alpacaOrderId: null, filledQty: qty, filledAvgPrice: price, note: null, createdAt: new Date(w.sim.simMs - 1000).toISOString() });
   return id;
 }
+// Paging fix (Michael's paging rule of 2026-12-15): every order-list read now pages to its end, which costs at most one request more than when
+// these bounds were written (a list with orders is its page plus the page that brings nothing new; an empty list is one page). This counts the
+// order-list reads (each a call of the simulator's list readers; the wrapper sends nothing), so a bound written before the rule can be checked
+// as itself plus one per read, and nothing more.
+function countListReads(sim: SimBroker): { n: number } {
+  const c = { n: 0 };
+  const a = sim.listOrders.bind(sim);
+  const b = sim.listOrdersPaged.bind(sim);
+  const w = sim.listOrdersWindow.bind(sim);
+  sim.listOrders = async (...x: Parameters<typeof a>) => (c.n++, a(...x));
+  sim.listOrdersPaged = async (...x: Parameters<typeof b>) => (c.n++, b(...x));
+  sim.listOrdersWindow = async (...x: Parameters<typeof w>) => (c.n++, w(...x));
+  return c;
+}
 const entryOf = (w: World, id: string) => w.sim.orders.find((o) => o.clientOrderId === id)!;
 const freshStopOrder = (w: World, symbol: string) => w.sim.orders.find((o) => o.symbol === symbol && o.side === "sell" && o.type === "stop" && o.clientOrderId.startsWith("cyrus-p-"));
 const mentions = (w: World) => w.said.filter((m) => m.ch === "alerts" && m.mention);
@@ -724,22 +738,27 @@ test("A5 cost: requests used by an ordinary fast sale and by one where Alpaca ke
   const ad = await day(a);
   const ida = await loadEntry(a, "APLD", 16.46, 83);
   for (const l of entryOf(a, ida).legs) await a.sim.cancelOrder(l.id);
+  const la = countListReads(a.sim);
   const ra = a.sim.requests;
   await fastLostExitSale(a.risk, ad, a.memory, (await a.store.listOrders(D)).find((r) => r.clientOrderId === ida)!, a.sim.simMs);
   const sold = a.sim.requests - ra;
   const k = world();
   const kd = await day(k);
   const idk = await loadEntry(k, "RKT", 18.2, 84);
+  const lk = countListReads(k.sim);
   const rk = k.sim.requests;
   await fastLostExitSale(k.risk, kd, k.memory, (await k.store.listOrders(D)).find((r) => r.clientOrderId === idk)!, k.sim.simMs);
   const kept = k.sim.requests - rk;
+  console.log(`A5 order-list reads: ordinary ${la.n}, exits kept ${lk.n}`);
   console.log(`A5 requests: ordinary fast sale ${sold}, exits kept ${kept}`);
   assert.equal(a.sim.sellLog.length, 1);
   assert.equal(k.sim.sellLog.length, 0);
   // The clock read counts here but has its own bucket at Alpaca (not the 200 a minute).
   // Michael's item c of 2026-12-07: an ordinary fast sale also re-reads its entry once right before it sells (one request, 13 to 14); one
   // where Alpaca kept the exits never reaches its sell and makes no re-read (18 as before).
-  assert.ok(sold <= 14 && kept <= 18, `ordinary ${sold}, kept ${kept}`);
+  // Paging fix (Michael's paging rule of 2026-12-15): each order-list read may cost one request more (countListReads), so the bounds are the
+  // ones written (14 and 18) plus one per order-list read made, and nothing more.
+  assert.ok(sold <= 14 + la.n && kept <= 18 + lk.n, `ordinary ${sold} (${la.n} list reads), kept ${kept} (${lk.n} list reads)`);
 });
 
 // Group 1 review, round 1 (M5, M9): the worker's guards on the fast sale. Each case would sell APLD's share without its guard.
@@ -837,6 +856,7 @@ test("round 2, PA as a restart: E1's 3-share fresh stop rests, E2 (4 shares) los
   w.sim.advance(11 * 60_000);
   w.risk.syncMemory = new SyncMemory(); // a restart
   for (const l of entryOf(w, e2).legs) await w.sim.cancelOrder(l.id); // E2's exits are lost
+  const lists = countListReads(w.sim);
   const req0 = w.sim.requests;
   for (let i = 0; i < 18; i++) {
     w.sim.advance(10_000);
@@ -850,7 +870,8 @@ test("round 2, PA as a restart: E1's 3-share fresh stop rests, E2 (4 shares) los
   assert.equal(mentions(w).length, 0, "no alert to Michael");
   assert.equal(w.sim.oversellAttempts, 0);
   // 91 measured: 18 syncs (2 each), E2's sale, and E1's stop looked up every 30 seconds once it is older than the sync's 10 minute read.
-  assert.ok(used <= 100, `${used} requests in 3 minutes`);
+  // Paging fix (Michael's paging rule of 2026-12-15): the bound written (100) plus one per order-list read (countListReads), nothing more.
+  assert.ok(used <= 100 + lists.n, `${used} requests in 3 minutes (${lists.n} order-list reads)`);
 });
 
 test("round 2, PB2: E2's take-profit partly fills and its cancel takes 40 seconds; E1's fresh stop does not stand in for E2: E2 is reported once, then sold when the cancel lands; E1 is not re-sold", async () => {
@@ -858,6 +879,7 @@ test("round 2, PB2: E2's take-profit partly fills and its cancel takes 40 second
   w.sim.cancelMs = 40_000;
   w.sim.advance(5_000);
   w.sim.partialTakeProfit(e2, 1, 10.28); // E2: 3 shares left on its take-profit, its stop cancelled
+  const lists = countListReads(w.sim);
   const req0 = w.sim.requests;
   for (let i = 0; i < 12; i++) {
     w.sim.advance(10_000);
@@ -877,7 +899,8 @@ test("round 2, PB2: E2's take-profit partly fills and its cancel takes 40 second
   assert.ok(mentions(w).every((m) => m.text.includes("SOUN") && !m.text.includes("5 shares")), "never about E1's shares");
   assert.equal(w.sim.oversellAttempts, 0);
   // 151 measured: most is release 1's retry, at every sync, of a sale held by a visible cancel still landing (E2's take-profit, 40 s).
-  assert.ok(used <= 165, `${used} requests in 2 minutes`);
+  // Paging fix (Michael's paging rule of 2026-12-15): the bound written (165) plus one per order-list read (countListReads), nothing more.
+  assert.ok(used <= 165 + lists.n, `${used} requests in 2 minutes (${lists.n} order-list reads)`);
 });
 
 test("round 2, inside 10 minutes: E1's fresh stop is in the sync's own order list, E2 loses its exits: E2 is not skipped (sold in the same sync), E1 is not re-sold, no alert", async () => {

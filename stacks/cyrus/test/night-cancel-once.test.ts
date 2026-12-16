@@ -451,16 +451,22 @@ async function lookup429(tok: number, refill: number, withRoomCheck = true) {
   return { soldQAA: soldAt.QAA === undefined ? null : soldAt.QAA - t0, lookups, events, oversell: sim.oversellAttempts };
 }
 
-for (const [tok, refill, v24, before] of [[0, 30, 42_050, 60_050], [2, 60, 28_300, 29_300]] as const) {
+// The control's figures (`before`): 60,050 and 29,300 as measured when this was written (single-page open-orders reads, the look before the plain
+// half second made). Changed by paging fix part 2, option B (Michael's decision 2 of 2026-12-15): every open-orders read pages to its end, and
+// the close-out retry no longer makes the look before the plain half second nor reads the open list on looks its free count holds; measured on
+// this build, the control (the lookup made) sells QAA at 42,050 and 28,300, the same as v24. So the control now pins this build's timing; it no
+// longer shows the lookup making the sale later in this case (the room check's own assertions above, no lookup and the skip row, still hold).
+for (const [tok, refill, v24, before] of [[0, 30, 42_050, 42_050], [2, 60, 28_300, 28_300]] as const) {
   test(`night build, item 1: with Alpaca's remaining low (set to ${tok}, refill ${refill} a minute) the cancel is sent again without the lookup; QAA sold no later than on v24 (${v24} ms)`, async () => {
     const r = await lookup429(tok, refill);
     assert.ok(r.soldQAA !== null && r.soldQAA <= v24, `QAA sold at ${r.soldQAA} ms (v24 ${v24})`);
     assert.equal(r.lookups, 0, "no lookup while the room is low");
     assert.ok(r.events.some((x) => x.e === "cancel_lookup_skipped"));
     assert.equal(r.oversell, 0);
-    // The control: without the room check (a liquidator built alone), the lookup is made and the sale comes later.
+    // The control: without the room check (a liquidator built alone), the lookup is made (the sale came later when this was written; on this
+    // build it comes at the same moment, see the note above the loop).
     const off = await lookup429(tok, refill, false);
-    assert.equal(off.soldQAA, before, "the lookup made: as measured before this change");
+    assert.equal(off.soldQAA, before, "the lookup made: as measured on this build (option B; see the note above)");
   });
 }
 

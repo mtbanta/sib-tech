@@ -115,6 +115,19 @@ test("Michael's answer (60 of 75 for stuck retries, decision 2 of 2026-11-17; wa
   // budgeted lookup, which must win room while S's retries hold their 60 (before, the routine list confirmed it and no lookup ran).
   const realList = sim.listOrders.bind(sim);
   sim.listOrders = async (...a: any[]) => (await (realList as any)(...a)).filter((o: any) => !(o.symbol === "QXU" && String(o.clientOrderId).startsWith("cyrus-p-")));
+  // Paging fix (Michael's paging rule of 2026-12-15): the routine order list is now read through the paged readers, which the simulator answers
+  // without `listOrders`, so the fresh stop is hidden there too (before, the routine list went through `listOrders`).
+  const hideU = (o: any) => !(o.symbol === "QXU" && String(o.clientOrderId).startsWith("cyrus-p-"));
+  const realPaged = sim.listOrdersPaged.bind(sim);
+  sim.listOrdersPaged = async (...a: Parameters<typeof realPaged>) => {
+    const r = await realPaged(...a);
+    return { ...r, orders: r.orders.filter(hideU) };
+  };
+  const realWindow = sim.listOrdersWindow.bind(sim);
+  sim.listOrdersWindow = async (...a: Parameters<typeof realWindow>) => {
+    const r = await realWindow(...a);
+    return { ...r, orders: r.orders.filter(hideU) };
+  };
   sim.partialTakeProfit(U, 2, 12.08);
   wk.loop.wake(U, sim.simMs, "protect");
   await drive(tU + 60_000);

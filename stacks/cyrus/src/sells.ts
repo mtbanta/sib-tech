@@ -144,6 +144,13 @@ export function notCountedSells(orders: Order[], symbol: string, ended: EndedLoo
   }
 }
 
+// Paging fix part 2, option B (Michael's decision 2 of 2026-12-15): the second half of a sale's wait test when the sale is not one entry's own
+// (Liquidator `run`, `stillHolding`): a position whose free count from Alpaca is below its shares. The wait uses this one function both for its
+// own test and to decide that a poll look may skip the open list, so the two can never differ.
+export function wholeAccountFreeCountHolds(held: Position[]): boolean {
+  return held.some((p) => p.qtyAvailable != null && p.qtyAvailable < p.qty - EPS);
+}
+
 export function flattenLegs(o: Order): Order[] {
   return o.legs.flatMap((l) => [l, ...flattenLegs(l)]);
 }
@@ -1022,6 +1029,11 @@ export interface CloseoutLook {
   positionsMs: number | null;
   ok: boolean;
   blind?: true;
+  // Paging fix part 2, option B (Michael's decision 2 of 2026-12-15): a look that did not read Alpaca's open list says so ("open list not
+  // read"; its `openSells`, `openMs` and `heldBy.openList` are null, never an older list). `positionsNotRead`: the skipped look before the
+  // plain half second, which read nothing (its `positions`, `shares`, `notFree` are null too).
+  notRead?: "open list not read";
+  positionsNotRead?: true;
   positions: number | null;
   shares: number | null;
   openSells: Array<{ id: string; symbol: string; type: string; status: string; qty: number; filledQty: number; reported?: EndedEvent }> | null;
@@ -1412,7 +1424,9 @@ export class Liquidator {
     const coChecks: CloseoutChecks | null = o.recordCloseoutLooks === true && !o.ownEntryOnly ? { rounds: 0, looks: [], lastLooks: [], looksMore: 0, polls: [], pollsMore: 0 } : null;
     // What one look showed, from the reads it made (no request): `held` and `open` are null when not read; `syms` are the symbols the
     // wait tests (the round's positions), so `openSells` and `heldBy.openList` follow the loop's own test (group 2, round 1).
-    const noteCoLook = (round: number, by: CloseoutLook["by"], at: number, openMs: number | null, positionsMs: number | null, syms: ReadonlySet<string>, held: Position[] | null, open: Order[] | null, holding: boolean | null, blind: boolean, timedOut: boolean | null = null): void => {
+    // Option B (Michael's decision 2 of 2026-12-15): `notRead` marks a look that skipped the open list ("open list not read"; for the skipped
+    // look before the plain half second, the positions too); `ok` is then false only when a read it did make failed.
+    const noteCoLook = (round: number, by: CloseoutLook["by"], at: number, openMs: number | null, positionsMs: number | null, syms: ReadonlySet<string>, held: Position[] | null, open: Order[] | null, holding: boolean | null, blind: boolean, timedOut: boolean | null = null, notRead?: { what: "open list not read"; positionsNotRead?: true; failed?: true }): void => {
       try {
         if (!coChecks) return;
         // The close-out fix (2026-12-03, night): which orders the wait leaves out at this look (reports that arrived by `at`; for a position
@@ -1435,7 +1449,7 @@ export class Liquidator {
           freeCount: held ? held.some((p) => p.qtyAvailable != null && p.qtyAvailable < p.qty - EPS) : null,
         };
         const N = CLOSEOUT_LOOK_ITEMS_STORED;
-        const look: CloseoutLook = { round, by, at: iso(at), openMs, positionsMs, ok: held !== null, ...(blind ? { blind: true as const } : {}), positions: held ? held.length : null, shares: held ? held.reduce((t, p) => t + p.qty, 0) : null, openSells: sells ? sells.slice(0, N) : null, openSellsMore: sells ? Math.max(0, sells.length - N) : 0, notFree: notFree ? notFree.slice(0, N) : null, notFreeMore: notFree ? Math.max(0, notFree.length - N) : 0, heldBy, timedOut, holding };
+        const look: CloseoutLook = { round, by, at: iso(at), openMs, positionsMs, ok: notRead ? !notRead.failed : held !== null, ...(blind ? { blind: true as const } : {}), ...(notRead ? { notRead: notRead.what, ...(notRead.positionsNotRead ? { positionsNotRead: true as const } : {}) } : {}), positions: held ? held.length : null, shares: held ? held.reduce((t, p) => t + p.qty, 0) : null, openSells: sells ? sells.slice(0, N) : null, openSellsMore: sells ? Math.max(0, sells.length - N) : 0, notFree: notFree ? notFree.slice(0, N) : null, notFreeMore: notFree ? Math.max(0, notFree.length - N) : 0, heldBy, timedOut, holding };
         if (coChecks.looks.length < CLOSEOUT_LOOKS_FIRST) coChecks.looks.push(look);
         else {
           coChecks.lastLooks.push(look);
@@ -1497,6 +1511,11 @@ export class Liquidator {
     const soldBy = new Map<string, number>();
     // (A copy: Michael's item c of 2026-12-07, the re-check below, may replace the count for its symbol; the caller's object is left as given.)
     const own = o.ownEntryOnly && only ? { ...o.ownEntryOnly.maxQty } : null;
+    // Paging fix part 2, option B (Michael's decision 2 of 2026-12-15): the sales whose wait skips open-order reads. Every sale that is not one
+    // entry's own (no `ownEntryOnly`; the cheap retry is always one entry's own): the close-outs and their retries, `flatten`, the loss stop's
+    // first sale. One entry's own sales (the fast sale, cleanup sales, stuck and timed-out retries, the cheap retry) are unchanged.
+    const wholeAccount = !o.ownEntryOnly;
+    const freeCountHolds = wholeAccountFreeCountHolds;
     // Michael's item c of 2026-12-07 (`ownRecheck`): due for the fast sale always, and for any other one-entry sale of one symbol that waited
     // its turn. Made at most once in this sale (`made`), so at most one request.
     const rcSym = only && only.size === 1 ? [...only][0]! : null;
@@ -2531,6 +2550,8 @@ export class Liquidator {
       let waited = 0;
       let polls = 0;
       let blindWaitDone = false;
+      // Option B: true while `openOrders` is not from the wait's latest look (a look that did not read the open list); step 3 then reads it again.
+      let openStale = false;
       pauseNote = null;
       for (;;) {
         if (yieldNow()) return yielded();
@@ -2576,11 +2597,69 @@ export class Liquidator {
           }
           continue;
         }
+        // Paging fix part 2, option B (Michael's decision 2 of 2026-12-15, about 6:05 PM CT: "option B (A1 plus skipping, in whole-account
+        // sales, the look before the plain half second whose answer is never acted on). This changes close-outs, replacing my 2026-11-24
+        // 'close-outs unchanged' for that look; the look record marks skipped looks honestly as 'open list not read'."). In a sale that is not
+        // one entry's own (`!o.ownEntryOnly`: the close-outs, `flatten`, the loss stop's first sale, close-out retries), the look that was made
+        // just before the plain half second is no longer made: nothing read, the half second as before. The wait never acted on that look.
+        if (wholeAccount && (cancelled || v24Cancelled) && polls === 0 && !blindWaitDone) {
+          blindWaitDone = true;
+          try {
+            if (coChecks) noteCoLook(round, "wait", this.d.now().getTime(), null, null, symbols, null, null, null, true, null, { what: "open list not read", positionsNotRead: true });
+          } catch {
+            // logging only
+          }
+          await this.sleep(500);
+          waited += 500;
+          continue;
+        }
         let held: Position[] = [];
         const lookAt = this.d.now().getTime(); // decision 2 of 2026-11-25 (logging only)
+        // Option A1 (the same decision): in such a sale, a poll look (after the first acted look) with time left reads the positions first. When
+        // Alpaca's free count already shows shares held (the second half of the wait's own test below, so the wait goes on whatever the open
+        // list shows), the open orders are not read at this look and the wait goes on: the same verdict, by construction. Any look that could
+        // end the wait (no free count showing shares held, or the time used up) reads the open orders, then the positions again, in today's order.
+        if (wholeAccount && polls > 0 && !(waited >= waitMs)) {
+          let first: Position[];
+          try {
+            first = await heldNow();
+          } catch (err) {
+            result.errors.push(`round ${round}: could not read open orders or positions: ${(err as Error).message.slice(0, 100)}`);
+            readOk = false;
+            try {
+              if (coChecks) noteCoLook(round, "wait", lookAt, null, null, symbols, null, null, null, false, null, { what: "open list not read", failed: true });
+            } catch {
+              // logging only
+            }
+            break;
+          }
+          if (freeCountHolds(first)) {
+            openStale = true;
+            try {
+              if (coChecks) noteCoLook(round, "wait", lookAt, null, Math.max(0, this.d.now().getTime() - lookAt), symbols, first, null, true, false, false, { what: "open list not read" });
+            } catch {
+              // logging only
+            }
+            const pause = [250, 400, 600, 800][Math.min(polls++, 3)]!;
+            const pollAt = this.d.now().getTime();
+            const counted = await pauseFor(symbols, pause);
+            waited += counted;
+            try {
+              if (coChecks) {
+                if (coChecks.polls.length >= CLOSEOUT_POLLS_STORED) coChecks.pollsMore++;
+                else coChecks.polls.push({ round, at: iso(pollAt), askedMs: pause, countedMs: counted, ms: Math.max(0, this.d.now().getTime() - pollAt) });
+              }
+            } catch {
+              // logging only
+            }
+            if (this.d.now().getTime() - t0 > waitMs * 3) break; // a clock that moves much faster than the loop (step 3 then reads the open list again)
+            continue;
+          }
+        }
         try {
           openOrders = await openOrdersR();
           openReadAt = this.d.now().getTime();
+          openStale = false;
           held = await heldNow();
         } catch (err) {
           result.errors.push(`round ${round}: could not read open orders or positions: ${(err as Error).message.slice(0, 100)}`);
@@ -2626,7 +2705,7 @@ export class Liquidator {
         // by Michael's item 2 of 2026-12-04, where the position is already gone from this look's positions read).
         const stillHolding = own
           ? [...symbols].some((sym) => leftNow(sym) > EPS && freeNow(sym) < leftNow(sym) - EPS)
-          : [...symbols].some((sym) => openSellQty(openOrders, sym, endedNotCountedForWait(ended, held.find((p) => p.symbol === sym), lookAt, true)) > EPS) || held.some((p) => p.qtyAvailable != null && p.qtyAvailable < p.qty - EPS);
+          : [...symbols].some((sym) => openSellQty(openOrders, sym, endedNotCountedForWait(ended, held.find((p) => p.symbol === sym), lookAt, true)) > EPS) || freeCountHolds(held);
         // Whether the wait goes on (the same condition as before, written once so the record below and the loop share it).
         const goesOn = stillHolding && !(waited >= waitMs) && !(own && !cancelledInAttempt);
         try {
@@ -2657,6 +2736,19 @@ export class Liquidator {
           // logging only
         }
         if (this.d.now().getTime() - t0 > waitMs * 3) break; // a clock that moves much faster than the loop
+      }
+      // Option B: step 3 never acts on an open list older than the wait's last look. If that look did not read the open list (only possible when
+      // the loop ended on the clock check above), the open orders are read again now, before the step's own positions read (open orders first,
+      // then positions, as everywhere). A failed read means no sell this round, as a failed look does.
+      if (readOk && openStale) {
+        try {
+          openOrders = await openOrdersR();
+          openReadAt = this.d.now().getTime();
+          openStale = false;
+        } catch (err) {
+          result.errors.push(`round ${round}: could not read open orders or positions: ${(err as Error).message.slice(0, 100)}`);
+          readOk = false;
+        }
       }
 
       // 3. Sell each symbol with an explicit quantity, through the sell gate (never more than is free).
