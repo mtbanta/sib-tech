@@ -29,30 +29,23 @@ The earlier resume note of 2026-12-08 (3:00 AM CT) and the build-night paragraph
 
 ## Current Stage
 
-**Resume note, 2026-12-15 (Tuesday, 4:20 PM CT, by `date` 16:15): stop before a restart.** Read the C2 log's "Handoff for the next session (written 4:20 PM CT Tuesday 2026-12-15, by `date` 16:15): stop before a restart" first.
-- **Live:** **v73** (`5b0891e`, Michael's narrowing of the "position gone" record, deployed alone at 3:12 PM CT after a full suite of 2,981 of 2,981). Rollback: `rollback-v72` (`74fce68`), then `rollback-v71` (`6eed04e`); `rollback-v73` marks `5b0891e`.
-- **Wednesday 2026-12-16:**
-  - the limits were posted at 3:10 PM and await Michael's approval;
-  - the three wait commands (10:30, 12:30, end of day) are in the handoff;
-  - the reviews report both opening prices and the qualification changes (day 2 of 3 to 5), the presets' counts at the pauses (day 1 of 2), and any stall rows.
-- **Paging fix:**
-  - **Part 1** (the shared helper, the analysts' kept script, both briefs) is merged (`083abf1`). It is not used by the worker.
-  - **Part 2** is paused on `paging-worker-2026-12-15` (`41e55ea`): work in progress, unreviewed, not merged, not deployed. What is left (entries 198 to 201):
-    - a design so a sale reads open orders less often, to Michael before building; the end rule stays and the symbol filter is dropped;
-    - the loss stop's re-sell reservation from 15 to 17, with the cause of its 2 extra requests recorded when found;
-    - the close-out retry's cause, with a size brought to Michael, building nothing;
-    - the remaining tests;
-    - the timed-out check, timed-out try and stuck retry sizes, measured again.
-  - Part 2 is not deployed on the morning of 2026-12-16.
-- **Tonight's work** (Michael's decisions of the evening, entry 202):
-  1. a design for the close-out's move phase to take a fresh read past 4 s and keep moving (then group 1);
-  2. a design for option Q this week (then group 1);
-  3. a one-day 2:30 close-out trial this week (`CLOSEOUT_MINUTES_BEFORE_CLOSE` 30, the day and measures to Michael first), with "L1" kept in the backlog (its definition is to be asked for);
-  4. the shadow pause windows watched two more days;
-  5. group 2: the recount paragraph removed from the daily brief, the `worker_stopping` row stored, and the overnight stall row written at the open too; BSP no action.
-  Plus the paging designs above.
-- **Michael's decisions** of 2026-12-15 are entries 191 to 202 in `builds/c2-decisions-in-force.md`.
-- Free space 74 GB before the stop's cleanup. Paper trading only; research input for a human decision, never an instruction to act.
+**Resume note, 2026-12-15 (Tuesday, 7:31 PM CT, by `date` 19:31).** Read the C2 log's "Handoff for the next session (written 7:31 PM CT Tuesday 2026-12-15, by `date` 19:31)" first. It replaces the 4:48 PM note (kept below, word for word) for everything it covers.
+- **Live:** **v75**, the one-day 2:30 PM CT close-out trial for Wednesday 2026-12-16 (trial commit T `ecd21cf` = v74 plus `CLOSEOUT_MINUTES_BEFORE_CLOSE` 30; never merged into `main`; group 1 PASS in round 1; the `worker_started` row shows 30). Rollback during the trial: `rollback-v74` (`849eb26`).
+- **`main` (`87468df`):** v74 plus option Q pieces 1 and 2 (the exit pair and the lost-exit sale from Alpaca's live cancel update), each group 1 PASS in round 1; `fly.toml` at 15; not deployed.
+- **Wednesday evening, after the 3:05 PM summary:** the switch-back deploys `main` (close-out back at 15, checked in the `worker_started` row); afterwards the rollback is `rollback-v74`, never v75 or T. The guard against a second 2:30 day is in the handoff.
+- **Paging part 2** is paused on `paging-worker-2026-12-15` (`bfda0bd`, option B built, 10 tests pending), waiting for Michael's answers on `builds/c2-proposal-paging-reservations-2026-12-15.md` and `builds/c2-proposal-wake-limits-2026-12-15.md` (entry 205).
+- Paper trading only; research input for a human decision, never an instruction to act.
+
+The resume note of 2026-12-15 (Tuesday, 4:48 PM CT), word for word:
+
+**Resume note, 2026-12-15 (Tuesday, 4:48 PM CT, by `date` 16:48): stop before a restart.** Read the C2 log's "Handoff for the next session (written 4:48 PM CT Tuesday 2026-12-15, by `date` 16:48)" first. It replaces the 4:20 PM note (now in `PROJECT_STATE-archive-20.md`) for everything it covers.
+- **Live:** **v74** (`849eb26`, deployed at 4:47 PM CT): v73 plus the two records items (the `worker_stopping` row stored before the exit; the overnight `alpaca_stall_ridden` row also written at the open), group 2 PASS in round 1, full suite 3,005 of 3,005. Rollback: `rollback-v73` (`5b0891e`), then `rollback-v72`; `rollback-v74` marks `849eb26`.
+- **Done tonight:** the daily brief's one-time recount paragraph removed (group 2 PASS in round 1); Michael's instructions saved (entry 203); four proposals written for him, nothing built: (a) the close-out's view age, (b) option Q, (c) paging part 2 (with the re-sell's 2 extra requests explained, entry 201), and the 2:30 trial plan for Thursday 2026-12-17 (files `builds/c2-proposal-*-2026-12-15.md` and `builds/c2-proposal-closeout-230-trial-2026-12-17.md`).
+- **Wednesday 2026-12-16:** limits approved; the three waits as in the handoff, before 10:25 AM CT; the usual reviews; no deploys during market hours. If Michael approves the trial and its review, the 2:30 switch is deployed Wednesday after the close.
+- Paging part 2 stays paused on `paging-worker-2026-12-15` (`41e55ea`), unreviewed, not merged, not deployed.
+- Paper trading only; research input for a human decision, never an instruction to act.
+
+The resume note of 2026-12-15 (Tuesday, 4:20 PM CT) is in `PROJECT_STATE-archive-20.md`, word for word (split 20, 2026-12-15, about 4:58 PM CT, at the session's stop before a restart). No item in it is still open that the note above and the C2 log do not carry.
 
 The resume notes of 2026-12-15 (Tuesday, 1:05 PM CT, with its updates of 3:15 and 3:45 PM) and 2026-12-14 (Monday, 10:00 PM CT) are in `PROJECT_STATE-archive-19.md`, word for word (split 19, 2026-12-15, about 4:20 PM CT, at the session's stop before a restart).
 

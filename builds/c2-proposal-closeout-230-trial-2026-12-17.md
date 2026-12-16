@@ -6,7 +6,7 @@ Michael's decision 3 of 2026-12-15 (evening), word for word: "Run the 2:30 close
 
 ## 1. The day
 
-- **Thursday 2026-12-17**, as Michael suggests. Alpaca's calendar shows it as a full day, 9:30 AM to 4:00 PM New York (8:30 AM to 3:00 PM Central) (M: `/v2/calendar` read on 2026-12-15 at about 4:45 PM CT; Wednesday 12-16 and Friday 12-18 are full days too).
+- **Thursday 2026-12-17**, as Michael suggests. Alpaca's calendar shows it as a full day, 9:30 AM to 4:00 PM New York (8:30 AM to 3:00 PM Central) (M: `/v2/calendar` read on 2026-12-15 between 4:23 and 4:31 PM CT, by `date`; Wednesday 12-16 and Friday 12-18 are full days too).
 - A full day matters: on a half day the setting of 30 would put the close-out at 11:30 AM.
 
 ## 2. Exactly what changes
@@ -29,7 +29,7 @@ Michael's decision 3 of 2026-12-15 (evening), word for word: "Run the 2:30 close
 ## 3. Switching it on (Wednesday 2026-12-16, evening) and back (Thursday 2026-12-17, evening)
 
 **Releases.** Let R be whatever is live on Wednesday after the close (v73, or tonight's records release if it passes group 2 and is deployed before 8:00 AM Wednesday).
-- **The trial commit T:** R plus the one `fly.toml` line, on its own branch (`closeout-230-trial-2026-12-17`), reviewed, merged.
+- **The trial commit T:** R plus the one `fly.toml` line, on its own branch (`closeout-230-trial-2026-12-17`), reviewed, pushed by name, and **never merged into `main`**. If T were merged, `main`'s `fly.toml` would stay at 30 and every later release built from `main` would close out at 2:30: the 2026-11-24 slip built in. T is deployed from a clean clone of its own branch (the checker needs only the reviewed commit and a clean checkout), and a marker branch `rollback-trial-230` is pushed for it. After the trial the branch stays on GitHub, labelled "trial only, never merge".
 - **The way back:** R itself, deployed again (no new commit needed). If anything else is merged to `main` on Thursday, the switch-back still deploys R, not `main`, so the trial day is the only difference.
 
 **On, Wednesday 2026-12-16 after the close:**
