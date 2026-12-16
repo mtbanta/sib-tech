@@ -29,6 +29,15 @@ The earlier resume note of 2026-12-08 (3:00 AM CT) and the build-night paragraph
 
 ## Current Stage
 
+**Resume note, 2026-12-15 (Tuesday, 7:31 PM CT, by `date` 19:31).** Read the C2 log's "Handoff for the next session (written 7:31 PM CT Tuesday 2026-12-15, by `date` 19:31)" first. It replaces the 4:48 PM note (kept below, word for word) for everything it covers.
+- **Live:** **v75**, the one-day 2:30 PM CT close-out trial for Wednesday 2026-12-16 (trial commit T `ecd21cf` = v74 plus `CLOSEOUT_MINUTES_BEFORE_CLOSE` 30; never merged into `main`; group 1 PASS in round 1; the `worker_started` row shows 30). Rollback during the trial: `rollback-v74` (`849eb26`).
+- **`main` (`87468df`):** v74 plus option Q pieces 1 and 2 (the exit pair and the lost-exit sale from Alpaca's live cancel update), each group 1 PASS in round 1; `fly.toml` at 15; not deployed.
+- **Wednesday evening, after the 3:05 PM summary:** the switch-back deploys `main` (close-out back at 15, checked in the `worker_started` row); afterwards the rollback is `rollback-v74`, never v75 or T. The guard against a second 2:30 day is in the handoff.
+- **Paging part 2** is paused on `paging-worker-2026-12-15` (`bfda0bd`, option B built, 10 tests pending), waiting for Michael's answers on `builds/c2-proposal-paging-reservations-2026-12-15.md` and `builds/c2-proposal-wake-limits-2026-12-15.md` (entry 205).
+- Paper trading only; research input for a human decision, never an instruction to act.
+
+The resume note of 2026-12-15 (Tuesday, 4:48 PM CT), word for word:
+
 **Resume note, 2026-12-15 (Tuesday, 4:48 PM CT, by `date` 16:48): stop before a restart.** Read the C2 log's "Handoff for the next session (written 4:48 PM CT Tuesday 2026-12-15, by `date` 16:48)" first. It replaces the 4:20 PM note (now in `PROJECT_STATE-archive-20.md`) for everything it covers.
 - **Live:** **v74** (`849eb26`, deployed at 4:47 PM CT): v73 plus the two records items (the `worker_stopping` row stored before the exit; the overnight `alpaca_stall_ridden` row also written at the open), group 2 PASS in round 1, full suite 3,005 of 3,005. Rollback: `rollback-v73` (`5b0891e`), then `rollback-v72`; `rollback-v74` marks `849eb26`.
 - **Done tonight:** the daily brief's one-time recount paragraph removed (group 2 PASS in round 1); Michael's instructions saved (entry 203); four proposals written for him, nothing built: (a) the close-out's view age, (b) option Q, (c) paging part 2 (with the re-sell's 2 extra requests explained, entry 201), and the 2:30 trial plan for Thursday 2026-12-17 (files `builds/c2-proposal-*-2026-12-15.md` and `builds/c2-proposal-closeout-230-trial-2026-12-17.md`).
