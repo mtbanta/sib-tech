@@ -140,3 +140,43 @@ Michael's answers of 3:35 PM (entry 200: "Raise it to 17"; "Find the cause first
 - **Slips:** two heading times written without reading `date` first (4:35 for 4:33, 4:55 for 4:41), both corrected (the first in a new commit, the second before its push). The reviewer of the brief: one harness-saved output under the home folder, not opened.
 - **Guard refusal 3** (about 4:56 PM), word for word: "PreToolUse:Bash hook error: [command hook]: folder-guard: refused by rule d (claude temporary folders: only this project's; task outputs only this session's own, never from a subagent): /private/tmp/claude-501/s". The builder listed the folder that holds every session's scratch folder, looking for an earlier proof script; that was outside its own scratch folder, and the builder's error. Not worked around; nothing was listed.
 - **Tally:** 3 guard refusals of the builder, 0 of the subagents; no refusal was worked around.
+
+## New session: Michael's instructions and decisions (Tuesday 2026-12-15, evening; received about 6:05 PM CT by `date` 18:06), saved verbatim
+
+In the session, after the restart. His message, word for word:
+
+```
+New session, Tuesday 2026-12-15 evening. Paper trading only.
+
+Start: read CLAUDE.md, PROJECT_STATE.md's resume note, the handoff at the end of builds/build-c2-log.md and builds/c2-decisions-in-force.md. Use this session's own scratch folder. Live is v74 (849eb26).
+
+My decisions of 2026-12-15, about 6:05 PM CT (save them word for word in the C2 log and the decisions file):
+"1. The 2:30 close-out trial runs tomorrow, Wednesday 2026-12-16, not Thursday.
+2. Paging part 2: option B (A1 plus skipping, in whole-account sales, the look before the plain half second whose answer is never acted on). This changes close-outs, replacing my 2026-11-24 'close-outs unchanged' for that look; the look record marks skipped looks honestly as 'open list not read'. Reservations are set to the final build's measured real maximums.
+3. Option Q: Q1, Alpaca's live cancel update starts a one-entry try with one lookup, using the one-action-per-entry claim plus a re-check before the order sync acts. I accept the change to the one-owner design. The lost-exit sale is included, as a second piece after the exit-pair piece.
+4. Skip the close-out view age change; it goes to the backlog, to revisit before live sizes."
+
+Tonight, in this order:
+
+1. The 2:30 trial, per builds/c2-proposal-closeout-230-trial-2026-12-17.md, moved to Wednesday:
+- trial commit T = v74 plus the one fly.toml line (close-out 30 minutes before the close; last entry stays 2:00 PM), on its own branch, never merged into main;
+- group 1, up to 3 rounds, stopping at a pass;
+- rollback branch for v74 confirmed first, push T by name, deploy from a clean clone of T through the off-hours checker after a full suite, before 8:00 AM CT;
+- check the worker_started row shows closeoutMinutesBeforeClose 30, and tell me.
+If it can't be deployed by 8:00 AM, Wednesday runs at 2:45 and say so.
+
+2. Paging part 2, option B, on the paging branch: group 1, up to 3 rounds, stopping at a pass. Measure and set the reservations (the re-sell, the close-out retry, the stuck retry) to the real maximums. Not deployed tonight.
+
+3. Option Q, piece 1 (the exit pair from the live cancel update), then piece 2 (the lost-exit sale), each group 1, up to 3 rounds, stopping at a pass. Not deployed tonight.
+
+Wednesday evening, after the 3:05 PM summary: the switch-back deploy is main with whatever has passed (paging B, Q), with the close-out back at 15 minutes; check the worker_started row shows 15. Plan it in the handoff with the guard against a second 2:30 day.
+
+If this session is still open Wednesday morning: set Wednesday's three waits from the handoff before 10:25 AM CT. The reviews compare the 2:30 close-out against the 2:45 days per the trial plan. No deploys during market hours.
+
+When you stop: log, update the handoff and PROJECT_STATE.md, push (fetch first), disk hygiene, stop every process except any waits, then send "safe to restart". Subagents get the folder rule word for word.
+```
+
+**Builder's notes (not Michael's words):**
+- His decision 4 sets aside entry 202 item 1 (the close-out view age, design then group 1) and entry 203 item 2a: the change goes to the backlog. His decision 2 replaces, for the one look before the plain half second in whole-account sales, his approval of 2026-11-24 ("single-position sales only, close-outs unchanged"), and changes the close-out look record (his decision 2 of 2026-12-03) only in that a skipped look is marked "open list not read". His decision 2's last sentence replaces entry 200's "Raise it to 17" with the final build's measured real maximum. His decision 3 brings the backlog item of 2026-12-11 ("send missing-exit cases to the fast sale"), for the live cancel update's trigger only, into piece 2.
+- The trial's "R" (the trial plan, section 3) is v74 (`849eb26`); the switch-back is not R again, as the plan said, but `main` with whatever has passed, by his instruction (the switch-back plan goes in the handoff).
+- The comparison days at 2:45 for Wednesday's review: Monday 2026-12-14 and Tuesday 2026-12-15 (and later Thursday and Friday 2026-12-17 and 18, if they run at 2:45).
