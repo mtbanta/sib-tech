@@ -330,3 +330,13 @@ This replaces the handoff of 4:48 PM (copied above from archive 26). Research in
 **Guard refusals tonight:** the builder 1 (rule b: a memory file read, about 6:15 PM, word for word: "PreToolUse:Bash hook error: [command hook]: folder-guard: refused by rule b (no path in the home folder outside ~/Projects/sib-tech): /Users/mtbanta/.claude/projects/-Users-mtbanta-Projects-sib-tech/memory/test-runs-save-usage.md"; not worked around); the paging builder 1 (rule a, a background output file; not worked around); the analyst 1 (rule e, `{}` taken for a path; handled under the path-text rule). Slips: the builder's briefs to the first reviewer and the two first builders left out `common-rules.txt` (sent at once after); the builder's own inline `python3` heredocs early in the session (before it read the rule); the piece 2 builder's change to piece 1's route (undone before review).
 
 **Processes and disk:** free space 73 GB at 7:31 PM; the rest in the reply that says "safe to restart".
+
+## Michael's change of plan: test option Q on the trial day too (Tuesday 2026-12-15, received about 7:51 PM CT by `date` 19:51), saved verbatim
+
+In the session, after "safe to restart". His message, word for word:
+
+```
+Change of plan: test option Q tomorrow too. Build a new trial commit = main (87468df, with Q) plus the one fly.toml line (close-out 30 minutes before the close), on the trial branch, never merged into main. Group 1 checks the trial commit (up to 3 rounds, stopping at a pass), full suite alone first, then deploy through the off-hours checker from a clean clone before 8:00 AM CT, replacing v75. Confirm the worker_started row shows closeoutMinutesBeforeClose 30. Rollback stays rollback-v74. Wednesday evening's switch-back is unchanged: deploy main with the close-out at 15 and confirm 15. Update the handoff, push, and send "safe to restart". Tomorrow's reviews report Q's cases (each try from the live cancel update, its time without a stop, and any case left to the order sync) separately from the 2:30 comparison.
+```
+
+**Builder's notes (not Michael's words):** "on the trial branch": the new trial commit T2 is made on `closeout-230-trial-2026-12-16` by merging `main` into it (no rebase; `ecd21cf` is deployed and cited), so its tree is `main` plus the one `fly.toml` line; it is never merged into `main`. If the merge fails or T2 cannot be deployed by 8:00 AM, v75 (2:30 without Q) stays for Wednesday.
