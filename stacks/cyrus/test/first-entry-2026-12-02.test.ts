@@ -44,9 +44,10 @@ test("loadSettings: the value in use, and its warning beside the close-out's", (
   assert.ok(both.warnings[0]!.includes("CLOSEOUT_MINUTES_BEFORE_CLOSE") && both.warnings[1]!.includes("FIRST_ENTRY_MINUTES_AFTER_OPEN"));
 });
 
-test("fly.toml sets it to 10 (Michael's default)", () => {
+// Friday 2026-12-18 release (Michael's decision 1 of 2026-12-16 evening): the after-open list switched on.
+test("fly.toml sets it to 30 (9:00 AM Central; Michael's decision 1 of 2026-12-16 evening, \"first entries 9:00 (30 minutes)\")", () => {
   const toml = readFileSync(new URL("../fly.toml", import.meta.url), "utf8");
-  assert.match(toml, /\n  FIRST_ENTRY_MINUTES_AFTER_OPEN = "10"\n/);
+  assert.match(toml, /\n  FIRST_ENTRY_MINUTES_AFTER_OPEN = "30"\n/);
 });
 
 test("worker_started stores the value in use", async () => {

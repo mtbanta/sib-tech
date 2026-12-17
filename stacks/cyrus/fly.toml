@@ -13,7 +13,8 @@ primary_region = "sjc"
   CLOSEOUT_MINUTES_BEFORE_CLOSE = "15"
   # The first entry on a normal day, in minutes after the open: 10, so 8:40 AM Central on a regular day (Michael's decision of 2026-12-02,
   # option B of the slow-fill stop proposal: "10 minutes after the open"). Load days keep 5; their window starts at 8:45.
-  FIRST_ENTRY_MINUTES_AFTER_OPEN = "10"
+  # Friday 2026-12-18 test (Michael's decision 1 of 2026-12-16 evening): "first entries 9:00 (30 minutes)". Was "10".
+  FIRST_ENTRY_MINUTES_AFTER_OPEN = "30"
   # The two mid-day pauses, Central clock times written HH:MM on a 24-hour clock (Michael's request A of 2026-12-06: "a second mid-day pause,
   # default 12:30 PM CT ... Both pause times become settings."). Set here to their defaults. The bounds are CC's design, for Michael to
   # confirm: the first from 9:00 to 10:30 only (so a load day's 150 a minute never runs past the 10:30 pause); the second "off", or at least
@@ -22,19 +23,24 @@ primary_region = "sjc"
   MIDDAY_PAUSE_1 = "10:30"
   MIDDAY_PAUSE_2 = "12:30"
   # The live list size on a normal day (the same request: "default 25 on normal days (load days stay 30)"): a whole number from 1 to 30 (CC's design).
-  LIVE_LIST_SIZE = "25"
+  # Friday 2026-12-18 test (decision 1 of 2026-12-16 evening): "list size 30". Was "25".
+  LIVE_LIST_SIZE = "30"
   # The position cap (Michael's answers 10 and 11 of 2026-12-13; piece 2 of builds/c2-proposal-2026-12-13-screen-after-open-revised.md): the most
   # symbols held or with an entry still working at once, on a normal day (not on a load day or in the afternoon load window, for now). "off" or a whole
   # number from 1 to 28. Shipped "off" by his rule "every piece ships switched off ... the position cap off until I say"; his value when on: 20.
-  MAX_OPEN_POSITIONS = "off"
+  # Friday 2026-12-18 test (decision 1 of 2026-12-16 evening): "position cap 20". Was "off".
+  MAX_OPEN_POSITIONS = "20"
   # The list check (Michael's answer 13 of 2026-12-13: "Add the gate check that refuses any name not on the current list."; piece 2b): "on" or "off".
   # Shipped "off" by the same rule.
-  LIST_CHECK = "off"
+  # Friday 2026-12-18 test (decision 1 of 2026-12-16 evening): "list check on". Was "off".
+  LIST_CHECK = "on"
   # The after-open list (piece 3 of builds/c2-proposal-2026-12-13-screen-after-open-revised.md; Michael's answers of 2026-12-13): minutes after the open
   # when the list is built from how the watch set trades, "off" or 5 to 45. Shipped "off" (today's 8:15 list) by his rule "Every piece ships switched
   # off"; his value when on: 15 (8:45), with LIVE_LIST_SIZE 30 (answer 11). TREND_PRESET: "conservative" (up more than 1.0%, held 5 minutes) or "aggressive".
-  LIVE_LIST_TIME = "off"
-  TREND_PRESET = "conservative"
+  # Friday 2026-12-18 test (decision 1 of 2026-12-16 evening): "watch from 8:30, list sent at 8:55 (25 minutes after the open) ... aggressive preset,
+  # all three sessions" (the 8:55 list, then the pause lists at 10:30 and 12:30). Were "off" and "conservative".
+  LIVE_LIST_TIME = "25"
+  TREND_PRESET = "aggressive"
   # The shadow watch (piece 1 of builds/c2-proposal-2026-12-13-screen-after-open-revised.md; logging only, it changes nothing traded): "on" or "off".
   # Shipped "off" by Michael's rule of 2026-12-13, "Every piece ships switched off". On: a would-be watch set before the open, IEX snapshot rounds
   # from the open to 8:45 and in the 15 minutes before each pause, and the would-be list written to the run log.

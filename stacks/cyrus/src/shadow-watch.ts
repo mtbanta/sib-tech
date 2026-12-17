@@ -107,6 +107,8 @@ export interface ShadowDeps {
   snapshots: (symbols: string[], timeoutMs: number) => Promise<SnapshotAnswer>;
   // One page of the trades history (the opening-price record). Unset: no record, and nothing else changes.
   trades?: (symbols: string[], startIso: string, endIso: string, pageToken: string | null, timeoutMs: number) => Promise<SnapshotAnswer>;
+  // One page of one-minute bars on the snapshot reads' feed (the pause reference record). Unset: no previous-list price and no outcomes.
+  minuteBars?: (symbols: string[], startIso: string, endIso: string, pageToken: string | null, timeoutMs: number) => Promise<SnapshotAnswer>;
   // True while a close-out or a sale is near or running (the worker's own view); read before each round and each request.
   busy: () => boolean;
   sleep?: (ms: number) => Promise<void>;
@@ -125,6 +127,12 @@ export interface PassContext {
   ceilingUsd: number | null; // the decided largest position, or null
   cushionFraction: number | null; // the capped-entry cushion as a fraction (0.002 for "on 0.20"), or null when capped entries are off
   liveList: readonly string[];
+  // Today's 8:15 step has finished (the day phase "screen"): with the after-open list on, the live list stays empty until the list time, so
+  // the pre-filter also starts on this (the fix of 2026-12-16 night; without it the shadow watch never started in that mode).
+  screenDone?: boolean;
+  // The pause reference record (item 2 of 2026-12-16 evening): for each pause, when the list before it went live (ms), or null with why.
+  prevListAt?: ReadonlyArray<number | null>;
+  prevListWhy?: ReadonlyArray<string | null>;
 }
 
 // ---------------- pure parts (tested) ----------------
@@ -185,6 +193,9 @@ export interface ListOptions {
   // The opening-price record only: when given, filled with each watched name's outcome, "qualified" (passed every check; the list is the top
   // `size` of these) or its skip reason. The result is the same with or without it.
   outcomes?: Record<string, string>;
+  // The pause reference record only (Michael's item 2 of 2026-12-16 evening; records only): for kind "pause", each name's reference price in
+  // place of the window's first round; a name not in the map has no start price. Never given by the live list steps (worker.ts).
+  pauseRefs?: ReadonlyMap<string, number>;
 }
 
 export interface ListResult {
@@ -255,6 +266,7 @@ export function wouldBeList(watchSet: readonly string[], rounds: readonly Round[
     if (now.tt < start) { skip(o.kind === "open" ? "no trade since the open" : "no trade in the window", sym); continue; }
     let ref: number | null;
     if (o.kind === "open") ref = o.openRefs?.has(sym) ? o.openRefs.get(sym)! : now.dayO !== null && now.dayT !== null && dayIsToday(now.dayT, o.tradeDate) ? now.dayO : null;
+    else if (o.pauseRefs) ref = o.pauseRefs.get(sym) ?? null;
     else ref = first && first.ok ? (first.reads.get(sym)?.p ?? null) : null;
     if (ref === null || !(ref > 0)) { skip(o.kind === "open" ? "no opening price" : "no start price", sym); continue; }
     const chg = ((now.p - ref) / ref) * 100;
@@ -364,6 +376,82 @@ export function failureWaitMs(failures: number): number {
   return failures <= 1 ? WATCH_FAILURE_WAITS_MS[0] : WATCH_FAILURE_WAITS_MS[1];
 }
 
+// ---------------- the pause reference record (pure parts; Michael's item 2 of 2026-12-16 evening; records only) ----------------
+
+// The references judged at each pause, side by side: the shadow window's first round (15 minutes before the pause), the day's opening price
+// (the IEX day bar's open, and the first IEX trade at or after the open where the opening-price record found one: Michael decides the opening
+// price after Friday's close), and the price when the previous list went live. The price at the pause (the window's last round) is the price
+// each is judged against, so it is recorded beside them but is not itself a reference (against itself no name is ever up).
+export const PAUSE_REFS = ["windowStart", "dayBarOpen", "firstTradeOpen", "previousList"] as const;
+export type PauseRef = (typeof PAUSE_REFS)[number];
+export const PAUSE_OUTCOME_MINUTES = [60, 90] as const;
+export const BAR_LOOKBACK_MS = 15 * 60_000; // a price at time T: the close of the last one-minute bar that ended at or before T, within 15 minutes
+export const FOLLOW_TRY_WAITS_MS = [30_000, 60_000] as const; // a follow-up read: at most 3 tries, 30 s then 60 s apart
+export const FOLLOW_BUSY_WAIT_MS = 15_000; // a follow-up due while busy waits this long, never past its deadline
+export const REFS_DUE_AFTER_PAUSE_MS = 60_000; // the previous-list read, after the pause's close-out has begun (it runs while not busy)
+export const REFS_DEADLINE_AFTER_PAUSE_MS = 20 * 60_000;
+export const OUTCOME_DUE_AFTER_MS = 2 * 60_000; // the outcome read, 2 minutes after the 90-minute mark (its minute bar has ended)
+export const OUTCOME_DEADLINE_AFTER_MS = 30 * 60_000;
+export const BARS_MAX_PAGES = 5;
+export const BARS_PAGE_TRY_WAITS_MS = [2_000, 4_000] as const;
+export const BARS_READ_LIMIT_MS = 60_000;
+
+// One page of a multi-symbol bars answer ({ bars: { SYM: [{ t, c }, ...] } }) added to `into`; a bar with no close above 0 or no time is left out.
+export function addBarsFromPage(body: Record<string, unknown>, into: Map<string, Array<{ t: number; c: number }>>): void {
+  const bars = body && typeof body === "object" ? (body as { bars?: unknown }).bars : undefined;
+  if (!bars || typeof bars !== "object") return;
+  for (const [sym, list] of Object.entries(bars as Record<string, unknown>)) {
+    if (!Array.isArray(list)) continue;
+    const out = into.get(sym) ?? [];
+    for (const raw of list) {
+      const c = num((raw as { c?: unknown } | null)?.c);
+      const t = ms((raw as { t?: unknown } | null)?.t);
+      if (c === null || !(c > 0) || t === null) continue;
+      out.push({ t, c });
+    }
+    into.set(sym, out);
+  }
+}
+
+// A name's price at time T from its one-minute bars: the close of the last bar that ended at or before T (a bar's time is its start, so it
+// ends a minute later) and started within the lookback; null when there is none (no trade on the feed in those 15 minutes).
+export function priceAt(bars: readonly { t: number; c: number }[] | undefined, atMs: number, lookbackMs = BAR_LOOKBACK_MS): number | null {
+  let best: { t: number; c: number } | null = null;
+  for (const b of bars ?? []) if (b.t + 60_000 <= atMs && b.t >= atMs - lookbackMs && (best === null || b.t > best.t)) best = b;
+  return best ? best.c : null;
+}
+
+// When the list before each pause went live, from the stored day phases (the phase names are list-hold.ts's writtenPhase(0) and (1), and
+// rescreen.ts's rescreenPhase(1), written out here so this file imports neither; a test pins them). Pause 1: the after-open list's
+// "written" time; with the after-open list off, the 8:15 list went out before the open, so there is no price for it. Pause 2: the first
+// pause's list ("written" time in the after-open mode, else the daily-bar re-screen's "done" time).
+export function prevListTimes(phases: Readonly<Record<string, string>>, afterOpenOn: boolean): { prevListAt: Array<number | null>; prevListWhy: Array<string | null> } {
+  const firstTime = (v: string | undefined, at = 0): number | null => {
+    if (typeof v !== "string") return null;
+    const t = Date.parse(v.split("|")[at] ?? "");
+    return Number.isFinite(t) ? t : null;
+  };
+  const p1 = afterOpenOn ? firstTime(phases.listWritten) : null;
+  const why1 = p1 !== null ? null : afterOpenOn ? "no list went live at the list time" : "the 8:15 list went out before the open";
+  const r1 = phases.rescreen1;
+  const p2 = firstTime(phases.listWritten1) ?? (typeof r1 === "string" && r1.startsWith("done|") ? firstTime(r1, 1) : null);
+  const why2 = p2 !== null ? null : "no list went live at the first pause";
+  return { prevListAt: [p1, p2], prevListWhy: [why1, why2] };
+}
+
+function changePct(from: number | null | undefined, to: number | null): number | null {
+  return typeof from === "number" && from > 0 && to !== null ? Math.round(((to - from) / from) * 10_000) / 100 : null;
+}
+
+// The outcome summary for one set of names: how many had a price, and the mean and median change, at one mark.
+export function outcomeStats(changes: ReadonlyArray<number | null>): { n: number; mean: number | null; median: number | null } {
+  const xs = changes.filter((x): x is number => x !== null).sort((a, b) => a - b);
+  if (xs.length === 0) return { n: 0, mean: null, median: null };
+  const r2 = (x: number) => Math.round(x * 100) / 100;
+  const mid = xs.length % 2 ? xs[(xs.length - 1) / 2]! : (xs[xs.length / 2 - 1]! + xs[xs.length / 2]!) / 2;
+  return { n: xs.length, mean: r2(xs.reduce((a, b) => a + b, 0) / xs.length), median: r2(mid) };
+}
+
 // ---------------- the watch ----------------
 
 interface WindowState {
@@ -382,6 +470,38 @@ interface WindowState {
   failCauses: Record<string, number>; // failed rounds by cause: "busy", "time limit", "http 429" and the like, "error"
 }
 
+// A pause's reference record still to finish (in memory only: a restart loses it, as it loses the windows).
+interface PauseFollow {
+  date: string;
+  key: string; // "pause1", "pause2"
+  pauseMs: number;
+  closeMs: number;
+  stage: "refs" | "outcome";
+  set: string[];
+  rounds: Round[]; // kept until the references are judged, then dropped
+  base: Omit<ListOptions, "preset" | "pauseRefs" | "outcomes">;
+  firstAt: number | null;
+  lastAt: number;
+  refs: Record<PauseRef, Map<string, number>>;
+  atPause: Map<string, number>;
+  prevAt: number | null;
+  prevWhy: string | null;
+  qualified: Record<string, Record<string, string[]>>;
+  nextAt: number;
+  deadline: number;
+  tries: number;
+  finished: boolean;
+}
+
+interface BarsRead {
+  bars: Map<string, Array<{ t: number; c: number }>>;
+  complete: boolean;
+  cause: string | null;
+  requests: number;
+  pages: number;
+  minRateRemaining: number | null;
+}
+
 export class ShadowWatch {
   private readonly d: ShadowDeps;
   private date: string | null = null;
@@ -393,6 +513,10 @@ export class ShadowWatch {
   private passErrors = 0;
   private readonly clock: () => number;
   private warm: { since: number; counts: Map<string, number>; at: Map<string, number>; reportAt: number; reported: boolean } | null = null;
+  // The pause reference record (item 2 of 2026-12-16 evening; records only).
+  private openFirsts: Map<string, { p: number; t: number }> | null = null;
+  private follows: PauseFollow[] = [];
+  private followRunning = false;
 
   constructor(deps: ShadowDeps) {
     this.d = deps;
@@ -435,7 +559,7 @@ export class ShadowWatch {
     // The pre-filter, from 14 minutes before the open until 2 minutes before it, and only once today's list is stored: the 8:15 screen has
     // finished, so the pre-filter's daily-bars read never competes with the screen's own reads for the market-data rate limit.
     const pf = this.prefilterState;
-    if (!pf.done && !pf.running && ctx.liveList.length > 0 && now >= open - 14 * 60_000 && now < open - 2 * 60_000 && now >= pf.nextAt) this.startPrefilter(ctx);
+    if (!pf.done && !pf.running && (ctx.liveList.length > 0 || ctx.screenDone === true) && now >= open - 14 * 60_000 && now < open - 2 * 60_000 && now >= pf.nextAt) this.startPrefilter(ctx);
     if (!this.watchSet) return;
     // The windows.
     const listAt = open + WATCH_LIST_MINUTES * 60_000;
@@ -460,6 +584,8 @@ export class ShadowWatch {
       }
       this.runRound(w).catch(() => undefined); // never an unhandled rejection (main.ts exits on one)
     }
+    // The pause reference record's later reads (one at a time, never during a round).
+    this.stepFollows(now);
     // The warm-up row.
     const wu = this.warm;
     if (wu && !wu.reported && now >= wu.reportAt) {
@@ -477,6 +603,8 @@ export class ShadowWatch {
     this.prefilterState = { tries: 0, nextAt: 0, running: false, done: false };
     this.windows = new Map();
     this.warm = null;
+    this.openFirsts = null;
+    this.follows = [];
   }
 
   private ensureWindow(key: string, startMs: number, endMs: number, deadlineMs: number): void {
@@ -583,6 +711,7 @@ export class ShadowWatch {
         }
       }
       if (this.date !== date) return;
+      this.openFirsts = firsts; // for the pause reference record's "firstTradeOpen"
       const c = compareOpens(set, rounds, base, firsts);
       this.d.log("info", "shadow_open_compare", {
         date,
@@ -718,6 +847,245 @@ export class ShadowWatch {
         this.d.log("warn", "shadow_error", { where: "open compare", error: String((err as Error)?.message ?? err).slice(0, 200) });
       }
     }
-    w.rounds = []; // the window's reads are not kept after its row
+    // The pause reference record (item 2 of 2026-12-16 evening; records only): queued here, finished later (followsStep).
+    if (w.key !== "open") {
+      try {
+        this.queuePauseRefs(w, ctx, set);
+      } catch (err) {
+        this.d.log("warn", "shadow_error", { where: "pause refs", window: w.key, error: String((err as Error)?.message ?? err).slice(0, 200) });
+      }
+    }
+    w.rounds = []; // the window's reads are not kept after its row (a queued pause record keeps its own reference until it is judged)
+  }
+
+  private queuePauseRefs(w: WindowState, ctx: PassContext, set: readonly string[]): void {
+    const i = Number(w.key.slice("pause".length)) - 1;
+    const pauseMs = ctx.pauses[i]?.getTime() ?? w.deadlineMs + WATCH_PAUSE_GAP_MS;
+    const inWin = w.rounds.filter((r) => r.at >= w.startMs && r.at <= w.deadlineMs);
+    const lastAny = inWin[inWin.length - 1];
+    const last = lastAny && lastAny.ok && lastAny.at >= w.endMs ? lastAny : undefined;
+    const first = inWin[0] && inWin[0].ok && inWin[0].at < w.startMs + WATCH_POLL_MS ? inWin[0] : undefined;
+    const prevAt = ctx.prevListAt?.[i] ?? null;
+    const prevWhy = prevAt === null ? (ctx.prevListWhy?.[i] ?? "no time for the previous list") : null;
+    if (!last) {
+      this.d.log("info", "shadow_pause_refs", { date: ctx.date, window: w.key, pauseAt: new Date(pauseMs).toISOString(), noPauseRead: "no good price read at the end of the window, so nothing is judged and no outcome is read" });
+      return;
+    }
+    const refs: Record<PauseRef, Map<string, number>> = { windowStart: new Map(), dayBarOpen: new Map(), firstTradeOpen: new Map(), previousList: new Map() };
+    const atPause = new Map<string, number>();
+    for (const sym of set) {
+      const now = last.reads.get(sym);
+      if (now && typeof now.p === "number") atPause.set(sym, now.p);
+      const p0 = first?.reads.get(sym)?.p;
+      if (typeof p0 === "number") refs.windowStart.set(sym, p0);
+      if (now && now.dayO !== null && now.dayT !== null && dayIsToday(now.dayT, ctx.date)) refs.dayBarOpen.set(sym, now.dayO);
+      const ft = this.openFirsts?.get(sym);
+      if (ft) refs.firstTradeOpen.set(sym, ft.p);
+    }
+    this.follows.push({
+      date: ctx.date,
+      key: w.key,
+      pauseMs,
+      closeMs: ctx.closeAt.getTime(),
+      stage: "refs",
+      set: [...set],
+      rounds: w.rounds,
+      base: { kind: "pause", openAtMs: ctx.openAt.getTime(), windowStartMs: w.startMs, endMs: w.deadlineMs, listAtMs: w.endMs, tradeDate: ctx.date, ceilingUsd: ctx.ceilingUsd, cushionFraction: ctx.cushionFraction, size: WATCH_LIST_SIZE, pollMs: WATCH_POLL_MS },
+      firstAt: first ? first.at : null,
+      lastAt: last.at,
+      refs,
+      atPause,
+      prevAt,
+      prevWhy,
+      qualified: {},
+      nextAt: pauseMs + REFS_DUE_AFTER_PAUSE_MS,
+      deadline: pauseMs + REFS_DEADLINE_AFTER_PAUSE_MS,
+      tries: 0,
+      finished: false,
+    });
+  }
+
+  // Each pass: at most one follow-up read at a time, never during a round, never while busy (a close-out near or running, or a sale), each
+  // with at most 3 tries (30 s, then 60 s apart) and a deadline (20 minutes after the pause for the references, 30 minutes after the
+  // 90-minute mark for the outcomes); past its deadline it is written with what it has.
+  private stepFollows(now: number): void {
+    if (this.followRunning || this.roundRunning) return;
+    for (const f of this.follows) {
+      if (f.finished || f.date !== this.date || now < f.nextAt) continue;
+      const needsRead = this.d.minuteBars !== undefined && (f.stage === "outcome" || f.prevAt !== null);
+      const expired = needsRead && now > f.deadline; // written with what it has
+      if (needsRead && !expired && this.d.busy()) {
+        f.nextAt = now + FOLLOW_BUSY_WAIT_MS;
+        continue;
+      }
+      this.followRunning = true;
+      this.runFollow(f, needsRead && !expired, expired)
+        .catch((err) => {
+          f.finished = true;
+          this.d.log("warn", "shadow_error", { where: "pause follow", window: f.key, error: String((err as Error)?.message ?? err).slice(0, 200) });
+        })
+        .finally(() => {
+          this.followRunning = false;
+        });
+      break;
+    }
+    this.follows = this.follows.filter((f) => !f.finished);
+  }
+
+  private async runFollow(f: PauseFollow, read: boolean, expired: boolean): Promise<void> {
+    const lastTry = f.tries + 1 >= 1 + FOLLOW_TRY_WAITS_MS.length;
+    if (f.stage === "refs") {
+      let r: BarsRead | null = null;
+      if (read && f.prevAt !== null) {
+        f.tries++;
+        r = await this.readBars(f.set, f.prevAt - BAR_LOOKBACK_MS, f.prevAt);
+        if (!r.complete && !lastTry) {
+          f.nextAt = this.d.now().getTime() + FOLLOW_TRY_WAITS_MS[f.tries - 1]!;
+          return;
+        }
+        for (const sym of f.set) {
+          const p = priceAt(r.bars.get(sym), f.prevAt);
+          if (p !== null) f.refs.previousList.set(sym, p);
+        }
+      }
+      this.judgePauseRefs(f, r, expired ? "not read: busy until its deadline, 20 minutes after the pause" : f.prevAt !== null && !this.d.minuteBars ? "not read: no bars reader" : null);
+      return;
+    }
+    const names = this.followNames(f);
+    const at60 = f.pauseMs + PAUSE_OUTCOME_MINUTES[0] * 60_000;
+    const at90 = f.pauseMs + PAUSE_OUTCOME_MINUTES[1] * 60_000;
+    const end = Math.min(at90, f.closeMs);
+    let r: BarsRead | null = null;
+    if (read && end > at60 - BAR_LOOKBACK_MS) {
+      f.tries++;
+      r = await this.readBars(names, at60 - BAR_LOOKBACK_MS, end);
+      if (!r.complete && !lastTry) {
+        f.nextAt = this.d.now().getTime() + FOLLOW_TRY_WAITS_MS[f.tries - 1]!;
+        return;
+      }
+    }
+    this.writeOutcome(f, names, r, at60, at90, expired ? "not read: busy until its deadline, 30 minutes after the 90-minute mark" : !this.d.minuteBars ? "not read: no bars reader" : null);
+  }
+
+  private followNames(f: PauseFollow): string[] {
+    const all = new Set<string>();
+    for (const byPreset of Object.values(f.qualified)) for (const names of Object.values(byPreset)) for (const s of names) all.add(s);
+    return f.set.filter((s) => all.has(s));
+  }
+
+  private judgePauseRefs(f: PauseFollow, r: BarsRead | null, note: string | null): void {
+    const counts: Record<string, Record<string, number>> = {};
+    for (const ref of PAUSE_REFS) {
+      f.qualified[ref] = {};
+      counts[ref] = {};
+      for (const preset of PRESETS) {
+        const outcomes: Record<string, string> = {};
+        wouldBeList(f.set, f.rounds, { ...f.base, preset, pauseRefs: f.refs[ref], outcomes });
+        const names = f.set.filter((s) => outcomes[s] === "qualified");
+        f.qualified[ref]![preset.name] = names;
+        counts[ref]![preset.name] = names.length;
+      }
+    }
+    const prices: Record<string, Array<number | null>> = {};
+    for (const sym of f.set) prices[sym] = [...PAUSE_REFS.map((ref) => f.refs[ref].get(sym) ?? null), f.atPause.get(sym) ?? null];
+    const names = this.followNames(f);
+    this.d.log("info", "shadow_pause_refs", {
+      date: f.date,
+      window: f.key,
+      pauseAt: new Date(f.pauseMs).toISOString(),
+      windowStartRound: f.firstAt === null ? null : new Date(f.firstAt).toISOString(),
+      pauseRound: new Date(f.lastAt).toISOString(),
+      previousListAt: f.prevAt === null ? null : new Date(f.prevAt).toISOString(),
+      ...(f.prevWhy ? { previousListNote: f.prevWhy } : {}),
+      ...(note ? { previousListRead: note } : {}),
+      ...(r ? { read: { complete: r.complete, cause: r.cause, requests: r.requests, pages: r.pages, minRateRemaining: r.minRateRemaining, tries: f.tries } } : {}),
+      columns: [...PAUSE_REFS, "atPause"],
+      prices,
+      counts,
+      qualified: f.qualified,
+      outcomeNames: names.length,
+    });
+    f.rounds = [];
+    if (names.length === 0) {
+      f.finished = true;
+      return;
+    }
+    const at90 = f.pauseMs + PAUSE_OUTCOME_MINUTES[1] * 60_000;
+    f.stage = "outcome";
+    f.tries = 0;
+    f.nextAt = at90 + OUTCOME_DUE_AFTER_MS;
+    f.deadline = at90 + OUTCOME_DEADLINE_AFTER_MS;
+  }
+
+  private writeOutcome(f: PauseFollow, names: string[], r: BarsRead | null, at60: number, at90: number, note: string | null): void {
+    const marks = [at60, at90];
+    const rows: Record<string, Array<number | null>> = {};
+    const change = new Map<string, Array<number | null>>();
+    for (const sym of names) {
+      const p0 = f.atPause.get(sym) ?? null;
+      const ps = marks.map((m) => (r && m <= f.closeMs ? priceAt(r.bars.get(sym), m) : null));
+      const cs = ps.map((p) => changePct(p0, p));
+      change.set(sym, cs);
+      rows[sym] = [p0, ps[0]!, cs[0]!, ps[1]!, cs[1]!];
+    }
+    const byReference: Record<string, Record<string, unknown>> = {};
+    for (const ref of PAUSE_REFS) {
+      byReference[ref] = {};
+      for (const preset of PRESETS) {
+        const q = f.qualified[ref]?.[preset.name] ?? [];
+        byReference[ref]![preset.name] = { names: q.length, at60: outcomeStats(q.map((s) => change.get(s)?.[0] ?? null)), at90: outcomeStats(q.map((s) => change.get(s)?.[1] ?? null)) };
+      }
+    }
+    this.d.log("info", "shadow_pause_outcome", {
+      date: f.date,
+      window: f.key,
+      pauseAt: new Date(f.pauseMs).toISOString(),
+      at60: new Date(at60).toISOString(),
+      at90: new Date(at90).toISOString(),
+      ...(marks.some((m) => m > f.closeMs) ? { afterTheClose: marks.filter((m) => m > f.closeMs).map((m) => new Date(m).toISOString()) } : {}),
+      ...(note ? { note } : {}),
+      ...(r ? { read: { complete: r.complete, cause: r.cause, requests: r.requests, pages: r.pages, minRateRemaining: r.minRateRemaining, tries: f.tries } } : {}),
+      columns: ["atPause", "at60", "chg60Pct", "at90", "chg90Pct"],
+      names: rows,
+      byReference,
+    });
+    f.finished = true;
+  }
+
+  // One-minute bars for the names between two times: at most 5 pages, each tried at most 3 times (2 s, then 4 s apart), 60 s in all, stopped
+  // at once when busy. Records only; never throws.
+  private async readBars(names: readonly string[], fromMs: number, toMs: number): Promise<BarsRead> {
+    const out: BarsRead = { bars: new Map(), complete: false, cause: null, requests: 0, pages: 0, minRateRemaining: null };
+    if (!this.d.minuteBars || names.length === 0 || !(toMs > fromMs)) return { ...out, complete: names.length === 0, cause: names.length === 0 ? null : "nothing to read" };
+    const sleep = this.d.sleep ?? ((n: number) => new Promise<void>((res) => setTimeout(res, n)));
+    const t0 = this.clock();
+    const left = () => BARS_READ_LIMIT_MS - (this.clock() - t0);
+    let token: string | null = null;
+    for (;;) {
+      if (out.pages >= BARS_MAX_PAGES) { out.cause = "page limit"; break; }
+      let answer: SnapshotAnswer | null = null;
+      for (let tr = 0; tr < 1 + BARS_PAGE_TRY_WAITS_MS.length; tr++) {
+        if (tr > 0) await sleep(BARS_PAGE_TRY_WAITS_MS[tr - 1]!);
+        if (this.d.busy()) { out.cause = "busy"; break; }
+        if (left() <= 0) { out.cause = "time limit"; break; }
+        try {
+          out.requests++;
+          answer = await this.d.minuteBars([...names], new Date(fromMs).toISOString(), new Date(toMs).toISOString(), token, Math.max(1_000, Math.min(WATCH_REQUEST_TIMEOUT_MS, left())));
+          out.cause = null;
+          break;
+        } catch (err) {
+          const code = /answered (\d{3})/.exec(String((err as Error)?.message ?? ""));
+          out.cause = code ? `http ${code[1]}` : "error";
+        }
+      }
+      if (!answer) break;
+      out.pages++;
+      if (answer.rateRemaining !== null) out.minRateRemaining = out.minRateRemaining === null ? answer.rateRemaining : Math.min(out.minRateRemaining, answer.rateRemaining);
+      addBarsFromPage(answer.body, out.bars);
+      const next = (answer.body as { next_page_token?: unknown }).next_page_token;
+      token = typeof next === "string" && next.length > 0 ? next : null;
+      if (!token) { out.complete = true; break; }
+    }
+    return out;
   }
 }

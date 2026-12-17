@@ -170,7 +170,7 @@ test("settings reach loadSettings, fly.toml sets all three to their defaults, an
   const fly = readFileSync(new URL("../fly.toml", import.meta.url), "utf8");
   assert.match(fly, /^ {2}MIDDAY_PAUSE_1 = "10:30"$/m);
   assert.match(fly, /^ {2}MIDDAY_PAUSE_2 = "12:30"$/m);
-  assert.match(fly, /^ {2}LIVE_LIST_SIZE = "25"$/m);
+  assert.match(fly, /^ {2}LIVE_LIST_SIZE = "30"$/m); // Friday 2026-12-18 release (decision 1 of 2026-12-16 evening)
   const main = readFileSync(new URL("../src/main.ts", import.meta.url), "utf8");
   assert.match(main, /const size = liveListSize\(opts\.load \? base\.listSize : settings\.liveListSize, data\.feed\);/);
   assert.match(main, /middayPause1: clockWords\(settings\.middayPause1Minutes\), middayPause2: settings\.middayPause2Minutes === null \? "off" : clockWords\(settings\.middayPause2Minutes\), liveListSize: settings\.liveListSize/);

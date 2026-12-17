@@ -35,7 +35,7 @@ import { BARE_GRACE_MS, enforceDailyLoss, fastLostExitSale, LIVE_CANCEL_KEPT, li
 import { isExitPair } from "./exit-pair.ts";
 import { bracketAt } from "./bracket.ts";
 import { CAPPED_WAIT_MS, cappedAt, cappedEntryAt } from "./capped.ts";
-import { PRESETS, WATCH_PASS_SLACK_MS, WATCH_POLL_MS, shadowCushion, wouldBeList, type ShadowWatch } from "./shadow-watch.ts";
+import { PRESETS, WATCH_PASS_SLACK_MS, WATCH_POLL_MS, prevListTimes, shadowCushion, wouldBeList, type ShadowWatch } from "./shadow-watch.ts";
 import { EMPTY_WATCH_SET_DETAIL, LIST_HOLD_PHASE, LIST_TIME_MARK_PHASE, LIST_WRITER_WORDS, LIST_WRITTEN_PHASE, NO_WATCH_SET_PREFIX, holdPhase, holdSession, listHoldOn, listMarkValue, listMarked, listWrittenValue, writtenPhase, type HoldSession, type ListWriter } from "./list-hold.ts";
 import { flatNextLine, heldDeployUntil, heldLine, firstListEmpty, heldForSecondTime, pauseListMarkPhase, pauseListMarkValue, pauseListMarked, pauseWindow, resumedBeforeListView, type PauseWindow } from "./pause-list.ts";
 import { TURN_DOWN_CONTROL, isSuperseded, laterListOn, latestListBy, parseTurnDownState, sameList, type TurnDownState } from "./turn-down.ts";
@@ -983,6 +983,9 @@ export class Worker {
         ceilingUsd: ceiling.ceilingUsd,
         cushionFraction: shadowCushion(day, now),
         liveList: day.liveList ?? [],
+        // Records only (2026-12-16 night): the pre-filter's start with the after-open list on, and the pause reference record's previous lists.
+        screenDone: Boolean(day.phases.screen),
+        ...prevListTimes(day.phases, typeof this.d.settings.liveListTime === "number"),
       });
     } catch {
       /* logging only */
