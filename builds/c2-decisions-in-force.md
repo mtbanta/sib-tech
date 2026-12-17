@@ -2267,6 +2267,26 @@ Builder's note (not Michael's words): In force: (1) after Friday 2026-12-18, Fri
 3. Yes: item 2 (the shadow watch's reference prices, with 60 and 90 minute outcomes) ships with Friday's release, under the combined group 1 review.
 <!-- copy ends -->
 
+### 209. 2026-12-16 night about 10:39 PM CT, live log: "New session: Michael's instructions (Wednesday 2026-12-16, night; received about 10:39 PM CT by `date` 22:39), saved verbatim"
+
+Builder's note (not Michael's words): In force until carried out: Friday's release (the after-open list and the shadow watch's pause records, group 1 combined) built and reviewed that night and NOT deployed that night, deployed on Thursday 2026-12-17 after the 3:05 PM summary and before 8:00 AM Friday through the off-hours checker from a clean copy, with a rollback branch first, the `worker_started` row showing the new settings; the review briefs (group 2) merged that night (done: group 2 PASS in round 3, merged); the 2:30 week plan as a document only that night (`builds/plan-friday-and-230-week-2026-12.md`), deployed after Friday's close; if the session was still open Thursday morning, Thursday's three waits before 10:25 AM CT and the reviews, option Q's cases reported separately, no deploys during market hours. The rest (the start, the stop) was that night's one-time instruction.
+
+<!-- copy begins: Michael's words -->
+1. Friday's release, built and reviewed tonight, NOT deployed tonight (Thursday stays on the normal list for option Q's first full day):
+- the after-open list switched on: watch from 8:30, list sent at 8:55 (25 minutes after the open), first entries 9:00 (30 minutes), list size 30, position cap 20, list check on, aggressive preset, all three sessions;
+- the shadow watch records at each pause: the reference prices side by side (the window's start 15 minutes before the pause, the day's opening price, the price when the previous list was sent, the price at the pause), which names each would qualify, and each qualified name's price change 60 and 90 minutes later. Records only.
+Group 1 for the combined release (group 2 for the records and wording). Say exactly which settings change and where. Plan the deploy for Thursday after the 3:05 PM summary, before 8:00 AM Friday, through the off-hours checker from a clean copy, with a rollback branch first; the worker_started row must show the new settings.
+
+2. Review briefs, group 2, merged tonight:
+- analysts never print Alpaca activity descriptions or account fields; read only the fields needed;
+- Friday's end-of-day review compares both paper opening prices (the IEX day bar's open and the first trade at or after 8:30) against the official open from delayed full-market data, for every watched name, and reports how often each matches;
+- Friday's reviews report the after-open list in full: the 8:55 list, the pause lists, how many names qualified, the position cap in action (any entry refused for the cap), and the close-outs at 20 positions or fewer.
+
+3. The 2:30 week plan, document only tonight: Monday 2026-12-21 to Thursday 2026-12-24, switching back to 15 after the half day's close. Say how the 30-minute setting applies on the half day (close 12:00 CT), when it is deployed (after Friday's close), the explicit end date, and the guard against it carrying on. It carries Friday's settings if I keep them after Friday's review.
+
+If this session is still open Thursday morning: set Thursday's three waits from the handoff before 10:25 AM CT, and run the reviews (option Q's cases reported separately). No deploys during market hours.
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).
