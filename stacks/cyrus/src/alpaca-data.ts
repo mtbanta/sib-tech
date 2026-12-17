@@ -109,6 +109,32 @@ export class AlpacaData {
     return { body: (await res.json()) as Record<string, unknown>, rateRemaining: Number.isFinite(left) && res.headers?.get?.("x-ratelimit-remaining") !== null ? left : null };
   }
 
+  // The shadow watch's pause reference prices (Michael's item 2 of 2026-12-16 evening; records only): one page of multi-symbol one-minute bars
+  // on the configured feed (the same feed as the snapshot reads, so the prices compare) between two times, oldest first, at most 10,000 bars a
+  // page; the answer as it came and the market-data requests left this minute. Its own time limit; no retry here (the shadow watch bounds its tries).
+  async minuteBarsPageRaw(symbols: readonly string[], startIso: string, endIso: string, pageToken: string | null, timeoutMs: number): Promise<{ body: Record<string, unknown>; rateRemaining: number | null }> {
+    const list = [...new Set(symbols)].filter((s) => /^[A-Z.]{1,6}$/.test(s));
+    if (list.length === 0) return { body: {}, rateRemaining: null };
+    const url = new URL(this.settings.alpaca.dataBaseUrl + "/v2/stocks/bars");
+    url.searchParams.set("feed", this.feed);
+    url.searchParams.set("symbols", list.join(","));
+    url.searchParams.set("timeframe", "1Min");
+    url.searchParams.set("start", startIso);
+    url.searchParams.set("end", endIso);
+    url.searchParams.set("limit", "10000");
+    url.searchParams.set("adjustment", "raw");
+    url.searchParams.set("sort", "asc");
+    if (pageToken) url.searchParams.set("page_token", pageToken);
+    const res = await this.fetchImpl(url, {
+      headers: { "APCA-API-KEY-ID": this.settings.alpaca.keyId, "APCA-API-SECRET-KEY": this.settings.alpaca.secretKey },
+      signal: AbortSignal.timeout(timeoutMs),
+      redirect: "error",
+    });
+    if (!res.ok) throw new Error(`Alpaca data /v2/stocks/bars answered ${res.status}`);
+    const left = Number(res.headers?.get?.("x-ratelimit-remaining"));
+    return { body: (await res.json()) as Record<string, unknown>, rateRemaining: Number.isFinite(left) && res.headers?.get?.("x-ratelimit-remaining") !== null ? left : null };
+  }
+
   async latestTrade(symbol: string): Promise<{ price: number; time: string }> {
     const body = (await this.get(`/v2/stocks/${encodeURIComponent(symbol)}/trades/latest`)) as { trade?: { p?: number; t?: string } };
     if (!body.trade || typeof body.trade.p !== "number") throw new Error(`No latest trade for ${symbol}`);

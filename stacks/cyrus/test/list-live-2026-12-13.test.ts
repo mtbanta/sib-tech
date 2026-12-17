@@ -86,9 +86,10 @@ test("settings: LIVE_LIST_TIME off by default and as shipped, 5 to 45; TREND_PRE
   const s = loadSettings({ ...FAKE_ENV });
   assert.equal(s.liveListTime, null);
   assert.equal(s.trendPreset, "conservative");
-  assert.match(src("fly.toml"), /^\s*LIVE_LIST_TIME = "off"$/m);
-  assert.match(src("fly.toml"), /^\s*TREND_PRESET = "conservative"$/m);
-  assert.match(src("fly.toml"), /^\s*LIVE_LIST_SIZE = "25"$/m);
+  // Friday 2026-12-18 release (decision 1 of 2026-12-16 evening): 8:55, aggressive, a list of 30.
+  assert.match(src("fly.toml"), /^\s*LIVE_LIST_TIME = "25"$/m);
+  assert.match(src("fly.toml"), /^\s*TREND_PRESET = "aggressive"$/m);
+  assert.match(src("fly.toml"), /^\s*LIVE_LIST_SIZE = "30"$/m);
 });
 
 test("main.ts gives the worker the watch set and the open watch only with the list time on; the new events are stored", () => {

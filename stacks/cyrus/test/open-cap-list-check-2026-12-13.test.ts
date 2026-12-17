@@ -75,11 +75,12 @@ test("loadSettings: both off without the settings; the values in use and their w
   assert.equal(bad.warnings.length, 2);
 });
 
-test("fly.toml ships both switched off; LIVE_LIST_SIZE stays 25 (today's 8:15 list uses it)", () => {
+// Friday 2026-12-18 release (Michael's decision 1 of 2026-12-16 evening): the after-open list switched on.
+test("fly.toml: the cap 20 and the list check on; LIVE_LIST_SIZE 30 (Friday 2026-12-18 release)", () => {
   const toml = readFileSync(new URL("../fly.toml", import.meta.url), "utf8");
-  assert.match(toml, /\n  MAX_OPEN_POSITIONS = "off"\n/);
-  assert.match(toml, /\n  LIST_CHECK = "off"\n/);
-  assert.match(toml, /\n  LIVE_LIST_SIZE = "25"\n/);
+  assert.match(toml, /\n  MAX_OPEN_POSITIONS = "20"\n/);
+  assert.match(toml, /\n  LIST_CHECK = "on"\n/);
+  assert.match(toml, /\n  LIVE_LIST_SIZE = "30"\n/);
 });
 
 test("structure: the worker gives the gate both settings; worker_started records both", () => {

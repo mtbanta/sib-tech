@@ -26,13 +26,13 @@ test("status settings: every after-open setting off (the default) reads off", ()
   assert.equal(afterOpenSettingsLine({}), ALL_OFF);
 });
 
-test("status settings: v69's fly.toml values (shadow watch on, the rest off)", () => {
+test("status settings: the Friday 2026-12-18 fly.toml values (decision 1 of 2026-12-16 evening: all on)", () => {
   const toml = readFileSync(new URL("../fly.toml", import.meta.url), "utf8");
   const val = (k: string) => toml.match(new RegExp(`^\\s*${k}\\s*=\\s*"([^"]*)"`, "m"))?.[1];
   const env = { ...FAKE_ENV, SHADOW_WATCH: val("SHADOW_WATCH") ?? "", LIVE_LIST_TIME: val("LIVE_LIST_TIME") ?? "", MAX_OPEN_POSITIONS: val("MAX_OPEN_POSITIONS") ?? "", LIST_CHECK: val("LIST_CHECK") ?? "" };
   assert.equal(
     afterOpenSettingsLine(loadSettings(env)),
-    "After-open settings: shadow watch on (logging only); list time off; position cap off; list check off",
+    "After-open settings: shadow watch on (logging only); list time 25 minutes after the open; position cap 20 names; list check on",
   );
 });
 

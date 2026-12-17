@@ -30,6 +30,9 @@ export const STORED_INFO_EVENTS = new Set([
   "shadow_list",
   "shadow_warmup",
   "shadow_open_compare",
+  // The pause reference record (Michael's item 2 of 2026-12-16 evening; records only).
+  "shadow_pause_refs",
+  "shadow_pause_outcome",
   "command",
   "limits_decision",
   "stream_started",
