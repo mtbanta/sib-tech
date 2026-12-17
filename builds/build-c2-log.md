@@ -70,3 +70,10 @@ Research input for a human decision, never an instruction to act. Paper trading 
 - **Guard refusal 3** (rule b, about 10:22 PM): a `cd ..` inside the scratch folder was read from the repository folder as `/Users/mtbanta/Projects`. Redone with the scratch path written in full (`git -C`), not worked around.
 - **Disk hygiene:** the deploy clone of `3b3884c` (clean, `git status --porcelain --ignored` empty, on GitHub as `main` and `rollback-v77`) deleted from scratch. No worktrees or review copies were made this session. Free space 74 GB (M, `df`).
 - **Processes:** none of the builder's running: the waits (65691, 65694) and the watcher ended this afternoon; no test or wait process found (M, `ps`). Analysts started none in the background.
+
+## The rollback order recorded as in force (written 10:26 PM CT Wednesday 2026-12-16, by `date` 22:25)
+
+Research input for a human decision, never an instruction to act. Paper trading only.
+
+- Michael's line of tonight, "rollback-v77, then rollback-v74", was carried by the handoff and the resume note but not by CLAUDE.md's state line (it still said `rollback-v74` alone) or the decisions file. Fixed: CLAUDE.md's state line now gives `rollback-v77` (`3b3884c`), then `rollback-v74`; entry 207 gains a second block of his words (that whole line) and names the order in force; entry 206's "Rollback stays rollback-v74" is listed as replaced in part. `check-decisions-in-force.mjs` PASS.
+- Process check widened to anything started from this session's scratch folder (`ps` filtered on the folder's id): see the commit's push reply.
