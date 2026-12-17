@@ -29,6 +29,14 @@ The earlier resume note of 2026-12-08 (3:00 AM CT) and the build-night paragraph
 
 ## Current Stage
 
+**Resume note, 2026-12-17 (Thursday, 3:38 PM CT, by `date` 15:37).** Read the C2 log's "Handoff for the next session (written 3:38 PM CT Thursday 2026-12-17, by `date` 15:37)" first; it replaces the note below for everything it covers.
+- **Friday 2026-12-18's three wait commands are at the top of that handoff:** start them before 10:25 AM CT.
+- **Live:** **v78** = `main` `6664ebe` (Friday's after-open list settings and the shadow watch's pause reference record), close-out at 15; `worker_started` showed all eight planned values. **Rollback: `rollback-v78`, then `rollback-v77`, then `rollback-v74`.**
+- **Thursday's reviews** are saved in the C2 log: the pass rule held all day; option Q had two live cases (KMX, 1.47 s and 1.24 s); close-outs 6.885, 6.228 and 6.477 s to last sale; the 2:45 flat time 12.3 s (the fallback after a short send span, for Michael's eye).
+- **Short-position check:** done (parts 1 to 3; shorting is off on the paper account). Fixes 1 and 2 on `short-fixes-2026-12-17` (`e6bc0b4`), group 1 PASS in round 1, not merged, not deployed; in place before any live trade. `builds/live-test-checklist.md` started.
+- Michael's answers and requests of 2026-12-17 are entries 210 to 212 of `builds/c2-decisions-in-force.md`.
+- Paper trading only; research input for a human decision, never an instruction to act.
+
 **Resume note, 2026-12-16 (Wednesday, 11:07 PM CT, by `date` 23:06).** Read the C2 log's "Handoff for the next session (written 11:07 PM CT Wednesday 2026-12-16, by `date` 23:06)" first; it replaces the note below for everything it covers.
 - **Live:** v77 (`3b3884c`), close-out at 15; rollback `rollback-v77`, then `rollback-v74`.
 - **Tonight:** Friday's release (the after-open list's six settings and the shadow watch's pause reference record) on `friday-2026-12-18`, **group 1 PASS in round 2 on `541b6c0`**, not merged, not deployed; the review briefs **group 2 PASS in round 3**, merged into `main`; the 2:30 week plan written (`builds/plan-friday-and-230-week-2026-12.md`); entry 209 added to the decisions file.
