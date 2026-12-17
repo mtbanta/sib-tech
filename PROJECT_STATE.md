@@ -35,13 +35,7 @@ The earlier resume note of 2026-12-08 (3:00 AM CT) and the build-night paragraph
 - **Thursday 2026-12-17:** v77 and the normal list; the three waits before 10:25 AM CT; after the 3:05 PM summary and before 8:00 AM Friday, deploy `541b6c0` by the plan's Part A and confirm the eight values in `worker_started`.
 - Paper trading only; research input for a human decision, never an instruction to act.
 
-**Resume note, 2026-12-16 (Wednesday, 10:21 PM CT, by `date` 22:20).** Read the C2 log's "Handoff for the next session (written 10:21 PM CT Wednesday 2026-12-16, by `date` 22:20): stop before a restart" first; it replaces the notes below.
-- **Live:** **v77** = `main` `3b3884c` (v74 plus option Q), close-out at 15 (2:45 PM CT), confirmed in the stored `worker_started` row.
-- **Rollback:** `rollback-v77` (`3b3884c`), then `rollback-v74` (`849eb26`); never v75, v76 or a trial commit.
-- **Thursday 2026-12-17:** the normal list, option Q's first full day; the three wait commands are in the handoff (no trailing `&`).
-- **Tonight's work (Michael's decisions of 2026-12-16 evening, entry 207):** 1, the Friday 2026-12-18 after-open list release (group 1, deployed after Thursday's close and before 8:00 AM Friday); 2, the shadow watch's reference prices (group 2, records only); 3, a 2:30 close-out week next week with an end date and the switch-back (check the half day of 2026-12-24); 4, the review briefs (never print Alpaca activity descriptions or account fields). Item 5: Friday's end-of-day review compares both paper opening prices with the official open. Michael answered the handoff's questions at 10:34 PM (entry 208; the C2 log's "Update to the handoff of 10:21 PM"): Friday's release carries items 1 and 2 under one group 1 review; the 2:30 week is Monday 2026-12-21 to Thursday 2026-12-24, back to 15 after the half day's close; whether Friday's settings carry into that week he decides after Friday's review. Thursday's limits are approved.
-- The strategy chat has its own clone at `~/Projects/sib-tech-strategy`: fetch before every push; leave `strategy/` alone.
-- Paper trading only; research input for a human decision, never an instruction to act.
+The resume note of 2026-12-16 (Wednesday, 10:21 PM CT) is in `PROJECT_STATE-archive-23.md`, word for word (split 23, 2026-12-17, about 7:42 AM CT (by `date` 07:42), at the session restart). No item in it is still open that the note above and the C2 log do not carry.
 
 The resume notes of 2026-12-16 (Wednesday, 3:12 PM CT) and 2026-12-15 (Tuesday, 8:08 PM CT) are in `PROJECT_STATE-archive-22.md`, word for word (split 22, 2026-12-16, about 10:22 PM CT (by `date` 22:21), at the session's stop before a restart). No item in them is still open that the note above and the C2 log do not carry.
 

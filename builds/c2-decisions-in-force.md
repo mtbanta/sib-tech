@@ -2257,7 +2257,7 @@ Note: the strategy chat is setting up its own clone at ~/Projects/sib-tech-strat
 Then the handoff and PROJECT_STATE.md: live v77 (main, close-out 15, option Q; rollback-v77, then rollback-v74); tonight's work for the new session (items 1 to 4 above); and Thursday 2026-12-17's three wait commands. Split the C2 log if it's due. Push (fetch first), disk hygiene, stop every process, then send "safe to restart".
 <!-- copy ends -->
 
-### 208. 2026-12-16 about 10:34 PM CT, live log: "Michael's answers on Friday, the 2:30 week and item 2 (Wednesday 2026-12-16, received about 10:34 PM CT by `date` 22:34), saved verbatim"
+### 208. 2026-12-16 about 10:34 PM CT, archive 29: "Michael's answers on Friday, the 2:30 week and item 2 (Wednesday 2026-12-16, received about 10:34 PM CT by `date` 22:34), saved verbatim"
 
 Builder's note (not Michael's words): In force: (1) after Friday 2026-12-18, Friday's settings carry into the next week if Friday's end-of-day review is clean, otherwise the normal list comes back, and he decides after that review; (2) the 2:30 close-out week runs Monday 2026-12-21 to Thursday 2026-12-24, switching back to 15 after the half day's close, giving entry 207 item 3 its end date; (3) entry 207 item 2 ships in Friday's release under one combined group 1 review. The note on Thursday's limits is a status, not a decision.
 
@@ -2267,7 +2267,7 @@ Builder's note (not Michael's words): In force: (1) after Friday 2026-12-18, Fri
 3. Yes: item 2 (the shadow watch's reference prices, with 60 and 90 minute outcomes) ships with Friday's release, under the combined group 1 review.
 <!-- copy ends -->
 
-### 209. 2026-12-16 night about 10:39 PM CT, live log: "New session: Michael's instructions (Wednesday 2026-12-16, night; received about 10:39 PM CT by `date` 22:39), saved verbatim"
+### 209. 2026-12-16 night about 10:39 PM CT, archive 29: "New session: Michael's instructions (Wednesday 2026-12-16, night; received about 10:39 PM CT by `date` 22:39), saved verbatim"
 
 Builder's note (not Michael's words): In force until carried out: Friday's release (the after-open list and the shadow watch's pause records, group 1 combined) built and reviewed that night and NOT deployed that night, deployed on Thursday 2026-12-17 after the 3:05 PM summary and before 8:00 AM Friday through the off-hours checker from a clean copy, with a rollback branch first, the `worker_started` row showing the new settings; the review briefs (group 2) merged that night (done: group 2 PASS in round 3, merged); the 2:30 week plan as a document only that night (`builds/plan-friday-and-230-week-2026-12.md`), deployed after Friday's close; if the session was still open Thursday morning, Thursday's three waits before 10:25 AM CT and the reviews, option Q's cases reported separately, no deploys during market hours. The rest (the start, the stop) was that night's one-time instruction.
 
@@ -2287,7 +2287,7 @@ Group 1 for the combined release (group 2 for the records and wording). Say exac
 If this session is still open Thursday morning: set Thursday's three waits from the handoff before 10:25 AM CT, and run the reviews (option Q's cases reported separately). No deploys during market hours.
 <!-- copy ends -->
 
-### 210. 2026-12-17 morning about 7:36 AM CT, live log: "New session: Michael's instructions and answers (Thursday 2026-12-17, morning; received about 7:36 AM CT by `date` 07:36), saved verbatim"
+### 210. 2026-12-17 morning about 7:36 AM CT, archive 29: "New session: Michael's instructions and answers (Thursday 2026-12-17, morning; received about 7:36 AM CT by `date` 07:36), saved verbatim"
 
 Builder's note (not Michael's words): In force: (1) analysts may read the Alpaca account's equity, cash and buying power, and no other account field (narrowing entry 207 item 4's "read only the fields needed" for the account to those three); (2) cap refusals are reported as per-minute counts with no names (the briefs' wording, accepted); (3) no coded end date for the 2:30 week: the procedural guard of Part B of `builds/plan-friday-and-230-week-2026-12.md` stands, and the thin second session on the half day of Thursday 2026-12-24 is intended. In force until carried out: Thursday 2026-12-17's reviews (option Q's cases apart, each trigger, what Q did and its timing, or that Q never triggered; for every close-out the time to last sale and the time to confirmed flat; the morning's equity difference explained from activity types and amounts only); Friday's release deployed that evening exactly by Part A, steps 1 to 8, with the rollback to `rollback-v77` before 8:00 AM if anything differs; Friday's waits set, or put at the top of the handoff. The rest (the start, the stop) is the session's one-time instruction.
 
