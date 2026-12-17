@@ -2287,6 +2287,25 @@ Group 1 for the combined release (group 2 for the records and wording). Say exac
 If this session is still open Thursday morning: set Thursday's three waits from the handoff before 10:25 AM CT, and run the reviews (option Q's cases reported separately). No deploys during market hours.
 <!-- copy ends -->
 
+### 210. 2026-12-17 morning about 7:36 AM CT, live log: "New session: Michael's instructions and answers (Thursday 2026-12-17, morning; received about 7:36 AM CT by `date` 07:36), saved verbatim"
+
+Builder's note (not Michael's words): In force: (1) analysts may read the Alpaca account's equity, cash and buying power, and no other account field (narrowing entry 207 item 4's "read only the fields needed" for the account to those three); (2) cap refusals are reported as per-minute counts with no names (the briefs' wording, accepted); (3) no coded end date for the 2:30 week: the procedural guard of Part B of `builds/plan-friday-and-230-week-2026-12.md` stands, and the thin second session on the half day of Thursday 2026-12-24 is intended. In force until carried out: Thursday 2026-12-17's reviews (option Q's cases apart, each trigger, what Q did and its timing, or that Q never triggered; for every close-out the time to last sale and the time to confirmed flat; the morning's equity difference explained from activity types and amounts only); Friday's release deployed that evening exactly by Part A, steps 1 to 8, with the rollback to `rollback-v77` before 8:00 AM if anything differs; Friday's waits set, or put at the top of the handoff. The rest (the start, the stop) is the session's one-time instruction.
+
+<!-- copy begins: Michael's words -->
+1. Account fields: yes. Analysts may read equity, cash and buying power, and no other account field.
+2. Cap refusals counted per minute, with no names: accepted.
+3. Coded end date for the 2:30 week: no. The procedural guard in Part B stands. The thin second session on the half day, Dec 24, is intended.
+<!-- copy ends -->
+
+<!-- copy begins: Michael's words -->
+Reviews (10:30, 12:30, end of day), using the briefs as merged last night:
+- Report option Q's cases separately: each trigger, what Q did, and its timing. If Q never triggers, say so.
+- For every close-out, report time to last sale (the speed measure) and time to confirmed flat.
+- Before the open, equity was 15294.08 against a day start of 15321.70 with no positions. Explain the difference from activity types and amounts only (never descriptions or other account fields).
+
+Evening, after the 3:05 PM summary and before 8:00 AM Friday: deploy Friday's release exactly as in Part A of the plan (steps 1 to 8). That means the rollback check first, a merge without rebase, a clean --no-local copy, the off-hours checker, a worker_started row showing all six settings and no setting_invalid row, and the rollback-v78 marker (or the release's real number). If anything differs, roll back to rollback-v77 before 8:00 AM and tell me. Set Friday's three waits only if this session will still be open Friday morning; otherwise put them at the top of the handoff.
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).

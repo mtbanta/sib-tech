@@ -173,3 +173,33 @@ This replaces the handoff of 10:21 PM and its update of 10:35 PM for everything 
 **Branches:** `friday-2026-12-18` (`541b6c0`, reviewed, to merge at Thursday's deploy); `briefs-2026-12-16` (merged); the others as in the 7:31 PM handoff.
 
 **Guard refusals this session:** 1 (the builder, rule b, about 10:46 PM, redone plainly). **Slips:** 3 (inline `python3` and `cd ... &&` chains until about 10:52 PM; the instructions' last line first split; one full test listing printed), all in tonight's build entry. **Processes:** none of the builder's or the reviewers' running (no waits started tonight). Free space 73 GB.
+
+## New session: Michael's instructions and answers (Thursday 2026-12-17, morning; received about 7:36 AM CT by `date` 07:36), saved verbatim
+
+In the session, at its start. His message, word for word:
+
+```
+New session, Thursday 2026-12-17 morning. Paper trading only.
+
+Start: read CLAUDE.md, PROJECT_STATE.md's resume note, the handoff at the end of builds/build-c2-log.md, builds/c2-decisions-in-force.md and builds/plan-friday-and-230-week-2026-12.md. Use this session's own scratch folder. Live is v77 (main, close-out at 15, option Q); rollback-v77, then rollback-v74. The strategy chat has its own clone: fetch before every push, and leave strategy/ alone.
+
+First: record my answers to last night's three questions, word for word in the log and in the decisions file (its check must pass):
+1. Account fields: yes. Analysts may read equity, cash and buying power, and no other account field.
+2. Cap refusals counted per minute, with no names: accepted.
+3. Coded end date for the 2:30 week: no. The procedural guard in Part B stands. The thin second session on the half day, Dec 24, is intended.
+
+Then, before 10:25 AM CT: set today's three waits from the handoff (the 10:30 and 12:30 pauses, and the end of day).
+
+Reviews (10:30, 12:30, end of day), using the briefs as merged last night:
+- Report option Q's cases separately: each trigger, what Q did, and its timing. If Q never triggers, say so.
+- For every close-out, report time to last sale (the speed measure) and time to confirmed flat.
+- Before the open, equity was 15294.08 against a day start of 15321.70 with no positions. Explain the difference from activity types and amounts only (never descriptions or other account fields).
+
+Evening, after the 3:05 PM summary and before 8:00 AM Friday: deploy Friday's release exactly as in Part A of the plan (steps 1 to 8). That means the rollback check first, a merge without rebase, a clean --no-local copy, the off-hours checker, a worker_started row showing all six settings and no setting_invalid row, and the rollback-v78 marker (or the release's real number). If anything differs, roll back to rollback-v77 before 8:00 AM and tell me. Set Friday's three waits only if this session will still be open Friday morning; otherwise put them at the top of the handoff.
+
+Reviews: up to 3 rounds per group, stopping at a pass. No change to money code beyond what's asked. No deploys during market hours.
+
+When you stop: log, update the handoff and PROJECT_STATE.md, push (fetch first), disk hygiene, stop every process except any waits, then send "safe to restart". Subagents get the folder rule word for word.
+```
+
+**Builder's notes (not Michael's words):** "Last night's three questions" were asked in the builder's closing reply of Wednesday night, not saved in this log; his answers stand on their own. Answer 1 widens the briefs' field-only rule (entry 207 item 4: "read only the fields needed") to name the three account fields an analyst may read; answer 2 accepts the briefs' wording (refusals as per-minute counts, names "not recorded"); answer 3 settles Part B's proposal 3 of `builds/plan-friday-and-230-week-2026-12.md` (no coded end date; guards 1 and 2 stand) and confirms the half day's short second session (10:30 close-out, entries until 11:00, close-out at 11:30). The briefs are not edited this morning: answer 1 is given to each analyst in its instructions until a reviewed brief change carries it.
