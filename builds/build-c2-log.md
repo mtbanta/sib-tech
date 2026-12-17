@@ -475,3 +475,19 @@ No. Buys go out only through `gate.ts` (`this.d.broker.submitEntry`), and only `
 
 - Slips: most of my read commands began with `cd /Users/mtbanta/Projects/sib-tech/stacks/cyrus/src;` followed by `grep` or `sed` (and the first joined `date`, `cat`, `mkdir` and `ls` with `;`), which goes against the command-style rule ("without "cd ... &&" chains or compound one-liners where you can"). All read only inside ~/Projects/sib-tech; none prompted. Counted as one slip of kind, about 20 commands.
 - Guard refusals: none.
+
+## Michael's answers on the short-position check (Thursday 2026-12-17, received about 2:27 PM CT by `date` 14:27), saved verbatim
+
+In the session. His message, word for word:
+
+```
+Answers on the short-position check:
+- Fills check: no.
+- Part 3: run it after the 3:05 PM summary as planned. The live account will have shorting off; re-check this setting on the live account when it is set up.
+- Fixes 1 and 2: build them, group 1, on their own branch. Start only after tonight's Friday deploy is done and its worker_started row checks out. Not deployed tonight. They must be in place before any live trade.
+- Fix 3 (buy to cover): hold. I'll close a short by hand if one ever happens.
+- Add to the live test checklist: whether moving a take-profit or raising a stop keeps the two orders linked at Alpaca.
+Record these word for word in the log and the decisions file.
+```
+
+**Builder's notes (not Michael's words):** there was no live test checklist file in the repository (searched `builds/` and the repository's notes), so `builds/live-test-checklist.md` is started with his two items (the shorting setting on the live account when it is set up; whether a moved take-profit or a raised stop keeps the two orders linked at Alpaca), each citing this entry. Fixes 1 and 2 ("detect and alert", "truthful close-out", from the code trace above) start after tonight's Friday deploy and its `worker_started` check, on their own branch, group 1, not deployed tonight.

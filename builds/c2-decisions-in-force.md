@@ -2320,6 +2320,18 @@ Alpaca support confirmed (Dec 17): in very fast markets both exit orders of a br
 Report in plain words: can it happen on this account, would the stack catch it, and, if there's a gap, a proposed fix (proposal only, money code, group 1 if I approve it). This must not delay or change tonight's Friday deploy, and keeps the request budget: no Alpaca reads during the pauses or close-outs.
 <!-- copy ends -->
 
+### 212. 2026-12-17 about 2:27 PM CT, live log: "Michael's answers on the short-position check (Thursday 2026-12-17, received about 2:27 PM CT by `date` 14:27), saved verbatim"
+
+Builder's note (not Michael's words): In force: no check of net shares from Alpaca's fills; part 3 of entry 211 runs after the 3:05 PM summary as planned; the live account will have shorting off, re-checked when it is set up (live test checklist item 1); fixes 1 and 2 of the short-position code trace (detect and alert a negative share count; the close-out counts a negative holding as not covered, with truthful wording) are built on their own branch under group 1, started only after that night's Friday deploy is done and its `worker_started` row checks out, not deployed that night, and in place before any live trade; fix 3 (a buy to cover) is held, Michael closing any short by hand; the live test checklist (`builds/live-test-checklist.md`, started for this) carries whether a moved take-profit or a raised stop keeps the two orders linked at Alpaca.
+
+<!-- copy begins: Michael's words -->
+- Fills check: no.
+- Part 3: run it after the 3:05 PM summary as planned. The live account will have shorting off; re-check this setting on the live account when it is set up.
+- Fixes 1 and 2: build them, group 1, on their own branch. Start only after tonight's Friday deploy is done and its worker_started row checks out. Not deployed tonight. They must be in place before any live trade.
+- Fix 3 (buy to cover): hold. I'll close a short by hand if one ever happens.
+- Add to the live test checklist: whether moving a take-profit or raising a stop keeps the two orders linked at Alpaca.
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).
@@ -2409,6 +2421,7 @@ Entries above whose original also holds an item or clause that a later decision 
 - Entry 203, 2026-12-15 evening about 4:20 PM CT, archive 26: "New session: Michael's instructions (Tuesday 2026-12-15, evening; received about 4:20 PM CT by `date` 16:20), saved verbatim" | replaced in part by archive 27, entry 204, decision 4: item 2a (the close-out view age proposal, delivered; the change is not built); items 2b, 2c and 3 were carried out (the proposals and the plan were delivered)
 - Entry 204, 2026-12-15 evening about 6:05 PM CT, archive 27: "New session: Michael's instructions and decisions (Tuesday 2026-12-15, evening; received about 6:05 PM CT by `date` 18:06), saved verbatim" | replaced in part by archive 27, entry 205, "Michael's answers on paging B and his reprioritisation (Tuesday 2026-12-15, answers received about 7:12 PM CT by `date` 19:12, the message just after), saved verbatim" ("Paging part 2 pauses after you write the reservation and overdraft design and the wake-limit proposal (documents only, to me)."): instruction 2's group 1 review of paging B on the night of 2026-12-15; and archive 27, entry 206, "Michael's change of plan: test option Q on the trial day too (Tuesday 2026-12-15, received about 7:51 PM CT by `date` 19:51), saved verbatim" ("Build a new trial commit = main (87468df, with Q) plus the one fly.toml line"): instruction 1's trial commit of v74 plus the one line
 - Entry 206, 2026-12-15 about 7:51 PM CT, archive 27: "Michael's change of plan: test option Q on the trial day too (Tuesday 2026-12-15, received about 7:51 PM CT by `date` 19:51), saved verbatim" | replaced in part by archive 28, entry 207, "Michael's decisions of 2026-12-16 evening (Wednesday, received about 10:18 PM CT by `date` 22:18), saved verbatim" ("rollback-v77, then rollback-v74"): "Rollback stays rollback-v74"
+- Entry 211, 2026-12-17 about 1:04 PM CT, live log: "Michael's request: can both exits fill and leave a short position (Thursday 2026-12-17, received about 1:04 PM CT by `date` 13:04), saved verbatim" | replaced in part by live log, entry 212, "Michael's answers on the short-position check (Thursday 2026-12-17, received about 2:27 PM CT by `date` 14:27), saved verbatim" ("Fixes 1 and 2: build them, group 1, on their own branch."): the fix as a proposal only, for fixes 1 and 2 (fix 3 held)
 
 ## Spent (one-time, carried out)
 

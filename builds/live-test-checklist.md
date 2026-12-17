@@ -1,0 +1,9 @@
+# Live test checklist (stack C)
+
+Started by the builder on Thursday 2026-12-17 at Michael's request ("Add to the live test checklist: ...", his answers on the short-position check, saved verbatim in `builds/build-c2-log.md` under "Michael's answers on the short-position check (Thursday 2026-12-17, received about 2:27 PM CT by `date` 14:27), saved verbatim"; entry 212 of `builds/c2-decisions-in-force.md`). Items to check before or at the first live trade. Trading is paper only; nothing here moves any stack toward real money, which stays a hard stop needing Michael's yes. Research input for a human decision, never an instruction to act.
+
+Each item: what to check, where it came from, and its status.
+
+1. **Shorting is off on the live account.** Michael's words: "The live account will have shorting off; re-check this setting on the live account when it is set up." Read the live account's configuration (shorting and margin fields only, never an account number or id) once it exists, and confirm shorting is off. Status: open (no live account yet).
+2. **A moved take-profit or a raised stop keeps the two exit orders linked at Alpaca.** Michael's words: "whether moving a take-profit or raising a stop keeps the two orders linked at Alpaca." The close-out's move phase and the trailing stop change a resting exit leg by Alpaca's replace, which gives the leg a new order id; the code assumes the new order stays linked (one-cancels-other) to its sibling leg, and nothing proves it (the short-position code trace of 2026-12-17, gap 7). Status: open.
+3. **Fixes 1 and 2 of the short-position check are in place** (detect and alert a negative share count; the close-out counts a negative holding as not covered, with truthful wording). Michael's words: "They must be in place before any live trade." Status: open (to build after Friday 2026-12-18's deploy, group 1).
