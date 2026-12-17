@@ -378,3 +378,21 @@ Recommended next steps (for Michael to decide): none required by this session. Q
 - Guard refusals: none.
 - Slips: one, not a field leak. My first `grep` of the brief's headings printed more than the tool shows, and the harness saved the whole output to a file under the home folder's `.claude/projects/...` tool-results; I did not open that file (the 10:30 review in the log gave me the structure instead). No account field beyond equity, cash and buying power was read or printed; no activity description or activity id was printed or written (Alpaca's order ids were used only in memory to join fills to client ids, and activity ids only in memory as the page token). I read only the brief sections relevant to a normal day (the top section, the pass rule and close-out sections, and items 1 to 9); the later dated sections were not read. Fly's Prometheus metrics and Discord were not read (sections 6 and 7 marked as such). The script reading the run log also wrote the `orders` rows (with their Alpaca order ids) to my scratch file `db.json`; those are order ids, not account or activity fields.
 - Processes: every command ran in the foreground under the time-limit script, except one background run of `alpaca-orders.mjs` (also under the time-limit script), which finished (exit 0). Nothing I started is still running.
+
+## Michael's request: can both exits fill and leave a short position (Thursday 2026-12-17, received about 1:04 PM CT by `date` 13:04), saved verbatim
+
+In the session. His message, word for word:
+
+```
+Read-only check, no code changes, no deploy: can both exits of a bracket (or an exit pair) fill and leave a short position, and would the stack catch it?
+
+Alpaca support confirmed (Dec 17): in very fast markets both exit orders of a bracket may fill before the cancel lands. My account doesn't use leverage, shorting or options.
+
+1. Code (now): trace what the stack does if a position ever reads below zero shares: the order sync, the protection looks, the close-out (cancel-all, moves, market sales), status, the summary and alerts. Would it notice? Would it alert? Would anything buy to close? Would any path misbehave (for example, selling more)? Cite file and function.
+2. History (now, from the database only): has any position, fill pair or summary ever shown a negative quantity, or both exits of one entry filled?
+3. Alpaca (after the 3:05 PM summary, a handful of reads): you may read the account configuration fields about shorting and margin (for example shorting enabled, no-shorting, multiplier, account type), and no other account field. Never print an account number or ID. Say whether this account can hold a short position at all.
+
+Report in plain words: can it happen on this account, would the stack catch it, and, if there's a gap, a proposed fix (proposal only, money code, group 1 if I approve it). This must not delay or change tonight's Friday deploy, and keeps the request budget: no Alpaca reads during the pauses or close-outs.
+```
+
+**Builder's notes (not Michael's words):** parts 1 and 2 start now (a read-only code trace by an analyst with the folder rule word for word; the database history by the builder, read only); part 3 waits until after the 3:05 PM summary and stays a handful of reads of the account configuration only. Nothing here touches tonight's deploy.

@@ -2306,6 +2306,20 @@ Reviews (10:30, 12:30, end of day), using the briefs as merged last night:
 Evening, after the 3:05 PM summary and before 8:00 AM Friday: deploy Friday's release exactly as in Part A of the plan (steps 1 to 8). That means the rollback check first, a merge without rebase, a clean --no-local copy, the off-hours checker, a worker_started row showing all six settings and no setting_invalid row, and the rollback-v78 marker (or the release's real number). If anything differs, roll back to rollback-v77 before 8:00 AM and tell me. Set Friday's three waits only if this session will still be open Friday morning; otherwise put them at the top of the handoff.
 <!-- copy ends -->
 
+### 211. 2026-12-17 about 1:04 PM CT, live log: "Michael's request: can both exits fill and leave a short position (Thursday 2026-12-17, received about 1:04 PM CT by `date` 13:04), saved verbatim"
+
+Builder's note (not Michael's words): In force until carried out: a read-only check, no code change and no deploy, of whether both exits of a bracket or an exit pair can fill and leave a short position and whether the stack would catch it (the code traced, the database history, and after the 3:05 PM summary a handful of Alpaca reads of the account configuration fields about shorting and margin only, never an account number or id); a fix only as a proposal (money code, group 1 if he approves it); the check must not delay or change that night's Friday deploy and makes no Alpaca read during the pauses or close-outs.
+
+<!-- copy begins: Michael's words -->
+Read-only check, no code changes, no deploy: can both exits of a bracket (or an exit pair) fill and leave a short position, and would the stack catch it?
+
+Alpaca support confirmed (Dec 17): in very fast markets both exit orders of a bracket may fill before the cancel lands. My account doesn't use leverage, shorting or options.
+<!-- copy ends -->
+
+<!-- copy begins: Michael's words -->
+Report in plain words: can it happen on this account, would the stack catch it, and, if there's a gap, a proposed fix (proposal only, money code, group 1 if I approve it). This must not delay or change tonight's Friday deploy, and keeps the request budget: no Alpaca reads during the pauses or close-outs.
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).
