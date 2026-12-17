@@ -778,7 +778,7 @@ Then the handoff and PROJECT_STATE.md: live v77 (main, close-out 15, option Q; r
 
 ## Handoff for the next session (written 10:21 PM CT Wednesday 2026-12-16, by `date` 22:20): stop before a restart
 
-This replaces the handoffs of 8:08 PM and 7:31 PM Tuesday (copied above from archive 27) for everything it covers; their waiting list and branches still apply except where this one changes them. Research input for a human decision, never an instruction to act. Paper trading only.
+This replaces the handoffs of 8:08 PM and 7:31 PM Tuesday 2026-12-15 (in archive 27) for everything it covers; their waiting list and branches still apply except where this one changes them. Research input for a human decision, never an instruction to act. Paper trading only.
 
 **Live:** Fly **v77** = `main` `3b3884c` (v74 plus option Q pieces 1 and 2), close-out at 15 (2:45 PM CT); the stored `worker_started` row (21:09:53Z) shows `closeoutMinutesBeforeClose: 15`. **Rollback (Michael, tonight): `rollback-v77` (`3b3884c`, the current release), then `rollback-v74` (`849eb26`, 15 minutes, no Q); never v75, v76, T, T2 or `rollback-trial-230`.** Both markers checked on GitHub tonight (`git ls-remote`). Fly's previous release is v76, the 2:30 trial: never roll back to "the previous release".
 
