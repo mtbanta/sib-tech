@@ -24,6 +24,7 @@ import { blockedNext, goRefusal, lossPast, middayFlat, middayTimes, readHold, re
 import { firstListEmpty, heldForSecondTime, pauseGoRefusal, pauseNoListRefusal } from "./pause-list.ts";
 import { MIDDAY2_PHASE, MIDDAY2_SKIPPED_PHASE, closeoutName, currentPause, holdTarget, middayPauseTimes, midday2Flat, pauseFlat, readPause2, secondCloseoutPending, secondPauseAt, secondPauseSkipWhy, type PauseNo } from "./midday.ts";
 import { clockWords } from "./config.ts";
+import { isShort } from "./short-watch.ts";
 
 export type CommandBot = Pick<DiscordBot, "post" | "latestCommandMessageId" | "commandMessagesAfter">;
 
@@ -1700,7 +1701,8 @@ export class CommandProcessor {
       day && day.isTradingDay ? r1StatusLine(day) : "",
       day && afternoonLoadWindow(day) ? afternoonStatusLine(day, now, await readPause(this.d.store, day.tradeDate).catch(() => null), this.d.settings.closeoutMinutesBeforeClose) : "",
       `Live list: ${day?.liveList ? day.liveList.join(" ") || "(empty)" : "not built yet"}`,
-      `Entries today: ${orders.filter((o) => o.status !== "failed" && o.status !== "rejected").length}; positions now: ${positions.length}`,
+      // The short-position check, fix 2 (Michael, 2026-12-17): each held symbol with its signed share count (a short shows below 0).
+      `Entries today: ${orders.filter((o) => o.status !== "failed" && o.status !== "rejected").length}; positions now: ${positions.length}${heldCounts(positions)}`,
       `Equity: ${account.equity.toFixed(2)} (day start ${day?.dayStartEquity?.toFixed(2) ?? "?"})`,
       await this.middayStatus(day),
       await this.midday2Status(day),
@@ -1710,4 +1712,15 @@ export class CommandProcessor {
     ];
     return lines.filter(Boolean).join("\n");
   }
+}
+
+// The short-position check, fix 2 (Michael, 2026-12-17): the `status` line's held symbols with their signed share counts, shorts first
+// (a short reads below 0), at most STATUS_HELD_SHOWN of them, then how many more. "" when nothing is held, so that line is as before.
+export const STATUS_HELD_SHOWN = 12;
+export function heldCounts(positions: ReadonlyArray<{ symbol: string; qty: number }>): string {
+  if (positions.length === 0) return "";
+  const ordered = [...positions.filter((p) => isShort(p.qty)), ...positions.filter((p) => !isShort(p.qty))];
+  const shown = ordered.slice(0, STATUS_HELD_SHOWN).map((p) => `${p.symbol} ${p.qty}`);
+  const more = ordered.length - shown.length;
+  return ` (${shown.join(", ")}${more > 0 ? `, ${more} more` : ""})`;
 }
