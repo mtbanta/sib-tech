@@ -29,6 +29,14 @@ The earlier resume note of 2026-12-08 (3:00 AM CT) and the build-night paragraph
 
 ## Current Stage
 
+**Resume note, 2026-12-16 (Wednesday, 10:21 PM CT, by `date` 22:20).** Read the C2 log's "Handoff for the next session (written 10:21 PM CT Wednesday 2026-12-16, by `date` 22:20): stop before a restart" first; it replaces the notes below.
+- **Live:** **v77** = `main` `3b3884c` (v74 plus option Q), close-out at 15 (2:45 PM CT), confirmed in the stored `worker_started` row.
+- **Rollback:** `rollback-v77` (`3b3884c`), then `rollback-v74` (`849eb26`); never v75, v76 or a trial commit.
+- **Thursday 2026-12-17:** the normal list, option Q's first full day; the three wait commands are in the handoff (no trailing `&`).
+- **Tonight's work (Michael's decisions of 2026-12-16 evening, entry 207):** 1, the Friday 2026-12-18 after-open list release (group 1, deployed after Thursday's close and before 8:00 AM Friday); 2, the shadow watch's reference prices (group 2, records only); 3, a 2:30 close-out week next week with an end date and the switch-back (check the half day of 2026-12-24); 4, the review briefs (never print Alpaca activity descriptions or account fields). Item 5: Friday's end-of-day review compares both paper opening prices with the official open. Questions for Michael are in the handoff.
+- The strategy chat has its own clone at `~/Projects/sib-tech-strategy`: fetch before every push; leave `strategy/` alone.
+- Paper trading only; research input for a human decision, never an instruction to act.
+
 **Resume note, 2026-12-16 (Wednesday, 3:12 PM CT, by `date` 15:11).** Read the C2 log's "The switch-back deployed (v77)" first; it updates the 8:08 PM note below.
 - **Live:** **v77** = `main` `3b3884c` (v74 plus option Q pieces 1 and 2), close-out back at 15 (2:45 PM CT), confirmed in the stored `worker_started` row. The 2:30 trial (v76) ran Wednesday only.
 - **Rollback:** `rollback-v74` (`849eb26`), never v75, v76 or a trial commit.

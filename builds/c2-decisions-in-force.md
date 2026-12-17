@@ -2239,6 +2239,20 @@ Builder's note (not Michael's words): In force: Wednesday 2026-12-16's trial run
 Change of plan: test option Q tomorrow too. Build a new trial commit = main (87468df, with Q) plus the one fly.toml line (close-out 30 minutes before the close), on the trial branch, never merged into main. Group 1 checks the trial commit (up to 3 rounds, stopping at a pass), full suite alone first, then deploy through the off-hours checker from a clean clone before 8:00 AM CT, replacing v75. Confirm the worker_started row shows closeoutMinutesBeforeClose 30. Rollback stays rollback-v74. Wednesday evening's switch-back is unchanged: deploy main with the close-out at 15 and confirm 15. Update the handoff, push, and send "safe to restart". Tomorrow's reviews report Q's cases (each try from the live cancel update, its time without a stop, and any case left to the order sync) separately from the 2:30 comparison.
 <!-- copy ends -->
 
+### 207. 2026-12-16 evening about 10:18 PM CT, live log: "Michael's decisions of 2026-12-16 evening (Wednesday, received about 10:18 PM CT by `date` 22:18), saved verbatim"
+
+Builder's note (not Michael's words): In force: (1) Friday 2026-12-18 tests the after-open list (watch from 8:30, list at 8:55, first entries 9:00, list size 30, position cap 20, list check on, aggressive preset, all three sessions), as deploy-time settings, group 1, deployed before 8:00 AM Friday; Thursday 2026-12-17 stays on the normal list; (2) the shadow watch records, at each pause, the four reference prices side by side, the names each would qualify and each qualified name's change 60 and 90 minutes later (records only, group 2); (3) a 2:30 close-out week next week as the normal setting, with an explicit end date and the switch-back in the handoff, setting aside for that week only the standing 2:45 ruling of 2026-11-24, with the half day of Thursday 2026-12-24 checked; (4) review briefs: analysts never print Alpaca activity descriptions or account fields, reading only the fields needed (group 2); (5) Friday's end-of-day review compares both paper opening prices against the official open from delayed full-market data, and Michael decides the opening price after Friday's close; the strategy chat's own clone: fetch before every push, leave strategy/ alone. The rest of the message (the handoff, the split, the push, the restart) was that night's one-time instruction.
+
+<!-- copy begins: Michael's words -->
+"1. Friday 2026-12-18 test: switch on the after-open list: watch from 8:30, list sent at 8:55 (25 minutes after the open), first entries 9:00 (30 minutes), list size 30, position cap 20, list check on, aggressive preset, all three sessions. Deploy-time settings, group 1, deployed before 8:00 AM Friday. Thursday stays on the normal list (option Q's first full day).
+2. Shadow watch, records only (group 2): at each pause, record several reference prices side by side (the window's start 15 minutes before the pause, the day's opening price, the price when the previous list was sent, and the price at the pause), which names each would qualify, and each qualified name's price change 60 and 90 minutes later.
+3. A 2:30 close-out week next week as the normal setting, with an explicit end date and the switch-back in the handoff. Check how the 30-minute setting applies on Thursday 2026-12-24 (half day, closing 12:00 CT); Friday 2026-12-25 is closed.
+4. Review briefs (group 2): analysts never print Alpaca activity descriptions or account fields; read only the fields needed.
+5. Friday's end-of-day review compares both paper opening prices against the official open from delayed full-market data. I decide the opening price after Friday's close."
+
+Note: the strategy chat is setting up its own clone at ~/Projects/sib-tech-strategy tonight. Fetch before every push as the rule says, and leave strategy/ alone.
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).
