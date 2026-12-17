@@ -29,6 +29,12 @@ The earlier resume note of 2026-12-08 (3:00 AM CT) and the build-night paragraph
 
 ## Current Stage
 
+**Resume note, 2026-12-16 (Wednesday, 11:07 PM CT, by `date` 23:06).** Read the C2 log's "Handoff for the next session (written 11:07 PM CT Wednesday 2026-12-16, by `date` 23:06)" first; it replaces the note below for everything it covers.
+- **Live:** v77 (`3b3884c`), close-out at 15; rollback `rollback-v77`, then `rollback-v74`.
+- **Tonight:** Friday's release (the after-open list's six settings and the shadow watch's pause reference record) on `friday-2026-12-18`, **group 1 PASS in round 2 on `541b6c0`**, not merged, not deployed; the review briefs **group 2 PASS in round 3**, merged into `main`; the 2:30 week plan written (`builds/plan-friday-and-230-week-2026-12.md`); entry 209 added to the decisions file.
+- **Thursday 2026-12-17:** v77 and the normal list; the three waits before 10:25 AM CT; after the 3:05 PM summary and before 8:00 AM Friday, deploy `541b6c0` by the plan's Part A and confirm the eight values in `worker_started`.
+- Paper trading only; research input for a human decision, never an instruction to act.
+
 **Resume note, 2026-12-16 (Wednesday, 10:21 PM CT, by `date` 22:20).** Read the C2 log's "Handoff for the next session (written 10:21 PM CT Wednesday 2026-12-16, by `date` 22:20): stop before a restart" first; it replaces the notes below.
 - **Live:** **v77** = `main` `3b3884c` (v74 plus option Q), close-out at 15 (2:45 PM CT), confirmed in the stored `worker_started` row.
 - **Rollback:** `rollback-v77` (`3b3884c`), then `rollback-v74` (`849eb26`); never v75, v76 or a trial commit.
