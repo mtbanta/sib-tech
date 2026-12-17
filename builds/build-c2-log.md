@@ -228,3 +228,153 @@ Recommended next steps (for Michael to decide): none required by this morning. Q
 - Guard refusals: none.
 - Slips: none known. No account field beyond equity, cash and buying power was read or printed; no activity description or activity id was printed or written (the order id was used only in memory to join fills to client ids). I read only the brief sections relevant to a normal day (the top section, the pass rule and close-out sections, and items 1 to 9); the later dated sections were scanned by heading only. Fly's Prometheus metrics and Discord were not read (sections 6 and 7 marked as such).
 - Processes: every command I started ran in the foreground under the time-limit script, except one background run of `alpaca-orders.mjs`, which finished (exit 0). Nothing I started is still running.
+
+## Thursday 2026-12-17 12:30 review (analyst thu-1230, read only), saved in full (written 12:36 PM CT Thursday 2026-12-17, by `date` 12:35)
+
+The wait `thu-midday2` fired at 18:30:30.281Z (day phase `midday2` 18:30:08.244Z, `midday2Flat` yes); the analyst started about 12:31 PM CT with Michael's folder rules word for word, `builds/session-tools/common-rules.txt`, the mid-day brief, `analyst-items-2026-12-17.txt` and the 10:30 figures. Research input for a human decision, never an instruction to act. Paper trading only.
+
+**Builder's notes (not the analyst's words):**
+- The text below the notes is the analyst's own saved file (`thu-1230/report.md` in the session's scratch folder), byte for byte.
+- **Option Q never triggered in this session** (no partly filled capped entry; 1 capped entry cancelled with no fill). The day's only case is still KMX at 8:46 (1.47 s).
+- **The 12:30 close-out:** 24 positions, every move sold whole, no market sale; time to last sale 6.228 s (10:30: 6.885), time to confirmed flat 8.204 s (10:30: 8.746); worst time without a stop AXTI 2.21 s.
+- **Equity** 15298.73 flat, the session -12.00, the day +4.65 against the day start 15294.08.
+- The analyst's slip 2 (its `db.json` holds the `orders` table rows with Alpaca order ids, not account or activity fields) is noted; the file stays in the scratch folder and is deleted at the session's disk hygiene.
+
+Thursday 2026-12-17, 12:30 mid-day review (analyst thu-1230), v77 (`3b3884c`), normal day, normal list, close-out setting 15. Second session: from the end of the 10:30 close-out (10:30:08.746) to the end of the 12:30 close-out (12:30:08.204). Read only. Paper trading only. Research input for a human decision, never an instruction to act.
+
+Started by `date` at 12:30:46 CST; report written 12:33 CST. Sources: the run log (`events`, 10:30 to 12:45 CT: 970 rows), `trading_days`, `orders` and `refusals` (Supabase, begin read only); Alpaca's order list through the kept script `builds/session-tools/alpaca-orders.mjs` (16:30Z to 18:40Z, flat: 279 rows, 53 buys, 6 requests, `complete: true`); Alpaca fills (FILL activities for the day: type, side, symbol, quantity, price, time only; the order id used in memory only to join fills to the order list's client ids, never printed or written); the account's equity, cash and buying power only; the count of positions and open orders. Times are CT.
+
+## Pass rule verdict: HOLDS
+
+- Highest accepted orders a minute in the session: **16** (10:43 calendar minute, the burst right after `go`; also the busiest 60 s, from 10:43:14.602). 53 entries stored, all 53 at Alpaca (0 refused by Alpaca). The day's `peakTradesPerMinute` stays 17 (the morning).
+- Rate-limit errors: **0** (`rateLimitAnswers` 0 in every `governor_stats` row of the session and of the 12:30 close-out minute; no 429 in the run log).
+- Remaining against the reserve of 80: lowest `reserveThisMinute.lowestRemaining` **178**, in the 12:30 close-out minute (row 12:30:29); 180 in the 10:30 close-out minute (row 10:30:44); between them never below 184. Governor holds (`refusedByGovernor`) 0. No dip toward the reserve.
+- No safety sale delayed: no `sale_blocked`, `sell_refused`, `sell_failed`, `late_notice`, `unprotected_position`, `bare_remainder`, fresh stop, lost-exit fast sale or stuck sale in the session. No warning or error row at all (every row in the window is level info).
+- Second mid-day close-out flat by about 12:35: **yes, flat at 12:30:08.204** (`liquidation_result` `flat: true`); `midday2_closeout` 12:30:08.230 (`flat: true`, `remaining` 0); day phase `midday2` 18:30:08.244Z, `midday2Flat: yes`. Alpaca at about 12:32: 0 positions, 0 open orders.
+
+## Option Q (reported apart)
+
+**Q never triggered in this session.** No `q_start`, `q_walk_skipped`, `q_start_failed`, hand-back, `capped_partial_*` or `exit_pair` row from 10:30:08 to 12:45. None from 2:45 PM on is in this window (not reached).
+
+- Why: no capped entry was partly filled with its exits cancelled. `capped_entry` in the session: 53 (49 filled at once, 3 filled within the limit, 1 expired with no fill). No partial at the limit and no crossed entry.
+- For context: **1 capped entry was cancelled with no fill** (Alpaca: 52 buys filled, 1 cancelled with 0 filled).
+- The day's only Q case remains KMX at 8:46 (1.47 s, in the 10:30 review).
+
+## The 12:30 close-out: the five lines
+
+1. **Time without a stop:** 24 positions. 13 sold in one piece (0 s: the moved take-profit kept its stop until it filled). 11 filled in pieces (Alpaca cancelled the stop at the first piece; `trail_stop_cancelled_at_partial_take_profit` 2 ms after each first piece): AXTI 2.21 s (worst), CARR 1.60, FRVO 1.58, TXG 1.36, AAOI 1.29, IREN 0.84, ECHO 0.83, NBIS 0.66, TEM 0.47, HSBC 0.25, GRAL 0.24. **Worst AXTI 2.21 s; median 0 s; total 11.34 s.** First to last piece on Alpaca's clock; `stop_raise_ended` `withoutStopMs` agrees (AXTI 2,205). Against 10:30: worst AG 2.12 s, median 0, total 16.80 s. (Against the 5.36 s worst of 2026-12-02 at 10:30, line 1 only.)
+2. **Leftovers:** none. Every move sold its whole position (`fallback` false and `fallbackSoldQty` 0 on all 24 rows; Alpaca shows every moved order filled in full).
+3. **Market sales below the stop:** none (no market sale at all; all 40 close-out fills were the moved limits, every fill at or above its limit and above its stop).
+4. **Time to last sale: 6.228 s** (due 12:30:00.000 to TXG's last piece at 12:30:06.228). 10:30: 6.885 s, so 0.66 s faster. Due time on the worker's clock, fill on Alpaca's; the gap between the two clocks is not measured.
+5. **Time to confirmed flat: 8.204 s** (to the `liquidation_result` with `flat: true`, stored `at` 12:30:08.204, the database's clock; the gap to the worker's clock is not measured). The `closeout_result` (`flat: true`) is stored at 08.205. 10:30: 8.746 s, so 0.54 s faster.
+
+No row of the gate (`sell_refused`, `sell_failed`) or of the close-out fix to name.
+
+### The rest of the close-out
+
+- Timing: due 00.000; `triggeredBy` "timer", triggered 00.002; started 00.096; sale's turn 00.173; move phase 00.511; first replace sent 00.738; last sent 03.484 (`move_phase_sends`: 24 requests, span 2,746 ms, `maxInFlight` 4, `stoppedBy` null). No cancel of everything was needed (`cancelsSentAt` empty). Reads after the moves: clock 06.263, positions 06.334 (1,156 ms), open orders 07.490 (504 ms). Against 10:30: first replace 00.844, span 2,927 ms; against Friday 2026-12-04 at 10:30, 14 replaces one at a time in 2.99 s.
+- Positions at the pause: 24. All 24 moved, all accepted, all filled within the wait, 0 fallbacks, 0 refused (`move_replace_refused` 0; no Alpaca refusal text), 0 skips (no `move_phase_skips`), no `move_wait_cap_reached`, no `move_phase_no_room`. R1: no `r1_*` rows (off; and never for the second mid-day close-out).
+- `floorWhy`: stale_quote 14, fresh_bid 8, trade 2 (ACN, KOD), under_floor 0, no_quote 0. No fresh_bid row had its bid less 1 cent at or above its old limit. Each fresh_bid fill was at or above its bid less 1 cent (KMX 56.50 vs 56.26; the others 0 to 2 cents above). `priceFrom` "floor" and `limit` equal to `floor` on all 24.
+- Time to fill (`timeToFillMs`, two clocks): lowest 752 (BE), median 1,382, highest 3,131 (AXTI). 10:30: 502, 1,774, 4,044. `stopCancelledByAlpaca` true on all 24; `liveUpdates` true on all 24.
+- Fills against limits: all at or above; together 43.11 dollars above the limits. Stale or low quotes again (BE bid 202.31 against stop 211.92, filled 214.65; STLD 192.06, filled 202.24; KOD 124.64, filled 136.09; SCCO 131.10, filled 138.64; ECHO 94.80, filled 99.82; CBRS 135.00, filled 140.06); P-all priced them at the floor regardless, as designed.
+- Per-move table (sent CT seconds after 12:30, symbol, shares, old take-profit, limit, stop, bid, quote age ms, floorWhy, accepted, stop cancelled by Alpaca, time to fill ms, fallback, backup sold, pieces, average fill):
+
+| Sent | Sym | Sh | Old TP | Limit | Stop | Bid | Q age | floorWhy | Acc | Stop canc. | TTF | Fallback | Backup sold | Pieces | Fill |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 00.738 | ASTS | 9 | 30.68 | 25.54 | 25.52 | 25.73 | 680 | fresh_bid | yes | yes | 996 | no | 0 | 1 | 25.73 |
+| 00.738 | ACN | 1 | 255.95 | 213.57 | 213.55 | 212.00 | 751 | trade | yes | yes | 1239 | no | 0 | 1 | 214.16 |
+| 00.738 | AAOI | 6 | 43.48 | 36.35 | 36.33 | 36.71 | 3607 | stale_quote | yes | yes | 2056 | no | 0 | 2 | 36.70 |
+| 00.739 | AXTI | 6 | 45.74 | 37.97 | 37.95 | 38.21 | 5726 | stale_quote | yes | yes | 3131 | no | 0 | 4 | 38.21 |
+| 01.012 | BE | 1 | 255.45 | 211.94 | 211.92 | 202.31 | 5050 | stale_quote | yes | yes | 752 | no | 0 | 1 | 214.65 |
+| 01.101 | CARR | 5 | 58.56 | 48.88 | 48.86 | 49.24 | 221 | fresh_bid | yes | yes | 2725 | no | 0 | 3 | 49.23 |
+| 01.251 | CBRS | 1 | 165.84 | 138.40 | 138.38 | 135.00 | 3681 | stale_quote | yes | yes | 1163 | no | 0 | 1 | 140.06 |
+| 01.312 | ECHO | 2 | 120.08 | 99.09 | 99.07 | 94.80 | 5453 | stale_quote | yes | yes | 2285 | no | 0 | 2 | 99.82 |
+| 01.333 | FRVO | 14 | 20.92 | 18.23 | 18.21 | 18.40 | 3222 | stale_quote | yes | yes | 2546 | no | 0 | 3 | 18.41 |
+| 01.649 | GRAL | 2 | 109.02 | 89.96 | 89.94 | 90.05 | 5119 | stale_quote | yes | yes | 1471 | no | 0 | 2 | 90.77 |
+| 01.753 | HSBC | 3 | 90.78 | 74.91 | 74.89 | 75.78 | 1417 | fresh_bid | yes | yes | 1371 | no | 0 | 2 | 75.79 |
+| 01.778 | IREN | 18 | 16.19 | 13.38 | 13.36 | 13.51 | 49 | fresh_bid | yes | yes | 1753 | no | 0 | 2 | 13.51 |
+| 01.793 | KMX | 4 | 67.70 | 56.21 | 56.19 | 56.27 | 342 | fresh_bid | yes | yes | 1561 | no | 0 | 1 | 56.50 |
+| 02.017 | KOD | 1 | 163.80 | 135.16 | 135.14 | 124.64 | 1129 | trade | yes | yes | 1300 | no | 0 | 1 | 136.09 |
+| 02.102 | LEN | 3 | 81.42 | 67.72 | 67.70 | 68.21 | 173 | fresh_bid | yes | yes | 1328 | no | 0 | 1 | 68.21 |
+| 02.168 | NBIS | 2 | 122.43 | 101.02 | 101.00 | 102.01 | 597 | fresh_bid | yes | yes | 2067 | no | 0 | 2 | 102.02 |
+| 02.387 | ONTO | 1 | 229.91 | 193.53 | 193.51 | 195.06 | 20822 | stale_quote | yes | yes | 838 | no | 0 | 1 | 195.16 |
+| 02.742 | SCCO | 1 | 165.83 | 137.71 | 137.69 | 131.10 | 11364 | stale_quote | yes | yes | 1431 | no | 0 | 1 | 138.64 |
+| 02.846 | SSNC | 3 | 93.83 | 77.43 | 77.41 | 78.30 | 70883 | stale_quote | yes | yes | 1296 | no | 0 | 1 | 78.33 |
+| 03.117 | STLD | 1 | 241.47 | 199.23 | 199.21 | 192.06 | 12691 | stale_quote | yes | yes | 1213 | no | 0 | 1 | 202.24 |
+| 03.125 | SYM | 7 | 39.19 | 32.52 | 32.50 | 32.61 | 4217 | stale_quote | yes | yes | 1015 | no | 0 | 1 | 32.60 |
+| 03.162 | TEM | 3 | 76.43 | 64.63 | 64.61 | 65.24 | 4182 | stale_quote | yes | yes | 1393 | no | 0 | 2 | 65.37 |
+| 03.240 | TRMB | 4 | 67.02 | 55.78 | 55.76 | 56.30 | 601 | fresh_bid | yes | yes | 944 | no | 0 | 1 | 56.29 |
+| 03.484 | TXG | 3 | 84.73 | 69.92 | 69.90 | 70.48 | 9462 | stale_quote | yes | yes | 2744 | no | 0 | 3 | 70.54 |
+
+(The "Sent" column is `requestSentAtMs`, the moment each request left the lane; the `closeout_result` `steps.replaces[].at` are Alpaca's answers, 01.012 to 04.261.)
+
+- Queue waits (Nov 18 ruling): none; no market sale was queued (every position sold by its move).
+- Looks: `checks.rounds` 1, no looks or polls stored (no wait for shares to come free was needed).
+- Shares after the close-out ended flat: none found (no order sent and no fill of any kind after 12:30:08.3 in Alpaca's records to 12:40; 0 positions and 0 open orders at about 12:32; no `not_flat` row).
+- First try's requests: the `governor_stats` row at 12:30:29 shows `requestsLastMinute` 121 (of Alpaca's 200): `sent.first` 29, `routine` 89, `raise` 16, `clock` 6; lowest remaining 178. Rate-limit answers 0. (10:30: 122, lowest 180.)
+- `hidden_stop_end_seen` 15 rows at 12:30, all `ownSaleRunning: true`. `stop_raise_ended` for all 24 positions says "close-out move filled".
+- Entries after the pause: none (last entry 12:24:07.7). "paused for the second mid-day pause" refusals: 10 rows from 12:30:02.1 to 12:31:09.3 (2 of them before the close-out ended). The cap left unchanged (`maxOpenPositions` off). Discord-side alerts not checked (Discord not read, below).
+
+## Section 1: the session, 10:30:08 to 12:30
+
+- Trading resumed by `go` (`command` row, kind "go", 10:43:13.850); first entry 10:43:14.602, last 12:24:07.676. Before it, 296 "paused for the mid-day cycle" refusals (10:30:10.6 to 10:43:07.0).
+- Entries: 53 stored, 53 at Alpaca, 52 filled, 1 cancelled at 5 s with no fill. Per minute: 10:43 16, 10:44 4, 10:45 2; every later minute 0 to 2.
+- Requests a minute (`requestsLastMinute`): highest outside the close-out minutes 97 (row 12:19:14; 92 to 96 in other late rows, mostly stop raises and routine reads); 121 in the 12:30 close-out minute. Lowest remaining outside the close-out minutes 184.
+- Decision to acceptance (`accept_ms`): lowest 96, median 205, 90th percentile 321, highest 980 ms.
+- Refusals: "already holding this symbol" 2,262 (103 rows, one a minute with symbol `(many)`), "paused for the mid-day cycle" 296 (before `go`), "paused for the second mid-day pause" 2 before the close-out ended (10 in all to 12:31:09). None for the governor, the cap or the list.
+- Largest filled entry cost 249.06 dollars (FRVO; limit 250).
+- Shared budget: `mostBudgetedInMinute` 0, `mostCappedIn5s` 0, overdrafts 0.
+- Verdict: holds (no criterion failed).
+
+## Section 2: safety work in the session
+
+- No Q case, no lost exits, no remainder, no fresh stop, no `late_notice`, `unprotected_position`, `sale_blocked`, `remainder_recount`, `held_exits_of_cancelled_entry`, `sale_recheck` or `bare_remainder`. No position without exits for more than 10 s found.
+- Trail: 72 `stop_raise` rows, all "in force" (none refused or unclear). 6 `stop_raise_dropped` ("the price or the position changed meanwhile": TRMB, TEM, ASTS, FRVO 3). 28 positions ended by their stop (50 stop sell fills across 18 symbols), 24 by the 12:30 close-out move; no market sell in the session.
+- Total time without a stop (separate line): outside the close-out, none found in the session; in the close-out, AXTI 2.21 s.
+- Alerts that mentioned Michael: not read (Discord not read).
+
+## Section 3: see "The 12:30 close-out" above.
+
+## Section 4: the pause
+
+No deploy, no restart (the latest `worker_started` row is 2026-12-16 21:09:53Z; none today). Resumed after 10:30 by `go` at 10:43:13.85. Paused at 12:30; no entry after it. `rescreen_done` 12:30:20.5 (25 names; in MRVL, CDNA; out BE, NBIS). The 10:30 rescreen (16 in, 16 out) is the 10:30 review's.
+
+## Section 5: loss stop, shadow book, equity
+
+- Alpaca now (flat): **equity 15298.73**, cash 15298.73, buying power 15298.73.
+- **The session's change: minus 12.00 dollars** (15310.73 at 10:30 to 15298.73), equal to the session's fills net in cash (185 fills: 95 buy, 90 sell; -12.00).
+- The day: plus 4.65 against the stored `day_start_equity` 15294.08 (the day's 416 fills net +4.65; no fee showed in the FILL read).
+- Loss stop (500 dollars): never near. Lowest intraday equity is not a stored figure. Shadow book (`lossStopShadow`): largest gap in the session 2.30 dollars (11:22:04); the 12:29 rows show gaps 0.84 to 0.90.
+
+## Section 6: the Fly machine
+
+Fly's Prometheus was not read this review (not done; can be added). From the worker's own rows (116 per-minute rows in the session, no long-window row): process CPU at most 3.5 percent, machine busy at most 3.7, steal at most 0.2 percent, memory available at least 288.2 MB; event-loop delay worst 125.5 ms (row 10:30:44, the 10:30 close-out minute); entry decisions worst 980.8 ms (row 10:45:09, the post-`go` burst), queue wait worst 264.5 ms.
+
+## Section 7: Discord volume
+
+Not read this review.
+
+## Section 8: shadow watch (records only)
+
+- `shadow_list` window `pause2` at 12:29:34 (59 rounds, all ok, first 12:15:03.8, last 12:29:33.9, slowest round 570 ms): aggressive 35 qualified, 30 listed; conservative 1 qualified and listed (RIVN). No `shadow_error`. No `shadow_pause_refs` row in the window (the brief's after-open section, which asks for it, does not apply today: `liveListTime` off).
+- The opening-price comparison is the end-of-day review's.
+
+## Stall rows, settings in force
+
+- No `alpaca_stall` or `alpaca_stall_ridden` row in the window.
+- `sync_slow` 28 rows: median 3.03 s, slowest 11.25 s at 10:30:13.2 (right after the 10:30 close-out: older lookups 9.90 s, list 1.06 s); 25 led by older lookups, 3 by the list read. `sync_lookups`: 391 rows, 2,742 lookups (all older, none missing), median 78 ms, 90th percentile 179, highest 1,825; retried 0, unknown 0, none cut.
+- `worker_started` in force: 2026-12-16 21:09:53Z, `closeoutMinutesBeforeClose` 15, `liveListTime` off, `maxOpenPositions` off, `shadowWatch` on, first entry 10 minutes, pauses 10:30 and 12:30. No `setting_invalid` row since 2026-12-16.
+
+## Section 9: anything not as designed
+
+Nothing failed. Worth noting: the 11.25 s order sync at 10:30:13 (Alpaca's lookups slow right after the 10:30 close-out; no safety step was waiting on it); 14 of 24 quotes stale at 12:30 (up from 12 at 10:30), several far below the stop, all of which still filled above their limits at the floor price.
+
+Comparison, 12:30 against 10:30: 24 positions both times; every move sold whole both times; worst time without a stop 2.21 s (AXTI) against 2.12 s (AG); total 11.34 against 16.80 s; time to last sale 6.228 against 6.885 s; time to confirmed flat 8.204 against 8.746 s; requests in the close-out minute 121 against 122.
+
+Recommended next steps (for Michael to decide): none required by this session. Q had no case to act on in this session.
+
+## My own slips and guard refusals
+
+- Guard refusals: none.
+- Slips: one, not a field leak. My first `grep` of the brief's headings printed more than the tool shows, and the harness saved the whole output to a file under the home folder's `.claude/projects/...` tool-results; I did not open that file (the 10:30 review in the log gave me the structure instead). No account field beyond equity, cash and buying power was read or printed; no activity description or activity id was printed or written (Alpaca's order ids were used only in memory to join fills to client ids, and activity ids only in memory as the page token). I read only the brief sections relevant to a normal day (the top section, the pass rule and close-out sections, and items 1 to 9); the later dated sections were not read. Fly's Prometheus metrics and Discord were not read (sections 6 and 7 marked as such). The script reading the run log also wrote the `orders` rows (with their Alpaca order ids) to my scratch file `db.json`; those are order ids, not account or activity fields.
+- Processes: every command ran in the foreground under the time-limit script, except one background run of `alpaca-orders.mjs` (also under the time-limit script), which finished (exit 0). Nothing I started is still running.
