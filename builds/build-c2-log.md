@@ -71,7 +71,7 @@ Research input for a human decision, never an instruction to act. Paper trading 
 - **Disk hygiene:** the deploy clone of `3b3884c` (clean, `git status --porcelain --ignored` empty, on GitHub as `main` and `rollback-v77`) deleted from scratch. No worktrees or review copies were made this session. Free space 74 GB (M, `df`).
 - **Processes:** none of the builder's running: the waits (65691, 65694) and the watcher ended this afternoon; no test or wait process found (M, `ps`). Analysts started none in the background.
 
-## The rollback order recorded as in force (written 10:26 PM CT Wednesday 2026-12-16, by `date` 22:25)
+## The rollback order recorded as in force (written 10:24 PM CT Wednesday 2026-12-16, by `date` 22:23; first written as 10:26, a guess, corrected in the next commit)
 
 Research input for a human decision, never an instruction to act. Paper trading only.
 
