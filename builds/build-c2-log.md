@@ -99,3 +99,31 @@ This updates "Handoff for the next session (written 10:21 PM CT Wednesday 2026-1
   2. **The 2:30 week:** Monday 2026-12-21 to Thursday 2026-12-24 at 30 (Thursday is a half day, close 12:00 CT; check what 30 does there), **switching back to 15 after the half day's close** on Thursday 2026-12-24, confirmed in the stored `worker_started` row, with the guard against a stray 2:30 day after the end date. The week's deploy comes after Friday's close and Michael's decision, before 8:00 AM Monday.
   3. **Item 2 (the shadow watch's reference prices, with 60 and 90 minute outcomes) ships in Friday's release,** so tonight's Friday release is items 1 and 2 together under one combined group 1 review (up to three rounds, stopping at a pass), deployed after Thursday's close and before 8:00 AM Friday.
 - **Thursday 2026-12-17's limits are approved** (Michael's note: status at 10:33 PM). Thursday trades on v77 with the normal list.
+
+## New session: Michael's instructions (Wednesday 2026-12-16, night; received about 10:39 PM CT by `date` 22:39), saved verbatim
+
+In the session, after the restart. His message, word for word:
+
+```
+New session, Wednesday 2026-12-16 night. Paper trading only.
+
+Start: read CLAUDE.md, PROJECT_STATE.md's resume note, the handoff at the end of builds/build-c2-log.md and builds/c2-decisions-in-force.md (my decisions of 2026-12-16 evening, and my three answers after them). Use this session's own scratch folder. Live is v77 (main, close-out at 15, option Q); rollback-v77, then rollback-v74. The strategy chat is setting up its own clone tonight: fetch before every push, and leave strategy/ alone.
+
+Tonight's work. Reviews: up to 3 rounds per group, stopping at a pass. No change to money code beyond what's asked.
+
+1. Friday's release, built and reviewed tonight, NOT deployed tonight (Thursday stays on the normal list for option Q's first full day):
+- the after-open list switched on: watch from 8:30, list sent at 8:55 (25 minutes after the open), first entries 9:00 (30 minutes), list size 30, position cap 20, list check on, aggressive preset, all three sessions;
+- the shadow watch records at each pause: the reference prices side by side (the window's start 15 minutes before the pause, the day's opening price, the price when the previous list was sent, the price at the pause), which names each would qualify, and each qualified name's price change 60 and 90 minutes later. Records only.
+Group 1 for the combined release (group 2 for the records and wording). Say exactly which settings change and where. Plan the deploy for Thursday after the 3:05 PM summary, before 8:00 AM Friday, through the off-hours checker from a clean copy, with a rollback branch first; the worker_started row must show the new settings.
+
+2. Review briefs, group 2, merged tonight:
+- analysts never print Alpaca activity descriptions or account fields; read only the fields needed;
+- Friday's end-of-day review compares both paper opening prices (the IEX day bar's open and the first trade at or after 8:30) against the official open from delayed full-market data, for every watched name, and reports how often each matches;
+- Friday's reviews report the after-open list in full: the 8:55 list, the pause lists, how many names qualified, the position cap in action (any entry refused for the cap), and the close-outs at 20 positions or fewer.
+
+3. The 2:30 week plan, document only tonight: Monday 2026-12-21 to Thursday 2026-12-24, switching back to 15 after the half day's close. Say how the 30-minute setting applies on the half day (close 12:00 CT), when it is deployed (after Friday's close), the explicit end date, and the guard against it carrying on. It carries Friday's settings if I keep them after Friday's review.
+
+If this session is still open Thursday morning: set Thursday's three waits from the handoff before 10:25 AM CT, and run the reviews (option Q's cases reported separately). No deploys during market hours.
+
+When you stop: log, update the handoff and PROJECT_STATE.md, push (fetch first), disk hygiene, stop every process except any waits, then send "safe to restart". Subagents get the folder rule word for word.
+```
