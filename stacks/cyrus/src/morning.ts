@@ -17,6 +17,7 @@ import { bracketLine, parseBracket, storedBracket, bracketInWords, type Bracket 
 import { cappedSuffix, parseCapped } from "./capped.ts";
 import { addMinutes, centralClock, dayWord, etDate, etInstant, sessionPhase } from "./time.ts";
 import { firstEntryClause } from "./first-entry.ts";
+import { shortSentence, shortsOf } from "./short-watch.ts";
 
 const LIMIT_KEY: Record<LimitName, keyof Limits> = { position: "maxPositionUsd", loss: "dailyLossStopUsd", trades: "maxTradesPerMinute", cap: "borrowingCap" };
 
@@ -206,7 +207,11 @@ export async function buildChecklist(deps: { store: Store; broker: Broker; feed:
   try {
     const notFlat = await deps.store.getControl<NotFlatState>(CONTROL_NOT_FLAT);
     const positions = await deps.broker.listPositions();
-    if (positions.length > 0) lines.push(`- Account is HOLDING ${positions.map((p) => p.symbol).join(", ")}. I will sell it at the open and make no entries until the account is flat.`);
+    // The short-position check, fix 2 (Michael, 2026-12-17): a short is named as one the stack cannot close; with none, the line is as before.
+    const shorts = shortsOf(positions);
+    const longs = positions.filter((p) => !shorts.some((x) => x.symbol === p.symbol)).map((p) => p.symbol);
+    if (positions.length > 0 && shorts.length > 0) lines.push(`- Account is HOLDING ${positions.map((p) => p.symbol).join(", ")}.${longs.length > 0 ? ` I will sell ${longs.join(", ")} at the open.` : ""} ${shortSentence(shorts)} No entries until the account is flat.`);
+    else if (positions.length > 0) lines.push(`- Account is HOLDING ${positions.map((p) => p.symbol).join(", ")}. I will sell it at the open and make no entries until the account is flat.`);
     else lines.push(notFlat?.on ? "- The last close-out ended not flat; the account looks flat now and I will confirm it shortly." : "- Account: flat, no open positions.");
   } catch {
     lines.push("- Account positions: could not be read (Alpaca or database problem).");
