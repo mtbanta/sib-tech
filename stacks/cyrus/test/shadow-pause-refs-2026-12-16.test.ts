@@ -177,21 +177,76 @@ test("the outcome: each qualified name's price and change 60 and 90 minutes afte
   assert.equal(h.calls.bars.length, 2);
 });
 
-test("busy: the reads wait (15 s steps) and never run while busy; past the deadline the row is written with what it has", async () => {
+test("busy (group 1 round 1): nothing runs while busy; past the deadline the reference row is written not judged, and no outcome is read", async () => {
   const h = harness();
   await day(h, PAUSE - 20_000); // the window's last round (30 s before the pause) has run
   h.setBusy(true);
   h.setNow(PAUSE);
   await h.run(PAUSE + 21 * 60_000, {}, 15_000);
   assert.equal(h.calls.bars.length, 0, "no read while busy");
-  const row = h.logs.find((l) => l.event === "shadow_pause_refs")!;
+  const rows = h.logs.filter((l) => l.event === "shadow_pause_refs");
+  assert.equal(rows.length, 1);
+  const row = rows[0]!;
+  assert.ok(row.at > PAUSE + 20 * 60_000, "written only past its deadline");
   assert.match(String(row.data!.previousListRead), /busy until its deadline/);
-  assert.deepEqual((row.data!.qualified as Record<string, Record<string, string[]>>).previousList!.aggressive, [], "no previous-list price was read");
+  assert.match(String(row.data!.notJudged), /busy until its deadline/);
+  assert.deepEqual(row.data!.qualified, {}, "nothing judged while busy");
+  assert.deepEqual((row.data!.prices as Record<string, unknown[]>).AAA, [50, 50, null, null, 51], "the prices it has are still written");
   h.setNow(AT90);
   await h.run(AT90 + 31 * 60_000, {}, 15_000);
   assert.equal(h.calls.bars.length, 0);
+  assert.equal(h.logs.filter((l) => l.event === "shadow_pause_outcome").length, 0, "no outcome without a judging");
+});
+
+test("busy holds back the no-read path too (no previous list): the judging waits until not busy", async () => {
+  const h = harness();
+  await day(h, PAUSE - 20_000, { prevListAt: [null, null], prevListWhy: ["the 8:15 list went out before the open", null] });
+  h.setBusy(true);
+  h.setNow(PAUSE);
+  await h.run(PAUSE + 5 * 60_000, { prevListAt: [null, null] }, 15_000);
+  assert.equal(h.logs.filter((l) => l.event === "shadow_pause_refs").length, 0, "not judged while busy");
+  h.setBusy(false);
+  await h.run(PAUSE + 6 * 60_000, { prevListAt: [null, null] }, 15_000);
+  const row = h.logs.find((l) => l.event === "shadow_pause_refs")!;
+  assert.ok(row.at >= PAUSE + 5 * 60_000);
+  assert.deepEqual((row.data!.qualified as Record<string, Record<string, string[]>>).dayBarOpen!.aggressive, ["AAA", "BBB", "CCC"]);
+  assert.equal(row.data!.notJudged, undefined);
+});
+
+test("busy coming on during the judging stops it (checked before each of the 8 list builds); the read is kept and not repeated", async () => {
+  let h!: ReturnType<typeof harness>;
+  let turnBusy = false;
+  h = harness({
+    busy: () => turnBusy,
+    minuteBars: async (symbols, start, end) => {
+      h.calls.bars.push({ at: h.now, symbols, start, end });
+      turnBusy = true; // busy comes on as the read answers: the judging must not run
+      const s = Date.parse(start);
+      const e = Date.parse(end);
+      return { body: { bars: Object.fromEntries(symbols.map((x) => [x, [{ t: PREV - 120_000, c: PREV_PRICE[x]! }].filter((b) => b.t >= s && b.t < e).map((b) => ({ t: iso(b.t), c: b.c }))])), next_page_token: null }, rateRemaining: 190 };
+    },
+  });
+  await day(h, PAUSE + 3 * 60_000);
+  assert.equal(h.calls.bars.length, 1);
+  assert.equal(h.logs.filter((l) => l.event === "shadow_pause_refs").length, 0, "held back while busy");
+  turnBusy = false;
+  h.setNow(PAUSE + 4 * 60_000);
+  await h.run(PAUSE + 5 * 60_000);
+  assert.equal(h.calls.bars.length, 1, "the read is kept, not repeated");
+  const row = h.logs.find((l) => l.event === "shadow_pause_refs")!;
+  assert.deepEqual((row.data!.qualified as Record<string, Record<string, string[]>>).previousList!.aggressive, ["AAA", "BBB", "CCC", "DDD"]);
+});
+
+test("the outcome read waits out busy; past its deadline the outcome row says so", async () => {
+  const h = harness();
+  await day(h, PAUSE + 3 * 60_000);
+  h.setBusy(true);
+  h.setNow(AT90);
+  await h.run(AT90 + 31 * 60_000, {}, 15_000);
+  assert.equal(h.calls.bars.length, 1, "only the reference read, before busy");
   const out = h.logs.find((l) => l.event === "shadow_pause_outcome")!;
   assert.match(String(out.data!.note), /busy until its deadline/);
+  assert.ok(out.at > AT90 + 30 * 60_000);
 });
 
 test("bounded: a failing bars read is tried at most 3 times a page and at most 3 times in all (9 requests), then written with its cause", async () => {

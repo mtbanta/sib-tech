@@ -486,6 +486,9 @@ interface PauseFollow {
   atPause: Map<string, number>;
   prevAt: number | null;
   prevWhy: string | null;
+  prevDone?: boolean; // the previous list's price read has ended (kept across a judging held back by busy)
+  prevRead?: BarsRead;
+  prevNote?: string | null;
   qualified: Record<string, Record<string, string[]>>;
   nextAt: number;
   deadline: number;
@@ -905,19 +908,21 @@ export class ShadowWatch {
     });
   }
 
-  // Each pass: at most one follow-up read at a time, never during a round, never while busy (a close-out near or running, or a sale), each
-  // with at most 3 tries (30 s, then 60 s apart) and a deadline (20 minutes after the pause for the references, 30 minutes after the
-  // 90-minute mark for the outcomes); past its deadline it is written with what it has.
+  // Each pass: at most one follow-up step at a time, never during a round, never while busy (a close-out near or running, or a sale), each
+  // read with at most 3 tries (30 s, then 60 s apart) and a deadline (20 minutes after the pause for the references, 30 minutes after the
+  // 90-minute mark for the outcomes). Group 1 round 1 (2026-12-16 night): no step of it runs while busy, the judging included (it yields
+  // between its 8 list builds and stops when busy comes on); a busy spell is waited out in fixed 15 s steps, bounded by the deadline; past
+  // its deadline the row is written with what it has, without judging ("not judged").
   private stepFollows(now: number): void {
     if (this.followRunning || this.roundRunning) return;
     for (const f of this.follows) {
       if (f.finished || f.date !== this.date || now < f.nextAt) continue;
-      const needsRead = this.d.minuteBars !== undefined && (f.stage === "outcome" || f.prevAt !== null);
-      const expired = needsRead && now > f.deadline; // written with what it has
-      if (needsRead && !expired && this.d.busy()) {
+      const expired = now > f.deadline;
+      if (!expired && this.d.busy()) {
         f.nextAt = now + FOLLOW_BUSY_WAIT_MS;
         continue;
       }
+      const needsRead = this.d.minuteBars !== undefined && (f.stage === "outcome" || (f.prevAt !== null && !f.prevDone));
       this.followRunning = true;
       this.runFollow(f, needsRead && !expired, expired)
         .catch((err) => {
@@ -935,10 +940,9 @@ export class ShadowWatch {
   private async runFollow(f: PauseFollow, read: boolean, expired: boolean): Promise<void> {
     const lastTry = f.tries + 1 >= 1 + FOLLOW_TRY_WAITS_MS.length;
     if (f.stage === "refs") {
-      let r: BarsRead | null = null;
       if (read && f.prevAt !== null) {
         f.tries++;
-        r = await this.readBars(f.set, f.prevAt - BAR_LOOKBACK_MS, f.prevAt);
+        const r = await this.readBars(f.set, f.prevAt - BAR_LOOKBACK_MS, f.prevAt);
         if (!r.complete && !lastTry) {
           f.nextAt = this.d.now().getTime() + FOLLOW_TRY_WAITS_MS[f.tries - 1]!;
           return;
@@ -947,8 +951,16 @@ export class ShadowWatch {
           const p = priceAt(r.bars.get(sym), f.prevAt);
           if (p !== null) f.refs.previousList.set(sym, p);
         }
+        // Kept: a judging held back by busy later does not read again.
+        f.prevDone = true;
+        f.prevRead = r;
       }
-      this.judgePauseRefs(f, r, expired ? "not read: busy until its deadline, 20 minutes after the pause" : f.prevAt !== null && !this.d.minuteBars ? "not read: no bars reader" : null);
+      if (f.prevAt !== null && !f.prevDone) f.prevNote = expired ? "not read: busy until its deadline, 20 minutes after the pause" : !this.d.minuteBars ? "not read: no bars reader" : f.prevNote;
+      if (expired) {
+        this.writePauseRefs(f, false);
+        return;
+      }
+      await this.judgePauseRefs(f);
       return;
     }
     const names = this.followNames(f);
@@ -973,19 +985,41 @@ export class ShadowWatch {
     return f.set.filter((s) => all.has(s));
   }
 
-  private judgePauseRefs(f: PauseFollow, r: BarsRead | null, note: string | null): void {
-    const counts: Record<string, Record<string, number>> = {};
+  // The judging: 8 list builds (4 references times 2 presets), each in its own turn of the event loop, and each only while not busy; if busy
+  // comes on, it stops, keeps nothing of this try and comes back 15 s later (the read, if any, is kept).
+  private async judgePauseRefs(f: PauseFollow): Promise<void> {
+    const qualified: Record<string, Record<string, string[]>> = {};
     for (const ref of PAUSE_REFS) {
-      f.qualified[ref] = {};
-      counts[ref] = {};
+      qualified[ref] = {};
       for (const preset of PRESETS) {
+        await this.turn();
+        if (this.date !== f.date) {
+          f.finished = true;
+          return;
+        }
+        if (this.d.busy()) {
+          f.nextAt = this.d.now().getTime() + FOLLOW_BUSY_WAIT_MS;
+          return;
+        }
         const outcomes: Record<string, string> = {};
         wouldBeList(f.set, f.rounds, { ...f.base, preset, pauseRefs: f.refs[ref], outcomes });
-        const names = f.set.filter((s) => outcomes[s] === "qualified");
-        f.qualified[ref]![preset.name] = names;
-        counts[ref]![preset.name] = names.length;
+        qualified[ref]![preset.name] = f.set.filter((s) => outcomes[s] === "qualified");
       }
     }
+    f.qualified = qualified;
+    this.writePauseRefs(f, true);
+  }
+
+  // One turn of the event loop (in tests, the given sleep).
+  private turn(): Promise<void> {
+    return this.d.sleep ? this.d.sleep(0) : new Promise<void>((res) => setImmediate(res));
+  }
+
+  private writePauseRefs(f: PauseFollow, judged: boolean): void {
+    const r = f.prevRead;
+    const note = f.prevNote;
+    const counts: Record<string, Record<string, number>> = {};
+    for (const [ref, byPreset] of Object.entries(f.qualified)) counts[ref] = Object.fromEntries(Object.entries(byPreset).map(([p, names]) => [p, names.length]));
     const prices: Record<string, Array<number | null>> = {};
     for (const sym of f.set) prices[sym] = [...PAUSE_REFS.map((ref) => f.refs[ref].get(sym) ?? null), f.atPause.get(sym) ?? null];
     const names = this.followNames(f);
@@ -999,6 +1033,7 @@ export class ShadowWatch {
       ...(f.prevWhy ? { previousListNote: f.prevWhy } : {}),
       ...(note ? { previousListRead: note } : {}),
       ...(r ? { read: { complete: r.complete, cause: r.cause, requests: r.requests, pages: r.pages, minRateRemaining: r.minRateRemaining, tries: f.tries } } : {}),
+      ...(judged ? {} : { notJudged: "busy until its deadline, 20 minutes after the pause, so no reference was judged and no outcome is read" }),
       columns: [...PAUSE_REFS, "atPause"],
       prices,
       counts,
@@ -1006,7 +1041,7 @@ export class ShadowWatch {
       outcomeNames: names.length,
     });
     f.rounds = [];
-    if (names.length === 0) {
+    if (!judged || names.length === 0) {
       f.finished = true;
       return;
     }
