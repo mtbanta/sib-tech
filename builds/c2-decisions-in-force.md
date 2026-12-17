@@ -2257,6 +2257,16 @@ Note: the strategy chat is setting up its own clone at ~/Projects/sib-tech-strat
 Then the handoff and PROJECT_STATE.md: live v77 (main, close-out 15, option Q; rollback-v77, then rollback-v74); tonight's work for the new session (items 1 to 4 above); and Thursday 2026-12-17's three wait commands. Split the C2 log if it's due. Push (fetch first), disk hygiene, stop every process, then send "safe to restart".
 <!-- copy ends -->
 
+### 208. 2026-12-16 about 10:34 PM CT, live log: "Michael's answers on Friday, the 2:30 week and item 2 (Wednesday 2026-12-16, received about 10:34 PM CT by `date` 22:34), saved verbatim"
+
+Builder's note (not Michael's words): In force: (1) after Friday 2026-12-18, Friday's settings carry into the next week if Friday's end-of-day review is clean, otherwise the normal list comes back, and he decides after that review; (2) the 2:30 close-out week runs Monday 2026-12-21 to Thursday 2026-12-24, switching back to 15 after the half day's close, giving entry 207 item 3 its end date; (3) entry 207 item 2 ships in Friday's release under one combined group 1 review. The note on Thursday's limits is a status, not a decision.
+
+<!-- copy begins: Michael's words -->
+1. After Friday: if Friday's end-of-day review is clean, Friday's settings (the after-open list at 8:55, first entries 9:00, list size 30, position cap 20, list check on, aggressive preset) carry into next week. If the review shows problems, the normal list comes back. I decide after Friday's review.
+2. The 2:30 week: Monday 2026-12-21 to Thursday 2026-12-24, switching back to 15 after the half day's close.
+3. Yes: item 2 (the shadow watch's reference prices, with 60 and 90 minute outcomes) ships with Friday's release, under the combined group 1 review.
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).

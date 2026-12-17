@@ -77,3 +77,25 @@ Research input for a human decision, never an instruction to act. Paper trading 
 
 - Michael's line of tonight, "rollback-v77, then rollback-v74", was carried by the handoff and the resume note but not by CLAUDE.md's state line (it still said `rollback-v74` alone) or the decisions file. Fixed: CLAUDE.md's state line now gives `rollback-v77` (`3b3884c`), then `rollback-v74`; entry 207 gains a second block of his words (that whole line) and names the order in force; entry 206's "Rollback stays rollback-v74" is listed as replaced in part. `check-decisions-in-force.mjs` PASS.
 - Process check widened to anything started from this session's scratch folder (`ps` filtered on the folder's id): see the commit's push reply.
+
+## Michael's answers on Friday, the 2:30 week and item 2 (Wednesday 2026-12-16, received about 10:34 PM CT by `date` 22:34), saved verbatim
+
+In the session, after "safe to restart". His message, word for word:
+
+```
+My answers (save them word for word in the C2 log and the decisions file, update the handoff, push, then send "safe to restart" again):
+1. After Friday: if Friday's end-of-day review is clean, Friday's settings (the after-open list at 8:55, first entries 9:00, list size 30, position cap 20, list check on, aggressive preset) carry into next week. If the review shows problems, the normal list comes back. I decide after Friday's review.
+2. The 2:30 week: Monday 2026-12-21 to Thursday 2026-12-24, switching back to 15 after the half day's close.
+3. Yes: item 2 (the shadow watch's reference prices, with 60 and 90 minute outcomes) ships with Friday's release, under the combined group 1 review.
+Note: Thursday's limits are approved (status at 10:33 PM).
+```
+
+## Update to the handoff of 10:21 PM (written 10:35 PM CT Wednesday 2026-12-16, by `date` 22:34)
+
+This updates "Handoff for the next session (written 10:21 PM CT Wednesday 2026-12-16, by `date` 22:20): stop before a restart" (copied above from archive 28); everything else in it stands. Research input for a human decision, never an instruction to act. Paper trading only.
+
+- **Its three questions are answered** (Michael's answers above; entry 208 of `builds/c2-decisions-in-force.md`):
+  1. **After Friday:** if Friday's end-of-day review is clean, Friday's settings carry into next week; if it shows problems, the normal list comes back. Michael decides after Friday's review, so the 2:30 week's release is built so either choice is a settings change, and is not deployed before his decision.
+  2. **The 2:30 week:** Monday 2026-12-21 to Thursday 2026-12-24 at 30 (Thursday is a half day, close 12:00 CT; check what 30 does there), **switching back to 15 after the half day's close** on Thursday 2026-12-24, confirmed in the stored `worker_started` row, with the guard against a stray 2:30 day after the end date. The week's deploy comes after Friday's close and Michael's decision, before 8:00 AM Monday.
+  3. **Item 2 (the shadow watch's reference prices, with 60 and 90 minute outcomes) ships in Friday's release,** so tonight's Friday release is items 1 and 2 together under one combined group 1 review (up to three rounds, stopping at a pass), deployed after Thursday's close and before 8:00 AM Friday.
+- **Thursday 2026-12-17's limits are approved** (Michael's note: status at 10:33 PM). Thursday trades on v77 with the normal list.
