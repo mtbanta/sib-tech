@@ -29,6 +29,8 @@ The earlier resume note of 2026-12-08 (3:00 AM CT) and the build-night paragraph
 
 ## Current Stage
 
+**Resume note, 2026-12-17 (Thursday, 11:12 PM CT, by `date` 23:10).** Read the C2 log's "Handoff for the next session (written 3:38 PM CT Thursday 2026-12-17, by `date` 15:37)" and its "Handoff addendum (written 11:12 PM CT Thursday 2026-12-17, by `date` 23:10)". **Live is now v79** = `main` `0b89767`: v78 plus the short command reply (Michael's messaging fix, entry 213; group 2 PASS in round 1; `worker_started` shows all eight values; Friday's stored day record unchanged). **Rollback: `rollback-v79`, then `rollback-v78`, then `rollback-v77`, then `rollback-v74`.** Friday's three wait commands are still at the top of the 3:38 PM handoff. The rest of the 3:38 PM note below still stands, except that live is v79.
+
 **Resume note, 2026-12-17 (Thursday, 3:38 PM CT, by `date` 15:37).** Read the C2 log's "Handoff for the next session (written 3:38 PM CT Thursday 2026-12-17, by `date` 15:37)" first; it replaces the note below for everything it covers.
 - **Friday 2026-12-18's three wait commands are at the top of that handoff:** start them before 10:25 AM CT.
 - **Live:** **v78** = `main` `6664ebe` (Friday's after-open list settings and the shadow watch's pause reference record), close-out at 15; `worker_started` showed all eight planned values. **Rollback: `rollback-v78`, then `rollback-v77`, then `rollback-v74`.**
