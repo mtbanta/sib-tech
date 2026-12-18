@@ -11,7 +11,7 @@ import { STORED_INFO_EVENTS } from "../src/run-log.ts";
 import { parseCommand, ensureDay, NextSessionFinder } from "../src/morning.ts";
 import { R1_PHASE, r1On, r1StatusLine } from "../src/r1.ts";
 import { MemoryStore, setPhase, type DayRecord } from "../src/store.ts";
-import { CommandProcessor } from "../src/commands.ts";
+import { CommandProcessor, helpTopic } from "../src/commands.ts";
 import { closeOut } from "../src/closeout.ts";
 import type { Order } from "../src/alpaca-trading.ts";
 import { FakeBot, FakeBroker, liquidatorFor, settings } from "./helpers.ts";
@@ -101,8 +101,12 @@ async function cmdWorld(nowIso: string, calendar: Array<{ date: string; open: st
 
 test("R1-1: in session `r1 on` is stored for today only, the worker's copy at once, one `r1_switch` row; `r1` says so; `r1 off` clears it; plain one-line replies with no footer and no dashes", async () => {
   const w = await cmdWorld(`${D}T15:00:00Z`, [full(D), full("2026-11-03")], [D, "2026-11-03"]);
+  // Michael's messaging fix of 2026-12-17: the reply is the day's summary (with "- R1: on"); the old words are in `help r1`.
   const on = await w.send("r1 on");
-  assert.match(on, /^R1 on for today, Monday 2026-11-02: in the regular close-out, the first mid-day close-out and the afternoon window's close-out \(each with its retries; not the second mid-day close-out, 12:30 PM CT by default\), .* has its limit replaced once at the stop plus 2 cents; it is sent only when at least 1\.3 s of the 3 s fill wait is left, so it may not fire often; any refusal or unclear answer leaves the usual sale; while every close-out move is priced at the stop plus 2 cents \(P-all\), R1 finds each one already there and sends nothing\. It applies from the next close-out try that starts\. A try already selling keeps its setting; the close-out's next try reads the switch again\. For today only: off again at the start of the next trading day, or with `r1 off`\.$/);
+  assert.match(on, /^\*\*Monday 2026-11-02: set \(pending\)\*\*\n[^]*\n- R1: on\n/);
+  const help = helpTopic("r1");
+  assert.match(help, /\nBefore the day's open: R1 on for <day> \(its session opens at <open time>\): in the regular close-out, the first mid-day close-out and the afternoon window's close-out \(each with its retries; not the second mid-day close-out, 12:30 PM CT by default\), .* has its limit replaced once at the stop plus 2 cents; it is sent only when at least 1\.3 s of the 3 s fill wait is left, so it may not fire often; any refusal or unclear answer leaves the usual sale; while every close-out move is priced at the stop plus 2 cents \(P-all\), R1 finds each one already there and sends nothing\. It applies from the next close-out try that starts\. A try already selling keeps its setting; the close-out's next try reads the switch again\. For that day only: off again at the start of the next trading day, or with `r1 off`\.\n/);
+  assert.ok(help.includes("\nIn its session: For today only: off again at the start of the next trading day, or with `r1 off`.\n"), help);
   assert.equal((await w.store.getDay(D))?.phases[R1_PHASE], "on");
   assert.equal((await w.store.getDay("2026-11-03"))?.phases[R1_PHASE], undefined);
   assert.equal(w.written.at(-1)!.phases[R1_PHASE], "on");
@@ -111,28 +115,34 @@ test("R1-1: in session `r1 on` is stored for today only, the worker's copy at on
   // must change with it). The test file's hooks switch P-all off for each test, so the release default is read from the hooks' own value.
   assert.equal(PALL_DEFAULT_ON, true, "the R1 replies say P-all is on: the switch must be on by default");
   // The reply's 1.3 s and 3 s are written out in r1.ts; they must be R1_MIN_LEFT_MS and MOVE_FILL_WAIT_MS.
-  assert.ok(on.includes(`at least ${R1_MIN_LEFT_MS / 1000} s of the ${MOVE_FILL_WAIT_MS / 1000} s fill wait is left`));
-  assert.match(await w.send("r1 on"), /\(it was already on\)/);
+  assert.ok(help.includes(`at least ${R1_MIN_LEFT_MS / 1000} s of the ${MOVE_FILL_WAIT_MS / 1000} s fill wait is left`));
+  assert.match(await w.send("r1 on"), /^\*\*Monday 2026-11-02: set \(pending\)\*\*\n[^]*\n- R1: on\n/);
   assert.match(await w.send("r1"), /^R1 for Monday 2026-11-02: on\. /);
-  assert.match(await w.send("r1 off"), /^R1 off for today, Monday 2026-11-02: close-outs sell partly filled moves the usual way\. A try already selling keeps its setting; the close-out's next try reads the switch again\.$/);
+  const off = await w.send("r1 off");
+  assert.match(off, /^\*\*Monday 2026-11-02: set \(pending\)\*\*\n/);
+  assert.ok(!off.includes("- R1:"), off);
+  assert.ok(help.includes("\n`r1 off`: R1 off for <day> (its session opens at <open time>): close-outs sell partly filled moves the usual way."), help);
   assert.equal((await w.store.getDay(D))?.phases[R1_PHASE], "off");
   assert.match(await w.send("r1"), /^R1 for Monday 2026-11-02: off\. /);
   for (const t of w.bot.posts.map((p) => p.text)) {
     assert.doesNotMatch(t, /[\u2013\u2014]/, t);
     assert.doesNotMatch(t, /Paper trading only|research input/i, t);
-    assert.ok(!t.includes("\n"), "one line");
+    // The `r1` status reply stays one line; a setting reply is now the day's summary, one line a setting.
+    assert.ok(!t.includes("\n") || t.startsWith("**Monday 2026-11-02: set (pending)**\n"), "one line, or the summary: " + t);
   }
 });
 
 test("R1-1: after the close `r1 on` is stored for the next trading day (named), not the closed day; `r1` shows it; no record yet: nothing stored, one `r1_not_stored` row", async () => {
   const w = await cmdWorld("2026-11-02T22:00:00Z", [full(D), full("2026-11-03")], [D, "2026-11-03"]);
-  assert.match(await w.send("r1 on"), /^R1 on stored for Tuesday 2026-11-03, the next trading day \(its session opens at 8:30 AM CT\), because Monday 2026-11-02's session has closed\./);
+  // Michael's messaging fix of 2026-12-17: the reply is the summary of the day it was stored for; the old words are in `help r1`.
+  assert.match(await w.send("r1 on"), /^\*\*Tuesday 2026-11-03: set \(pending\)\*\*\n[^]*\n- R1: on\n/);
+  assert.ok(helpTopic("r1").includes("Sent after the close: R1 on stored for <day>, the next trading day (its session opens at <open time>), because <the day it was sent>'s session has closed."), helpTopic("r1"));
   assert.equal((await w.store.getDay("2026-11-03"))?.phases[R1_PHASE], "on");
   assert.equal((await w.store.getDay(D))?.phases[R1_PHASE], undefined);
   assert.deepEqual(w.events.at(-1), { event: "r1_switch", data: { date: "2026-11-03", on: true, was: false, sentOn: D, nextTradingDay: true } });
   assert.match(await w.send("r1"), /Stored on for Tuesday 2026-11-03, the next trading day\./);
   const n = await cmdWorld("2026-11-02T22:00:00Z", [full(D), full("2026-11-03")], [D]);
-  assert.match(await n.send("r1 on"), /^Nothing was stored: .*there is no limits request for that day yet/);
+  assert.match(await n.send("r1 on"), /^\*\*Refused\*\* `r1 on`: Nothing was stored: .*there is no limits request for that day yet/);
   assert.equal(n.events.at(-1)!.event, "r1_not_stored");
 });
 
@@ -140,7 +150,9 @@ test("R1-1 (group 2, round 1): `r1 on` after today's regular close-out has run b
   const w = await cmdWorld(`${D}T20:50:00Z`, [full(D), full("2026-11-03")], [D, "2026-11-03"]);
   await setPhase(w.store, D, "closeout", `${D}T20:45:30Z`, { flat: "yes" });
   const on = await w.send("r1 on");
-  assert.equal(on, "R1 on stored for Monday 2026-11-02, but its regular close-out has already run, so nothing is left for R1 to do that day. For the next trading day, send `r1 on` after the close.");
+  // Michael's messaging fix of 2026-12-17: the summary first, then this warning kept whole with its marker.
+  assert.match(on, /^\*\*Monday 2026-11-02: set \(pending\)\*\*\n[^]*\n- R1: on\n/);
+  assert.ok(on.endsWith("\n**Warning** `r1 on`: R1 on stored for Monday 2026-11-02, but its regular close-out has already run, so nothing is left for R1 to do that day. For the next trading day, send `r1 on` after the close."), on);
   assert.equal((await w.store.getDay(D))?.phases[R1_PHASE], "on", "where it is stored is unchanged");
   assert.equal((await w.store.getDay("2026-11-03"))?.phases[R1_PHASE], undefined);
 });

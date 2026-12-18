@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { BRACKET_PHASE, bracketAt, bracketLine, decideBracket, formatBracket, parseBracket, storedBracket } from "../src/bracket.ts";
 import { LOAD_AFTERNOON_PHASE, LOAD_PHASE } from "../src/load-mode.ts";
 import { parseCommand } from "../src/morning.ts";
+import { helpTopic } from "../src/commands.ts";
 import { BusyPlaceholder } from "../src/strategy.ts";
 
 const D = "2026-11-30"; // open 8:30 AM Central (14:30Z)
@@ -127,7 +128,9 @@ test("worker: set with the limits the evening before; shown in the list and the 
   assert.equal(day1.phases[BRACKET_PHASE], "stop 1.00 take 2.00");
   assert.equal(day1.status, "approved", "the bracket is no limit: it neither decides nor undecides one");
   const reply = r.said("commands").join("\n");
-  assert.ok(reply.includes("stop 1%, take-profit 2%, for normal entries that day only") && reply.includes("6. bracket: stop 1%, take-profit 2%"), reply.slice(-900));
+  // Messaging fix of 2026-12-17: the reply is the day's summary (its Bracket line); the old words are in `help bracket` and `help approve`.
+  assert.ok(reply.includes("**Monday 2026-11-02: set (approved)**") && reply.includes("\n- Bracket: stop 1%, take-profit 2%\n"), reply.slice(-900));
+  assert.ok(helpTopic("bracket").includes("stop 1%, take-profit 2%, for normal entries that day only") && helpTopic("approve").includes("6. bracket: stop 1%, take-profit 2%"));
   await r.at("13:30:00");
   await r.at("14:15:00");
   await r.at("14:25:00");
@@ -164,7 +167,7 @@ test("worker: set twice, the last counts; `status` shows it; a later `load on` l
   assert.ok(r.said("commands").at(-1)!.includes("NOT used"));
   r.ownerSays("load off", "2026-11-01T22:40:00Z");
   await r.at("2026-11-01T22:40:10Z");
-  assert.ok(r.said("commands").at(-1)!.includes("6. bracket: stop 1%, take-profit 2%, that day only"));
+  assert.ok(r.said("commands").at(-1)!.includes("\n- Bracket: stop 1%, take-profit 2%\n"));
   await r.at("14:15:00");
   await r.at("14:25:00");
   r.ownerSays("status", "14:26:00");

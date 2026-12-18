@@ -10,6 +10,7 @@ import { DiscordBot } from "../src/discord-bot.ts";
 import { makeRedactor } from "../src/redact.ts";
 import { CONTROL_STOP, MemoryStore, type StopFlag } from "../src/store.ts";
 import { FakeBroker, settings } from "./helpers.ts";
+import { helpTopic } from "../src/commands.ts";
 import { FAKE_WEBHOOK } from "./fakes.ts";
 import { D, rig, settle, z } from "./rig.ts";
 
@@ -108,7 +109,9 @@ test("load mode on that morning: load off after the screen (before Armed) still 
   r.ownerSays("load off", "14:20:00");
   await r.at("14:20:10");
   assert.equal((await r.store.getDay(D))!.phases.load, "ended", "the window ends, the load day does not");
-  assert.ok(r.said("commands").some((t) => t.includes("Load mode was on this morning")));
+  // Messaging fix of 2026-12-17: the reply is the day's summary (its Mode line); the old words are in `help load`.
+  assert.ok(r.said("commands").some((t) => t.includes("\n- Mode: load window switched off (still at most $75 a position until the mid-day pause, then a normal day)")), r.said("commands").join(" | "));
+  assert.ok(helpTopic("load").includes("Load mode was on this morning"));
   await r.at("14:25:00");
   await r.at("14:40:00");
   await r.ramp("BBB", RAMP, "14:40:01");

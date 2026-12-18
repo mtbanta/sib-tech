@@ -13,6 +13,7 @@ import { clientOrderIdFor } from "../src/gate.ts";
 import { formatSummary } from "../src/summary.ts";
 import { remainderAlert } from "../src/worker.ts";
 import { loadWindowRules } from "../src/load-mode.ts";
+import { helpTopic } from "../src/commands.ts";
 import { FakeBroker, order, settings } from "./helpers.ts";
 import { SimBroker } from "./sim-broker.ts";
 import { D, rig, z } from "./rig.ts";
@@ -33,9 +34,12 @@ test("one consolidated reply per message: one short line per command, then the l
   const replies = r.said("commands").slice(before);
   assert.equal(replies.length, 1, "one reply for the message");
   const t = replies[0]!;
-  assert.ok(t.startsWith("**position 400**: noted.\n**loss 300**: noted.\n**load on**: Monday 2026-11-02 will be a **load day** (once all four limits are decided).\n**approve**: all four limits accepted."), t);
-  assert.equal(t.split("1. position:").length - 1, 1, "the list once");
-  assert.ok(t.includes("5. mode: **LOAD DAY**") && t.includes("All four decided: trading is allowed within these"), t);
+  // Michael's messaging fix of 2026-12-17: the day's summary once, one line a setting; the old one-liners are in `help approve` / `help load`.
+  assert.ok(t.startsWith("**Monday 2026-11-02: set (approved)**\n- Limits: position $400, loss stop $300, 20 orders a minute, borrowing cap 1 (no borrowing)\n"), t);
+  assert.equal(t.split("**Monday 2026-11-02: set").length - 1, 1, "the summary once");
+  assert.ok(t.includes("\n- Mode: load day (cheap list,") && t.includes("Change any of these until Armed (8:25 AM CT).") && !t.includes("Not all decided yet"), t);
+  assert.ok(helpTopic("approve").includes("`approve`: approve: all four limits accepted.") && helpTopic("approve").includes("position 1500: noted."), helpTopic("approve"));
+  assert.ok(helpTopic("load").includes("`load on` before all four limits are decided: <day> will be a **load day** (once all four limits are decided)."), helpTopic("load"));
   assert.ok(!t.includes("Paper trading only."), "a command reply carries no footer");
   const d = (await r.store.getDay(D))!;
   assert.deepEqual([d.limits.maxPositionUsd, d.limits.dailyLossStopUsd, d.status, d.phases.load], [400, 300, "approved", "on"], "the commands did what they always did");
@@ -46,8 +50,10 @@ test("a single limit command gets a short line naming it, plus the list", async 
   r.ownerSays("trades 50", "2026-11-01T22:20:00Z");
   await r.at("2026-11-01T22:20:10Z");
   const t = r.bot.last();
-  assert.ok(t.startsWith("trades 50: noted.\n"), t);
-  assert.ok(t.includes("3. trades: at most 50 orders a minute") && t.includes("Not all decided yet"), t);
+  // Michael's messaging fix of 2026-12-17: the day's summary names the day and shows trades decided at 50; "noted." is in `help trades`.
+  assert.ok(t.startsWith("**Monday 2026-11-02: set (pending)**\n"), t);
+  assert.ok(t.includes(", 50 orders a minute, ") && !t.includes("50 orders a minute (waiting)") && t.includes("Not all decided yet"), t);
+  assert.ok(helpTopic("trades").includes("`position 1500` (or `loss 150`, `trades 20`, `cap 2`): position 1500: noted."), helpTopic("trades"));
 });
 
 test("the morning review is one line when all four limits are decided; a warning from the checklist follows it", () => {

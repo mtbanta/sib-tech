@@ -15,6 +15,7 @@ import { structuralCandidates } from "../src/moved-take-profit.ts";
 import { bareRemainder, hasLiveExit, stopLeg } from "../src/risk.ts";
 import { STORED_INFO_EVENTS } from "../src/run-log.ts";
 import { RAISE_SALE_WAIT_MS } from "../src/sells.ts";
+import { helpTopic } from "../src/commands.ts";
 import { order, FakeBroker } from "./helpers.ts";
 import { rig, D, settle } from "./rig.ts";
 import { MemoryStore, setPhase, type DayRecord } from "../src/store.ts";
@@ -313,11 +314,11 @@ const ask = async (r: any, text: string, t: string) => {
 
 test("`trail on`: refused with no bracket set that day, refused without `uncapped` (both reasons at once), refused on a load day; nothing stored", async () => {
   const r = await tradingDay();
-  assert.match(await ask(r, "trail on uncapped", "15:00:00"), /^Trailing not switched on: no `bracket stop X% take Y%` is set for today, and trailing needs it/);
+  assert.match(await ask(r, "trail on uncapped", "15:00:00"), /^\*\*Refused\*\* `trail on uncapped`: Trailing not switched on: no `bracket stop X% take Y%` is set for today, and trailing needs it/);
   const both = await ask(r, "trail on", "15:00:30");
   assert.match(both, /only `trail on uncapped` can be switched on until a real partial fill.*; and no `bracket stop X% take Y%` is set for today/);
   await setPhase(r.store, D, BRACKET_PHASE, "stop 1.00 take 2.00");
-  assert.match(await ask(r, "trail on", "15:01:00"), /^Trailing not switched on: only `trail on uncapped`/);
+  assert.match(await ask(r, "trail on", "15:01:00"), /^\*\*Refused\*\* `trail on`: Trailing not switched on: only `trail on uncapped`/);
   await setPhase(r.store, D, LOAD_PHASE, "on");
   assert.match(await ask(r, "trail on uncapped", "15:02:00"), /load day/);
   assert.match(await ask(r, "trail on uncapped 20%", "15:03:00"), /Not changed: `uncapped` takes no percent/);
@@ -330,7 +331,9 @@ const row = (n: number, sym: string, tp2: number, o: Record<string, unknown> = {
 test("`trail on uncapped`, `status`, `trail off`, `status`: the reply explains start, distance and step; stored in today's record only, with the span; the positions and entries left over are named", async () => {
   const r = await tradingDay({ [BRACKET_PHASE]: "stop 1.00 take 2.00" });
   const on = await ask(r, "trail on uncapped", "15:00:00");
-  assert.equal(on, "Trailing on for today: uncapped (take-profit 20%), distance 1% (the bracket's stop), start 0.5%, step 0.25%. Entries sent from now on get a take-profit 20% away instead of 2%; only uncapped entries are trailed. Start: the stop is first raised once the price is 0.5% above the buy price. Distance: it is set 1% below the price. Step: each raise is at least 0.25% of the buy price. No stop is raised while a stop flag is on; raises come back after `resume` (the first may be up to 60 seconds later). Not in a load window. Off again at the start of the next trading day, or with `trail off`.");
+  // Messaging fix of 2026-12-17: the reply is the day's summary (its Trail line); the explanation of start, distance and step is in `help trail`.
+  assert.ok(on.startsWith("**Monday 2026-11-02: set (approved)**\n") && on.includes("\n- Trail: on, uncapped (take-profit 20%), distance 1%, start 0.5%, step 0.25%\n"), on);
+  assert.ok(helpTopic("trail").includes("In its session: Trailing on for today: uncapped (take-profit 20%), distance 1% (the bracket's stop), start 0.5%, step 0.25%. Entries sent from now on get a take-profit 20% away instead of 2%; only uncapped entries are trailed. Start: the stop is first raised once the price is 0.5% above the buy price. Distance: it is set 1% below the price. Step: each raise is at least 0.25% of the buy price. No stop is raised while a stop flag is on; raises come back after `resume` (the first may be up to 60 seconds later). Not in a load window. Off again at the start of the next trading day, or with `trail off`."));
   const d = (await r.store.getDay(D))!;
   assert.equal(d.phases[TRAIL_PHASE], "on uncapped distance day start 0.50 step 0.25");
   assert.match(d.phases[TRAIL_UNCAPPED_PHASE]!, /^2026-11-02T15:00:0\d\.\d{3}Z>$/);
@@ -338,18 +341,19 @@ test("`trail on uncapped`, `status`, `trail off`, `status`: the reply explains s
   assert.ok((await ask(r, "status", "15:01:00")).includes("\nTrail today: on, uncapped (take-profit 20%), distance 1% (the bracket's stop), start 0.5%, step 0.25%; not in a load window"));
   for (const x of [row(1, "BBB", 120), row(2, "AAA", 120), row(3, "CCC", 102), row(4, "DDD", 120, { closedAt: "2026-11-02T15:20:00.000Z" }), row(5, "EEE", 120, { status: "submitted", filledQty: null })]) await r.store.insertOrder(x as any);
   const off = await ask(r, "trail off", "15:30:00");
-  assert.ok(off.includes("Left over: open uncapped positions: AAA, BBB; uncapped entries sent and not filled: EEE."), off);
+  assert.ok(off.includes("\n- Trail: off since `trail off`\n") && off.includes("**Note** `trail off`: Left over: open uncapped positions: AAA, BBB; uncapped entries sent and not filled: EEE."), off);
   assert.equal((await r.store.getDay(D))!.phases[TRAIL_PHASE], "off");
   assert.match((await r.store.getDay(D))!.phases[TRAIL_UNCAPPED_PHASE]!, /Z>2026-/);
   assert.ok((await ask(r, "status", "15:31:00")).includes("\nTrail today: off since `trail off`; open uncapped positions: AAA, BBB; uncapped entries sent and not filled: EEE (their stops stay as they are, take-profit 20% away)"));
-  assert.match(await ask(r, "trail off", "15:32:00"), /\(it was off already\)/);
+  // The "(it was off already)" words are gone with the confirmation (messaging fix of 2026-12-17); the summary shows it is still off.
+  assert.match(await ask(r, "trail off", "15:32:00"), /\n- Trail: off since `trail off`\n/);
   assert.equal(uncappedTakeAt({ ...(await r.store.getDay(D))!, phases: {} }, new Date()), null, "another day starts off");
 });
 
 test("a stray `trail off` on a day it was never on: says so, writes nothing, tracks nothing, adds nothing to the statistics", async () => {
   const r = await tradingDay({ [BRACKET_PHASE]: "stop 1.00 take 2.00" });
   const before = JSON.stringify((await r.store.getDay(D))!.phases);
-  assert.equal(await ask(r, "trail off", "15:00:00"), "Trailing has not been on today, so `trail off` changes nothing.");
+  assert.equal(await ask(r, "trail off", "15:00:00"), "**No change** `trail off`: Trailing has not been on today, so `trail off` changes nothing.");
   assert.equal(JSON.stringify((await r.store.getDay(D))!.phases), before);
   assert.equal(logged.filter((l) => l.event === "trail_switch").length, 0);
   await r.at("15:02:00");
@@ -366,10 +370,10 @@ test("`trail on uncapped` after the close and on a day without trading goes to t
   r.broker.calendar = [...r.broker.calendar, { date: "2026-11-03", open: "09:30", close: "16:00" }];
   await r.at("22:10:00");
   const two = await ask(r, "bracket stop 1% take 2%\ntrail on uncapped", "22:15:00");
-  assert.match(two, /Trailing on stored for Tuesday 2026-11-03, the next trading day \(its session opens at 8:30 AM CT\), because Monday 2026-11-02's session has closed: uncapped/);
+  assert.ok(two.startsWith("**Tuesday 2026-11-03: set (pending)**\n") && two.includes("\n- Trail: on, uncapped (take-profit 20%), distance 1%, start 0.5%, step 0.25%\n") && !two.includes("Monday 2026-11-02"), two);
   assert.ok(!/no `bracket/.test(two), two);
   assert.equal((await r.store.getDay("2026-11-03"))!.phases[TRAIL_PHASE], "on uncapped distance day start 0.50 step 0.25");
-  assert.match(await ask(r, "trail off", "22:16:00"), /^Trailing cleared for Tuesday 2026-11-03, the next trading day/);
+  assert.match(await ask(r, "trail off", "22:16:00"), /^\*\*Tuesday 2026-11-03: set \(pending\)\*\*\n[^]*\n- Trail: off\n/);
   assert.equal((await r.store.getDay("2026-11-03"))!.phases[TRAIL_PHASE], undefined);
   const l = rig();
   await l.at("13:00:00");
@@ -379,7 +383,7 @@ test("`trail on uncapped` after the close and on a day without trading goes to t
   await s.at("2026-11-01T18:00:00Z"); // a Sunday
   s.ownerSays("trail on uncapped", "2026-11-01T18:01:00Z");
   await s.at("2026-11-01T18:01:05Z");
-  assert.match(s.said("commands").at(-1)!, /^Nothing was stored: `trail on uncapped` is for Monday 2026-11-02, the next trading day \(Sunday 2026-11-01 \(the date now in New York\) is not a trading day\), and no `bracket stop X% take Y%` is set for that day/);
+  assert.match(s.said("commands").at(-1)!, /^\*\*Refused\*\* `trail on uncapped`: Nothing was stored: `trail on uncapped` is for Monday 2026-11-02, the next trading day \(Sunday 2026-11-01 \(the date now in New York\) is not a trading day\), and no `bracket stop X% take Y%` is set for that day/);
   for (const x of [l, s]) assert.ok(!Object.values((await x.store.getDay(D))?.phases ?? {}).some((v) => String(v).startsWith("on uncapped")));
 });
 

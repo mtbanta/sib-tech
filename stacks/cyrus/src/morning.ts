@@ -284,8 +284,13 @@ export function formatMorningLine(day: DayRecord, checklist: string[] = [], firs
   return [`**Good morning: ${dayWord(day.tradeDate)}**, all four limits decided (${describeLimits(day.limits)}); ${loadLine(day).replace(/^5\. mode: /, "mode: ")}${bracketSuffix(day)}${trailSuffix(day)}${cappedSuffix(day)}. Armed at ${armedAt}, market opens ${open}${first ? `, ${first}` : ""}. Change a limit before Armed, or type \`limits\` for the list.`, ...warnings].join("\n");
 }
 
+// The commands `help <command>` explains (Michael's messaging fix of 2026-12-17): the day settings, whose replies are now the day's summary.
+// `limits`, `position`, `loss`, `trades` and `cap` give the same words as `approve`.
+export const HELP_TOPICS = ["approve", "limits", "position", "loss", "trades", "cap", "bracket", "pair", "capped", "trail", "r1", "load"] as const;
+export type HelpTopic = (typeof HELP_TOPICS)[number];
+
 export type Command =
-  | { kind: "help" }
+  | { kind: "help"; topic?: HelpTopic }
   | { kind: "status" }
   // The stop hint (Michael, 2026-11-30): `stop` with more words after it still stops; `extra` holds those words (only when there are any), so
   // the reply can ask "Did you mean `bracket stop ...`?".
@@ -337,7 +342,9 @@ export function parseCommand(content: string): Command {
   switch (word) {
     case "help":
     case "?":
-      return { kind: "help" };
+      // Michael's messaging fix of 2026-12-17: `help <command>` for a command whose explanation moved out of its reply (HELP_TOPICS). Any
+      // other words after `help` give the plain help, as before.
+      return arg1 !== undefined && arg2 === undefined && (HELP_TOPICS as readonly string[]).includes(arg1) ? { kind: "help", topic: arg1 as HelpTopic } : { kind: "help" };
     case "status":
       return { kind: "status" };
     case "stop": {

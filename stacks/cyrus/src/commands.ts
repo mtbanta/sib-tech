@@ -5,14 +5,14 @@ import type { Broker } from "./broker.ts";
 import type { DiscordBot, DiscordMessage } from "./discord-bot.ts";
 import { isOwnerCommand } from "./discord-bot.ts";
 import type { Settings } from "./config.ts";
-import { decideLimits, decideLoad, limitLines, parseCommand, type NextSessionFinder } from "./morning.ts";
+import { decideLimits, decideLoad, limitLines, parseCommand, type HelpTopic, type NextSessionFinder } from "./morning.ts";
 import { AFTERNOON_FLAT_PHASE, AFTERNOON_PAUSE_REASON, LOAD_AFTERNOON_ENDED_EARLY_PHASE, LOAD_AFTERNOON_PHASE, LOAD_AFTERNOON_PREVIOUS_PHASE, LOAD_MAX_POSITION_USD, LOAD_PHASE, afternoonCloseoutPending, afternoonLoadStart, afternoonLoadWindow, afternoonMayStartAgain, afternoonLoadExits, beforeLoadWindow, DEFAULT_LOAD_EXITS, exitsInWords, formatLoadExits, inAfternoonLoad, isLoadDay, LOAD_AFTERNOON_EXITS_PHASE, loadLine, loadState, loadWindow, loadWindowRules, type LoadExits } from "./load-mode.ts";
 import type { Liquidator, Say } from "./sells.ts";
 import { inRequestScope } from "./request-scope.ts";
 import { EXIT_PAIR_PHASE, exitPairOn } from "./exit-pair.ts";
-import { TRAIL_CAPPED, TRAIL_PHASE, TRAIL_UNCAPPED_PHASE, UNCAPPED_TAKE_PCT, formatTrail, nextSpans, storedTrail, trailExplained, trailInWords, trailUsed, uncappedLeft, type TrailSettings } from "./trail.ts";
-import { BRACKET_PHASE, DEFAULT_BRACKET_IN_WORDS, bracketInWords, decideBracket, decideBracketDefault, storedBracket } from "./bracket.ts";
-import { CAPPED_PHASE, cappedNextReply, cappedNotStoredReply, cappedOnRefusal, cappedReply, cappedStatusLine, cappedSwitchedOffWords, cappedTakeRoom, cappedWillApply, formatCapped, pctWords, storedCapped } from "./capped.ts";
+import { TRAIL_CAPPED, TRAIL_PHASE, TRAIL_UNCAPPED_PHASE, UNCAPPED_TAKE_PCT, formatTrail, nextSpans, storedTrail, trailExplained, trailInWords, trailLine, trailUsed, uncappedLeft, type TrailSettings } from "./trail.ts";
+import { BRACKET_PHASE, DEFAULT_BRACKET_IN_WORDS, bracketInWords, bracketLine, decideBracket, decideBracketDefault, storedBracket } from "./bracket.ts";
+import { CAPPED_DEFAULT_PCT, CAPPED_PHASE, cappedNextReply, cappedNotStoredReply, cappedOnRefusal, cappedReply, cappedStatusLine, cappedSwitchedOffWords, cappedTakeRoom, cappedWillApply, formatCapped, pctWords, storedCapped } from "./capped.ts";
 import { R1_PHASE, r1NextReply, r1NotStoredReply, r1On, r1Reply, r1StatusLine, r1StatusReply } from "./r1.ts";
 import { CONTROL_COMMAND_CURSOR, CONTROL_NOT_FLAT, CONTROL_STOP, clearPhases, setPhase, type DayRecord, type NotFlatState, type OrderRecord, type StopFlag, type Store } from "./store.ts";
 import { MAX_TRADES_PER_MINUTE, MAX_TRADES_PER_MINUTE_LOAD_DAY, MIN_MINUTES_BEFORE_CLOSE, describeLimits, type LimitName } from "./limits.ts";
@@ -24,6 +24,7 @@ import { blockedNext, goRefusal, lossPast, middayFlat, middayTimes, readHold, re
 import { firstListEmpty, heldForSecondTime, pauseGoRefusal, pauseNoListRefusal } from "./pause-list.ts";
 import { MIDDAY2_PHASE, MIDDAY2_SKIPPED_PHASE, closeoutName, currentPause, holdTarget, middayPauseTimes, midday2Flat, pauseFlat, readPause2, secondCloseoutPending, secondPauseAt, secondPauseSkipWhy, type PauseNo } from "./midday.ts";
 import { clockWords } from "./config.ts";
+import { daySummary } from "./day-summary.ts";
 
 export type CommandBot = Pick<DiscordBot, "post" | "latestCommandMessageId" | "commandMessagesAfter">;
 
@@ -314,6 +315,140 @@ export function helpText(): string {
   ].join("\n");
 }
 
+// ---- `help <command>` (Michael's messaging fix of 2026-12-17, night: "The long explanations move to `help <command>` (for example `help
+// capped`), word for word, so nothing is lost.") ----
+//
+// Each topic gives the full words the confirmation of that command used to carry, produced by the SAME functions the replies used (pairReply,
+// cappedReply, trailOnStoredReply, decideLoad, limitsListFor, ...), so they are word for word. They are written for an example day and then
+// made general: the day's name is shown as <day>, the day the command was sent (in "because ...") as <the day it was sent>, and the open time as
+// <open time>. Values are the defaults and the examples of `help` (bracket stop 1%, take-profit 2%; cushion 0.2%; trail distance from the
+// bracket, start 0.5%, step 0.25%). Each case is labelled; a sentence already shown in an earlier case of the topic is not repeated.
+
+// The words of the in-session `trail on` and `trail off` replies as v78 gave them (with no state: not "already on", nothing left over).
+export function trailOnTodayWords(s: TrailSettings, b: { stopPct: number; takePct: number }): string {
+  return `Trailing on for today: ${trailInWords(s, b.stopPct)}.${s.uncapped ? ` Entries sent from now on get a take-profit ${UNCAPPED_TAKE_PCT}% away instead of ${b.takePct}%; only uncapped entries are trailed.` : ""} ${trailExplained(s, b.stopPct)} ${RAISES_PAUSE} Not in a load window. Off again at the start of the next trading day, or with \`trail off\`.`;
+}
+export const TRAIL_OFF_TODAY_WORDS = "Trailing off for today: no more raises, and new entries get the bracket's own take-profit. Stops already raised stay where they are. A later `trail on uncapped` today trails them again from where their stops stand.";
+// The words of the `bracket stop` and `bracket default` replies as v78 gave them.
+export const bracketSetWords = (date: string, b: { stopPct: number; takePct: number }): string => `Bracket for ${dayWord(date)}: ${bracketInWords(b)}, for normal entries that day only.`;
+export const bracketDefaultWords = (date: string): string => `Bracket for ${dayWord(date)}: back to the default, ${DEFAULT_BRACKET_IN_WORDS}, for normal entries that day.`;
+
+const EX_DAY = "2026-01-06"; // a Tuesday, shown as <day>
+const EX_SENT = "2026-01-05"; // shown as <the day it was sent>
+const EX_OPEN = new Date("2026-01-06T14:30:00.000Z"); // 8:30 AM CT, shown as <open time>
+const EX_BEFORE = new Date("2026-01-06T13:00:00.000Z"); // before the open (and before Armed)
+const EX_IN = new Date("2026-01-06T16:00:00.000Z"); // in the session
+const EX_LIMITS = { maxPositionUsd: 250, dailyLossStopUsd: 500, maxTradesPerMinute: 100, borrowingCap: 1 as const };
+const exDay = (phases: Record<string, string> = {}, over: Partial<DayRecord> = {}): DayRecord => ({ tradeDate: EX_DAY, isTradingDay: true, openAt: EX_OPEN, closeAt: new Date("2026-01-06T21:00:00.000Z"), status: "approved", dayStartEquity: 20000, suggested: EX_LIMITS, limits: EX_LIMITS, decided: { position: true, loss: true, trades: true, cap: true }, liveList: null, phases: { request: "2026-01-05T21:05:00.000Z", bracket: "stop 1.00 take 2.00", ...phases }, ...over });
+const EX_BRACKET = { stopPct: 1, takePct: 2 };
+const EX_TRAIL: TrailSettings = { uncapped: true, distancePct: null, startPct: 0.5, stepPct: 0.25 };
+const EX_WHY = `${dayWord(EX_SENT)}'s session has closed`;
+const generic = (t: string): string => t.replaceAll(dayWord(EX_DAY), "<day>").replaceAll(dayWord(EX_SENT), "<the day it was sent>").replaceAll(EX_SENT, "<date>").replaceAll(centralClock(EX_OPEN), "<open time>");
+
+// The sentences (and list lines) of a text, for the topic's "not repeated" rule. A sentence that starts with what was stored for which day
+// ("Capped entries on for <day> ...:", with "from now on" after it, or "That day,") is split into that head and the explanation after it,
+// so the explanation is not repeated under each case. The head is the confirmation (the day's summary says what is stored): it is shown with
+// its explanation, and left out with it when the explanation was already shown.
+// (A colon inside a time, "8:30", is not the head's end.)
+const HELP_HEAD = /^((?:Capped entries|Exit pairs|Trailing|R1|Bracket for)(?:[^:]|:(?=\S))*?:(?: from now on)?|That day,)\s+(?=\S)/;
+// A list (several lines, as the limits list) is taken line by line, each line whole.
+export function helpPieces(t: string): Array<{ head: string; body: string }> {
+  return t
+    .split(t.includes("\n") ? "\n" : /(?<=\.)\s+(?=[A-Z`*(<])/)
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .map((x) => {
+      const m = HELP_HEAD.exec(x);
+      return m ? { head: m[1]!, body: x.slice(m[0].length) } : { head: "", body: x };
+    });
+}
+
+function helpSection(title: string, cases: Array<[string, string]>): string {
+  const seen = new Set<string>();
+  const out = [title];
+  for (const [label, text] of cases) {
+    const fresh = helpPieces(generic(text)).filter((p) => !seen.has(p.body));
+    fresh.forEach((p) => seen.add(p.body));
+    const words = fresh.map((p) => (p.head ? `${p.head} ${p.body}` : p.body));
+    // A list (the limits list's lines) keeps one line each.
+    if (words.length > 0) out.push(text.includes("\n") ? `${label}:\n${words.join("\n")}` : `${label}: ${words.join(" ")}`);
+  }
+  return out.join("\n");
+}
+
+export function helpTopic(topic: HelpTopic): string {
+  const day = exDay();
+  switch (topic) {
+    case "pair":
+      return helpSection("**help pair**: `pair on` / `pair off`, exit pairs for one trading day (after the close, the next one).", [
+        ["Before the day's open", pairReply(true, day, EX_DAY, false, EX_BEFORE)],
+        ["In its session", pairReply(true, day, EX_DAY, false, EX_IN)],
+        ["Sent after the close", pairNextReply(true, EX_DAY, EX_OPEN, EX_WHY, false)],
+        ["`pair off`", pairReply(false, day, EX_DAY, true, EX_BEFORE)],
+        ["`pair off` after the close", pairNextReply(false, EX_DAY, EX_OPEN, EX_WHY, true)],
+      ]);
+    case "capped": {
+      const on = { on: true as const, pct: CAPPED_DEFAULT_PCT };
+      return helpSection("**help capped**: `capped on` / `capped on N%` / `capped off`, capped entries for one trading day (after the close, the next one).", [
+        ["In its session", cappedReply(on, day, EX_DAY, null, EX_IN)],
+        ["Before the day's open", cappedReply(on, day, EX_DAY, null, EX_BEFORE)],
+        ["Sent after the close", cappedNextReply(on, EX_DAY, EX_OPEN, EX_WHY, null, EX_BRACKET.takePct)],
+        ["With a 1% take-profit", cappedNextReply(on, EX_DAY, EX_OPEN, EX_WHY, null, 1)],
+        ["`capped off`", cappedReply({ on: false }, day, EX_DAY, CAPPED_DEFAULT_PCT, EX_BEFORE)],
+        ["`capped off` when it was not on", cappedReply({ on: false }, day, EX_DAY, null, EX_BEFORE)],
+        ["`capped off` after the close", cappedNextReply({ on: false }, EX_DAY, EX_OPEN, EX_WHY, CAPPED_DEFAULT_PCT)],
+      ]);
+    }
+    case "trail":
+      return helpSection("**help trail**: `trail on uncapped` (or with `distance 1% start 0.5% step 0.25%` after it) / `trail off`, for one trading day (after the close, the next one).", [
+        ["In its session", trailOnTodayWords(EX_TRAIL, EX_BRACKET)],
+        ["Before the day's open, or sent after the close", trailOnStoredReply(EX_TRAIL, EX_BRACKET, nextDayHead(EX_DAY, EX_OPEN, EX_WHY), false)],
+        ["`trail off` in its session", TRAIL_OFF_TODAY_WORDS],
+        ["`trail off` before the open or after the close", trailOffClearedReply(nextDayHead(EX_DAY, EX_OPEN, EX_WHY))],
+      ]);
+    case "bracket":
+      return helpSection("**help bracket**: `bracket stop 1% take 2%` / `bracket default`, set with the limits, before `Armed`.", [
+        ["`bracket stop 1% take 2%`", bracketSetWords(EX_DAY, EX_BRACKET)],
+        ["`bracket default`", bracketDefaultWords(EX_DAY)],
+      ]);
+    case "r1":
+      return helpSection("**help r1**: `r1 on` / `r1 off` for one trading day (after the close, the next one); `r1` alone shows it.", [
+        ["Before the day's open", r1Reply(true, day, EX_DAY, false, EX_BEFORE)],
+        ["In its session", r1Reply(true, day, EX_DAY, false, EX_IN)],
+        ["Sent after the close", r1NextReply(true, EX_DAY, EX_OPEN, EX_WHY, false)],
+        ["`r1 off`", r1Reply(false, day, EX_DAY, true, EX_BEFORE)],
+        ["`r1 off` after the close", r1NextReply(false, EX_DAY, EX_OPEN, EX_WHY, true)],
+      ]);
+    case "load": {
+      const asked = new Date("2026-01-05T22:00:00.000Z");
+      const words = (d: DayRecord, on: boolean, now: Date, mode: "edit" | "tighten") => decideLoad(d, on, now, asked, mode).reply.split("\n")[0]!;
+      return helpSection("**help load**: `load on` / `load off`, the next trading day a load day or a normal day.", [
+        ["`load on`", words(day, true, EX_BEFORE, "edit")],
+        ["`load on` before all four limits are decided", words(exDay({}, { status: "pending" }), true, EX_BEFORE, "edit")],
+        ["`load off`", words(day, false, EX_BEFORE, "edit")],
+        ["`load off` after the morning screen", words(exDay({ load: "on", screen: "2026-01-06T14:15:00.000Z" }), false, new Date("2026-01-06T14:20:00.000Z"), "edit")],
+        ["`load off` after Armed", words(exDay({ load: "on", armed: "2026-01-06T14:25:00.000Z" }), false, EX_IN, "tighten")],
+        ["The mode line of the limits list", [loadLine(exDay({ load: "on" })), loadLine(exDay({ load: "ended" })), loadLine(day)].join("\n")],
+      ]);
+    }
+    default: {
+      // approve, limits, position, loss, trades, cap: the old one-line replies, and the limits list that ended them.
+      const pending = exDay({ bracket: "", trail: "" }, { status: "pending", decided: { position: true }, carried: { position: EX_SENT } });
+      const closing = (d: DayRecord, mode: "edit" | "tighten") => limitsListFor(d, mode).split("\n").at(-1)!;
+      return helpSection("**help approve** (also `position`, `loss`, `trades`, `cap`, `limits`): the old replies.", [
+        ["`approve`", "approve: all four limits accepted."],
+        ["`approve cap` (or `approve position`, `approve loss`, `approve trades`)", "approve cap: accepted."],
+        ["`position 1500` (or `loss 150`, `trades 20`, `cap 2`)", "position 1500: noted."],
+        ["The limits list, with one limit decided", limitsListFor(pending, "edit")],
+        ["All four decided, before Armed", closing(day, "edit")],
+        ["All four decided, after Armed", closing(day, "tighten")],
+        ["The bracket and trail lines of the list", [bracketLine(day)!, trailLine(exDay({ trail: "on uncapped distance day start 0.50 step 0.25" }))!].join("\n")],
+        ["On a load day", [limitLines(exDay({ load: "on" })).split("\n")[2]!, bracketLine(exDay({ load: "on" }))!, trailLine(exDay({ load: "on", trail: "on uncapped distance day start 0.50 step 0.25" }))!].join("\n")],
+      ]);
+    }
+  }
+}
+
 // The limits list that ends a reply to a limit or load command (once per message), with a closing line on what it means.
 export function limitsListFor(day: DayRecord, mode: "edit" | "tighten"): string {
   const closing =
@@ -325,6 +460,51 @@ export function limitsListFor(day: DayRecord, mode: "edit" | "tighten"): string 
         ? "Not all decided yet: if any limit is still waiting at the open, I will not trade that day."
         : "";
   return [`**${dayWord(day.tradeDate)}** (${day.status}):`, limitLines(day), closing].filter(Boolean).join("\n");
+}
+
+// Michael's messaging fix of 2026-12-17 (night): what one line of a message replied, and how it is shown. "plain": the reply of a command
+// that sets nothing (as before). The others are marked and kept whole, word for word: "refused" (nothing was stored, or the command was not
+// accepted), "nochange" (accepted, but there was nothing to change), "warning" (a caution about what was stored: a setting switched off by
+// another, a value lowered, a day that changes nothing, the stop flag on), "note" (what is left over), "unknown" (a line not understood),
+// "error" (a command that failed).
+export type ReplyKind = "plain" | "refused" | "nochange" | "warning" | "note" | "unknown" | "error";
+export interface ReplyItem {
+  kind: ReplyKind;
+  text: string;
+  // The line is a day setting (SETTING_KINDS). A command that sets nothing, sent alone, keeps its reply exactly as before (unmarked).
+  setting?: boolean;
+}
+
+// The commands that set (or try to set) a day setting: their confirmation is the day's summary.
+export const SETTING_KINDS: ReadonlySet<string> = new Set(["approve", "set", "bracket", "bracketInvalid", "bracketDefault", "load", "pair", "trail", "trailInvalid", "capped", "cappedInvalid", "r1"]);
+export const REPLY_LABEL: Record<Exclude<ReplyKind, "plain">, string> = { refused: "**Refused**", nochange: "**No change**", warning: "**Warning**", note: "**Note**", unknown: "**Not understood**", error: "**Error**" };
+
+// One item of the reply: a plain reply named by its line in a several-line message (as before); a marked one always names its line.
+export function replyLine(it: ReplyItem, line: string, multi: boolean): string {
+  // A `help <command>` text carries its own heading (`**help capped**: ...`), so it gets no second one.
+  if (it.kind === "plain" || (!multi && !it.setting)) return multi && !it.text.startsWith("**help ") ? `**${line.slice(0, 40)}**: ${it.text}` : it.text;
+  const name = line.trim().slice(0, 40).replaceAll("`", "");
+  return name ? `${REPLY_LABEL[it.kind]} \`${name}\`: ${it.text}` : `${REPLY_LABEL[it.kind]}: ${it.text}`;
+}
+
+// Discord's limit for one message.
+export const DISCORD_MAX = 2000;
+
+// The over-2,000 policy (Michael's rule 4, "Never shorten a refusal"): the reply is one post whenever it fits in 2,000 characters (every
+// normal block does). Only when it would not, it is sent as the fewest posts that each fit, split BETWEEN whole items (the summary first,
+// then each line's reply in order), never inside one, so every refusal arrives whole. A single item longer than 2,000 characters on its own
+// (none is today) is left to the bot's own split at line breaks (discord.ts splitMessage: consecutive messages, nothing cut).
+export function packReply(pieces: readonly string[], max = DISCORD_MAX): string[] {
+  const posts: string[] = [];
+  let cur = "";
+  for (const p of pieces) {
+    if (cur !== "" && cur.length + 1 + p.length > max) {
+      posts.push(cur);
+      cur = p;
+    } else cur = cur === "" ? p : `${cur}\n${p}`;
+  }
+  if (cur !== "") posts.push(cur);
+  return posts;
 }
 
 // Discord message ids are increasing numbers (snowflakes); true when `a` is later than `b`.
@@ -391,15 +571,32 @@ export class CommandProcessor {
     while (this.pending.size > 0) await Promise.allSettled([...this.pending]);
   }
 
-  private out: string[] | null = null;
+  // Michael's messaging fix of 2026-12-17 (night; wording only): each reply of a message's lines is kept with its kind, so the one reply can
+  // put the day's summary first, then each line's own words: a plain reply (a command that sets nothing, as before), or a reply marked as
+  // refused, no change, a warning, a note, not understood or an error, always word for word.
+  private out: ReplyItem[] | null = null;
   private prefix = "";
+  // The days a line of this message set, or tried to set (a limit, the bracket, the mode, the exit pair, capped entries, the trail, R1). Each
+  // gets the summary of its STORED record once, in the order first touched (normally one day).
+  private touched: string[] = [];
+  // The line being handled is a day setting (SETTING_KINDS).
+  private lineSetting = false;
 
   private async say(text: string): Promise<boolean> {
+    return this.mark("plain", text);
+  }
+
+  private async mark(kind: ReplyKind, text: string): Promise<boolean> {
     if (this.out) {
-      this.out.push(this.prefix ? `${this.prefix}${text}` : text);
+      this.out.push({ kind, text, setting: this.lineSetting });
       return true;
     }
     return this.d.bot.post("commands", text);
+  }
+
+  // A day setting stored (or refused) for `date`: that day's summary is part of the reply.
+  private setting(date: string): void {
+    if (!this.touched.includes(date)) this.touched.push(date);
   }
 
   // Reads new messages and acts on the owner's. The cursor moves after each message is handled, so a restart
@@ -440,15 +637,14 @@ export class CommandProcessor {
     return handled;
   }
 
-  // The speed release (decision 6, "one consolidated reply per message"): the day whose limits list ends the reply (set by a limit
-  // or load command in the message), and whether that day is armed (only tightening allowed).
-  private listDate: string | null = null;
-  private listMode: "edit" | "tighten" = "edit";
-
-  // One message can hold several commands, one per line. The whole message gets ONE reply: one short line per command (an unknown
-  // line is named), then, if any limit or load command was in it, the limits list once at the end (before, every line repeated the
-  // full five-line list). It goes out as one message, so Discord's rate limit is not a limit on commands. What each command DOES is
-  // unchanged.
+  // One message can hold several commands, one per line. The whole message gets ONE reply (Michael's messaging fix of 2026-12-17, night):
+  //  1. the summary of each day a line set or tried to set (daySummary: one short line per setting, read from the stored record, every limit
+  //     named), which is the confirmation of every day setting that was stored (their long explanations moved to `help <command>`);
+  //  2. then, in the order of the lines, each line's own reply: a command that sets nothing keeps its reply as before (named by its line in a
+  //     several-line message), and anything refused, not understood, a warning, a note or an error is marked and kept whole, word for word.
+  // It is ONE post (the 1,800-character chunker that split tonight's reply in two is gone). Only a reply that would pass Discord's 2,000
+  // characters goes out as more than one post, split between whole items (packReply), never inside a refusal. What each command DOES is
+  // unchanged: the same store writes, broker calls and log rows (test/msg-reply-2026-12-17.test.ts compares them with v78's).
   async handle(m: DiscordMessage): Promise<void> {
     const lines = m.content.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== "");
     const multi = lines.length > 1;
@@ -458,52 +654,50 @@ export class CommandProcessor {
     const isLoadLine = (l: string) => /^load\s+(on|off)$/i.test(l);
     const shown = multi ? lines.slice(0, 20) : [m.content];
     const order = multi ? [...shown.keys()].sort((x, y) => Number(!isLoadLine(shown[x]!)) - Number(!isLoadLine(shown[y]!)) || x - y) : [0];
-    const slots: string[][] = shown.map(() => []);
+    const slots: ReplyItem[][] = shown.map(() => []);
     this.out = [];
-    this.listDate = null;
+    this.touched = [];
+    const pieces: string[] = [];
     try {
       for (const idx of order) {
         const line = shown[idx]!;
+        // Kept for `flatten`'s later "account is flat" message, which names its line in a several-line message as before.
         this.prefix = multi ? `**${line.slice(0, 40)}**: ` : "";
         const mark = this.out.length;
         try {
           await this.handleLine({ ...m, content: line });
         } catch (err) {
           this.d.log?.("command_failed", { error: (err as Error).message });
-          this.out.push(`${this.prefix}${multi ? "that" : "That"} command failed. Nothing may have changed, so check \`status\`.`);
+          this.out.push({ kind: "error", text: "That command failed. Nothing may have changed, so check `status`.", setting: this.lineSetting });
         }
         slots[idx] = this.out.splice(mark);
       }
-      this.out.push(...slots.flat());
-      if (lines.length > shown.length) this.out.push(`I only read the first ${shown.length} lines; ${lines.length - shown.length} more were ignored.`);
-      if (this.listDate) {
-        const day = await this.d.store.getDay(this.listDate).catch(() => null);
-        if (day) this.out.push(`\n${limitsListFor(day, this.listMode)}`);
+      const now = this.d.now();
+      for (const date of this.touched) {
+        const day = await this.d.store.getDay(date).catch(() => null);
+        // A setting stored has no other confirmation, so a summary that cannot be read says so (never an empty reply).
+        pieces.push(day ? daySummary(day, now) : `${REPLY_LABEL.warning}: I could not read ${dayWord(date)} back to show its summary, so check \`status\` or \`limits\`.`);
       }
+      slots.forEach((items, i) => items.forEach((it) => pieces.push(replyLine(it, shown[i]!, multi))));
+      if (lines.length > shown.length) pieces.push(`${REPLY_LABEL.warning}: I only read the first ${shown.length} lines; ${lines.length - shown.length} more were ignored.`);
     } finally {
-      const replies = this.out;
+      // A failure while the reply was put together still posts what was gathered (as before).
+      if (pieces.length === 0 && this.out) for (const it of [...slots.flat(), ...this.out]) pieces.push(replyLine(it, "", false));
       this.out = null;
       this.prefix = "";
-      this.listDate = null;
-      let chunk = "";
-      for (const r of replies) {
-        if (chunk && chunk.length + r.length + 1 > 1800) {
-          await this.d.bot.post("commands", chunk);
-          chunk = "";
-        }
-        chunk = chunk ? `${chunk}\n${r}` : r;
-      }
-      if (chunk) await this.d.bot.post("commands", chunk);
+      this.touched = [];
+      for (const post of packReply(pieces)) await this.d.bot.post("commands", post);
     }
   }
 
-  // A limit or load command was in this message: show that day's list once at the end of the reply.
-  private showList(date: string, mode: "edit" | "tighten"): void {
-    this.listDate = date;
-    this.listMode = mode;
+  // A limit, bracket or load command was in this message (the day it applies to): that day's summary is part of the reply, as the limits
+  // list was before (also when the command was refused).
+  private showList(date: string, _mode: "edit" | "tighten"): void {
+    this.setting(date);
   }
 
   private async handleLine(m: DiscordMessage): Promise<void> {
+    this.lineSetting = false;
     if (m.content.trim() === "") {
       // Discord hides message text from a bot whose Message Content switch is off. Say that, not "did not understand".
       this.d.log?.("command", { kind: "empty_text" });
@@ -511,14 +705,16 @@ export class CommandProcessor {
       return;
     }
     const cmd = parseCommand(m.content);
+    this.lineSetting = SETTING_KINDS.has(cmd.kind);
     const now = this.d.now();
     this.d.log?.("command", { kind: cmd.kind });
     switch (cmd.kind) {
       case "help":
-        await this.say([helpText(), this.d.loadAfternoonEnabled ? LOAD_AFTERNOON_HELP : LOAD_AFTERNOON_OFF_HELP].join("\n"));
+        // Michael's messaging fix of 2026-12-17: `help <command>` gives the explanations the replies no longer carry (helpTopic).
+        await this.say(cmd.topic ? helpTopic(cmd.topic) : [helpText(), this.d.loadAfternoonEnabled ? LOAD_AFTERNOON_HELP : LOAD_AFTERNOON_OFF_HELP].join("\n"));
         return;
       case "unknown":
-        await this.say(`I did not understand the line "${cmd.text}". Nothing was done for it. Type \`help\` for the list.`);
+        await this.mark("unknown", `I did not understand the line "${cmd.text}". Nothing was done for it. Type \`help\` for the list.`);
         return;
       // Michael's bug fix request of 2026-11-17 (item 4 of the speed release): acknowledged only; nothing is done and nothing any step reads
       // is stored (the usual `command` row for the line is stored, as for every command).
@@ -540,9 +736,9 @@ export class CommandProcessor {
         }
         if (saved) await this.markAfternoonEndedEarly(now, "stop"); // after the cancels (group 1, round 1: no delay before them)
         if (!saved) {
-          await this.say("**STOP DID NOT COMPLETE.** The stack could not save the stop flag. It also cannot place new entries while its database is unreachable, but check Alpaca's dashboard and cancel or close anything open by hand.");
+          await this.mark("error", "**STOP DID NOT COMPLETE.** The stack could not save the stop flag. It also cannot place new entries while its database is unreachable, but check Alpaca's dashboard and cancel or close anything open by hand.");
         } else if (cancelFailed) {
-          await this.say("Stop flag is set, so no new entries. But **cancelling unfilled entries failed**: check Alpaca's dashboard for open buy orders.");
+          await this.mark("error", "Stop flag is set, so no new entries. But **cancelling unfilled entries failed**: check Alpaca's dashboard for open buy orders.");
         } else {
           // Capped entries (group 1, round 1, wording only): a partly filled capped entry keeps working after `stop` (Michael's item 4 of
           // 2026-12-03, about 5:20 PM), and its exits are held until it fills completely, so the reply says so on a day capped entries are on,
@@ -552,9 +748,9 @@ export class CommandProcessor {
           const cappedClause = cappedToday !== null || seen.partlyFilled > 0 ? " (a capped entry already partly filled keeps working until it fills completely or the close-out, and its shares have no active stop until it fills completely)" : "";
           await this.say(`Stopped. No new entries. Cancelled ${n} unfilled entr${n === 1 ? "y" : "ies"}. Open positions keep their protective stops${cappedClause} and will be closed at the end of the day (or type \`flatten\`).`);
         }
-        if (screenCancelled) await this.say(screenCancelledLine(screenCancelled, "stop", { lossStop: (await this.lossStillPast(now)) !== null, tooLate: await this.afternoonTooLate(now) }));
+        if (screenCancelled) await this.mark("warning", screenCancelledLine(screenCancelled, "stop", { lossStop: (await this.lossStillPast(now)) !== null, tooLate: await this.afternoonTooLate(now) }));
         // The stop hint (Michael, 2026-11-30): words after `stop` change nothing above; the reply only asks whether the bracket was meant.
-        if (cmd.extra) await this.say(`Did you mean \`bracket stop ${cmd.extra}\`?`);
+        if (cmd.extra) await this.mark("warning", `Did you mean \`bracket stop ${cmd.extra}\`?`);
         return;
       }
       case "resume": {
@@ -565,7 +761,7 @@ export class CommandProcessor {
         // Wording only (the 10:31 AM note of 2026-11-03): if today's loss is still past the limit, the daily loss stop puts the stop
         // back on at its next check, so the reply says so. The resume itself is done above and is not changed by this look.
         const past = await this.lossStillPast(now);
-        await this.say(past ? `Stop cleared, but today's loss (${past.loss.toFixed(2)} dollars) is still past the ${past.limit} dollar daily limit, so the daily loss stop will put the stop back on within about 5 seconds, and it stays on until the next trading day.` : await this.resumeReply(now));
+        await this.mark(past ? "warning" : "plain", past ? `Stop cleared, but today's loss (${past.loss.toFixed(2)} dollars) is still past the ${past.limit} dollar daily limit, so the daily loss stop will put the stop back on within about 5 seconds, and it stays on until the next trading day.` : await this.resumeReply(now));
         return;
       }
       case "flatten": {
@@ -598,8 +794,8 @@ export class CommandProcessor {
         })();
         this.pending.add(task);
         void task.finally(() => this.pending.delete(task));
-        await this.say(saved ? "Stopped. Selling every position and cancelling every open order now; I will say when the account is flat." : "**The stop flag could not be saved.** Selling every position now anyway; I will say when it is done.");
-        if (screenCancelled) await this.say(screenCancelledLine(screenCancelled, "stop", { lossStop: (await this.lossStillPast(now)) !== null, tooLate: await this.afternoonTooLate(now) }));
+        await this.mark(saved ? "plain" : "error", saved ? "Stopped. Selling every position and cancelling every open order now; I will say when the account is flat." : "**The stop flag could not be saved.** Selling every position now anyway; I will say when it is done.");
+        if (screenCancelled) await this.mark("warning", screenCancelledLine(screenCancelled, "stop", { lossStop: (await this.lossStillPast(now)) !== null, tooLate: await this.afternoonTooLate(now) }));
         return;
       }
       case "limits": {
@@ -632,8 +828,8 @@ export class CommandProcessor {
         const pendingWhy = closeoutAt && now >= closeoutAt ? "the close-out after the afternoon load window did not finish flat (the regular close-out has taken over)" : "the close-out after the afternoon load window has not finished flat yet";
         const why = day && afternoonCloseoutPending(day, now) ? pendingWhy : goRefusal({ hasCycle: Boolean(day && middayTimes(day)), pause, flat: Boolean(day && pauseFlat(day, cur.n)), stop, n: cur.n });
         if (why) {
-          await this.say(`Not resumed: ${why}.`);
-          if (screenCancelled) await this.say(screenCancelledLine(screenCancelled, "go-refused", { lossStop: Boolean(stop?.on && stop.reason.startsWith("daily loss stop")), why, tooLate: await this.afternoonTooLate(now), ownStop: plainStop(stop) }));
+          await this.mark("refused", `Not resumed: ${why}.`);
+          if (screenCancelled) await this.mark("warning", screenCancelledLine(screenCancelled, "go-refused", { lossStop: Boolean(stop?.on && stop.reason.startsWith("daily loss stop")), why, tooLate: await this.afternoonTooLate(now), ownStop: plainStop(stop) }));
           return;
         }
         // Piece 5, Michael's answer 12 of 2026-12-13 ("A go after an empty pause list is refused, with a Discord line saying why") and answer 4
@@ -649,8 +845,8 @@ export class CommandProcessor {
           // pauseGoRefusal, shared with the worker's lines that offer `go`.
           const refused = await this.pauseGoRefusal(day!, cur.n, now);
           if (refused) {
-            await this.say(`Not resumed: ${refused}.`);
-            if (screenCancelled) await this.say(screenCancelledLine(screenCancelled, "go-refused", { lossStop: false, why: refused, tooLate: await this.afternoonTooLate(now), ownStop: plainStop(stop) }));
+            await this.mark("refused", `Not resumed: ${refused}.`);
+            if (screenCancelled) await this.mark("warning", screenCancelledLine(screenCancelled, "go-refused", { lossStop: false, why: refused, tooLate: await this.afternoonTooLate(now), ownStop: plainStop(stop) }));
             return;
           }
         }
@@ -660,24 +856,24 @@ export class CommandProcessor {
         // Piece 3 fix (b), wording only: a `go` while the "list pending" hold refuses entries says so instead of "Resumed".
         const goHold = now >= lastEntryAt ? null : await this.listHold(await this.d.store.getDay(date).catch(() => day), now);
         await this.say(now >= lastEntryAt ? `${cur.n === 2 ? "The second mid-day pause" : "The mid-day pause"} is over, but no entries are left today (last entry ${centralClock(lastEntryAt)}).` : goHold ? `${cur.n === 2 ? "The second mid-day pause" : "The mid-day pause"} is over, but ${goHold.words}, so entries stay refused (the "list pending" hold) ${goHold.until}.` : `Resumed: ${which} is over. Same limits as this morning; the loss stop counts from the open.`);
-        if (screenCancelled) await this.say(screenCancelledLine(screenCancelled, "go-resumed", { lossStop: false, tooLate: await this.afternoonTooLate(now), lastEntryPassed: now >= lastEntryAt }));
+        if (screenCancelled) await this.mark("warning", screenCancelledLine(screenCancelled, "go-resumed", { lossStop: false, tooLate: await this.afternoonTooLate(now), lastEntryPassed: now >= lastEntryAt }));
         return;
       }
       case "loadAfternoonInvalid": {
         // Michael's request of 2026-11-18: a stop or take-profit that is not accepted starts nothing and changes nothing.
-        await this.say(this.d.loadAfternoonEnabled ? `Not started: ${cmd.why}. Nothing changed.` : LOAD_AFTERNOON_OFF);
+        await this.mark("refused", this.d.loadAfternoonEnabled ? `Not started: ${cmd.why}. Nothing changed.` : LOAD_AFTERNOON_OFF);
         return;
       }
       case "loadAfternoon": {
         if (!this.d.loadAfternoonEnabled) {
-          await this.say(LOAD_AFTERNOON_OFF);
+          await this.mark("refused", LOAD_AFTERNOON_OFF);
           return;
         }
         const date = etDate(now);
         const facts = await this.afternoonFacts(date);
         const why = loadAfternoonRefusal({ ...facts, now });
         if (why) {
-          await this.say(`Not started: ${why}.`);
+          await this.mark("refused", `Not started: ${why}.`);
           return;
         }
         // A load day already has the cheap list live: the window starts now (the facts above were just read, Alpaca included).
@@ -686,7 +882,7 @@ export class CommandProcessor {
           return;
         }
         if (!this.d.afternoonScreen) {
-          await this.say("Not started: this part of the stack cannot switch the live list.");
+          await this.mark("refused", "Not started: this part of the stack cannot switch the live list.");
           return;
         }
         const started = this.d.afternoonScreen(date, plainStop(facts.stop) ? "stop" : "pause", cmd.exits);
@@ -716,18 +912,21 @@ export class CommandProcessor {
           const was = exitPairOn(day);
           await setPhase(this.d.store, date, EXIT_PAIR_PHASE, cmd.on ? "on" : "off");
           this.d.log?.("exit_pair_switch", { date, on: cmd.on, was });
-          await this.say(pairReply(cmd.on, day, date, was, now));
+          // The summary's "Exit pairs" line is the confirmation; the full words are in `help pair`. On a day that opened with limits undecided
+          // they say it changes nothing: a warning, kept whole.
+          this.setting(date);
+          if (day.status === "lapsed") await this.mark("warning", pairReply(cmd.on, day, date, was, now));
           return;
         }
         await this.pairForNextDay(cmd.on, date, day, now);
         return;
       }
       case "trailInvalid": {
-        await this.say(`Not changed: ${cmd.why}.`);
+        await this.mark("refused", `Not changed: ${cmd.why}.`);
         return;
       }
       case "cappedInvalid": {
-        await this.say(`Not changed: ${cmd.why}.`);
+        await this.mark("refused", `Not changed: ${cmd.why}.`);
         return;
       }
       case "capped": {
@@ -755,7 +954,7 @@ export class CommandProcessor {
         const date = etDate(now);
         const day = await this.d.store.getDay(date);
         if (!day || !middayTimes(day)) {
-          await this.say("There is no mid-day cycle today, so `hold` changes nothing.");
+          await this.mark("nochange", "There is no mid-day cycle today, so `hold` changes nothing.");
           return;
         }
         // Michael's request A of 2026-12-06 (design point 5): the hold is for the pause in progress, else the next pause still to come today;
@@ -766,7 +965,7 @@ export class CommandProcessor {
         const secondPending = at2 !== null && !day.phases[MIDDAY2_SKIPPED_PHASE] && !afternoonLoadStart(day);
         const n = holdTarget(p1, p2, secondPending);
         if (n === null) {
-          await this.say(p2?.resumedAt ? "Trading has already resumed after the second mid-day pause, so `hold` changes nothing. Send `stop` to halt new entries." : "Trading has already resumed today, so `hold` changes nothing. Send `stop` to halt new entries.");
+          await this.mark("nochange", p2?.resumedAt ? "Trading has already resumed after the second mid-day pause, so `hold` changes nothing. Send `stop` to halt new entries." : "Trading has already resumed today, so `hold` changes nothing. Send `stop` to halt new entries.");
           return;
         }
         const pause = n === 1 ? p1 : p2;
@@ -793,18 +992,18 @@ export class CommandProcessor {
         return;
       }
       case "bracketInvalid": {
-        await this.say(`Not changed: ${cmd.why}.`);
+        await this.mark("refused", `Not changed: ${cmd.why}.`);
         return;
       }
       case "bracket": {
         // Michael's answer 4 of 2026-11-30: set with the limits (the same day a limit would change), stored in that day's record only.
         const target = await this.targetDay(now);
         if (!target) {
-          await this.say("I cannot find the next trading day in Alpaca's calendar, so there is no day to set a bracket for.");
+          await this.mark("refused", "I cannot find the next trading day in Alpaca's calendar, so there is no day to set a bracket for.");
           return;
         }
         if (!target.day) {
-          await this.say(`There is no limits request for ${dayWord(target.date)} yet, so the bracket was not changed. I post it after the market closes.`);
+          await this.mark("refused", `There is no limits request for ${dayWord(target.date)} yet, so the bracket was not changed. I post it after the market closes.`);
           return;
         }
         // Decided on the record as it is now, just before writing (the clock may have passed Armed meanwhile).
@@ -812,7 +1011,7 @@ export class CommandProcessor {
         const decision = decideBracket(latest, cmd.bracket, this.d.now(), m.at, target.mode);
         this.showList(target.date, target.mode);
         if (!decision.ok) {
-          await this.say(decision.reply);
+          await this.mark("refused", decision.reply);
           return;
         }
         const was = storedBracket(latest);
@@ -823,43 +1022,44 @@ export class CommandProcessor {
         const pct = storedCapped(latest);
         const room = pct !== null ? cappedTakeRoom(pct, cmd.bracket.takePct) : null;
         const off = pct !== null && room ? await this.cappedOffBy(target.date, latest, now, "bracket", { kind: "small_take", pct, takePct: cmd.bracket.takePct, largest: room.largest }) : "";
-        await this.say(`Bracket for ${dayWord(target.date)}: ${bracketInWords(cmd.bracket)}, for normal entries that day only.${off}`);
+        // The summary's "Bracket" line is the confirmation (the words are in `help bracket`); capped entries switched off by it: a warning.
+        if (off) await this.mark("warning", off.trim());
         return;
       }
       case "bracketDefault": {
         // Michael's backlog item of 2026-11-30: the day back to the default bracket, before Armed. The same day and timing as `bracket stop`.
         const target = await this.targetDay(now);
         if (!target) {
-          await this.say("I cannot find the next trading day in Alpaca's calendar, so there is no day to set a bracket for.");
+          await this.mark("refused", "I cannot find the next trading day in Alpaca's calendar, so there is no day to set a bracket for.");
           return;
         }
         if (!target.day) {
-          await this.say(`There is no limits request for ${dayWord(target.date)} yet, so the bracket was not changed. I post it after the market closes.`);
+          await this.mark("refused", `There is no limits request for ${dayWord(target.date)} yet, so the bracket was not changed. I post it after the market closes.`);
           return;
         }
         const latest = (await this.d.store.getDay(target.date)) ?? target.day;
         const decision = decideBracketDefault(latest, this.d.now(), m.at, target.mode, storedTrail(latest) !== null);
         this.showList(target.date, target.mode);
         if (!decision.ok) {
-          await this.say("already" in decision ? `The bracket for ${dayWord(target.date)} was already the default (${DEFAULT_BRACKET_IN_WORDS}), so nothing changed.` : decision.reply);
+          await this.mark("already" in decision ? "nochange" : "refused", "already" in decision ? `The bracket for ${dayWord(target.date)} was already the default (${DEFAULT_BRACKET_IN_WORDS}), so nothing changed.` : decision.reply);
           return;
         }
         await setPhase(this.d.store, target.date, BRACKET_PHASE, decision.value);
         this.d.log?.("bracket_default", { date: target.date, was: bracketInWords(decision.was) });
         // Michael's decision 2 of 2026-12-03 (about 5:20 PM) and choice 3 (about 5:45 PM, "Really off, both").
         const off = storedCapped(latest) !== null ? await this.cappedOffBy(target.date, latest, now, "bracket default", { kind: "bracket_default" }) : "";
-        await this.say(`Bracket for ${dayWord(target.date)}: back to the default, ${DEFAULT_BRACKET_IN_WORDS}, for normal entries that day.${off}`);
+        if (off) await this.mark("warning", off.trim()); // the confirmation: the summary (`help bracket`)
         return;
       }
       case "load": {
         const target = await this.targetDay(now);
         if (!target) {
-          await this.say("I cannot find the next trading day in Alpaca's calendar, so there is nothing to switch.");
+          await this.mark("refused", "I cannot find the next trading day in Alpaca's calendar, so there is nothing to switch.");
           return;
         }
         const { date, day, mode } = target;
         if (!day) {
-          await this.say(`There is no limits request for ${dayWord(date)} yet. I post it after the market closes.`);
+          await this.mark("refused", `There is no limits request for ${dayWord(date)} yet. I post it after the market closes.`);
           return;
         }
         // Decided again on the record as it is now, just before writing (the clock may have passed a deadline meanwhile).
@@ -867,7 +1067,7 @@ export class CommandProcessor {
         const decision = latest ? decideLoad(latest, cmd.on, this.d.now(), m.at, mode) : decideLoad(day, cmd.on, now, m.at, mode);
         this.showList(date, mode);
         if (!decision.ok || !latest) {
-          await this.say(decision.reply);
+          await this.mark("refused", decision.reply);
           return;
         }
         await setPhase(this.d.store, date, LOAD_PHASE, decision.value);
@@ -882,27 +1082,29 @@ export class CommandProcessor {
           lowered = ` \`trades\` lowered from ${latest.limits.maxTradesPerMinute} to ${MAX_TRADES_PER_MINUTE} (above ${MAX_TRADES_PER_MINUTE}, up to ${MAX_TRADES_PER_MINUTE_LOAD_DAY}, is for load days only).`;
           this.d.log?.("trades_lowered_for_load_off", { date, from: latest.limits.maxTradesPerMinute });
         }
-        // One short line (the mode line itself is in the list at the end of the reply).
-        await this.say(`${decision.reply.split("\n")[0]!}${lowered}${cappedOff}`);
+        // The summary's "Mode" line is the confirmation (the first line of decision.reply is in `help load`); `trades` lowered and capped
+        // entries switched off by it are warnings, kept whole.
+        if (lowered) await this.mark("warning", lowered.trim());
+        if (cappedOff) await this.mark("warning", cappedOff.trim());
         return;
       }
       case "approve":
       case "set": {
         const target = await this.targetDay(now);
         if (!target) {
-          await this.say("I cannot find the next trading day in Alpaca's calendar, so there is nothing to approve.");
+          await this.mark("refused", "I cannot find the next trading day in Alpaca's calendar, so there is nothing to approve.");
           return;
         }
         const { date, day, mode } = target;
         if (!day) {
-          await this.say(`There is no limits request for ${dayWord(date)} yet, so there is nothing to approve. I post it after the market closes.`);
+          await this.mark("refused", `There is no limits request for ${dayWord(date)} yet, so there is nothing to approve. I post it after the market closes.`);
           return;
         }
         this.showList(date, mode);
         const account = await this.d.broker.getAccount();
         const decision = decideLimits(day, cmd, account.equity, now, m.at, mode);
         if (!decision.ok) {
-          await this.say(decision.reply);
+          await this.mark("refused", decision.reply);
           return;
         }
         // The scheduler may have lapsed the day while we were talking to Alpaca: look again before writing.
@@ -910,7 +1112,7 @@ export class CommandProcessor {
         const latest = await this.d.store.getDay(date);
         const stillOpenForChange = latest && latest.status !== "lapsed" && (mode === "tighten" ? latest.closeAt !== null && this.d.now() < latest.closeAt : !(latest.openAt && this.d.now() >= latest.openAt));
         if (!latest || !stillOpenForChange) {
-          await this.say("Too late: the market opened while I was saving that, so that day's limits are fixed and nothing changed.");
+          await this.mark("refused", "Too late: the market opened while I was saving that, so that day's limits are fixed and nothing changed.");
           return;
         }
         // A changed cap after the day was armed must be set at Alpaca again, so arming is undone and the scheduler
@@ -919,15 +1121,13 @@ export class CommandProcessor {
         const { armed: _armed, ...phasesWithoutArmed } = latest.phases;
         const rearm = latest.phases.armed !== undefined && decision.patch.limits.borrowingCap !== latest.limits.borrowingCap;
         await this.d.store.updateDay(date, rearm ? { ...decision.patch, phases: { ...phasesWithoutArmed, rearm: this.d.now().toISOString() } } : decision.patch);
-        // One short line per command; the full list (with what is decided and what is waiting) ends the reply once.
-        // In a several-command message each reply is already named by its line, so the line is not repeated.
-        const what = cmd.kind === "set" ? `${cmd.name} ${cmd.value}` : cmd.name === "all" ? "approve" : `approve ${cmd.name}`;
-        let reply = `${this.prefix ? "" : `${what}: `}${cmd.kind === "approve" && cmd.name === "all" ? "all four limits accepted." : cmd.kind === "approve" ? "accepted." : "noted."}`;
-        if (rearm) reply += " The cap changed after arming, so I will set it at Alpaca again in a few seconds.";
+        // The summary's "Limits" line (every limit, and which are still waiting) is the confirmation; the words of the old one-line replies
+        // ("all four limits accepted.", "accepted.", "noted.") and of the limits list are in `help approve`. The cap set again at Alpaca, and
+        // the stop flag on, are warnings, kept whole.
+        if (rearm) await this.mark("warning", "The cap changed after arming, so I will set it at Alpaca again in a few seconds.");
         const flag = await this.d.store.getControl<StopFlag>(CONTROL_STOP).catch(() => null);
-        if (flag?.on && decision.patch.status === "approved") reply += ` **Note: the stop flag is ON (${flag.reason}), so there will be no entries until you type \`resume\`.**`;
+        if (flag?.on && decision.patch.status === "approved") await this.mark("warning", `**Note: the stop flag is ON (${flag.reason}), so there will be no entries until you type \`resume\`.**`);
         this.d.log?.("limits_decision", { status: decision.patch.status, limits: decision.patch.limits, mode, date });
-        await this.say(reply);
         return;
       }
     }
@@ -960,12 +1160,12 @@ export class CommandProcessor {
       next = await this.d.sessions.next(now);
     } catch (err) {
       this.d.log?.("exit_pair_not_stored", { sentOn: date, on, reason: "calendar", error: (err as Error).message });
-      await this.say(pairNotStoredReply(on, null, why, "calendar"));
+      await this.mark("refused", pairNotStoredReply(on, null, why, "calendar"));
       return;
     }
     if (!next) {
       this.d.log?.("exit_pair_not_stored", { sentOn: date, on, reason: "calendar" });
-      await this.say(pairNotStoredReply(on, null, why, "calendar"));
+      await this.mark("refused", pairNotStoredReply(on, null, why, "calendar"));
       return;
     }
     const nextWhy = next.date === date ? "" : why;
@@ -974,13 +1174,13 @@ export class CommandProcessor {
     if (!target || !target.isTradingDay) {
       const reason = target ? "not_trading_day" : "no_record";
       this.d.log?.("exit_pair_not_stored", { sentOn: date, on, reason, date: next.date });
-      await this.say(pairNotStoredReply(on, next.date, nextWhy, reason));
+      await this.mark("refused", pairNotStoredReply(on, next.date, nextWhy, reason));
       return;
     }
     const was = exitPairOn(target);
     await setPhase(this.d.store, next.date, EXIT_PAIR_PHASE, on ? "on" : "off");
     this.d.log?.("exit_pair_switch", { date: next.date, on, was, sentOn: date, nextTradingDay: true });
-    await this.say(pairNextReply(on, next.date, target.openAt ?? next.openAt, nextWhy, was));
+    this.setting(next.date); // the full words: `help pair`
   }
 
   // Capped entries (Michael's answers of 2026-12-03, capped.ts; answer 6: "today only, off each morning, any time that day, and stored for the
@@ -1012,14 +1212,15 @@ export class CommandProcessor {
       const refusal = cmd.on && day ? cappedOnRefusal(day, now, cmd.pct, sessionPhase(day, now) === "open" ? "today" : dayWord(date)) : null;
       if (refusal) {
         this.d.log?.("capped_not_stored", { date, on, ...pct, reason: "refused", why: refusal });
-        await this.say(cappedNotStoredReply(cmd, { date, next: false }, "", "refused", refusal));
+        await this.mark("refused", cappedNotStoredReply(cmd, { date, next: false }, "", "refused", refusal));
         return;
       }
       const was = storedCapped(day);
       const written = await setPhase(this.d.store, date, CAPPED_PHASE, cmd.on ? formatCapped(cmd.pct) : "off");
       this.d.dayWritten?.(written); // the strategy reads it at once, before the next pass reads the day again
       this.d.log?.("capped_switch", { date, on, ...pct, was });
-      await this.say(cappedReply(cmd, day, date, was, now));
+      this.setting(date); // the full words: `help capped`; a lapsed day: a warning, kept whole
+      if (day.status === "lapsed") await this.mark("warning", cappedReply(cmd, day, date, was, now));
       return;
     }
     const why = pairNextWhy(date, day);
@@ -1028,12 +1229,12 @@ export class CommandProcessor {
       next = await this.d.sessions.next(now);
     } catch (err) {
       this.d.log?.("capped_not_stored", { sentOn: date, on, ...pct, reason: "calendar", error: (err as Error).message });
-      await this.say(cappedNotStoredReply(cmd, { date: null, next: true }, why, "calendar"));
+      await this.mark("refused", cappedNotStoredReply(cmd, { date: null, next: true }, why, "calendar"));
       return;
     }
     if (!next) {
       this.d.log?.("capped_not_stored", { sentOn: date, on, ...pct, reason: "calendar" });
-      await this.say(cappedNotStoredReply(cmd, { date: null, next: true }, why, "calendar"));
+      await this.mark("refused", cappedNotStoredReply(cmd, { date: null, next: true }, why, "calendar"));
       return;
     }
     const nextWhy = next.date === date ? "" : why;
@@ -1042,19 +1243,19 @@ export class CommandProcessor {
     if (!target || !target.isTradingDay) {
       const reason = target ? "not_trading_day" : "no_record";
       this.d.log?.("capped_not_stored", { sentOn: date, on, ...pct, reason, date: next.date });
-      await this.say(cappedNotStoredReply(cmd, { date: next.date, next: true }, nextWhy, reason));
+      await this.mark("refused", cappedNotStoredReply(cmd, { date: next.date, next: true }, nextWhy, reason));
       return;
     }
     const refusal = cmd.on ? cappedOnRefusal(target, null, cmd.pct, "that day") : null;
     if (refusal) {
       this.d.log?.("capped_not_stored", { sentOn: date, on, ...pct, reason: "refused", why: refusal, date: next.date });
-      await this.say(cappedNotStoredReply(cmd, { date: next.date, next: true }, nextWhy, "refused", refusal));
+      await this.mark("refused", cappedNotStoredReply(cmd, { date: next.date, next: true }, nextWhy, "refused", refusal));
       return;
     }
     const was = storedCapped(target);
     await setPhase(this.d.store, next.date, CAPPED_PHASE, cmd.on ? formatCapped(cmd.pct) : "off");
     this.d.log?.("capped_switch", { date: next.date, on, ...pct, was, sentOn: date, nextTradingDay: true });
-    await this.say(cappedNextReply(cmd, next.date, target.openAt ?? next.openAt, nextWhy, was, storedBracket(target)?.takePct ?? null));
+    this.setting(next.date); // the full words: `help capped`
   }
 
   // R1 (Michael's item b of 2026-12-07, night, r1.ts; CC's reading R1-1): `r1 on` / `r1 off`, stored in one day's record exactly as `pair on`
@@ -1070,7 +1271,8 @@ export class CommandProcessor {
       const written = await setPhase(this.d.store, date, R1_PHASE, on ? "on" : "off");
       this.d.dayWritten?.(written);
       this.d.log?.("r1_switch", { date, on, was });
-      await this.say(r1Reply(on, day, date, was, now));
+      this.setting(date); // the full words: `help r1`; a lapsed day, or the close-out already run: a warning, kept whole
+      if (day.status === "lapsed" || day.phases?.closeout) await this.mark("warning", r1Reply(on, day, date, was, now));
       return;
     }
     const why = pairNextWhy(date, day);
@@ -1079,12 +1281,12 @@ export class CommandProcessor {
       next = await this.d.sessions.next(now);
     } catch (err) {
       this.d.log?.("r1_not_stored", { sentOn: date, on, reason: "calendar", error: (err as Error).message });
-      await this.say(r1NotStoredReply(on, null, why, "calendar"));
+      await this.mark("refused", r1NotStoredReply(on, null, why, "calendar"));
       return;
     }
     if (!next) {
       this.d.log?.("r1_not_stored", { sentOn: date, on, reason: "calendar" });
-      await this.say(r1NotStoredReply(on, null, why, "calendar"));
+      await this.mark("refused", r1NotStoredReply(on, null, why, "calendar"));
       return;
     }
     const nextWhy = next.date === date ? "" : why;
@@ -1092,13 +1294,13 @@ export class CommandProcessor {
     if (!target || !target.isTradingDay) {
       const reason = target ? "not_trading_day" : "no_record";
       this.d.log?.("r1_not_stored", { sentOn: date, on, reason, date: next.date });
-      await this.say(r1NotStoredReply(on, next.date, nextWhy, reason));
+      await this.mark("refused", r1NotStoredReply(on, next.date, nextWhy, reason));
       return;
     }
     const was = r1On(target);
     await setPhase(this.d.store, next.date, R1_PHASE, on ? "on" : "off");
     this.d.log?.("r1_switch", { date: next.date, on, was, sentOn: date, nextTradingDay: true });
-    await this.say(r1NextReply(on, next.date, target.openAt ?? next.openAt, nextWhy, was));
+    this.setting(next.date); // the full words: `help r1`
   }
 
   // The stop flag is the first thing a stop does; if it cannot be saved the broker side still gets its turn.
@@ -1485,26 +1687,26 @@ export class CommandProcessor {
     // Michael's item 1 of 2026-12-11 (evening): after today's close, or on a day with no session, stored for the next trading day, found as
     // `pair on` and `capped on` find it (pairGoesToToday). Before the close of a trading day, everything below is as before.
     if (!pairGoesToToday(day, now)) return void (await this.trailForNextDay(cmd, date, day, now));
-    if (day.status === "lapsed") return void (await this.say(`Today opened with limits undecided, so there is no trading and \`${word}\` changes nothing now. ${later}.`));
+    if (day.status === "lapsed") return void (await this.mark("refused", `Today opened with limits undecided, so there is no trading and \`${word}\` changes nothing now. ${later}.`));
     // Michael's answer of 2026-12-11 (evening), on group 2's round 3 finding: before the day's session opens (the morning, and from 11:00 PM
     // Central the evening before, when the date in New York is already that day) the replies name the day and `trail off` clears the switch.
     if (sessionPhase(day, now) === "before_open") return void (await this.trailBeforeOpen(cmd, date, day, now));
     const was = storedTrail(day);
     if (!cmd.on) {
-      if (!trailUsed(day)) return void (await this.say("Trailing has not been on today, so `trail off` changes nothing."));
+      if (!trailUsed(day)) return void (await this.mark("nochange", "Trailing has not been on today, so `trail off` changes nothing."));
       const written = await setPhase(this.d.store, date, TRAIL_PHASE, "off", { [TRAIL_UNCAPPED_PHASE]: nextSpans(day, false, now) });
       this.d.dayWritten?.(written);
       this.d.log?.("trail_switch", { date, on: false, was: was !== null });
       const left = uncappedLeft(written, await this.d.store.listOrders(date));
-      await this.say(
-        `Trailing off for today${was ? "" : " (it was off already)"}: no more raises, and new entries get the bracket's own take-profit. Stops already raised stay where they are.${left ? ` Left over: ${left}. Each keeps its stop as it is now and a take-profit ${UNCAPPED_TAKE_PCT}% away until it exits or the close-out sells it (an entry not filled yet gets the same if it fills).` : ""} A later \`trail on uncapped\` today trails them again from where their stops stand.`,
-      );
+      // The summary's "Trail" line is the confirmation (the words are in `help trail`); what is left over is a note, kept whole.
+      this.setting(date);
+      if (left) await this.mark("note", `Left over: ${left}. Each keeps its stop as it is now and a take-profit ${UNCAPPED_TAKE_PCT}% away until it exits or the close-out sells it (an entry not filled yet gets the same if it fills).`);
       return;
     }
     const s = cmd.settings;
     const b = storedBracket(day);
     const why = trailOnRefusals(day, s, "today");
-    if (why.length > 0 || !b) return void (await this.say(`Trailing not switched on: ${why.join("; and ")}.`));
+    if (why.length > 0 || !b) return void (await this.mark("refused", `Trailing not switched on: ${why.join("; and ")}.`));
     // What an earlier `trail on uncapped` of the day left, trailed again (TRAIL_AGAIN_AFTER_OFF).
     const again = !was && s.uncapped ? uncappedLeft(day, await this.d.store.listOrders(date)) : null;
     const lastEntryAt = day.closeAt ? addMinutes(day.closeAt, -MIN_MINUTES_BEFORE_CLOSE) : null;
@@ -1512,9 +1714,11 @@ export class CommandProcessor {
     const written = await setPhase(this.d.store, date, TRAIL_PHASE, formatTrail(s), { [TRAIL_UNCAPPED_PHASE]: nextSpans(day, s.uncapped, now) });
     this.d.dayWritten?.(written);
     this.d.log?.("trail_switch", { date, on: true, was: was !== null, uncapped: s.uncapped, distancePct: s.distancePct, startPct: s.startPct, stepPct: s.stepPct });
-    await this.say(
-      `Trailing on for today${was ? " (it was already on)" : ""}: ${trailInWords(s, b.stopPct)}.${noEntries ? ` No entries are left today (last entry ${centralClock(lastEntryAt!)}), so no new position will be trailed.` : s.uncapped ? ` Entries sent from now on get a take-profit ${UNCAPPED_TAKE_PCT}% away instead of ${b.takePct}%; only uncapped entries are trailed.` : ""}${again ? ` Trailed again from where their stops stand: ${again}.` : ""} ${trailExplained(s, b.stopPct)} ${RAISES_PAUSE} Not in a load window. Off again at the start of the next trading day, or with \`trail off\`.`,
-    );
+    // The summary's "Trail" line is the confirmation (the words are in `help trail`); no entries left today is a warning and what is trailed
+    // again a note, each kept whole.
+    this.setting(date);
+    if (noEntries) await this.mark("warning", `No entries are left today (last entry ${centralClock(lastEntryAt!)}), so no new position will be trailed.`);
+    if (again) await this.mark("note", `Trailed again from where their stops stand: ${again}.`);
   }
 
   // `trail on uncapped` / `trail off` on a trading day before its session opens (Michael's answer of 2026-12-11, evening, on group 2's round 3
@@ -1528,13 +1732,13 @@ export class CommandProcessor {
     if (!cmd.on) {
       if (!trailUsed(day)) {
         this.d.log?.("trail_not_stored", { date, on: false, reason: "nothing_stored", beforeOpen: true });
-        await this.say(trailOffNothingReply(head));
+        await this.mark("nochange", trailOffNothingReply(head));
         return;
       }
       const written = await clearPhases(this.d.store, date, [TRAIL_PHASE, TRAIL_UNCAPPED_PHASE]);
       this.d.dayWritten?.(written);
       this.d.log?.("trail_switch", { date, on: false, was: was !== null, cleared: true, beforeOpen: true });
-      await this.say(trailOffClearedReply(head));
+      this.setting(date); // the full words: `help trail`
       return;
     }
     const s = cmd.settings;
@@ -1542,13 +1746,13 @@ export class CommandProcessor {
     const refusals = trailOnRefusals(day, s, "that day");
     if (refusals.length > 0 || !b) {
       this.d.log?.("trail_not_stored", { date, on: true, reason: "refused", why: refusals.join("; "), beforeOpen: true });
-      await this.say(`Nothing was stored: \`trail on${s.uncapped ? " uncapped" : ""}\` is for ${head}, and ${refusals.join("; and ")}.`);
+      await this.mark("refused", `Nothing was stored: \`trail on${s.uncapped ? " uncapped" : ""}\` is for ${head}, and ${refusals.join("; and ")}.`);
       return;
     }
     const written = await setPhase(this.d.store, date, TRAIL_PHASE, formatTrail(s), { [TRAIL_UNCAPPED_PHASE]: nextSpans(day, s.uncapped, now) });
     this.d.dayWritten?.(written);
     this.d.log?.("trail_switch", { date, on: true, was: was !== null, uncapped: s.uncapped, distancePct: s.distancePct, startPct: s.startPct, stepPct: s.stepPct, beforeOpen: true });
-    await this.say(trailOnStoredReply(s, b, head, was !== null));
+    this.setting(date); // the full words: `help trail`
   }
 
   // `trail on uncapped` / `trail off` after today's close, or on a day with no session (Michael's item 1 of 2026-12-11, evening): stored in the
@@ -1566,12 +1770,12 @@ export class CommandProcessor {
       next = await this.d.sessions.next(now);
     } catch (err) {
       this.d.log?.("trail_not_stored", { sentOn: date, on, reason: "calendar", error: (err as Error).message });
-      await this.say(trailNotStoredReply(word, null, why, "calendar"));
+      await this.mark("refused", trailNotStoredReply(word, null, why, "calendar"));
       return;
     }
     if (!next) {
       this.d.log?.("trail_not_stored", { sentOn: date, on, reason: "calendar" });
-      await this.say(trailNotStoredReply(word, null, why, "calendar"));
+      await this.mark("refused", trailNotStoredReply(word, null, why, "calendar"));
       return;
     }
     const nextWhy = next.date === date ? "" : why;
@@ -1580,19 +1784,19 @@ export class CommandProcessor {
     if (!target || !target.isTradingDay) {
       const reason = target ? "not_trading_day" : "no_record";
       this.d.log?.("trail_not_stored", { sentOn: date, on, reason, date: next.date });
-      await this.say(trailNotStoredReply(word, next.date, nextWhy, reason));
+      await this.mark("refused", trailNotStoredReply(word, next.date, nextWhy, reason));
       return;
     }
     const openAt = target.openAt ?? next.openAt;
     if (!cmd.on) {
       if (!trailUsed(target)) {
         this.d.log?.("trail_not_stored", { sentOn: date, on, reason: "nothing_stored", date: next.date });
-        await this.say(trailOffNothingReply(nextDayHead(next.date, openAt, nextWhy)));
+        await this.mark("nochange", trailOffNothingReply(nextDayHead(next.date, openAt, nextWhy)));
         return;
       }
       await clearPhases(this.d.store, next.date, [TRAIL_PHASE, TRAIL_UNCAPPED_PHASE]);
       this.d.log?.("trail_switch", { date: next.date, on: false, was: storedTrail(target) !== null, cleared: true, sentOn: date, nextTradingDay: true });
-      await this.say(trailOffClearedReply(nextDayHead(next.date, openAt, nextWhy)));
+      this.setting(next.date); // the full words: `help trail`
       return;
     }
     const s = cmd.settings;
@@ -1600,13 +1804,13 @@ export class CommandProcessor {
     const refusals = trailOnRefusals(target, s, "that day");
     if (refusals.length > 0 || !b) {
       this.d.log?.("trail_not_stored", { sentOn: date, on, reason: "refused", why: refusals.join("; "), date: next.date });
-      await this.say(`Nothing was stored: \`trail on${s.uncapped ? " uncapped" : ""}\` is for ${dayWord(next.date)}, the next trading day${nextWhy ? ` (${nextWhy})` : ""}, and ${refusals.join("; and ")}.`);
+      await this.mark("refused", `Nothing was stored: \`trail on${s.uncapped ? " uncapped" : ""}\` is for ${dayWord(next.date)}, the next trading day${nextWhy ? ` (${nextWhy})` : ""}, and ${refusals.join("; and ")}.`);
       return;
     }
     const was = storedTrail(target);
     await setPhase(this.d.store, next.date, TRAIL_PHASE, formatTrail(s), { [TRAIL_UNCAPPED_PHASE]: nextSpans(target, s.uncapped, now) });
     this.d.log?.("trail_switch", { date: next.date, on: true, was: was !== null, uncapped: s.uncapped, distancePct: s.distancePct, startPct: s.startPct, stepPct: s.stepPct, sentOn: date, nextTradingDay: true });
-    await this.say(trailOnStoredReply(s, b, nextDayHead(next.date, openAt, nextWhy), was !== null));
+    this.setting(next.date); // the full words: `help trail`
   }
 
   // The status line: on (its settings), or off with what it left over; nothing on a day it was never on.
