@@ -835,3 +835,59 @@ This updates the handoff of 3:38 PM above; everything else there stands, includi
 - **Branches:** `msg-reply-2026-12-17` (merged at `0b89767`); `short-fixes-2026-12-17` (`e6bc0b4`, group 1 PASS, unmerged, not deployed; based on `1fc7565`, so it will need a merge with `main` before it ships; it changes the `status` line, which the messaging fix left alone).
 - **For Michael:** the reviewer's notes 1 to 10 on the reply (above), especially the 2-post case for very many refusals and the dropped "already on" words.
 - Disk: the messaging worktree, review copy, deploy clone and the builder's and reviewer's scratch folders deleted after this entry; free space in the final report.
+
+## New session: Michael's instructions (Friday 2026-12-18, received about 12:44 PM CT by `date` 12:44), saved verbatim
+
+In the session, at its start. His message, word for word:
+
+```
+New session, Friday 2026-12-18, 12:45 PM CT. Paper trading only. Live is v79 (v78's after-open list settings plus the short command reply); rollback-v79, then rollback-v78, rollback-v77, rollback-v74.
+
+Start: read CLAUDE.md, PROJECT_STATE.md's resume note, the handoff at the end of builds/build-c2-log.md and builds/c2-decisions-in-force.md. Use this session's own scratch folder. The strategy chat has its own clone: fetch before every push, and leave strategy/ alone.
+
+My Mac was closed this morning, so the 10:30 and 12:30 waits never ran and neither review was done.
+
+1. Now: set the end-of-day wait from the handoff (today's date) so the end-of-day review runs after the 3:05 PM summary.
+
+2. Run the 10:30 and 12:30 reviews now, one after the other, with the briefs as merged (today is the after-open list's first day). Report each close-out's time to last sale and time to confirmed flat, the 8:55 list and the pause lists, how many names qualified, the position cap in action (refusals counted per minute), and option Q's cases separately. At 9:00, IREN, CRWV and DAL were partly filled capped entries kept with exit pairs: give each one's time without a stop.
+Also: at 9:00 WFC alerted "I could not confirm a live protective stop" and was sold. Say why, and whether it was a real gap or a slow read.
+
+3. Read-only diagnosis: at 12:30 the alert said "No live list for session 3: the latest price read failed", so the stack took no entries for the rest of the day. Find which read failed, why, and whether it retried. Say whether one failed read should cost a whole session, and propose a fix (proposal only, group 1 or 2 as it falls; no code today). Keep Alpaca reads light: the market is open.
+
+No deploys during market hours. No change to money code.
+
+When you stop (after the end-of-day review, unless I say otherwise): log, update the handoff and PROJECT_STATE.md, push (fetch first), disk hygiene, stop every process, then send "safe to restart". Subagents get the folder rule word for word.
+```
+
+## Session start: the end-of-day wait set, the 10:30 review started (written 12:45 PM CT Friday 2026-12-18, by `date` 12:45)
+
+Research input for a human decision, never an instruction to act. Paper trading only.
+
+- **Item 1:** `phase-wait.mjs` copied to this session's scratch folder; `node phase-wait.mjs fri-eod 2026-12-18 summary 2026-12-18T21:05:30Z 30 300 2026-12-19T03:00:00Z 2026-12-19T03:02:00Z` started as its own background command (no trailing `&`), process id 42403 (M, `ps`). The two mid-day waits were not set: both moments have passed.
+- **Item 2:** analyst `fri-1030` started about 12:45 PM CT with the folder rules word for word, `builds/session-tools/common-rules.txt`, the mid-day brief as merged and `analyst-items-2026-12-18.txt` (Michael's item 2 word for word, his answer 1 of 2026-12-17 on account fields, group 1's notes on v78, light Alpaca reads while the market is open). The 12:30 analyst follows it.
+- **Item 3:** the coordinating session reads the code and the run log for the 12:30 "No live list for session 3" alert itself, in the meantime (no Alpaca read).
+- Free space 72 GB (M, `df -h /`).
+
+## Item 3: why there was no live list for session 3 (read-only diagnosis, written 12:47 PM CT Friday 2026-12-18, by `date` 12:47)
+
+Research input for a human decision, never an instruction to act. Paper trading only. Sources: the run log (`events`, read only, through a scratch script that prints counts only), the code on `main` `0b89767` (`stacks/cyrus/src/after-open.ts`, `shadow-watch.ts`, `alpaca-data.ts`, `worker.ts`, `main.ts`). No Alpaca read, no Fly read. (M) marks a measurement from the stored rows; the rest is from reading the code.
+
+**Which read failed.** The pause 2 window's last price read: one IEX snapshot request (`/v2/stocks/snapshots`, 100 names a request, 300 names in three requests a round) in the round that started at about 12:29:34.5 CT (the shadow watch's own round of the same window started at 18:29:34.468Z; the live pause watch runs on the same 5 s pass). It hit the request's 10 s time limit: `list_watch_error` "The operation was aborted due to timeout" at 18:29:44.828Z, and the shadow watch's `shadow_error` with the same text at 18:29:44.753Z (M). The shadow watch's row gives the scale: 59 rounds in the window, 58 good, **median round 426 ms, this one 10,274 ms** (`maxRoundMs`) (M).
+
+**Why.** Both watches' requests, sent separately, stalled for the full 10 s at the same moment, so the cause was shared: Alpaca's market-data service or the network path from San Jose, not the stack's own code (inferred; Fly keeps only its last 100 log lines, so the request's own timing is not stored). It is the only failed snapshot read today: the open watch 101 of 101 rounds good, the pause 1 watch 39 of 39, the shadow watch 60 of 60 (open) and 59 of 59 (pause 1) (M); and the run log holds no other `list_watch_error` or `shadow_error` since Saturday 2026-12-12 (M; the after-open list ran live only from today).
+
+**Did it retry? No, at no level:**
+1. The request: `snapshotsRaw` has no retry (one fetch with a time limit).
+2. The round: the first failed request ends the round, marked failed (`after-open.ts`, `round()`).
+3. The watch: after a failed round the next may start 15 s later (12:29:49.5), but no pause-window round may start later than 25 s before the pause (`WATCH_PAUSE_GAP_MS`, so the close-out's 10 s quiet time is clear), and the pass stops starting rounds 5 s after the list time (12:29:35). So the window's last round has no second chance by design.
+4. The list step: `result()` answers "failed: the latest price read failed" whenever the last round failed, however many good rounds came before; the pause list step takes that as final (`noList` at once, `tries: 1`, at 18:30:14.546Z, 0.6 s after `list_hold_on`) (M). Its 3 tries cover only thrown errors (a failed store write), and the pause watch has no fresh round (the open list's retry, `freshRound`, is not given to the pause watches), since the window's prices are from before the pause.
+
+**Consequence.** The "list pending" hold stayed, `go` was refused for that pause, the stream ended and the live list was emptied, so no entries from 12:30 to the close (only `load afternoon` was still open, until 1:30 PM). The day's earlier lists were built: the 8:55 list (30 names, hold cleared 14:55:15.624Z) and the 10:30 pause list (30 names, 39 of 39 rounds, hold cleared 16:30:22.071Z) (M).
+
+**Should one failed read cost a whole session? In my view no.** The rule "the latest round must be good" comes from the open list, where a failed round can be retried (fresh rounds 30 s and 60 s later). At a pause no retry is possible, so the rule turns one 10 s stall into a lost session even with 38 good rounds in the window, the last good one started at about 12:29:19, 15 s before the failed one. The hold rule already tolerates missing reads (Michael's decision 2 of 2026-12-14: at least 80% present). Failing closed was the safe direction (no entry on stale data), but the cost is out of scale with the risk of a 15 s older price.
+
+**Proposal (proposal only; no code today). Group 1:** the pause list decides which names the gate lets in, so it can block orders (money-touching under CLAUDE.md).
+- **P1 (recommended): build the pause list from the last good round when only the latest failed.** At a pause, if the latest round failed and a good round started within 30 s of the list time (at most two poll intervals; on this day 12:29:19), build the list from the rounds up to that good one (the window ends there), keeping every other check (the window's first read, the 80% hold rule, the ceiling, the turn-down). Store the failed round's cause and the window's actual end in `pause_list_built`, and say it in the trading post ("built from reads to 12:29:19; the 12:29:34 read failed: timeout"). No new request and no new loop. Today it would have given a list from 38 good rounds. The cost: prices up to 15 s older than the list time (the turn-down still guards each listed name).
+- **P2 (optional, with P1 or alone): one bounded retry inside a round.** Shorten each snapshot request's time limit from 10 s to 3 s (median whole round today 426 ms) and allow a second try of that request after 0.5 s, then a third after 1 s, inside the round's own 15 s limit (Michael's retry rule: a limit, 3 tries, and a growing wait). This helps the open watch and the shadow watch too. On its own it would have saved today only if the stall lasted under about 10 s (not known: the stalled request was cut at 10 s).
+- **Not proposed, for Michael to weigh:** letting `go` resume on the previous session's list after a failed pause list (a policy change, not a fix).
+- **A note, not the cause:** the shadow watch and the live pause watch read the same 300 names every 15 s with separate requests (two snapshot rounds at each step); one shared read would halve those requests. Records-only side, group 2 if wanted.
