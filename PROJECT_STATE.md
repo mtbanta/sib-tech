@@ -39,11 +39,7 @@ The earlier resume note of 2026-12-08 (3:00 AM CT) and the build-night paragraph
 - Michael's answers and requests of 2026-12-17 are entries 210 to 212 of `builds/c2-decisions-in-force.md`.
 - Paper trading only; research input for a human decision, never an instruction to act.
 
-**Resume note, 2026-12-16 (Wednesday, 11:07 PM CT, by `date` 23:06).** Read the C2 log's "Handoff for the next session (written 11:07 PM CT Wednesday 2026-12-16, by `date` 23:06)" first; it replaces the note below for everything it covers.
-- **Live:** v77 (`3b3884c`), close-out at 15; rollback `rollback-v77`, then `rollback-v74`.
-- **Tonight:** Friday's release (the after-open list's six settings and the shadow watch's pause reference record) on `friday-2026-12-18`, **group 1 PASS in round 2 on `541b6c0`**, not merged, not deployed; the review briefs **group 2 PASS in round 3**, merged into `main`; the 2:30 week plan written (`builds/plan-friday-and-230-week-2026-12.md`); entry 209 added to the decisions file.
-- **Thursday 2026-12-17:** v77 and the normal list; the three waits before 10:25 AM CT; after the 3:05 PM summary and before 8:00 AM Friday, deploy `541b6c0` by the plan's Part A and confirm the eight values in `worker_started`.
-- Paper trading only; research input for a human decision, never an instruction to act.
+The resume note of 2026-12-16 (Wednesday, 11:07 PM CT) is in `PROJECT_STATE-archive-24.md`, word for word (split 24, 2026-12-18, about 12:50 PM CT (by `date` 12:49), at the session restart). No item in it is still open that the notes above and the C2 log do not carry.
 
 The resume note of 2026-12-16 (Wednesday, 10:21 PM CT) is in `PROJECT_STATE-archive-23.md`, word for word (split 23, 2026-12-17, about 7:42 AM CT (by `date` 07:42), at the session restart). No item in it is still open that the note above and the C2 log do not carry.
 
