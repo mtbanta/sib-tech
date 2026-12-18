@@ -19,6 +19,7 @@ import type { Signal } from "../src/strategy.ts";
 import { FakeBroker, order } from "./helpers.ts";
 import { SimBroker } from "./sim-broker.ts";
 import { D, rig, settle, z } from "./rig.ts";
+import { helpTopic } from "../src/commands.ts";
 
 const upd = (event: string, o: Parameters<typeof order>[0], positionQty: number | null, atMs: number | null = null, extra: Partial<TradeUpdate> = {}): TradeUpdate => ({ event, order: order(o), positionQty, atMs, ...extra });
 
@@ -480,8 +481,11 @@ test("decision 5, commands: `trades 150` needs `load on` (in the same message, e
   let d = (await r.store.getDay(D))!;
   assert.deepEqual([d.limits.maxTradesPerMinute, d.phases.load, d.status], [150, "on", "approved"]);
   const reply = r.said("commands").at(-1)!;
-  assert.ok(reply.indexOf("**trades 150**") < reply.indexOf("**load on**"), "the replies keep the order the lines were written in");
-  assert.ok(reply.includes("the ceiling is 150 on this load day until the mid-day pause, then 100"), reply);
+  // Michael's messaging fix of 2026-12-17: one summary for the block (150 a minute, a load day); the ceiling words are in `help trades`.
+  assert.ok(reply.startsWith("**Monday 2026-11-02: set (approved)**\n- Limits: position $1000, loss stop $200, 150 orders a minute, borrowing cap 1 (no borrowing)\n"), reply);
+  assert.ok(reply.includes("\n- Mode: load day (cheap list,"), reply);
+  assert.equal(reply.split("**Monday 2026-11-02: set").length - 1, 1, "one summary for the message: " + reply);
+  assert.ok(helpTopic("trades").includes("the ceiling is 150 on this load day until the mid-day pause, then 100"), helpTopic("trades"));
   r.ownerSays("load off", "2026-11-01T22:22:00Z");
   await r.at("2026-11-01T22:22:10Z");
   d = (await r.store.getDay(D))!;

@@ -48,7 +48,9 @@ test("off by default: a normal day with a bracket and no switch sends the same m
   const a = await worker("position 500\napprove\nbracket stop 1% take 2%", {}, { at: "14:40:00", prices: RAMP });
   assert.equal(a.entries.length, 1);
   assert.deepEqual(a.entries[0], { symbol: "AAA", qty: 9, stopPrice: 49.9, takeProfitPrice: 51.41, referencePrice: 50.4, clientOrderId: "cyrus-20261102-AAA-1" });
-  assert.ok(!a.said.some((t) => /capped/i.test(t)), "nothing about capped entries is said while the switch is off");
+  // (Michael's messaging fix of 2026-12-17: the day's summary now lists the switch, "- Capped entries: off"; nothing else about capped entries.)
+  assert.ok(a.said.some((t) => t.includes("\n- Capped entries: off\n")), "the summary shows the switch off");
+  assert.ok(!a.said.some((t) => /capped/i.test(t.split("\n").filter((l) => l !== "- Capped entries: off").join("\n"))), "nothing about capped entries is said while the switch is off");
 });
 
 const OFF_CASES: Array<{ name: string; evening: string; phases: Record<string, string>; at: string; prices: number[] }> = [

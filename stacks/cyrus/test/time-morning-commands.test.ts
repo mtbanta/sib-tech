@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { etDate, etInstant, centralClock } from "../src/time.ts";
 import { ensureDay, formatLimitsRequest, parseCommand, decideLimits, NextSessionFinder } from "../src/morning.ts";
-import { CommandProcessor } from "../src/commands.ts";
+import { CommandProcessor, helpTopic } from "../src/commands.ts";
 import { MemoryStore, CONTROL_STOP, CONTROL_COMMAND_CURSOR, type StopFlag } from "../src/store.ts";
 import { FakeBroker, FakeBot, liquidatorFor, order, settings } from "./helpers.ts";
 
@@ -144,7 +144,10 @@ test("approve, with an overrule, before the open: approved only when all four ar
   await s.proc.poll();
   day = (await s.store.getDay(D))!;
   assert.equal(day.status, "approved");
-  assert.ok(s.bot.last().startsWith("approve cap: accepted.") && s.bot.last().includes("All four decided: trading is allowed within these"), s.bot.last());
+  // Michael's messaging fix of 2026-12-17: the reply is the day's summary (approved, nothing waiting); the old words are in `help approve`.
+  assert.match(s.bot.last(), /^\*\*Monday 2026-11-02: set \(approved\)\*\*\n- Limits: position \$\d+, loss stop \$150, 5 orders a minute, borrowing cap 1 \(no borrowing\)\n/);
+  assert.ok(!s.bot.last().includes("(waiting)") && !s.bot.last().includes("Not all decided yet"), s.bot.last());
+  assert.ok(helpTopic("approve").includes("approve cap: accepted.") && helpTopic("approve").includes("All four decided: trading is allowed within these"), helpTopic("approve"));
   assert.equal(s.broker.count("setAccountConfig"), 0, "approving never touches Alpaca; the cap is set when the day is armed");
 });
 

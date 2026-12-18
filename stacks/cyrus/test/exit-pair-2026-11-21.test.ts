@@ -16,6 +16,7 @@ import { EXIT_PAIR_PHASE, exitPairOn, isExitPair, pairBroken, pairTakeProfitFor 
 import { SimBroker } from "./sim-broker.ts";
 import { D } from "./rig.ts";
 import { STORED_INFO_EVENTS } from "../src/run-log.ts";
+import { helpTopic, pairNextWhy } from "../src/commands.ts";
 
 const MID = Date.UTC(2026, 10, 2, 15, 0); // 9:00 AM Central on the rig's day, in the session
 const CLOSE = new Date(Date.UTC(2026, 10, 2, 21, 0));
@@ -387,11 +388,14 @@ test("`pair on` / `pair off` (the worker): stored in today's record and answered
   r.ownerSays("pair on", "15:00:05");
   await r.at("15:00:10");
   assert.equal(exitPairOn(await r.store.getDay(D)), true);
-  assert.ok(r.said("commands").some((t) => t.startsWith("Exit pairs on for today")));
+  // Michael's messaging fix of 2026-12-17: the reply is the day's summary; the old words are in `help pair`.
+  const mon = "**Monday 2026-11-02: set (approved)**\n";
+  assert.ok(r.said("commands").some((t) => t.startsWith(mon) && t.includes("\n- Exit pairs: on\n")), JSON.stringify(r.said("commands")));
+  assert.ok(helpTopic("pair").includes("In its session: Exit pairs on for today, <day>: "), helpTopic("pair"));
   r.ownerSays("pair off", "15:00:15");
   await r.at("15:00:20");
   assert.equal(exitPairOn(await r.store.getDay(D)), false);
-  assert.ok(r.said("commands").some((t) => t.startsWith("Exit pairs off for today")));
+  assert.ok(r.said("commands").some((t) => t.startsWith(mon) && t.includes("\n- Exit pairs: off\n")), JSON.stringify(r.said("commands")));
 
   const { rig } = await import("./rig.ts");
   const sat = new SimBroker(Date.UTC(2026, 10, 7, 16, 0)); // Saturday 2026-11-07
@@ -401,7 +405,9 @@ test("`pair on` / `pair off` (the worker): stored in today's record and answered
   s.ownerSays("pair on", "2026-11-07T16:00:05Z");
   await s.at("2026-11-07T16:00:10Z");
   // Piece b of 2026-12-02: stored for Monday, and the reply names both days.
-  assert.ok(s.said("commands").some((t) => t.startsWith("Exit pairs on stored for Monday 2026-11-09, the next trading day (its session opens at 8:30 AM CT), because Saturday 2026-11-07 (the date now in New York) is not a trading day.")), JSON.stringify(s.said("commands")));
+  // Michael's messaging fix of 2026-12-17: the reply is Monday's summary; why it went to Monday is pairNextWhy's text (also in `help pair`).
+  assert.ok(s.said("commands").some((t) => t.startsWith("**Monday 2026-11-09: set (pending)**\n") && t.includes("\n- Exit pairs: on\n")), JSON.stringify(s.said("commands")));
+  assert.equal(pairNextWhy("2026-11-07", await s.store.getDay("2026-11-07")), "Saturday 2026-11-07 (the date now in New York) is not a trading day");
   assert.equal(exitPairOn(await s.store.getDay("2026-11-07")), false);
   assert.equal(exitPairOn(await s.store.getDay("2026-11-09")), true);
 });

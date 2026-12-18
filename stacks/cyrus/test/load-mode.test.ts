@@ -10,6 +10,7 @@ import { Governor } from "../src/governor.ts";
 import { formatSummary } from "../src/summary.ts";
 import { MemoryStore, type DayRecord, type OrderRecord } from "../src/store.ts";
 import { FakeBroker, order } from "./helpers.ts";
+import { helpTopic } from "../src/commands.ts";
 import { D, rig, settle, z } from "./rig.ts";
 
 const RAMP = [...Array(12).fill(50), 50.4]; // twelve prints at 50, then an uptick: one signal at 50.40
@@ -41,7 +42,9 @@ test("load on: the day becomes a load day, the reply and the morning review show
   const d = (await r.store.getDay(D))!;
   assert.equal(d.phases.load, "on");
   assert.equal(d.status, "approved", "approve still covers the four limits");
-  assert.ok(r.said("commands").some((t) => t.includes("will be a **load day**")));
+  // Messaging fix of 2026-12-17: the reply is the day's summary (its Mode line); the old words are in `help load`.
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Monday 2026-11-02: set (approved)**\n") && t.includes("\n- Mode: load day (cheap list, 1 share churn, at most $75 a position until the mid-day pause, then a normal day)")));
+  assert.ok(helpTopic("load").includes("<day> will be a **load day**"));
   assert.ok(r.said("commands").some((t) => t.includes("Good morning") && t.includes("mode: **LOAD DAY**")), "the morning review shows it");
   assert.ok(r.said("commands").some((t) => t.startsWith("Armed for") && t.includes("**Load day:**")));
 });
@@ -74,7 +77,8 @@ test("load on is refused from the morning screen on; after Armed only load off, 
   on.ownerSays("load off", "14:50:00");
   await on.at("14:50:10");
   assert.equal((await on.store.getDay(D))!.phases.load, "ended");
-  assert.ok(on.bot.last().includes("Load window switched off"));
+  assert.ok(on.bot.last().includes("\n- Mode: load window switched off (still at most $75 a position until the mid-day pause, then a normal day)"), on.bot.last());
+  assert.ok(helpTopic("load").includes("Load window switched off"));
 });
 
 test("a day whose request was posted before load mode existed gets no separate note since the speed release (one limits post): the mode is line 5 of every list, and the day is marked as shown", async () => {

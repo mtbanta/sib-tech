@@ -8,7 +8,7 @@
 // Every test ends on its own.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CAPPED_PHASE, cappedCushion, cappedLimitPrice } from "../src/capped.ts";
+import { CAPPED_PHASE, cappedCushion, cappedLimitPrice, cappedNextReply, cappedReply } from "../src/capped.ts";
 import { ensureDay, NextSessionFinder } from "../src/morning.ts";
 import { MemoryStore, setPhase, type DayRecord } from "../src/store.ts";
 import { CommandProcessor } from "../src/commands.ts";
@@ -46,11 +46,15 @@ const switchRows = (w: Awaited<ReturnType<typeof cmdWorld>>) => w.events.filter(
 test("note 9: `bracket default` after `capped on`, in the morning before Armed: today's switch set to off, the worker told, the reply names the day, one row with no sentOn", async () => {
   const w = await cmdWorld(MORNING);
   await setPhase(w.store, D, "bracket", "stop 1.00 take 2.00");
-  assert.match(await w.send("capped on"), /^Capped entries on for Monday 2026-11-02 \(its session opens at 8:30 AM CT\), cushion 0\.2%/);
+  // (Michael's messaging fix of 2026-12-17: the reply is the day's summary; the words, still made by cappedReply, are in `help capped`.)
+  const mDay = (await w.store.getDay(D))!;
+  const on = await w.send("capped on");
+  assert.ok(on.startsWith("**Monday 2026-11-02: set (pending)**\n") && on.includes("\n- Capped entries: on, cushion 0.2%, 5 s\n"), on);
+  assert.match(cappedReply({ on: true, pct: 0.2 }, mDay, D, null, new Date(MORNING)), /^Capped entries on for Monday 2026-11-02 \(its session opens at 8:30 AM CT\), cushion 0\.2%/);
   assert.equal(await cappedOf(w.store, D), "on 0.20");
   const nWritten = w.written.length;
   const reply = await w.send("bracket default");
-  assert.ok(reply.endsWith(" Capped entries are off for Monday 2026-11-02: they need a bracket."), reply);
+  assert.ok(reply.endsWith("\n**Warning** `bracket default`: Capped entries are off for Monday 2026-11-02: they need a bracket."), reply);
   assert.equal(await cappedOf(w.store, D), "off");
   assert.equal(await cappedOf(w.store, T), undefined, "the next day untouched");
   assert.ok(w.written.slice(nWritten).some((d) => d.tradeDate === D && d.phases[CAPPED_PHASE] === "off"), "the worker was told of today's record with the switch off");
@@ -100,17 +104,27 @@ test("note 3: the stop reply's clause whenever a buy is partly filled and still 
 test("note 4: the `capped on` reply offers only cushions the day's take-profit accepts", async () => {
   const one = await cmdWorld(SESSION);
   await setPhase(one.store, D, "bracket", "stop 1.00 take 1.00");
+  // (Michael's messaging fix of 2026-12-17: the reply is the day's summary; the cushions offered are in the words cappedReply and
+  // cappedNextReply still make, shown by `help capped`, so they are checked there.)
+  const d1 = (await one.store.getDay(D))!;
   const r1 = await one.send("capped on");
-  assert.ok(r1.endsWith(" `capped on N%` sets another cushion, from 0.05% to 0.94% with the 1% take-profit set for today (below the take-profit less 0.05 points, at most two decimals)."), r1);
+  assert.ok(r1.includes("\n- Bracket: stop 1%, take-profit 1%\n") && r1.includes("\n- Capped entries: on, cushion 0.2%, 5 s\n"), r1);
+  const w1 = cappedReply({ on: true, pct: 0.2 }, d1, D, null, new Date(SESSION));
+  assert.ok(w1.endsWith(" `capped on N%` sets another cushion, from 0.05% to 0.94% with the 1% take-profit set for today (below the take-profit less 0.05 points, at most two decimals)."), w1);
   const two = await cmdWorld(SESSION);
   await setPhase(two.store, D, "bracket", "stop 1.00 take 2.00");
+  const d2 = (await two.store.getDay(D))!;
   const r2 = await two.send("capped on");
-  assert.ok(r2.endsWith(" `capped on 0.3%` sets another cushion, from 0.05% to 1%."), r2);
+  assert.ok(r2.includes("\n- Capped entries: on, cushion 0.2%, 5 s\n"), r2);
+  const w2 = cappedReply({ on: true, pct: 0.2 }, d2, D, null, new Date(SESSION));
+  assert.ok(w2.endsWith(" `capped on 0.3%` sets another cushion, from 0.05% to 1%."), w2);
   // Stored for the next trading day: that day's take-profit.
   const next = await cmdWorld("2026-11-02T22:00:00Z");
   await setPhase(next.store, T, "bracket", "stop 1.00 take 1.05");
   const r3 = await next.send("capped on");
-  assert.ok(r3.endsWith(" `capped on N%` sets another cushion, from 0.05% to 0.99% with the 1.05% take-profit set for that day (below the take-profit less 0.05 points, at most two decimals)."), r3);
+  assert.ok(r3.startsWith("**Tuesday 2026-11-03: set (pending)**\n") && r3.includes("\n- Capped entries: on, cushion 0.2%, 5 s\n"), r3);
+  const w3 = cappedNextReply({ on: true, pct: 0.2 }, T, new Date("2026-11-03T14:30:00Z"), "Monday 2026-11-02's session has closed", null, 1.05);
+  assert.ok(w3.endsWith(" `capped on N%` sets another cushion, from 0.05% to 0.99% with the 1.05% take-profit set for that day (below the take-profit less 0.05 points, at most two decimals)."), w3);
 });
 
 test("note 6: \"at least 1 cent\" is the cushion's; on a signal price with a fraction of a cent the limit price, rounded down to the cent, sits less than 1 cent above it, and the words say so", async () => {
@@ -119,6 +133,10 @@ test("note 6: \"at least 1 cent\" is the cushion's; on a signal price with a fra
   assert.ok(10.01 - 10.005 < 0.01);
   const w = await cmdWorld(SESSION);
   await setPhase(w.store, D, "bracket", "stop 1.00 take 2.00");
+  // (Michael's messaging fix of 2026-12-17: the reply is the day's summary; the words are cappedReply's, shown by `help capped`.)
+  const d6 = (await w.store.getDay(D))!;
   const r = await w.send("capped on");
-  assert.ok(r.includes("(the cushion rounded up to the cent, at least 1 cent; the limit price rounded down to the cent, never more than 1% above the signal price)"), r);
+  assert.ok(r.includes("\n- Capped entries: on, cushion 0.2%, 5 s\n"), r);
+  const w6 = cappedReply({ on: true, pct: 0.2 }, d6, D, null, new Date(SESSION));
+  assert.ok(w6.includes("(the cushion rounded up to the cent, at least 1 cent; the limit price rounded down to the cent, never more than 1% above the signal price)"), w6);
 });

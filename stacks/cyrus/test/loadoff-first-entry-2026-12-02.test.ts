@@ -9,6 +9,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FakeBroker } from "./helpers.ts";
+import { helpTopic } from "../src/commands.ts";
 import { D, rig, settle } from "./rig.ts";
 
 const FLY_TOML_SETTING = 10;
@@ -33,7 +34,9 @@ test("an ended load day (load off after Armed), setting 10: refused at 8:34 by t
   const r = await approvedDay(true);
   r.ownerSays("load off", "14:26:00");
   await r.at("14:26:10");
-  assert.ok(r.said("commands").some((t) => t.includes("Load window switched off")), r.said("commands").join(" | "));
+  // Messaging fix of 2026-12-17: the reply is the day's summary (its Mode line); the old words are in `help load`.
+  assert.ok(r.said("commands").some((t) => t.includes("\n- Mode: load window switched off (still at most $75 a position until the mid-day pause, then a normal day)")), r.said("commands").join(" | "));
+  assert.ok(helpTopic("load").includes("Load window switched off"));
   assert.equal((await r.store.getDay(D))!.phases.load, "ended", "the window is off; the day is still a load day");
 
   // 8:34: inside the gate's own 5 minutes, refused.

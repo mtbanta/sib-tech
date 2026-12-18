@@ -3,7 +3,7 @@
 // calendar line. Every test ends on its own (bounded loops, the rigs' own clocks).
 import { test as nodeTest } from "node:test";
 import assert from "node:assert/strict";
-import { pairGoesToToday, pairNextReply, pairNextWhy, pairReply } from "../src/commands.ts";
+import { helpTopic, pairGoesToToday, pairNextReply, pairNextWhy, pairReply } from "../src/commands.ts";
 import { calendarNote, ensureDay, formatLimitsRequest, NextSessionFinder, postLimitsRequest, type CalendarAnswer } from "../src/morning.ts";
 import { closeOut, goneWithoutSale, UNREAD_POSITIONS } from "../src/closeout.ts";
 import { LIMIT_PIECES_KEPT, STOP_CANCEL_AT_PIECE_MS, stopCancelledBy } from "../src/worker.ts";
@@ -87,7 +87,9 @@ test("the worker: `pair on` before the open and in session stores to that day's 
   r.ownerSays("pair on", "13:00:06");
   await r.at("13:00:10");
   assert.equal(exitPairOn(await r.store.getDay(D)), true);
-  assert.match(r.said("commands").at(-1)!, /^Exit pairs on for Monday 2026-11-02 \(its session opens at 8:30 AM CT\)/);
+  // Michael's messaging fix of 2026-12-17: the reply is the day's summary naming the day; the old words are in `help pair`.
+  assert.match(r.said("commands").at(-1)!, /^\*\*Monday 2026-11-02: set \(approved\)\*\*\n[^]*\n- Exit pairs: on\n/);
+  assert.ok(helpTopic("pair").includes("Before the day's open: Exit pairs on for <day> (its session opens at <open time>)"), helpTopic("pair"));
   r.ownerSays("status", "13:00:11");
   await r.at("13:00:15");
   assert.ok(r.said("commands").at(-1)!.includes("\nExit pairs today: on"), r.said("commands").at(-1)!);
@@ -97,7 +99,7 @@ test("the worker: `pair on` before the open and in session stores to that day's 
   await r.at("15:00:00");
   r.ownerSays("pair off", "15:00:05");
   await r.at("15:00:10");
-  assert.match(r.said("commands").at(-1)!, /^Exit pairs off for today, Monday 2026-11-02:/);
+  assert.match(r.said("commands").at(-1)!, /^\*\*Monday 2026-11-02: set \(approved\)\*\*\n[^]*\n- Exit pairs: off\n/);
   r.ownerSays("status", "15:00:11");
   await r.at("15:00:15");
   assert.ok(r.said("commands").at(-1)!.includes("\nExit pairs today: off"));
@@ -108,8 +110,9 @@ test("the worker: `pair on` before the open and in session stores to that day's 
   await r.at("21:30:10");
   assert.equal(exitPairOn(await r.store.getDay(D)), false, "the closed day keeps its own switch");
   assert.equal(exitPairOn(await r.store.getDay("2026-11-03")), true, "stored for the next trading day");
-  const reply = r.said("commands").find((t) => t.startsWith("Exit pairs on stored for"));
-  assert.match(reply ?? "", /^Exit pairs on stored for Tuesday 2026-11-03, the next trading day \(its session opens at 8:30 AM CT\), because Monday 2026-11-02's session has closed\. /);
+  const reply = r.said("commands").at(-1)!;
+  assert.match(reply, /^\*\*Tuesday 2026-11-03: set \(pending\)\*\*\n[^]*\n- Exit pairs: on\n/);
+  assert.equal(pairNextWhy(D, await r.store.getDay(D)), "Monday 2026-11-02's session has closed");
 });
 
 test("the worker on a Saturday: `pair on` is stored for Monday and the reply names both days (piece b); status has no exit pair line", async () => {
@@ -120,7 +123,9 @@ test("the worker on a Saturday: `pair on` is stored for Monday and the reply nam
   await s.at("2026-11-07T16:00:00Z");
   s.ownerSays("pair on", "2026-11-07T16:00:05Z");
   await s.at("2026-11-07T16:00:10Z");
-  assert.ok(s.said("commands").some((t) => t.startsWith("Exit pairs on stored for Monday 2026-11-09, the next trading day (its session opens at 8:30 AM CT), because Saturday 2026-11-07 (the date now in New York) is not a trading day.")), JSON.stringify(s.said("commands")));
+  // Michael's messaging fix of 2026-12-17: the reply is Monday's summary; why it went to Monday is pairNextWhy's text.
+  assert.ok(s.said("commands").some((t) => t.startsWith("**Monday 2026-11-09: set (pending)**\n") && t.includes("\n- Exit pairs: on\n")), JSON.stringify(s.said("commands")));
+  assert.equal(pairNextWhy("2026-11-07", await s.store.getDay("2026-11-07")), "Saturday 2026-11-07 (the date now in New York) is not a trading day");
   assert.equal(exitPairOn(await s.store.getDay("2026-11-07")), false);
   assert.equal(exitPairOn(await s.store.getDay("2026-11-09")), true);
   s.ownerSays("status", "2026-11-07T16:00:11Z");
@@ -635,8 +640,10 @@ test("pair at 11:30 PM CT: the Eastern date is already the next day; the reply n
   await s.at("2026-12-05T05:25:00Z");
   s.ownerSays("pair on", "2026-12-05T05:30:00Z");
   await s.at("2026-12-05T05:30:10Z");
-  const reply = s.said("commands").find((t) => t.startsWith("Exit pairs"));
-  assert.ok(reply && /^Exit pairs on stored for Monday 2026-12-07, the next trading day \(its session opens at 8:30 AM CT\), because Saturday 2026-12-05 \(the date now in New York\) is not (set up as )?a trading day\. /.test(reply), JSON.stringify(s.said("commands")));
+  // Michael's messaging fix of 2026-12-17: the reply is the summary of the day the switch went to (Monday), never "today".
+  const reply = s.said("commands").find((t) => t.startsWith("**Monday 2026-12-07: set ("));
+  assert.ok(reply && /^\*\*Monday 2026-12-07: set \(pending\)\*\*\n/.test(reply) && reply.includes("\n- Exit pairs: on\n"), JSON.stringify(s.said("commands")));
+  assert.match(pairNextWhy("2026-12-05", await s.store.getDay("2026-12-05")), /^Saturday 2026-12-05 \(the date now in New York\) is not (set up as )?a trading day$/);
   assert.doesNotMatch(reply!, /today/i);
   assert.equal(exitPairOn(await s.store.getDay("2026-12-07")), true);
 });

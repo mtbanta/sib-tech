@@ -99,7 +99,8 @@ test("through the worker: `capped on` in the commands channel, then a signal: a 
   await r.at("13:30:00");
   r.ownerSays("capped on", "14:10:00");
   await r.at("14:10:05");
-  assert.ok(r.said("commands").some((t) => t.startsWith("Capped entries on for Monday 2026-11-02 (its session opens at 8:30 AM CT), cushion 0.2%")), r.said("commands").join(" | "));
+  // (Michael's messaging fix of 2026-12-17: the reply is Monday's summary, its capped line naming the cushion.)
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Monday 2026-11-02: set (approved)**\n") && t.includes("\n- Capped entries: on, cushion 0.2%, 5 s\n")), r.said("commands").join(" | "));
   await r.at("14:25:00");
   await r.at("14:40:00");
   const cancelsBefore = cancelled.length;

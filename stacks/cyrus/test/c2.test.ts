@@ -260,12 +260,16 @@ test("several commands in one message: each line is read, each gets a reply, an 
   const replies = r.bot.posts.slice(before).filter((p) => p.channel === "commands");
   assert.equal(replies.length, 1, "the replies go out together in one message");
   const text = replies[0]!.text;
-  for (const w of ["**Position 2000**", "**Loss 500**", "**Trades 200**: Not changed: trades a minute must be a whole number from 1 to 100", "**Cap 1**", "**foo bar**: I did not understand the line \"foo bar\""]) assert.ok(text.includes(w), w);
+  // Michael's messaging fix of 2026-12-17: the day's summary first (the position, loss and cap lines are in it), then each refusal or
+  // unknown line marked and kept whole, naming its line.
+  assert.ok(text.startsWith("**Monday 2026-11-02: set (pending)**\n- Limits: position $2000, loss stop $500, 20 orders a minute (waiting), borrowing cap 1 (no borrowing)\n"), text);
+  for (const w of ["\n**Refused** `Trades 200`: Not changed: trades a minute must be a whole number from 1 to 100", "\n**Not understood** `foo bar`: I did not understand the line \"foo bar\""]) assert.ok(text.includes(w), w);
   // a single line behaves as before
   const n = r.bot.posts.length;
   r.ownerSays("approve", "2026-11-01T22:21:00Z");
   await r.at("2026-11-01T22:21:10Z");
   assert.ok(!r.bot.posts[n]!.text.startsWith("**approve**"), "no prefix for a single line");
+  assert.ok(r.bot.posts[n]!.text.startsWith("**Monday 2026-11-02: set (approved)**\n"), r.bot.posts[n]!.text);
   assert.equal((await r.store.getDay(D))!.decided.trades, true);
 });
 
@@ -321,7 +325,9 @@ test("after Armed tightening works at any time, in the session too, and loosenin
   r.ownerSays("trades 5", "15:00:00");
   await r.at("15:00:10");
   assert.equal((await r.store.getDay(D))!.limits.maxTradesPerMinute, 5);
-  assert.ok(r.bot.last().includes("armed"), "the reply says why");
+  // Michael's messaging fix of 2026-12-17: the summary's closing line says why (the day is Armed).
+  assert.ok(r.bot.last().includes("\n- Limits: position $500, loss stop $100, 5 orders a minute, borrowing cap 2\n"), r.bot.last());
+  assert.ok(r.bot.last().includes("\nArmed: a limit can only be lowered until the next evening post."), "the reply says why: " + r.bot.last());
   // and the gate sees the tighter cap at once
   assert.equal((await r.store.getDay(D))!.status, "approved");
 });

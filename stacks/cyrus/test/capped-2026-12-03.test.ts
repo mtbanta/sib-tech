@@ -8,7 +8,7 @@
 // capped-worker-2026-12-03.test.ts; the off-by-default pin is capped-off-pin-2026-12-03.test.ts. Every test ends on its own.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CAPPED_DEFAULT_PCT, CAPPED_HARD_CEILING_PCT, CAPPED_PHASE, CAPPED_WAIT_MS, cappedAt, cappedCushion, cappedExitsFit, cappedLimitPrice, cappedRefusal, cappedStatusLine, cappedSuffix, parseCapped, storedCapped } from "../src/capped.ts";
+import { CAPPED_DEFAULT_PCT, CAPPED_HARD_CEILING_PCT, CAPPED_PHASE, CAPPED_WAIT_MS, cappedNextReply, cappedReply, cappedAt, cappedCushion, cappedExitsFit, cappedLimitPrice, cappedRefusal, cappedStatusLine, cappedSuffix, parseCapped, storedCapped } from "../src/capped.ts";
 import { AlpacaError, AlpacaTrading, CAPPED_LIMIT_CEILING_FRACTION } from "../src/alpaca-trading.ts";
 import { loadSettings } from "../src/config.ts";
 import { OrderGate } from "../src/gate.ts";
@@ -372,43 +372,52 @@ const cappedOf = async (store: MemoryStore, date: string) => (await store.getDay
 test("answer 6, in session: `capped on` is stored for today only, the strategy's copy is updated at once, one `capped_switch` row; `capped on 0.5%` changes it; `capped off` clears it", async () => {
   const w = await cmdWorld(`${D}T15:00:00Z`, [full(D), full("2026-11-03")], [D, "2026-11-03"]); // 9:00 AM CT
   await setPhase(w.store, D, "bracket", BRACKET);
+  // (Michael's messaging fix of 2026-12-17: the reply is the day's summary; the full words, still made by cappedReply, are in `help capped`.)
+  const before = (await w.store.getDay(D))!;
+  const at = new Date(`${D}T15:00:00Z`);
   const replyToday = await w.send("capped on");
   assert.ok(replyToday.length < 2000, `the reply fits one Discord message: ${replyToday.length}`);
-  assert.equal(replyToday, "Capped entries on for today, Monday 2026-11-02, cushion 0.2%: from now on each new entry is a limit buy priced 0.2% above its signal price (the cushion rounded up to the cent, at least 1 cent; the limit price rounded down to the cent, never more than 1% above the signal price), cancelled if nothing has filled 5 seconds after Alpaca accepts it. One partly filled by then, or filling in part as that cancel lands, has its rest cancelled and its bought shares kept with a fresh stop at the entry's stop price (an exit pair with `pair on`) once Alpaca shows both exits cancelled, else sold. With the stop flag on or not read, one partly filled keeps working and a part fill across the cancel is sold; a whole fill across it is always sold. The stop and take-profit stay priced from the signal price. For today only: off again at the start of the next trading day, or with `capped off`. `capped on 0.3%` sets another cushion, from 0.05% to 1%.");
+  assert.match(replyToday, /^\*\*Monday 2026-11-02: set \(pending\)\*\*\n/);
+  assert.ok(replyToday.includes("\n- Capped entries: on, cushion 0.2%, 5 s\n"), replyToday);
+  assert.equal(cappedReply({ on: true, pct: 0.2 }, before, D, null, at), "Capped entries on for today, Monday 2026-11-02, cushion 0.2%: from now on each new entry is a limit buy priced 0.2% above its signal price (the cushion rounded up to the cent, at least 1 cent; the limit price rounded down to the cent, never more than 1% above the signal price), cancelled if nothing has filled 5 seconds after Alpaca accepts it. One partly filled by then, or filling in part as that cancel lands, has its rest cancelled and its bought shares kept with a fresh stop at the entry's stop price (an exit pair with `pair on`) once Alpaca shows both exits cancelled, else sold. With the stop flag on or not read, one partly filled keeps working and a part fill across the cancel is sold; a whole fill across it is always sold. The stop and take-profit stay priced from the signal price. For today only: off again at the start of the next trading day, or with `capped off`. `capped on 0.3%` sets another cushion, from 0.05% to 1%.");
   assert.equal(await cappedOf(w.store, D), "on 0.20");
   assert.equal(await cappedOf(w.store, "2026-11-03"), undefined, "the next day is not touched");
   assert.equal(w.written.at(-1)!.phases[CAPPED_PHASE], "on 0.20", "the worker's copy of the day is updated at once");
   assert.deepEqual(w.events.at(-1), { event: "capped_switch", data: { date: D, on: true, pct: 0.2, was: null } });
-  assert.match(await w.send("capped on 0.5%"), /^Capped entries on for today, Monday 2026-11-02 \(the cushion was 0\.2%\), cushion 0\.5%: /);
+  assert.ok((await w.send("capped on 0.5%")).includes("\n- Capped entries: on, cushion 0.5%, 5 s\n"));
+  assert.match(cappedReply({ on: true, pct: 0.5 }, before, D, 0.2, at), /^Capped entries on for today, Monday 2026-11-02 \(the cushion was 0\.2%\), cushion 0\.5%: /);
   assert.equal(await cappedOf(w.store, D), "on 0.50");
-  assert.match(await w.send("capped on 0.5%"), /\(they were already on\)/);
-  assert.equal(await w.send("capped off"), "Capped entries off for today, Monday 2026-11-02: new entries are market buys again. A capped entry already working keeps its 5 second limit.");
+  assert.ok((await w.send("capped on 0.5%")).includes("\n- Capped entries: on, cushion 0.5%, 5 s\n"));
+  assert.match(cappedReply({ on: true, pct: 0.5 }, before, D, 0.5, at), /\(they were already on\)/);
+  assert.ok((await w.send("capped off")).includes("\n- Capped entries: off\n"));
+  assert.equal(cappedReply({ on: false }, before, D, 0.5, at), "Capped entries off for today, Monday 2026-11-02: new entries are market buys again. A capped entry already working keeps its 5 second limit.");
   assert.equal(await cappedOf(w.store, D), "off");
   assert.deepEqual(w.events.at(-1), { event: "capped_switch", data: { date: D, on: false, was: 0.5 } });
-  assert.match(await w.send("capped off"), /; they were not on: /);
-  assert.equal(await w.send("capped on 0.04%"), "Not changed: the cushion must be from 0.05% to 1% (got 0.04%).");
-  assert.equal(await w.send("capped on 1.01%"), "Not changed: the cushion must be from 0.05% to 1% (got 1.01%).");
+  assert.ok((await w.send("capped off")).includes("\n- Capped entries: off\n"));
+  assert.match(cappedReply({ on: false }, before, D, null, at), /; they were not on: /);
+  assert.equal(await w.send("capped on 0.04%"), "**Refused** `capped on 0.04%`: Not changed: the cushion must be from 0.05% to 1% (got 0.04%).");
+  assert.equal(await w.send("capped on 1.01%"), "**Refused** `capped on 1.01%`: Not changed: the cushion must be from 0.05% to 1% (got 1.01%).");
   assert.equal(await cappedOf(w.store, D), "off");
   for (const t of w.bot.posts.map((p) => p.text)) assert.doesNotMatch(t, /[–—]/, t);
 });
 
 test("answer 5 and the load rules: `capped on` is refused on a day with no bracket, on a load day and in an afternoon load window; nothing stored, one `capped_not_stored` row", async () => {
   const w = await cmdWorld(`${D}T15:00:00Z`, [full(D), full("2026-11-03")], [D, "2026-11-03"]);
-  assert.match(await w.send("capped on"), /^Capped entries not switched on: no `bracket stop X% take Y%` is set for today, and capped entries need it \(with the default take-profit of 0\.25% there is little room above the limit price\)/);
+  assert.match(await w.send("capped on"), /^\*\*Refused\*\* `capped on`: Capped entries not switched on: no `bracket stop X% take Y%` is set for today, and capped entries need it \(with the default take-profit of 0\.25% there is little room above the limit price\)/);
   assert.equal(await cappedOf(w.store, D), undefined);
   assert.deepEqual(w.events.at(-1)!.event, "capped_not_stored");
   assert.equal(w.events.at(-1)!.data.reason, "refused");
   await setPhase(w.store, D, "bracket", BRACKET);
   await setPhase(w.store, D, LOAD_PHASE, "on");
-  assert.equal(await w.send("capped on 0.3%"), "Capped entries not switched on: it is a load day, and capped entries are for normal days only.");
+  assert.equal(await w.send("capped on 0.3%"), "**Refused** `capped on 0.3%`: Capped entries not switched on: it is a load day, and capped entries are for normal days only.");
   assert.equal(await cappedOf(w.store, D), undefined);
   await setPhase(w.store, D, LOAD_PHASE, "off");
   await setPhase(w.store, D, LOAD_AFTERNOON_PHASE, `${D}T18:00:00.000Z`);
   w.setNow(`${D}T18:10:00Z`);
-  assert.match(await w.send("capped on"), /^Capped entries not switched on: the afternoon load window is on/);
+  assert.match(await w.send("capped on"), /^\*\*Refused\*\* `capped on`: Capped entries not switched on: the afternoon load window is on/);
   assert.equal(await cappedOf(w.store, D), undefined);
   w.setNow(`${D}T18:40:00Z`); // after the window
-  assert.match(await w.send("capped on"), /^Capped entries on for today/);
+  assert.ok((await w.send("capped on")).includes("\n- Capped entries: on, cushion 0.2%, 5 s\n"));
   assert.equal(await cappedOf(w.store, D), "on 0.20");
 });
 
@@ -417,43 +426,53 @@ test("answer 6, after the close: stored for the next trading day exactly as `pai
   await setPhase(w.store, "2026-11-03", "bracket", BRACKET);
   const replyNext = await w.send("capped on");
   assert.ok(replyNext.length < 2000, `the reply fits one Discord message: ${replyNext.length}`);
-  assert.equal(replyNext, "Capped entries on (cushion 0.2%) stored for Tuesday 2026-11-03, the next trading day (its session opens at 8:30 AM CT), because Monday 2026-11-02's session has closed. That day, each new entry is a limit buy priced 0.2% above its signal price (the cushion rounded up to the cent, at least 1 cent; the limit price rounded down to the cent, never more than 1% above the signal price), cancelled if nothing has filled 5 seconds after Alpaca accepts it. One partly filled by then, or filling in part as that cancel lands, has its rest cancelled and its bought shares kept with a fresh stop at the entry's stop price (an exit pair with `pair on`) once Alpaca shows both exits cancelled, else sold. With the stop flag on or not read, one partly filled keeps working and a part fill across the cancel is sold; a whole fill across it is always sold. The stop and take-profit stay priced from the signal price. For that day only: off again at the start of the trading day after it, or with `capped off`. `capped on 0.3%` sets another cushion, from 0.05% to 1%.");
+  // (Michael's messaging fix of 2026-12-17: the reply is Tuesday's summary; the full words, still made by cappedNextReply, are in `help capped`.)
+  assert.match(replyNext, /^\*\*Tuesday 2026-11-03: set \(pending\)\*\*\n/);
+  assert.ok(replyNext.includes("\n- Capped entries: on, cushion 0.2%, 5 s\n"), replyNext);
+  const tueOpen = new Date("2026-11-03T14:30:00Z");
+  const why = "Monday 2026-11-02's session has closed";
+  assert.equal(cappedNextReply({ on: true, pct: 0.2 }, "2026-11-03", tueOpen, why, null, 2), "Capped entries on (cushion 0.2%) stored for Tuesday 2026-11-03, the next trading day (its session opens at 8:30 AM CT), because Monday 2026-11-02's session has closed. That day, each new entry is a limit buy priced 0.2% above its signal price (the cushion rounded up to the cent, at least 1 cent; the limit price rounded down to the cent, never more than 1% above the signal price), cancelled if nothing has filled 5 seconds after Alpaca accepts it. One partly filled by then, or filling in part as that cancel lands, has its rest cancelled and its bought shares kept with a fresh stop at the entry's stop price (an exit pair with `pair on`) once Alpaca shows both exits cancelled, else sold. With the stop flag on or not read, one partly filled keeps working and a part fill across the cancel is sold; a whole fill across it is always sold. The stop and take-profit stay priced from the signal price. For that day only: off again at the start of the trading day after it, or with `capped off`. `capped on 0.3%` sets another cushion, from 0.05% to 1%.");
   assert.equal(await cappedOf(w.store, "2026-11-03"), "on 0.20");
   assert.equal(await cappedOf(w.store, D), undefined);
   assert.deepEqual(w.events.at(-1), { event: "capped_switch", data: { date: "2026-11-03", on: true, pct: 0.2, was: null, sentOn: D, nextTradingDay: true } });
-  assert.match(await w.send("capped on 0.3%"), /; the cushion stored for that day was 0\.2%\. That day,/);
-  assert.equal(await w.send("capped off"), "Capped entries off stored for Tuesday 2026-11-03, the next trading day (its session opens at 8:30 AM CT), because Monday 2026-11-02's session has closed; the `capped on` stored for that day is cleared. That day, entries are market buys.");
+  assert.ok((await w.send("capped on 0.3%")).includes("\n- Capped entries: on, cushion 0.3%, 5 s\n"));
+  assert.match(cappedNextReply({ on: true, pct: 0.3 }, "2026-11-03", tueOpen, why, 0.2, 2), /; the cushion stored for that day was 0\.2%\. That day,/);
+  assert.ok((await w.send("capped off")).includes("\n- Capped entries: off\n"));
+  assert.equal(cappedNextReply({ on: false }, "2026-11-03", tueOpen, why, 0.3), "Capped entries off stored for Tuesday 2026-11-03, the next trading day (its session opens at 8:30 AM CT), because Monday 2026-11-02's session has closed; the `capped on` stored for that day is cleared. That day, entries are market buys.");
   assert.equal(await cappedOf(w.store, "2026-11-03"), "off");
   // The next day a load day, or with no bracket: refused, nothing stored.
   await setPhase(w.store, "2026-11-03", LOAD_PHASE, "on");
-  assert.equal(await w.send("capped on"), "Nothing was stored: `capped on` is for Tuesday 2026-11-03, the next trading day (Monday 2026-11-02's session has closed), and it is a load day, and capped entries are for normal days only.");
+  assert.equal(await w.send("capped on"), "**Refused** `capped on`: Nothing was stored: `capped on` is for Tuesday 2026-11-03, the next trading day (Monday 2026-11-02's session has closed), and it is a load day, and capped entries are for normal days only.");
   assert.equal(await cappedOf(w.store, "2026-11-03"), "off");
   await setPhase(w.store, "2026-11-03", LOAD_PHASE, "off");
   await setPhase(w.store, "2026-11-03", "bracket", "default");
-  assert.match(await w.send("capped on"), /^Nothing was stored: `capped on` is for Tuesday 2026-11-03, the next trading day \(Monday 2026-11-02's session has closed\), and no `bracket stop X% take Y%` is set for that day/);
+  assert.match(await w.send("capped on"), /^\*\*Refused\*\* `capped on`: Nothing was stored: `capped on` is for Tuesday 2026-11-03, the next trading day \(Monday 2026-11-02's session has closed\), and no `bracket stop X% take Y%` is set for that day/);
   assert.deepEqual({ event: w.events.at(-1)!.event, reason: w.events.at(-1)!.data.reason, date: w.events.at(-1)!.data.date, sentOn: w.events.at(-1)!.data.sentOn }, { event: "capped_not_stored", reason: "refused", date: "2026-11-03", sentOn: D });
   for (const t of w.bot.posts.map((p) => p.text)) assert.doesNotMatch(t, /[–—]|today/i, t);
 });
 
 test("after the close with the next day's record not made yet, the calendar failing, or the record saying no session: nothing stored, the reason said and logged", async () => {
   const w = await cmdWorld("2026-11-02T21:05:00Z", [full(D), full("2026-11-03")], [D]); // 3:05 PM CT, before the evening post
-  assert.equal(await w.send("capped on"), "Nothing was stored: Monday 2026-11-02's session has closed, so `capped on` is for the next trading day, Tuesday 2026-11-03, and there is no limits request for that day yet. I post it after the market closes; send `capped on` again after that post.");
+  assert.equal(await w.send("capped on"), "**Refused** `capped on`: Nothing was stored: Monday 2026-11-02's session has closed, so `capped on` is for the next trading day, Tuesday 2026-11-03, and there is no limits request for that day yet. I post it after the market closes; send `capped on` again after that post.");
   assert.deepEqual(w.events.at(-1), { event: "capped_not_stored", data: { sentOn: D, on: true, pct: 0.2, reason: "no_record", date: "2026-11-03" } });
   const c = await cmdWorld("2026-11-02T22:00:00Z", [full(D), full("2026-11-03")], [D, "2026-11-03"]); // a fresh finder (it keeps what it read)
   c.broker.failOn.add("getCalendar");
-  assert.match(await c.send("capped on 0.5%"), /^Nothing was stored: Monday 2026-11-02's session has closed, so `capped on 0\.5%` is for the next trading day, and I cannot read that day from Alpaca's calendar\./);
+  assert.match(await c.send("capped on 0.5%"), /^\*\*Refused\*\* `capped on 0\.5%`: Nothing was stored: Monday 2026-11-02's session has closed, so `capped on 0\.5%` is for the next trading day, and I cannot read that day from Alpaca's calendar\./);
   assert.equal(c.events.at(-1)!.data.reason, "calendar");
   assert.equal(await cappedOf(c.store, "2026-11-03"), undefined);
   const n = await cmdWorld("2026-11-02T22:00:00Z", [full(D)], [D, "2026-11-03"]); // 11-03 recorded as not a trading day
   n.broker.calendar = [full(D), full("2026-11-03")];
-  assert.match(await n.send("capped off"), /^Nothing was stored: Monday 2026-11-02's session has closed, so `capped off` is for the next trading day, Tuesday 2026-11-03, and my record of that day says it is not a trading day\./);
+  assert.match(await n.send("capped off"), /^\*\*Refused\*\* `capped off`: Nothing was stored: Monday 2026-11-02's session has closed, so `capped off` is for the next trading day, Tuesday 2026-11-03, and my record of that day says it is not a trading day\./);
   assert.equal(n.events.at(-1)!.data.reason, "not_trading_day");
 });
 
 test("a weekend `capped on` goes to Monday; a several-line evening message with the bracket first stores both for the next day", async () => {
   const w = await cmdWorld("2026-11-07T16:00:00Z", [full("2026-11-06"), full("2026-11-09")], ["2026-11-06", "2026-11-07", "2026-11-09"]); // Saturday
   await setPhase(w.store, "2026-11-09", "bracket", BRACKET);
-  assert.match(await w.send("capped on"), /^Capped entries on \(cushion 0\.2%\) stored for Monday 2026-11-09, the next trading day \(its session opens at 8:30 AM CT\), because Saturday 2026-11-07 \(the date now in New York\) is not a trading day\./);
+  const sat = await w.send("capped on");
+  assert.match(sat, /^\*\*Monday 2026-11-09: set \(pending\)\*\*\n/);
+  assert.ok(sat.includes("\n- Capped entries: on, cushion 0.2%, 5 s\n"), sat);
+  assert.match(cappedNextReply({ on: true, pct: 0.2 }, "2026-11-09", new Date("2026-11-09T14:30:00Z"), "Saturday 2026-11-07 (the date now in New York) is not a trading day", null, 2), /^Capped entries on \(cushion 0\.2%\) stored for Monday 2026-11-09, the next trading day \(its session opens at 8:30 AM CT\), because Saturday 2026-11-07 \(the date now in New York\) is not a trading day\./);
   assert.equal(await cappedOf(w.store, "2026-11-09"), "on 0.20");
   const e = await cmdWorld("2026-11-02T22:00:00Z", [full(D), full("2026-11-03")], [D, "2026-11-03"]);
   await setPhase(e.store, "2026-11-03", "request", "2026-11-02T21:10:00.000Z");
@@ -465,7 +484,9 @@ test("a weekend `capped on` goes to Monday; a several-line evening message with 
   // processor keeps in one post, so it comes in two posts; the line is looked for in every post of the reply.)
   assert.ok(e.bot.posts.filter((p) => p.channel === "commands").every((p) => p.text.length < 2000), "each post fits one Discord message");
   const all = e.bot.posts.filter((p) => p.channel === "commands").map((p) => p.text).join("\n");
-  assert.ok(all.includes("**capped on 0.3%**: Capped entries on (cushion 0.3%) stored for Tuesday 2026-11-03"), reply);
+  // (Michael's messaging fix of 2026-12-17: one reply, Tuesday's summary, its capped line naming the cushion.)
+  assert.match(all, /^\*\*Tuesday 2026-11-03: set \(approved\)\*\*\n/);
+  assert.ok(all.includes("\n- Capped entries: on, cushion 0.3%, 5 s\n"), reply);
 });
 
 // ---------------------------------------------------------------- where the switch is shown ----------------------------------------------------------------
