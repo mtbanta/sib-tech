@@ -2332,6 +2332,38 @@ Builder's note (not Michael's words): In force: no check of net shares from Alpa
 - Add to the live test checklist: whether moving a take-profit or raising a stop keeps the two orders linked at Alpaca.
 <!-- copy ends -->
 
+### 213. 2026-12-17 about 10:19 PM CT, live log: "Michael's messaging fix: one short reply to a block of commands (Thursday 2026-12-17, received about 10:19 PM CT by `date` 22:19), saved verbatim"
+
+Builder's note (not Michael's words): In force: a message with several commands gets one reply in one Discord message, well under 2,000 characters, with the day's summary folded in (no second summary message); one short line per command; every limit listed; any refusal, unclear command or warning kept in full on its own clearly marked line; the long explanations moved word for word to `help <command>`; a single command alone gets the same style; wording only, no change to what any command does (group 2). Deployed that night only if it passes group 2 in time, through the off-hours checker from a clean copy before 8:00 AM CT Friday, with a rollback marker at v78 first, `worker_started` showing Friday's six settings, close-out 15, shadow watch on and no `setting_invalid` row, and status checked after to confirm Friday's stored settings and approval unchanged; otherwise it ships after Friday's close.
+
+<!-- copy begins: Michael's words -->
+Messaging fix tonight (group 2, wording only; no change to what any command does):
+
+The reply to a block of commands is far too long. Tonight's reply to approve / bracket / pair on / capped on / trail on uncapped took two Discord messages. I want to confirm what each command did at a glance, every day.
+
+New rule for the reply:
+1. A message with several commands gets ONE reply, in ONE Discord message, well under the 2,000-character limit. Fold the day's summary into it; no second "Friday (approved)" message repeating the same settings.
+2. One short line per command, no explanations. Target shape:
+
+**Friday 2026-12-18: set (approved)**
+- Limits: position $250, loss stop $500, 100 orders a minute, borrowing cap 1 (no borrowing)
+- Bracket: stop 1%, take-profit 2%
+- Exit pairs: on
+- Capped entries: on, cushion 0.2%, 5 s
+- Trail: on, uncapped (take-profit 20%), distance 1%, start 0.5%, step 0.25%
+- Mode: normal
+Change any of these until Armed (8:25 AM CT). `help <command>` explains one.
+
+3. Keep every limit listed explicitly.
+4. Anything refused, unclear or carrying a warning still gets its full reason, on its own line under the summary and marked clearly. Never shorten a refusal.
+5. The long explanations move to `help <command>` (for example `help capped`), word for word, so nothing is lost.
+6. A single command sent alone gets the same one-line style.
+
+Tests for the combined reply: its length, one message, every refusal kept, and the limits lines present.
+
+Deploy tonight only if it passes group 2 (up to 3 rounds, stopping at a pass) in time: through the off-hours checker from a clean copy, before 8:00 AM CT Friday, with a rollback marker at v78 first. The worker_started row must still show Friday's six settings, close-out 15 and shadow watch on, with no setting_invalid row. If it isn't ready by then, don't deploy; Friday runs on v78 and it ships after Friday's close. Friday's stored settings and approval must stay as they are: check status after the deploy.
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).

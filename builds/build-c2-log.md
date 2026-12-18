@@ -758,3 +758,37 @@ This replaces the handoff of 11:07 PM Wednesday (copied above from archive 29) f
 **Branches:** `short-fixes-2026-12-17` (reviewed, unmerged); `friday-2026-12-18` (merged at `6664ebe`); `rollback-v78`, `rollback-v77`, `rollback-v74` markers; the rest as in the 7:31 PM handoff of 2026-12-15.
 
 **This session's guard refusals: 3** (all the builder's: a `Read` of a harness file, rule a; a `Write` with a wrong scratch path, rule f; a `cat` of a background output file, rule d; none worked around). **Slips:** `cd ... &&` chains and compound one-liners at the start; one `grep -o` listing the key file's names; the build entry's time first written 3:35 (a guess; `date` 15:26), corrected. The analysts' and builders' own slips are in their saved reports. **Processes:** no wait running (all three fired); none of the builder's or the agents' processes left (M, `ps`). Free space 70 GB.
+
+## Michael's messaging fix: one short reply to a block of commands (Thursday 2026-12-17, received about 10:19 PM CT by `date` 22:19), saved verbatim
+
+In the session. His message, word for word:
+
+```
+Messaging fix tonight (group 2, wording only; no change to what any command does):
+
+The reply to a block of commands is far too long. Tonight's reply to approve / bracket / pair on / capped on / trail on uncapped took two Discord messages. I want to confirm what each command did at a glance, every day.
+
+New rule for the reply:
+1. A message with several commands gets ONE reply, in ONE Discord message, well under the 2,000-character limit. Fold the day's summary into it; no second "Friday (approved)" message repeating the same settings.
+2. One short line per command, no explanations. Target shape:
+
+**Friday 2026-12-18: set (approved)**
+- Limits: position $250, loss stop $500, 100 orders a minute, borrowing cap 1 (no borrowing)
+- Bracket: stop 1%, take-profit 2%
+- Exit pairs: on
+- Capped entries: on, cushion 0.2%, 5 s
+- Trail: on, uncapped (take-profit 20%), distance 1%, start 0.5%, step 0.25%
+- Mode: normal
+Change any of these until Armed (8:25 AM CT). `help <command>` explains one.
+
+3. Keep every limit listed explicitly.
+4. Anything refused, unclear or carrying a warning still gets its full reason, on its own line under the summary and marked clearly. Never shorten a refusal.
+5. The long explanations move to `help <command>` (for example `help capped`), word for word, so nothing is lost.
+6. A single command sent alone gets the same one-line style.
+
+Tests for the combined reply: its length, one message, every refusal kept, and the limits lines present.
+
+Deploy tonight only if it passes group 2 (up to 3 rounds, stopping at a pass) in time: through the off-hours checker from a clean copy, before 8:00 AM CT Friday, with a rollback marker at v78 first. The worker_started row must still show Friday's six settings, close-out 15 and shadow watch on, with no setting_invalid row. If it isn't ready by then, don't deploy; Friday runs on v78 and it ships after Friday's close. Friday's stored settings and approval must stay as they are: check status after the deploy.
+
+When you stop: log, handoff, PROJECT_STATE.md, push (fetch first), disk hygiene, stop every process, then "safe to restart". Subagents get the folder rule word for word.
+```
