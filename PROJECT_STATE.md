@@ -29,6 +29,13 @@ The earlier resume note of 2026-12-08 (3:00 AM CT) and the build-night paragraph
 
 ## Current Stage
 
+**Resume note, 2026-12-18 (Friday, 3:18 PM CT, by `date` 15:17).** Read the C2 log's "Handoff for the next session (written 3:18 PM CT Friday 2026-12-18, by `date` 15:17)" first; it replaces the notes below for everything it covers.
+- **Live:** v79 = `main` `0b89767`, close-out at 15; nothing deployed today. **Rollback: `rollback-v79`, then `rollback-v78`, then `rollback-v77`, then `rollback-v74`.**
+- **Friday's reviews** (the after-open list's first day) are saved in the C2 log: the whole day's pass rule does not hold, only on four option Q steps in the 9:00 burst (WFC a real 24 s gap); close-outs 6.915 / 14.775 s, 13.319 / 13.798 s, and nothing to sell at 2:45; the day +18.78.
+- **The 12:30 pause list failed** on one timed-out snapshot read (no retry at any level), so session 3 had no entries; proposals P1 and P2 (group 1) wait for Michael.
+- **Michael decides** whether Friday's settings carry into the 2:30 week and which opening price to use; Part B is built and reviewed only after that. Monday's three wait commands are in the handoff.
+- Paper trading only; research input for a human decision, never an instruction to act.
+
 **Resume note, 2026-12-17 (Thursday, 11:12 PM CT, by `date` 23:10).** Read the C2 log's "Handoff for the next session (written 3:38 PM CT Thursday 2026-12-17, by `date` 15:37)" and its "Handoff addendum (written 11:12 PM CT Thursday 2026-12-17, by `date` 23:10)". **Live is now v79** = `main` `0b89767`: v78 plus the short command reply (Michael's messaging fix, entry 213; group 2 PASS in round 1; `worker_started` shows all eight values; Friday's stored day record unchanged). **Rollback: `rollback-v79`, then `rollback-v78`, then `rollback-v77`, then `rollback-v74`.** Friday's three wait commands are still at the top of the 3:38 PM handoff. The rest of the 3:38 PM note below still stands, except that live is v79.
 
 **Resume note, 2026-12-17 (Thursday, 3:38 PM CT, by `date` 15:37).** Read the C2 log's "Handoff for the next session (written 3:38 PM CT Thursday 2026-12-17, by `date` 15:37)" first; it replaces the note below for everything it covers.
