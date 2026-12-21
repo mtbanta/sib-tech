@@ -238,3 +238,160 @@ Apart from Q, the crossing fills whose exits Alpaca kept had exits held but not 
 - No account field beyond equity, cash and buying power was printed or written (the account answer reached the script's memory whole and only those three were kept; I did not read last equity, which the items file mentions, because entry 210 allows only three). No activity description was read out, printed or written.
 - Not read: Discord, Fly's metrics, Fly's log.
 - Every command ran in the foreground and ended; nothing I started is still running.
+
+## Monday 2026-12-21 12:30 review (analyst mon-1230, read only), saved in full (written 1:09 PM CT Monday 2026-12-21, by `date` 13:08)
+
+Run late, after the 10:30 review, with the same rules and items file (corrected on last equity). Research input for a human decision, never an instruction to act. Paper trading only.
+
+**Builder's notes (not the analyst's words):**
+- The text below the notes is the analyst's own saved file (`mon-1230/report.md` in the session's scratch folder), unchanged.
+- **Pass rule, session 2: HOLDS.** 15 entries, at most 8 a minute, no safety sale needed.
+- **The 12:30 list BUILT today** (Friday it failed): first try, 39 of 39 rounds good, 9 qualified, 9 listed, hold cleared 12:30:16.142; session 3 has been sending entries since the `go` at 12:46:09.994. The weakness behind Friday's failure is unchanged in v79 (P1 and P2 wait for Michael).
+- **The 12:30 close-out:** 14 positions, all moves accepted, no leftover, no market sale; last sale 7.627 s, confirmed flat 10.392 s; worst time without a stop 4.51 s (BMNR).
+- **Position cap:** 0 refusals (15 names on the list, cap 20). **Option Q:** never triggered in session 2. One case in session 3 for the end-of-day review: IREN, 12:46, lost-exit sale, 4.34 s without a stop, no queue wait.
+
+Monday 2026-12-21, 12:30 review (analyst mon-1230, read only), v79 (`0b89767`), normal day, the after-open list's second day, close-out setting 15. Session 2: from the 10:30 close-out's end to the 12:30 second mid-day pause, and the 12:30 close-out. Paper trading only. Research input for a human decision, never an instruction to act.
+
+Run late (Michael was traveling, no wait was set): started 1:02 PM CT. Sources: the run log (`events`, 16:29Z to 19:03:10Z), `trading_days`, `orders` and `refusals` (Supabase, begin read only); Alpaca's order list once through the kept script (16:30Z to 19:00Z, flat: 125 rows, 26 buys, 27 replaced rows, 3 windows, 6 requests, `complete: true`); Alpaca fills with the allowed fields only (107) and equity, cash and buying power (4 requests). Times are CT unless marked Z. "A" is Alpaca's clock, "W" the worker's; the gap between them is not measured. Figures are measured from those records unless marked inferred.
+
+## Settings in force
+
+The stored `worker_started` row of 2026-12-18 05:09:49.057Z is still the latest; no `setting_invalid`. As in the 10:30 report: list 30 names, cap 20, first entry 9:00, list check on, preset aggressive, close-out 15, pauses 10:30 and 12:30. Day record: largest position 250, loss stop 500, 100 trades a minute, borrowing cap 1.
+
+## Pass rule verdict for session 2: HOLDS
+
+- Highest accepted orders a minute: **8** (11:08, Alpaca's submitted times); busiest 60 seconds 10. 15 entries, all at Alpaca, none refused by it. Per minute: 11:07 3, 11:08 8, 11:09 2, 11:10 1, 11:11 1.
+- Rate-limit errors: **0** in all 117 `governor_stats` rows from 10:31 to 12:31.
+- Remaining against the reserve of 80: lowest **181** (row of 12:30:59, the close-out minute); 194 in the entry burst. `refusedByGovernor` 0. No dip.
+- **No safety sale delayed: holds.** No safety sale was needed before 12:30 (no lost exit, remainder, missing-exit sale, `late_notice`, `unprotected_position`, `sale_blocked`, `sell_refused` or `sell_failed`). One position (RVMD) left by its own stop at Alpaca. The close-out had no queued sale and no market sale.
+- Mid-day close-out flat by about 12:35: **yes**, 12:30:10.392; `midday2Flat: yes`.
+
+## The 12:30 close-out: the five lines
+
+14 positions at the pause; 14 moves sent, 14 accepted. Due 12:30:00.000 W.
+
+1. **Time without a stop:** 9 positions sold in one piece (0 s). 5 filled in pieces (Alpaca cancels the stop at the first piece): **BMNR 4.51 s (worst)**, RIVN 0.74, ORCL 0.71, VYLR 0.51, UPS 0.49. **Median 0 s; total 6.97 s.** (First to last piece, Alpaca's clock.) Friday 12:30: worst U 10.12, median 0, total 20.39. Today 10:30: worst RBLX 2.58. Under the 5.36 s worst of 2026-12-02.
+2. **Leftovers:** none. Every move sold its whole position. BMNR (19 shares, 5 pieces) finished 0.71 s after the 3 s fill wait ended, by its own move.
+3. **Market sales below the stop:** none (no market sale at all; every fill at or above its limit and its stop).
+4. **Time to last sale: 7.627 s** (BMNR's last piece 12:30:07.627 A; two clocks). Friday 13.319; today 10:30 7.016.
+5. **Time to confirmed flat: 10.392 s** (`liquidation_result` `flat: true`, sold 14, no errors, stored 12:30:10.392, the database's clock; gap not measured). `closeout_result` 10.410, `midday2_closeout` 10.437 (`flat: true`, step "first", remaining 0). Friday 13.798; today 10:30 8.236. The final reads (positions 1,321 ms, then open orders 1,966 ms) ran from 06.985 to about 10.272 W, so about 2.6 of the 2.77 s after the last sale was waiting for Alpaca's answers (two clocks).
+
+The rest:
+
+- Timing (W): triggered 00.002 by "timer"; started 00.114; sale's turn 00.736; move phase 02.244 (reads before it: clock 165 ms, positions 351, open orders 991); first replace 02.536, last 03.918 (14 requests, span 1,382 ms, `maxInFlight` 4, `stoppedBy` null); fill wait ended 06.918. One round; no cancel of everything; the sale's wait for free shares was not needed (no looks).
+- Moves: 0 refused, 0 skipped, 0 fallbacks; no `move_replace_refused`, `move_phase_skips`, `move_wait_cap_reached`, `move_phase_no_room` or `r1_*` row.
+- `floorWhy`: fresh_bid 10, under_floor 3 (ADBE, DASH, TMUS), stale_quote 1 (VYLR, 3.3 s old), trade 0, no_quote 0. All 10 fresh_bid fills were at or above the bid less 1 cent (UPS exactly at it). None had its bid less 1 cent at or above its old limit.
+- Time to fill (two clocks): lowest 556 ms (ADBE), median 1,725, highest 5,090 (BMNR). Stop cancelled by Alpaca on all 14; live updates on for all 14.
+- Queue waits: none.
+- Requests: 60 in the row of 12:30:59 (first tries 19, routine 39, clock 5, raises 3).
+- Shares after the close-out ended flat: none found (no fill between 12:30:07.627 and the first session 3 entry at 12:46).
+- Entries while paused: none. 167 refusals "paused for the second mid-day pause", 12:30:02 to 12:46:08.
+
+| Sent | Sym | Sh | Old TP | Limit | Stop | Bid | Q age ms | Why | Acc | Stop canc. | TTF ms | Fallback | Pieces | Fill |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 02.536 | ADBE | 1 | 245.48 | 202.54 | 202.52 | 195.23 | 1101 | under_floor | yes | yes | 556 | no | 1 | 203.370 |
+| 02.537 | BMNR | 19 | 15.36 | 12.69 | 12.67 | 12.75 | 1979 | fresh_bid | yes | yes | 5090 | no | 5 | 12.750 |
+| 02.537 | ANT | 1 | 171.08 | 143.43 | 143.41 | 144.69 | 1028 | fresh_bid | yes | yes | 1254 | no | 1 | 144.900 |
+| 02.537 | COF | 1 | 204.16 | 169.42 | 169.40 | 170.75 | 138 | fresh_bid | yes | yes | 775 | no | 1 | 170.750 |
+| 02.809 | COP | 1 | 158.15 | 130.49 | 130.47 | 132.06 | 461 | fresh_bid | yes | yes | 2056 | no | 1 | 132.060 |
+| 02.911 | CSCO | 1 | 157.50 | 130.62 | 130.60 | 131.24 | 2234 | fresh_bid | yes | yes | 1298 | no | 1 | 131.650 |
+| 02.964 | DASH | 1 | 211.20 | 174.26 | 174.24 | 165.21 | 401 | under_floor | yes | yes | 1198 | no | 1 | 175.070 |
+| 02.965 | FSLR | 1 | 180.84 | 151.05 | 151.03 | 152.31 | 420 | fresh_bid | yes | yes | 1600 | no | 1 | 152.440 |
+| 03.116 | HZN | 3 | 91.63 | 75.62 | 75.60 | 76.32 | 150 | fresh_bid | yes | yes | 2565 | no | 1 | 76.320 |
+| 03.323 | ORCL | 2 | 145.91 | 120.97 | 120.95 | 121.00 | 499 | fresh_bid | yes | yes | 2193 | no | 2 | 121.370 |
+| 03.330 | RIVN | 18 | 16.31 | 13.54 | 13.52 | 13.60 | 515 | fresh_bid | yes | yes | 1850 | no | 2 | 13.600 |
+| 03.378 | TMUS | 1 | 202.48 | 167.06 | 167.04 | 159.05 | 472 | under_floor | yes | yes | 1412 | no | 1 | 168.840 |
+| 03.774 | UPS | 2 | 133.58 | 110.22 | 110.20 | 111.43 | 2098 | fresh_bid | yes | yes | 2471 | no | 2 | 111.420 |
+| 03.918 | VYLR | 3 | 80.93 | 67.20 | 67.18 | 67.81 | 3329 | stale_quote | yes | yes | 2269 | no | 2 | 67.810 |
+
+### The row seen in passing (bid 195.23 against 202.54): ADBE, as designed
+
+The row stored at 18:30:10.284Z is **ADBE, 1 share**. Every close-out move is priced at the stop plus 2 cents whatever the bid (Michael's P-all decision of 2026-12-08): stop 202.52, so floor and limit 202.54. The bid is kept for the record only. It was 1.1 s old and 8.16 dollars under the last trade (203.39, 62 s old), so it was a thin quote on the free IEX feed, not the market's price (inferred from the fill). The move went out at 02.536 W and sold the share in one piece at 03.092 A at **203.37**, 0.83 above its limit, by the moved take-profit, never without a stop. The row is written at the close-out's end, which is why it is stamped 10.284. DASH (bid 165.21, sold 175.07) and TMUS (159.05, sold 168.84) are the same pattern.
+
+## The lists
+
+- **The 10:30 pause list (session 2 traded on it): built** 10:30:10.000, 39 of 39 rounds good, **15 qualified, 15 listed**: ANT, CSCO, ORCL, FSLR, ADBE, COP, UPS, RIVN, COF, DASH, TMUS, HZN, BMNR, RVMD, VYLR. Hold cleared 10:30:11.208.
+- **Trading resumed by `go` at 11:07:44.932.** First entry 11:07:45.676. Session 2 traded only the list in force: all 15 names, one entry each, by 11:11:08; no entry after that.
+- `turned_down` RVMD 11:59:37 (177.34, down 1.02 percent from 179.16), after its stop had already sold it at 11:57:48.
+- **The 12:30 pause list: BUILT today** (Friday it failed). `list_hold_on` 12:30:10.491; `pause_list_built` 12:30:15.362, first try, **39 of 39 rounds good, 0 failed, 9 qualified, 9 listed**: ANT 0.74%, RBLX 0.32, ASTS 1.58, CDE 0.56, BMNR 0.39, IREN 0.32, HL 0.34, CL 0.34, VSAT 0.30. Skips: "not up enough" 289, "no trade in the window" 2. `rescreen_done` 12:30:16.143 (7 in, 13 out; ANT and BMNR stayed).
+- **Hold cleared 12:30:16.142** (9 names), 16 s after the pause began.
+- **Its last price reads against Friday:** no `list_watch_error` and no `shadow_error` today. The live watch does not store each round's length. The shadow watch, reading the same 300 names in the same window, does: today 59 of 59 rounds good, median 439 ms, **slowest 572 ms**, last round started 12:29:34.948. Friday: 58 of 59, median 426 ms, slowest 10,274 ms (the timed-out last read). So today passed because Alpaca answered; the weakness Friday showed (one failed last read costs the session) is unchanged in v79.
+- Re-screens (day phases `rescreen1` and `rescreen2` both "done"): first, 1 try, 1,216 ms, size 15, ceiling 250, 12 in and 27 out (the 8:55 list's COP, RIVN and TMUS stayed); second, 1 try, 787 ms, size 9, ceiling 250, in RBLX, ASTS, CDE, IREN, HL, CL, VSAT, out CSCO, ORCL, FSLR, ADBE, COP, UPS, RIVN, COF, DASH, TMUS, HZN, RVMD, VYLR. `newestBarDate` and `skipped`: not recorded (both came from the price window, `source` "window"). No `midday2_skipped` row; the 5-minute not-flat alert was not due.
+- The 8:55 list is in the 10:30 report.
+- `shadow_pause_refs` for pause 2 was written 12:31:05.379, with references.
+- **Session 3 is sending entries (yes).** `go` at 12:46:09.994; first entry 12:46:11.229; 11 entries by 12:52:04, all filled whole; 9 names held at the 1:00 PM read. With 9 names it cannot reach the cap. That session is the end-of-day review's.
+
+## The position cap
+
+- **"open positions cap reached": 0 in session 2** (Friday 1,006), so there is no count by minute. The last two cap rows (10:29:40, 11; 10:30:40, 3) hold session 1's minutes and are in the 10:30 report.
+- "not on the current list" 0; "list pending" 0. "already holding this symbol": 1,318 from 11:08 to 12:29. "paused for the mid-day cycle" 654 from 10:30:00 to 11:07:39 (the part to 10:39 is also in the 10:30 report; do not add).
+- **Most symbols held at once: 15**, first at 11:11:08.920 (Alpaca's fills, held symbols only), then 14 from 11:57:48. The list had 15 names, so the cap of 20 could not bind.
+- Positions at the close-out: **14**, under 20.
+
+## Option Q (reported apart)
+
+**Q never triggered in session 2.** All 15 entries filled whole (12 at once, 3 within the limit), slowest first-to-last fill well inside 5 s; no `q_start`, `sale_recheck`, pair, lost-exit sale or hand-back row. No case, no time without a stop, no queue wait to report.
+
+**Fast sales that sell nothing while holding the queue (three at 9:00): none in session 2.** No fast sale of any kind ran in it.
+
+**One case just after the window, in session 3 (12:46), outside this verdict, for the end-of-day review:**
+
+| Case | Trigger and route | Exits cancelled (A) | Heard (W) | Sale submitted (A) | Last share sold (A) | Queue wait | Without a stop (1) | From first share (2) |
+|---|---|---|---|---|---|---|---|---|
+| IREN 17 of 17 | lost exits; lost-exit sale at market | 12:46:24.592 | 24.636 | 25.744 | 28.934 | **0** (`queued: false`) | **4.34 s** | 8.55 s (first share 20.381) |
+
+- What happened: at the 5 second limit the live updates had shown 16 of 17 shares bought. The last share filled at 24.232 A, 0.18 s before the stack's cancel went out (24.413 W, two clocks). Alpaca answered the cancel (`outcome` "answered", 216 ms); its records show the entry filled 17 of 17 and both exits cancelled at 24.592 and 24.598 A. That the cancel of a full entry took its exits with it is inferred from those times. Q's lost-exit route sold all 17.
+- Sold in 4 pieces at 13.93 and 13.92 (average 13.921), **above its 13.80 stop**; bought at 13.94, so about 0.32 dollars lost.
+- Under 5 s on measure (1), which decides. Of the 4.34 s, about 1.15 s was up to the sale being submitted and 3.19 s was the market sale filling at Alpaca.
+- This one was a real sale. It did not wait for a turn, and the next entries (RBLX, ASTS, ANT) all filled whole in the seconds after. IREN was bought again at 12:48:14 and filled whole.
+- At 9:00 the same crossing (NU, COP, NFLX filled whole as the cancel went out) ended with Alpaca keeping the exits. Here they were cancelled. By that comparison both outcomes happen, so the fast sale's check is needed (inferred).
+
+## Other records in session 2
+
+- Order answers: `accept_ms` lowest 101, median 227, highest 557 (9:00: up to 6,666). No held orders like 9:00's: at most 0.36 s from the worker's row to Alpaca's submission.
+- `sync_slow`: 6 in session 2 before the close-out (2.0 to 5.2 s, slowest 5,188 ms at 11:30:20, all led by the older lookups), 2 in the close-out (3.1 and 3.5 s). `sync_lookups`: 1,400 lookups, median 82 ms, 90th percentile 221, highest 1,627, unknown 0, retried 0.
+- Trail: 13 raises; 1 dropped (COF 11:46:45, "the price or the position changed meanwhile"), raised at 11:49:25 instead.
+- RVMD: bought 179.66, its stop (177.59) sold it at 177.45 at 11:57:48.
+- Session 2 result: Alpaca's fills net plus 0.39 dollars before fees.
+- Loss stop (500): never near; highest equity by the shadow book 15315.69, largest shadow gap 0.22 dollars.
+- Worker machine (117 rows): CPU at most 1.9 percent, busy 2.2, steal 0.1, memory available at least 225 MB, event-loop delay at most 26.7 ms.
+- No restart, no deploy, no warning and no error row from 10:31 to 13:03.
+- Account at 1:04 PM (session 3 open): equity 15305.52, cash 13355.73, buying power 13355.73.
+- Not read: Discord, Fly's log and metrics.
+
+## Against Friday's 12:30
+
+| | Today | Friday |
+|---|---|---|
+| Pass rule, session 2 | holds | holds |
+| `go` | 11:07:44 | 11:01:29 |
+| Session 2 list | 15 names | 30 names |
+| Entries, highest a minute | 15, 8 | 31, 20 |
+| Most held, cap refusals | 15, 0 | 20, 1,006 |
+| Positions at the close-out | 14 | 20 |
+| Time to last sale | 7.627 s | 13.319 s |
+| Time to confirmed flat | 10.392 s | 13.798 s |
+| Worst, median without a stop | 4.51 (BMNR), 0 | 10.12 (U), 0 |
+| Leftovers, market sales | 0, 0 | 1, 1 |
+| 12:30 list | built, 9 names | failed |
+
+## Anything not as designed
+
+Nothing in session 2 or its close-out. To note:
+
+1. The aggressive preset found few names at both pauses (15 and 9, against Friday's 57 at 10:30), so sessions 2 and 3 ran below the cap. After 11:11 session 2 sent no entry at all. That is the list rule working on a quieter window, not a fault.
+2. The 12:30 list's safety against one failed read is unchanged; today it was not tested.
+3. In session 3, an entry that was already full lost its exits right after the stack's 5 second cancel (IREN; cause inferred). The stack covered it in 4.34 s.
+
+## Recommended next steps (proposals only, for Michael to decide)
+
+1. Friday's proposal P1 (build the pause list from the last good round when only the latest failed) still stands; today does not remove the need for it.
+2. Records only: store the live pause watch's own slowest round, so its health need not be read from the shadow watch.
+3. The end-of-day review should carry the IREN case. When weighing the 10:30 analyst's idea of taking the fast sale's wait out of the sale queue, keep the check itself: IREN shows the exits can really be lost.
+
+## My own slips and guard refusals
+
+- Guard refusals: none. One search of the brief failed with a pattern error and was replaced by a simpler one.
+- Slips: (1) Two reads of the brief were too large (31.8 KB and 34.7 KB), so the harness saved them under the home folder (`sed -n 31,52p` and a `grep -o` outline of the brief). I did not open either file; I read the first part again in smaller pieces. (2) My first call chained `cat` and `date`, another chained `cat` and `ls`, and a third `wc` and `grep`. (3) The brief, the archive and the other analyst's files were read directly, not through the time-limit script; all my own scripts and Alpaca reads used it. (4) I read the parts of the brief that apply to a normal v79 day, not every line of it.
+- Last equity: not read or printed (the coordinator's correction arrived before my account read). Alpaca's account answer reached the script's memory whole; only equity, cash and buying power were kept. No activity description was printed or written.
+- No Alpaca read near a close-out. Every command ran in the foreground and ended; nothing I started is still running.
