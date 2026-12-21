@@ -21,6 +21,19 @@ export function firstEntryMinutes(day: Pick<DayRecord, "phases"> | null | undefi
   return Math.max(MIN_MINUTES_AFTER_OPEN, setting);
 }
 
+// The 9:00 split (Michael's approval of 2026-12-21, evening: "one entry every 3 s for the first minute. The position cap and the first-signal rule
+// stay as they are."): how long an entry must still wait (ms; 0: none), for the minute that starts at the day's first entry time, counted from
+// the last entry sent. A signal inside the gap is refused, not queued; the next signal after it, of any listed name, takes the slot. Off without the
+// setting. The caller applies it on a normal day only (never a load day or the afternoon load window), as the position cap.
+export const FIRST_ENTRIES_MINUTE_MS = 60_000;
+export function firstEntriesGapLeftMs(day: Pick<DayRecord, "phases" | "openAt"> | null | undefined, o: { now: Date; firstEntryMinutes: number | undefined; gapSeconds: number | null | undefined; lastEntryMs: number | null }): number {
+  if (!day?.openAt || typeof o.gapSeconds !== "number" || !(o.gapSeconds > 0) || o.lastEntryMs === null) return 0;
+  const from = addMinutes(day.openAt, firstEntryMinutes(day, o.firstEntryMinutes)).getTime();
+  const t = o.now.getTime();
+  if (t < from || t >= from + FIRST_ENTRIES_MINUTE_MS) return 0;
+  return Math.max(0, o.lastEntryMs + o.gapSeconds * 1_000 - t);
+}
+
 // "8:40 AM" on a normal day with the setting given; null on a load day, without the setting or without an open time (the lines then say
 // nothing about it). Piece 3 (group 2 round 1, B5): with the after-open list on (`listMinutes`, LIVE_LIST_TIME), entries wait for the list, so a
 // list time at or after the first entry time is named instead, "8:45 AM, after the live list" (the gate refuses until the list is in force).

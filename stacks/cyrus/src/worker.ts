@@ -571,6 +571,7 @@ export class Worker {
       // Piece 2 and 2b of the screen-after-open proposal: both shipped off (MAX_OPEN_POSITIONS "off", LIST_CHECK "off").
       maxOpenPositions: deps.settings.maxOpenPositions ?? null,
       listCheck: deps.settings.listCheck === true,
+      firstEntriesGapSeconds: deps.settings.firstEntriesGapSeconds ?? null,
     });
   }
 
