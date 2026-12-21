@@ -709,3 +709,31 @@ If Part B ships for Monday, check the plan for the close-out time the reviews sh
 **Analysts:** give each `builds/session-tools/common-rules.txt` (the folder rule word for word), Michael's answer 1 of 2026-12-17 on account fields, and today's lesson: every large output through the time-limit script (today two analysts had a harness-saved file under the home folder, not opened).
 
 **This session:** splits 30 (log) and 24 (PROJECT_STATE.md) at the start, both proved. Guard refusals of the coordinating session: 0. Slips of the coordinating session: compound commands at the start (`cd ... &&`, `;` chains) before re-reading the command-style rule; one heading phrase in the 12:30 notes was a guess ("the after-open design"), replaced by the stored fact before the commit. The analysts' slips are in their saved reports. Processes: the end-of-day wait fired and ended; the heartbeats ended or were stopped; none of the agents' processes left.
+
+## New session: Michael's instructions (Monday 2026-12-21, received about 12:52 PM CT by `date` 13:52 Eastern), saved verbatim
+
+In the session, at its start. His message, word for word:
+
+```
+New session, Monday 2026-12-21, about 12:50 PM CT. Paper trading only. Live is v79 (close-out at 15); rollback-v79, then rollback-v78, rollback-v77, rollback-v74. The 2:30 week release was NOT deployed.
+
+Start: read CLAUDE.md, PROJECT_STATE.md's resume note, the handoff at the end of builds/build-c2-log.md and builds/c2-decisions-in-force.md. Use this session's own scratch folder. The strategy chat has its own clone: fetch before every push, and leave strategy/ alone.
+
+Today's waits were never set because I was traveling.
+1. First: set the end-of-day wait from the handoff (today's date) so the end-of-day review runs after the 3:05 PM summary.
+2. Then run today's 10:30 and 12:30 reviews now, one after the other, with the briefs as merged. For each: the pass rule; each close-out's time to last sale and time to confirmed flat; worst time without a stop; leftovers or market sales; the 8:55 list and the pause lists (built or failed, how many qualified); the position cap (refusals per minute); and option Q's cases separately, with each one's time without a stop and any queue wait. Say whether the 12:30 list built today, since it failed on Friday.
+
+Keep Alpaca reads light: the market is open. No deploys during market hours. No change to money code.
+
+When you stop (after the end-of-day review, unless I say otherwise): log, update the handoff and PROJECT_STATE.md, push (fetch first), disk hygiene, stop every process, then send "safe to restart". Subagents get the folder rule word for word.
+```
+
+## Session start: the end-of-day wait set, the 10:30 review started (written 12:53 PM CT Monday 2026-12-21, by `date` 12:53)
+
+Research input for a human decision, never an instruction to act. Paper trading only.
+
+- **The Mac's clock is on Eastern time today (Michael is traveling).** Times here are Central, read with `TZ=America/Chicago date`. The wait's times are in UTC, so the zone does not affect it.
+- **Item 1:** `node phase-wait.mjs mon-eod 2026-12-21 summary 2026-12-21T21:05:30Z 30 300 2026-12-22T03:00:00Z 2026-12-22T03:02:00Z` started as its own background command from this session's scratch folder. The two mid-day waits were not set: both moments have passed.
+- **Item 2:** analyst `mon-1030` started with the folder rules word for word, `builds/session-tools/common-rules.txt`, the mid-day brief as merged and `analyst-items-2026-12-21.txt` (Michael's item 2 word for word, the clock warning, light Alpaca reads). The 12:30 analyst follows it.
+- Stored day record read once at the start (M, Supabase, read only): both pauses flat; the 12:30 pause list was built today (`pauseList2`, 9 names); the 10:30 pause list has 15 names and the 8:55 list 30.
+- Free space 78 GB (M, `df -h /`).
