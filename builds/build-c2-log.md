@@ -395,3 +395,365 @@ Nothing in session 2 or its close-out. To note:
 - Slips: (1) Two reads of the brief were too large (31.8 KB and 34.7 KB), so the harness saved them under the home folder (`sed -n 31,52p` and a `grep -o` outline of the brief). I did not open either file; I read the first part again in smaller pieces. (2) My first call chained `cat` and `date`, another chained `cat` and `ls`, and a third `wc` and `grep`. (3) The brief, the archive and the other analyst's files were read directly, not through the time-limit script; all my own scripts and Alpaca reads used it. (4) I read the parts of the brief that apply to a normal v79 day, not every line of it.
 - Last equity: not read or printed (the coordinator's correction arrived before my account read). Alpaca's account answer reached the script's memory whole; only equity, cash and buying power were kept. No activity description was printed or written.
 - No Alpaca read near a close-out. Every command ran in the foreground and ended; nothing I started is still running.
+
+## Michael's questions for tonight's release (Monday 2026-12-21, received about 1:41 PM CT by `date` 13:41), saved verbatim, with the builder's answers in short
+
+In the session. His message, word for word:
+
+```
+Questions only, read-only, no Alpaca reads (session 3 is trading). Answer briefly, in plain words, before the end-of-day review starts. Tonight I plan one release: the 2:30 close-out settings for Tue Dec 22 to Thu Dec 24 (Part B of builds/plan-friday-and-230-week-2026-12.md), change 1 and the 9:00 split, group 1, deployed after today's close and before 8:00 AM Tuesday.
+
+1. P1 and P2 (the failed list read): what each does, what it touches (money code or not, which review group), its retry limit and backoff, and which you recommend. Would it also have covered the 8:55 list's second try today?
+2. Change 1 (protection steps for different stocks stop waiting behind each other in the one sale queue): the design in a few lines, what it touches, and the main risk. Replay Friday's and today's 9:00 cases (IREN, CRWV, DAL, WFC; TPR, RIVN, CMG, DXCM, BSX) and estimate each one's time without a stop with it. Does it also stop no-op sales (like NU, COP, NFLX today) from holding the queue?
+3. The 9:00 split (spreading the first entries over the first minute): the options, how it works with the position cap of 20 and the first-signal rule, and your recommendation. If it can be a setting, say how it would be set.
+4. Timing: can all three (plus P1 or P2 if I choose one) be built, pass group 1 and deploy through the off-hours checker before 8:00 AM Tuesday? If not, what order would you cut in, keeping the 2:30 settings deploy as the must-have?
+5. Friday's end-of-day review: the opening-price comparison result (which paper price matched the official open more often), and its recommended next steps, in a few lines.
+6. Anything else open from last week's handoff that tonight's release should include or must not break.
+```
+
+The builder's answers (read from the code on `main` and Friday's records; estimates marked; proposals only, nothing built):
+- **1.** P1: when only the latest pause-window read failed, build the list from the last good round at most 30 s old; no retry, no new request. P2: a failed snapshot request tried at most 3 times inside its round (3 s each, waits 0.5 s then 1 s). Both group 1 (they decide which names may be bought). Recommended: P1 only. Neither covers today's 8:55 second try: no read had failed, the step ran before its 8:55 read had started.
+- **2.** Change 1: one sale line per stock in place of the Liquidator's single chain (`sells.ts`); the sell gate's own check-and-send stays one at a time; whole-account sales (close-outs, `flatten`, the loss stop) run alone, after any sale already running. Main risk: two sales overlapping on the same shares, or a whole-account sale beside a one-stock sale. No-op sales stop holding up other stocks (a cap on lines must not count their waiting). Estimated time without a stop (the queue wait removed, a line's wait at the shared sell gate added; same Alpaca speeds assumed): IREN 8.9 s (8.9 actual), CRWV about 8 (12.2), DAL about 7 (16.8), WFC about 8.5 (24.0), TPR 7.5 (7.5), RIVN about 6.5 (20.4), CMG about 6 (32.3), DXCM about 6 (33.8), BSX about 5.5 (35.1). **All nine stay over 5 s**, and the pass rule already leaves the queue wait out, so change 1 alone probably does not make the 9:00 rule hold.
+- **3.** Options: A, a gap of 3 s between entries in the first minute as a deploy setting (for example `FIRST_ENTRIES_GAP_SECONDS`, off by default), group 1; B, half the list a minute later; C, no code, `trades 10` for the day. Cap and first-signal rule unchanged (a signal inside the gap is refused, not queued). Recommended: A.
+- **4.** Expected to fit; option Q's two pieces took about 70 minutes from his decision to PASS. The 2:30 settings built and reviewed first and on their own. Cut order: P2, change 1, P1, then the split (C instead).
+- **5.** First IEX trade exact on 46 of 300 against 37 for the IEX day bar; within 0.05 percent 95 against 79.
+- **6.** Include: the plan's dates changed to Tuesday to Thursday, the switch-back at the top of the handoff. Do not break: Tuesday's approved limits, the rollback markers, the mid-day pauses. Leave out: the short-position fixes.
+
+**Correction after the end-of-day review's measurement (below):** the builder called the spread-out entries between the pauses "encouraging" for option A. The two 9:00 minutes do not support that yet: only 3 of 45 entries came 3 s or more after the one before, too few to judge; PLTR, 4 s after the one before it, was still held 2.73 s by Alpaca; and the gate already sends entries one at a time (about 1 s apart), so the long acceptance times are partly the stack's own queue. A is a reasonable paper test, not a shown fix.
+
+**Asked of Michael, no answer yet:** (1) do Friday's after-open settings stay on through Thursday; (2) keep the current opening price or change it; (3) does he approve the 2:30 settings, change 1, split A at 3 s and P1 for tonight's build.
+
+## Monday 2026-12-21 end-of-day review (analyst mon-eod, read only), saved in full (written 3:19 PM CT Monday 2026-12-21, by `date` 15:18)
+
+The wait fired at 3:05:30 PM CT. Research input for a human decision, never an instruction to act. Paper trading only.
+
+**Builder's notes (not the analyst's words):**
+- The text below the notes is the analyst's own saved file (`mon-eod/report.md` in the session's scratch folder), unchanged.
+- **Pass rule:** session 3 HOLDS; the whole day DOES NOT HOLD, only on the four option Q pairs at 9:00 (worst TPR, 7.46 s after the queue wait), as on Friday.
+- **Close-outs, last sale / confirmed flat:** 10:30 7.016 / 8.236 s; 12:30 7.627 / 10.392 s; 2:45 4.846 / 10.785 s. No leftover and no market sale in any.
+- **The day:** -14.22 (+4.56, +0.39, -19.17 by session), equal to Alpaca's fills to the cent. All three lists built (85, 15 and 9 qualified).
+- **Opening price, second day:** the first IEX trade again matched more often (exact 45 against 36; within 0.05 percent 111 against 94).
+
+Monday 2026-12-21, end-of-day review (analyst mon-eod, read only), v79 (`0b89767`), normal day, the after-open list's second day, close-out setting 15. Session 3 (12:30 PM CT to the close-out) and the 2:45 close-out in detail, then the whole day. Paper trading only. Research input for a human decision, never an instruction to act.
+
+Started 3:05 PM CT. Sources: the run log (`events`, 06:00Z to 21:07Z), `trading_days`, `orders`, `refusals` (Supabase, begin read only); Alpaca's order list once through the kept script (06:00Z to 21:10Z, flat: 277 rows, 58 buys, 92 replaced rows, 16 windows, 22 requests, `complete: true`) and an open-orders read (0 rows); Friday's orders and fills for 9:00 only (2 requests, and the fills read); Alpaca fills with the allowed fields (201); equity, cash and buying power; the count of positions; fee activities (sub-type, date, net amount); Alpaca's consolidated daily bars (3 requests, end 17 minutes before the read); Discord's three channels (GET only). Every Alpaca read was after the close. Times are CT unless marked Z; "A" is Alpaca's clock, "W" the worker's; gaps between clocks are not measured. Figures are measured from those records unless marked inferred. Sessions 1 and 2 are taken from the reports mon-1030 and mon-1230 of today.
+
+## Pass rule verdict
+
+- **Session 3: HOLDS.**
+  - Highest accepted orders a minute 5 (12:46), busiest 60 seconds 6. 14 entries, none refused by Alpaca.
+  - Rate-limit answers 0; lowest remaining 183 (row of 12:47:15) against the reserve of 80; governor refusals 0.
+  - No safety sale delayed: one was needed (IREN, option Q, below), 4.34 s without a stop, no queue wait, 1.11 s from hearing of the loss to the sale at Alpaca (two clocks). No `late_notice`, `unprotected_position`, `sale_blocked`, `sell_refused` or `sell_failed` row.
+  - The 2:45 close-out ended flat.
+- **Whole day: DOES NOT HOLD**, on one criterion only, "no safety sale is delayed": at 9:00 four of five option Q pairs took over 5 s after the sale queue's wait (TPR 7.46, RIVN 5.46, BSX 5.35, CMG 5.26; the 10:30 review). TPR settles it alone; the other three are near the line. Session 2 holds. Friday was the same: sessions 2 and 3 held, session 1 did not.
+- Day figures: highest accepted orders a minute **21** (9:00); rate-limit answers **0**; lowest remaining in trading hours **179** (row of 9:01:15); governor holds 0; all three close-outs flat.
+
+## The 2:45 close-out: the five lines
+
+2 positions held (CL 2 shares, VSAT 3), 2 moves sent, 2 accepted. Due 14:45:00.000 W.
+
+1. **Time without a stop:** CL 0 s (one piece); VSAT 0.78 s (two pieces; Alpaca cancels the stop at the first). **Worst VSAT 0.78 s; median 0.39; total 0.78.**
+2. **Leftovers:** none. Each move sold its whole position.
+3. **Market sales below the stop:** none (no market sale at all).
+4. **Time to last sale: 4.846 s** (VSAT's last piece 14:45:04.846 A; two clocks).
+5. **Time to confirmed flat: 10.785 s** (the `closeout_result` row, `flat: true`, stored 14:45:10.785, the database's clock). No `liquidation_result` with `flat: true` was stored: the sale's own sells were none, both moves filled during its first reads, and both names are in `goneWithoutOwnSale`. So the `closeout_result` row is used, as the brief says.
+
+The rest:
+
+- On time: triggered 00.001 by "timer", started 00.002; sale started 00.272; move phase 00.810; both moves sent 01.041 (`maxInFlight` 2, `stoppedBy` null). No refusal, no skip, no retry, no error row, no NOT FLAT alert. The borrowing cap was 1 all day, so there was nothing to put back.
+- **Why flat came 5.9 s after the last share:** the positions read asked at 04.108 still showed a share held (the fills came at 04.067 to 04.846), so the sale went on with its normal round: a cancel of everything (05.388), three looks, a 1 s pause, then a second round that found nothing. Most of it was waiting for Alpaca's answers (open orders 1,015, 1,000 and 688 ms; positions 479, 451 and 669 ms). Nothing was held meanwhile.
+- `fallback` reads "yes" on both rows with `fallbackSoldQty` 0: the flag only means the position was still seen held at that first read. The backup path sold nothing.
+- Requests in the row of 14:45:50: 42, lowest remaining 196. Orders after the close-out: none; positions 0, open orders 0.
+
+| Sent | Sym | Sh | Old TP | Limit | Stop | Bid | Q age ms | Why | Acc | Stop canc. | TTF ms | Fallback | Pieces | Fill |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 01.041 | CL | 2 | 113.60 | 93.74 | 93.72 | 94.75 | 137 | fresh_bid | yes | yes | 3426 | flag yes, sold 0 | 1 | 94.750 |
+| 01.041 | VSAT | 3 | 76.08 | 63.80 | 63.78 | 63.00 | 183 | under_floor | yes | yes | 3805 | flag yes, sold 0 | 2 | 63.880 |
+
+VSAT's stop in the move row equals its last raised stop (63.78).
+
+## The day's three close-outs, and Friday's
+
+| | Today 10:30 | Today 12:30 | Today 2:45 | Friday 10:30 | Friday 12:30 | Friday 2:45 |
+|---|---|---|---|---|---|---|
+| Positions | 20 | 14 | 2 | 20 | 20 | 0 |
+| Worst time without a stop | RBLX 2.58 s | BMNR 4.51 s | VSAT 0.78 s | VZ 2.27 s | U 10.12 s | none |
+| Median / total | 0 / 11.02 | 0 / 6.97 | 0.39 / 0.78 | 1.26 / 16.17 | 0 / 20.39 | none |
+| Leftovers | none | none | none | none | U, 1 share | none |
+| Market sales below the stop | none | none | none | none | none | none |
+| **Time to last sale** | **7.016 s** | **7.627 s** | **4.846 s** | 6.915 s | 13.319 s | nothing to sell |
+| **Time to confirmed flat** | **8.236 s** | **10.392 s** | **10.785 s** (`closeout_result`) | 14.775 s | 13.798 s | 0.429 s (`closeout_result`) |
+
+36 moves over the day: 36 accepted, 0 refused, no market sale in any close-out.
+
+## Session 3
+
+- **The list:** 9 names, built 12:30:15.362 (39 of 39 rounds good): ANT, RBLX, ASTS, CDE, BMNR, IREN, HL, CL, VSAT; hold cleared 12:30:16.142. Trading resumed by Michael's `go` at 12:46:09.994.
+- **Entries: 14, all filled whole** (13 within the limit; IREN-1 crossed its cancel). First 12:46:11.229, last 13:25:25.380. Per minute (Alpaca): 12:46 5, 12:47 1, 12:48 1, 12:50 2, 12:51 1, 12:52 1, 13:03 1, 13:24 1, 13:25 1. All 9 names traded; IREN three times; RBLX, ASTS and CDE twice.
+- **Most held at once: 9** (first 12:52:05.823), then at most 9; 5 by 2:19, 2 from 2:43 (Alpaca's fills, held symbols only).
+- **Position cap refusals: 0**, so no count by minute. With 9 names the cap of 20 could not bind. "not on the current list" 0, "list pending" 0.
+- Other refusals after 12:31: "already holding this symbol" 657 (12:47 to 14:00); "paused for the second mid-day pause" 159 (12:31 to 12:46); "too close to the close for a new entry" 458 (14:00 to 14:45).
+- `turned_down`: RBLX 12:55:19, HL 14:37:05, CDE 14:38:22, IREN 14:44:40 (each 1.00 to 1.03 percent down from the row's reference price).
+- **Result: -19.17** before fees, 3 positions up (ANT +1.74, VSAT +1.23, CL +0.12), 11 down (-0.32 to -2.83 each). Exits: 11 by stops (3 raised, 8 first stops), 1 market sale (IREN-1), 2 close-out moves.
+- `accept_ms` 97 to 371, median 227. `sync_slow` 7 before the close-out (2.2 to 3.6 s, 6 led by the older lookups, 1 by the list read), 1 in it (2.3 s). Lookups 1,075: median 76 ms, 90th percentile 159, highest 1,256; unknown 0, retried 0. Raises 14, all "in force", 0 dropped.
+- 1:30 PM: `midday1330` was stored and nothing was posted; trading had already resumed.
+
+## Option Q (reported apart), the whole day
+
+**Six cases: five exit pairs at 9:00 and one lost-exit sale at 12:46.** `q_start` has exactly 6 rows; no `q_walk_skipped`, `q_start_failed` or hand-back row. No other case in session 3.
+
+| Case | Trigger | Route | Queue wait | Time without a stop, raw (1) | After the queue wait | From first share, raw (2) |
+|---|---|---|---|---|---|---|
+| TPR-1 (1 of 2) | part filled, exits cancelled with the rest | exit pair | 0 | 7.46 s | **7.46** | 11.52 |
+| RIVN-1 (13 of 18) | same | exit pair | 14.93 s | 20.39 s | **5.46** | 22.84 |
+| CMG-1 (2 of 6) | same | exit pair | 27.01 s | 32.27 s | **5.26** | 32.29 |
+| DXCM-1 (2 of 3) | same | exit pair | 29.94 s | 33.84 s | 3.90 | 36.62 |
+| BSX-1 (4 of 5) | same | exit pair | 29.76 s | **35.11 s** | **5.35** | 36.80 |
+| **IREN-1 (17 of 17)** | filled whole as its cancel went out; Alpaca cancelled both exits | lost-exit sale at market | **0** (`queued: false`) | **4.34 s** | 4.34 | 8.55 |
+
+- (The five at 9:00 are the 10:30 review's figures; IREN's the 12:30 review's, checked again here: exits cancelled 12:46:24.592 A, heard 24.636 W, sale submitted 25.744 A, 17 shares sold by 28.934 A at 13.921, above its 13.80 stop.) About 3.19 s of IREN's 4.34 s was the market sale filling at Alpaca.
+- Friday: 4 cases, worst raw 24.03 s (WFC), worst after the queue wait 8.93 s (IREN).
+- **Did a fast sale that sold nothing hold the sale queue in session 3? No.** All three such cases of the day (NU, COP, NFLX, "Alpaca kept the exits") are at 9:00 to 9:01. Session 3's only fast sale was IREN's, and it sold its 17 shares. No sale waited its turn in session 3.
+
+## The after-open list's second day in full
+
+- Settings in force (stored `worker_started` 2026-12-18 05:09:49Z, still the latest, no `setting_invalid`): `liveListTime` 25, `firstEntryMinutesAfterOpen` 30, `liveListSize` 30, `maxOpenPositions` 20, `listCheck` "on", `trendPreset` "aggressive", close-out 15. 8:15 watch set: 300 names.
+- **8:55 list: built at the second try** (`list_time_retry` 08:55:05 "no price read at the list time"; built 08:55:40.401), 101 of 101 rounds good, **85 qualified**, 30 listed; hold cleared 08:55:46.764, before the 9:00 first entry.
+- **10:30 list: built** 10:30:10.000, **15 qualified, 15 listed**. **12:30 list: built** 12:30:15.362, **9 qualified, 9 listed**. No `list_watch_error`, `shadow_error` or `pause_list_failed` all day.
+
+| Refusals, cap and list (one row a minute per reason; names and times not recorded) | Session 1 | Session 2 | Session 3 | Day | Friday |
+|---|---|---|---|---|---|
+| open positions cap reached | 1,049 (3 to 23 a row; the 10:30 report has each minute) | 0 | 0 | **1,049** | 2,410 |
+| not on the current list | 0 | 0 | 0 | 0 | 0 |
+| list pending | 1,712 | 0 | 0 | 1,712 | 1,714 |
+
+Most held at once (Alpaca's fills): 20, 15 and 9. Close-outs at 20, 14 and 2 positions: 20 or fewer each time.
+
+### The day by session
+
+| Session | Span | Entries sent / with a fill | P and L (fills) |
+|---|---|---|---|
+| 1 | 9:00 to 10:30 | 29 / 28 (5 partly) | +4.56 |
+| 2 | 11:07 to 12:30 | 15 / 15 | +0.39 |
+| 3 | 12:46 to 2:45 | 14 / 14 | -19.17 |
+| Day | | 58 / 57 | **-14.22** |
+
+### The two after-open days
+
+| | Friday 12-18 | Monday 12-21 |
+|---|---|---|
+| Qualified at 8:55 / 10:30 / 12:30 | 182 / 57 / list failed | 85 / 15 / 9 |
+| Listed | 30 / 30 / 0 | 30 / 15 / 9 |
+| Entries by session | 36 / 31 / 0 | 29 / 15 / 14 |
+| Entries in the 9:00 minute | 24 | 21 |
+| Most held | 20 / 20 / 0 | 20 / 15 / 9 |
+| Cap refusals | 2,410 | 1,049 (session 1 only) |
+| Option Q cases, worst raw / after the queue wait | 4, 24.03 / 8.93 s | 6, 35.11 / 7.46 s |
+| Pass rule by session | no / holds / holds (no trades) | no / holds / holds |
+| P and L by session | +37.37 / -18.59 / 0.00 | +4.56 / +0.39 / -19.17 |
+| P and L of the day | +18.78 | -14.22 |
+
+Two days are a small sample; the day's result says nothing about the list rule by itself. What repeated on both days: the 9:00 minute is the only place the pass rule failed.
+
+## The opening-price comparison, second day
+
+The delayed full-market data was readable. As on Friday, the "official open" is **Alpaca's consolidated (sip) day bar's open**, the nearest the free plan gives to the exchange's official opening price, **not that price itself** (a guess until checked against the exchange's own figure). The paper prices are from today's `shadow_open_compare` row (08:45:08.033; `found` 300 of 300; `differ` 141). All 300 names had all three prices; none is under 1 dollar.
+
+| Against the official open (300 names) | IEX day bar's open, Mon | First IEX trade, Mon | IEX day bar's open, Fri | First IEX trade, Fri |
+|---|---|---|---|---|
+| Exact (to the cent) | **36** (12.0%) | **45** (15.0%) | 37 | 46 |
+| Within 0.05 percent | **94** (31.3%) | **111** (37.0%) | 79 | 95 |
+| Median difference | 0.101% | 0.085% | 0.133% | 0.107% |
+| Largest difference | 1.710% (ENTG) | 1.710% (ENTG) | 2.987% (AVAV) | 1.557% (KYMR) |
+
+- Both exact 34; only the day bar 2; only the first trade 11; neither 253. The two paper prices are equal for 159 names. Of the 141 that differ, the first trade is nearer the official open for 84, the day bar for 54, 3 ties (Friday 86 and 51).
+- **Second day, same direction:** the first trade matched more often on both measures on both days. Neither price is exact for more than about 1 name in 7.
+- Five largest, day bar: ENTG 1.710% (official 160.51; day bar 157.765; first trade 157.765 at 154 s), BBY 1.288% (94.33; 95.545; 95.57 at 30.3 s), KDP 1.149% (33.07; 33.45; 33.445 at 1 s), ILMN 0.976% (237.30; 239.615; 238.44 at 2.5 s), CPRT 0.929% (32.30; 32.60; 32.60 at 2 s).
+- Five largest, first trade: ENTG 1.710%, ATI 1.384% (213.83; 214.67; 216.79 at 0.9 s), BBY 1.315%, KDP 1.134%, CPRT 0.929%.
+- First trade's seconds after the open: median 1.1, largest 168.2 (XOM); 9 names over 60 s (DG, ENTG, GLW, IR, MRK, WCN, XOM, XYZ, ZTS). No name lacked a price.
+
+## The shadow watch's pause reference rows (records only)
+
+`shadow_pause_refs` 10:31:05.594 and 12:31:05.379; `shadow_pause_outcome` 12:02:05.330 and 14:02:05.979 (each 1 request, complete, 174 names priced). Mean / median change in percent after the pause. The window start here is a 15-minute one, not the live 10-minute list.
+
+| Aggressive | Pause 1 (10:30): n | 60 min | 90 min | Pause 2 (12:30): n | 60 min | 90 min |
+|---|---|---|---|---|---|---|
+| Window start | 15 | 0.00 / -0.19 | +0.16 / +0.07 | 13 | -0.08 / -0.14 | +0.12 / +0.38 |
+| IEX day bar open | 138 | -0.17 / -0.16 | -0.02 / -0.04 | 131 | -0.01 / +0.03 | +0.10 / +0.16 |
+| First trade open | 137 | -0.15 / -0.16 | 0.00 / -0.01 | 128 | -0.01 / +0.03 | +0.09 / +0.15 |
+| Previous list | 149 | -0.13 / -0.16 | +0.02 / 0.00 | 83 | +0.03 / +0.11 | +0.12 / +0.20 |
+
+| Conservative | Pause 1: n | 60 min | 90 min | Pause 2: n | 60 min | 90 min |
+|---|---|---|---|---|---|---|
+| Window start | 2 | -0.50 / -0.50 | -0.55 / -0.55 | 1 | -0.14 / -0.14 | +0.75 / +0.75 |
+| IEX day bar open | 65 | -0.16 / -0.11 | -0.05 / -0.08 | 73 | -0.07 / +0.02 | +0.04 / +0.05 |
+| First trade open | 65 | -0.19 / -0.22 | -0.09 / -0.08 | 75 | -0.06 / +0.02 | +0.04 / +0.05 |
+| Previous list | 50 | -0.07 / -0.11 | +0.03 / -0.11 | 23 | -0.06 / +0.12 | -0.03 / -0.01 |
+
+Two pauses on one day; changes are a few hundredths to a few tenths of a percent. Friday's 12:30 pause had no outcome (its last read failed).
+
+## Extra measurement: the 9:00 minute's entries, both days
+
+**How to read it.** The exact moment an entry leaves the worker is not stored. "Sent" is the `orders` row's `created_at` (the database's clock), written just before the send; Alpaca's times are its own clock. "Gap" is from the previous entry's row to this one's. "Hold" is Alpaca's `submitted_at` less its `created_at`. Result: "at once" and "within 5 s" are the stack's own labels for a whole fill before its cancel ("at once" = first share within 1 s of Alpaca's acceptance); "crossed" = filled whole only as or after the 5 second cancel went out; "partly"; "none". The stack's 5 seconds do not run from Alpaca's submission: on Alpaca's clock alone all six "crossed" entries were filled whole within 5 s of being submitted (today NU 4.67 s, COP 4.34, ABT 3.99, NFLX 3.18; Friday WFC 4.91, GM 4.17).
+
+**By the gap to the previous entry:**
+
+| Group | Entries | Whole in time (at once / within 5 s) | Whole, but crossed | Partly | None | Median sent to submitted | Median hold |
+|---|---|---|---|---|---|---|---|
+| 3 s or more, Friday | 1 | 1 (0 / 1) | 0 | 0 | 0 | 0.41 s | 0.01 s |
+| 3 s or more, Monday | 2 | 1 (0 / 1) | 0 | 1 | 0 | 1.84 s | 1.38 s |
+| **3 s or more, both** | **3 (very small)** | **2 (0 / 2)** | 0 | 1 | 0 | 0.44 s | 0.02 s |
+| Under 3 s, Friday | 22 | 14 (7 / 7) | 2 | 3 | 3 | 1.08 s | 0.45 s |
+| Under 3 s, Monday | 18 | 9 (4 / 5) | 4 | 4 | 1 | 3.14 s | 2.57 s |
+| **Under 3 s, both** | **40** | **23 (11 / 12)** | 6 | 7 | 4 | 1.45 s | 1.01 s |
+| First of the minute, both | 2 | 2 (1 / 1) | 0 | 0 | 0 | 0.47 s | 0.02 s |
+
+- **The question cannot be settled from these two days: only 3 entries had a gap of 3 s or more** (MSTR 34.73 s, PLTR 4.08, BSX 7.46). 2 of 3 filled whole in time (67 percent) against 23 of 40 (58 percent); the difference is within chance.
+- **The time inside the minute tells more than the gap.** Sent in the first 10 s: 17 of 23 whole in time, median hold 0.03 s. Sent from 10 to 25 s: 9 of 20, median hold 2.25 s. Alpaca began holding orders before submitting them for entries sent from about 9:00:07 on Friday and 9:00:06 today, and stopped by 9:00:30 today (Friday's hold was back to 0.34 s for the entry at 9:00:19). PLTR, 4 s after the one before it, was still held 2.73 s; BSX at 9:00:29.9 and MSTR at 9:00:53.8 were held 0.02 s or less. Whether the hold comes from the stack's own burst or from Alpaca at that time of day cannot be told from this (not measured).
+- BSX had a clear run (gap 7.46 s, no hold, over 5 s live) and still filled only 4 of 5.
+- For scale, today after 9:01: 30 entries with a gap of 3 s or more, all filled whole (29 in time, IREN-1 crossed); 7 with under 3 s, all whole in time. Sent to submitted at most 0.36 s in both groups. So outside the 9:00 burst a short gap did no visible harm (small sample).
+- **The gate already sends one entry at a time.** `accept_ms` starts when the signal reaches the gate and includes its wait in that queue (`stacks/cyrus/src/gate.ts`, `enter`). So the long 9:00 values (up to 6,666 ms today, 5,377 Friday) are partly the queue, and the gaps in the tables are mostly how long each entry took. Three signals today went stale in the queue (over 5 s) and were dropped.
+
+This is a measurement, not a recommendation.
+
+**Friday 2026-12-18 (24 entries):**
+
+| Sent 9:00:xx | Sym | Gap s | Submitted (A) | Hold s | accept_ms | Bought/asked | First share (A) | Last share (A) | Result |
+|---|---|---|---|---|---|---|---|---|---|
+| 00.022 | CMG | first | 00.367 | 0.01 | 403 | 7/7 | 00.972 | 01.716 | at once |
+| 00.420 | AKAM | 0.40 | 00.833 | 0.01 | 967 | 2/2 | 01.333 | 02.327 | at once |
+| 01.134 | BAC | 0.71 | 01.494 | 0.03 | 1346 | 5/5 | 02.255 | 02.255 | at once |
+| 01.663 | PLTR | 0.53 | 01.909 | 0.03 | 1594 | 1/1 | 02.689 | 02.689 | at once |
+| 01.942 | RDDT | 0.28 | 02.278 | 0.01 | 1858 | 2/2 | 03.185 | 03.185 | at once |
+| 02.324 | APH | 0.38 | 02.924 | 0.01 | 2347 | 3/3 | 03.797 | 04.160 | at once |
+| 03.141 | BE | 0.82 | 03.649 | 0.03 | 2003 | 1/1 | 04.002 | 04.002 | at once |
+| 03.722 | LSCC | 0.58 | 04.459 | 0.02 | 2806 | 0/1 | - | - | none |
+| 04.568 | ANT | 0.85 | 05.566 | 0.08 | 3414 | 1/1 | 06.267 | 06.267 | at once |
+| 05.637 | SHOP | 1.07 | 06.407 | 0.02 | 4179 | 0/1 | - | - | none |
+| 07.143 | FTNT | 1.51 | 07.797 | 0.37 | 3952 | 1/1 | 09.749 | 09.749 | within 5 s |
+| 07.610 | CCL | 0.47 | 11.407 | 2.31 | 3438 | 0/8 | - | - | none |
+| 09.602 | IREN | 1.99 | 13.324 | 2.63 | 4566 | 13/18 | 14.824 | 14.824 | partly |
+| 11.023 | GM | 1.42 | 13.985 | 2.52 | 5125 | 2/2 | 15.071 | 18.151 | crossed |
+| 11.854 | PEP | 0.83 | 14.720 | 1.91 | 4868 | 1/1 | 17.435 | 17.435 | within 5 s |
+| 13.085 | CRWV | 1.23 | 15.406 | 1.66 | 4905 | 3/4 | 17.871 | 17.871 | partly |
+| 14.088 | OKTA | 1.00 | 16.338 | 1.42 | 4785 | 1/1 | 18.745 | 18.745 | within 5 s |
+| 15.278 | WFC | 1.19 | 17.161 | 1.17 | 4403 | 3/3 | 21.343 | 22.066 | crossed |
+| 16.230 | DAL | 0.95 | 17.687 | 1.06 | 4694 | 1/3 | 20.732 | 20.732 | partly |
+| 16.737 | FCX | 0.51 | 17.962 | 0.95 | 5377 | 4/4 | 19.974 | 19.974 | within 5 s |
+| 17.484 | CSCO | 0.75 | 18.453 | 0.75 | 4513 | 1/1 | 20.491 | 20.491 | within 5 s |
+| 17.903 | ANET | 0.42 | 19.339 | 0.52 | 5261 | 1/1 | 22.696 | 22.696 | within 5 s |
+| 19.041 | C | 1.14 | 20.208 | 0.34 | 5285 | 2/2 | 22.772 | 24.453 | within 5 s |
+| 53.770 | MSTR | 34.73 | 54.184 | 0.01 | 717 | 4/4 | 55.408 | 57.903 | within 5 s |
+
+**Monday 2026-12-21 (21 entries):**
+
+| Sent 9:00:xx | Sym | Gap s | Submitted (A) | Hold s | accept_ms | Bought/asked | First share (A) | Last share (A) | Result |
+|---|---|---|---|---|---|---|---|---|---|
+| 00.105 | XOM | first | 00.709 | 0.04 | 632 | 1/1 | 02.040 | 02.040 | within 5 s |
+| 00.840 | CVX | 0.73 | 01.227 | 0.03 | 868 | 1/1 | 01.997 | 01.997 | at once |
+| 01.320 | ASTS | 0.48 | 01.864 | 0.01 | 1326 | 7/7 | 03.190 | 04.931 | within 5 s |
+| 01.923 | NKE | 0.60 | 02.187 | 0.01 | 1392 | 7/7 | 03.135 | 04.900 | at once |
+| 02.437 | RBLX | 0.51 | 02.911 | 0.02 | 1978 | 3/3 | 04.039 | 04.892 | at once |
+| 03.219 | RKT | 0.78 | 04.202 | 0.04 | 3206 | 15/15 | 05.082 | 08.553 | at once |
+| 04.573 | HAL | 1.35 | 05.910 | 0.27 | 4250 | 8/8 | 07.002 | 10.433 | within 5 s |
+| 05.885 | GM | 1.31 | 10.719 | 2.79 | 6666 | 2/2 | 11.829 | 11.829 | within 5 s |
+| 08.419 | TPR | 2.53 | 13.817 | 4.58 | 5543 | 1/2 | 14.317 | 14.317 | partly |
+| 09.582 | NU | 1.16 | 14.985 | 4.75 | 5457 | 19/19 | 19.652 | 19.652 | crossed |
+| 10.706 | RIVN | 1.12 | 15.818 | 4.45 | 6016 | 13/18 | 17.812 | 17.812 | partly |
+| 11.795 | ABT | 1.09 | 16.280 | 4.36 | 4017 | 2/2 | 18.528 | 20.267 | crossed |
+| 12.005 | CMG | 0.21 | 16.963 | 3.89 | 5515 | 2/6 | 22.170 | 22.170 | partly |
+| 13.622 | COP | 1.62 | 17.896 | 3.69 | 5585 | 1/1 | 22.231 | 22.231 | crossed |
+| 14.557 | DXCM | 0.94 | 18.822 | 3.50 | 1556 | 2/3 | 20.360 | 20.360 | partly |
+| 18.632 | PLTR | 4.08 | 21.875 | 2.73 | 874 | 1/1 | 24.261 | 24.261 | within 5 s |
+| 19.555 | VRT | 0.92 | 22.700 | 2.65 | 969 | 1/1 | 24.571 | 24.571 | within 5 s |
+| 20.230 | NFLX | 0.68 | 23.369 | 2.50 | 1461 | 3/3 | 26.546 | 26.546 | crossed |
+| 21.157 | TWLO | 0.93 | 24.089 | 2.39 | 1497 | 0/1 | - | - | none |
+| 22.455 | TMUS | 1.30 | 24.773 | 2.11 | 572 | 1/1 | 28.563 | 28.563 | within 5 s |
+| 29.916 | BSX | 7.46 | 30.357 | 0.02 | 784 | 4/5 | 34.057 | 34.057 | partly |
+
+## Equity, loss stop, shadow book, the summary against the account
+
+- Day start 15309.80 = Friday's 15310.09 less Friday's fees posted since (REG -0.28, CAT -0.01, equal to Friday's estimate). Now, flat: **equity 15295.58, cash 15295.58, buying power 15295.58**. Change **-14.22**; the 201 fills net **-14.22** to the cent. No fee dated today is posted yet.
+- Loss stop (500 dollars): never near. Shadow book: the day's largest gap 1.19 dollars (09:03:40), in session 3 0.90 (13:23:00); highest equity 15325.49. It would not have fired either.
+- **The 3:05 summary** (15:05:13.296 and .767) against Alpaca:
+  - "58 entry orders sent (57 filled), 57 sells filled": 58 buys (52 whole, 5 partly, 1 nothing), 57 sell orders with fills. **Matches.**
+  - "27 won, 29 lost, 1 broke even": rebuilt per sell order, 27 / 29 / 1. **Matches.**
+  - Per-symbol lines (CDE -5.13, ASTS -4.89, ANT +4.06, IREN -3.60, RIVN +3.56, BMNR -3.44, PLTR -3.01, RBLX -2.77, 32 more; 40 symbols): **match**, shares too.
+  - "-14.22 ... 15309.80 to 15295.58": **matches** to the cent.
+  - Speed 276 / 5585 / 6666 ms: **matches** the stored `accept_ms` (which include the gate's queue, above).
+  - Fees 0.25 (SEC 0.24, CAT 0.01): 11,434.24 dollars sold times 0.0000206 = 0.2355, rounded up 0.24. **Matches.** The running total 62.36 is Friday's 62.11 plus 0.25.
+  - Capped entries kept 5 (22 shares): 1 + 13 + 2 + 2 + 4. **Matches.** "Fresh stops after a partial take-profit: none": no such row.
+  - Refused 9000 and its five reasons: **match** the `refusals` table; not shown, by design: first minutes 190, second pause 167, stale signals 3.
+  - Busiest minute 21, governor 0, rate-limit answers 0: **match**.
+  - **"Lowest budget seen 138 of 200": matches the stored counter, but it is not from today's trading.** The counter already stood at 138 in the first row at 08:30:08; the lowest remaining in a trading minute was 179. (The first row's per-minute field reads 130; why the two differ was not examined.)
+  - Peak exposure 5,870 (0.38 times equity): the ratio is right; the figure is the gate's own view, not rechecked.
+  - Mid-day lines, re-screen lines (15 and 9 names), "Stop flag: off. End of day: flat.": match.
+- **Raised stops that sold (live K1): 7 today, 7 PASS**, from Alpaca's records: ASTS-1 (33.25 to 33.68, sold 33.67), ASTS-2 (34.48 to 34.66, 34.65), NKE-1 (31.34 to 31.61, 31.59), VRT-1 (193.10 to 196.62, 196.50), ASTS-5 (32.48 to 32.76, 32.72), IREN-3 (13.67 to 13.74, 13.76), ANT-2 (143.03 to 146.24, 146.22). 1 to 7 raises each, every link right, the trigger 5 to 23 ms after Alpaca's cancel of the take-profit, sold 0.78 to 2.62 s after it, whole, nothing left. 56 raises in the day, all "in force"; 3 dropped before asking (none in session 3).
+- Fills lasting over 10 s from first piece to last: none (none over 5 s), so the "can a stop trigger while its entry is still filling" check has no case.
+
+## Discord volume and alerts
+
+- Messages to 3:10 PM (before 10:30 / 10:30 to the end of the 12:30 close-out / after): `alerts` 5 / 0 / 2 (7); `trading` 8 / 7 / 15 (30); `commands` 4 / 4 / 3 (11, of them Michael's three: the morning block, `Go` 11:07:40, `go` 12:46:09).
+- **Alerts that mentioned Michael: none.** The seven without a mention are all true: five exit pair notices (9:00 to 9:01) and IREN's "I could not confirm a live protective stop ... I sent a sell for its 17 shares" (12:46:26) with its closing line (12:46:40, 11.5 s after the last share sold).
+- The evening limits post for Tuesday 2026-12-22 went out at 3:10:05, all four limits waiting for Michael, with the calendar line (Thursday closes early at 12:00 PM CT, Friday no session).
+- Healthchecks: not read.
+
+## The Fly machine (stored rows)
+
+377 per-minute rows from 8:31: process CPU at most 2.6 percent, machine busy 2.8, steal 0.3, memory available at least 224.6 MB, event-loop delay at most 31.6 ms (08:39:34); session 3 at most 1.6, 1.8, 0.3, 226 MB, 21.1 ms. Fly's own metrics and log: not read.
+
+## Stall rows and warnings
+
+No `alpaca_stall` row. `sync_slow` 59 (Friday 57). Two warnings all day: `order_stream` "authenticating" at 08:25:08 while connecting, and `list_time_retry` at 08:55:05. No error row, no restart, no deploy.
+
+## Anything not as designed
+
+1. **The 9:00 burst again:** four of five protection tries over 5 s of the stack's own time, up to 35.11 s raw. Same place as Friday.
+2. **Three fast sales that sold nothing held the sale queue about 10 s each at 9:00** (the 10:30 review; inferred from end times). None later.
+3. **IREN-1 at 12:46 lost its exits although filled whole.** Q covered it in 4.34 s. At 9:00 the same crossing left the exits in place three times, so both happen.
+4. **The 8:55 list needed its second try**; no entry was lost.
+5. **A misleading figure, not a fault:** the summary's "lowest budget seen 138" comes from before the open (above). The counters run on from Friday's summary (the first row at 08:30:08 already shows 47,270 routine requests), so the 138 is from the weekend or Monday's early morning.
+6. The 2:45 close-out's flat was confirmed 5.9 s after the last share: a cost of its checks, no share was held.
+
+## Recommended next steps (proposals only, for Michael to decide)
+
+1. **The 9:00 minute** (money code; his yes and group 1): on both days protection tries waited for each other and Alpaca held the orders from about 6 to 25 s into the minute; today three fast sales also held the queue without selling (Friday none). The waiting is the stack's own; a spread of the entries cannot be judged from two days (3 entries).
+2. If the entries are spread, keep the measurement above as the before figure, and store the moment each entry's request leaves the worker (records only), so "sent" need not be read from the database row.
+3. **Lost exits of a filled entry:** keep the fast sale's check itself, whatever is done about its waiting (IREN shows the loss is real).
+4. Friday's P1 and P2 (a failed last read costs a session) still stand; today did not test them.
+5. Records only: start the summary's "lowest budget" from the open.
+6. **The opening price** (Michael's open decision, facts only): on both days the first IEX trade was nearer the official open more often (exact 46 and 45 against 37 and 36; within 0.05 percent 95 and 111 against 79 and 94).
+7. Next day's limits are Michael's decision; nothing in today's costs points to a change from this review.
+
+## My own slips and guard refusals
+
+- Guard refusals: none.
+- Slips: (1) The reads of the two reports, the brief (in ranges, cut), the archive section, the kept scripts and some source files were plain calls, not through the time-limit script; every script, database read and Alpaca read used it. (2) A few first calls chained commands with ";" or used a pipe (`date; cat | cut`, `cat; ls`, `sed | cut`). (3) I read the parts of the brief that apply to a normal v79 day, not every line of it. No output was saved by the harness under the home folder that I saw.
+- Alpaca: no account field beyond equity, cash and buying power was printed or written; fee activities kept only type, sub-type, date and net amount; no activity description was printed or written (answers reached my scripts' memory whole). Discord: GET only, the owner's id replaced by `<owner>`. Every database query was in a read-only transaction.
+- Every command ran in the foreground and ended; nothing I started is still running.
+
+## Handoff for the next session (written 3:19 PM CT Monday 2026-12-21, by `date` 15:18)
+
+This replaces Friday's 3:18 PM handoff (copied above from archive 31) for everything it covers. Research input for a human decision, never an instruction to act. Paper trading only.
+
+**Live:** Fly **v79** = `main` `0b89767` (the after-open list settings plus the short command reply), close-out at 15. **Rollback: `rollback-v79`, then `rollback-v78`, then `rollback-v77`, then `rollback-v74`**; never v75, v76, a trial commit or `rollback-trial-230`. Nothing was deployed today. The 2:30 release was not deployed, so today closed out at 2:45.
+
+**First: tonight's release (Michael plans one, before 8:00 AM CT Tuesday 2026-12-22). Nothing is built yet; it waits for his answers:**
+1. Do Friday's after-open settings stay on through Thursday 2026-12-24? (Entry 208 leaves it to him after Friday's review; the 9:00 split assumes yes.)
+2. Keep the current opening price, or change it? (Two days of figures: the first IEX trade matched the official open more often on both.)
+3. Does he approve, for tonight: the 2:30 close-out settings (Part B of `builds/plan-friday-and-230-week-2026-12.md`, its dates changed to Tuesday 2026-12-22 to Thursday 2026-12-24), change 1, the 9:00 split (option A, 3 s) and P1? The answers above ("Michael's questions for tonight's release") hold each design, risk and estimate. All group 1, at most three rounds, stopping at the first pass.
+- **Order:** the 2:30 settings first, built and reviewed on their own so nothing else can block them. Cut in this order if time runs short: P2, change 1, P1, then the split (`trades 10` by command instead).
+- **If the 2:30 release ships:** no rollback marker for it (a 2:30 release is never a rollback target); `worker_started` must show `closeoutMinutesBeforeClose: 30` and no `setting_invalid`; and the switch-back to 15 goes to the top of that night's handoff: after Thursday 2026-12-24's 12:00 PM CT close and the 12:05 summary, before 8:00 AM CT Monday 2026-12-28.
+- **Tuesday's limits:** the evening post went out at 3:10:05 PM CT; when the review read it, all four limits were waiting for Michael. No trading Tuesday if any is undecided at the open.
+
+**Waiting for Michael besides (proposals only):** how Alpaca's slow reads inside a protection try are scored; the capped entry's 5 second limit starting at Alpaca's submission instead of its creation; records-only items (a fast sale's turn time and reads, each entry's real send time, the pause watch's slowest round, the summary's "lowest budget" counted from the open). Unchanged from Friday: the short-position fixes (`short-fixes-2026-12-17`, `e6bc0b4`, group 1 PASS, unmerged; before any live trade); the 2:45 flat-time fallback; the paging proposals (R1, S2, C1) and K1; the briefs' backlog; the `midday.test.ts` flake; the reviewer's notes 1 to 10 on the short reply; Alpaca's sign for a short in `builds/live-test-checklist.md`.
+
+**Tuesday 2026-12-22's three waits** (copy `builds/session-tools/phase-wait.mjs` into the session's scratch folder; start each as its own background command, no trailing `&`, before 10:25 AM CT; check each `.result` after any compaction and at least every 30 minutes; the times are UTC, so the Mac's time zone does not matter):
+- `node phase-wait.mjs tue-midday 2026-12-22 midday 2026-12-22T16:30:30Z 30 300 2026-12-22T19:30:00Z 2026-12-22T19:32:00Z` (then `builds/midday-review-brief.md`);
+- `node phase-wait.mjs tue-midday2 2026-12-22 midday2 2026-12-22T18:30:30Z 30 300 2026-12-22T20:30:00Z 2026-12-22T20:32:00Z` (the same brief);
+- `node phase-wait.mjs tue-eod 2026-12-22 summary 2026-12-22T21:05:30Z 30 300 2026-12-23T03:00:00Z 2026-12-23T03:02:00Z` (then `builds/daily-review-brief.md`).
+The mid-day pauses and the 3:05 summary are the same with a 2:30 close-out; the reviews should then expect the regular close-out at 2:30 PM CT.
+
+**Analysts:** give each `builds/session-tools/common-rules.txt` (the folder rule word for word); account fields are equity, cash and buying power only (entry 210; not last equity); every read and script through the time-limit script (all three slipped on this today).
+
+**This session:** split 31 of this log and split 25 of PROJECT_STATE.md, both proved; the decisions file's entries 211 to 213 relabelled to archive 30 (`check-decisions-in-force.mjs` passes). Guard refusals of the coordinating session: 1, a false alarm (word for word: "folder-guard: refused by rule e (the settings files and the guard are changed by Michael by hand): /Users/mtbanta/Projects/sib-tech/apart\)$/{f"; a search pattern read as a path; the same lines were read by line number instead). Slips of the coordinating session: compound commands (`cd ...;` and `&&` chains) for several reads and commits; "last equity" listed for the analysts against entry 210 (corrected, never read); the "encouraging" remark on option A, corrected above. The analysts' slips are in their saved reports; the 12:30 analyst had two oversized reads saved by the harness under the home folder, not opened. Processes: the end-of-day wait fired and ended; the heartbeats ended; none left.
