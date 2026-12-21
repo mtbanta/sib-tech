@@ -7,7 +7,7 @@ import { test as nodeTest } from "node:test";
 import assert from "node:assert/strict";
 import { trailRig, type TrailRig } from "./trail-rig.ts";
 import { settle } from "./rig.ts";
-import { hangLookups } from "./hang.ts";
+import { hangLookups, overlapPauses } from "./hang.ts";
 
 const test = (name: string, fn: () => void | Promise<void>): void => void nodeTest(name, { timeout: 300_000 }, fn);
 const STEP = 100;
@@ -66,6 +66,7 @@ async function losses(o: { n: number; kind: Kind; hangMs: number; live: boolean;
     if (o.restart) {
       (w.r.worker as any).stop();
       h = hangLookups(w.sim, o.hangMs); // (before the restart: the entry is not tracked)
+      overlapPauses(w.sim); // change 1 of 2026-12-21: the six sales run side by side, so their pauses overlap
       w = await trailRig({ store: w.store, sim: w.sim, start: new Date(w.sim.simMs + 1_000).toISOString(), midday: false, trail: on });
     }
     if (!o.live) await w.setLive(false);

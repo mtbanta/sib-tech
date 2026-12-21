@@ -975,7 +975,7 @@ test("no raise of any position while any sale runs or waits its turn (one entry'
   const liq = (w.r.worker as any).liquidator;
   let end: () => void = () => undefined;
   const running = new Promise<void>((r) => (end = r));
-  liq.chain = running; // a sale ahead in the queue
+  liq.alone = running; // a whole-account sale ahead (change 1 of 2026-12-21: another stock's own sale no longer is)
   const sale = liq.flatten({ reason: "protective stop not confirmed", tradeDate: D, only: ["BBB"], ownEntryOnly: { maxQty: { BBB: 1 } } });
   await w.prints("AAA", 101);
   assert.equal(w.sim.replaceLog.length, 0);
