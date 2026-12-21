@@ -36,15 +36,7 @@ The earlier resume note of 2026-12-08 (3:00 AM CT) and the build-night paragraph
 - **Michael decides** whether Friday's settings carry into the 2:30 week and which opening price to use; Part B is built and reviewed only after that. Monday's three wait commands are in the handoff.
 - Paper trading only; research input for a human decision, never an instruction to act.
 
-**Resume note, 2026-12-17 (Thursday, 11:12 PM CT, by `date` 23:10).** Read the C2 log's "Handoff for the next session (written 3:38 PM CT Thursday 2026-12-17, by `date` 15:37)" and its "Handoff addendum (written 11:12 PM CT Thursday 2026-12-17, by `date` 23:10)". **Live is now v79** = `main` `0b89767`: v78 plus the short command reply (Michael's messaging fix, entry 213; group 2 PASS in round 1; `worker_started` shows all eight values; Friday's stored day record unchanged). **Rollback: `rollback-v79`, then `rollback-v78`, then `rollback-v77`, then `rollback-v74`.** Friday's three wait commands are still at the top of the 3:38 PM handoff. The rest of the 3:38 PM note below still stands, except that live is v79.
-
-**Resume note, 2026-12-17 (Thursday, 3:38 PM CT, by `date` 15:37).** Read the C2 log's "Handoff for the next session (written 3:38 PM CT Thursday 2026-12-17, by `date` 15:37)" first; it replaces the note below for everything it covers.
-- **Friday 2026-12-18's three wait commands are at the top of that handoff:** start them before 10:25 AM CT.
-- **Live:** **v78** = `main` `6664ebe` (Friday's after-open list settings and the shadow watch's pause reference record), close-out at 15; `worker_started` showed all eight planned values. **Rollback: `rollback-v78`, then `rollback-v77`, then `rollback-v74`.**
-- **Thursday's reviews** are saved in the C2 log: the pass rule held all day; option Q had two live cases (KMX, 1.47 s and 1.24 s); close-outs 6.885, 6.228 and 6.477 s to last sale; the 2:45 flat time 12.3 s (the fallback after a short send span, for Michael's eye).
-- **Short-position check:** done (parts 1 to 3; shorting is off on the paper account). Fixes 1 and 2 on `short-fixes-2026-12-17` (`e6bc0b4`), group 1 PASS in round 1, not merged, not deployed; in place before any live trade. `builds/live-test-checklist.md` started.
-- Michael's answers and requests of 2026-12-17 are entries 210 to 212 of `builds/c2-decisions-in-force.md`.
-- Paper trading only; research input for a human decision, never an instruction to act.
+The resume notes of 2026-12-17 (Thursday, 11:12 PM and 3:38 PM CT) are in `PROJECT_STATE-archive-25.md`, word for word (split 25, 2026-12-21, about 12:55 PM CT, at the session restart). No item in them is still open that the note above and the C2 log do not carry.
 
 The resume note of 2026-12-16 (Wednesday, 11:07 PM CT) is in `PROJECT_STATE-archive-24.md`, word for word (split 24, 2026-12-18, about 12:50 PM CT (by `date` 12:49), at the session restart). No item in it is still open that the notes above and the C2 log do not carry.
 
