@@ -2364,6 +2364,29 @@ Tests for the combined reply: its length, one message, every refusal kept, and t
 Deploy tonight only if it passes group 2 (up to 3 rounds, stopping at a pass) in time: through the off-hours checker from a clean copy, before 8:00 AM CT Friday, with a rollback marker at v78 first. The worker_started row must still show Friday's six settings, close-out 15 and shadow watch on, with no setting_invalid row. If it isn't ready by then, don't deploy; Friday runs on v78 and it ships after Friday's close. Friday's stored settings and approval must stay as they are: check status after the deploy.
 <!-- copy ends -->
 
+### 214. 2026-12-21 evening about 5:21 PM CT, live log: "New session: Michael's instructions and answers for tonight's release (Monday 2026-12-21, evening; received about 5:21 PM CT by `date` 18:21 Eastern), saved verbatim"
+
+Builder's note (not Michael's words): In force: (1) Friday 2026-12-18's six after-open settings stay on through Thursday 2026-12-24; (2) the current opening price is kept for now; (3) the 2:30 close-out runs Tuesday 2026-12-22 to Thursday 2026-12-24 (replacing entry 208's Monday start), change 1 (one sale line per stock, whole-account sales alone), the first-minute gap (a deploy setting, off by default, 3 seconds in this release) and P1 (the last good price read, at most 20 seconds old, no retry) are approved, each under group 1; main keeps the close-out at 15 and the 2:30 release is main plus that one setting, never a rollback target; a rollback goes to rollback-v79; the short-position fixes stay out. The build order, the cut order and the deploy before 8:00 AM CT Tuesday are in force until carried out; the switch-back after Thursday's close stays open work at the top of the handoff.
+
+<!-- copy begins: Michael's words -->
+1. Friday's after-open settings stay on through Thursday 2026-12-24: yes.
+2. Opening price: keep the current one for now.
+3. Approved for tonight: the 2:30 settings for Tue 2026-12-22 to Thu 2026-12-24, change 1, the 9:00 split (option A, 3 s gap) and P1, with one change: P1 uses the last good price read only if it is at most 20 seconds old (not 30).
+Also correct the plan's dates to Tuesday through Thursday, and put the switch-back to 15 after Thursday's 12:00 PM CT close at the top of the handoff.
+
+Tonight's release, in this order, each reviewed under group 1 (up to 3 rounds per group, stopping at a pass):
+a. The 2:30 settings first, on their own, so nothing else can block them (Part B of the plan).
+b. Change 1: each stock gets its own sale line; the final check before each sell stays single file; close-outs, flatten and the loss stop still run alone, after any sale already under way. Tests must force both overlaps (two sales on the same shares; a close-out or loss stop starting beside a single-stock sale), and a no-op sale must not hold a slot or block other stocks. Report the replayed times for Friday's and today's 9:00 cases.
+c. The 9:00 split, option A: a new deploy setting (for example FIRST_ENTRIES_GAP_SECONDS), off by default, set to 3 for this release; one entry every 3 s for the first minute. The position cap and the first-signal rule stay as they are.
+d. P1 at 20 s: no retry, no extra requests.
+
+Code goes into main with the close-out at 15. The 2:30 release is main plus the close-out setting of 30 only, so Thursday's switch-back (main, at 15) keeps change 1, the split and P1. The 2:30 release is never a rollback target. A rollback goes to rollback-v79, which has none of the new pieces: say so in the handoff.
+
+Deploy: after this evening's checks, before 8:00 AM CT Tuesday, through the off-hours checker from a clean copy, with the rollback-v79 marker confirmed first. The worker_started row must show the close-out at 30, the new gap setting at 3, Friday's six after-open settings and the shadow watch on, with no setting_invalid row. If any piece hasn't passed review in time, deploy without it, cutting in this order: change 1, P1, then the split. The 2:30 settings are the must-have. If they can't deploy in time either, don't deploy, and tell me.
+
+Do not include the short-position fixes. Don't break Tuesday's approved limits, the rollback markers, or the 10:30 and 12:30 pauses. No change to money code beyond what's asked.
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).
@@ -2453,6 +2476,7 @@ Entries above whose original also holds an item or clause that a later decision 
 - Entry 203, 2026-12-15 evening about 4:20 PM CT, archive 26: "New session: Michael's instructions (Tuesday 2026-12-15, evening; received about 4:20 PM CT by `date` 16:20), saved verbatim" | replaced in part by archive 27, entry 204, decision 4: item 2a (the close-out view age proposal, delivered; the change is not built); items 2b, 2c and 3 were carried out (the proposals and the plan were delivered)
 - Entry 204, 2026-12-15 evening about 6:05 PM CT, archive 27: "New session: Michael's instructions and decisions (Tuesday 2026-12-15, evening; received about 6:05 PM CT by `date` 18:06), saved verbatim" | replaced in part by archive 27, entry 205, "Michael's answers on paging B and his reprioritisation (Tuesday 2026-12-15, answers received about 7:12 PM CT by `date` 19:12, the message just after), saved verbatim" ("Paging part 2 pauses after you write the reservation and overdraft design and the wake-limit proposal (documents only, to me)."): instruction 2's group 1 review of paging B on the night of 2026-12-15; and archive 27, entry 206, "Michael's change of plan: test option Q on the trial day too (Tuesday 2026-12-15, received about 7:51 PM CT by `date` 19:51), saved verbatim" ("Build a new trial commit = main (87468df, with Q) plus the one fly.toml line"): instruction 1's trial commit of v74 plus the one line
 - Entry 206, 2026-12-15 about 7:51 PM CT, archive 27: "Michael's change of plan: test option Q on the trial day too (Tuesday 2026-12-15, received about 7:51 PM CT by `date` 19:51), saved verbatim" | replaced in part by archive 28, entry 207, "Michael's decisions of 2026-12-16 evening (Wednesday, received about 10:18 PM CT by `date` 22:18), saved verbatim" ("rollback-v77, then rollback-v74"): "Rollback stays rollback-v74"
+- Entry 208, 2026-12-16 about 10:34 PM CT, archive 29: "Michael's answers on Friday, the 2:30 week and item 2 (Wednesday 2026-12-16, received about 10:34 PM CT by `date` 22:34), saved verbatim" | replaced in part by live log, entry 214, "New session: Michael's instructions and answers for tonight's release (Monday 2026-12-21, evening; received about 5:21 PM CT by `date` 18:21 Eastern), saved verbatim" (item 3): item 2's Monday 2026-12-21 start (the 2:30 days are Tuesday 2026-12-22 to Thursday 2026-12-24); and item 1's open decision, now made (the settings stay on through Thursday)
 - Entry 211, 2026-12-17 about 1:04 PM CT, archive 30: "Michael's request: can both exits fill and leave a short position (Thursday 2026-12-17, received about 1:04 PM CT by `date` 13:04), saved verbatim" | replaced in part by archive 30, entry 212, "Michael's answers on the short-position check (Thursday 2026-12-17, received about 2:27 PM CT by `date` 14:27), saved verbatim" ("Fixes 1 and 2: build them, group 1, on their own branch."): the fix as a proposal only, for fixes 1 and 2 (fix 3 held)
 
 ## Spent (one-time, carried out)

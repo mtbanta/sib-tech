@@ -1,6 +1,8 @@
-# Plan: Friday 2026-12-18's release and the 2:30 close-out week (2026-12-21 to 2026-12-24)
+# Plan: Friday 2026-12-18's release and the 2:30 close-out days (2026-12-22 to 2026-12-24)
 
 Written by the builder on Wednesday 2026-12-16, night, at Michael's request (his instructions of 2026-12-16 night, items 1 and 3, saved verbatim in `builds/build-c2-log.md`; his decisions are entries 207 and 208 of `builds/c2-decisions-in-force.md`). A plan only: nothing here is deployed tonight. Research input for a human decision, never an instruction to act. Paper trading only.
+
+**Dates corrected on Monday 2026-12-21 (evening), at Michael's instruction (entry 214 of `builds/c2-decisions-in-force.md`):** the 2:30 release was not deployed for Monday, so the 2:30 close-out runs Tuesday 2026-12-22 to Thursday 2026-12-24, three trading days. The end date and the switch-back are unchanged. Friday's six settings stay on through Thursday. The release also carries three code pieces, each only if it passes group 1 in time: one sale line per stock (change 1), the first-minute gap at 3 seconds, and P1 (the last good price read, at most 20 seconds old).
 
 ## Part A. Friday 2026-12-18's release
 
@@ -34,26 +36,26 @@ Branch: `friday-2026-12-18`. It is not merged into `main` before Thursday's clos
 7. **Marker:** push `rollback-v78` (or the release's number) at the merge commit; CLAUDE.md's state line names the new release and its rollback order: the new release, then `rollback-v77`, then `rollback-v74`.
 8. **Friday's waits and reviews:** as Thursday's three waits (the handoff's commands with Friday's date), the reviews using the briefs as merged tonight (the after-open list in full, the position cap, the opening-price comparison at the end of the day, the pause reference rows).
 
-## Part B. The 2:30 close-out week, Monday 2026-12-21 to Thursday 2026-12-24
+## Part B. The 2:30 close-out days, Tuesday 2026-12-22 to Thursday 2026-12-24
 
 ### What it is
 
-`CLOSEOUT_MINUTES_BEFORE_CLOSE` "30" as the normal setting for four trading days, Monday 2026-12-21 to Thursday 2026-12-24, then back to "15" after Thursday's close. It sets aside, for that week only, the standing ruling "the regular close-out at 2:45 PM CT for good" (CLAUDE.md, from the state of 2026-11-24); the switch-back restores it. Friday 2026-12-25 is a market holiday.
+`CLOSEOUT_MINUTES_BEFORE_CLOSE` "30" as the normal setting for three trading days, Tuesday 2026-12-22 to Thursday 2026-12-24, then back to "15" after Thursday's close. It sets aside, for those days only, the standing ruling "the regular close-out at 2:45 PM CT for good" (CLAUDE.md, from the state of 2026-11-24); the switch-back restores it. Friday 2026-12-25 is a market holiday.
 
-**Which other settings it carries (Michael's answer 1 of 2026-12-16):** if Friday's end-of-day review is clean, Friday's six settings (Part A) carry into the week; if it shows problems, the normal list comes back (v77's values). Michael decides after Friday's review. Either way the week's release is a settings change in `fly.toml` only: the 30 on top of whichever six he keeps. It is built and reviewed (group 1) after his decision, not before.
+**Which other settings it carries (Michael's answer 1 of 2026-12-16):** if Friday's end-of-day review is clean, Friday's six settings (Part A) carry into the week; if it shows problems, the normal list comes back (v77's values). Michael decided on 2026-12-21 (entry 214): the six settings stay on through Thursday 2026-12-24. The 2:30 release is `main` plus the 30 in `fly.toml` only; the code pieces go into `main` with the close-out at 15.
 
 ### How the 30 applies on each day (from the code: `stacks/cyrus/src/midday.ts` `middayTimes` and `secondPauseAt`, `stacks/cyrus/src/limits.ts` `MIN_MINUTES_BEFORE_CLOSE`, the close-out at the close minus the setting)
 
 | Day | Close | Regular close-out | Last entry (close minus 60) | 10:30 pause | 12:30 pause |
 |---|---|---|---|---|---|
-| Mon 2026-12-21 to Wed 2026-12-23 | 3:00 PM CT | 2:30 PM CT | 2:00 PM CT | yes | yes |
+| Tue 2026-12-22 and Wed 2026-12-23 | 3:00 PM CT | 2:30 PM CT | 2:00 PM CT | yes | yes |
 | Thu 2026-12-24 (half day) | 12:00 PM CT | 11:30 AM CT | 11:00 AM CT | yes (before the last entry) | no (12:30 is after the close) |
 
 On the half day: the morning session to the 10:30 pause (from 8:40, or from 9:00 with Friday's settings), the 10:30 close-out, then entries again until the last entry at 11:00 (the automatic resume ends at the earlier of 1:30 and the last entry), and the regular close-out at 11:30 AM CT, 30 minutes before the 12:00 close (11:45 at the setting of 15). With the after-open list on, the 10:30 pause list gives the half day's second session its list. The shadow watch's 90-minute outcome for the 10:30 pause falls at the 12:00 close: its 60-minute mark (11:30) is read, the 90-minute mark is at the close and is read up to the close.
 
 ### When it is deployed
 
-After Friday 2026-12-18's close and Michael's decision on Friday's settings (after Friday's end-of-day review), and before 8:00 AM CT Monday 2026-12-21, through `offhours-deploy.mjs` from a clean `--no-local` copy of the reviewed commit, as in Part A steps 1 to 7. Its rollback order: the release before it (Friday's, or v77 if Friday's was rolled back), then `rollback-v74`. A 2:30 release is never itself a rollback target (no rollback marker for it, as on Wednesday 2026-12-16).
+After Monday 2026-12-21's close and before 8:00 AM CT Tuesday 2026-12-22, through `offhours-deploy.mjs` from a clean `--no-local` copy of the reviewed commit, as in Part A steps 1 to 7. Its rollback order: `rollback-v79` (which has none of the new pieces and closes out at 15), then `rollback-v78`, `rollback-v77`, `rollback-v74`. A 2:30 release is never itself a rollback target (no rollback marker for it, as on Wednesday 2026-12-16).
 
 ### The explicit end date and the switch-back
 
