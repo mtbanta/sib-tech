@@ -31,7 +31,14 @@ export interface OpenWatchDeps {
 }
 
 // `final`: no retry can change it (the watch stopped, no watch set, an empty one), so the list step ends at once (group 2 round 1, B4).
-export type OpenWatchResult = { state: "pending" } | { state: "failed"; why: string; rounds: Round[]; final?: boolean } | { state: "ready"; rounds: Round[] };
+export type OpenWatchResult = { state: "pending" } | { state: "failed"; why: string; rounds: Round[]; final?: boolean } | { state: "ready"; rounds: Round[]; lastFailed?: FailedRead };
+// P1 (Michael's approval of 2026-12-21, evening): the failed latest read a pause list was built without. `rounds` then ends at the good read
+// before it, which started at `lastGoodAt`.
+export interface FailedRead {
+  at: number;
+  cause: string;
+  lastGoodAt: number;
+}
 
 // The morning rounds of one day: from the open to the list time, every 15 s (WATCH_POLL_MS; Michael's item 3 of 2026-12-14, after the 12:30
 // review), in batches of 100, never while busy, never stacked; after a failed round the next waits 15 s, then 30 s after each further one
@@ -49,6 +56,7 @@ export class OpenWatch {
   private running = false;
   private extra: Promise<void> | null = null;
   private failCauses: Record<string, number> = {};
+  private lastFailCause = "error"; // the latest failed round's own cause ("timeout" told apart from other errors)
   private readonly clock: () => number;
 
   constructor(deps: OpenWatchDeps) {
@@ -105,7 +113,10 @@ export class OpenWatch {
     await this.round();
   }
 
-  result(): OpenWatchResult {
+  // `lastGoodWithinMs` (P1, the pause lists only; Michael, 2026-12-21, evening: "P1 uses the last good price read only if it is at most 20 seconds
+  // old"): when only the latest round failed and the one just before it is good and started at most this long before the list time, the rounds up
+  // to that good one are the answer. No retry, no request. Not given (the morning list): a failed latest round is a failure, as before.
+  result(o: { lastGoodWithinMs?: number } = {}): OpenWatchResult {
     const now = this.d.now().getTime();
     if (!this.date) return { state: "failed", why: "no watch set today", rounds: [], final: true };
     if (this.set.length === 0) return { state: "failed", why: "the watch set is empty", rounds: [], final: true };
@@ -115,7 +126,11 @@ export class OpenWatch {
     const last = this.rounds[this.rounds.length - 1];
     if (this.stopped) return { state: "failed", why: `the price reads stopped after ${WATCH_MAX_FAILED_ROUNDS} failed in a row`, rounds: this.rounds, final: true };
     if (!last) return { state: "failed", why: "no price read ran", rounds: this.rounds };
-    if (!last.ok) return { state: "failed", why: "the latest price read failed", rounds: this.rounds };
+    if (!last.ok) {
+      const good = this.rounds[this.rounds.length - 2];
+      if (o.lastGoodWithinMs !== undefined && good?.ok && good.at >= this.listMs - o.lastGoodWithinMs) return { state: "ready", rounds: this.rounds.slice(0, -1), lastFailed: { at: last.at, cause: this.lastFailCause, lastGoodAt: good.at } };
+      return { state: "failed", why: "the latest price read failed", rounds: this.rounds };
+    }
     if (last.at < this.listMs) return { state: "failed", why: "no price read at the list time", rounds: this.rounds };
     return { state: "ready", rounds: this.rounds };
   }
@@ -128,6 +143,7 @@ export class OpenWatch {
       const reads = new Map<string, NameRead>();
       let ok = true;
       let cause: string | null = null;
+      let timedOut = false;
       try {
         for (let i = 0; i < this.set.length; i += WATCH_BATCH) {
           if (this.d.busy()) { ok = false; cause = "busy"; break; } // a close-out or a sale started: no further request
@@ -141,9 +157,11 @@ export class OpenWatch {
         ok = false;
         const code = /answered (\d{3})/.exec(String((err as Error)?.message ?? ""));
         cause = code ? `http ${code[1]}` : "error";
+        if (!code && /timeout|timed out/i.test(String((err as Error)?.message ?? ""))) timedOut = true;
         if (this.failures === 0) this.d.log("warn", "list_watch_error", { where: "round", error: String((err as Error)?.message ?? err).slice(0, 200) });
       } finally {
         this.rounds.push({ at: started, ok, reads });
+        if (!ok) this.lastFailCause = timedOut ? "timeout" : (cause ?? "error");
         if (ok) {
           this.failures = 0;
           const k = Math.floor((started - this.openMs) / WATCH_POLL_MS) + 1;
