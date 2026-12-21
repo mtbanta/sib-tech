@@ -36,12 +36,7 @@ The earlier resume note of 2026-12-08 (3:00 AM CT) and the build-night paragraph
 - **Tuesday's three wait commands** are in the handoff.
 - Paper trading only; research input for a human decision, never an instruction to act.
 
-**Resume note, 2026-12-18 (Friday, 3:18 PM CT, by `date` 15:17).** Read the C2 log's "Handoff for the next session (written 3:18 PM CT Friday 2026-12-18, by `date` 15:17)" first; it replaces the notes below for everything it covers.
-- **Live:** v79 = `main` `0b89767`, close-out at 15; nothing deployed today. **Rollback: `rollback-v79`, then `rollback-v78`, then `rollback-v77`, then `rollback-v74`.**
-- **Friday's reviews** (the after-open list's first day) are saved in the C2 log: the whole day's pass rule does not hold, only on four option Q steps in the 9:00 burst (WFC a real 24 s gap); close-outs 6.915 / 14.775 s, 13.319 / 13.798 s, and nothing to sell at 2:45; the day +18.78.
-- **The 12:30 pause list failed** on one timed-out snapshot read (no retry at any level), so session 3 had no entries; proposals P1 and P2 (group 1) wait for Michael.
-- **Michael decides** whether Friday's settings carry into the 2:30 week and which opening price to use; Part B is built and reviewed only after that. Monday's three wait commands are in the handoff.
-- Paper trading only; research input for a human decision, never an instruction to act.
+The resume note of 2026-12-18 (Friday, 3:18 PM CT) is in `PROJECT_STATE-archive-26.md`, word for word (split 26, 2026-12-21, about 5:23 PM CT, at the session restart). No item in it is still open that the note above and the C2 log do not carry.
 
 The resume notes of 2026-12-17 (Thursday, 11:12 PM and 3:38 PM CT) are in `PROJECT_STATE-archive-25.md`, word for word (split 25, 2026-12-21, about 12:55 PM CT, at the session restart). No item in them is still open that the note above and the C2 log do not carry.
 
