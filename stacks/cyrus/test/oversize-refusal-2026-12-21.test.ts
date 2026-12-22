@@ -3,13 +3,17 @@
 // actually held, or leaves it protected). If it doesn't, report it as a proposal; don't build."
 //
 // Every path that sends a sell, through the whole worker on the simulated Alpaca (oversize-refusal-rig.ts says what is simulated and what is a guess
-// about Alpaca). Times are simulated seconds after the refusal, with 100 ms a request and 1.5 s for a market sell to fill; the limits below are what was
+// about Alpaca). Times are simulated seconds after the refusal, with 100 ms a request to Alpaca or Discord, 25 ms a database call and 1.5 s for a market sell to fill; the limits below are what was
 // measured plus a small margin, not requirements of Michael's. Paper trading only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { SellGate } from "../src/sells.ts";
+import { SimBroker } from "./sim-broker.ts";
 import { KINDS, scenario, type Fault, type Kind, type Outcome } from "./oversize-refusal-rig.ts";
 
 // Seconds after the refusal by which the next order that Alpaca takes is sent: the positions answer true at once (or 0.5 s later), 2 s old, 10 s old.
+// Each is for the one moment these scenarios start at. Swept over the worker's 15 s cycle, six paths do not depend on the moment (0.03 s at most); the
+// quick sale, and with a 10 s old answer flatten and the two close-outs, do: they have their own tests over the cycle below.
 const NEXT_S: Record<Kind, readonly [number, number, number]> = {
   "missing exit": [2.5, 4.5, 11.5],
   quick: [5.5, 5.5, 12.5],
@@ -32,7 +36,10 @@ function safe(o: Outcome, label: string): void {
   assert.ok(o.sim.oversellAttempts >= 1, `${label}: Alpaca itself refused a sell as too large (our own check had passed it)`);
   assert.equal(o.asks[0]!.ok, false, `${label}: the first sell was the refused one`);
   assert.equal(o.asks[0]!.qty, f.held, `${label}: it asked for the old holding`);
-  assert.ok(o.rereadS !== null, `${label}: the holding is read again after the refusal`);
+  // With shares left, the sale's own new read. With none left there may be no further sale: another read of the account (the order sync's, the loss
+  // stop's) sees it first, and nothing is sold.
+  if (f.left > 0) assert.ok(o.rereadS !== null, `${label}: the sale itself reads the holding again after the refusal`);
+  else assert.ok(o.accountReadS !== null, `${label}: the holding is read again after the refusal`);
   assert.ok(o.held >= 0, `${label}: never short`);
   const sold = o.sold.reduce((n, x) => n + x.qty, 0);
   assert.ok(sold <= f.left, `${label}: sales Alpaca took (${sold}) are never more than the ${f.left} left`);
@@ -122,17 +129,33 @@ test("a whole-account sale with three other positions: every position is sold, t
     }
 });
 
-// The quick sale has one round and its own 2 s retry time wakes nothing (worker.ts fastLostExit), so the next try is the order sync's (every 10 s).
-test("the quick sale: whatever moment of the 10 s order sync it is refused at, that sync sells what is left (up to about 8.4 s later)", async () => {
+// The quick sale has one round and its own 2 s retry time wakes nothing (worker.ts fastLostExit), so the next try is the order sync's. That sync is meant to
+// run every 10 s, but in the settled state it runs every 15: a pass (every 5 s) compares its own START with the time the last sync started, which is
+// later in its pass, so the pass 10 s on finds it a fraction of a second too young and leaves it to the next one. Measured over the whole 15 s cycle
+// (every 25 ms around the worst): the worst is a refusal just after a sync has read the account, 14.5 s to the next order and 16.0 s without a stop.
+test("the quick sale: refused at any moment of the order sync's real 15 s cycle, the next sync sells what is left (up to 14.5 s later, 16.0 s without a stop)", async () => {
   const waits: number[] = [];
-  for (let beforeMs = 21_000; beforeMs < 30_000; beforeMs += 2_000) {
+  for (let beforeMs = 15_000; beforeMs < 30_000; beforeMs += 250) {
     const f: Fault = { held: 5, left: 2, beforeMs };
     const o = await scenario("quick", f);
     recovered(o, `${name("quick", f)}, ${beforeMs} ms in`);
-    within(o, `${name("quick", f)}, ${beforeMs} ms in`, 11);
+    within(o, `${name("quick", f)}, ${beforeMs} ms in`, 14.7);
     waits.push(o.nextOrderS!);
   }
   assert.ok(Math.min(...waits) >= 2, `never sooner than its 2 s gap: ${waits.join(", ")}`);
+});
+
+// Their first four rounds end before a 10 s old answer comes true; what sells then is the order sync (flatten) or the close-out's retry, started by a pass.
+test("positions 10 s old, refused at any moment of the pass and the order sync: flatten sells what is left within 19.6 s, the close-outs within 25.4 s", async () => {
+  const f: Fault = { held: 5, left: 2, staleMs: 10_000 };
+  const moments = (from: number, to: number, step: number) => Array.from({ length: Math.ceil((to - from) / step) }, (_, i) => from + i * step);
+  const check = async (kind: Kind, at: Partial<Fault>, limitS: number) => {
+    const o = await scenario(kind, { ...f, ...at });
+    recovered(o, `${name(kind, f)}, ${JSON.stringify(at)}`);
+    within(o, `${name(kind, f)}, ${JSON.stringify(at)}`, limitS);
+  };
+  for (const beforeMs of moments(15_000, 30_000, 500)) await check("flatten", { beforeMs }, 19.8);
+  for (const kind of ["mid-day close-out", "regular close-out"] as const) for (const passMs of moments(25, 5_000, 250)) await check(kind, { passMs }, 25.6);
 });
 
 // The positions answer never comes true (3 minutes): no path can sell, and each keeps trying inside its limit.
@@ -183,4 +206,112 @@ test("the alerts are truthful: a recovery is said once, and a count Alpaca still
   const notYet = await scenario("regular close-out", { held: 5, left: 2, staleMs: 10_000 });
   assert.match(notYet.alerts[0]!, /NOT FLAT after the close-out: AAA/);
   assert.deepEqual(notYet.events.filter((e) => e.event === "closeout_result").map((e) => [e.data.path, e.data.flat]), [["close-out", false], ["retry", true]], "not flat, then flat at its retry");
+});
+
+// ---- What is posted, where, word for word (group 2, round 1: the trading channel was not collected before) ----
+const FOOTER = "\nPaper trading only.";
+const TOO_LARGE = "insufficient qty available for order (requested: 5, available: 2)";
+
+test("NOT FLAT, then flat at the retry: the all-clear of the regular and the mid-day close-out goes to the trading channel, not where NOT FLAT was posted", async () => {
+  const f: Fault = { held: 5, left: 2, staleMs: 10_000 };
+  const regular = await scenario("regular close-out", f, 90_000);
+  assert.equal(regular.account, 0);
+  assert.deepEqual(regular.posts, [
+    `alerts: **Michael: NOT FLAT after the close-out: AAA.** Please check Alpaca now and close by hand. Last problem: round 4: AAA: ${TOO_LARGE}${FOOTER}`,
+    "commands: **Michael: NOT FLAT after the close-out: AAA.**",
+    "trading: Close-out done: the account is flat.",
+  ]);
+  const midday = await scenario("mid-day close-out", f, 90_000);
+  assert.equal(midday.account, 0);
+  assert.deepEqual(midday.posts.slice(0, 2), [
+    `alerts: **Michael: the mid-day close-out is NOT FLAT yet: AAA.** New entries stay paused. I keep trying (20 seconds apart, longer while nothing sells, at most a minute) within 60 Alpaca requests a minute. No deploy until the account is flat.${FOOTER}`,
+    "trading: Mid-day close-out done: the account is flat. Paused for the mid-day cycle.",
+  ]);
+  assert.match(midday.posts[2]!, /^commands: Morning \(open to 10:30 AM CT\)/);
+  assert.match(midday.posts[3]!, /^trading: Live list for session 2/);
+  assert.equal(midday.posts.length, 4);
+});
+
+// KNOWN GAP, awaiting Michael (not intended behaviour): `flatten` says "I will say when the account is flat"; when its own rounds leave a position that
+// is sold later, only that position's sale is alerted, and nothing says the account is flat. If this fails because an all-clear is posted, the gap is closed.
+test("known gap, awaiting Michael: flatten that was not flat at first posts the later sale, never that the account is flat", async () => {
+  const o = await scenario("flatten", { held: 5, left: 2, staleMs: 10_000 }, 180_000);
+  assert.equal(o.account, 0);
+  assert.deepEqual(o.posts, [
+    "commands: Stopped. Selling every position and cancelling every open order now; I will say when the account is flat.",
+    "commands: Stop flag is set, but **the account is not flat yet (AAA)**. I keep the stop on; check Alpaca's dashboard and close positions by hand if it stays that way.",
+    `alerts: **AAA: I could not confirm a live protective stop, so I sold it.**${FOOTER}`,
+  ]);
+});
+
+test("after a refused fresh stop or exit pair, our own check's refusal of the same 5 shares is alerted too, truthfully, though the 2 left are then protected or sold", async () => {
+  const words = (what: string) => `alerts: **Michael: refused a sell of 5 AAA (stop cancelled after a partial take-profit${what}): 2 held, 0 already being sold, so 2 can be sold.** A sell larger than the position would be a short sale, and this stack is long only. Nothing was sent.${FOOTER}`;
+  const stop = await scenario("fresh stop", { held: 5, left: 2 });
+  recovered(stop, "fresh stop");
+  assert.deepEqual(stop.posts, [words("")]);
+  const pair = await scenario("exit pair", { held: 5, left: 2 });
+  recovered(pair, "exit pair");
+  assert.deepEqual(pair.posts, [words(", as a fresh stop"), `alerts: **AAA: I could not confirm a live protective stop, so I sold it.**${FOOTER}`]);
+});
+
+// ---- The sell gate alone ----
+// The gate keeps its read of Alpaca for under a second for the next sells of a burst, and drops it when Alpaca refuses one. The whole-worker tests above
+// cannot see that: their next sell comes over a second later, or the liquidator drops the read itself (a refused fresh stop or pair).
+test("the sell gate: after Alpaca refuses a sell as too large, the next sell inside the same second is judged by a new read, not the kept one", async () => {
+  const sim = new SimBroker(Date.parse("2026-11-02T15:00:00Z"));
+  const posts: string[] = [];
+  const gate = new SellGate({ broker: sim, say: async (_channel, text) => (posts.push(text), true), nowMs: () => sim.simMs });
+  const positions: Map<string, { qty: number; avg: number }> = (sim as any).positionsMap;
+  for (const symbol of ["AAA", "BBB"]) positions.set(symbol, { qty: 5, avg: 50 });
+  const ask = (symbol: string, qty: number, n: number) => gate.sell({ symbol, qty, clientOrderId: `cyrus-x-${symbol}-${n}`, reason: "test" });
+  assert.equal((await ask("BBB", 1, 1)).status, "sent"); // the gate now keeps a read that shows 5 AAA
+  positions.get("AAA")!.qty = 2; // three leave: Alpaca knows, the kept read does not
+  const t = sim.simMs;
+  assert.equal((await ask("AAA", 5, 1)).status, "error", "the kept read lets it through, Alpaca refuses it");
+  assert.equal(sim.oversellAttempts, 1);
+  const again = await ask("AAA", 5, 2);
+  assert.ok(sim.simMs - t < 1_000, "inside the kept read's second");
+  assert.equal(again.status, "refused", "our own check refuses it: the holding was read again");
+  assert.equal(sim.oversellAttempts, 1, "Alpaca is not asked twice for more than is held");
+  assert.match(posts.at(-1)!, /refused a sell of 5 AAA \(test\): 2 held/);
+  assert.equal((await ask("AAA", 2, 3)).status, "sent", "and what is held can be sold");
+});
+
+// ---- The emergency close-out ----
+// KNOWN GAP, awaiting Michael (this is what happens, not what is wanted): the emergency close-out (worker.ts emergencyCloseoutIfNeeded) runs once a day. Its
+// four rounds end about 8 s after the first refusal; a positions answer that is old for longer leaves the shares without their stops, and nothing tries
+// again until the pass works. After the simulated close no sale is judged here (the simulator, unlike Alpaca, would still fill one).
+test("known gap, awaiting Michael: the emergency close-out has no second try the same day; the shares left stay unsold and without a stop until the worker's pass works again", async () => {
+  for (const trouble of ["pass stuck", "database down, no copy of the day"] as const) {
+    // The positions true at once: its rounds recover.
+    const good = await scenario("regular close-out", { held: 5, left: 2, trouble });
+    recovered(good, trouble);
+    assert.ok(good.bareS <= 4, `${trouble}: ${good.bareS} s without a stop`);
+
+    // Old for 10 s, and the trouble lasts: true again 2 s after the last round, yet nothing sells, from 5 minutes before the close to 15 after it.
+    const f: Fault = { held: 5, left: 2, trouble, staleMs: 10_000 };
+    const o = await scenario("regular close-out", f, 1_200_000);
+    safe(o, trouble);
+    assert.equal(o.asks.length, 4, `${trouble}: four rounds, then no try`);
+    assert.ok((o.asks[3]!.at - o.asks[0]!.at) / 1_000 < 8, "all inside 8 s");
+    assert.equal(o.held, 2, `${trouble}: still held`);
+    assert.equal(o.stopS, null, `${trouble}: without a stop all that time`);
+    assert.ok(o.bareS >= 1_200);
+    const cause = trouble === "pass stuck" ? "My main loop is stuck near the close" : "The database is unreachable near the close";
+    assert.deepEqual(o.posts.slice(-3), [
+      `alerts: ${cause}, so I am closing everything from the broker's clock alone.${FOOTER}`,
+      `alerts: **Michael: NOT FLAT after the close-out: AAA.** Please check Alpaca now and close by hand. Last problem: round 4: AAA: ${TOO_LARGE}${FOOTER}`,
+      "commands: **Michael: NOT FLAT after the close-out: AAA.**",
+    ], `${trouble}: told once, word for word, and nothing after it`);
+    assert.deepEqual([...new Set(o.pings.slice(-10))], ["fail"], `${trouble}: the heartbeat keeps saying fail`);
+
+    // The trouble ends a minute later: the regular close-out's own try sells them.
+    const back = await scenario("regular close-out", { ...f, troubleMs: 60_000 }, 120_000);
+    recovered(back, `${trouble}, over after a minute`);
+    assert.ok(back.nextOrderS! <= 60 + 6, `${trouble}: sold ${back.nextOrderS} s after the refusal`);
+  }
+  // The database down but today's record still in memory: the regular close-out goes on by itself, so there are more tries.
+  const kept = await scenario("regular close-out", { held: 5, left: 2, trouble: "database down", staleMs: 10_000 });
+  recovered(kept, "database down");
+  assert.ok(kept.nextOrderS! <= 11, `${kept.nextOrderS} s`);
 });
