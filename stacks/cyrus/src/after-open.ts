@@ -35,8 +35,8 @@ export interface OpenWatchDeps {
 // `final`: no retry can change it (the watch stopped, no watch set, an empty one), so the list step ends at once (group 2 round 1, B4).
 export type OpenWatchResult = { state: "pending" } | { state: "failed"; why: string; rounds: Round[]; final?: boolean } | { state: "ready"; rounds: Round[]; lastFailed?: FailedRead };
 // P1 (Michael's approval of 2026-12-21, evening; at the after-open list too since the request of 2026-12-22, evening): the failed latest read a
-// list was built without. `rounds` then ends at the good read before it, which started at `lastGoodAt`. `neverStarted` (the after-open list
-// only): the read due at the list time (`at`) never started, so no read failed.
+// list was built without. `rounds` then ends at the good read before it, which started at `lastGoodAt`. `neverStarted`: the read due at the
+// list time (`at`) never started, so no read failed.
 export interface FailedRead {
   at: number;
   cause: string;
@@ -123,10 +123,10 @@ export class OpenWatch {
   // `lastGoodWithinMs` (P1; Michael, 2026-12-21, evening: "P1 uses the last good price read only if it is at most 20 seconds
   // old"): when only the latest round failed and the one just before it is good and started at most this long before the list time, the rounds up
   // to that good one are the answer. No retry, no request. Not given (a retry of the list step): a failed latest round is a failure, as before.
-  // `orNeverStarted` (the after-open list only; Michael, 2026-12-22, evening: "if the last price read before the after-open list can't start or
+  // `orNeverStarted` (the after-open list; Michael, 2026-12-22, evening: "if the last price read before the after-open list can't start or
   // fails, build the list from the last good read if it is at most 20 seconds old"): the same when the read due at the list time never started
   // (the worker was busy, or its pass came too late); and while a read of the watch's own can still start, the answer is "pending", not the
-  // older read. The pauses do not give it: there a read that never started is still a failure.
+  // older read. The pauses give it too (Michael, 2026-12-22, evening: "a last price read that never starts is handled like one that fails").
   result(o: { lastGoodWithinMs?: number; orNeverStarted?: boolean } = {}): OpenWatchResult {
     const now = this.d.now().getTime();
     if (!this.date) return { state: "failed", why: "no watch set today", rounds: [], final: true };

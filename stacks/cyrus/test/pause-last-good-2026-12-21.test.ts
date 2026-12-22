@@ -1,6 +1,7 @@
 // P1 (Michael's approval of 2026-12-21, evening, word for word: "P1 uses the last good price read only if it is at most 20 seconds old (not 30)";
 // "P1 at 20 s: no retry, no extra requests"). A pause list only: when just the window's latest price read failed, the list is built from the
-// reads up to the last good one. The case behind it: Friday 2026-12-18, 12:29:34 CT, one read timed out and session 3 had no list. Paper only.
+// reads up to the last good one. Since 2026-12-22, evening, also when that read never started (Michael: "a last price read that never starts is
+// handled like one that fails: use the last good read if it is at most 20 seconds old"). The case behind it: Friday 2026-12-18, 12:29:34 CT, one read timed out and session 3 had no list. Paper only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -37,9 +38,9 @@ function watch(o: { fail?: (now: number) => Error | null; busy?: (now: number) =
   });
   const begin = () => ow.begin(D, WATCH, new Date(W1), new Date(L1));
   // The worker's passes, 4.5 s after each 5 s mark (as on Friday: reads at 19.5 s, 34.5 s ...).
-  const passes = async () => {
+  const passes = async (until = z("16:29:59").getTime()) => {
     begin();
-    for (now = W1 + 4_500; now <= z("16:29:59").getTime(); now += 5_000) {
+    for (now = W1 + 4_500; now <= until; now += 5_000) {
       ow.onPass();
       for (let i = 0; i < 12; i++) await Promise.resolve();
     }
@@ -97,9 +98,9 @@ test("Friday's case through the passes: the last read, at 10:29:34, times out; n
 
 // ---------------- through the worker's pause list step ----------------
 
-async function day(o: Parameters<typeof watch>[0] = {}) {
+async function day(o: Parameters<typeof watch>[0] & { until?: number } = {}) {
   const w = watch(o);
-  await w.passes();
+  await w.passes(o.until);
   w.setNow(z("16:30:20").getTime());
   const asked: unknown[] = [];
   const logs: Array<{ event: string; data?: Record<string, any> }> = [];
@@ -163,13 +164,51 @@ test("the first read failed too: no start prices, so no list (every other check 
   assert.match(String(m.d.phases[rescreenPhase(1)]), /^nolist\|.*first price read failed or is missing/);
 });
 
-// Changed on purpose on 2026-12-22 (Michael's request that evening): the after-open list step asks for it too, on its first try only.
+test("the last read never starts (a sale holds it back): the list is built from the reads up to 10:29:19, no request, and go works", async () => {
+  const m = await day({ busy: (n) => n >= L1 });
+  assert.equal(m.w.calls.filter((t) => t >= L1).length, 0, "no request");
+  assert.deepEqual(m.asked, [{ lastGoodWithinMs: PAUSE_LAST_GOOD_WITHIN_MS, orNeverStarted: true }], "one look, no retry");
+  assert.deepEqual(m.d.liveList, ["WAB"]);
+  assert.ok(!listHoldOn(m.d));
+  assert.match(String(m.d.phases[rescreenPhase(1)]), /^done\|/);
+  const b = m.built[0]!;
+  assert.deepEqual([m.built.length, b.rounds, b.roundsOk, b.windowEnd, b.lastReadFailed, b.failedRounds], [1, 58, 58, iso(L1 - 10_500), { at: iso(L1), cause: "busy", neverStarted: true }, {}]);
+  assert.equal(b.holdSlotsGood, b.holdSlots, "the hold rule expects no read after the last good one");
+  const posts = m.r.said("trading").filter((t) => /^Live list for session 2 \(1\)/.test(t));
+  assert.equal(posts.length, 1);
+  assert.match(posts[0]!, /\nBuilt from price reads up to 10:29:19 AM CT: the last read, due at 10:29:30 AM CT, could not start\.\nSkipped: not up enough 2\.\nPaper trading only\.$/);
+  m.r.ownerSays("go", "16:32:00");
+  await m.r.at("16:32:05");
+  await settle();
+  assert.ok(m.r.said("commands").some((t) => /^Resumed: the mid-day pause is over/.test(t)));
+});
+
+test("the last read never starts because the passes stop before it: the same list, cause late", async () => {
+  const m = await day({ until: L1 - 5_000 });
+  assert.deepEqual(m.d.liveList, ["WAB"]);
+  assert.deepEqual(m.built[0]!.lastReadFailed, { at: iso(L1), cause: "late", neverStarted: true });
+});
+
+test("the last read never starts and the good one before it is over 20 s old: no list, the hold stays (as before)", async () => {
+  const m = await day({ busy: (n) => n >= L1 - 11_000 }); // the last good read is at 10:29:04.5, 25.5 s before the list time
+  assert.deepEqual(m.d.liveList, []);
+  assert.ok(listHoldOn(m.d));
+  assert.match(String(m.d.phases[rescreenPhase(1)]), /^nolist\|.*no price read at the list time/);
+});
+
+test("only the first read of the window was missed and the last never starts: no start prices, so no list (every other check is kept)", async () => {
+  const m = await day({ busy: (n) => n >= L1 || n < W1 + 15_000 });
+  assert.match(String(m.d.phases[rescreenPhase(1)]), /^nolist\|.*first price read failed or is missing/);
+});
+
+// Changed on purpose on 2026-12-22 (Michael's requests that evening): the after-open list step asks for it too, on its first try only, and the
+// pauses ask for the never-started case as well.
 test("only the pause step and the after-open list's first try ask for it (structure), and the words for each cause", () => {
   const src = readFileSync(new URL("../src/worker.ts", import.meta.url), "utf8");
   assert.equal(src.split("lastGoodWithinMs").length, 3);
-  assert.equal(src.split("orNeverStarted").length, 2, "the pauses do not ask for the never-started case");
+  assert.equal(src.split("orNeverStarted").length, 3);
   assert.match(src, /openWatch!\.result\(firstTry \? \{ lastGoodWithinMs: PAUSE_LAST_GOOD_WITHIN_MS, orNeverStarted: true \} : \{\}\)/);
-  assert.match(src, /const watch = this\.d\.pauseWatch!\(n\);[\s\S]{0,400}watch\.result\(\{ lastGoodWithinMs: PAUSE_LAST_GOOD_WITHIN_MS \}\)/);
+  assert.match(src, /const watch = this\.d\.pauseWatch!\(n\);[\s\S]{0,500}watch\.result\(\{ lastGoodWithinMs: PAUSE_LAST_GOOD_WITHIN_MS, orNeverStarted: true \}\)/);
   const line = (cause: string) => lastReadFailedLine({ at: L1 + 4_500, cause, lastGoodAt: L1 - 10_500 });
   assert.match(line("busy"), /failed \(cut short by a sale\)\.$/);
   assert.match(line("time limit"), /failed \(it took too long\)\.$/);

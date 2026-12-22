@@ -38,6 +38,7 @@ export const PAUSE_LIST_LAST_READ_BEFORE_MS = WATCH_PAUSE_GAP_MS + WATCH_PASS_SL
 // P1 (Michael's approval of 2026-12-21, evening: "P1 uses the last good price read only if it is at most 20 seconds old (not 30)", "no retry, no extra
 // requests"): when only the window's latest read failed, the list is built from the reads up to the last good one, if that one started at most this
 // long before the list time (the window's last read is due then). The window ends at that read; every other check is unchanged.
+// The same when that read never started (Michael, 2026-12-22, evening: "a last price read that never starts is handled like one that fails").
 // The after-open list uses the same 20 seconds, to its own list time (Michael, 2026-12-22, evening: "as P1 does at the pauses").
 export const PAUSE_LAST_GOOD_WITHIN_MS = 20_000;
 const FAIL_WORDS: Readonly<Record<string, string>> = { timeout: "no answer in time", "time limit": "it took too long", busy: "cut short by a sale", error: "an error" };
