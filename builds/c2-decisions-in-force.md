@@ -2470,11 +2470,19 @@ Instead:
 
 ### 223. 2026-12-21 night about 9:33 PM CT, live log: "Michael's two adjustments to the guard: a group 1 review of the merged close-out lines, and every read of 500 or more alerts (Monday 2026-12-21, night; received about 9:33 PM CT by `date` 22:33 Eastern), saved verbatim"
 
-Builder's note (not Michael's words): In force: the guard posts at most one early warning a day for reads of 400 to 499 counted legs, and an alert for every read of 500 or more, also after that day's warning; the merged close-out lines of the guard's branch are reviewed under group 1 and the rest of the guard under group 2 (one-time, spent once both reviews are done).
+Builder's note (not Michael's words): In force: the guard posts at most one early warning a day for reads of 400 to 499 counted legs, and an alert for every read of 500 or more, also after that day's warning; the merged close-out lines of the guard's branch are reviewed under group 1 and the rest of the guard under group 2 (one-time, spent once both reviews are done). Replaced in part (entry 224, 2026-12-21 night): reads of 500 or more post at most one alert per kind of read every 5 minutes, not one each.
 
 <!-- copy begins: Michael's words -->
 1. The merged close-out lines (where the guard met the short-position fixes) get a group 1 review; the rest of the guard stays group 2.
 2. Alerts: at most one early warning a day at 400 to 499, but any read of 500 or more always posts its own alert, even after that day's warning. Record this in the decisions file.
+<!-- copy ends -->
+
+### 224. 2026-12-21 night about 9:34 PM CT, live log: "Michael's change to the guard's alerts at 500 or more: at most one per kind of read every 5 minutes (Monday 2026-12-21, night; received about 9:34 PM CT by `date` 22:34 Eastern), saved verbatim"
+
+Builder's note (not Michael's words): In force: the guard's reads of 500 or more counted legs post at most one alert per kind of read (its name) every 5 minutes, giving the count and how many reads of 500 or more were stored since the last alert; every read of 400 or more is still stored; the early warning at 400 to 499 stays at most once a day (entry 223).
+
+<!-- copy begins: Michael's words -->
+Change it: a read of 500 or more posts at most one alert per kind of read every 5 minutes, naming the count and how many reads of 500 or more were stored since the last alert. Every read is still stored. The once-a-day early warning at 400 to 499 stays as it is. Record this in the decisions file.
 <!-- copy ends -->
 
 ## Superseded
@@ -2580,6 +2588,7 @@ Entries above whose original also holds an item or clause that a later decision 
 - Entry 217, 2026-12-21 night about 8:38 PM CT, archive 33: "New session: Michael's instructions (Monday 2026-12-21, night; received about 8:38 PM CT by `date` 21:38 Eastern), saved verbatim" | replaced in part by live log, entry 219, "Michael's decision: paging part 2 shelved to the backlog, a full-page guard instead (Monday 2026-12-21, night; received about 9:18 PM CT by `date` 22:18 Eastern), saved verbatim" ("Shelve paging part 2"): item 3, paging part 2, option B (shelved)
 - Entry 219, 2026-12-21 night about 9:18 PM CT, live log: "Michael's decision: paging part 2 shelved to the backlog, a full-page guard instead (Monday 2026-12-21, night; received about 9:18 PM CT by `date` 22:18 Eastern), saved verbatim" | replaced in part by live log, entry 220, "Michael's two decisions: the guard alerts at 400 counted legs, and the documents trim is approved (Monday 2026-12-21, night; received about 9:21 PM CT by `date` 22:21 Eastern), saved verbatim" (item 1): the guard's threshold of 500 legs, now 400 counted legs
 - Entry 219, 2026-12-21 night about 9:18 PM CT, live log: "Michael's decision: paging part 2 shelved to the backlog, a full-page guard instead (Monday 2026-12-21, night; received about 9:18 PM CT by `date` 22:18 Eastern), saved verbatim" | replaced in part by live log, entry 223, "Michael's two adjustments to the guard: a group 1 review of the merged close-out lines, and every read of 500 or more alerts (Monday 2026-12-21, night; received about 9:33 PM CT by `date` 22:33 Eastern), saved verbatim" (item 2): the guard's one alert a day, now for the early warning at 400 to 499 only
+- Entry 223, 2026-12-21 night about 9:33 PM CT, live log: "Michael's two adjustments to the guard: a group 1 review of the merged close-out lines, and every read of 500 or more alerts (Monday 2026-12-21, night; received about 9:33 PM CT by `date` 22:33 Eastern), saved verbatim" | replaced in part by live log, entry 224, "Michael's change to the guard's alerts at 500 or more: at most one per kind of read every 5 minutes (Monday 2026-12-21, night; received about 9:34 PM CT by `date` 22:34 Eastern), saved verbatim": an alert of its own for every read of 500 or more
 
 ## Spent (one-time, carried out)
 

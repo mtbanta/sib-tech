@@ -172,3 +172,13 @@ Two adjustments to the guard:
 ```
 
 **Done with it (the builder's record):** entry 223 of `builds/c2-decisions-in-force.md`; entry 219 marked replaced in part (its one alert a day). The guard's builder makes the alert change on `full-page-guard-2026-12-21`; then two reviews of the same commit, group 1 for the merged close-out lines and group 2 for the rest.
+
+## Michael's change to the guard's alerts at 500 or more: at most one per kind of read every 5 minutes (Monday 2026-12-21, night; received about 9:34 PM CT by `date` 22:34 Eastern), saved verbatim
+
+In the session, on the builder's note that an alert for every read of 500 or more could be dozens a minute. His message, word for word:
+
+```
+Change it: a read of 500 or more posts at most one alert per kind of read every 5 minutes, naming the count and how many reads of 500 or more were stored since the last alert. Every read is still stored. The once-a-day early warning at 400 to 499 stays as it is. Record this in the decisions file.
+```
+
+**Done with it (the builder's record):** entry 224 of `builds/c2-decisions-in-force.md`; entry 223 marked replaced in part (its alert for every read of 500 or more). Built on `full-page-guard-2026-12-21` before the two reviews start.
