@@ -4,7 +4,7 @@
 //      set at Alpaca at 5 minutes before the open; an unarmed day does not trade), and no carried position
 //   3. a broker snapshot no older than a few seconds (account, positions, settings, clock): too old means refused
 //   4. the fixed limit checks in limits.ts, including the trades-a-minute cap; then, when switched on, the position cap (piece 2 of the
-//      screen-after-open proposal, MAX_OPEN_POSITIONS); the list check (piece 2b, LIST_CHECK) runs earlier, before any request
+//      screen-after-open proposal, MAX_OPEN_POSITIONS) and the first minute's gap (FIRST_ENTRIES_GAP_SECONDS); the list check (piece 2b, LIST_CHECK) runs earlier, before any request
 //   5. the governor: a slot under the per-minute cap and under Alpaca's request headroom
 //   6. the broker's own switches (long only, borrowing cap no higher than approved)
 //   7. a record of the intent in the database, with a unique id (date, symbol and a running number, because a name
@@ -19,7 +19,7 @@ import type { BrokerView } from "./broker-view.ts";
 import type { GateBroker } from "./broker.ts";
 import type { Governor } from "./governor.ts";
 import { MAX_TRADES_PER_MINUTE_LOAD_DAY, checkEntry, tradesCeiling, type EntryContext } from "./limits.ts";
-import { firstEntryMinutes } from "./first-entry.ts";
+import { firstEntriesGapLeftMs, firstEntryMinutes } from "./first-entry.ts";
 import { LOAD_ENTRY_ABOVE_CENTS, LOAD_MAX_POSITION_USD, LOAD_WINDOW_SHARES, afternoonCloseoutPending, beforeLoadWindow, hasLoadEntries, inAfternoonLoad, isLoadDay, loadCeilingOn, loadRulesApply, loadWindow } from "./load-mode.ts";
 import { CONTROL_NOT_FLAT, CONTROL_STOP, type NotFlatState, type OrderRecord, type StopFlag, type Store } from "./store.ts";
 import { readPause, readPause2, type MiddayPause } from "./midday.ts";
@@ -37,6 +37,8 @@ export const MIDDAY_PAUSED_2 = "paused for the second mid-day pause";
 export const AFTERNOON_WINDOW_ENDED = "the afternoon load window has ended (its close-out sells to flat)";
 // The position cap (Michael's answers 10 and 11 of 2026-12-13; piece 2 of builds/c2-proposal-2026-12-13-screen-after-open-revised.md, section 5).
 export const OPEN_CAP_REACHED = "open positions cap reached";
+// The gap between the first minute's entries (Michael's approval of 2026-12-21, evening: the 9:00 split, option A; FIRST_ENTRIES_GAP_SECONDS).
+export const FIRST_ENTRIES_SPACED = "spacing the first minute's entries";
 // The list check (Michael's answer 13 of 2026-12-13: "Add the gate check that refuses any name not on the current list."; piece 2b).
 export const NOT_ON_LIST = "not on the current list";
 
@@ -87,6 +89,8 @@ export interface GateDeps {
   firstEntryMinutesAfterOpen?: number;
   // The position cap (MAX_OPEN_POSITIONS): a whole number, or null or not given for off (the shipped value).
   maxOpenPositions?: number | null;
+  // The gap between the first minute's entries, in seconds (FIRST_ENTRIES_GAP_SECONDS): null or not given is off.
+  firstEntriesGapSeconds?: number | null;
   // The list check (LIST_CHECK): true is on; false or not given is off (the shipped value).
   listCheck?: boolean;
 }
@@ -120,7 +124,7 @@ export function clientOrderIdFor(date: string, symbol: string, n: number): strin
 
 // Refusals that are normal flow control at volume (a full minute, a held name). They are counted and written down
 // as one line per reason per minute, not one row each.
-const FLOW_REASONS = [/^the list for this session is not built yet \(list pending\)$/, /^open positions cap reached$/, /^not on the current list$/, /^load day: entries start/, /^my commands /, /^trades-per-minute/, /^holding back for safety/, /^already holding/, /^an entry for this symbol is still working/, /^the signal waited/, /^Alpaca refused this symbol a moment ago/, /^too close to the close for a new entry/, /^protecting positions first/];
+const FLOW_REASONS = [/^the list for this session is not built yet \(list pending\)$/, /^open positions cap reached$/, /^spacing the first minute's entries$/, /^not on the current list$/, /^load day: entries start/, /^my commands /, /^trades-per-minute/, /^holding back for safety/, /^already holding/, /^an entry for this symbol is still working/, /^the signal waited/, /^Alpaca refused this symbol a moment ago/, /^too close to the close for a new entry/, /^protecting positions first/];
 
 const isActive = isActiveOrder;
 
@@ -139,6 +143,7 @@ export class OrderGate {
   private readonly clockMs: () => number;
   private primed = false;
   private lastSnapshotFailure = 0;
+  private lastEntryMs: number | null = null; // when the last entry left (this run), for the first minute's gap
 
   constructor(deps: GateDeps) {
     this.d = deps;
@@ -377,6 +382,15 @@ export class OrderGate {
       const open = openSymbolCount(held, working, symbol);
       if (!(open < openCap)) return this.refuse(date, symbol, OPEN_CAP_REACHED, { open, cap: openCap });
     }
+    // The 9:00 split (option A), when switched on and on a normal day: in the first minute no entry within the gap after the last one. After the cap,
+    // so a full account still says so; before the governor's slot and the record, so a refused signal starts no gap. The last entry is this run's
+    // own, or (after a restart) the latest one stored today that Alpaca did not refuse. Counted, one row a minute (FLOW_REASONS). No request.
+    if (typeof this.d.firstEntriesGapSeconds === "number" && openCapApplies(day, now)) {
+      const stored = idx.all().reduce((m, o) => (o.status !== "failed" && o.createdAt ? Math.max(m, new Date(o.createdAt).getTime()) : m), -Infinity);
+      const last = Math.max(stored, this.lastEntryMs ?? -Infinity);
+      const leftMs = firstEntriesGapLeftMs(day, { now, firstEntryMinutes: this.d.firstEntryMinutesAfterOpen, gapSeconds: this.d.firstEntriesGapSeconds, lastEntryMs: Number.isFinite(last) ? last : null });
+      if (leftMs > 0) return this.refuse(date, symbol, FIRST_ENTRIES_SPACED, { leftMs });
+    }
 
     // The broker's own switches must match what Michael approved: long only, cap no higher than approved.
     if (account.status !== "ACTIVE" || account.tradingBlocked || account.accountBlocked || config.suspendTrade) {
@@ -456,6 +470,7 @@ export class OrderGate {
     }
 
     let sent;
+    this.lastEntryMs = this.d.now().getTime();
     try {
       // Tagged as an entry for the shared request budget's statistics (the redesign of 2026-11-14); limited by the governor, as before.
       sent = await inRequestScope({ tag: "entry" }, () => this.d.broker.submitEntry({ symbol, qty: decision.qty, stopPrice: signal.stopPrice, takeProfitPrice: signal.takeProfitPrice, referencePrice: signal.price, clientOrderId, ...(limitPrice !== undefined ? { limitPrice } : {}), ...(cappedLimit !== undefined ? { capped: true } : {}) }));
