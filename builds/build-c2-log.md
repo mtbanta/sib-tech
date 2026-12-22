@@ -103,3 +103,35 @@ When everything is done: log, update the handoff and PROJECT_STATE.md, push (fet
 - **A question for Michael (old behaviour, money code, nothing built), read in the code by the reviewer and the builder, not run:** once the daily loss stop has fired, a later `stop` or `flatten` of his replaces the stored reason, and `enforceDailyLoss` then no longer retries the loss stop's unsold positions. The order sync's missing-exit check, off while the loss stop is in force, comes back on and sells entries left without exits. The loss stop's "I will say when the account is flat" is then not kept, nor after a restart or when the close-out takes over.
 - **Emergency close-out:** branch `emergency-closeout-tries-2026-12-22`, full suite 3,225 of 3,225 before a last change to comments; group 1 round 1 is running.
 - **Guard refusals (2),** the same words both times: "PreToolUse:Bash hook error: [command hook]: folder-guard: refused by rule e (the settings files and the guard are changed by Michael by hand): /Users/mtbanta/Projects/sib-tech/e\.date\)/setNotFlat(!result.flat" (false: a search pattern in an edit of the branch's own copy, then this entry quoting it; both done from a file instead, by Michael's rule of 2026-12-03). **Slips:** the session's first commands were compound; the reviewer used one inline `bash -c` wait, and several large reads without the time-limit script.
+
+## The emergency close-out's further tries: group 1 PASS in round 2, merged into main (written 11:58 PM CT Monday 2026-12-21, by `date` 00:56 Eastern, Tuesday)
+
+- **Merged** at `d2d6aba`: branch `emergency-closeout-tries-2026-12-22` (`78cb6f9`, `65e78be`). Full suite 3,232 of 3,232 (the builder's and the reviewer's runs); `main`'s code is exactly the reviewed code. Not deployed: it rides Thursday's switch-back.
+- **What it does now** (`worker.ts`, `emergencyCloseoutIfNeeded` and `emergencyTry`): while its last try threw or left positions, it is tried again 20 s after the last try ended, then 40 s, then 60 s each.
+- **What bounds it:** at most 31 tries for each run of the worker, the first included (`EMERGENCY_CLOSEOUT_TRIES`, the builder's number: it reaches the last minute even from 30 minutes before the close, the setting's longest); no try starts from the close on. A further try is one round, at most ten positions in turn, urgent work of the shared request budget under the close-out retries' 60 a minute, never refused in the last 2 minutes; refused, it is not a try.
+- **Who tries:** only when the worker's pass failed or is stuck. A pass that ran to its end on the day record in memory starts the regular close-out's own tries, so there is only the first emergency try then, as before.
+- **Alerts:** the "closing everything" line and NOT FLAT once each; "Close-out done: the account is flat." in `trading` when a later try gets flat.
+- **Measured in the simulator** (2 of 5 shares left, Alpaca's positions old for 6 to 10 s): sold 29.8 s after the first refusal, 31.3 s without a stop; before, unsold while the trouble lasted. Old for 45 s: 74.8 s; old for 100 s: 139.8 s.
+- **Round 1: CHANGES REQUIRED,** tests only: six guards could be taken out with every test passing. Each has its own test now; the builder and the reviewer each took all six out again, and each removal failed its own test.
+- **The reviewer's notes, not fixed:** slow Discord or database answers stretch the pace; the first try's clock read is asked again on every pass when it fails (older behaviour). The commit message of `78cb6f9` says "none from the close on"; exact is "no try starts from the close on".
+- **A question for Michael (old behaviour, the shared sale path, nothing built):** a close-out try that starts seconds before the close can send its sell just after it (in the reviewer's probe, started 2 s before, sent 3 s after). The live regular close-out's retry does the same.
+- **Slips:** the reviewers' large reads without the time-limit script; one process listing of the coordinating session was too large and was saved by the harness, not opened.
+
+## The consolidated message for about 7:00 AM CT Tuesday 2026-12-22 (written 11:58 PM CT Monday 2026-12-21)
+
+**Passed review and merged into `main`, not deployed (both ride Thursday's switch-back):** the emergency close-out's further tries (group 1, PASS in round 2) and the three alert wordings (group 2, PASS in round 1). Nothing is in review and nothing is parked.
+
+**Questions:**
+1. Should a close-out check the market clock once more right before each sell, so none goes out just after the close? **Recommended: yes, as its own group 1 piece after the switch-back, before any live trading.** Its cost is one more clock read for each sell; how much time that adds is not measured.
+2. After the daily loss stop has fired, a later `stop` or `flatten` of yours ends the loss stop's own retries for positions it could not sell; the missing-exit check takes over. Should the retries go on? **Recommended: yes, also after the switch-back. First a simulator test of what happens today, since this is read in the code and not run.**
+
+Carried over from the 10:50 PM handoff, not urgent: its items 7(b) and 7(c).
+
+## Handoff for the next session (written 11:58 PM CT Monday 2026-12-21, by `date` 00:56 Eastern, Tuesday)
+
+This replaces item 1, item 7(a) and the diff check of item 2 of the 10:50 PM handoff above; the rest of that handoff still holds. Research input for a human decision, never an instruction to act. Paper trading only.
+
+- **Tuesday 2026-12-22's three waits are RUNNING in this session** (started about 11:13 PM CT). A restart of the session ends them: the next session then starts them with the commands in item 1 above, before 10:25 AM CT, or with later first looks if that time has passed. The reviews carry the extra items at the top of both briefs (entries 215 and 225).
+- **The switch-back (must not be missed):** as in item 2 above, but the first check is now `git diff d2d6aba main -- stacks/cyrus scripts .githooks`: empty, or only changes reviewed later. Beyond item 2's list `main` also holds the alert wordings (`489c3ce`, group 2) and the emergency close-out's further tries (`65e78be`, group 1). `fly.toml` is unchanged.
+- **Waiting for Michael:** the two questions of the message above, and items 7(b) and 7(c).
+- **Disk:** 76 GB free. Both branches' working copies and the reviewers' copies are deleted; the work is in `main` on GitHub.

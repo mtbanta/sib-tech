@@ -7,6 +7,13 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 
 ## Current Stage
 
+**Resume note, 2026-12-21 (Monday, 11:58 PM CT, by `date` 00:56 Eastern, Tuesday).** Read the C2 log's "Handoff for the next session (written 11:58 PM CT Monday 2026-12-21, by `date` 00:56 Eastern, Tuesday)" first, then the 10:50 PM one above it; it replaces the notes below for what it covers.
+- **Merged tonight, reviewed, not deployed (both ride the switch-back):** the emergency close-out's further tries (group 1) and the three alert wordings (group 2). Suite 3,232 of 3,232.
+- **Tuesday 2026-12-22's three waits were started about 11:13 PM CT in that session;** after a restart they must be started again (the commands are in the 10:50 PM handoff).
+- **Must not be missed: the switch-back to 15** (deploy `main`) after Thursday 2026-12-24's 12:00 PM CT close and before 8:00 AM CT Monday 2026-12-28. No deploy before it.
+- **Waiting for Michael:** two questions, in the log's "The consolidated message for about 7:00 AM CT".
+- Paper trading only; research input for a human decision, never an instruction to act.
+
 **Resume note, 2026-12-21 (Monday, 10:50 PM CT, by `date` 23:50 Eastern).** Read the C2 log's "Handoff for the next session (written 10:50 PM CT Monday 2026-12-21, by `date` 23:50 Eastern)" first; it replaces the notes below for everything it covers.
 - **First: Tuesday 2026-12-22's three waits are NOT set.** Start them before 10:25 AM CT; the commands are at the top of the handoff.
 - **Must not be missed: the switch-back to 15** (deploy `main`) after Thursday 2026-12-24's 12:00 PM CT close and before 8:00 AM CT Monday 2026-12-28. No deploy before it.
