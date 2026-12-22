@@ -229,3 +229,13 @@ When you stop (after the end-of-day review): log, update the handoff and PROJECT
 - **Waits:** none of the cleared session's wait processes was still running (looked for by name in the process list), so none was stopped. Three started at 7:50 AM CT from this session's scratch folder, with the handoff's own times: `tue-midday`, `tue-midday2`, `tue-eod`. Exactly three are running.
 - **Messaging backlog (Michael's item 3; group 2, built after Thursday's switch-back, nothing built now):** (a) `status` shows today's close-out time, the first-entries gap setting and the trend preset; (b) on an approved day the "Next session" line no longer contradicts "Today: approved".
 - **The cause of (b), read in the code, not run** (`stacks/cyrus/src/commands.ts`, `statusText`): before the open the next session is today itself, so the lookup of its record is skipped, and the line then says "limits request not posted yet", which is meant for a day with no record.
+
+## Michael's instruction to build the three pieces today (Tuesday 2026-12-22, morning; received about 8:25 AM CT by `date` 09:25 Eastern), saved verbatim
+
+Build now while the market is open, each on its own branch, using the simulator only (no Alpaca reads beyond the reviews' own). Reviews: up to 3 rounds per group, stopping at a pass. Today's waits and reviews come first: when a wait fires, run its review before continuing.
+1. The status items (group 2): today's close-out time, the first-entries gap setting, the trend preset, and fix the contradictory "Next session" line. Merge after it passes, so it rides Thursday's switch-back.
+2. The clock check for close-out tries in the last 5 minutes before the close (group 1).
+3. The loss stop staying in charge after stop or flatten until resume, with the corrected stop reply (group 1).
+Pieces 2 and 3 stay on their branches after passing. Merge them only after Thursday's switch-back is deployed and verified; they ship in the next release. No deploys today. No new behavior in money code beyond these without my yes.
+
+(End of Michael's message. In the decisions file: entry 229. It changes only the timing in entries 226, 227 and 228: built today, not after the switch-back.)
