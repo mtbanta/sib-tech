@@ -333,6 +333,74 @@ test("just after a start with today's loss stop stored: his first stop's read fa
   assert.deepEqual([h.stored(), await s.getControl(CONTROL_STOP), s.hasUnsavedStop()], [lossFlag(), lossFlag(), false]);
 });
 
+// ---- Group 1, round 3 (entry 231) ----
+for (const lossSaved of [true, false]) {
+  test(`just after a start: his stop's read fails, the retry reads, he sends \`resume\`, then the loss stop fires: the earlier \`resume\` does not turn it off (its own save ${lossSaved ? "works" : "fails"})`, async () => {
+    const h = heldDb();
+    const s = new CachingStore(h.db, () => 0);
+    const bad = Promise.reject(new Error("read failed (test)"));
+    bad.catch(() => undefined);
+    h.reads.push(bad);
+    await assert.rejects(s.setOwnerStop(own(), over(own())), /read failed/);
+    const goRead = h.hold(h.reads);
+    const retry = s.retryUnsavedStop();
+    await turns();
+    const off = { ...own(z("15:01:10").toISOString()), on: false, reason: "owner command (resume)" };
+    const resume = s.setControl(CONTROL_STOP, off);
+    const flag = lossFlag(z("15:01:11").toISOString());
+    h.writes.push(Promise.resolve(), Promise.resolve()); // the retry's write and the `resume`'s
+    const goLoss = lossSaved ? h.hold(h.writes) : (h.fail(), () => undefined);
+    const loss = s.setControl(CONTROL_STOP, flag);
+    loss.catch(() => undefined);
+    goRead();
+    await retry;
+    await resume;
+    await turns();
+    assert.deepEqual([h.stored(), await s.getControl(CONTROL_STOP), s.hasUnsavedStop()], [off, flag, true], "the `resume` is stored, the newer loss stop is in force and still to be saved");
+    const again = own(z("15:01:12").toISOString());
+    if (lossSaved) {
+      const b = s.setOwnerStop(again, over(again)); // a `stop` in that gap does not take over
+      goLoss();
+      await loss;
+      assert.deepEqual(await b, flag);
+    } else {
+      await assert.rejects(loss, /write failed/);
+      assert.equal(await s.retryUnsavedStop(), true, "kept for the retry, as the alert says");
+    }
+    assert.deepEqual([h.stored(), await s.getControl(CONTROL_STOP), s.hasUnsavedStop()], [flag, flag, false]);
+  });
+}
+
+test("the loss stop fires again: its flag turned off while the loss is still past the limit, the next check 5 seconds later sets it again and sells", async () => {
+  const p = await fired();
+  await p.r.at("15:00:05");
+  await settle();
+  const sold = p.sells("AAA");
+  await p.store.setControl(CONTROL_STOP, { ...own(z("15:00:06").toISOString()), on: false, reason: "owner command (resume)" });
+  assert.equal((await p.flag())!.on, false);
+  p.allow();
+  await p.r.at("15:00:10");
+  await settle();
+  const flag = (await p.flag())!;
+  assert.ok(isLossStop(flag) && flag.at >= z("15:00:10").toISOString(), JSON.stringify(flag));
+  assert.deepEqual(p.db.control.get(CONTROL_STOP), flag, "and in the database");
+  assert.ok(p.sells("AAA") > sold);
+  assert.equal(p.broker.positions.length, 0, "sold by the new first sale");
+});
+
+test("the same with the loss back inside the limit: it does not fire again", async () => {
+  const p = await fired();
+  await p.r.at("15:00:05");
+  await settle();
+  await p.store.setControl(CONTROL_STOP, { ...own(z("15:00:06").toISOString()), on: false, reason: "owner command (resume)" });
+  p.broker.account = { ...p.broker.account, equity: 20_000 };
+  p.allow();
+  await p.r.at("15:00:10");
+  await settle();
+  assert.equal((await p.flag())!.on, false);
+  assert.equal(p.broker.positions.length, 2);
+});
+
 test("just after a start with the database down: his stop, then the loss stop, neither saved; the later save stores the loss stop", async () => {
   const h = heldDb();
   const s = new CachingStore(h.db, () => 0);

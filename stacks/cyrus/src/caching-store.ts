@@ -117,7 +117,7 @@ export class CachingStore implements Store {
   // Runs inside the queue. It answers only after a write of its own has completed; a write that fails rejects (group 1, round 1).
   private async storeDecided(own: unknown, decide: (current: StopFlag | null) => StopFlag): Promise<StopFlag> {
     if (this.unsavedStop === null) {
-      // The retry of an earlier unsaved stop took this one along (below) and cleared the mark: his stop is decided again over what is stored now.
+      // A safety net: since round 3's fix below, no known order of writes clears his stop's mark before this. If one did, his stop is in force again.
       this.unsavedStop = own;
       this.unsavedDecide = decide;
       this.controls.set(CONTROL_STOP, { value: structuredClone(own), at: this.now() });
@@ -127,7 +127,7 @@ export class CachingStore implements Store {
     const stop = this.unsavedStop ?? own;
     const flag = this.unsavedDecide ? this.unsavedDecide(current) : (structuredClone(stop) as StopFlag);
     await this.inner.setControl(CONTROL_STOP, flag);
-    if (this.unsavedStop !== null && this.unsavedStop !== stop) return structuredClone(this.unsavedStop) as StopFlag; // a newer one came during the write: it stays in force, its own write follows
+    if (this.unsavedStop !== null && this.unsavedStop !== own) return structuredClone(this.unsavedStop) as StopFlag; // a newer one came during the read or the write: it stays in force and unsaved until its own write lands, so an earlier `resume` still queued cannot turn it off (group 1, round 3)
     this.unsavedStop = null;
     this.unsavedDecide = null;
     this.controls.set(CONTROL_STOP, { value: structuredClone(flag), at: this.now() });
