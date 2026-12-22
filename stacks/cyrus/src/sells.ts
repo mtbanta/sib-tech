@@ -21,6 +21,7 @@ import type { PauseEnd } from "./cancel-seen.ts";
 import { MOVED_TAKE_PROFIT, MOVE_ALPACA_TEXT_MAX, MOVE_CLIENT_ID_PREFIX, MOVE_FILL_WAIT_MS, MOVE_MAX_PER_SALE, MOVE_PARALLEL, type MovePlan, MOVE_SEND_WINDOW_MS, MOVE_SETS_CLIENT_ID, type MoveRow, type MoveWatch, MOVE_REPLACE_TIMEOUT_MS, MOVE_STOPS_TIMEOUT_MS, MOVE_VIEW_MAX_AGE_MS, moveFloor, moveWaitCap, pricedMoves, type QuoteIn, R1_CLOSEOUTS_KEPT, R1_CLIENT_TIMEOUT_FLOOR_MS, R1_GRACE_MS, R1_MIN_LEFT_MS, type R1LateWatch, type R1Row, type R1State, R1_VIEW_MAX_AGE_MS, type Skip, stopVerdict, structuralCandidates, withStops } from "./moved-take-profit.ts";
 import { isExitPair, pairBroken, pairStopLeg } from "./exit-pair.ts";
 import type { EndedEvent, EndedLookup } from "./ended-reports.ts";
+import { noteShorts, shortsOf, type OnShort } from "./short-watch.ts";
 
 export type Say = (channel: "commands" | "trading" | "alerts", text: string, opts?: { mentionOwner?: boolean }) => Promise<boolean>;
 
@@ -1074,6 +1075,9 @@ export interface LiquidateResult {
   errors: string[];
   // Only with returnWhenOnlyOwnSells: the symbols still held whose every share is covered by a working sell of ours.
   working?: string[];
+  // The short-position check, fix 2 (Michael, 2026-12-17): the shorts (negative counts) this sale's latest positions read showed, with
+  // their signed counts, so the close-out and the loss stop can say so. Absent when that read showed none (or no read was made).
+  shorts?: Array<{ symbol: string; qty: number }>;
   steps?: LiquidateSteps;
   // Michael's decision B of 2026-11-19 (logging only): when this sale began (its turn in the one-at-a-time sale queue came, before its
   // first read) and when its move step began (the moved take-profit's phase; absent when no move phase ran). Read by the close-out's record.
@@ -1227,6 +1231,9 @@ export interface LiquidatorDeps {
   // exact id (ended-reports.ts). Read only by a sale of the whole account (no `only`): its wait's test, its own count of the shares free and
   // its sell gate check leave those orders out (`endedNotCounted`). Unset: every order shown counts, as before.
   ended?: EndedLookup;
+  // The short-position check, fix 1 (Michael, 2026-12-17): told about every short this sale's own positions reads show (short-watch.ts).
+  // Never sends anything; no extra read.
+  onShort?: OnShort;
 }
 
 // At most MAX_EARLY_WAKES early wake-ups in one liquidation, so a burst of updates cannot turn the waits into a run of extra looks (5
@@ -1578,7 +1585,15 @@ export class Liquidator {
       return cheapView;
     };
     // Item 1 of 2026-11-21: the plain reads are timed (the cheap retry's one look is never a close-out's and is not timed).
-    const heldNow = async (): Promise<Position[]> => (cheapOk ? (await cview()).positions : await timedRead("positions", () => this.d.broker.listPositions())).filter((p) => !only || only.has(p.symbol));
+    const heldNow = async (): Promise<Position[]> => {
+      const ps = (cheapOk ? (await cview()).positions : await timedRead("positions", () => this.d.broker.listPositions())).filter((p) => !only || only.has(p.symbol));
+      // The short-position check (fixes 1 and 2): this read's shorts are noted and kept for the caller's wording. Reads nothing more.
+      const shorts = shortsOf(ps);
+      if (shorts.length > 0) result.shorts = shorts;
+      else delete result.shorts;
+      noteShorts(this.d.onShort, ps, "sale");
+      return ps;
+    };
     const openOrdersR = async (): Promise<Order[]> => (cheapOk ? (await cview()).open : await this.openOrders((f) => timedRead("openOrders", f, (l) => l.pages)));
     // Item 6: a remainder sale stops at its next step while the daily loss stop's sale waits or runs; that sale sells these shares too.
     const yieldNow = (): boolean => o.yieldToPriority === true && !o.priority && this.priorityPending > 0;
@@ -2460,7 +2475,9 @@ export class Liquidator {
         }
         // Release A, fix 2 (the close-out only): every share still held is covered by a sell of ours that is working. Waiting out
         // the remaining rounds on it does nothing useful; the close-out waits for the fills itself, gently.
-        if (o.returnWhenOnlyOwnSells && round >= 2 && positions.every((p) => ownOpenSellQty(open, p.symbol) >= p.qty - EPS)) onlyOwn = true;
+        // The short-position check, fix 2 (Michael, 2026-12-17): a negative count (a short) is never "covered by a sell of ours" (no sell can
+        // close it), so the sale ends with it named and the close-out reports it at once. For a long position the added test is always true.
+        if (o.returnWhenOnlyOwnSells && round >= 2 && positions.every((p) => p.qty > EPS && ownOpenSellQty(open, p.symbol) >= p.qty - EPS)) onlyOwn = true;
         const ours = (x: Order) => x.side === "sell" && x.clientOrderId.startsWith("cyrus-x-");
         const others = open.filter((x) => !ours(x));
         const targets = only ? symbols : new Set(others.flatMap((x) => [x.symbol, ...flattenLegs(x).map((l) => l.symbol)]));

@@ -13,6 +13,7 @@ import { OPEN_STATUSES, flattenLegs, openOrderIds, openSellQty, type LiquidateRe
 import { exitPairOn, isExitPair, pairBroken, pairStopLeg, pairTakeProfitFor } from "./exit-pair.ts";
 import { NO_SUCH_ORDER, NOT_ANSWERED, stopInForce, takeWhole, UNANSWERED_STARTS_MS, type Trail } from "./trail.ts";
 import { cancelAfterSettle, waitForRaise } from "./sells.ts";
+import { noteShorts, shortSentence, type OnShort } from "./short-watch.ts";
 import { CAPPED_PARTIAL_KEPT, CAPPED_PARTIAL_REASON, CAPPED_SETTLE_MS, CAPPED_SETTLE_STEP_MS, CAPPED_STUCK_HOW, cappedKeptLine, cappedNotFilledLine, cappedPartialFinal, cappedSoldLine, type CappedFinal } from "./capped-partial.ts";
 
 export interface RiskDeps {
@@ -22,6 +23,9 @@ export interface RiskDeps {
   say: Say;
   liquidator: Liquidator;
   log?: (event: string, data?: Record<string, unknown>) => void;
+  // The short-position check, fix 1 (Michael, 2026-12-17): told about every short the order sync's and the loss stop retry's positions reads
+  // show (short-watch.ts). Never sends anything; no extra read.
+  onShort?: OnShort;
   // Optional: the worker passes its own, so the loss stop remembers that it fired even when the stop flag cannot be read.
   lossMemory?: LossStopMemory;
   // The regular close-out's time in minutes before the close (the setting, Michael's night build request of 2026-11-16, item 4). The
@@ -1077,6 +1081,7 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
   // gone" only when this moment is at least 10 s after the entry's fill, so a fill that lands after the read started never closes one.
   const positionsReadAtMs = d.now().getTime();
   const [listed, positions] = await Promise.all([d.broker.listOrdersPaged("all", since, opts.streamLive ? RECENT_MAX_PAGES : 20), d.broker.listPositions()]);
+  noteShorts(d.onShort, positions, "order sync"); // the short-position check, fix 1 (no request, never throws)
   mark("orderListAndPositions");
   // Logging only (Michael's decision of 2026-11-09): how old this order list and these positions are when the sync acts on them.
   const listedAtMs = d.now().getTime();
@@ -2993,11 +2998,16 @@ export async function enforceDailyLoss(d: RiskDeps, day: DayRecord, opts: LossSt
   // is retried by retryLossStopSale on the next checks, every 5 seconds, inside the budget.
   const r = await withReservation(budgetOf(d, mem ?? fallbackMemory).first("loss stop first sale"), () => d.liquidator.flatten({ reason: "daily loss stop", tradeDate: day.tradeDate, maxRounds: 1, priority: true }), "first");
   // Sells that went out but have not filled yet are not failures; only symbols with no sell sent are.
-  const unsold = r.remaining.filter((sym) => !r.sold.some((x) => x.symbol === sym));
+  const all = r.remaining.filter((sym) => !r.sold.some((x) => x.symbol === sym));
+  // The short-position check, fix 2 (Michael, 2026-12-17): a short (a negative count, from the sale's own latest read) cannot be sold; it is
+  // named as one the stack cannot close. With no short every text below is as before.
+  const shorts = (r.shorts ?? []).filter((x) => all.includes(x.symbol));
+  const unsold = all.filter((sym) => !shorts.some((x) => x.symbol === sym));
   if (mem && !r.flat) mem.awaitingFlat = true;
-  const outcome = r.flat ? (r.sold.length > 0 ? "sold everything" : "nothing was held, so nothing needed selling") : unsold.length === 0 ? "sent a sell for every position (I will say when the account is flat)" : `sent sells, but could not sell ${unsold.join(", ")} yet (I retry only those, every 5 seconds)`;
-  void d.say("commands", `**Daily loss stop reached** (down ${loss.toFixed(2)} of the ${limit} dollar limit${earlier !== null ? ", seen in today's equity history after a restart" : ""}). Stopped for the day and ${outcome}.`).catch(() => undefined);
+  const outcome = r.flat ? (r.sold.length > 0 ? "sold everything" : "nothing was held, so nothing needed selling") : shorts.length > 0 && unsold.length === 0 ? (r.sold.length > 0 ? "sent a sell for every long position (I will say when the account is flat)" : "had nothing it could sell") : unsold.length === 0 ? "sent a sell for every position (I will say when the account is flat)" : `sent sells, but could not sell ${unsold.join(", ")} yet (I retry only those, every 5 seconds)`;
+  void d.say("commands", `**Daily loss stop reached** (down ${loss.toFixed(2)} of the ${limit} dollar limit${earlier !== null ? ", seen in today's equity history after a restart" : ""}). Stopped for the day and ${outcome}.${shorts.length > 0 ? ` ${shortSentence(shorts)}` : ""}`).catch(() => undefined);
   if (unsold.length > 0) void d.say("alerts", `**Michael: daily loss stop reached but I could not sell ${unsold.join(", ")} yet.** Check Alpaca now. I retry every 5 seconds.`, { mentionOwner: true }).catch(() => undefined);
+  if (shorts.length > 0) void d.say("alerts", `**Michael: daily loss stop reached, and I cannot close ${shorts.map((x) => x.symbol).join(", ")}.** ${shortSentence(shorts)}`, { mentionOwner: true }).catch(() => undefined);
   return true;
 }
 
@@ -3044,6 +3054,7 @@ async function retryLossStopCheck(d: RiskDeps, day: DayRecord, mem: LossStopMemo
     if (is429(err)) return rateLimited();
     throw err;
   }
+  noteShorts(d.onShort, held, "loss stop"); // the short-position check, fix 1 (no request, never throws)
   if (held.length === 0) {
     mem.backoffMs = 0;
     if (mem.awaitingFlat) {
