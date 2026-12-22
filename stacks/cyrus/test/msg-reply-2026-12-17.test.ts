@@ -129,8 +129,8 @@ test("the summary: an armed day says only lowering is allowed; a load day says w
   assert.match(load, /- Trail: on but NOT used: a load day\n/);
   assert.match(load, /- Mode: load day \(/);
   const lapsed = replyOf(await result("lapsed day"), 0)[0]!;
-  assert.match(lapsed, /^\*\*Monday 2026-12-21: set \(pending\)\*\*\n/);
-  assert.match(lapsed, /\n\*\*Friday 2026-12-18: set \(lapsed\)\*\*\n/);
+  assert.match(lapsed, /^\*\*Monday 2026-12-21 \(pending\): nothing changed, 4 lines refused\*\*\n/);
+  assert.match(lapsed, /\n\*\*Friday 2026-12-18 \(lapsed\): set in part, 2 lines refused\*\*\n/);
   assert.match(lapsed, /\nThat day opened with limits undecided, so there is no trading that day\. /);
 });
 
@@ -244,10 +244,13 @@ test("`help capped` gives the capped words word for word; plain `help` is exactl
   assert.equal(replyOf(hr, 1)[0], fixture.scenarios["help with words after it"]!.posts.find((p) => p.message === 1)!.text, "`help` alone as before");
 });
 
-test("commands that set nothing, sent alone, reply exactly as on v78", async () => {
+test("commands that set nothing, sent alone, reply exactly as on v78, except the Refused label on `go` and `load afternoon` refused (Michael, 2026-12-21)", async () => {
   const r = await result("commands that set nothing, evening");
   const v78 = fixture.scenarios["commands that set nothing, evening"]!;
-  assert.deepEqual(r.posts, v78.posts);
+  const messages = SCENARIOS.find((s) => s.name === "commands that set nothing, evening")!.messages;
+  const labelled = v78.posts.map((p) => (["go", "load afternoon"].includes(messages[p.message]!) ? { ...p, text: `**Refused** \`${messages[p.message]}\`: ${p.text}` } : p));
+  assert.equal(labelled.filter((p, i) => p.text !== v78.posts[i]!.text).length, 2);
+  assert.deepEqual(r.posts, labelled);
 });
 
 // ---------------------------------------------------------------- (6) the over-2,000 policy ----------------------------------------------------------------

@@ -74,9 +74,37 @@ export function summaryClosing(day: DayRecord, now: Date): string {
   return `${pending}Change any of these until Armed${armedAt ? ` (${centralClock(armedAt)})` : ""}. ${HELP_HINT}`;
 }
 
-export function daySummary(day: DayRecord, now: Date): string {
+// What the lines of one message did, for the heading of one day's summary (Michael's messaging cleanup of 2026-12-21: "the heading must not
+// say "set" when every line was refused"). `stored`: a line stored something for this day. `lines`: every line of the message. `refused` and
+// `failed` (not understood, not read, or an error): the lines not carried out, less those that were for another day only.
+// `error`: one of the failed lines ended in an error, so what it changed is not known.
+export interface LineOutcomes {
+  stored: boolean;
+  lines: number;
+  refused: number;
+  failed: number;
+  error: boolean;
+}
+
+// The heading: "set (approved)" exactly as before when every line was accepted; otherwise the day's status first, so it never reads as the
+// answer to a refused line, then what is true of the whole message.
+export function summaryHeading(day: Pick<DayRecord, "tradeDate" | "status">, o?: LineOutcomes): string {
+  const name = dayWord(day.tradeDate);
+  const notDone = o ? o.refused + o.failed : 0;
+  if (!o || (o.stored && notDone === 0)) return `**${name}: set (${day.status})**`;
+  const count = `${notDone} line${notDone === 1 ? "" : "s"} ${o.failed === 0 ? "refused" : "not done"}`;
+  let what: string;
+  if (o.stored) what = `set in part, ${count}`;
+  else if (o.error) what = `as stored now, ${count}`;
+  else if (notDone === 0) what = "nothing changed";
+  else if (o.refused === o.lines) what = o.lines === 1 ? "nothing changed, refused" : "nothing changed, every line refused";
+  else what = `nothing changed, ${count}`;
+  return `**${name} (${day.status}): ${what}**`;
+}
+
+export function daySummary(day: DayRecord, now: Date, o?: LineOutcomes): string {
   return [
-    `**${dayWord(day.tradeDate)}: set (${day.status})**`,
+    summaryHeading(day, o),
     `- Limits: ${limitsShort(day)}`,
     `- Bracket: ${bracketShort(day)}`,
     `- Exit pairs: ${exitPairOn(day) ? "on" : "off"}`,

@@ -83,7 +83,7 @@ test("a load day: flatten during the window, then `load afternoon` again: a fres
   await r.at("17:30:05");
   r.ownerSays("load afternoon", "17:31:00");
   await r.at("17:31:05");
-  assert.ok(r.said("commands").some((t) => t.startsWith("Not started: the afternoon load window was already started today, and only your `stop` or `flatten` during it lets it start again")), r.said("commands").join(" | "));
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Refused** `load afternoon`: Not started: the afternoon load window was already started today, and only your `stop` or `flatten` during it lets it start again")), r.said("commands").join(" | "));
   assert.equal((await r.store.getDay(D))!.phases[LOAD_AFTERNOON_PHASE], z("16:55:05").toISOString(), "unchanged");
   assert.equal((await sim.listPositions()).length, 0);
 });
@@ -104,7 +104,7 @@ test("a stop during the window but positions still held: the window does not sta
   r.ownerSays("load afternoon", "16:51:00");
   await r.at("16:51:05");
   await r.at("16:51:30");
-  assert.ok(r.said("commands").some((t) => t.startsWith("Not started:") && /position/.test(t)), r.said("commands").slice(-4).join(" | "));
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Refused** `load afternoon`: Not started:") && /position/.test(t)), r.said("commands").slice(-4).join(" | "));
   assert.equal((await r.store.getDay(D))!.phases[LOAD_AFTERNOON_PHASE], z("16:40:05").toISOString(), "the first window's start unchanged");
   assert.equal((await sim.listPositions()).length, 1, "still held (kept by the worker, so the refusal is for holding it)");
 });
@@ -175,7 +175,7 @@ test("group 1, round 1: a stop then a resume while the window is on clears the m
   r.ownerSays("load afternoon", "17:15:00");
   await r.at("17:15:05");
   await r.at("17:15:30");
-  assert.ok(r.said("commands").some((t) => t.startsWith("Not started: the afternoon load window was already started today")), r.said("commands").slice(-3).join(" | "));
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Refused** `load afternoon`: Not started: the afternoon load window was already started today")), r.said("commands").slice(-3).join(" | "));
 });
 
 test("the daily loss stop never writes the early-end mark (only Michael's stop and flatten commands do)", async () => {

@@ -24,7 +24,7 @@ import { blockedNext, goRefusal, lossPast, middayFlat, middayTimes, readHold, re
 import { firstListEmpty, heldForSecondTime, pauseGoRefusal, pauseNoListRefusal } from "./pause-list.ts";
 import { MIDDAY2_PHASE, MIDDAY2_SKIPPED_PHASE, closeoutName, currentPause, holdTarget, middayPauseTimes, midday2Flat, pauseFlat, readPause2, secondCloseoutPending, secondPauseAt, secondPauseSkipWhy, type PauseNo } from "./midday.ts";
 import { clockWords } from "./config.ts";
-import { daySummary } from "./day-summary.ts";
+import { daySummary, type LineOutcomes } from "./day-summary.ts";
 import { isShort } from "./short-watch.ts";
 
 export type CommandBot = Pick<DiscordBot, "post" | "latestCommandMessageId" | "commandMessagesAfter">;
@@ -472,7 +472,8 @@ export type ReplyKind = "plain" | "refused" | "nochange" | "warning" | "note" | 
 export interface ReplyItem {
   kind: ReplyKind;
   text: string;
-  // The line is a day setting (SETTING_KINDS). A command that sets nothing, sent alone, keeps its reply exactly as before (unmarked).
+  // The line is a day setting (SETTING_KINDS). A command that sets nothing, sent alone, keeps its reply unmarked, except a refusal (of `go`,
+  // `hold` or `load afternoon`), which is always marked (Michael's messaging cleanup of 2026-12-21).
   setting?: boolean;
 }
 
@@ -483,9 +484,25 @@ export const REPLY_LABEL: Record<Exclude<ReplyKind, "plain">, string> = { refuse
 // One item of the reply: a plain reply named by its line in a several-line message (as before); a marked one always names its line.
 export function replyLine(it: ReplyItem, line: string, multi: boolean): string {
   // A `help <command>` text carries its own heading (`**help capped**: ...`), so it gets no second one.
-  if (it.kind === "plain" || (!multi && !it.setting)) return multi && !it.text.startsWith("**help ") ? `**${line.slice(0, 40)}**: ${it.text}` : it.text;
+  if (it.kind === "plain" || (!multi && !it.setting && it.kind !== "refused")) return multi && !it.text.startsWith("**help ") ? `**${line.slice(0, 40)}**: ${it.text}` : it.text;
   const name = line.trim().slice(0, 40).replaceAll("`", "");
   return name ? `${REPLY_LABEL[it.kind]} \`${name}\`: ${it.text}` : `${REPLY_LABEL[it.kind]}: ${it.text}`;
+}
+
+// What a message's lines did, for one day's heading (day-summary.ts summaryHeading). `days`: the days each line set (true) or tried to set
+// (false). A line that was for another day only does not count here; a refused line that names no day counts for every day shown.
+export function lineOutcomes(date: string, slots: readonly ReplyItem[][], days: ReadonlyArray<ReadonlyMap<string, boolean>>, notRead: number): LineOutcomes {
+  const o: LineOutcomes = { stored: false, lines: slots.length + notRead, refused: 0, failed: notRead, error: false };
+  slots.forEach((items, i) => {
+    const mine = days[i]!;
+    if (mine.get(date)) o.stored = true;
+    if (mine.size > 0 && !mine.has(date)) return;
+    const has = (k: ReplyKind) => items.some((it) => it.kind === k);
+    if (has("refused")) o.refused++;
+    else if (has("error") || has("unknown")) o.failed++;
+    if (has("error")) o.error = true;
+  });
+  return o;
 }
 
 // Discord's limit for one message.
@@ -580,6 +597,8 @@ export class CommandProcessor {
   // The days a line of this message set, or tried to set (a limit, the bracket, the mode, the exit pair, capped entries, the trail, R1). Each
   // gets the summary of its STORED record once, in the order first touched (normally one day).
   private touched: string[] = [];
+  // The days the line being handled set (true) or tried to set (false), for the summary's heading.
+  private lineDays = new Map<string, boolean>();
   // The line being handled is a day setting (SETTING_KINDS).
   private lineSetting = false;
 
@@ -595,9 +614,10 @@ export class CommandProcessor {
     return this.d.bot.post("commands", text);
   }
 
-  // A day setting stored (or refused) for `date`: that day's summary is part of the reply.
+  // A day setting stored for `date` (called after the write): that day's summary is part of the reply.
   private setting(date: string): void {
-    if (!this.touched.includes(date)) this.touched.push(date);
+    this.showList(date);
+    this.lineDays.set(date, true);
   }
 
   // Reads new messages and acts on the owner's. The cursor moves after each message is handled, so a restart
@@ -656,6 +676,7 @@ export class CommandProcessor {
     const shown = multi ? lines.slice(0, 20) : [m.content];
     const order = multi ? [...shown.keys()].sort((x, y) => Number(!isLoadLine(shown[x]!)) - Number(!isLoadLine(shown[y]!)) || x - y) : [0];
     const slots: ReplyItem[][] = shown.map(() => []);
+    const days: Array<Map<string, boolean>> = shown.map(() => new Map());
     this.out = [];
     this.touched = [];
     const pieces: string[] = [];
@@ -665,6 +686,7 @@ export class CommandProcessor {
         // Kept for `flatten`'s later "account is flat" message, which names its line in a several-line message as before.
         this.prefix = multi ? `**${line.slice(0, 40)}**: ` : "";
         const mark = this.out.length;
+        this.lineDays = days[idx]!;
         try {
           await this.handleLine({ ...m, content: line });
         } catch (err) {
@@ -677,7 +699,7 @@ export class CommandProcessor {
       for (const date of this.touched) {
         const day = await this.d.store.getDay(date).catch(() => null);
         // A setting stored has no other confirmation, so a summary that cannot be read says so (never an empty reply).
-        pieces.push(day ? daySummary(day, now) : `${REPLY_LABEL.warning}: I could not read ${dayWord(date)} back to show its summary, so check \`status\` or \`limits\`.`);
+        pieces.push(day ? daySummary(day, now, lineOutcomes(date, slots, days, lines.length > shown.length ? lines.length - shown.length : 0)) : `${REPLY_LABEL.warning}: I could not read ${dayWord(date)} back to show its summary, so check \`status\` or \`limits\`.`);
       }
       slots.forEach((items, i) => items.forEach((it) => pieces.push(replyLine(it, shown[i]!, multi))));
       if (lines.length > shown.length) pieces.push(`${REPLY_LABEL.warning}: I only read the first ${shown.length} lines; ${lines.length - shown.length} more were ignored.`);
@@ -692,9 +714,10 @@ export class CommandProcessor {
   }
 
   // A limit, bracket or load command was in this message (the day it applies to): that day's summary is part of the reply, as the limits
-  // list was before (also when the command was refused).
-  private showList(date: string, _mode: "edit" | "tighten"): void {
-    this.setting(date);
+  // list was before (also when the command was refused; `setting` says it was stored).
+  private showList(date: string): void {
+    if (!this.touched.includes(date)) this.touched.push(date);
+    if (!this.lineDays.has(date)) this.lineDays.set(date, false);
   }
 
   private async handleLine(m: DiscordMessage): Promise<void> {
@@ -890,7 +913,9 @@ export class CommandProcessor {
         // Michael's request of 2026-11-18: the reply names the stop and take-profit the window will use.
         const isDefault = cmd.exits.stopCents === DEFAULT_LOAD_EXITS.stopCents && cmd.exits.takeProfitCents === DEFAULT_LOAD_EXITS.takeProfitCents;
         const values = isDefault ? ` The window will use the defaults, ${exitsInWords(cmd.exits)}.` : ` The window will use ${exitsInWords(cmd.exits)} (this window only).`;
-        await this.say(
+        // "Still finishing" drops this line (send it again), so it is a refusal; "already running" is information: the earlier one goes on.
+        await this.mark(
+          started === "finishing" ? "refused" : "plain",
           started === "finishing"
             ? SCREEN_STILL_FINISHING + (cmd.given ? ` The stop and take-profit in this line were not kept; include them again (\`load afternoon ${formatLoadExits(cmd.exits)}\`).` : "")
             : started
@@ -954,8 +979,10 @@ export class CommandProcessor {
         // No automatic resume after a mid-day deploy today. It never pauses trading that has already resumed (`stop` does that).
         const date = etDate(now);
         const day = await this.d.store.getDay(date);
+        // A `hold` that holds nothing is a refusal (Michael's messaging cleanup of 2026-12-21: "go, hold and load afternoon refusals get the
+        // Refused label"): nothing is stored, for the reasons `go` is refused for.
         if (!day || !middayTimes(day)) {
-          await this.mark("nochange", "There is no mid-day cycle today, so `hold` changes nothing.");
+          await this.mark("refused", "There is no mid-day cycle today, so `hold` changes nothing.");
           return;
         }
         // Michael's request A of 2026-12-06 (design point 5): the hold is for the pause in progress, else the next pause still to come today;
@@ -966,7 +993,7 @@ export class CommandProcessor {
         const secondPending = at2 !== null && !day.phases[MIDDAY2_SKIPPED_PHASE] && !afternoonLoadStart(day);
         const n = holdTarget(p1, p2, secondPending);
         if (n === null) {
-          await this.mark("nochange", p2?.resumedAt ? "Trading has already resumed after the second mid-day pause, so `hold` changes nothing. Send `stop` to halt new entries." : "Trading has already resumed today, so `hold` changes nothing. Send `stop` to halt new entries.");
+          await this.mark("refused", p2?.resumedAt ? "Trading has already resumed after the second mid-day pause, so `hold` changes nothing. Send `stop` to halt new entries." : "Trading has already resumed today, so `hold` changes nothing. Send `stop` to halt new entries.");
           return;
         }
         const pause = n === 1 ? p1 : p2;
@@ -1010,13 +1037,14 @@ export class CommandProcessor {
         // Decided on the record as it is now, just before writing (the clock may have passed Armed meanwhile).
         const latest = (await this.d.store.getDay(target.date)) ?? target.day;
         const decision = decideBracket(latest, cmd.bracket, this.d.now(), m.at, target.mode);
-        this.showList(target.date, target.mode);
+        this.showList(target.date);
         if (!decision.ok) {
           await this.mark("refused", decision.reply);
           return;
         }
         const was = storedBracket(latest);
         await setPhase(this.d.store, target.date, BRACKET_PHASE, decision.value);
+        this.setting(target.date);
         this.d.log?.("bracket_set", { date: target.date, stopPct: cmd.bracket.stopPct, takePct: cmd.bracket.takePct, was: was ? bracketInWords(was) : "defaults" });
         // Michael's choice 4 of 2026-12-03 (about 5:45 PM, "Bracket set, capped off"): the bracket is accepted; if its take-profit leaves too
         // little room for the stored cushion, capped entries are switched off for that day and the reply says why.
@@ -1040,12 +1068,13 @@ export class CommandProcessor {
         }
         const latest = (await this.d.store.getDay(target.date)) ?? target.day;
         const decision = decideBracketDefault(latest, this.d.now(), m.at, target.mode, storedTrail(latest) !== null);
-        this.showList(target.date, target.mode);
+        this.showList(target.date);
         if (!decision.ok) {
           await this.mark("already" in decision ? "nochange" : "refused", "already" in decision ? `The bracket for ${dayWord(target.date)} was already the default (${DEFAULT_BRACKET_IN_WORDS}), so nothing changed.` : decision.reply);
           return;
         }
         await setPhase(this.d.store, target.date, BRACKET_PHASE, decision.value);
+        this.setting(target.date);
         this.d.log?.("bracket_default", { date: target.date, was: bracketInWords(decision.was) });
         // Michael's decision 2 of 2026-12-03 (about 5:20 PM) and choice 3 (about 5:45 PM, "Really off, both").
         const off = storedCapped(latest) !== null ? await this.cappedOffBy(target.date, latest, now, "bracket default", { kind: "bracket_default" }) : "";
@@ -1066,12 +1095,13 @@ export class CommandProcessor {
         // Decided again on the record as it is now, just before writing (the clock may have passed a deadline meanwhile).
         const latest = await this.d.store.getDay(date);
         const decision = latest ? decideLoad(latest, cmd.on, this.d.now(), m.at, mode) : decideLoad(day, cmd.on, now, m.at, mode);
-        this.showList(date, mode);
+        this.showList(date);
         if (!decision.ok || !latest) {
           await this.mark("refused", decision.reply);
           return;
         }
         await setPhase(this.d.store, date, LOAD_PHASE, decision.value);
+        this.setting(date);
         this.d.log?.("load_mode", { date, value: decision.value, mode });
         // Michael's choice 3 of 2026-12-03 (about 5:45 PM, "Really off, both"): `load on` after `capped on` sets the switch to off for that day.
         const cappedOff = decision.value === "on" && storedCapped(latest) !== null ? await this.cappedOffBy(date, latest, now, "load on", { kind: "load_on" }) : "";
@@ -1101,7 +1131,7 @@ export class CommandProcessor {
           await this.mark("refused", `There is no limits request for ${dayWord(date)} yet, so there is nothing to approve. I post it after the market closes.`);
           return;
         }
-        this.showList(date, mode);
+        this.showList(date);
         const account = await this.d.broker.getAccount();
         const decision = decideLimits(day, cmd, account.equity, now, m.at, mode);
         if (!decision.ok) {
@@ -1122,6 +1152,7 @@ export class CommandProcessor {
         const { armed: _armed, ...phasesWithoutArmed } = latest.phases;
         const rearm = latest.phases.armed !== undefined && decision.patch.limits.borrowingCap !== latest.limits.borrowingCap;
         await this.d.store.updateDay(date, rearm ? { ...decision.patch, phases: { ...phasesWithoutArmed, rearm: this.d.now().toISOString() } } : decision.patch);
+        this.setting(date);
         // The summary's "Limits" line (every limit, and which are still waiting) is the confirmation; the words of the old one-line replies
         // ("all four limits accepted.", "accepted.", "noted.") and of the limits list are in `help approve`. The cap set again at Alpaca, and
         // the stop flag on, are warnings, kept whole.
@@ -1672,7 +1703,8 @@ export class CommandProcessor {
       const noMoreTrading = lastEntryPassed || Boolean(facts.stop?.on && facts.stop.reason.startsWith("daily loss stop"));
       const listNote = r.switched ? ` The live list was switched to the cheap names while ${route === "stop" ? "your stop kept entries off" : "paused"}${noMoreTrading ? "" : "; any trading on them uses today's normal limits (not the window's)"}.` : "";
       const tail = facts.stop?.on || (facts.pause && !facts.pause.on) || lastEntryPassed ? afternoonFailureTail(facts.stop, facts.pause, why, lastEntryPassed) : r.switched ? "If you send `go`, the normal placeholder trades on them." : "";
-      await this.say(`Afternoon load window not started: ${why}.${listNote}${tail ? ` ${tail}` : ""}`);
+      // Its own post, after the command's reply, so the label and the command's name are written here.
+      await this.say(replyLine({ kind: "refused", text: `Afternoon load window not started: ${why}.${listNote}${tail ? ` ${tail}` : ""}` }, "load afternoon", false));
       return;
     }
     await this.startAfternoonWindow(date, r, facts, at);

@@ -204,7 +204,7 @@ test("worker: with no bracket set it says it was already the default and writes 
   const { r, logs } = await evening("position 500\napprove");
   r.ownerSays("bracket default", "2026-11-01T22:30:00Z");
   await r.at("2026-11-01T22:30:10Z");
-  assert.ok(last(r).startsWith("**Monday 2026-11-02: set (approved)**\n") && last(r).endsWith("\n**No change** `bracket default`: The bracket for Monday 2026-11-02 was already the default (stop 0.4%, take-profit 0.25%), so nothing changed."), last(r));
+  assert.ok(last(r).startsWith("**Monday 2026-11-02 (approved): nothing changed**\n") && last(r).endsWith("\n**No change** `bracket default`: The bracket for Monday 2026-11-02 was already the default (stop 0.4%, take-profit 0.25%), so nothing changed."), last(r));
   assert.equal((await r.store.getDay(RD))!.phases[BRACKET_PHASE], undefined);
   assert.equal(logs.filter((l) => l.event === "bracket_default").length, 0);
 });
