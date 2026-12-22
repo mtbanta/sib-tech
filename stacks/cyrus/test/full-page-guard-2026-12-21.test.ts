@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { AlpacaTrading, OPEN_ORDERS_ALERT_LEGS, UNNAMED_OPEN_READ, type LargeOpenPage } from "../src/alpaca-trading.ts";
 import { messagesFor } from "../src/discord.ts";
-import { ALERT_MAX_WAIT_MS, ALERT_TRIES_MAX, FULL_ALERT_GAP_MS, OpenOrdersGuard, POST_GAP_MS, ROW_WAIT_MS, ROWS_WAITING_MAX, STEP_LIMIT_MS, earlyWarningText, fullAlertText, openOrdersAlertKey, openOrdersFullAlertKey } from "../src/open-orders-guard.ts";
+import { ALERT_FIRST_WAIT_MS, ALERT_MAX_WAIT_MS, ALERT_TRIES_MAX, FULL_ALERT_GAP_MS, OpenOrdersGuard, POST_GAP_MS, ROW_WAIT_MS, ROWS_WAITING_MAX, STEP_LIMIT_MS, earlyWarningText, fullAlertText, openOrdersAlertKey, openOrdersFullAlertKey } from "../src/open-orders-guard.ts";
 import { SellGate } from "../src/sells.ts";
 import { MemoryStore } from "../src/store.ts";
 import { settings } from "./helpers.ts";
@@ -40,7 +40,7 @@ function client(pages: unknown[][], onLargeOpenPage?: (i: LargeOpenPage) => unkn
   return { c, sent };
 }
 
-const info = (over: Partial<LargeOpenPage> = {}): LargeOpenPage => ({ read: "the sale gate's check", parents: 140, legs: 260, total: 400, page: 1, ...over });
+const info = (over: Partial<LargeOpenPage> = {}): LargeOpenPage => ({ read: "the safety check before each sale", parents: 140, legs: 260, total: 400, page: 1, ...over });
 
 const full = (over: Partial<LargeOpenPage> = {}): LargeOpenPage => info({ parents: 170, legs: 330, total: 500, ...over });
 
@@ -198,7 +198,7 @@ test("the early warning: one a day with its count, across a restart; a new day w
   await a.pass(60 * 60_000);
   await a.see(info());
   assert.equal(a.posts.length, 1);
-  assert.match(a.posts[0]!, /the sale gate's check got 400 orders/);
+  assert.match(a.posts[0]!, /the safety check before each sale got 400 orders/);
   const at = "2026-12-22T16:42:00.000Z";
   assert.deepEqual(rowsOf(s, "open_orders_large_page").map((e) => e.data!.total), [400, 499, 400]);
   assert.deepEqual(rowsOf(s, "open_orders_alert").map((e) => [e.level, e.data]), [["warn", { date: "2026-12-22", at, ...info(), tries: 1 }]]);
@@ -319,7 +319,7 @@ test("a read whose row was not stored is not counted as stored, and a stuck row 
   const y = guard(new MemoryStore(), T0, { storeRow: () => new Promise(() => undefined) });
   await y.see(full());
   assert.equal(y.posts.length, 0);
-  await y.pass(ROW_WAIT_MS);
+  await y.pass(2 * ROW_WAIT_MS);
   assert.deepEqual(y.posts.map(stored), [0]);
 });
 
@@ -423,14 +423,123 @@ test("rows go to the store one at a time; past the waiting limit they are counte
   const n = ROWS_WAITING_MAX + 10;
   for (let i = 0; i < n; i++) x.g.seen(info());
   await turns(5);
-  assert.equal(x.posts.length, 1, "a stuck row does not hold the warning");
   release();
   await turns(50);
+  assert.equal(x.posts.length, 1);
   assert.equal(most, 1);
   const leftOut = kept.reduce((t, f) => t + Number(f.rowsLeftOut ?? 0), 0);
   assert.ok(leftOut > 0);
   assert.equal(kept.filter((f) => f.tries === undefined).length + leftOut, n);
   assert.equal(x.fly.filter((e) => e === "open_orders_large_page").length, n, "every one is in Fly's log");
+});
+
+test("reads stored while a post is under way are left for the next alert, none lost and none named twice", async () => {
+  let answer: (ok: boolean) => void = () => undefined;
+  const x = guard(new MemoryStore(), T0, { post: () => new Promise<boolean>((r) => (answer = r)) });
+  await x.see(full());
+  assert.equal(x.triedAt.length, 1);
+  await x.see(full());
+  await x.see(full());
+  answer(true);
+  await x.pass(FULL_ALERT_GAP_MS);
+  await x.see(full());
+  answer(true);
+  await turns();
+  assert.deepEqual(x.posts.map(stored), [1, 3]);
+});
+
+test("rows left out are still owed after a write that fails, and the next row stored carries them", async () => {
+  const kept: Array<Record<string, unknown>> = [];
+  let release: () => void = () => undefined;
+  const first = new Promise<void>((r) => (release = r));
+  let n = 0;
+  const s = new MemoryStore();
+  s.control.set(openOrdersAlertKey("2026-12-22"), { posted: true });
+  const x = guard(s, T0, { storeRow: async (_e, f) => {
+    n++;
+    if (n === 1) await first;
+    if (n === 2 || n === 3) throw new Error("database down"); // the first write that owes the left-out rows, and the one after it
+    kept.push(f);
+  } });
+  for (let i = 0; i < ROWS_WAITING_MAX + 4; i++) x.g.seen(info());
+  await turns(5);
+  release();
+  await turns(50);
+  const owed = kept.map((f) => f.rowsLeftOut).filter((v) => v !== undefined);
+  assert.equal(owed.length, 1);
+  assert.equal(kept.length + 2 + Number(owed[0]), ROWS_WAITING_MAX + 4);
+});
+
+test("the clock moved back: a full alert is not silenced until the old time comes round again", async () => {
+  const x = guard(new MemoryStore());
+  await x.see(full());
+  await x.pass(POST_GAP_MS);
+  x.clock.t = T0 - 3_600_000;
+  await x.see(full());
+  assert.equal(x.posts.length, 2);
+  await x.pass(FULL_ALERT_GAP_MS - 1_000);
+  await x.see(full());
+  assert.equal(x.posts.length, 2, "then every 5 minutes on the new clock");
+  await x.pass(1_000);
+  await x.see(full());
+  assert.equal(x.posts.length, 3);
+});
+
+test("everything the guard asks of the database goes one at a time, marks before waiting rows, and a stuck call holds an alert only so long", async () => {
+  const s = new MemoryStore();
+  let open = 0;
+  let most = 0;
+  const order: string[] = [];
+  const slow = <A extends unknown[], T>(name: string, f: (...a: A) => Promise<T>) => async (...a: A): Promise<T> => {
+    order.push(name);
+    most = Math.max(most, ++open);
+    await new Promise((r) => setImmediate(r));
+    open--;
+    return f(...a);
+  };
+  s.getControl = slow("read", s.getControl.bind(s)) as typeof s.getControl;
+  s.setControl = slow("mark", s.setControl.bind(s));
+  const x = guard(s, T0, { storeRow: slow("row", (e: string, f: Record<string, unknown>) => s.addEvent("warn", e, f)) });
+  for (let i = 0; i < 33; i++) x.g.seen(full({ read: `check ${i % 11}` }));
+  x.g.seen(info());
+  await turns(200);
+  await x.pass(60_000);
+  await turns(50);
+  assert.equal(most, 1);
+  assert.equal(x.posts.length, 12);
+  assert.equal(order.slice(0, 13).filter((o) => o === "read").length, 12, "every mark read comes before the second row");
+  assert.equal(order.filter((o) => o === "mark").length, 12);
+
+  // A row that never answers: the early warning, which must read its mark, goes out once that row is given up.
+  let calls = 0;
+  const y = guard(new MemoryStore(), T0, { storeRow: () => (++calls === 1 ? new Promise<void>(() => undefined) : Promise.resolve()) });
+  await y.see(info());
+  assert.equal(y.posts.length, 0);
+  await y.pass(STEP_LIMIT_MS);
+  assert.equal(y.posts.length, 1);
+});
+
+test("Discord's yes after the time limit ends the wait for a retry, so the kind can alert again 5 minutes later", async () => {
+  const answers: Array<(ok: boolean) => void> = [];
+  const x = guard(new MemoryStore(), T0, { post: () => new Promise<boolean>((r) => void answers.push(r)) });
+  await x.see(full());
+  for (let i = 0; i < 6; i++) await x.pass(STEP_LIMIT_MS + ALERT_FIRST_WAIT_MS * 2 ** i); // six tries unanswered: the next wait is 30 minutes
+  await x.pass(STEP_LIMIT_MS);
+  assert.equal(answers.length, 7);
+  answers[6]!(true);
+  await x.pass(FULL_ALERT_GAP_MS);
+  await x.see(full());
+  await turns();
+  assert.equal(answers.length, 8);
+
+  // The early warning too: its mark is written at once, not after the wait.
+  const s = new MemoryStore();
+  const y = guard(s, T0, { post: () => new Promise<boolean>((r) => void answers.push(r)) });
+  await y.see(info());
+  await y.pass(STEP_LIMIT_MS);
+  answers[8]!(true);
+  await turns();
+  assert.ok(s.control.has(openOrdersAlertKey("2026-12-22")));
 });
 
 test("the alerts' words: what is and is not known, paper only, no dashes", () => {
@@ -439,6 +548,12 @@ test("the alerts' words: what is and is not known, paper only, no dashes", () =>
   assert.match(early, /I do not know of any order missing from this read/);
   assert.match(early, /this early warning at most once a day/);
   assert.doesNotMatch(early, /has reached|may be missing/);
+  // 11:30 PM Central on the 22nd is already the 23rd in New York.
+  const late = { ...row(500), date: "2026-12-23", at: "2026-12-23T05:30:00.000Z" };
+  for (const t of [earlyWarningText(late), fullAlertText(late, 1, "last alert", Date.parse("2026-12-23T05:20:00.000Z"))]) {
+    assert.match(t, /At 11:30 PM CT on 2026-12-22, /);
+    assert.doesNotMatch(t, /2026-12-23/);
+  }
   const fulls = [fullAlertText(row(500), 1, "start", null), fullAlertText(row(500), 300, "last alert", T0 - 300_000), fullAlertText(row(700), 2, "start", undefined)];
   for (const t of fulls) {
     assert.match(t, /has reached Alpaca's limit of 500/);
@@ -484,8 +599,8 @@ function args(t: string, i: number): string[] {
 function problems(t: string): { bad: string[]; names: string[] } {
   const bad: string[] = [];
   const names: string[] = [];
-  for (const m of t.matchAll(/([\w.]+)\??\.(listOrders|listOrdersPaged)\b(\??\.?\()?/g)) {
-    if (/(^|\.)(store|inner)$/.test(m[1]!)) continue; // the database's own listOrders
+  for (const m of t.matchAll(/([\w.!?)\]]+)\s*\.\s*(listOrders|listOrdersPaged)\b(\s*!?\s*(?:\?\.\s*)?\()?/g)) {
+    if (/(^|\.)(store|inner)[!?]*$/.test(m[1]!)) continue; // the database's own listOrders
     if (!m[3]) {
       bad.push(`${m[0]} passed on without a call`);
       continue;
@@ -496,6 +611,7 @@ function problems(t: string): { bad: string[]; names: string[] } {
     if (a[0] !== '"open"' || !name || !/^"[^"]{5,}"$/.test(name)) bad.push(`${m[0]}${a.join(", ")})`);
     else names.push(name);
   }
+  for (const m of t.matchAll(/\[\s*["'`]listOrders/g)) bad.push(`${m[0]} reached by its name in brackets`);
   return { bad, names };
 }
 
@@ -504,6 +620,8 @@ test("structure: every open-orders read in src has its own name, and only the cl
   assert.equal(problems(`x.broker.listOrdersPaged("open", f(1, 2), 5)`).bad.length, 1);
   assert.equal(problems(`x.broker.listOrders(status, undefined, "a good name")`).bad.length, 1);
   assert.equal(problems(`const f = x.broker.listOrders;`).bad.length, 1);
+  for (const t of [`d.broker!.listOrders("open")`, `d.broker?.listOrders("open")`, `d.broker\n    .listOrders("open")`, `d.broker!\n  .listOrdersPaged("open", x, 5)`, `(await get()).listOrders("open")`, `d.broker.listOrders!("open")`, `d.broker["listOrders"]("open")`, `d.broker.listOrders ("open")`]) assert.equal(problems(t).bad.length, 1, t);
+  assert.deepEqual(problems(`this.inner\n  .listOrders(date); d.store!.listOrders(date)`).bad, []);
   assert.deepEqual(problems(`x.broker.listOrdersPaged("open", f(1, 2), 5, "a good name"); d.store.listOrders(date)`), { bad: [], names: ['"a good name"'] });
   const names: string[] = [];
   for (const f of files) {

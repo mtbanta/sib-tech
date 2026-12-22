@@ -25,12 +25,13 @@
 //    mark cannot be read after a restart, or Discord takes a post but its answer is lost.
 //  - Never in the read's path: `seen` only notes the page and hands the rest to a later turn of the event loop; nothing is awaited by a read,
 //    no request goes to Alpaca, and no error leaves this file.
-//  - Rows are written one at a time (the database pool has 3 connections, which the order path uses too). A row whose write fails is dropped,
-//    as every run-log row is; its line is still in Fly's log. While the database is slow, up to ROWS_WAITING_MAX rows wait; past that a row
+//  - Everything asked of the database (rows, mark reads, mark writes) goes one at a time, marks before waiting rows: the pool has 3 connections,
+//    which the order path uses too. One that has not answered after STEP_LIMIT_MS is given up (the database client's own limits, 10 s to
+//    connect and 20 s for an answer, end it sooner), so nothing waits without end. A row whose write fails is dropped, as every run-log row is; its line is still in Fly's log. While the database is slow, up to ROWS_WAITING_MAX rows wait; past that a row
 //    is left out and counted, and the next row stored carries that count (`rowsLeftOut`).
 //  - Posts go out one at a time, POST_GAP_MS apart, so the worker's other alerts are not crowded out.
 //  - Retries: at most ALERT_TRIES_MAX tries an alert, 30 s apart at first, doubling to 30 minutes; a try that hangs counts as failed after
-//    STEP_LIMIT_MS; a retry posts the numbers as they are then. The early warning is not posted while its mark is unreadable, and ends when the
+//    STEP_LIMIT_MS; a retry posts the numbers as they are then; a late yes from Discord ends the wait for the retry. The early warning is not posted while its mark is unreadable, and ends when the
 //    date changes. After its last try a full alert starts again only with a new read, and no sooner than the 30 minute wait. An alert given up
 //    leaves the row `open_orders_alert_not_posted`. A full alert's mark is written once, not retried.
 import { ALPACA_ORDERS_PAGE_LIMIT, OPEN_ORDERS_ALERT_LEGS, type LargeOpenPage } from "./alpaca-trading.ts";
@@ -49,6 +50,7 @@ export const ROW_WAIT_MS = 5_000;
 export const POST_GAP_MS = 2_000;
 export const openOrdersAlertKey = (date: string): string => `open_orders_alert:${date}`;
 export const openOrdersFullAlertKey = (read: string): string => `open_orders_full_alert:${read}`;
+
 export type LargePageRow = { date: string; at: string } & LargeOpenPage;
 
 export interface OpenOrdersGuardDeps {
@@ -62,8 +64,11 @@ export interface OpenOrdersGuardDeps {
 
 const unrefSleep = (ms: number) => new Promise<void>((r) => void setTimeout(r, ms).unref());
 
+// Central time and the Central date, as every message to Michael (the rows and day marks keep the New York date).
+const CENTRAL_DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" });
+const when = (d: Date): string => `${centralClock(d)} on ${CENTRAL_DATE.format(d)}`;
 const got = (row: LargePageRow): string =>
-  `At ${centralClock(new Date(row.at))} on ${row.date}, ${row.read} got ${row.total} orders in one page (${row.parents} orders plus ${row.legs} exit orders attached to them). Alpaca sends at most about ${ALPACA_ORDERS_PAGE_LIMIT} at a time`;
+  `At ${when(new Date(row.at))}, ${row.read} got ${row.total} orders in one page (${row.parents} orders plus ${row.legs} exit orders attached to them). Alpaca sends at most about ${ALPACA_ORDERS_PAGE_LIMIT} at a time`;
 const NOTICE = "This is a notice only: nothing was changed or sold because of it.";
 
 // The alerts' words. The alerts channel adds "Paper trading only." itself (discord.ts, footerFor).
@@ -74,7 +79,7 @@ export function earlyWarningText(row: LargePageRow): string {
 // `stored`: reads of 500 or more of this kind stored since `since` (its last alert, or the worker's start when that is later). `lastPostedMs`:
 // this kind's last alert, null when none is on record, undefined when the record could not be read.
 export function fullAlertText(row: LargePageRow, stored: number, since: "last alert" | "start", lastPostedMs: number | null | undefined): string {
-  const last = typeof lastPostedMs === "number" ? `${centralClock(new Date(lastPostedMs))} on ${etDate(new Date(lastPostedMs))}` : null;
+  const last = typeof lastPostedMs === "number" ? when(new Date(lastPostedMs)) : null;
   const before = last ? `My last alert about this check was at ${last}.` : lastPostedMs === null ? "I have no earlier alert about this check on record." : "I could not look up whether I alerted about this check before.";
   return `**A read of the open orders has reached Alpaca's limit of ${ALPACA_ORDERS_PAGE_LIMIT}.** ${got(row)}, so some open orders may be missing from that read. ${before} Reads of ${ALPACA_ORDERS_PAGE_LIMIT} or more by this check stored in the run log since ${since === "start" ? "I last started" : "then"}: ${stored} (other checks are not counted here). ${NOTICE} I post at most one alert every 5 minutes about each check.`;
 }
@@ -94,8 +99,9 @@ export class OpenOrdersGuard {
   private readonly d: OpenOrdersGuardDeps;
   private readonly sleep: (ms: number) => Promise<void>;
   private rows: Array<{ event: string; fields: Record<string, unknown>; settled?: ((stored: boolean) => void) | undefined }> = [];
+  private marks: Array<() => Promise<void>> = []; // mark reads and writes waiting for the database, before the rows
   private leftOut = 0;
-  private writing = false;
+  private working = false; // the database work is under way
   private early: { date: string; latest: LargePageRow } | null = null; // the newest date whose early warning was started (one start a date)
   private readonly kinds = new Map<string, Kind>();
   private lane: Promise<unknown> = Promise.resolve(); // the guard's posts, one at a time
@@ -176,17 +182,38 @@ export class OpenOrdersGuard {
       return;
     }
     this.rows.push({ event, fields, settled });
-    if (!this.writing) void this.write();
+    if (!this.working) void this.work();
   }
 
-  // Never rejects.
-  private async write(): Promise<void> {
-    this.writing = true;
-    for (let r = this.rows.shift(); r; r = this.rows.shift()) {
+  // A mark read or write in its turn at the database.
+  private inTurn<T>(ask: () => Promise<T>): Promise<T> {
+    return new Promise<T>((done, failed) => {
+      this.marks.push(async () => {
+        try {
+          done(await this.limited(ask()));
+        } catch (err) {
+          failed(err);
+        }
+      });
+      if (!this.working) void this.work();
+    });
+  }
+
+  // The database work, one thing at a time. Never rejects.
+  private async work(): Promise<void> {
+    this.working = true;
+    for (;;) {
+      const mark = this.marks.shift();
+      if (mark) {
+        await mark();
+        continue;
+      }
+      const r = this.rows.shift();
+      if (!r) break;
       const leftOut = this.leftOut;
       this.leftOut = 0;
       try {
-        await this.d.storeRow(r.event, leftOut > 0 ? { ...r.fields, rowsLeftOut: leftOut } : r.fields);
+        await this.limited(this.d.storeRow(r.event, leftOut > 0 ? { ...r.fields, rowsLeftOut: leftOut } : r.fields));
         r.settled?.(true);
       } catch (err) {
         this.leftOut += leftOut; // still owed to the next row stored
@@ -194,7 +221,7 @@ export class OpenOrdersGuard {
         r.settled?.(false);
       }
     }
-    this.writing = false;
+    this.working = false;
   }
 
   // Waits for `p` at most `ms`.
@@ -235,6 +262,8 @@ export class OpenOrdersGuard {
     let recorded = false;
     let tries = 0;
     let why = "";
+    let wake: () => void = () => undefined;
+    const taken = new Promise<void>((r) => (wake = r));
     const recordOnce = (row: LargePageRow) => {
       if (!recorded) this.record("open_orders_alert", { ...row, tries });
       recorded = true;
@@ -243,23 +272,28 @@ export class OpenOrdersGuard {
       tries++;
       try {
         if (!done()) {
-          if (await this.limited(this.d.store.getControl(key))) return; // posted before a restart
+          if (await this.inTurn(() => this.d.store.getControl(key))) return; // posted before a restart
           let named = e.latest;
           await this.postInTurn(
             () => (done() ? "" : earlyWarningText((named = e.latest))),
-            () => void (posted ??= named),
+            () => {
+              posted ??= named;
+              wake();
+            },
           );
         }
         const row = done() ?? e.latest;
         recordOnce(row);
-        await this.limited(this.d.store.setControl(key, { ...row, postedAt: this.d.now().toISOString() }));
+        const mark = { ...row, postedAt: this.d.now().toISOString() };
+        await this.inTurn(() => this.d.store.setControl(key, mark));
         return;
       } catch (err) {
         why = words(err);
         this.fly("open_orders_alert_retry", { date: e.date, tries, posted: done() !== null, error: why });
       }
       if (tries >= ALERT_TRIES_MAX) break;
-      await this.sleep(backoff.failed(this.d.now().getTime()));
+      const wait = this.sleep(backoff.failed(this.d.now().getTime()));
+      await (done() ? wait : Promise.race([wait, taken])); // posted already: only the mark is left to retry
       if (etDate(this.d.now()) !== e.date) {
         why = `the date changed before a try worked (last: ${why})`;
         break;
@@ -274,7 +308,7 @@ export class OpenOrdersGuard {
     const key = openOrdersFullAlertKey(k.latest.read);
     if (k.lastPostedMs === undefined) {
       try {
-        const at = Date.parse(String((await this.limited(this.d.store.getControl<{ postedAt?: unknown }>(key), ROW_WAIT_MS))?.postedAt));
+        const at = Date.parse(String((await this.limited(this.inTurn(() => this.d.store.getControl<{ postedAt?: unknown }>(key)), ROW_WAIT_MS))?.postedAt));
         k.lastPostedMs = Number.isFinite(at) ? at : null;
       } catch (err) {
         this.fly("open_orders_alert_mark_not_read", { read: k.latest.read, error: words(err) }); // posted all the same
@@ -284,6 +318,8 @@ export class OpenOrdersGuard {
     await this.limited(settled, ROW_WAIT_MS).catch(() => undefined);
     let posted = false; // also set by a post answered only after its try was given up
     const done = (): boolean => posted;
+    let wake: () => void = () => undefined;
+    const taken = new Promise<void>((r) => (wake = r));
     let why = "";
     for (let tries = 1; tries <= ALERT_TRIES_MAX; tries++) {
       let row = k.latest;
@@ -300,6 +336,7 @@ export class OpenOrdersGuard {
           },
           () => {
             posted = true;
+            wake();
             const postedAt = this.d.now();
             k.lastPostedMs = postedAt.getTime();
             k.postedHere = true;
@@ -317,7 +354,7 @@ export class OpenOrdersGuard {
       }
       if (done()) return;
       const wait = k.backoff.failed(this.d.now().getTime());
-      if (tries < ALERT_TRIES_MAX) await this.sleep(wait);
+      if (tries < ALERT_TRIES_MAX) await Promise.race([this.sleep(wait), taken]);
       if (done()) return;
     }
     this.record("open_orders_alert_not_posted", { ...k.latest, storedSinceLastAlert: k.stored - k.told, tries: ALERT_TRIES_MAX, error: why });
@@ -325,12 +362,7 @@ export class OpenOrdersGuard {
 
   // A full alert's mark: one write, not waited for; if it fails only a restart inside the 5 minutes could post again.
   private mark(key: string, fields: Record<string, unknown>): void {
-    const failed = (err: unknown) => this.fly("open_orders_alert_mark_not_stored", { key, error: words(err) });
-    try {
-      this.d.store.setControl(key, fields).catch(failed);
-    } catch (err) {
-      failed(err);
-    }
+    this.inTurn(() => this.d.store.setControl(key, fields)).catch((err) => this.fly("open_orders_alert_mark_not_stored", { key, error: words(err) }));
   }
 }
 

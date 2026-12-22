@@ -2076,7 +2076,7 @@ async function freshStopTimeout(d: RiskDeps, day: DayRecord, mem: SyncMemory, s:
         d.log?.("fresh_stop_lookup_failed", { symbol: f.symbol, error: (err as Error).message.slice(0, 120) });
         // The lookup by client id failed: Alpaca's open orders are a second way to find it (one more request, in the same reservation).
         try {
-          const x = (await d.broker.listOrders("open", undefined, "the look for a fresh stop at its time limit")).find((y) => y.clientOrderId === f.stopClientOrderId);
+          const x = (await d.broker.listOrders("open", undefined, "the check on a new stop order that was slow to confirm")).find((y) => y.clientOrderId === f.stopClientOrderId);
           found = x ? x.status : "not in Alpaca's open orders";
           cancelId = x ? x.id : null;
         } catch {
