@@ -2547,6 +2547,14 @@ Builder's note (not Michael's words): In force, an addition to the clock check o
 Yes: add the 2-second cap to piece 2. Once a sale has spent 2 seconds in total on clock checks, it uses the worker's own clock. Review the cap under group 1 before piece 2 is merged, and record it in the decisions file.
 <!-- copy ends -->
 
+### 231. 2026-12-22 morning about 10:18 AM CT, live log: "Michael's yes to the one-word fix of piece 3 and up to three more review rounds (Tuesday 2026-12-22, morning; received about 10:18 AM CT by `date` 11:18 Eastern), saved verbatim"
+
+Builder's note (not Michael's words): In force for piece 3 of entry 229 (the loss stop change of entry 227), after its third review round found one blocking case: the one-word fix in `storeDecided` (`caching-store.ts`), a test for that order of events, a test that the loss stop fires again while the loss is still past the limit, a full suite, then up to three more group 1 rounds (rounds 4 to 6), stopping at a pass. A new problem in the design, not in this fix, stops the work and goes to Michael. For this piece only; the standing limit of three rounds is unchanged elsewhere. Merged only after the switch-back of Thursday 2026-12-24 is deployed and verified.
+
+<!-- copy begins: Michael's words -->
+Yes: make the one-word fix to piece 3 on its own branch, add the test for that order of events, run the full suite, and allow up to three more group 1 review rounds, stopping at a pass. If a round finds a new problem in the design (not in this fix), stop and bring it to me. Also add a test that the loss stop fires again when the loss is still past the limit, since the reviewer only expected that from reading the code. Record this in the decisions file. Piece 3 stays unmerged until after Thursday's switch-back.
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).

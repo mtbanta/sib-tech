@@ -289,3 +289,9 @@ Yes: add the 2-second cap to piece 2. Once a sale has spent 2 seconds in total o
 - **Right in round 3:** full suite 3,254 of 3,254 (the builder's and the reviewer's runs); 144 whole-worker runs with no double sale, all flat; 19 of 21 breaks caught, the other two cannot change the outcome.
 - **Guard refusals of reviewers today (two normal commands):** round 1's, word for word: "folder-guard: refused by rule b (a word that starts with a variable or command output the guard cannot know): *[^a-z]{0,6}(:|cancel|positions|keeps)|keep their stops|keep their protective" (redone from a script); round 3's, restoring its own scratch copy with `git checkout -q -- .`: "folder-guard: refused by rule e (the settings files and the guard are changed by Michael by hand): /Users/mtbanta/Projects/sib-tech" (it used a fresh worktree instead).
 - **Slips:** reviewers' large outputs saved by the harness, none opened; one breaks run timed out and left a break in its own copy (not reused); one needless `tail`, stopped by its own process id.
+
+## Michael's yes to the one-word fix of piece 3 and up to three more review rounds (Tuesday 2026-12-22, morning; received about 10:18 AM CT by `date` 11:18 Eastern), saved verbatim
+
+Yes: make the one-word fix to piece 3 on its own branch, add the test for that order of events, run the full suite, and allow up to three more group 1 review rounds, stopping at a pass. If a round finds a new problem in the design (not in this fix), stop and bring it to me. Also add a test that the loss stop fires again when the loss is still past the limit, since the reviewer only expected that from reading the code. Record this in the decisions file. Piece 3 stays unmerged until after Thursday's switch-back.
+
+(End of Michael's message. In the decisions file: entry 231. It answers the question put to him after "Piece 3, the loss stop stays in charge: round 3 of 3" above.)
