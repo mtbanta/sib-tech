@@ -73,3 +73,10 @@ Wrap-up: per piece, its review result, test counts and whether it's merged; anyt
 - **Saving (an estimate, characters divided by 2.69):** about 15,900 tokens a session. The separate proposal on the same branch, not in force (`builds/c2-proposal-startup-decisions-2026-12-21.md`: read an index of the decisions file and the entries the work touches), would save about 91,900 more, less about 650 for each entry read.
 - **Notes to apply when it is merged:** P19's reason should name entry 204 only; option A's line in Open Issues should say the 75 dollar cap now holds only while a load window is on; the live log's header should point to the index; the trim script is run again on the `main` of that day, then the proof and a check of the manifest.
 - **Refusals:** none. **Slips (reviewers):** a `cd` chain; a shell variable with chained commands; four large outputs saved by the harness, not opened.
+
+## Piece 3, paging part 2: stopped, main alters the design; measurements and questions for Michael (written 9:10 PM CT Monday 2026-12-21, by `date` 22:09 Eastern)
+
+- **Nothing built, the branch untouched** (`paging-worker-2026-12-15`, `bfda0bd`). Both of his stop conditions apply: a decision was missing, and change 1 alters the design.
+- **The measurements and the eight decisions, each with a recommendation:** `builds/c2-proposal-paging-on-main-2026-12-21.md`. In short: with paging, side-by-side sales use up Alpaca's room; merged as it stands, rate-limit answers appear in 51 of 256 cases at a refill of 125 a minute (main: 4), and six stuck stocks take 132 s instead of 82 s (simulator).
+- **The builder's correction:** the question sent to him shortly before 8:48 PM recommended R1, S2 and C1 from the design of 2026-12-15. The measurements show S2 as written is slower on today's main, and C1 is right for the regular close-out only. That question is withdrawn and replaced by the ones in the document.
+- **Guard refusals (1),** the analyst's, a sed pattern read as a path (rule e; the same scratch file was changed with the edit tool). **Slips:** compound commands before it had read the rules; one oversized output saved by the harness, not opened.
