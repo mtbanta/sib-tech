@@ -239,3 +239,13 @@ Build now while the market is open, each on its own branch, using the simulator 
 Pieces 2 and 3 stay on their branches after passing. Merge them only after Thursday's switch-back is deployed and verified; they ship in the next release. No deploys today. No new behavior in money code beyond these without my yes.
 
 (End of Michael's message. In the decisions file: entry 229. It changes only the timing in entries 226, 227 and 228: built today, not after the switch-back.)
+
+## Piece 1, the status items: group 2 PASS in round 2, merged into `main` (written 9:02 AM CT Tuesday 2026-12-22, by `date` 10:00 Eastern just before)
+
+- **What `status` now says** (words only; nothing any command does, stores or sends changed): `Settings: pauses 10:30 AM and 12:30 PM CT; close-out 2:45 PM CT; list size 25 (load day 30)` (the close-out from the running setting and the day's own close; left out with no session that day); `After the open: shadow watch on; list time 25 min; position cap 20; list check on; first-entries gap 3 s; trend preset aggressive`; and, before the open on a day that has its record, `Next session: Tuesday 2026-12-22, opens 8:30 AM CT` with nothing about the limits request.
+- **Shortened to make room (builder's choice):** "(logging only)" after the shadow watch, "minutes after the open" (now "min") and "live list size on a normal day" (now "list size"). The tightest ordinary state still leaves at least 200 characters free of 2,000.
+- **Round 1 (`5510c36`): CHANGES REQUIRED, one finding:** from 11:00 PM to midnight CT the line said the next session is "today" (the New York date) when it is tomorrow for Michael. Fixed: the line gives the date, and the close-out part has no "today"; a test at 11:15 PM CT.
+- **Round 2 (`189ee2f`): PASS.** Full suite 3,237 of 3,237 (the builder's and the reviewer's runs). Its notes: on an evening around a half day the close-out time shown is the "Today (date)" day's, not the next session's; on Thursday afternoon, after the switch-back, `status` will show 11:45 AM CT though that day's close-out was set for 11:30 (it shows the running setting).
+- **Merged** at `33d4afa`; `main`'s code is exactly the reviewed code. Pushed, "SECRET SCAN (push): clean". Not deployed: it rides Thursday's switch-back.
+- **The switch-back's first check is now** `git diff 33d4afa main -- stacks/cyrus scripts .githooks`: empty, or only changes reviewed later (this replaces `d2d6aba` in the handoff above). `fly.toml` is unchanged.
+- **Pieces 2 and 3** are built, pushed on their branches (`close-clock-check-2026-12-22` `f4af862`, full suite 3,242 of 3,242; `loss-stop-stays-2026-12-22` `0bd88e1`, 3,243 of 3,243) and in their first group 1 review.
