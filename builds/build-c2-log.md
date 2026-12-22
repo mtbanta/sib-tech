@@ -81,7 +81,7 @@ When you stop: log, update the handoff and PROJECT_STATE.md, push (fetch first),
 
 **Item 8, the count in the review briefs:** `builds/midday-review-brief.md` and `builds/daily-review-brief.md` (merged into `main`, `a8a0d21`; branch tip `11f491c`). The count is `stopRaises.heldBack["the trail's own 36 requests a minute (9 in 5 s)"]`, summed over each session's per-minute rows. Round 1 asked for two corrections: the first row stored after a close-out is flat belongs to the session that just ended, and what one count means. Measured for Tuesday: 0, 0 and 28. The trail is not changed. The same commit adds the "Copies for tests" rule to `builds/session-tools/common-rules.txt`, which subagents read and which lacked it. Documents only, so no full suite was run on the merge.
 
-**The merge order checked:** a trial merge, in memory only, of the clock check, then the loss stop with its wording fixes, then the record-only additions, has no conflict. No tests were run on it; each real merge gets the full suite. `git branch -r --no-merged main` shows nothing else owed from this week: `short-fixes-2026-12-17` is the old copy of what was merged as `4dfd76c`, `closeout-230-2026-12-22` is the live release and is never merged, and the `archive/` branch is never merged.
+**The merge order checked:** a trial merge, in memory only, of the clock check, then the loss stop with its wording fixes, then the record-only additions, has no conflict (repeated on `main` at `dae22d7`, with the new brief lines: still none). No tests were run on it; each real merge gets the full suite. `git branch -r --no-merged main` shows nothing else owed from this week: `short-fixes-2026-12-17` is the old copy of what was merged as `4dfd76c`, `closeout-230-2026-12-22` is the live release and is never merged, and the `archive/` branch is never merged.
 
 ## Handoff for the next session (written 3:49 PM CT Tuesday 2026-12-22, by `date` 16:49 Eastern)
 
@@ -95,8 +95,8 @@ It replaces the 3:18 PM handoff copied above. Paper trading only.
 Check `SCRATCH/<name>.result` after any compaction and at least every 30 minutes. Wednesday's close-out is at 2:30 PM CT. The reviews use the briefs as they stand on `main`, with the new trail count.
 
 **Thursday 2026-12-24 is a half day** (close 12:00 PM CT, close-out 11:30 AM CT, last entry 11:00 AM CT, no 12:30 pause), so it has two waits, started before 10:25 AM CT Thursday:
-- `node SCRATCH/phase-wait.mjs thu-midday 2026-12-24 midday 2026-12-24T16:30:30Z 30 300 2026-12-24T17:50:00Z 2026-12-24T17:52:00Z`;
-- `node SCRATCH/phase-wait.mjs thu-eod 2026-12-24 summary 2026-12-24T18:05:30Z 30 300 2026-12-25T00:00:00Z 2026-12-25T00:02:00Z`.
+- `node SCRATCH/phase-wait.mjs thu-midday 2026-12-24 midday 2026-12-24T16:30:30Z 30 300 2026-12-24T17:50:00Z 2026-12-24T17:52:00Z` (then `builds/midday-review-brief.md`);
+- `node SCRATCH/phase-wait.mjs thu-eod 2026-12-24 summary 2026-12-24T18:05:30Z 30 300 2026-12-25T00:00:00Z 2026-12-25T00:02:00Z` (then `builds/daily-review-brief.md`).
 
 After Thursday's 10:30 pause, entries need `go` or an approved deploy before 11:00 AM CT.
 
@@ -106,7 +106,7 @@ After Thursday's 10:30 pause, entries need `go` or an approved deploy before 11:
 - **Live until then:** v80 = `closeout-230-2026-12-22` `6bad7a2`, never a rollback target. Rollback order: `rollback-v79` (`0b89767`; none of v80's new pieces), `rollback-v78`, `rollback-v77`, `rollback-v74`. In market hours any deploy needs Michael's written yes.
 
 **3. THEN, only once the switch-back is deployed and verified, merge in this order, with the full suite after each merge:**
-1. The clock check, with the 2-second cap: `close-clock-check-2026-12-22`, `96824a1` (group 1 PASS).
+1. The clock check, with the 2-second cap: `close-clock-check-2026-12-22`, `96824a1` (group 1 PASS in round 3 on this commit; the cap, `CLOSE_CHECKS_TOTAL_MS`, seen in its code tonight).
 2. The loss stop with its wording fixes: `loss-stop-stays-2026-12-22`, `e9fa441` (group 1 PASS at `6ba95cf`, group 2 PASS at `e9fa441`).
 3. The record-only additions: `sale-records-2026-12-22`, `1a43931` (group 2 PASS).
 
@@ -118,6 +118,8 @@ They change some of the same sale code or its records, so read each merge by eye
 
 **6. Guard refusals this session: one,** word for word: "folder-guard: refused by rule b (a word that starts with a variable or command output the guard cannot know): *". It was a `git show` with a shell variable for the commit; not retried. The two reviewers had none.
 
-**7. Slips.** Builder: several commands were chains or used shell variables, against the one-plain-command rule; the trial merge wrote loose, unreferenced objects to the project's `.git` (no branch or file). Reviewers: a few chained commands and short scripts run without the time-limit script; three outputs were too long and the harness saved them outside the project, none was opened.
+**7. Slips.** Builder: several commands were chains or used shell variables, against the one-plain-command rule; the trial merge wrote loose, unreferenced objects to the project's `.git` (no branch or file); two outputs were too long and the harness saved them outside the project, not opened; the first edit of the resume note in PROJECT_STATE.md removed the 3:18 PM note, put back before the commit. Reviewers: a few chained commands and short scripts run without the time-limit script; three outputs were too long and the harness saved them outside the project, none was opened.
 
 **8. Disk and processes:** 76 GB free. Both worktrees and both review folders are deleted; all branches are on GitHub. Only Wednesday's three waits are running, and each ends on its own.
+
+**9. The split 29 proof:** `check-ps-split29.mjs` passed at the split's commit (`aa183a5`). It compares the live file, so it fails from the 3:49 PM resume note on; that is not lost text. A byte for byte check showed PROJECT_STATE.md is the committed file plus that one note.
