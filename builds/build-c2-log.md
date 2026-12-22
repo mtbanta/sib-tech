@@ -106,3 +106,15 @@ Continue with the trim and the short-position fixes as planned, then the messagi
 **Done with it (the builder's record):** entry 219 of `builds/c2-decisions-in-force.md`; entry 218 moved to that file's superseded list, and entries 194, 195, 198, 200, 201, 204, 205 and 217 marked replaced in part. Paging part 2 is in PROJECT_STATE.md's Open Issues as backlog, with tonight's measurements (`builds/c2-proposal-paging-on-main-2026-12-21.md`); its branch `paging-worker-2026-12-15` stays at `bfda0bd`. The guard is built on `full-page-guard-2026-12-21`.
 
 **Two facts for the backlog note (the builder's):** the position cap applies on normal days only (`openCapApplies` in `src/gate.ts`: not on load days, not in the afternoon load window). The most orders open at once, held legs counted, was 50 or 51 on each of 2026-12-09, 10, 11, 14 and 15 (archive 25, "The paging finding"); a load day's count was not measured.
+
+## Michael's two decisions: the guard alerts at 400 counted legs, and the documents trim is approved (Monday 2026-12-21, night; received about 9:21 PM CT by `date` 22:21 Eastern), saved verbatim
+
+In the session. His message, word for word:
+
+```
+Two things:
+1. The guard alerts at 400 counted legs (parents plus the exits returned with them), not 500, to leave room for exits Alpaca may count but not return. Store the count on every alert. Record this in the decisions file.
+2. The documents trim: approved. Merge it once the proof that every standing rule is kept word for word passes on main, and report how many tokens a new session's start-up reading saves.
+```
+
+**Done with it (the builder's record):** entry 220 of `builds/c2-decisions-in-force.md`; entry 219 marked replaced in part (its 500); the guard's builder told at 9:21 PM CT. The trim is run again on today's `main` and merged after its proof passes there. His approval names the trim only, so the separate start-up proposal for the decisions file (its index and script) is not merged and still waits for his yes or no.

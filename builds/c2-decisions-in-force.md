@@ -2429,7 +2429,7 @@ Tuesday: set Tuesday's three waits from the handoff before 10:25 AM CT (close-ou
 
 ### 219. 2026-12-21 night about 9:18 PM CT, live log: "Michael's decision: paging part 2 shelved to the backlog, a full-page guard instead (Monday 2026-12-21, night; received about 9:18 PM CT by `date` 22:18 Eastern), saved verbatim"
 
-Builder's note (not Michael's words): In force: paging part 2 is shelved to the backlog, with X, R1, S2 and C1 refused and its branch (`paging-worker-2026-12-15`, `bfda0bd`) left as it is; instead a guard, group 2, records and one alert a day only, with no change to any sell decision, merged after its review for the switch-back of Thursday 2026-12-24. The documents trim and the short-position fixes go on as in entry 217, then the messaging cleanups if time allows. The position cap applies on normal days only, not on load days or in the afternoon load window.
+Builder's note (not Michael's words): In force: paging part 2 is shelved to the backlog, with X, R1, S2 and C1 refused and its branch (`paging-worker-2026-12-15`, `bfda0bd`) left as it is; instead a guard, group 2, records and one alert a day only, with no change to any sell decision, merged after its review for the switch-back of Thursday 2026-12-24. The documents trim and the short-position fixes go on as in entry 217, then the messaging cleanups if time allows. The position cap applies on normal days only, not on load days or in the afternoon load window. Replaced in part (entry 220, 2026-12-21 night): the guard's 500 legs are 400 counted legs.
 
 <!-- copy begins: Michael's words -->
 No to X, R1, S2 and C1. Shelve paging part 2: the position cap of 20 keeps open orders far below a 500-leg page, so its risk no longer justifies its cost. Record this word for word in the log and the decisions file, and move paging part 2 to the backlog with tonight's measurements. Leave its branch as it is.
@@ -2437,6 +2437,15 @@ No to X, R1, S2 and C1. Shelve paging part 2: the position cap of 20 keeps open 
 Instead, build a guard (group 2, records and alert only, no change to any sell decision): whenever any open-orders read returns a full page (500 legs), store a row and post one alert per day naming the read and the count. Merge it after review so it rides Thursday's switch-back.
 
 Continue with the trim and the short-position fixes as planned, then the messaging cleanups if time allows.
+<!-- copy ends -->
+
+### 220. 2026-12-21 night about 9:21 PM CT, live log: "Michael's two decisions: the guard alerts at 400 counted legs, and the documents trim is approved (Monday 2026-12-21, night; received about 9:21 PM CT by `date` 22:21 Eastern), saved verbatim"
+
+Builder's note (not Michael's words): In force: item 1, the guard of entry 219 alerts at 400 counted legs (parents plus the exits returned with them), with the count stored on every alert. Item 2 is one-time: the documents trim is merged once its proof passes on `main`, and the tokens saved are reported to him.
+
+<!-- copy begins: Michael's words -->
+1. The guard alerts at 400 counted legs (parents plus the exits returned with them), not 500, to leave room for exits Alpaca may count but not return. Store the count on every alert. Record this in the decisions file.
+2. The documents trim: approved. Merge it once the proof that every standing rule is kept word for word passes on main, and report how many tokens a new session's start-up reading saves.
 <!-- copy ends -->
 
 ## Superseded
@@ -2540,6 +2549,7 @@ Entries above whose original also holds an item or clause that a later decision 
 - Entry 204, 2026-12-15 evening about 6:05 PM CT, archive 27: "New session: Michael's instructions and decisions (Tuesday 2026-12-15, evening; received about 6:05 PM CT by `date` 18:06), saved verbatim" | replaced in part by live log, entry 219, "Michael's decision: paging part 2 shelved to the backlog, a full-page guard instead (Monday 2026-12-21, night; received about 9:18 PM CT by `date` 22:18 Eastern), saved verbatim" ("Shelve paging part 2"): instruction 2, paging part 2 as option B, and its reservations (not built)
 - Entry 205, 2026-12-15 about 7:12 PM CT, archive 27: "Michael's answers on paging B and his reprioritisation (Tuesday 2026-12-15, answers received about 7:12 PM CT by `date` 19:12, the message just after), saved verbatim" | replaced in part by live log, entry 219, "Michael's decision: paging part 2 shelved to the backlog, a full-page guard instead (Monday 2026-12-21, night; received about 9:18 PM CT by `date` 22:18 Eastern), saved verbatim" ("Shelve paging part 2"): paging B's resumption and its re-cancel guard (not built)
 - Entry 217, 2026-12-21 night about 8:38 PM CT, archive 33: "New session: Michael's instructions (Monday 2026-12-21, night; received about 8:38 PM CT by `date` 21:38 Eastern), saved verbatim" | replaced in part by live log, entry 219, "Michael's decision: paging part 2 shelved to the backlog, a full-page guard instead (Monday 2026-12-21, night; received about 9:18 PM CT by `date` 22:18 Eastern), saved verbatim" ("Shelve paging part 2"): item 3, paging part 2, option B (shelved)
+- Entry 219, 2026-12-21 night about 9:18 PM CT, live log: "Michael's decision: paging part 2 shelved to the backlog, a full-page guard instead (Monday 2026-12-21, night; received about 9:18 PM CT by `date` 22:18 Eastern), saved verbatim" | replaced in part by live log, entry 220, "Michael's two decisions: the guard alerts at 400 counted legs, and the documents trim is approved (Monday 2026-12-21, night; received about 9:21 PM CT by `date` 22:21 Eastern), saved verbatim" (item 1): the guard's threshold of 500 legs, now 400 counted legs
 
 ## Spent (one-time, carried out)
 
