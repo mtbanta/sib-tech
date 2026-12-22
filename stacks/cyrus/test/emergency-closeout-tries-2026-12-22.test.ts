@@ -58,14 +58,14 @@ async function world(o: { closeoutMinutes?: number; close?: string; symbols?: st
 }
 const told = (x: Awaited<ReturnType<typeof world>>, words: string) => x.r.said("alerts").filter((t) => t.includes(words)).length;
 
-test("while nothing sells it is tried again after 20 s, 40 s, then every 60 s, from 30 minutes before the close to the close; nothing is sent after it, each alert is posted once, and no clock is read between tries", async () => {
+test("while nothing sells it is tried again after 20 s, 40 s, then every 60 s, from 30 minutes before the close to the close; no try starts after it, each alert is posted once, and no clock is read between tries", async () => {
   const x = await world({ closeoutMinutes: 30 });
   await x.run("20:25:00", "20:29:55");
   assert.equal(x.tries().length, 0, "not before the close-out's time");
   await x.run("20:30:00", "21:10:00", (reads, tried) => { if (!tried && x.tries().length > 0 && x.broker.clock.isOpen) assert.equal(reads, 0, "no clock read between tries"); });
   assert.deepEqual(x.after("20:30:00"), [0, 20, 60, ...Array.from({ length: 28 }, (_, i) => 120 + 60 * i)]);
   assert.equal(x.tries().length, EMERGENCY_CLOSEOUT_TRIES, "the fixed number reaches the last minute");
-  assert.ok(Math.max(...x.sells.map((s) => s.at)) < z(CLOSE).getTime(), "no sell from the close on");
+  assert.ok(Math.max(...x.sells.map((s) => s.at)) < z(CLOSE).getTime(), "no try from the close on (the clock stands still inside a try here)");
   assert.equal(told(x, "closing everything from the broker's clock alone"), 1);
   assert.equal(told(x, "NOT FLAT"), 1);
   assert.equal(x.r.pings.at(-1), "fail");
@@ -192,4 +192,97 @@ test("a try still running is never doubled: neither by a pass nor by the regular
   release();
   await settle();
   assert.equal(x.broker.positions.length, 0);
+});
+
+// ---- The guards, each alone (group 1, round 1: a deliberate break of each must be caught) ----
+const notice = "closing everything from the broker's clock alone";
+// Calls the emergency close-out as its callers do, without waiting for it.
+const ask = async (x: Awaited<ReturnType<typeof world>>) => {
+  void x.w.emergencyCloseoutIfNeeded("Trouble (test)").catch(() => undefined);
+  await settle();
+};
+const held = () => {
+  let open: () => void = () => undefined;
+  const wait = new Promise<void>((go) => (open = go));
+  return { wait, open: async () => { open(); await settle(); } };
+};
+
+test("guard: while the first try's own post is unanswered, no second try starts", async () => {
+  const x = await world();
+  const post = held();
+  const say = x.w.say.bind(x.w);
+  x.w.say = async (c: string, t: string, o: unknown) => { if (t.includes(notice)) await post.wait; return say(c, t, o); };
+  x.r.setNow("20:45:30");
+  await ask(x);
+  await ask(x);
+  assert.equal(x.w.emergency.tries, 0);
+  assert.equal(x.broker.count("submitSell"), 0);
+  await post.open();
+  assert.equal(x.w.emergency.tries, 1);
+});
+
+test("guard: two callers in the clock read at once make one first try and one post", async () => {
+  const x = await world();
+  x.r.setNow("20:45:30");
+  await Promise.all([x.w.emergencyCloseoutIfNeeded("one"), x.w.emergencyCloseoutIfNeeded("two")]);
+  assert.equal(x.tries().length, 1);
+  assert.equal(told(x, notice), 1);
+});
+
+test("guard: the regular close-out does not start beside a running emergency try, first or further", async () => {
+  for (const further of [false, true]) {
+    const x = await world();
+    if (further) await x.run("20:45:00", "20:45:00");
+    const sale = held();
+    x.broker.onSell = async () => { await sale.wait; };
+    x.r.setNow("20:45:30");
+    await ask(x);
+    const regular = () => x.w.startRegularCloseout(x.w.lastDay, x.w.d.now(), D, "pass");
+    regular();
+    assert.equal(x.w.inflight.has("closeout"), false, "it stands aside");
+    await sale.open();
+    assert.equal(x.w.closingOut, false);
+    regular();
+    assert.equal(x.w.inflight.has("closeout"), true, "and starts once the emergency try has ended");
+    await settle();
+  }
+});
+
+test("guard: no emergency try, first or further, beside a regular close-out in flight", async () => {
+  for (const further of [false, true]) {
+    const x = await world();
+    if (further) await x.run("20:45:00", "20:45:00");
+    const n = x.tries().length;
+    x.w.inflight.add("closeout");
+    await x.run("20:45:30", "20:46:00");
+    assert.equal(x.tries().length, n);
+    x.w.inflight.delete("closeout");
+    await x.run("20:46:05", "20:46:05");
+    assert.equal(x.tries().length, n + 1, "once it has ended");
+  }
+});
+
+test("guard: a further try keeps to the 60 of the minute that are the close-out retries', not the whole 75", async () => {
+  const x = await world();
+  await x.run("20:45:00", "20:45:00");
+  x.w.emergency.lastCost = 20;
+  const other = x.w.budget.tryReserve("P1", 50, { fiveSec: false, label: "other urgent work (test)" });
+  await x.run("20:45:30", "20:45:30");
+  assert.equal(x.tries().length, 1, "50 + 20 is over 60");
+  other.end();
+  await x.run("20:45:35", "20:45:35");
+  assert.equal(x.tries().length, 2);
+});
+
+test("guard: a further try whose clock read fails after the close has passed sends nothing", async () => {
+  for (const [ends, sells] of [["20:59:58", 1], ["21:00:01", 0]] as const) {
+    const x = await world();
+    await x.run("20:45:00", "20:45:00");
+    const n = x.broker.count("submitSell");
+    x.broker.getClock = async () => { x.r.setNow(ends); throw new Error("no clock (test)"); };
+    x.r.setNow("20:59:55");
+    await ask(x);
+    assert.equal(x.tries().length, 2);
+    assert.equal(x.broker.count("submitSell") - n, sells, `the clock read ends at ${ends}`);
+  }
 });

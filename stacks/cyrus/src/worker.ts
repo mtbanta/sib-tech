@@ -184,8 +184,8 @@ const CLOSEOUT_RETRY_MS = 20_000;
 // the set time, 2:55 by default) is counted but never refused by the shared request budget, so the account always gets flat before the close.
 export const CLOSEOUT_NEVER_REFUSED_MS = 2 * 60_000;
 // The emergency close-out's most tries in a day, the first included (Michael's answer 1 of 2026-12-21, night, entry 225: "More tries with
-// growing waits, up to a fixed number and ending at the close"; the number is the builder's). The waits are the regular close-out's, 20 s, then
-// 40 s, then 60 s each, so 31 tries reach the close even when they start at the setting's longest, 30 minutes before it.
+// growing waits, up to a fixed number and ending at the close"; the number is the builder's; a restart starts the count again). The waits are 20 s, then
+// 40 s, then 60 s each (without the regular close-out's 20 s in the last minute), so 31 tries reach the close even when they start at the setting's longest, 30 minutes before it.
 export const EMERGENCY_CLOSEOUT_TRIES = 31;
 // Item 3 of 2026-11-13: the wait before the next try after `attempts` tries: `firstMs` after the first, doubling, at most `maxMs`.
 export function retryGapMs(firstMs: number, attempts: number, maxMs = 3 * firstMs): number {
@@ -1582,7 +1582,8 @@ export class Worker {
   //
   // Tried again since Michael's answer 1 of 2026-12-21, night (entry 225), while the last try threw or left positions. What bounds it: at most
   // EMERGENCY_CLOSEOUT_TRIES a day, waits of 20 s, 40 s, then 60 s from the end of one try to the next (a refused reservation is not a try; the
-  // next pass asks again, locally), and none from the close on (the close the first try read; no clock is read between tries).
+  // next pass asks again, locally), and none starts from the close on (the close the first try read; no clock is
+  // read between tries). As in every close-out, a try started seconds before the close can still send its sell just after it.
   //  - `passFinished`: a pass that ran to its end on the day record in memory started the regular close-out's own tries, so there is no
   //    further emergency try then, only the first as before. A pass that threw or is stuck did not.
   //  - A further try is a mid-day close-out's retry: one round without the wait for its own sells (the next try looks again), at most ten
