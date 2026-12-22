@@ -182,3 +182,11 @@ Change it: a read of 500 or more posts at most one alert per kind of read every 
 ```
 
 **Done with it (the builder's record):** entry 224 of `builds/c2-decisions-in-force.md`; entry 223 marked replaced in part (its alert for every read of 500 or more). Built on `full-page-guard-2026-12-21` before the two reviews start.
+
+## Piece 4, the messaging cleanups: group 2 PASS in round 2, merged into main (written 10:02 PM CT Monday 2026-12-21, by `date` 23:02 Eastern)
+
+- **Branch `messaging-cleanups-2026-12-21`:** `9860c93` and `e3e3781`, merged at `d1776a1`; the merged worker code is the same as the reviewed branch's. Wording only. Not deployed: it rides Thursday's switch-back.
+- **What changes:** the heading over a day's settings is true when lines were refused ("none of these settings changed, every line refused"; "set in part, 2 lines refused"; "set, 1 line refused" when only another command was refused; "not fully done" beside an error); all accepted is unchanged. Every refusal of `go`, `hold` and `load afternoon` carries the Refused label, its reason word for word; also a `hold` that changes nothing, and the later "window not started" post.
+- **Round 1: CHANGES REQUIRED,** one finding: "nothing changed" stood over messages in which `stop`, `flatten` or another command had acted. **Round 2: PASS.** Full suite 3,155 of 3,155, by the builder and by the reviewer; 79 recorded scenarios give the same store writes, broker calls and log rows as `main` before it.
+- **Notes, not built:** when a refused and a failed line stand together, the heading's one count covers both; in a reply for two days, a refused line that names no day counts under both.
+- **Refusals:** none. **Slips:** oversized outputs saved by the harness, not opened; a search pattern with backticks.
