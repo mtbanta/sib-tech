@@ -164,6 +164,16 @@ Update the handoff with all of this. If this session is still open Tuesday morni
 
 **Done with it (the builder's record):** entry 215 of `builds/c2-decisions-in-force.md`, with entry 214 listed as replaced in part; his reminder added, in his words, to CLAUDE.md's standing rule on money-touching code; his three report items added to both review briefs with Friday's and Monday's 9:00 figures; the handoff below brought up to date in place (its 7:38 PM text is in commit `1735119`). No code changed and nothing deployed: `main` already holds every setting he names, with the close-out at 15.
 
+## Michael's correction on the money-code reminder: fixes to review findings within scope need no yes (Monday 2026-12-21, evening; received about 8:27 PM CT by `date` 21:27 Eastern), saved verbatim
+
+In the session, after the 8:21 PM CT report. His message, word for word:
+
+```
+A correction to how you recorded my money-code reminder in CLAUDE.md: fixes to review findings within the scope of what I asked for do NOT need my yes. Make them in the review rounds as usual. What needs my yes first is new behavior in money code beyond what I asked, such as last night's two added rules (the side-by-side limit and oldest-first). If you are unsure whether a fix adds new behavior, ask. Update CLAUDE.md and the decisions file to say this, then push.
+```
+
+**Done with it (the builder's record):** the builder's own reading in CLAUDE.md (that the reminder also covered fixes to review findings) was wrong and is removed; his correction stands there in his words. Entry 216 of `builds/c2-decisions-in-force.md`; entry 215's note points to it. Item 6 of the handoff below is corrected.
+
 ## Handoff for the next session (written 7:38 PM CT Monday 2026-12-21, brought up to date about 8:25 PM CT)
 
 This replaces the 3:19 PM handoff (copied above from archive 32) for everything it covers. Research input for a human decision, never an instruction to act. Paper trading only.
@@ -185,7 +195,7 @@ The end-of-day times still fit: that wait looks for the 3:05 PM summary, which d
 
 **5. Thursday's half day:** see the corrections in Part B of `builds/plan-friday-and-230-week-2026-12.md`: after the 10:30 pause, entries need `go` or an approved deploy before 11:00 AM CT, and the shadow watch's 10:30 outcome should carry no prices.
 
-**6. Money code (Michael, 2026-12-21, evening):** "any addition to money code beyond what I ask needs my yes first. Propose it, then build it." That covers every review follow-up below that touches money code.
+**6. Money code (Michael, 2026-12-21, evening):** "any addition to money code beyond what I ask needs my yes first. Propose it, then build it." His correction of about 8:27 PM CT (entry 216): "fixes to review findings within the scope of what I asked for do NOT need my yes. Make them in the review rounds as usual." New behavior in money code beyond his request needs his yes first; if unsure whether a fix adds new behavior, ask.
 
 **7. Waiting for Michael** ((a), P1's reading, is answered: yes): (b) a proposal: a last read that never started because a sale was running still means no list; (c) before any switch to the "conservative" preset, whether dips seen only in a cut-short read count (against his decision 2 of 2026-12-14); (d) the review follow-ups above; (e) the proposals under "Waiting for Michael besides" in the 3:19 PM handoff above, unchanged except that the `midday.test.ts` flake is now explained.
 

@@ -2389,7 +2389,7 @@ Do not include the short-position fixes. Don't break Tuesday's approved limits, 
 
 ### 215. 2026-12-21 evening about 8:20 PM CT, live log: "Michael's answers on P1 and the after-open settings, his reminder on additions to money code, and this week's review items (Monday 2026-12-21, evening; received about 8:20 PM CT by `date` 21:20 Eastern), saved verbatim"
 
-Builder's note (not Michael's words): In force: (1) P1's 20 seconds run from the start of the price read to the list time, as built; (2) the six after-open settings, the 9:00 split and P1 stay on after Thursday 2026-12-24 with no end date, and Thursday's switch-back changes only the close-out, to 15; the reminder that every addition to money code beyond his request is proposed first and built only after his yes; and three more items in the reviews of the week of 2026-12-21. The handoff update and Tuesday's waits, in the message's last paragraph, are one-time and not copied.
+Builder's note (not Michael's words): In force: (1) P1's 20 seconds run from the start of the price read to the list time, as built; (2) the six after-open settings, the 9:00 split and P1 stay on after Thursday 2026-12-24 with no end date, and Thursday's switch-back changes only the close-out, to 15; the reminder that every addition to money code beyond his request is proposed first and built only after his yes (entry 216 says what it covers: new behavior, not fixes to review findings within scope); and three more items in the reviews of the week of 2026-12-21. The handoff update and Tuesday's waits, in the message's last paragraph, are one-time and not copied.
 
 <!-- copy begins: Michael's words -->
 1. P1: yes. "At most 20 seconds old" is measured from the start of the price read to the list time (10:29:30 or 12:29:30).
@@ -2401,6 +2401,14 @@ For this week's reviews, also report:
 - any rate-limit errors (429s) and the lowest remaining requests, with the time;
 - for each close-out, any wait for a sale already under way, and how much it added to time to last sale;
 - for the 9:00 split, each option Q case's time without a stop, compared with Friday's and Monday's.
+<!-- copy ends -->
+
+### 216. 2026-12-21 evening about 8:27 PM CT, live log: "Michael's correction on the money-code reminder: fixes to review findings within scope need no yes (Monday 2026-12-21, evening; received about 8:27 PM CT by `date` 21:27 Eastern), saved verbatim"
+
+Builder's note (not Michael's words): In force: fixes to review findings within the scope of his request are made in the review rounds without asking; new behavior in money code beyond his request needs his yes first; when unsure whether a fix adds new behavior, ask. It says what entry 215's reminder covers. The instruction to update the files and push, at the end of the same line, is one-time.
+
+<!-- copy begins: Michael's words -->
+A correction to how you recorded my money-code reminder in CLAUDE.md: fixes to review findings within the scope of what I asked for do NOT need my yes. Make them in the review rounds as usual. What needs my yes first is new behavior in money code beyond what I asked, such as last night's two added rules (the side-by-side limit and oldest-first). If you are unsure whether a fix adds new behavior, ask. Update CLAUDE.md and the decisions file to say this, then push.
 <!-- copy ends -->
 
 ## Superseded
