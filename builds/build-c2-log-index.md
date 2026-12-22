@@ -4,7 +4,7 @@ What each `builds/build-c2-log-archive-<n>.md` holds. Moved out of CLAUDE.md on 
 
 ## Archives added since
 
-(none yet)
+- `builds/build-c2-log-archive-34.md` (the whole log at `2a134a5`: the split 33 header with its copies from archive 33, then from "Split 33 of this log and split 27 of PROJECT_STATE.md; Tuesday's waits set (written 8:45 PM CT Monday 2026-12-21, by `date` 21:45 Eastern)" through "Handoff for the next session (written 10:50 PM CT Monday 2026-12-21, by `date` 23:50 Eastern)"; split 2026-12-21, about 11:20 PM CT, at the session restart)
 
 ## C1. The archives of the C2 log and what each holds
 

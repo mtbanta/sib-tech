@@ -16,13 +16,7 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 - **Waiting for Michael:** three proposals (the emergency close-out's tries, the quick sale's wait, three alert wordings), in the log entry just before the handoff.
 - Paper trading only; research input for a human decision, never an instruction to act.
 
-**Resume note, 2026-12-21 (Monday, 7:38 PM CT, by `date` 20:38 Eastern).** Read the C2 log's "Handoff for the next session (written 7:38 PM CT Monday 2026-12-21, brought up to date about 8:25 PM CT)" first; it replaces the notes below for everything it covers.
-- **Live:** v80 = `closeout-230-2026-12-22` `6bad7a2`: `main` `07b4672` (change 1, the 9:00 split, P1; all group 1 PASS) with the close-out at 30 (2:30 PM CT) for Tuesday 2026-12-22 to Thursday 2026-12-24.
-- **Must not be missed: the switch-back to 15** (deploy `main`) after Thursday 2026-12-24's 12:00 PM CT close and before 8:00 AM CT Monday 2026-12-28. It changes only the close-out: the after-open settings, the 9:00 split and P1 stay on (Michael, entry 215).
-- **This week's reviews** carry three more items of his (in both briefs).
-- **Rollback: `rollback-v79`** (none of the new pieces, close-out at 15), then `rollback-v78`, `rollback-v77`, `rollback-v74`. Never v80.
-- **Tuesday's three waits are not set;** the commands are in the handoff (before 10:25 AM CT).
-- Paper trading only; research input for a human decision, never an instruction to act.
+The resume note of 2026-12-21 (Monday, 7:38 PM CT) is in `PROJECT_STATE-archive-28.md` (split 28, 2026-12-21, about 11:20 PM CT).
 
 (Builder's pointer.) Older resume notes and stage entries are in `PROJECT_STATE-archive-<n>.md`; which archive holds which is listed in `PROJECT_STATE-archive-trim-1.md`, passages P1 and P2.
 
