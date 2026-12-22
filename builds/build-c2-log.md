@@ -500,3 +500,9 @@ Builder's list so far, for the evening; nothing on it is built. Recommendations 
 - The `stop` help line (approved, held): wording only, group 2, on piece 3's branch.
 - From the 10:30 review: store each read's time inside a protection try (records only); store `sale_line_waited` in the run log (records only); the wording of the first count in `trading` ("8:55 AM CT to 9:00 AM CT: 10 entries sent", though they went out from 9:00:00 to 9:00:48).
 - Looked at in the same review, to weigh with the later ones: BP's 7.56 s without a stop with no queue wait; the 9.9 s order sync during the 10:30 close-out.
+
+## Michael's yes to the two record-only additions (Tuesday 2026-12-22, morning; received about 10:52 AM CT by `date` 11:52 Eastern), saved verbatim
+
+Yes: build both record-only additions (each read's time during a protective sale, and each wait between sales) on their own branch, group 2, with the reviewer confirming no trading behavior changes. Leave it unmerged until after Thursday's switch-back. Record this in the decisions file.
+
+(End of Michael's message. In the decisions file: entry 233. It decides two items of the list of entry 232, which are built now; the rest of that list still waits for the evening.)

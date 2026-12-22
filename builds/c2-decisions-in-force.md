@@ -2563,6 +2563,14 @@ Builder's note (not Michael's words): In force until carried out: the `stop` hel
 Hold the stop help-line fix for now. After today's end-of-day review, batch it with any findings from today's three reviews that need addressing: bring me the list first, each with your recommendation and its review group, and I'll decide which to build. The help-line fix itself is approved: wording only, group 2, on piece 3's branch.
 <!-- copy ends -->
 
+### 233. 2026-12-22 morning about 10:52 AM CT, live log: "Michael's yes to the two record-only additions (Tuesday 2026-12-22, morning; received about 10:52 AM CT by `date` 11:52 Eastern), saved verbatim"
+
+Builder's note (not Michael's words): In force until carried out: two record-only additions on their own branch (`sale-records-2026-12-22`), group 2, the reviewer confirming that no trading behavior changes: each read's time during a protective sale, and each wait between sales. Merged only after the switch-back of Thursday 2026-12-24. These two are thereby decided and leave the evening list of entry 232, which stands for everything else.
+
+<!-- copy begins: Michael's words -->
+Yes: build both record-only additions (each read's time during a protective sale, and each wait between sales) on their own branch, group 2, with the reviewer confirming no trading behavior changes. Leave it unmerged until after Thursday's switch-back. Record this in the decisions file.
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).
