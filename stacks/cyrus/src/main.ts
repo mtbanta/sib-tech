@@ -14,6 +14,7 @@ import { SelfMonitor } from "./self-monitor.ts";
 import { LOAD_SCREEN } from "./load-mode.ts";
 import { TradeStream } from "./stream.ts";
 import { OrderStream } from "./order-stream.ts";
+import { OpenOrdersGuard } from "./open-orders-guard.ts";
 import { fetchUniverseWithNames } from "./universe.ts";
 import { CachingStore } from "./caching-store.ts";
 import { Governor } from "./governor.ts";
@@ -43,12 +44,22 @@ const budget = new RequestBudget({ remaining: () => governor.budget(), log: (eve
 // Michael's item 3 of 2026-12-14, evening (records only): a read the client's own tries rode through for 20 s or more is handed to the
 // worker's record (set once the worker exists, below; until then such a read is not recorded).
 let onRidden: (info: RiddenStall) => void = () => undefined;
-const broker = new AlpacaTrading(settings, { onRate: (info) => governor.observe(info), onSend: (path) => budget.onSend(path), onRiddenStall: (info) => onRidden(info) });
+const broker = new AlpacaTrading(settings, { onRate: (info) => governor.observe(info), onSend: (path) => budget.onSend(path), onRiddenStall: (info) => onRidden(info), onLargeOpenPage: (info) => openOrdersGuard.seen(info) });
 const data = new AlpacaData(settings);
 const bot = new DiscordBot(settings, redact);
 
 // Which log lines also go into the database's run log (already redacted). See run-log.ts for why.
 const logAndStore: LogAndStore = makeLogAndStore(log, store, redact);
+
+// The open-orders page guard (Michael's decision of 2026-12-21, night; records and alerts only): it writes its own rows, one at a time,
+// redacted like every stored row, so they never take more than one of the pool's connections (open-orders-guard.ts).
+const openOrdersGuard = new OpenOrdersGuard({
+  log,
+  storeRow: (event, fields) => store.addEvent("warn", event, JSON.parse(redact(JSON.stringify(fields)))),
+  store,
+  post: (text) => bot.post("alerts", text),
+  now: () => new Date(),
+});
 
 // `priceCeilingUsd` (Michael's request of 2026-12-02): the day's decided largest position, passed by the worker; names whose last
 // close is above it are skipped and the list is filled from the remaining names in rank order (screen.ts). Unset: no ceiling.

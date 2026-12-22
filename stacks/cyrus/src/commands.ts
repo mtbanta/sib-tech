@@ -1583,7 +1583,7 @@ export class CommandProcessor {
     return inRequestScope({ tag: "first" }, () => this.cancelUnfilledEntriesNow(seen));
   }
   private async cancelUnfilledEntriesNow(seen?: { partlyFilled: number }): Promise<number> {
-    const open = await this.d.broker.listOrders("open");
+    const open = await this.d.broker.listOrders("open", undefined, "a command's cancel of unfilled entries");
     if (seen) seen.partlyFilled = open.filter((o) => o.side === "buy" && o.type === "limit" && o.filledQty > 0 && o.filledQty < o.qty && o.status === "partially_filled").length;
     let n = 0;
     for (const o of open) {
@@ -1610,7 +1610,7 @@ export class CommandProcessor {
     let equity: number | null | undefined = undefined;
     try {
       positions = (await this.d.broker.listPositions()).length;
-      openOrders = (await this.d.broker.listOrders("open")).length;
+      openOrders = (await this.d.broker.listOrders("open", undefined, "the load afternoon check")).length;
     } catch {
       positions = null;
       openOrders = null;
