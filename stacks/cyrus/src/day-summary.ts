@@ -74,9 +74,44 @@ export function summaryClosing(day: DayRecord, now: Date): string {
   return `${pending}Change any of these until Armed${armedAt ? ` (${centralClock(armedAt)})` : ""}. ${HELP_HINT}`;
 }
 
-export function daySummary(day: DayRecord, now: Date): string {
+// What the lines of one message did, for the heading of one day's summary (Michael's messaging cleanup of 2026-12-21: "the heading must not
+// say "set" when every line was refused"). `stored`: a line stored something for this day. `lines`: every line of the message. `refused` and
+// `failed` (not understood, not read, or an error): the lines not carried out, less those that were for another day only.
+// `error`: one of the failed lines ended in an error (it may have acted in part, as a `flatten` whose stop flag was not saved). `settingMissed`:
+// a line not carried out was, or may have been, a day setting. `settingError`: a day setting ended in an error, so what it changed is not known.
+export interface LineOutcomes {
+  stored: boolean;
+  lines: number;
+  refused: number;
+  failed: number;
+  error: boolean;
+  settingMissed: boolean;
+  settingError: boolean;
+}
+
+const NONE_CHANGED = "none of these settings changed";
+
+// The heading: "set (approved)" exactly as before when every line was accepted; otherwise the day's status first, so it never reads as the
+// answer to a refused line, then what is true of the whole message.
+// "None of these settings changed" speaks only of the settings listed under it: another line of the message (`stop`, `flatten`, `resume`, `go`,
+// `hold`, `load afternoon`) may have acted (group 2, round 1).
+export function summaryHeading(day: Pick<DayRecord, "tradeDate" | "status">, o?: LineOutcomes): string {
+  const name = dayWord(day.tradeDate);
+  const notDone = o ? o.refused + o.failed : 0;
+  if (!o || (o.stored && notDone === 0)) return `**${name}: set (${day.status})**`;
+  const count = `${notDone} line${notDone === 1 ? "" : "s"} ${o.failed === 0 ? "refused" : o.error ? "not fully done" : "not done"}`;
+  let what: string;
+  if (o.stored) what = `${o.settingMissed ? "set in part" : "set"}, ${count}`;
+  else if (o.settingError) what = `as stored now, ${count}`;
+  else if (notDone === 0) what = NONE_CHANGED;
+  else if (o.refused === o.lines) what = `${NONE_CHANGED}, ${o.lines === 1 ? "refused" : "every line refused"}`;
+  else what = `${NONE_CHANGED}, ${count}`;
+  return `**${name} (${day.status}): ${what}**`;
+}
+
+export function daySummary(day: DayRecord, now: Date, o?: LineOutcomes): string {
   return [
-    `**${dayWord(day.tradeDate)}: set (${day.status})**`,
+    summaryHeading(day, o),
     `- Limits: ${limitsShort(day)}`,
     `- Bracket: ${bracketShort(day)}`,
     `- Exit pairs: ${exitPairOn(day) ? "on" : "off"}`,

@@ -300,7 +300,7 @@ test("a full day with two pauses: the second close-out sells to flat, records it
   assert.ok(r.said("commands").some((t) => t === "Resumed: the second mid-day pause is over. Same limits as this morning; the loss stop counts from the open."));
   r.ownerSays("go", "18:41:00");
   await r.at("18:41:05");
-  assert.ok(r.said("commands").some((t) => t === "Not resumed: trading has already resumed after the second mid-day pause."));
+  assert.ok(r.said("commands").some((t) => t === "**Refused** `go`: Not resumed: trading has already resumed after the second mid-day pause."));
   r.ownerSays("status", "18:42:00");
   await r.at("18:42:05");
   const status = r.said("commands").find((t) => t.includes("Second mid-day pause: resumed at"))!;
@@ -375,7 +375,7 @@ test("the second close-out keeps trying until flat (a retry is one round), with 
   assert.equal(await phase(w, MIDDAY2_PHASE), undefined);
   r.ownerSays("go", "18:30:08");
   await r.at("18:30:09");
-  assert.ok(r.said("commands").some((t) => t === "Not resumed: the second mid-day close-out has not finished flat yet."), r.said("commands").slice(-1).join(""));
+  assert.ok(r.said("commands").some((t) => t === "**Refused** `go`: Not resumed: the second mid-day close-out has not finished flat yet."), r.said("commands").slice(-1).join(""));
   assert.equal((await readPause2(r.store, D))!.on, true, "`go` refused while not flat");
   await r.at("18:30:30");
   await until(() => !r.worker["inflight"].has("midday"));
@@ -466,7 +466,7 @@ test("the second pause runs with Michael's own stop on (as the first does), and 
   assert.ok(await phase(w, MIDDAY2_PHASE));
   r.ownerSays("go", "18:35:00");
   await r.at("18:35:05");
-  assert.ok(r.said("commands").some((t) => t.startsWith("Not resumed: the stop flag is on")));
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Refused** `go`: Not resumed: the stop flag is on")));
   assert.equal((await readPause2(r.store, D))!.on, true);
 });
 
@@ -506,7 +506,7 @@ test("`hold`: after `go` it is for the second pause (the first's hold does not c
   await r3.at("18:45:05");
   h.r.ownerSays("hold", "18:46:00");
   await r3.at("18:46:05");
-  assert.ok(r3.said("commands").some((t) => t.startsWith("Trading has already resumed after the second mid-day pause, so `hold` changes nothing.")));
+  assert.ok(r3.said("commands").some((t) => t.startsWith("**Refused** `hold`: Trading has already resumed after the second mid-day pause, so `hold` changes nothing.")));
 });
 
 test("a plain restart during the second pause stays paused and names the second pause; a deploy after 1:30 stays paused", async () => {
@@ -658,7 +658,7 @@ test("`load afternoon` before the second close-out is flat is refused with the s
   await until(async () => r.said("alerts").some((t) => t.includes("the second mid-day close-out is NOT FLAT yet")));
   r.ownerSays("load afternoon", "18:30:30");
   await r.at("18:30:35");
-  assert.ok(r.said("commands").some((t) => t.startsWith("Not started:")), r.said("commands").slice(-1).join(""));
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Refused** `load afternoon`: Not started:")), r.said("commands").slice(-1).join(""));
   assert.equal(await phase(w, LOAD_AFTERNOON_PHASE), undefined);
   sim.refuseSellIf = null;
 });

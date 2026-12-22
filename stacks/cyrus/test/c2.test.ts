@@ -262,7 +262,7 @@ test("several commands in one message: each line is read, each gets a reply, an 
   const text = replies[0]!.text;
   // Michael's messaging fix of 2026-12-17: the day's summary first (the position, loss and cap lines are in it), then each refusal or
   // unknown line marked and kept whole, naming its line.
-  assert.ok(text.startsWith("**Monday 2026-11-02: set (pending)**\n- Limits: position $2000, loss stop $500, 20 orders a minute (waiting), borrowing cap 1 (no borrowing)\n"), text);
+  assert.ok(text.startsWith("**Monday 2026-11-02 (pending): set in part, 2 lines not done**\n- Limits: position $2000, loss stop $500, 20 orders a minute (waiting), borrowing cap 1 (no borrowing)\n"), text);
   for (const w of ["\n**Refused** `Trades 200`: Not changed: trades a minute must be a whole number from 1 to 100", "\n**Not understood** `foo bar`: I did not understand the line \"foo bar\""]) assert.ok(text.includes(w), w);
   // a single line behaves as before
   const n = r.bot.posts.length;

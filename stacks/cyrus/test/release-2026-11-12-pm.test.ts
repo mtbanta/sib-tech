@@ -109,7 +109,7 @@ test("after 30 minutes the window ends: entries pause, the close-out sells to fl
   assert.ok(r.said("alerts").some((t) => t.includes("the close-out after the afternoon load window is NOT FLAT yet")), r.said("alerts").join(" | "));
   r.ownerSays("go", "17:10:12");
   await r.at("17:10:14");
-  assert.ok(r.said("commands").some((t) => t === "Not resumed: the close-out after the afternoon load window has not finished flat yet."), r.said("commands").join(" | "));
+  assert.ok(r.said("commands").some((t) => t === "**Refused** `go`: Not resumed: the close-out after the afternoon load window has not finished flat yet."), r.said("commands").join(" | "));
   assert.equal((await readPause(r.store, D))!.on, true);
   sim.refuseSellsTimes = 0;
   // Retries every 20 seconds, within the retries' budget, until flat.
@@ -163,7 +163,7 @@ test("after `go`, then `flatten`, `load afternoon` on a load day clears the stop
   await loss.r.store.setControl(CONTROL_STOP, { on: true, at: z("16:39:00").toISOString(), reason: "daily loss stop: loss 210 dollars" });
   loss.r.ownerSays("load afternoon", "16:40:00");
   await loss.r.at("16:40:05");
-  assert.ok(loss.r.said("commands").some((t) => t.startsWith("Not started: the daily loss stop is in force")), loss.r.said("commands").join(" | "));
+  assert.ok(loss.r.said("commands").some((t) => t.startsWith("**Refused** `load afternoon`: Not started: the daily loss stop is in force")), loss.r.said("commands").join(" | "));
   assert.equal((await loss.r.store.getControl<StopFlag>(CONTROL_STOP))!.on, true);
 });
 
@@ -282,7 +282,7 @@ test("ruling E: a `resume` while the screen runs (stop route) means the window d
   await r.at("16:40:45");
   assert.equal((await r.store.getDay(D))!.phases[LOAD_AFTERNOON_PHASE], undefined, "no window");
   assert.deepEqual((await r.store.getDay(D))!.liveList, listBefore, "the live list was not switched");
-  assert.ok(r.said("commands").some((t) => t.startsWith("Afternoon load window not started: the stop flag was cleared, so the live list was not changed.")), r.said("commands").join(" | "));
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Refused** `load afternoon`: Afternoon load window not started: the stop flag was cleared, so the live list was not changed.")), r.said("commands").join(" | "));
 });
 
 test("ruling E: a window accepted by the mid-day pause never starts, or clears a stop, when a stop appears by another way while its screen runs", async () => {
@@ -300,7 +300,7 @@ test("ruling E: a window accepted by the mid-day pause never starts, or clears a
   await r.at("16:40:45");
   assert.equal((await r.store.getDay(D))!.phases[LOAD_AFTERNOON_PHASE], undefined);
   assert.equal((await r.store.getControl<StopFlag>(CONTROL_STOP))!.on, true, "the stop is never cleared here");
-  assert.ok(r.said("commands").some((t) => t.startsWith("Afternoon load window not started: the stop flag is on")), r.said("commands").join(" | "));
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Refused** `load afternoon`: Afternoon load window not started: the stop flag is on")), r.said("commands").join(" | "));
 });
 
 test("group 2, round 2: if the afternoon close-out never finished flat, `status` after the regular close-out time says that close-out took over, in both lines", async () => {
@@ -336,9 +336,9 @@ test("group 2, round 1 (night): a stop-route window does not start after a `resu
   await r.at("16:40:08");
   await r.at("16:40:15");
   assert.equal((await r.store.getDay(D))!.phases[LOAD_AFTERNOON_PHASE], undefined, "no window");
-  const line = r.said("commands").find((t) => t.startsWith("Afternoon load window not started:"));
+  const line = r.said("commands").find((t) => t.startsWith("**Refused** `load afternoon`: Afternoon load window not started:"));
   assert.ok(line, r.said("commands").join(" | "));
-  assert.match(line!, /^Afternoon load window not started: the stop flag was cleared\. The live list was switched to the cheap names while your stop kept entries off; any trading on them uses today's normal limits \(not the window's\)\./);
+  assert.match(line!, /^\*\*Refused\*\* `load afternoon`: Afternoon load window not started: the stop flag was cleared\. The live list was switched to the cheap names while your stop kept entries off; any trading on them uses today's normal limits \(not the window's\)\./);
 });
 
 test("group 1, round 1 (night): the stop route is refused while today's loss is past the daily loss stop, even if a `stop` replaced the loss stop's reason", async () => {
@@ -350,7 +350,7 @@ test("group 1, round 1 (night): the stop route is refused while today's loss is 
   void day;
   r.ownerSays("load afternoon", "16:40:00");
   await r.at("16:40:05");
-  assert.ok(r.said("commands").some((t) => t === "Not started: today's loss is past the daily loss stop."), r.said("commands").join(" | "));
+  assert.ok(r.said("commands").some((t) => t === "**Refused** `load afternoon`: Not started: today's loss is past the daily loss stop."), r.said("commands").join(" | "));
   assert.equal((await r.store.getControl<StopFlag>(CONTROL_STOP))!.on, true, "the stop stays on");
 });
 
