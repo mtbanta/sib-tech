@@ -104,3 +104,66 @@ Research input for a human decision, never an instruction to act. Paper trading 
 **Reviews:** group 1 round 1 of b, c and d started side by side at 5:50 PM CT, each on its own clean copy.
 
 **Slips and refusals so far.** Coordinating session: 1 guard refusal (word for word: "folder-guard: refused by rule e (the settings files and the guard are changed by Michael by hand): /Users/mtbanta/Projects/sib-tech/s|^import { Reservation, RequestBudget, withReservation } from "./request-budget.ts";|import { P1_FLOOR, P2_FLOOR, Reservation, RequestBudget, withReservation } from "./request-budget.ts";|"; an edit pattern read as a path; done with a scratch script on the same scratch file). Slips: some compound commands early on; one process listing of the whole machine instead of its own processes (saved by the harness, not opened). The 2:30 reviewer: 1 refusal ("folder-guard: refused by rule b (no path in the home folder outside ~/Projects/sib-tech): /Users/mtbanta/Projects", a listing of the parent folder, dropped), compound commands, and three oversized outputs saved by the harness, not opened.
+
+## Tonight's release deployed: v80, all four pieces, close-out at 30 (written 7:38 PM CT Monday 2026-12-21, by `date` 20:38 Eastern)
+
+Research input for a human decision, never an instruction to act. Paper trading only. This finishes the entry above.
+
+**Reviews (group 1), all passed, nothing cut:**
+- **The 9:00 split (`caac6a9`): PASS in round 1.** With the setting off, identical to the live code on 25 seeds; at 3, no two entries under 3 s apart. Suite 3,090 of 3,090.
+- **P1 (`b96f2f1`): PASS in round 1.** 3,000 random windows: only the approved difference, no extra request. Suite 3,088 of 3,088.
+- **Change 1: PASS in round 3** (`7ac36dc`, suite 3,098 of 3,098). Both earlier findings were in the builder's own room rule, not in the sale lines:
+  - Round 1 (`216b917`): each running sale was counted at 13 requests, but one waiting on a slow cancel can send up to 42, so six or more at once could use Alpaca's requests up. Now counted at 25, the shared budget's measured figure.
+  - Round 2 (`a6b01b3`): a quick sale waiting for room could be overtaken by sales asked after it and sell up to 9.8 s later than on the live code. Now the oldest single-stock sale always starts.
+
+**Change 1 measured against v79's code (simulator only; most trials harsher than a normal day):**
+
+| | v79's code | Change 1 |
+|---|---|---|
+| Mean time without exits (160 whole-worker trials) | 28.1 s | 12.0 s |
+| Sales over 1 s later than v79's code (of 1,180) | n/a | 2 (worst 1.1 s) |
+| Trials with a rate-limit answer | 1 | 17 |
+| Oversells, or two whole-account sales at once | 0 | 0 |
+
+The replayed 9:00 times are those in the entry above, except DXCM: 5.37 s, not 5.29. **All nine are still over 5 s.**
+
+**For Michael to know about change 1:**
+1. Rate-limit answers can now happen when Alpaca's room is already low. In those 17 trials no position was more than 0.1 s later than on v79's code. Counting no-op sales would nearly remove them but would let a no-op hold up other stocks, which he ruled out.
+2. A close-out can start and end later, because it waits for the longest single-stock sale already under way. In round 3's trials the two close-outs ended 0.4 to 0.5 s later on average and 10.6 s at worst (the builder's own trials: 0.6 s sooner on average, 6.7 s later at worst; use the reviewer's). The loss stop: 0.3 s sooner on average, 2.1 s later at worst (the builder's: 3.0 s).
+3. The room rule and the oldest-first rule are the builder's additions.
+
+**The release.** `main` `07b4672` (close-out 15) merges the split (`cae9f21`), P1 (`c501a36`) and change 1; suite 3,116 of 3,116. The release is `closeout-230-2026-12-22` `6bad7a2`: `git diff main 6bad7a2 -- stacks/cyrus` shows only the close-out setting and its comment. Both pushed before the deploy, push scans clean. Suite in the clean copy 3,116 of 3,116.
+- **Deployed as v80:** exit 0 at 01:37:54.516Z (7:37 PM CT), through `offhours-deploy.mjs` (blob `4fbd02c12f64`) from a clean `--no-local` clone; image `deployment-01MADP9K0ZQC2N58MBJDJRBJ4A`; `rollback-v79` (`0b89767`) confirmed on GitHub first.
+- **`worker_started` (01:37:46.939Z):** `closeoutMinutesBeforeClose` 30, `firstEntriesGapSeconds` 3, `liveListTime` 25, `firstEntryMinutesAfterOpen` 30, `liveListSize` 30, `maxOpenPositions` 20, `listCheck` on, `trendPreset` aggressive, `shadowWatch` on. No `setting_invalid` row.
+- **Tuesday's record** is the same before and after (sha256 `8c43ebd7f844aac0`): approved, all four limits decided.
+
+**The `midday.test.ts` flake explained** ("item 4 of 2026-11-16"): it failed in 2 of tonight's full runs and passed on each rerun, and alone 20 of 20 on both the new and v79's code. A real 3 s timer can fire about 1 ms early by the clock, so one more lookup of about 1 ms is started. Harmless, in the mid-day message only, code not touched tonight; "a busy Mac" was not the cause. A small fix to propose.
+
+**Follow-ups from the reviews (proposals, not built):** the first `lineMayStart` call inside its `try`; a test that a second sale of one stock keeps its place; the split checking the minute before it scans the orders, and two more tests; an entry cancelled before sending still starts the 3 s gap; a list first in force after 9:01 is not spaced; two outdated comments in P1; a test for P1 at the second pause; P1 also applies when the last read was cut short by a sale.
+
+**Slips and refusals.** Coordinating session: 1 more guard refusal, 2 in all (word for word, shortened at "..."; "folder-guard: refused by rule e (the settings files and the guard are changed by Michael by hand): /Users/mtbanta/Projects/sib-tech/s|^  \["the room rule ignored",|  ["the oldest sale does not always start", ..."; an edit pattern read as a path; the same scratch script was then changed with the edit tool). Some outputs were too large and saved by the harness, not opened. Reviewers' refusals: P1's, 3 ("folder-guard: refused by rule b (no path in the home folder outside ~/Projects/sib-tech): /Users/mtbanta/Projects/tools/*"; the same for "/Users/mtbanta/Projects/PROJECT_STATE.md" and "/^}/{exit}"); the split's, 1 ("folder-guard: refused by rule b (a word that starts with a variable or command output the guard cannot know): *"); change 1's round 1, 1 ("folder-guard: refused by rule b (no path in the home folder outside ~/Projects/sib-tech): /Users/mtbanta/Projects/suite.mjs"); rounds 2 and 3, none. Reviewers' slips: compound commands early on, and oversized outputs saved by the harness, not opened.
+
+## Handoff for the next session (written 7:38 PM CT Monday 2026-12-21, by `date` 20:38 Eastern)
+
+This replaces the 3:19 PM handoff (copied above from archive 32) for everything it covers. Research input for a human decision, never an instruction to act. Paper trading only.
+
+**1. THE SWITCH-BACK TO 15 (must not be missed).** After Thursday 2026-12-24's 12:00 PM CT close and the 12:05 summary, and before 8:00 AM CT Monday 2026-12-28, deploy `main` (close-out at 15) through `offhours-deploy.mjs` from a clean clone. It keeps change 1, the split and P1. First: `git diff 07b4672 main -- stacks/cyrus` must be empty (or hold only reviewed changes), and the full suite must pass. Then `worker_started` must show `closeoutMinutesBeforeClose` 15 and no `setting_invalid`. Friday's after-open settings were approved only through Thursday: ask Michael before the switch-back whether they stay. The switch-back release gets a rollback marker once it has run well.
+
+**2. Live:** Fly **v80** = `closeout-230-2026-12-22` `6bad7a2`, close-out at 2:30 PM CT (11:30 AM on Thursday's half day), Tuesday 2026-12-22 to Thursday 2026-12-24. **v80 is never a rollback target and has no marker.**
+**A rollback goes to `rollback-v79` (`0b89767`), then `rollback-v78`, `rollback-v77`, `rollback-v74`, through the checker. `rollback-v79` has none of the new pieces (no change 1, no split, no P1) and closes out at 2:45, not 2:30.** During market hours any deploy needs Michael's written yes.
+
+**3. Tuesday 2026-12-22's three waits: NOT set.** Copy `builds/session-tools/phase-wait.mjs` into the session's scratch folder and start each as its own background command, no trailing `&`, before 10:25 AM CT; check each `.result` after any compaction and at least every 30 minutes (times are UTC):
+- `node phase-wait.mjs tue-midday 2026-12-22 midday 2026-12-22T16:30:30Z 30 300 2026-12-22T19:30:00Z 2026-12-22T19:32:00Z` (then `builds/midday-review-brief.md`);
+- `node phase-wait.mjs tue-midday2 2026-12-22 midday2 2026-12-22T18:30:30Z 30 300 2026-12-22T20:30:00Z 2026-12-22T20:32:00Z` (the same brief);
+- `node phase-wait.mjs tue-eod 2026-12-22 summary 2026-12-22T21:05:30Z 30 300 2026-12-23T03:00:00Z 2026-12-23T03:02:00Z` (then `builds/daily-review-brief.md`).
+The end-of-day times still fit: that wait looks for the 3:05 PM summary, which does not move. The reviews should expect the close-out at 2:30 PM CT.
+
+**4. What Tuesday's reviews should measure:** 9:00 entries at least 3 s apart, and how many were sent; at 9:00, the time without exits against 5 s (the replays say most still miss it) and whether Alpaca answers as fast with sales side by side (a guess so far); any rate-limit answer; `sale_line_waited` rows; the 10:30 and 12:30 close-outs against Monday's 7.016 / 8.236 and 7.627 / 10.392 s; whether P1 was used (`lastReadFailed` in `pause_list_built`); the 2:30 close-out.
+
+**5. Thursday's half day:** see the corrections in Part B of `builds/plan-friday-and-230-week-2026-12.md`: after the 10:30 pause, entries need `go` or an approved deploy before 11:00 AM CT, and the shadow watch's 10:30 outcome should carry no prices.
+
+**6. Waiting for Michael:** (a) P1's reading of "at most 20 seconds old": from the read's start to the list time; (b) a proposal: a last read that never started because a sale was running still means no list; (c) before any switch to the "conservative" preset, whether dips seen only in a cut-short read count (against his decision 2 of 2026-12-14); (d) the review follow-ups above; (e) the proposals under "Waiting for Michael besides" in the 3:19 PM handoff above, unchanged except that the `midday.test.ts` flake is now explained.
+
+**Analysts:** give each `builds/session-tools/common-rules.txt` (the folder rule word for word); account fields are equity, cash and buying power only; every read and script through the time-limit script.
+
+**Disk and processes:** the working, review and deploy copies are deleted (all their work is on GitHub); 76 GB free. No process and no wait is running.

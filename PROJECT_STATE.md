@@ -29,6 +29,13 @@ The earlier resume note of 2026-12-08 (3:00 AM CT) and the build-night paragraph
 
 ## Current Stage
 
+**Resume note, 2026-12-21 (Monday, 7:38 PM CT, by `date` 20:38 Eastern).** Read the C2 log's "Handoff for the next session (written 7:38 PM CT Monday 2026-12-21, by `date` 20:38 Eastern)" first; it replaces the notes below for everything it covers.
+- **Live:** v80 = `closeout-230-2026-12-22` `6bad7a2`: `main` `07b4672` (change 1, the 9:00 split, P1; all group 1 PASS) with the close-out at 30 (2:30 PM CT) for Tuesday 2026-12-22 to Thursday 2026-12-24.
+- **Must not be missed: the switch-back to 15** (deploy `main`) after Thursday 2026-12-24's 12:00 PM CT close and before 8:00 AM CT Monday 2026-12-28.
+- **Rollback: `rollback-v79`** (none of the new pieces, close-out at 15), then `rollback-v78`, `rollback-v77`, `rollback-v74`. Never v80.
+- **Tuesday's three waits are not set;** the commands are in the handoff (before 10:25 AM CT).
+- Paper trading only; research input for a human decision, never an instruction to act.
+
 **Resume note, 2026-12-21 (Monday, 3:19 PM CT, by `date` 15:18).** Read the C2 log's "Handoff for the next session (written 3:19 PM CT Monday 2026-12-21, by `date` 15:18)" first; it replaces the notes below for everything it covers.
 - **Live:** v79 = `main` `0b89767`, close-out at 15; nothing deployed today. **Rollback: `rollback-v79`, then `rollback-v78`, then `rollback-v77`, then `rollback-v74`.**
 - **Tonight's release is planned, not built:** the 2:30 close-out settings for Tuesday 2026-12-22 to Thursday 2026-12-24, change 1 (one sale line per stock), the 9:00 split and P1 wait for Michael's three answers; deploy before 8:00 AM CT Tuesday.
