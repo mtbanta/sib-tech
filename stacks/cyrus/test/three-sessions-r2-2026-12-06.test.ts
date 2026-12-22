@@ -505,7 +505,7 @@ test("G2-4: `status` after `load afternoon` at the first pause says the second p
   off.r.ownerSays("status", "15:00:00");
   await off.r.at("15:00:05");
   const st = off.r.said("commands").slice(-1).join("");
-  assert.ok(st.includes("Settings: mid-day pause 10:30 AM CT (no second pause); live list size on a normal day 25 (a load day 30)"), st);
+  assert.ok(st.includes("Settings: pause 10:30 AM CT (no second pause); close-out 2:55 PM CT today; list size 25 (load day 30)"), st);
   assert.ok(!st.includes("No second mid-day pause today"), "with the setting off, the Settings line says it");
 });
 
