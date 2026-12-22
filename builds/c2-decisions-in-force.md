@@ -2519,6 +2519,14 @@ Yes: after Thursday's switch-back, build the loss stop change (it stays in charg
 On the key-file slip: change how you copy code for tests so the key file (and any .env file) is never copied, and add that rule to CLAUDE.md. Confirm the copy is gone from every scratch and backup location, and that nothing with it was committed or pushed.
 <!-- copy ends -->
 
+### 228. 2026-12-22 morning about 7:50 AM CT, live log: "New session: Michael's instructions (Tuesday 2026-12-22, morning; received about 7:50 AM CT by `date` 08:50 Eastern), saved verbatim"
+
+Builder's note (not Michael's words): In force: item 3, a messaging backlog item built after the switch-back of Thursday 2026-12-24, not before (group 2). The rest of the message is that day's work or repeats entries 215, 225, 226 and 227.
+
+<!-- copy begins: Michael's words -->
+3. Record in the messaging backlog (group 2, build after Thursday's switch-back, no build now): status should show today's close-out time, the first-entries gap setting and the trend preset; on a day already approved, the "Next session ... limits request not posted yet" line should not contradict "Today: approved".
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).

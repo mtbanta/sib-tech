@@ -9,7 +9,7 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 
 **Resume note, 2026-12-21 (Monday, 11:58 PM CT, by `date` 00:56 Eastern, Tuesday).** Read the C2 log's "Handoff for the next session (written 11:58 PM CT Monday 2026-12-21, by `date` 00:56 Eastern, Tuesday)" first, then the 10:50 PM one above it; it replaces the notes below for what it covers.
 - **Merged tonight, reviewed, not deployed (both ride the switch-back):** the emergency close-out's further tries (group 1) and the three alert wordings (group 2). Suite 3,232 of 3,232.
-- **Tuesday 2026-12-22's three waits were started about 11:13 PM CT in that session;** after a restart they must be started again (the commands are in the 10:50 PM handoff).
+- **Tuesday 2026-12-22's three waits were started again at 7:50 AM CT in the session of that morning** (the night session was cleared; none of its waits was left running). After another restart they must be started again (the commands are in the 10:50 PM handoff).
 - **Must not be missed: the switch-back to 15** (deploy `main`) after Thursday 2026-12-24's 12:00 PM CT close and before 8:00 AM CT Monday 2026-12-28. No deploy before it.
 - **Answered 2026-12-22, about 7:28 AM CT (entry 226):** the clock check before close-out sales in the last 5 minutes is built after the switch-back (group 1). **Also approved (entry 227):** after the switch-back, the loss stop stays in charge after `stop` or `flatten`, until `resume`, and the `stop` reply is corrected (group 1, its own branch).
 - Paper trading only; research input for a human decision, never an instruction to act.
@@ -33,6 +33,8 @@ The resume note of 2026-12-21 (Monday, 7:38 PM CT) is in `PROJECT_STATE-archive-
 (Builder's pointer.) The list of completed work (2026-10-08 to 2026-11-21) is in `PROJECT_STATE-archive-trim-1.md`, passage P3; later work is in the C2 log.
 
 ## Open Issues
+
+**Messaging backlog (Michael, 2026-12-22, about 7:50 AM CT; entry 228 of the decisions file; group 2, built after Thursday 2026-12-24's switch-back, not before).** (a) `status` shows today's close-out time, the first-entries gap setting and the trend preset; (b) on a day already approved, the "Next session ... limits request not posted yet" line does not contradict "Today: approved". Cause of (b): the C2 log, "Today's waits started; the messaging backlog item".
 
 **Backlog: paging part 2, shelved (Michael, 2026-12-21, night; entry 219 of the decisions file).** His words: "Shelve paging part 2: the position cap of 20 keeps open orders far below a 500-leg page, so its risk no longer justifies its cost." Builder's note: unreviewed on `paging-worker-2026-12-15` (`bfda0bd`), left as it is; tonight's measurements on `main` with the per-stock sale lines are in `builds/c2-proposal-paging-on-main-2026-12-21.md`. To reopen it: the open-orders guard's alert (merged into `main` on 2026-12-21, live from the switch-back), or open orders growing toward 500 legs. The position cap applies on normal days only; a load day's open orders were not measured.
 

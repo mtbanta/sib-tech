@@ -198,3 +198,34 @@ On the key-file slip: change how you copy code for tests so the key file (and an
 - **Not checked:** other sessions' temporary folders under `/private/tmp/claude-501`. The folder guard refused that look, rightly, and it was not worked round (a second look, at this session's own folder one level too high, was refused too). This slip's copy was made only in this session's scratch folder.
 - **To build after the switch-back, each group 1 on its own branch:** the clock check (entry 226, item 1) and the loss stop change with the `stop` reply (entry 227). This replaces "Waiting for Michael now" above: only items 7(b) and 7(c) still wait for him.
 
+
+## New session: Michael's instructions (Tuesday 2026-12-22, morning; received about 7:50 AM CT by `date` 08:50 Eastern), saved verbatim
+
+New session, Tuesday 2026-12-22, about 7:50 AM CT. Paper trading only. Live is v80 (main plus the 2:30 close-out setting, Tuesday to Thursday); rollback-v79 has none of v80's new pieces. Thursday after the 12:00 PM CT close, the switch-back deploys main with the close-out at 15.
+
+Start: read CLAUDE.md, PROJECT_STATE.md's resume note, the handoff at the end of builds/build-c2-log.md and the decisions-file index (full entries for the areas you touch). Use this session's own scratch folder. The strategy chat has its own clone: fetch before every push, and leave strategy/ alone.
+
+1. Waits, first: the previous session started today's three waits and was then cleared. Find any of its wait processes still running and stop only those, then start the three waits from the top of the handoff, before 10:25 AM CT, each as its own background command from this session's scratch folder. Confirm exactly three are running.
+
+2. Today's reviews (10:30, 12:30, end of day), as the briefs say, plus:
+- the 9:00 split: each option Q case's time without a stop, with and without queue wait, against Friday's and Monday's cases;
+- any rate-limit errors (429s) and the lowest remaining requests, with the minute;
+- each close-out's time to last sale and to confirmed flat, worst time without a stop, and any wait for a sale already under way;
+- the count of quick sales refused as too large, with each one's time without a stop;
+- the open-orders guard is not live yet (it ships Thursday), so skip it.
+
+3. Record in the messaging backlog (group 2, build after Thursday's switch-back, no build now): status should show today's close-out time, the first-entries gap setting and the trend preset; on a day already approved, the "Next session ... limits request not posted yet" line should not contradict "Today: approved".
+
+Already decided and queued for after Thursday's switch-back (group 1, each on its own branch, before any live trading): the clock check for close-out tries in the last 5 minutes before the close, and the loss stop staying in charge after stop or flatten until resume, with the corrected stop reply. Don't start them today.
+
+No deploys during market hours. No new behavior in money code without my yes. Keep Alpaca reads light.
+
+When you stop (after the end-of-day review): log, update the handoff and PROJECT_STATE.md, push (fetch first), disk hygiene, stop every process you started, then send "safe to restart". Subagents get the folder rule word for word.
+
+(End of Michael's message. In the decisions file: entry 228, item 3. The rest is today's work or repeats entries 215, 225, 226 and 227.)
+
+## Today's waits started; the messaging backlog item (written 7:51 AM CT Tuesday 2026-12-22, by `date` 08:50 Eastern just before)
+
+- **Waits:** none of the cleared session's wait processes was still running (looked for by name in the process list), so none was stopped. Three started at 7:50 AM CT from this session's scratch folder, with the handoff's own times: `tue-midday`, `tue-midday2`, `tue-eod`. Exactly three are running.
+- **Messaging backlog (Michael's item 3; group 2, built after Thursday's switch-back, nothing built now):** (a) `status` shows today's close-out time, the first-entries gap setting and the trend preset; (b) on an approved day the "Next session" line no longer contradicts "Today: approved".
+- **The cause of (b), read in the code, not run** (`stacks/cyrus/src/commands.ts`, `statusText`): before the open the next session is today itself, so the lookup of its record is skipped, and the line then says "limits request not posted yet", which is meant for a day with no record.
