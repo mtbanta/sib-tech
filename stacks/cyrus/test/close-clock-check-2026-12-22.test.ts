@@ -18,7 +18,7 @@ const NAMES = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map((c) => `A${c}A`);
 const USED_UP = "this sale's 2 seconds of clock checks were used up and the close has passed by the worker's own clock, so this sell was not sent";
 type ClockFault = "none" | "throws" | "hangs";
 
-async function world(o: { beforeCloseMs: number; symbols?: number; lag?: number; closeMs?: number; clockLateFault?: ClockFault; checkMs?: number; refuseSells?: number; clockBackMs?: number; failCheck?: number }) {
+async function world(o: { beforeCloseMs: number; symbols?: number; lag?: number; closeMs?: number; clockLateFault?: ClockFault; checkMs?: number; refuseSells?: number; clockBackMs?: number; failCheck?: number; silentCheck?: number; timerEarlyMs?: number }) {
   const close = o.closeMs ?? CLOSE;
   const start = close - o.beforeCloseMs;
   const sim = new SimBroker(start - 60_000);
@@ -44,14 +44,14 @@ async function world(o: { beforeCloseMs: number; symbols?: number; lag?: number;
       }
       // `checkMs`: how long the checks right before the sells take to answer (the other requests keep `lag`).
       const mine = name === "getClock" && a[0] !== undefined ? (o.checkMs ?? lag) : lag;
-      if (name === "getClock" && a[0] !== undefined && ++nth === o.failCheck) {
+      if (name === "getClock" && a[0] !== undefined && (++nth === o.failCheck || nth === o.silentCheck)) {
         calls.push({ name, at: sim.simMs, oneTryMs: a[0] });
-        sim.advance(lag);
-        throw new Error("an error at once (test)");
+        sim.advance(nth === o.silentCheck ? a[0] : lag);
+        throw new Error("an error at once, or silence to the limit (test)");
       }
       if (mine > (name === "getClock" ? (a[0] ?? Infinity) : Infinity)) {
         calls.push({ name, at: sim.simMs, oneTryMs: a[0] });
-        sim.advance(a[0]);
+        sim.advance(a[0] - (o.timerEarlyMs ?? 0));
         throw new Error("no answer in time (test)");
       }
       sim.advance(mine / 2);
@@ -229,6 +229,20 @@ test("a last check that fails at once, before the 2 s are used up, is still told
   assert.deepEqual(w.checks().map((c) => c.oneTryMs), [1_000, 1_000, 1_000, 500]);
   const text = w.said.find((s) => s.channel === "alerts")!.text;
   assert.ok(text.includes(": the market clock did not answer and the close has passed, so this sell was not sent"), text);
+});
+
+// Group 1, the cap's round 2: a real timer was measured ending 1 ms before its limit.
+test("which text: a cut-short last check whose timer ends 1 ms early is told as used up; a full second of silence as no answer, also when it ends the 2 s", async () => {
+  const early = await world({ beforeCloseMs: 5_000, symbols: 20, checkMs: 900, timerEarlyMs: 1 });
+  await early.run({ path: "retry" });
+  assert.deepEqual(early.checks().map((c) => c.oneTryMs), [1_000, 1_000, 200]);
+  const a = early.said.find((s) => s.channel === "alerts")!.text;
+  assert.ok(a.includes(`: ${USED_UP}`), a);
+  const silent = await world({ beforeCloseMs: 4_000, symbols: 8, checkMs: 500, silentCheck: 3 });
+  await silent.run({ path: "retry" });
+  assert.deepEqual(silent.checks().map((c) => c.oneTryMs), [1_000, 1_000, 1_000]);
+  const b = silent.said.find((s) => s.channel === "alerts")!.text;
+  assert.ok(b.includes(": the market clock did not answer and the close has passed, so this sell was not sent"), b);
 });
 
 test("the 2 s, and a silent clock, count for the whole sale: refused sells tried again in later rounds do not start afresh", async () => {
