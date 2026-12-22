@@ -5,10 +5,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AlpacaError } from "../src/alpaca-trading.ts";
 import { CachingStore } from "../src/caching-store.ts";
-import { plainStop } from "../src/commands.ts";
+import { CommandProcessor, plainStop } from "../src/commands.ts";
 import { goRefusal } from "../src/midday.ts";
 import { CONTROL_STOP, MemoryStore, isLossStop, ownerStopOver, type StopFlag } from "../src/store.ts";
-import { FakeBroker } from "./helpers.ts";
+import { NextSessionFinder } from "../src/morning.ts";
+import { FakeBot, FakeBroker, liquidatorFor, settings } from "./helpers.ts";
 import { D, rig, settle, z } from "./rig.ts";
 
 const LOSS = "daily loss stop reached (900.00 dollars)";
@@ -18,10 +19,10 @@ const over = (o: StopFlag) => (c: StopFlag | null) => ownerStopOver(c, o);
 const pos = (symbol: string) => ({ symbol, qty: 5, marketValue: 500, avgEntryPrice: 100, unrealizedPl: 0 });
 
 // A worker in its session, armed, with two positions Alpaca refuses to sell; `fire` puts the loss past the limit.
-async function day(db = new MemoryStore(), broker = new FakeBroker()) {
+async function day(db = new MemoryStore(), broker = new FakeBroker(), bot = new FakeBot()) {
   const clock = { simMs: z("12:00:00").getTime(), advanceTo(ms: number) { this.simMs = ms; } };
   const store = new CachingStore(db, () => clock.simMs);
-  const r = rig<FakeBroker, CachingStore>({ store, broker, simClock: clock, midday: false });
+  const r = rig<FakeBroker, CachingStore>({ store, broker, bot, simClock: clock, midday: false });
   const flag = () => store.getControl<StopFlag>(CONTROL_STOP);
   const sells = (s: string) => broker.calls.filter((c) => c.fn === "submitSell" && (c.args[0] as any).symbol === s).length;
   let refuse = true;
@@ -185,9 +186,138 @@ test("the loss stop fires, or `resume` comes, while his stop is still being deci
 test("a restart, then `stop` as the first command: the loss stop is still in charge", async () => {
   const p = await fired();
   const before = await p.flag();
-  const q = await day(p.db, p.broker);
+  const q = await day(p.db, p.broker, p.r.bot); // the same Discord channel, so the command is a new message
+  let asked = 0;
+  const set = q.store.setOwnerStop.bind(q.store);
+  q.store.setOwnerStop = (o, d) => (asked++, set(o, d));
   q.r.ownerSays("stop", z("15:00:30").toISOString());
   await q.r.at("15:00:31");
   await settle();
+  assert.equal(asked, 1, "his command was handled");
+  assert.ok(q.r.said("commands").some((t) => t.includes("The daily loss stop fired today and stays in charge until `resume`")));
   assert.deepEqual(q.db.control.get(CONTROL_STOP), before);
+});
+
+// ---- Group 1, round 1 ----
+// A database whose next calls can be held back or made to fail, one by one.
+function heldDb(start: StopFlag | null = null) {
+  const db = new MemoryStore();
+  if (start) db.control.set(CONTROL_STOP, start);
+  const get = db.getControl.bind(db);
+  const set = db.setControl.bind(db);
+  const reads: Array<Promise<void>> = [];
+  const writes: Array<Promise<void>> = [];
+  (db as any).getControl = async (k: string) => { const v = await get(k); await reads.shift(); return v; };
+  (db as any).setControl = async (k: string, v: unknown) => { await writes.shift(); return set(k, v); };
+  const hold = (list: Array<Promise<void>>) => { let go!: () => void; list.push(new Promise((ok) => (go = ok))); return go; };
+  const fail = () => { const p = Promise.reject(new Error("write failed (test)")); p.catch(() => undefined); writes.push(p); };
+  return { db, reads, writes, hold, fail, stored: () => db.control.get(CONTROL_STOP) as StopFlag | undefined };
+}
+const turns = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+
+test("the loss stop fires while his stop's read waits and the writes fail: his stop is not called saved; the retry stores the loss stop", async () => {
+  const h = heldDb();
+  const s = new CachingStore(h.db, () => 0);
+  const go = h.hold(h.reads);
+  const a = s.setOwnerStop(own(), over(own()));
+  const b = s.setControl(CONTROL_STOP, lossFlag());
+  h.fail();
+  h.fail();
+  go();
+  await assert.rejects(a, /write failed/);
+  await assert.rejects(b, /write failed/);
+  assert.deepEqual([h.stored(), await s.getControl(CONTROL_STOP), s.hasUnsavedStop()], [undefined, lossFlag(), true]);
+  assert.equal(await s.retryUnsavedStop(), true);
+  assert.deepEqual(h.stored(), lossFlag());
+});
+
+test("his stop while an earlier `resume` is still being written, the flag never read: his stop is the one in force and stored", async () => {
+  const h = heldDb(lossFlag("2026-11-01T20:00:00.000Z"));
+  const s = new CachingStore(h.db, () => 0);
+  const go = h.hold(h.writes);
+  const a = s.setControl(CONTROL_STOP, { ...own(), on: false, reason: "owner command (resume)" });
+  const b = s.setOwnerStop(own(), over(own()));
+  go();
+  await a;
+  assert.deepEqual(await b, own());
+  assert.deepEqual([h.stored(), await s.getControl(CONTROL_STOP), s.hasUnsavedStop()], [own(), own(), false]);
+});
+
+test("the same, and his stop's own save fails: he is told so, his stop is in force all the same, and the retry stores it", async () => {
+  const h = heldDb();
+  const s = new CachingStore(h.db, () => 0);
+  const go = h.hold(h.writes);
+  const a = s.setControl(CONTROL_STOP, { ...own(), on: false, reason: "owner command (resume)" });
+  h.fail();
+  const b = s.setOwnerStop(own(), over(own()));
+  go();
+  await a;
+  await assert.rejects(b, /write failed/);
+  assert.deepEqual([await s.getControl(CONTROL_STOP), s.hasUnsavedStop()], [own(), true]);
+  assert.equal(await s.retryUnsavedStop(), true);
+  assert.deepEqual(h.stored(), own());
+});
+
+test("just after a start with the database down: his stop, then the loss stop, neither saved; the later save stores the loss stop", async () => {
+  const h = heldDb();
+  const s = new CachingStore(h.db, () => 0);
+  h.db.failing = true;
+  await assert.rejects(s.setOwnerStop(own(), over(own())));
+  await assert.rejects(s.setControl(CONTROL_STOP, lossFlag()));
+  h.db.failing = false;
+  assert.equal(await s.retryUnsavedStop(), true);
+  assert.deepEqual([h.stored(), await s.getControl(CONTROL_STOP)], [lossFlag(), lossFlag()]);
+});
+
+test("the loss stop fires during his stop's write and its own save fails once: the loss stop stays in force and is stored by the retry", async () => {
+  const h = heldDb();
+  const s = new CachingStore(h.db, () => 0);
+  const go = h.hold(h.writes);
+  const a = s.setOwnerStop(own(), over(own()));
+  await turns(); // its read is done, its write waits
+  h.fail();
+  const b = s.setControl(CONTROL_STOP, lossFlag());
+  go();
+  assert.deepEqual(await a, lossFlag(), "the flag in force");
+  await assert.rejects(b, /write failed/);
+  assert.deepEqual([await s.getControl(CONTROL_STOP), s.hasUnsavedStop()], [lossFlag(), true]);
+  assert.equal(await s.retryUnsavedStop(), true);
+  assert.deepEqual(h.stored(), lossFlag());
+});
+
+test("a read of the flag (the gate's) already waiting when his stop comes, just after a start, answers \"on\"", async () => {
+  const h = heldDb();
+  const s = new CachingStore(h.db, () => 0);
+  const goRead = h.hold(h.reads);
+  const goOwn = h.hold(h.reads);
+  const gate = s.getControl<StopFlag>(CONTROL_STOP);
+  await turns();
+  const a = s.setOwnerStop(own(), over(own()));
+  goRead();
+  assert.equal((await gate)?.on, true);
+  goOwn();
+  assert.deepEqual(await a, own());
+});
+
+test("with a cancelled afternoon screen the line says there is no more trading today, also once the loss has recovered; after the close the reply has no selling words", async () => {
+  for (const [at, close] of [["17:00:00", false], ["21:30:00", true]] as const) {
+    for (const command of ["stop", "flatten"]) {
+      const store = new MemoryStore(); // a store without setOwnerStop: read, then written
+      await store.createDay({ tradeDate: D, isTradingDay: true, openAt: z("14:30:00"), closeAt: z("21:00:00"), status: "approved", dayStartEquity: 20_000, suggested: null, limits: { maxPositionUsd: 250, dailyLossStopUsd: 200, maxTradesPerMinute: 20, borrowingCap: 1 }, decided: {}, liveList: null, phases: { armed: "x" } } as any);
+      await store.setControl(CONTROL_STOP, lossFlag());
+      const broker = new FakeBroker(); // equity 20,000: the loss has recovered
+      const bot = new FakeBot();
+      const now = () => z(at);
+      const proc = new CommandProcessor({ settings, store, broker, bot, liquidator: liquidatorFor(broker, async () => true, now), now, sessions: new NextSessionFinder(broker), log: () => undefined, dayWritten: () => undefined, cancelAfternoonScreen: () => true } as any);
+      await proc.poll();
+      bot.say(command, now());
+      await proc.poll();
+      await settle();
+      const said = bot.posts.map((p) => p.text).join("\n");
+      assert.ok(said.includes("The daily loss stop is in force, so there is no more trading today."), said);
+      assert.ok(!said.includes("To try again"), said);
+      if (command === "stop") assert.equal(said.includes("it keeps selling any position still held"), !close, said);
+      assert.deepEqual(await store.getControl(CONTROL_STOP), lossFlag());
+    }
+  }
 });

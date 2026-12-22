@@ -186,8 +186,8 @@ export function loadAfternoonRefusal(o: { day: DayRecord | null; now: Date; paus
   if (plainStop(o.stop)) {
     // Round 2 of 2026-12-06 (G1-1): the current pause's own flat mark (the first pause's words unchanged).
     if (!pauseFlat(o.day, n)) return `${closeoutName(n)} has not finished flat yet`;
-    // Group 1, round 1 of the night release ("never the daily loss stop"): a `stop` sent after the daily loss stop replaces its reason,
-    // so the loss itself is checked (the account's equity, read with the positions; `undefined` only in the pure tests).
+    // Group 1, round 1 of the night release ("never the daily loss stop"): since entry 227 (2026-12-22) a `stop` after today's loss stop keeps
+    // its reason, so this route is not reached then; a loss past the limit after his own `stop` is still possible, so the loss itself is checked (the account's equity, read with the positions; `undefined` only in the pure tests).
     if (o.equity === null) return "I could not read the account";
     if (o.equity !== undefined && lossPast(o.day, o.equity)) return "today's loss is past the daily loss stop";
   } else {
@@ -772,10 +772,13 @@ export class CommandProcessor {
           // 2026-12-03, about 5:20 PM), and its exits are held until it fills completely, so the reply says so on a day capped entries are on,
           // and (round 3, group 2 note 3 and group 1 note 7) whenever the open list just read shows a buy partly filled and still working, for
           // example after a mid-day `capped off`.
-          const cappedToday = await this.d.store.getDay(etDate(now)).then((d) => cappedWillApply(d), () => null);
+          const today = await this.d.store.getDay(etDate(now)).catch(() => null);
+          const cappedToday = cappedWillApply(today);
           const cappedClause = cappedToday !== null || seen.partlyFilled > 0 ? " (a capped entry already partly filled keeps working until it fills completely or the close-out, and its shares have no active stop until it fills completely)" : "";
-          // The daily loss stop fired today and stays in charge (entry 227, with "correct the stop reply"): what it has not sold yet has no stop.
-          if (isLossStop(stop)) await this.say(`Stopped. No new entries. Cancelled ${n} unfilled entr${n === 1 ? "y" : "ies"}. The daily loss stop fired today and stays in charge until \`resume\`: it keeps selling any position still held (the close-out sells what is left), and a position not sold yet may have no protective stop.`);
+          // The daily loss stop fired today and stays in charge (entry 227, with "correct the stop reply"): what it has not sold yet may have no
+          // stop. After the close nothing is sold, so the selling words are left out (group 1, round 1).
+          const selling = today?.closeAt && now >= today.closeAt ? "." : ": it keeps selling any position still held (the close-out sells what is left), and a position not sold yet may have no protective stop.";
+          if (isLossStop(stop)) await this.say(`Stopped. No new entries. Cancelled ${n} unfilled entr${n === 1 ? "y" : "ies"}. The daily loss stop fired today and stays in charge until \`resume\`${selling}`);
           else await this.say(`Stopped. No new entries. Cancelled ${n} unfilled entr${n === 1 ? "y" : "ies"}. Open positions keep their protective stops${cappedClause} and will be closed at the end of the day (or type \`flatten\`).`);
         }
         if (screenCancelled) await this.mark("warning", screenCancelledLine(screenCancelled, "stop", { lossStop: isLossStop(stop) || (await this.lossStillPast(now)) !== null, tooLate: await this.afternoonTooLate(now) }));

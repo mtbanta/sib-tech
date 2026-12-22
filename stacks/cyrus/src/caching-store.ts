@@ -108,11 +108,20 @@ export class CachingStore implements Store {
     this.unsavedDecide = decide;
     return this.queueStopWrite(() => this.storeDecided(pending, decide));
   }
-  private async storeDecided(pending: unknown, decide: (current: StopFlag | null) => StopFlag): Promise<StopFlag> {
-    const flag = decide(await this.inner.getControl<StopFlag>(CONTROL_STOP));
-    if (this.unsavedStop !== pending) return this.unsavedStop === null ? flag : (structuredClone(this.unsavedStop) as StopFlag); // a newer stop (the loss stop's) is written after this
+  // Runs inside the queue. It answers only after a write of its own has completed; a write that fails rejects (group 1, round 1).
+  private async storeDecided(own: unknown, decide: (current: StopFlag | null) => StopFlag): Promise<StopFlag> {
+    if (this.unsavedStop === null) {
+      // An "off" asked for before his stop was still being written and cleared the mark: his stop is the later one, so it is in force again.
+      this.unsavedStop = own;
+      this.unsavedDecide = decide;
+      this.controls.set(CONTROL_STOP, { value: structuredClone(own), at: this.now() });
+    }
+    const current = await this.inner.getControl<StopFlag>(CONTROL_STOP);
+    // The stop to store: his, or a newer one (the loss stop's) asked for during the read. The newer one's own write follows in the queue.
+    const stop = this.unsavedStop ?? own;
+    const flag = this.unsavedDecide ? this.unsavedDecide(current) : (structuredClone(stop) as StopFlag);
     await this.inner.setControl(CONTROL_STOP, flag);
-    if (this.unsavedStop !== pending) return this.unsavedStop === null ? flag : (structuredClone(this.unsavedStop) as StopFlag);
+    if (this.unsavedStop !== null && this.unsavedStop !== stop) return structuredClone(this.unsavedStop) as StopFlag; // a newer one came during the write: it stays in force, its own write follows
     this.unsavedStop = null;
     this.unsavedDecide = null;
     this.controls.set(CONTROL_STOP, { value: structuredClone(flag), at: this.now() });
