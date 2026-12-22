@@ -10,11 +10,11 @@ Every item on record that must be done, answered or decided before any live trad
 - **Waiting for Michael:** his answer comes first.
 - **Later:** can only be done once a live account or the full price feed exists.
 
-**Where it stands:** none of the items below is finished. In section 1, four of the five rows are built and reviewed but not live. The rest of the list is open. Some items appear twice, once as a check and once as a question to Alpaca, and each says so.
+**Where it stands:** none of the items below is finished. In section 1, four of the five rows are built and reviewed but not live. Nothing else on the list is settled for live. Some items appear twice, once as a check and once as a question to Alpaca, and each says so.
 
 ## 1. Code to have in place first
 
-Rows 1 to 4 are Michael's words. Row 5 is his yes to a proposal in which the builder wrote "before any live trading".
+Rows 1 to 4 come from Michael's decisions. Row 5 is his yes to a proposal in which the builder wrote "before any live trading".
 
 | # | Item | Status | Recorded in |
 |---|---|---|---|
@@ -22,7 +22,7 @@ Rows 1 to 4 are Michael's words. Row 5 is his yes to a proposal in which the bui
 | 2 | A close-out try that starts in the last 5 minutes checks the market clock again before it sells. "Before any live trading." | Built, not live. Group 1 PASS (`close-clock-check-2026-12-22`, `96824a1`); merged after the switch-back | Entries 226 and 229 |
 | 3 | Once fired, the daily loss stop stays in charge for the rest of the day after a `stop` or `flatten`, until `resume`, and the `stop` reply says so. "Before any live trading." | Built, not live. Group 1 PASS at `6ba95cf`, wording fixes group 2 PASS (`loss-stop-stays-2026-12-22`, `e9fa441`); merged after the switch-back | Entries 227, 229 and 234 |
 | 4 | Capped entries wait 3 seconds to fill instead of 5, with the cushion and cap tuned to help fills ("for example signal plus 0.1%, at most 0.5%"). Paper stays at 5 | Open. Recorded with no code, as he asked. It is money code: group 1 | Entry 155, item 5 |
-| 5 | The emergency close-out (used when the database is down) keeps trying, with growing waits up to a fixed number, when its first tries fail | Built, not live. Group 1 PASS, in `main` (`d2d6aba`); it goes live with the switch-back | Entry 225, item 1; archive 34, "The too-large refusal tests"; archive 35, "The emergency close-out's further tries" |
+| 5 | The emergency close-out (used near the close when the database is down or the main loop is stuck) keeps trying, with growing waits up to a fixed number, when its first tries fail | Built, not live. Group 1 PASS, in `main` (`d2d6aba`); it goes live with the switch-back | Entry 225, item 1; archive 34, "The too-large refusal tests"; archive 35, "The emergency close-out's further tries" |
 
 ## 2. Design points Michael still has to decide
 
@@ -54,7 +54,7 @@ What only Alpaca, or a test at Alpaca, can settle. No question has been sent for
 | 15 | Do the two exits stay linked after one of them is replaced? (item 11) | Open, not asked yet; a test would settle it too | Checklist item 2 |
 | 16 | Is a sell larger than the holding always refused with shorting off? (item 13) | Open, not asked yet; a test would settle it too | Checklist item 4 |
 | 17 | How does Alpaca report a short: as a negative share count, or only by its `side` field? The fixes of item 1 assume a negative count | Open, not asked yet; a recorded real case would settle it too. Whether to add it to the checklist is waiting for Michael | Archive 30, the review notes on `e6bc0b4`; archive 35, "Item 7(d) of the handoff above" |
-| 18 | When a take-profit fills in part, does a live account cancel the stop, as paper does within 2 ms, or resize it and keep it live, as Alpaca documents? The stack protects the rest either way | Open. Only paper was measured | Archive 1, "Checks before fix 1" |
+| 18 | When a take-profit fills in part, does a live account cancel the stop, as paper did about 2 ms later on 2026-11-04, or resize it and keep it live, as Alpaca documents? The stack protects the rest either way | Open. Only paper was measured | Archive 1, "Checks before fix 1" |
 | 19 | Do Alpaca's terms, and the exchanges', let his own program use real-time prices with no person watching, and does that count as "non-display use" with its own price? | Open, not found either way | PROJECT_STATE.md, "Open Issues" (runs 1 and 3) |
 | 20 | Why does Alpaca hold market sales for several seconds near the close, and does a live account do the same? Measured on paper only | Open. No documentation was found | `builds/c2-proposal-close-position.md`, sections 4 (F8) and 9 |
 | 21 | Can he get a key that trades but cannot change the account's borrowing cap? The stack's own key can change it, so the cap "stops accidents, not software that changes it on purpose" | Open. The code never raises it past the approved cap | `runs/run-3-deliverable.md`, sections 3.2 and 13 (item 8) |
