@@ -5,28 +5,6 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 **HOW TO READ THIS FILE.** It accretes. An entry is true as of its own date and may be superseded further down without either entry saying so. Use it for history and reasoning. **Measure the present value rather than quoting a number from here.** Cite it by its text and heading, never by line number.
 
 
-The earlier resume notes of 2026-12-14 (Monday, 1:44 AM and 12:22 AM CT) and 2026-12-13 (night, Sunday, 10:10 PM CT), with the lines that introduced them, are in `PROJECT_STATE-archive-16.md`, word for word (split 16, 2026-12-14, about 5:35 PM CT, at the session's stop before a restart). No item in them is still open that the resume note under Current Stage and the C2 log do not carry.
-
-The earlier resume note of 2026-12-13 (evening, Sunday, 5:05 PM CT) and the line that introduced it are in `PROJECT_STATE-archive-15.md`, word for word (split 15, 2026-12-13, about 11:20 PM CT, at the session restart). No item in them is still open that the entries above and the C2 log do not carry.
-
-The earlier resume note of 2026-12-13 (morning, Sunday, 9:59 AM CT) is in `PROJECT_STATE-archive-14.md`, word for word (split 14, 2026-12-13, about 7:05 PM CT, at the session restart). No item in it is still open that the entries above and the C2 log do not carry.
-
-The earlier resume note of 2026-12-12 (evening, Saturday, 6:57 PM CT) is in `PROJECT_STATE-archive-13.md`, word for word (split 13, 2026-12-13, about 11:20 AM CT, at the session restart). No item in it is still open that the entries above and the C2 log do not carry.
-
-The earlier resume note of 2026-12-11 (night, Friday, 7:16 PM CT) is in `PROJECT_STATE-archive-12.md`, word for word (split 12, 2026-12-13, morning, at the session restart). No item in it is still open that the entries below and the C2 log do not carry.
-
-The earlier resume note of 2026-12-11 (evening, Friday, 5:24 PM CT) is in `PROJECT_STATE-archive-11.md`, word for word (split 11, 2026-12-12, evening, at the session restart). No item in it is still open that the entries below and the C2 log do not carry.
-
-The earlier resume notes of 2026-12-11 (Friday, 11:31 AM CT) and 2026-12-10 (night, 9:08 PM CT) are in `PROJECT_STATE-archive-10.md`, word for word (split 10, 2026-12-11, evening, at the session restart). No item in them is still open that the entries below and the C2 log do not carry.
-
-The earlier resume notes of 2026-12-10 (evening, 8:01 PM CT) and 2026-12-10 (evening, about 7:20 PM CT) are in `PROJECT_STATE-archive-9.md`, word for word (split 9, 2026-12-11, at the session restart). No item in them is still open that the entries below and the C2 log do not carry.
-
-The earlier resume notes of 2026-12-09 (night, about 9:20 PM CT), 2026-12-09 (evening, 6:38 PM CT) and 2026-12-08 (night, after 8:28 PM CT) are in `PROJECT_STATE-archive-8.md`, word for word (split 8, 2026-12-10, evening, at the session restart). No item in them is still open that the entries below and the C2 log do not carry.
-
-The earlier resume notes of 2026-12-08 (evening, from 5:46 PM CT) and of 2026-12-08 (about 3:30 PM CT) are in `PROJECT_STATE-archive-7.md`, word for word (split 7, 2026-12-09, at the session restart). No item in them is still open that the entries below and the C2 log do not carry.
-
-The earlier resume note of 2026-12-08 (3:00 AM CT) and the build-night paragraph of 2026-12-08 (about 1:25 AM CT) are in `PROJECT_STATE-archive-6.md`, word for word (split 6, 2026-12-08, evening, at the session restart). No item in them is still open that the entries below and the C2 log do not carry.
-
 ## Current Stage
 
 **Resume note, 2026-12-21 (Monday, 7:38 PM CT, by `date` 20:38 Eastern).** Read the C2 log's "Handoff for the next session (written 7:38 PM CT Monday 2026-12-21, brought up to date about 8:25 PM CT)" first; it replaces the notes below for everything it covers.
@@ -37,93 +15,16 @@ The earlier resume note of 2026-12-08 (3:00 AM CT) and the build-night paragraph
 - **Tuesday's three waits are not set;** the commands are in the handoff (before 10:25 AM CT).
 - Paper trading only; research input for a human decision, never an instruction to act.
 
-The resume note of 2026-12-21 (Monday, 3:19 PM CT) is in `PROJECT_STATE-archive-27.md`, word for word (split 27, 2026-12-21, about 8:45 PM CT, at the session restart). No item in it is still open that the note above and the C2 log do not carry.
-
-The resume note of 2026-12-18 (Friday, 3:18 PM CT) is in `PROJECT_STATE-archive-26.md`, word for word (split 26, 2026-12-21, about 5:23 PM CT, at the session restart). No item in it is still open that the note above and the C2 log do not carry.
-
-The resume notes of 2026-12-17 (Thursday, 11:12 PM and 3:38 PM CT) are in `PROJECT_STATE-archive-25.md`, word for word (split 25, 2026-12-21, about 12:55 PM CT, at the session restart). No item in them is still open that the note above and the C2 log do not carry.
-
-The resume note of 2026-12-16 (Wednesday, 11:07 PM CT) is in `PROJECT_STATE-archive-24.md`, word for word (split 24, 2026-12-18, about 12:50 PM CT (by `date` 12:49), at the session restart). No item in it is still open that the notes above and the C2 log do not carry.
-
-The resume note of 2026-12-16 (Wednesday, 10:21 PM CT) is in `PROJECT_STATE-archive-23.md`, word for word (split 23, 2026-12-17, about 7:42 AM CT (by `date` 07:42), at the session restart). No item in it is still open that the note above and the C2 log do not carry.
-
-The resume notes of 2026-12-16 (Wednesday, 3:12 PM CT) and 2026-12-15 (Tuesday, 8:08 PM CT) are in `PROJECT_STATE-archive-22.md`, word for word (split 22, 2026-12-16, about 10:22 PM CT (by `date` 22:21), at the session's stop before a restart). No item in them is still open that the note above and the C2 log do not carry.
-
-The resume notes of 2026-12-15 (Tuesday, 7:31 PM and 4:48 PM CT), with the line that introduced the first, are in `PROJECT_STATE-archive-21.md`, word for word (split 21, 2026-12-16, about 10:33 AM CT (by `date` 10:33), at the session restart). No item in them is still open that the note above and the C2 log do not carry.
-
-The resume note of 2026-12-15 (Tuesday, 4:20 PM CT) is in `PROJECT_STATE-archive-20.md`, word for word (split 20, 2026-12-15, about 4:58 PM CT, at the session's stop before a restart). No item in it is still open that the note above and the C2 log do not carry.
-
-The resume notes of 2026-12-15 (Tuesday, 1:05 PM CT, with its updates of 3:15 and 3:45 PM) and 2026-12-14 (Monday, 10:00 PM CT) are in `PROJECT_STATE-archive-19.md`, word for word (split 19, 2026-12-15, about 4:20 PM CT, at the session's stop before a restart).
-
-The resume note of 2026-12-14 (Monday, 9:32 PM CT) is in `PROJECT_STATE-archive-18.md`, word for word (split 18, 2026-12-14, about 10:00 PM CT, at the session's stop before a restart). No item in it is still open that the note above and the C2 log do not carry.
-
-The resume note of 2026-12-14 (Monday, 7:25 PM CT) is in `PROJECT_STATE-archive-17.md`, word for word (split 17, 2026-12-14, about 9:32 PM CT, at the session's stop before a restart). No item in it is still open that the note above and the C2 log do not carry.
-
-The Current Stage entries of 2026-12-14 (Monday, 4:09 PM, 3:12 PM, 1:44 AM and 12:22 AM CT) and 2026-12-13 (night, Sunday, 10:10 PM CT), with the lines that introduced them, are in `PROJECT_STATE-archive-16.md`, word for word (split 16, 2026-12-14, about 5:35 PM CT, at the session's stop before a restart). No item in them is still open that the entries above and the C2 log do not carry.
-
-The Current Stage entry of 2026-12-13 (evening, Sunday, 5:05 PM CT) is in `PROJECT_STATE-archive-15.md`, word for word (split 15, 2026-12-13, about 11:20 PM CT, at the session restart). No item in it is still open that the entries above and the C2 log do not carry.
-
-The Current Stage entry of 2026-12-13 (morning, Sunday, 9:59 AM CT) is in `PROJECT_STATE-archive-14.md`, word for word (split 14, 2026-12-13, about 7:05 PM CT, at the session restart). No item in it is still open that the entries above and the C2 log do not carry.
-
-The Current Stage entries of 2026-12-12 (evening, Saturday, 6:57 PM CT and 6:03 PM CT) are in `PROJECT_STATE-archive-13.md`, word for word (split 13, 2026-12-13, about 11:20 AM CT, at the session restart). No item in them is still open that the entries above and the C2 log do not carry.
-
-The Current Stage entry of 2026-12-11 (night, Friday, 7:16 PM CT) is in `PROJECT_STATE-archive-12.md`, word for word (split 12, 2026-12-13, morning, at the session restart). No item in it is still open that the entries above and the C2 log do not carry.
-
-The Current Stage entry of 2026-12-11 (evening, Friday, 5:24 PM CT) is in `PROJECT_STATE-archive-11.md`, word for word (split 11, 2026-12-12, evening, at the session restart). No item in it is still open that the entry above and the C2 log do not carry.
-
-The Current Stage entries of 2026-12-11 (Friday, 11:31 AM CT) and 2026-12-10 (night, 9:08 PM CT) are in `PROJECT_STATE-archive-10.md`, word for word (split 10, 2026-12-11, evening, at the session restart). No item in them is still open that the entry above and the C2 log do not carry.
-
-The Current Stage entries of 2026-12-10 (evening, 8:01 PM CT) and 2026-12-10 (evening, about 7:20 PM CT) are in `PROJECT_STATE-archive-9.md`, word for word (split 9, 2026-12-11, at the session restart). No item in them is still open that the entry above and the C2 log do not carry.
-
-The Current Stage entries of 2026-12-09 (night, about 9:20 PM CT), 2026-12-09 (evening, 6:38 PM CT) and 2026-12-08 (night, after 8:28 PM CT) are in `PROJECT_STATE-archive-8.md`, word for word (split 8, 2026-12-10, evening, at the session restart). No item in them is still open that the entry above and the C2 log do not carry.
-
-The Current Stage entries of 2026-12-08 (evening, from 5:46 PM CT) and of 2026-12-08 (about 3:30 PM CT) are in `PROJECT_STATE-archive-7.md`, word for word (split 7, 2026-12-09, at the session restart). No item in them is still open that the entries above and the C2 log do not carry.
-
-The Current Stage entry of 2026-12-08 (7:31 AM CT) is in `PROJECT_STATE-archive-6.md`, word for word (split 6, 2026-12-08, evening, at the session restart). No item in it is still open that the entry above and the C2 log do not carry.
-
-Current Stage entries from 2026-12-07 (8:05 PM CT) back to 2026-12-07 (evening) are in `PROJECT_STATE-archive-5.md`, word for word (split 5, 2026-12-08, morning, at the session restart). No item in them is still open that the entries above and the C2 log's handoff for this session do not carry.
-
-Current Stage entries from 2026-12-06 (about 3:15 PM CT) back to 2026-12-04 (3:55 PM CT) are in `PROJECT_STATE-archive-4.md`, word for word (split 4, 2026-12-07, night, at the session restart). No item in them is still open that the entries above do not carry.
-
-Current Stage entries from 2026-12-04 (11:05 AM CT) back to 2026-12-03 (3:20 PM CT) are in `PROJECT_STATE-archive-3.md`, word for word (split 3, 2026-12-06, at the session restart). Two open items found in them are carried word for word into "Open Issues".
-
-Current Stage entries from 2026-12-03 (7:46 AM CT) back to 2026-12-02 (9:30 PM CT) are in `PROJECT_STATE-archive-2.md`, word for word (split 2, 2026-12-03, night). One open item found in them is carried word for word into "Open Issues".
-
-Older "Current Stage" entries (2026-12-02, 6:25 PM, back to the start, 2026-10-07) are in `PROJECT_STATE-archive-1.md`, word for word. Open items found in them are carried word for word into "Open Issues".
+(Builder's pointer.) Older resume notes and stage entries are in `PROJECT_STATE-archive-<n>.md`; which archive holds which is listed in `PROJECT_STATE-archive-trim-1.md`, passages P1 and P2.
 
 
 ## Completed
 
-- **2026-11-21. Strategy run 3, bull market winners revised with 1 minute detail and time of day (research, separate from the stacks).** Read `strategy/runs/strategy-run-3-deliverable.md` (source of record), its page `strategy/runs/strategy-run-3-deliverable.html` and `strategy/runs/strategy-run-3-trajectory.md`. Research input, not financial advice.
-- **2026-11-20. Strategy run 2, trading costs and a cost calculator (research, separate from the stacks).** Read `strategy/runs/strategy-run-2-deliverable.md` (source of record), its page `strategy/runs/strategy-run-2-calculator.html` and `strategy/runs/strategy-run-2-trajectory.md`. Research input, not financial or tax advice.
-- **2026-11-06. The early wake-up fix reviewed (group 1 round 3 PASS) and deployed as Fly release v12.** Record: `builds/build-c2-log.md` or `builds/build-c2-log-archive-1.md`, "The early wake-up fix" and "Deploy (2026-11-06, 11:57 PM Central".
-- **2026-11-06. Release 11 built, reviewed (group 2 PASS; group 1 stopped on item 7 in round 2) and deployed as Fly release v11 with the reserve held at 80, per Michael.** Record: `builds/build-c2-log.md` or `builds/build-c2-log-archive-1.md`, "Michael's decisions after the Friday review" to "Deploy (2026-11-06, 11:41 PM Central".
-- **2026-11-06. Friday's session (third load day, v10) reviewed, read only.** Load test holds at 100 orders a minute; six window shares lost their exits to a cancel meeting a fill (caught); the summary missed orders. Record: `builds/build-c2-log.md` or `builds/build-c2-log-archive-1.md`, "Friday 2026-11-06 session review".
-- **2026-11-05. Strategy run 1, how past bull market winners behaved, day by day (descriptive research, separate from the stacks).** Read `strategy/runs/strategy-run-1-deliverable.md` (source of record), its page `strategy/runs/strategy-run-1-deliverable.html` and `strategy/runs/strategy-run-1-trajectory.md`. Research input, not financial advice.
-- **2026-11-05. The speed release built, reviewed (group 1 PASS in round 3, group 2 PASS) and deployed as Fly release v10.** Record: `builds/build-c2-log.md` or `builds/build-c2-log-archive-1.md`, "Michael's decisions for the speed release" to "Deploy (2026-11-05, 6:11 PM Central".
-- **2026-11-05. Thursday's session (second load day, v9) reviewed, read only, from a scheduled run.** Load test inconclusive (peak 86 accepted entries a minute); speed release proposed. Record: `builds/build-c2-log.md` or `builds/build-c2-log-archive-1.md`, "Thursday 2026-11-05 session review".
-- **2026-11-04. Release B built, reviewed PASS, deployed as Fly release v9.** Record: `builds/build-c2-log.md` or `builds/build-c2-log-archive-1.md`, "Release B" and "Release B review".
-- **2026-11-04. Release A built, reviewed PASS, deployed as Fly release v8.** Record: `builds/build-c2-log.md` or `builds/build-c2-log-archive-1.md`, "Release A" and "Release A review".
-- **2026-11-04. Wednesday's session (first load day) reviewed, read only.** Load test inconclusive; close-out false alarm explained; fixes proposed. Record: `builds/build-c2-log.md` or `builds/build-c2-log-archive-1.md`, "Wednesday 2026-11-04 session review".
-- **2026-11-03. Build C2 rounds 7 to 9 and load mode.** Tuesday's session reviewed (loss stop at 8:53 AM, flat). Round 9 code deployed as Fly release v6 and load mode as v7, both reviewed PASS. Record: `builds/build-c2-log.md` or `builds/build-c2-log-archive-1.md`, from "Tuesday 2026-11-03 session review" to "Deploys and close-out".
-- **2026-11-02. Build C2 release v5 deployed** (the round 5 code, `ac4a576`), after review round 6 of the round 6 fixes (`b764741`) returned CHANGES REQUIRED. Record: `builds/build-c2-log.md` or `builds/build-c2-log-archive-1.md`, "Round 6 fixes" and "Review round 6".
-- **2026-11-02. Build C closed.** First paper session run and reviewed from the database, Fly logs and Discord; heartbeat stop and recovery test passed again. Faults and fixes: `builds/build-c-log.md` (closing section) and `builds/build-c2-log.md` or `builds/build-c2-log-archive-1.md` (Job 1).
-- **2026-10-08. Run 1, scope the stack.** Research and recommendation only. Read `runs/run-1-deliverable.md` (the source of record), `runs/run-1-deliverable.html` (an interactive view of the same content) and `runs/run-1-trajectory.md` (how it was reached, with a self-assessment). Five architectures were compared against seven weighted criteria, from 204 live sources accessed that day. The run's strongest pick is option D, a hybrid: a small always-on program for live prices, the settled cash ledger and orders, with Claude on top as the research layer. The lead is thin and conditional, and the deliverable's section 6 says what would overturn it. This is research input for a human decision, never an instruction to act.
-- **2026-10-09. Run 2, scope the stack again with changed context.** Research and recommendation only. Read `runs/run-2-deliverable.md` (the source of record), `runs/run-2-deliverable.html` (an interactive view of the same content) and `runs/run-2-trajectory.md` (how it was reached, with a self-assessment). Five architectures were compared against eight re-derived criteria, from 281 dated sources (170 opened that day, 111 reused from run 1 with their original date). The run's strongest pick is option F: a scheduled core on the Relii stack (Supabase timer and functions, Vercel screen) that fetches prices, applies fixed rules and limits and sends orders, with Claude on top as the research layer. It ties with run 1's pick, option D, at 3.80 of 5, and is chosen on a stated tie-break. The deliverable's section 6 says what would overturn it. This is research input for a human decision, never an instruction to act.
-- **2026-10-13. Run 3, describe the strongest stacks.** Research and recommendation only. Read `runs/run-3-deliverable.md` (the source of record), `runs/run-3-deliverable.html` (an interactive view of the same content) and `runs/run-3-trajectory.md` (how it was reached, with a self-assessment). Four architectures were scored under both drivers (Claude, or software Claude Code writes) against seven criteria, from 130 dated sources (96 opened that day, 34 reused). The strongest pick is option B, the scheduled web app on the Relii stack. It is tied on the arithmetic with option D (always-on worker plus Claude): each is first or within 0.10 of first in 10 of 16 rankings across weightings. B is chosen on a stated judgment (cheaper to be wrong about before a strategy exists), and section 12 says what evidence would make D or C the pick. Two brokers pass every requirement: Tradier and Alpaca. This is research input for a human decision, never an instruction to act.
-- **2026-10-28. Run 3 correction.** Read the correction block at the top of `runs/run-3-deliverable.md` and `runs/run-3-correction-trajectory.md`. Option C's on-demand and flexibility scores rose from 3 to 5 under both drivers, and C's and D's Claude-driver target from 4 to 5. The pick changed from B (tied with D) to C, the always-on worker: software C 4.25, D 4.10, B 4.00; Claude C 3.60, D 3.45, B 3.35. C is first or within 0.10 of first in all 16 rankings. The deliverable and its page were corrected in place and browser-tested. `CLAUDE.md`'s Supabase line now says Micro compute in `us-west-2`. A second commit the same day applied the owner's ruling on section 12, item 6: "hosted code proves hard to manage" lowers ease of running for B, C, D and F, giving software C 4.10, D 3.95, B 3.85, F 3.70 and Claude C 3.45, D 3.45, B 3.20, F 3.05. The base pick is unchanged. This is research input for a human decision, never an instruction to act.
-- **2026-10-28. Run 4, choose the messaging app.** Research and recommendation only. Read `runs/run-4-deliverable.md` (the source of record), the Messaging tab of `runs/run-3-deliverable.html`, and `runs/run-4-trajectory.md` (how it was reached, with a self-assessment). Four apps scored against eight criteria, free tier limits weighted highest (30 of 100), from 77 sources dated that day (73 opened, 4 seen only as search summaries and marked). Strongest pick: Discord on its free plan (4.53), then Telegram (4.28), Matrix (3.63), Slack (2.96); Discord first in 8 of 8 weightings. Run 3's markdown and page updated in place, with a dated "Update, run 4" block under the title. Nothing was created at any vendor. This is research input for a human decision, never an instruction to act.
-- **2026-10-28. Run 5, choose the messaging app with every source read first hand.** Research and recommendation only. Read `runs/run-5-deliverable.md` (the source of record), the Messaging tab of `runs/run-3-deliverable.html`, and `runs/run-5-trajectory.md`. Six apps scored by script against nine criteria (free tier limits 28 of 100, encryption 5) from 89 sources, all opened on 2026-10-28. Strongest pick: Discord on its free plan (4.50), then Telegram (4.18). Run 3's markdown gained one line pointing to run 5; its page was rebuilt and browser-tested. Nothing was created at any vendor. This is research input for a human decision, never an instruction to act.
-- **2026-10-30. Build C, piece 1: foundations.** `CLAUDE.md` override and Tech stack section, `.claude/agents/build-reviewer.md` (byte-exact from the brief), `.gitignore` re-including `.claude/agents/`, `scripts/secret-scan.mjs` with a pre-commit hook, folder layout under `stacks/cyrus/`, stack C's Healthchecks check, read-only smoke checks of Alpaca paper and Discord. Record: `builds/build-c-log.md`, section "Piece 1: foundations". Paper only.
-- **2026-10-30. Build C, piece 2: worker skeleton.** Settings with a paper-only guard (the trading host is a constant, live-shaped keys refused), secret-hiding logger, Discord webhook poster, Healthchecks pinger, test setup, 16 passing tests. Record: `builds/build-c-log.md`, section "Piece 2".
-- **2026-10-30. Build C, piece 4: Alpaca paper connection.** Paper-only trading client, entries always carry a protective stop at Alpaca and are safe to retry, data client with the feed as a setting, 29 passing tests. Paper check: the paper server honours borrowing cap 1 and long only (account left at cap 1, long only); one 1-share SPY round trip proved entry, held stop, duplicate-id safety and close-out. Review status: see the log, section "Piece 4". Record: `builds/build-c-log.md`.
-- **2026-10-30. Build C, piece 4 review and piece 5.** Piece 4 passed review in round 2 (round 1 found that the client could re-allow shorting; fixed). Piece 5: universe from Nasdaq Trader files, placeholder daily screen on consolidated history, live trade stream with the feed as a setting. Record: `builds/build-c-log.md`, sections "Piece 4 review" and "Piece 5".
-- **2026-10-30. Build C, secret scan rework.** Root cause of the piece 2 push refusal: a per-line exemption marker. Removed; rules broader than the known vendor formats (GitHub publishes no regular expressions and lists nothing for Alpaca or Healthchecks); a test runs the real hook against 15 realistic tokens. Record: `builds/build-c-log.md`, "Follow-up on the piece 2 push refusal".
-- **2026-10-30. Build C, pieces 3, 6, 7, 8, 9 (prepared).** Database code and schema file, Discord bot and commands with the morning limits flow, strategy, order gate, close-out, summary, scheduler, entry point, Docker and Fly files. Record: `builds/build-c-log.md`, sections "Piece 3" to "Piece 9".
-- **2026-10-09. `.gitignore` extended.** It now holds `.DS_Store`, `.claude/` and `.playwright-mcp/`.
-- **2026-10-08. Git wired.** Local folder tracks `origin/main` on the private GitHub repo. `.gitignore` holds `.DS_Store`.
+(Builder's pointer.) The list of completed work (2026-10-08 to 2026-11-21) is in `PROJECT_STATE-archive-trim-1.md`, passage P3; later work is in the C2 log.
 
 ## Open Issues
+
+**Backlog: paging part 2, shelved (Michael, 2026-12-21, night; entry 219 of the decisions file).** His words: "Shelve paging part 2: the position cap of 20 keeps open orders far below a 500-leg page, so its risk no longer justifies its cost." Builder's note: unreviewed on `paging-worker-2026-12-15` (`bfda0bd`), left as it is; tonight's measurements on `main` with the per-stock sale lines are in `builds/c2-proposal-paging-on-main-2026-12-21.md`. To reopen it: the full-page guard's alert (branch `full-page-guard-2026-12-21`), or open orders growing toward 500 legs. The position cap applies on normal days only; a load day's open orders were not measured.
 
 **Known limit, accepted (Michael, 2026-12-08, about 7:28 AM CT; no fix):** piece c (the quick sale re-checks the held count, live since `b780bf7`): a stuck retry's full path or a timed-out stop's try may overdraw its reserved share of the request budget by one request (counted as `budget_overdraft`). His words: "Piece c: one request over the reserved share is accepted. Record it as a known limit; no fix."
 
@@ -142,46 +43,40 @@ Older "Current Stage" entries (2026-12-02, 6:25 PM, back to the start, 2026-10-0
 
 Raised by build C on 2026-10-30 (owner's design point, to revisit before any real money): when a carried position is found, the stack sells everything, including today's own positions, and cancels their stops; the owner may want only the unexpected position sold. See `builds/build-c-log.md`, "Michael's decisions after review round 3".
 
+(Builder's pointer, not Michael's words.) Still not confirmed by a test order (note of 2026-11-03): whether Alpaca accepts fractional shares with our entry order (a bracket order); its documentation and forum suggest it does not. One paper test, with Michael's approval, would settle it. Until then, whole shares only; for load days Michael chose option A on 2026-11-03: a live list of 30 symbols priced well under 75 dollars, positions at most 75 dollars (that cap now holds only while a load window is on; see CLAUDE.md, "Hard stop added"). The note is in `PROJECT_STATE-archive-trim-1.md`, passage P28; the sources are in `builds/build-c2-log-archive-1.md`, "Load day: whole shares".
+
 Raised by run 1 on 2026-10-08. Each is quoted and sourced in the run 1 deliverable. None is resolved.
 
 - **Anthropic's terms and a securities agent.** The Consumer Terms that govern a Max plan list relying on the service "to buy or sell securities" or to "receive advice about securities" among prohibited uses. Whether a personal research or trading agent is permitted on a Max plan, and whether the answer differs on the pay-as-you-go API, needs an answer from Anthropic in writing. See the deliverable, section 4.0.1 and section 7.
 - **Market data licensing for a program.** Whether a personal program reading prices counts as "non-display use", and what that costs, is unsettled. See section 4.0.1.
 - **Schwab's interface.** How long its sign-in lasts and whether it reports settled cash rest on community sources only. See section 4.0.2, category 8.
-- **Two items left out of the run 1 commit on purpose.** `.claude/settings.local.json` (a per-machine settings file) and `.playwright-mcp/` (scratch snapshots written by the browser tool). The owner may want both added to `.gitignore`. See the trajectory, decisions D1 and D6.
-- **The HTML was filled in partly by script.** Footnote numbers and source records were inserted mechanically. See the trajectory, decision D21, for the owner to rule on.
+- (Builder's pointer.) Issues recorded as resolved are in `PROJECT_STATE-archive-trim-1.md`, passages P4 to P11.
 
 Raised by run 2 on 2026-10-09. Each is quoted and sourced in the run 2 deliverable. None is resolved.
 
-- **Perpetual contracts for a U.S. resident.** Every onchain venue read (Hyperliquid, trade.xyz, Lighter, Ostium) bars U.S. residents in its own terms, and Liquid defers to them. The one lawful live route found is an index contract at Kalshi, a U.S. regulated exchange, with the money held at a futures broker, not in a wallet. Single stock contracts are filed and pending, the earliest dated November 2, 2026. Whether software can trade there for a retail customer is not verified. See the run 2 deliverable, sections 1.2 and 4.0.1 D.
 - **Three readings of the brief that are the run's, not the owner's.** That an index contract counts as "tracking U.S. equities", that a look-alike index is acceptable, and that "futures are out" means dated futures. See section 4.0.1 D and section 7.
 - **Which day trading rule a broker applies.** The rule that replaced the pattern day trader rule lets brokers keep the old one until October 20, 2027. Interactive Brokers is mixed and Tradier is unconfirmed. See section 4.0.1 B.
 - **Anthropic's terms and an agent that acts alone.** Still open from run 1, now sharper: the Usage Policy effective November 12, 2026 requires review by a qualified person "before it is used to implement a decision" and excludes "applying a fixed rule". Whether a setting Claude writes is a fixed rule is not answered by the text. See section 4.0.1 F and section 7.
 - **A helper sent the owner's email address to sec.gov.** Two requests by a research helper in run 2 carried it in a request header. Not asked for, not approved, cannot be undone, not repeated, and in no file. See the run 2 trajectory, section 2 step 16 and section 6.
-- **Resolved from run 1:** the two items left out of the run 1 commit are now in `.gitignore`, and the owner approved filling the HTML's footnote numbers and source records by script.
 
 Raised by run 3 on 2026-10-13. Each is quoted and sourced in the run 3 deliverable. None is resolved.
 
 - **Anthropic's "qualified person".** The Usage Policy effective November 12, 2026 requires review by "A qualified person" before a personalized buy or sell recommendation "is used to implement a decision". No Anthropic text says whether the account owner can be that person. Twelve yes or no questions for Anthropic are listed in the deliverable, section 11.3.
 - **Which terms govern the Max plan's 100 dollar monthly API credit** is not stated. It decides whether a Claude driver or research layer can run inside the credit.
 - **Program use of market data.** Whether Tradier's and Alpaca's terms, and the exchanges', let the owner's own program use real-time data with no person watching is not found either way.
-- **Supabase "nano".** Resolved 2026-10-28: the owner ruled in the correction brief, and `CLAUDE.md` now says Micro compute in `us-west-2` (Oregon).
-- **Playwright did not connect** during run 3. Resolved 2026-10-28: it connected for the run 3 correction.
 - **Helpers sent a generic browser identification string** in some requests (no personal information in it). Recorded in the run 3 trajectory, section 2, steps 14 and 16, for the owner to rule on.
 - **Resolved from run 2:** which day trading rule Tradier applies (new, for all accounts, from June 4, 2026), and tastytrade (new, confirmed). Interactive Brokers is still not settled. Perpetual contracts are out of scope by the owner's ruling.
 
 Raised by run 4 on 2026-10-28. Each is sourced in the run 4 deliverable. None is resolved.
 
 - **Does Discord hold phone alerts while its desktop app is open?** Only community posts say so. A confirmed holdback makes Discord and Telegram a tie. A five-minute test settles it once a Discord account exists (run 4 deliverable, section 6, item 1).
-- **Does Discord keep free server history forever?** No vendor page limits it, and none promises it. A cap would make Telegram the pick (item 5).
 - **How many bot applications one Discord account may own** is not published. Two stacks need two.
-- **Run 3's Sources tab scrolls sideways on a phone** (long web addresses). It predates run 4 and was left unchanged; a one-line style fix is available if the owner wants it.
 
 Raised by run 5 on 2026-10-28. Each is sourced in the run 5 deliverable. None is resolved.
 
 - **Discord desktop holdback** is still untested (no source was read for it in run 5). The five-minute test in run 5, section 5, settles it once an account exists.
 - **Bot applications per Discord account** are still not published. Two stacks need two.
 - **Signal's "auto-messaging" clause** may or may not cover a personal alert bot; only Signal can say.
-- **Resolved from run 4:** Discord free history (kept for the account's life, no message limit named; an account idle two years may be deleted) and whether a bot can read Michael's messages (yes, by a toggle under 10,000 users, with direct messages and mentions readable regardless). Run 3's Sources tab now wraps at phone width.
 
 ## Decisions
 
@@ -189,21 +84,15 @@ Raised by run 5 on 2026-10-28. Each is sourced in the run 5 deliverable. None is
 | Date       | Decision                                      | Why                                                            |
 | ---------- | --------------------------------------------- | -------------------------------------------------------------- |
 | 2026-10-07 | The agent is for the owner's own trading only | Owner's statement at project setup                             |
-| 2026-10-07 | Stack deliberately left unscoped              | Connector-native and web-app approaches have not been compared |
 | 2026-10-08 | Work proceeds as research runs, each with an auditable trajectory | The owner's iteration method: review the output and the trail, change one lever, compare the next run to the last |
-| 2026-10-08 | Run 1 is stack scoping only, public-market research, no strategy | Keeps the first run falsifiable and the stack decision clean |
 | 2026-10-08 | Private GitHub repo `mtbanta/sib-tech` created, wired during run 1 | Offsite trail and run-to-run diffs |
 | 2026-10-08 | Cost is banded by research, not capped in advance | A ceiling given up front silently deletes options before they are researched |
-| 2026-10-09 | Run 2 changes one lever, context: the owner's answers to run 1's open questions and several changed requirements | Run 1 had to hedge across every possibility because the answers were the owner's to give |
 | 2026-10-09 | Run 1 sources may be reused with their original access dates, and the HTML's footnote numbers and source records may be filled in by script | Owner's ruling in the run 2 brief |
 
-| 2026-10-13 | Run 3 changes two levers, context and instructions, as a stated exception | The owner's answers removed scope (perpetual contracts out), and the new instruction sections are visible on their own |
 | 2026-10-13 | Perpetual contracts out entirely; one broker; consolidated real-time data required; a new margin account | Owner's answers in the run 3 brief |
 | 2026-10-13 | Estimates (build hours, monthly cost) may be given before a stack is chosen | Owner reversed the earlier ruling in the run 3 brief |
 | 2026-10-28 | If Supabase is used, it is Micro compute in `us-west-2` (Oregon), not "nano" | Supabase bills Nano at the Micro price on paid plans (run 3 deliverable, section 13, item 6). Owner's ruling in the correction brief |
 | 2026-10-29 | Build two stacks, C (cyrus, always-on worker on Fly.io, Supabase, Alpaca paper, Discord, Healthchecks.io) then D (dexter), and compare them in paper trading. Paper money only | Michael's ruling in the build C brief (`builds/build-c-brief.md`) |
-| 2026-10-29 | Piece 0 recommendation: one Alpaca login and one Discord account per stack, stack C's on cyrus@sib-tech.co; sharing an Alpaca login only if two live streams are allowed and Alpaca confirms in writing | `builds/build-c-log.md`, Q4. Michael's rulings allow sharing only to avoid a second paid plan |
-| 2026-10-28 | Section 12, item 6 lowers ease of running for every option that runs hosted code (B, C, D and F), not only B | The same fact gets the same score in every option. Owner's ruling after the run 3 correction |
 | 2026-10-30 | Paper test runs on Alpaca's free IEX feed; the feed is a setting (`ALPACA_DATA_FEED`) so `sip` is a later configuration change. No Algo Trader Plus, no live account | Alpaca support: a paper-only login gets IEX only, even with the plan. Owner's ruling. Relaxes the brief's consolidated data requirement |
 | 2026-10-30 | One Discord account (cyrus@sib-tech.co) for both stacks, a separate private server and a separate bot application per stack; stack C accepts commands only from its own server, command channel and the owner's user id | Owner's ruling. Reverses piece 0's one-account-per-stack recommendation |
 | 2026-10-30 | Stack C's Supabase project is created with the Supabase command line tool in the owner's existing organization, West US (Oregon), Micro compute | Owner's ruling (option 1 of piece 0) |
@@ -215,33 +104,11 @@ Raised by run 5 on 2026-10-28. Each is sourced in the run 5 deliverable. None is
 
 ## Runs
 
-Research runs, oldest first. **Lever** is the one thing changed from the previous run: context, workspace, or instructions. Run 1 has no lever because there is no previous run.
-
-| Run | Date | Lever changed | Outcome |
-| :---- | :---- | :---- | :---- |
-| 1 | 2026-10-08 | n/a, first run | Deliverable, trajectory and index written. Stack scoped, not decided. Five architectures compared from 204 dated sources. Strongest by the run's weights: option D, hybrid of an always-on worker plus Claude as the research layer, 3.85 of 5, a thin and conditional lead. Standard self-assessed as met with stated weaknesses (see the trajectory, section 6). |
-
-| 2 | 2026-10-09 | context (Michael's answers and changed requirements) | Deliverable, trajectory and index written. Stack scoped, not decided. Five architectures compared from 281 dated sources (170 new, 111 reused). Strongest by the run's weights: option F, a scheduled core on the Relii stack plus Claude as the research layer, 3.80 of 5, tied with run 1's option D and chosen on a stated tie-break. The scheduled web app alone is 3.70. Perpetual contracts: onchain venues bar U.S. residents, one lawful index contract is live, single stocks are pending. Standard self-assessed as met with stated weaknesses (see the trajectory, section 6). |
-
-| 3 | 2026-10-13 | context and instructions | Deliverable, trajectory and index written. Stack described, not decided. Four options scored under both drivers from 130 dated sources (96 new, 34 reused). Strongest pick: option B, scheduled web app on the Relii stack, 4.00 (software driver) and 3.35 (Claude driver), tied on the arithmetic with option D (4.10 and 3.30) and chosen on a stated judgment. Brokers passing every requirement: Tradier and Alpaca. Cheapest workable B setup 145 dollars a month, 125 of it already paid. Standard self-assessed as met with stated weaknesses (see the trajectory, section 6). |
-
-| 3 correction | 2026-10-28 | none (a correction: option C's on-demand and flexibility scoring, plus a full score audit) | Deliverable and page corrected in place and browser-tested; trajectory and index written. Pick changed from B (tied with D) to C, the always-on worker: software C 4.25, D 4.10, B 4.00, F 3.85; Claude C 3.60, D 3.45, B 3.35, F 3.20. Two inconsistencies fixed: C's on-demand and flexibility (3 to 5) and C's and D's Claude-driver target (4 to 5). Self-assessed as met, with the audit being one session's reading (see the correction trajectory, section 6). Follow-up commit, owner's ruling: item 6 applied to all four options; C first under the software driver (4.10), tied with D under the Claude driver (3.45). |
-
-| 4 | 2026-10-28 | instructions (new question: the messaging app) | Deliverable, trajectory and index written; run 3's deliverable and page updated in place and browser-tested, with a new Messaging tab. Four apps scored by script against eight criteria (free tier limits 30 of 100) from 77 sources dated 2026-10-28 (73 opened, 4 search summaries only). Strongest pick: Discord, free plan, 4.53; Telegram 4.28; Matrix on Element 3.63; Slack free 2.96. A first scoring tie (Telegram 4.43, Discord 4.41) was audited before any conclusion: three score bases were made consistent (push, the command route behind security, Telegram's 24 hour message hold). One fact alone would make Telegram the pick: Discord capping free history or blocking bots from reading messages. Standard self-assessed as met with stated weaknesses (see the trajectory, section 6). |
-
-| 5 | 2026-10-28 | context and instructions (Signal added, encryption preferred, every source read first hand) | Deliverable, trajectory and index written; run 3's page rebuilt (Messaging tab from run 5, Sources tab fixed at phone width) and browser-tested; run 3's markdown gained a one-line note. Six apps scored by script against nine criteria from 89 sources, all opened 2026-10-28. Strongest pick unchanged: Discord, free plan, 4.50; Telegram 4.18; Matrix on Element 3.51; Google Chat 3.38; Signal 2.97; Slack free 2.88. Two facts alone would make Telegram the pick: Discord capping history, or gating message reading for small bots with no direct message exception. Standard self-assessed as met with stated weaknesses (see the trajectory, section 6). |
-
-The full record of each run lives in `runs/`. This table is the index you read first.
+(Builder's pointer.) The index of the research runs (runs 1 to 5, 2026-10-08 to 2026-10-28) is in `PROJECT_STATE-archive-trim-1.md`, passage P18; the runs themselves are in `runs/`.
 
 ## Next Steps
 
-**As of 2026-12-15 (4:20 PM CT, stop before a restart):** see the C2 log's "Handoff for the next session (written 4:20 PM CT Tuesday 2026-12-15, by `date` 16:15): stop before a restart": v73 is live; part 2 of the paging fix is paused on its branch; tonight's work is Michael's five decisions of the evening (entry 202) and the paging designs, each design to him before anything is built.
-
-The Next Steps line of 2026-12-14 (10:00 PM CT) is in `PROJECT_STATE-archive-19.md`, word for word (split 19, 2026-12-15, about 4:20 PM CT, at the session's stop before a restart).
-
-The Next Steps line of 2026-12-14 (9:32 PM CT) is in `PROJECT_STATE-archive-18.md`, word for word (split 18, 2026-12-14, about 10:00 PM CT, at the session's stop before a restart).
-
-The Next Steps lines of 2026-12-14 (7:25 PM and 5:35 PM CT) are in `PROJECT_STATE-archive-17.md`, word for word (split 17, 2026-12-14, about 9:32 PM CT, at the session's stop before a restart).
+(Builder's pointer.) The next steps are in the resume note above and the C2 log's last handoff. Below are only older lines that hold something not recorded as done; the rest are in `PROJECT_STATE-archive-trim-1.md`, passages P19 and P21 to P28.
 
 **As of 2026-12-04 (3:55 PM CT, weekend handoff):** Monday's session starts by reading the C2 log's "Weekend handoff (Friday 2026-12-04, ...)", does the restart archiving of the C2 log and this file, and sets Monday's mid-day and end-of-day waits. Next week, in Michael's order: (1) the `capped on` test day and its review; (2) close-out speed (Alpaca's about 4.9 s hold on the 2:45 market sales, the 3 s move window that cut 5 positions at 10:30, trade-priced moves that did not fill); (3) the guard's false refusals, the `~/.fly/bin/fly` path first; (4) the option C trial. Carried: the wording commit for "not finite" (comments and briefs, group 2); today's group notes; K1's 8 not-settled cases. The paragraphs below stay as history.
 
@@ -251,42 +118,13 @@ The Next Steps lines of 2026-12-14 (7:25 PM and 5:35 PM CT) are in `PROJECT_STAT
 
 **Near-term list (Michael, 2026-11-20, not built yet):**
 - **The carried-position sale gives way to any running close-out**, so only one sale path runs at a time (Michael's words: "the carried-position sale gives way to any running close-out, so only one sale path runs at a time"). Today the carried sale's start checks `closingOut`, which the mid-day and afternoon close-outs never set, so it can run beside them (true on v34 too; group 1's note on the close-out timer, round 2). Money-touching: built and reviewed (group 1 and group 2) when Michael schedules it, not tonight.
-- C: **live in v35 (deployed 2026-11-20, 3:08 PM CT)**: the regular close-out at 2:30 PM on Monday 2026-11-23 only (Michael, 2026-11-20 afternoon; `CLOSEOUT_MINUTES_BEFORE_CLOSE` 30 in `fly.toml`), to see whether Alpaca's hold on market sales follows the clock; Monday's end-of-day review compares it with this week's 2:45 close-outs; back to 15 in an off-hours deploy after Monday's close unless Michael chooses the permanent time first (nothing in the code is tied to the date).
-- The OCO replacement protection for remainders (proposal of 2026-11-19, for Michael's decision).
 
 As of 2026-11-12 (5 AM Central): v19 runs. **Tonight's list (Michael, 2026-11-12, 5 AM):** a time limit on the held-back 5 minute "no protective stop" alert (group 2 round 3's suggestion), proposed before any code (see the C2 log, "Michael's requests of 2026-11-12"). The mid-day review reports the fast sale's count, request cost and effect on remaining requests (`builds/midday-review-brief.md`).
 
-As of 2026-11-06 (11:45 PM Central): v11 runs.
-
-000000. **Monday 2026-11-09 and after:** Monday's review at 3:15 PM (`builds/monday-review-brief.md`; release v12; Michael's pass rule with his dip ruling). Then a proposal (no code until approved) for lighter polling in the flatten command and a larger loss-stop retry budget after the stop fires (see the C2 log, "Michael's decisions after the scaled reserve's round 4"). The scaled reserve is dropped (reserve fixed at 80).
-
-Next Steps items 00000 to 0 (each marked done, 2026-11-07 back to 2026-11-04) are in `PROJECT_STATE-archive-3.md`, word for word (split 3, 2026-12-06).
 
 **Proposals for later (Michael, 2026-11-04 evening). The first two were built in the speed release (v10); the third still stands. Each is proposed to Michael first under the standing rule:**
-- **Live order updates on normal days.** Use release B's `trade_updates` listener on normal days too, so release A's fix 1 reacts to a cancelled stop within about a second instead of 5 to 10 seconds plus a sync.
-- **The daily loss stop goes first.** Its sale always goes ahead of a remainder sale (release A's fix 1) in the one-at-a-time sale queue. Release A's review measured a wait of up to about 20 seconds behind one.
 - **No emergency NOT FLAT after 3:00 for sells sent before the close.** The emergency close-out calls the close-out without the close time, so its wait is capped at 60 seconds and can run past 3:00 (release A review, note 3).
-
-The Next Steps paragraph marked "Done, superseded by item 0 above" (Wednesday 2026-11-04) is in `PROJECT_STATE-archive-3.md`, word for word (split 3, 2026-12-06).
 
 **For after Wednesday 2026-11-04's session, not before (Michael, 2026-11-03). No code changes for these until then; under the standing rule, each is proposed to Michael first:**
 
-1. **Faster order check.** Run the order sync (the missing-exit check, which sells a position left without a protective stop, plus the record update) more often than every 30 seconds, inside the request budget. Propose an interval with its request math before coding. Starting figures: each sync costs at least 2 requests (the day's order list, 1 page per 500 orders, and the positions), plus the sweep while stopped. The worker's other standing work is about 35 a minute, the loss stop and its retries at most 60, and the governor keeps 80 in reserve.
 2. **The reviewer's round 9 note.** A plain `stop` sent after the loss stop has fired, or a `resume` while Alpaca still refuses sales, hands the selling back from the loss stop's budgeted retry to the missing-exit check, one liquidation per position, which brings back v5's request load when many positions cannot be sold. Propose a fix.
-3. **Wording, from Michael's 10:31 AM note.** A `resume` sent while the day's loss is over the limit should reply that the stop stays on until the next trading day, not "Stop cleared". When the account is already flat, the loss stop message should not say "sold everything".
-   - **Also (Michael, 2026-11-03 evening):** when one message holds several limit commands, the bot repeats the full five-line limits list after every line. Consolidate it: one short line per command (for example "position 500: noted"), then the full list once at the end, showing what is decided and what is still waiting. Wording only; proposed first under the standing rule if it touches the limits flow's code paths.
-4. **A load day on Alpaca paper, proposed to Michael first (no code until he approves).** Aim: actually reach 100 entries a minute for about 15 minutes. The proposal must cover:
-   - **Churn:** how the placeholder churns (hold times, which of the 30 live symbols).
-   - **Position size:** small enough that spread and fees cannot trip the loss stop.
-   - **Measurements:** requests a minute from the 5-minute logs, the lowest remaining stock, any rate-limit errors, decision-to-acceptance times, fees, and the close-out.
-   - **Expected cost** in dollars.
-   - **What result would show the 200-a-minute budget does not hold.**
-
-   Starting estimates from Tuesday's data, to be worked through properly in the proposal:
-   - The gate allows one position per symbol at a time, so 100 entries a minute across 30 symbols needs an average hold under about 18 seconds.
-   - Tuesday's trading cost (spread, slippage, the stale free price) was about 0.27 percent of each round trip's value (about 397 dollars on 145,600 dollars of sales). About 1,500 entries in 15 minutes then needs positions of roughly 75 dollars or less to keep that cost near 300 dollars, under the 500 dollar loss stop.
-   - SEC fee on about 110,000 dollars of sales: about 2.30 dollars.
-   - **Whole shares only (added 2026-11-03).** A 75 dollar position cannot buy one share of anything priced above 75 dollars, and Alpaca does not appear to allow fractional shares with our entry order (a bracket order carrying the stop and the take-profit). Alpaca's documentation lists fractional shares only for simple market, limit, stop and stop-limit day orders, and its forum shows bracket orders with fractional shares failing (2021 to 2026) with no staff answer saying otherwise. Not confirmed by a test order; one paper probe on the load day, with Michael's approval, would settle it. Sources and the two options (a list of 30 symbols well under 75 dollars, recommended, or a larger position size with the cost math redone) are in `builds/build-c2-log.md` or `builds/build-c2-log-archive-1.md`, "Load day: whole shares". **Michael chose option A on 2026-11-03:** a live list of 30 symbols priced well under 75 dollars, positions at most 75 dollars, expected cost about 180 to 360 dollars (central about 225) under the 500 dollar loss stop. The full proposal (churn and hold times, the screen change, measurements, the failure criterion) still comes to him for approval after Wednesday's session, before any code.
-
-Older "Next Steps" entries (from "As of 2026-11-02 (night), after build C2 round 6" back to the start, each marked superseded or done) are in `PROJECT_STATE-archive-2.md`, word for word (split 2, 2026-12-03, night).
-

@@ -90,3 +90,73 @@ Yes to R1, S2 and C1 for paging part 2, and yes to rewriting the two tests for t
 ```
 
 **Done with it (the builder's record):** entry 218 of `builds/c2-decisions-in-force.md`. His stop condition is already met: the per-stock sale lines do change the design (the entry above and `builds/c2-proposal-paging-on-main-2026-12-21.md`), so nothing is built on paging until he answers on the measurements. The builder's estimates for the reviews to compare against, all guesses: S2, a stuck sale about 1.5 to 3 s later; C1, a stock whose cancel takes over 6 s sells at the next retry, 20 s later.
+
+## Michael's decision: paging part 2 shelved to the backlog, a full-page guard instead (Monday 2026-12-21, night; received about 9:18 PM CT by `date` 22:18 Eastern), saved verbatim
+
+In the session, after the builder's question on X, R1, S2 and C1. His message, word for word:
+
+```
+No to X, R1, S2 and C1. Shelve paging part 2: the position cap of 20 keeps open orders far below a 500-leg page, so its risk no longer justifies its cost. Record this word for word in the log and the decisions file, and move paging part 2 to the backlog with tonight's measurements. Leave its branch as it is.
+
+Instead, build a guard (group 2, records and alert only, no change to any sell decision): whenever any open-orders read returns a full page (500 legs), store a row and post one alert per day naming the read and the count. Merge it after review so it rides Thursday's switch-back.
+
+Continue with the trim and the short-position fixes as planned, then the messaging cleanups if time allows.
+```
+
+**Done with it (the builder's record):** entry 219 of `builds/c2-decisions-in-force.md`; entry 218 moved to that file's superseded list, and entries 194, 195, 198, 200, 201, 204, 205 and 217 marked replaced in part. Paging part 2 is in PROJECT_STATE.md's Open Issues as backlog, with tonight's measurements (`builds/c2-proposal-paging-on-main-2026-12-21.md`); its branch `paging-worker-2026-12-15` stays at `bfda0bd`. The guard is built on `full-page-guard-2026-12-21`.
+
+**Two facts for the backlog note (the builder's):** the position cap applies on normal days only (`openCapApplies` in `src/gate.ts`: not on load days, not in the afternoon load window). The most orders open at once, held legs counted, was 50 or 51 on each of 2026-12-09, 10, 11, 14 and 15 (archive 25, "The paging finding"); a load day's count was not measured.
+
+## Michael's two decisions: the guard alerts at 400 counted legs, and the documents trim is approved (Monday 2026-12-21, night; received about 9:21 PM CT by `date` 22:21 Eastern), saved verbatim
+
+In the session. His message, word for word:
+
+```
+Two things:
+1. The guard alerts at 400 counted legs (parents plus the exits returned with them), not 500, to leave room for exits Alpaca may count but not return. Store the count on every alert. Record this in the decisions file.
+2. The documents trim: approved. Merge it once the proof that every standing rule is kept word for word passes on main, and report how many tokens a new session's start-up reading saves.
+```
+
+**Done with it (the builder's record):** entry 220 of `builds/c2-decisions-in-force.md`; entry 219 marked replaced in part (its 500); the guard's builder told at 9:21 PM CT. The trim is run again on today's `main` and merged after its proof passes there. His approval names the trim only, so the separate start-up proposal for the decisions file (its index and script) is not merged and still waits for his yes or no.
+
+## Piece 2, short-position fixes 1 and 2: group 1 PASS in round 1, merged into main (written 9:22 PM CT Monday 2026-12-21, by `date` 22:22 Eastern)
+
+- **Branch `short-fixes-main-2026-12-21`:** `3675d66` (`e6bc0b4` cherry-picked, not rebased, because that commit is on GitHub and cited here; the only conflict was the import lines of `commands.ts`) and `4b3c7f2` (14 tests for sales that overlap; no source change). Merged at `4dfd76c`; the merged worker code is the same as the reviewed branch's (`git diff` empty for `stacks`, `scripts`, `.githooks`). Not deployed: it rides Thursday's switch-back.
+- **Tests:** full suite 3,147 of 3,147, by the builder and again by the reviewer. Deliberate breaks: the builder's 11 of 11 caught; the reviewer's 16 of 20, run against the two short-position files only.
+- **For Michael, found by the builder and confirmed by the reviewer; already on `main` and in v80, not from these fixes (simulator):** the gate's last check before a sell may use another sale's copy of the account, by the code up to just under 1 s old. If shares leave in that moment with no open order showing (a late exit fill, a sale by hand), a sell larger than the holding can be sent, for a stock held long too. Measured: 5 sent when 2 were held, at most 350 ms after. In the reviewer's sweep the total of such sells did not rise with change 1 (56 of 56 before, 55 or 56 after). The simulator refused every one; that Alpaca refuses is a guess.
+  - A: a one-stock sale never uses a copy read before its sell was asked (at most 2 more requests for each overlapping sale; the only one that covers long positions; it returns to the window from before change 1, it does not close it). B: a noticed short clears the gate's copy (shorts only). C: a one-stock sale ends at once when its stock is short.
+- **Also for him, not new:** a sale asked for a stock already short does nothing for its rounds (4.9 s at 100 ms a request, 8.7 s at 300 ms). With no room at Alpaca, other stocks then sell 1.1 to 5.7 s later. C would address it.
+- **Follow-ups:** a worker-level test of the short-position wiring (three wiring breaks survived the two files); before live trading, how Alpaca reports a short (the sign) and whether it refuses a sell larger than the holding.
+- **Refusals:** none. **Slips:** `cd` chains and joined commands; two oversized outputs saved by the harness, not opened; a failed checkout whose figures were discarded and rerun.
+
+## Michael's decision: the decisions-file index, yes, with rules (Monday 2026-12-21, night; received about 9:22 PM CT by `date` 22:22 Eastern), saved verbatim
+
+In the session. His message, word for word:
+
+```
+The decisions-file index: yes, with these rules. The index lists every entry in force with a one-line summary and its area (money code, messaging, reviews, deploys, accounts). At start-up a session reads the index only. Before any build, review or deploy, it reads every full entry for the areas that work touches. Reviewers in group 1 always read the full money-code entries. A script check proves the index lists every entry in force, and the decisions file's own check fails if they ever differ. Record this in the decisions file.
+```
+
+**Done with it (the builder's record):** entry 221 of `builds/c2-decisions-in-force.md`. His rules replace the builder's proposal (`builds/c2-proposal-startup-decisions-2026-12-21.md`) wherever they differ: a one-line summary and an area for each entry, not the whole note. The index is built on its own branch after the documents trim is merged, and reviewed under group 2. Until it is merged, a session still reads the decisions file whole.
+
+## Piece 1, the documents trim: merged into main, the proof passes there (Monday 2026-12-21, night, after 9:22 PM CT)
+
+- **Regenerated on `main` `5469d44`** (`4702119` on `docs-trim-2026-12-21`): the same 29 passages as in group 2's round 2, its notes applied. Merged after Michael's approval (entry 220).
+- **The proof on `main`:** `node builds/session-tools/check-docs-trim.mjs`: ALL CHECKS PASSED (CLAUDE.md 47,117 bytes = 38,692 kept + 8,425 moved; PROJECT_STATE.md 55,131 = 18,567 kept + 36,564 moved). In CLAUDE.md one line changed (the list of the log's archives left it) and one pointer line was added; every other line is the same.
+- **Tokens of the start-up reading (an estimate, characters divided by 2.69):** CLAUDE.md 17,509 to 14,629; PROJECT_STATE.md 20,488 to 7,487; the live log 8,431 and the decisions file 144,686 unchanged; in all 191,114 to 175,233, **about 15,900 saved a session**.
+- **At the next split:** the new archive's line goes into `builds/build-c2-log-index.md`, not CLAUDE.md; the count of files and the split number in CLAUDE.md still change; the live log's header should point to that index.
+- **Next:** the decisions-file index (entry 221), on `decisions-index-2026-12-21`, group 2.
+
+## Michael's decision: no per-sale fresh check; a live check and a test of the refusal path instead (Monday 2026-12-21, night; received about 9:30 PM CT by `date` 22:30 Eastern), saved verbatim
+
+In the session, on the builder's question about the gate's copy of the account (option A in the entry on piece 2 above). His message, word for word:
+
+```
+No to the per-sale fresh check: the gap predates change 1, shorting is off on this account and will be off live, the short-position fixes catch any negative count, and the repair adds requests where they are already tight. Record this in the decisions file.
+
+Instead:
+1. Add to builds/live-test-checklist.md: confirm Alpaca refuses a sell larger than the holding on a no-shorting account.
+2. Test only, no new behavior: confirm that when Alpaca refuses a sale as too large, the stack's existing path recovers correctly (re-reads the holding and sells what is actually held, or leaves it protected). If it doesn't, report it as a proposal; don't build.
+```
+
+**Done with it (the builder's record):** entry 222 of `builds/c2-decisions-in-force.md`; item 4 of `builds/live-test-checklist.md`; the test is written on its own branch, `oversize-refusal-test-2026-12-21`, tests only. Options A, B and C of the piece 2 entry are not built. The paper account's setting was read on 2026-12-17: `no_shorting` true, `shorting_enabled` false (archive 30, "The short-position check, part 3: the account's shorting and margin settings (written 3:11 PM CT Thursday 2026-12-17, by `date` 15:10)").

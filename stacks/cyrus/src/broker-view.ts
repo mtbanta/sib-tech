@@ -5,6 +5,7 @@
 import type { Account, AccountConfig, Clock, Position } from "./alpaca-trading.ts";
 import type { Broker } from "./broker.ts";
 import type { Governor } from "./governor.ts";
+import { noteShorts, type OnShort } from "./short-watch.ts";
 
 export interface Snapshot {
   account: Account;
@@ -29,10 +30,13 @@ export class BrokerView {
   // positions that STARTED before such an update is overlaid with it, so the read (which may be older than the update) cannot bring
   // back a position an exit just closed, or hide one an entry just opened. Updates older than a minute are forgotten.
   private fromUpdates = new Map<string, { qty: number; price: number | null; at: number }>();
+  // The short-position check, fix 1 (Michael, 2026-12-17): told about every short a positions read shows (short-watch.ts). Never sends.
+  private readonly onShort: OnShort | undefined;
 
-  constructor(broker: BrokerView["broker"], now: () => number = Date.now) {
+  constructor(broker: BrokerView["broker"], now: () => number = Date.now, onShort?: OnShort) {
     this.broker = broker;
     this.now = now;
+    this.onShort = onShort;
   }
 
   // Account and positions: the two things that change as the stack trades.
@@ -42,6 +46,7 @@ export class BrokerView {
     this.account = account;
     this.positions = positions;
     this.fastStartedAt = started;
+    noteShorts(this.onShort, positions, "positions read");
     for (const [symbol, u] of [...this.fromUpdates]) {
       if (started - u.at > 60_000) this.fromUpdates.delete(symbol);
       else if (u.at >= started) this.apply(symbol, u.qty, u.price);
@@ -52,7 +57,8 @@ export class BrokerView {
   private apply(symbol: string, qty: number, price: number | null): void {
     if (!this.positions) return;
     const rest = this.positions.filter((p) => p.symbol !== symbol);
-    if (!(qty > 1e-9)) {
+    // Fix 1 of the short-position check: a negative count (a short) is held, never flat, so the gate keeps refusing entries on it.
+    if (!(Math.abs(qty) > 1e-9)) {
       this.positions = rest;
       return;
     }
@@ -92,8 +98,9 @@ export class BrokerView {
   // or after it, else a positions read that started at or after it. Null when there is no such news (an older view never answers).
   heldSince(symbol: string, sinceMs: number): boolean | null {
     const u = this.fromUpdates.get(symbol);
-    if (u && u.at >= sinceMs) return u.qty > 1e-9;
-    if (this.positions && this.fastStartedAt >= sinceMs) return this.positions.some((p) => p.symbol === symbol && p.qty > 1e-9);
+    // Fix 1 of the short-position check: a negative count (a short) is held.
+    if (u && u.at >= sinceMs) return Math.abs(u.qty) > 1e-9;
+    if (this.positions && this.fastStartedAt >= sinceMs) return this.positions.some((p) => p.symbol === symbol && Math.abs(p.qty) > 1e-9);
     return null;
   }
 

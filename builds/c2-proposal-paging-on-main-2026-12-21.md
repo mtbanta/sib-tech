@@ -1,5 +1,7 @@
 # Paging part 2 on today's main: what changed, measured, and what Michael decides (2026-12-21, night)
 
+**Decided (Michael, 2026-12-21, night, entry 219 of the decisions file): "No to X, R1, S2 and C1. Shelve paging part 2".** What follows is kept as the backlog's record.
+
 Nothing is built. An analyst merged `paging-worker-2026-12-15` (`bfda0bd`) into `main` (`6e4defe`) in a throwaway copy, since deleted. Everything is measured in the simulator, never at Alpaca, unless marked G (a guess). Research input for a human decision, never an instruction to act. Paper trading only. It follows `c2-proposal-paging-reservations-2026-12-15.md` (R1, S1, S2, C1).
 
 **Finding: main alters the design.** Change 1 (each stock its own sale line) lets several sales run at once. With paging each needs more requests, so together they use up Alpaca's room. None of R1, S1, S2 or C1 addresses that.

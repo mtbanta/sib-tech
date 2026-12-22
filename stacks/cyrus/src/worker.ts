@@ -57,6 +57,7 @@ import { CONTROL_NOT_FLAT, CONTROL_STOP, setPhase, type DayRecord, type NotFlatS
 import { computeDay, formatSummary, isSentEntry, knownOrderIds, sellFillIds, type StopGapDay } from "./summary.ts";
 import { listDaySliced, summaryWindows } from "./summary-listing.ts";
 import { addMinutes, centralClock, dayWord, etDate, etInstant, sessionPhase } from "./time.ts";
+import { noteShorts, shortSentence, shortsOf, ShortWatch, type ShortWhere } from "./short-watch.ts";
 import { PAPER_ONLY } from "./discord.ts";
 import { CLOSEOUT_RETRY_MOST, MIDDAY_NOT_FLAT_ALERT_AFTER_MS, MIDDAY_NOTE_PHASE, MIDDAY_PHASE, MIDDAY_RETRY_MS, blockedNext, lossPast, middayFlat, middayTimes, readHold, readPause, resumedByText, retrySymbols, startupAction, updatePause, type StartupAction } from "./midday.ts";
 import { MIDDAY2_PHASE, MIDDAY2_SKIPPED_PHASE, closeoutName, configureMiddayPauses, currentPause, lateResumeLine, midday2Flat, pauseFlat, pauseName, readPause2, secondPauseAt, secondPauseSkipWhy, twoPauses, type PauseNo } from "./midday.ts";
@@ -315,6 +316,9 @@ export class Worker {
   private readonly sessions: NextSessionFinder;
   private readonly calendarNoteMissed = new Set<string>(); // the dates whose missing calendar line was logged (once each)
   private readonly view: BrokerView;
+  // The short-position check, fix 1 (Michael, 2026-12-17; short-watch.ts): every short a positions read or a live update shows, one stored
+  // `short_position_seen` row per symbol and place a day (at most 50 a day) and one alert naming Michael per symbol a day. Never sends an order.
+  readonly shortWatch: ShortWatch;
   private readonly digest = new TradeDigest();
   private readonly liquidator: Liquidator;
   private readonly sellGate: SellGate;
@@ -461,6 +465,12 @@ export class Worker {
 
   constructor(deps: WorkerDeps) {
     this.d = deps;
+    this.shortWatch = new ShortWatch({
+      now: () => deps.now().getTime(),
+      dateOf: (ms) => etDate(new Date(ms)),
+      row: (fields) => deps.log?.("warn", "short_position_seen", fields),
+      alert: (text) => void this.say("alerts", text, { mentionOwner: true }).catch(() => undefined),
+    });
     // Michael's request A of 2026-12-06: the two pause times from the settings, set once for this process (midday.ts).
     if (typeof deps.settings.middayPause1Minutes === "number") configureMiddayPauses({ first: deps.settings.middayPause1Minutes, second: deps.settings.middayPause2Minutes ?? null });
     this.budget = deps.budget ?? new RequestBudget({ now: () => deps.now().getTime(), remaining: () => deps.governor.budget(), log: (e, data) => deps.log?.("info", e, data) });
@@ -476,7 +486,7 @@ export class Worker {
       return r.at;
     } });
     this.sessions = new NextSessionFinder(deps.broker);
-    this.view = new BrokerView(deps.broker, () => deps.now().getTime());
+    this.view = new BrokerView(deps.broker, () => deps.now().getTime(), (symbol, qty, where) => this.shortWatch.seen(symbol, qty, where));
     this.protectFirst = new ProtectFirst({ now: () => deps.now().getTime(), heldSince: (symbol, sinceMs) => this.view.heldSince(symbol, sinceMs), stuck: this.syncMemory.stuck, freshStops: this.syncMemory.freshStops, timedOutStops: this.syncMemory.timedOutStops, log: (e, data) => deps.log?.("info", e, data) });
     this.syncMemory.protectFirst = this.protectFirst;
     this.budget.p2GivesWay = () => this.protectFirst.p2GivesWay();
@@ -519,6 +529,8 @@ export class Worker {
       waitCancelled: (ids, ms) => this.cancelSeen.wait(ids, ms),
       // The close-out fix: read only by a sale of the whole account.
       ended: this.endedReports,
+      // The short-position check, fix 1: the sale's own positions reads (no extra read).
+      onShort: (symbol, qty, where) => this.shortWatch.seen(symbol, qty, where),
       // The moved take-profit (Michael's decision of 2026-11-18): each replace only with room above the urgent floor for the `n` requests the
       // move phase asks for (1 plus its own replaces sent and not yet answered, since option A, group 1 round 1 B1).
       ...(latestQuotes ? { moves: { quotes: (symbols: string[]) => latestQuotes(symbols), stopsFor: (legs: Array<{ legId: string; groupId: string; symbol: string }>) => this.stopsForMoves(legs), watch: this.moveWatch, room: (n: number) => this.budget.urgentRoom(n), live: () => this.orderStreamLive(), isRaisedStop: (o: Order) => this.trail.isRaisedStop(o) } } : {}),
@@ -1148,6 +1160,8 @@ export class Worker {
       syncMemory: this.syncMemory,
       governor: this.d.governor,
       log: (e: string, data?: Record<string, unknown>) => this.d.log?.("info", e, data),
+      // The short-position check, fix 1: the order sync's and the loss stop retry's positions reads (no extra read).
+      onShort: (symbol: string, qty: number, where: ShortWhere) => this.shortWatch.seen(symbol, qty, where),
       onBareSale: (sale: { symbol: string; shares: number; takeProfit: number | null; atMs: number; clientOrderId?: string }) => this.stopGap.onSale(sale),
       onFreshStop: (x: { symbol: string; shares: number; cappedPartial?: boolean }) => this.stopGap.onFreshStop(x),
       // Capped entries (log only): the `capped_entry` row saying shares were bought after the cancel (entry-expiry.ts). Never throws.
@@ -1244,7 +1258,7 @@ export class Worker {
   }
 
   private closeoutDeps() {
-    return { broker: this.d.broker, liquidator: this.liquidator, store: this.d.store, now: this.d.now, say: (c: Channel, t: string, o?: { mentionOwner?: boolean }) => this.say(c, t, o), sleep: this.d.sleep, log: (e: string, data?: Record<string, unknown>) => this.d.log?.("info", e, data), waitEvent: (symbols: ReadonlySet<string>, ms: number) => this.waitEvent(symbols, ms) };
+    return { broker: this.d.broker, liquidator: this.liquidator, store: this.d.store, now: this.d.now, say: (c: Channel, t: string, o?: { mentionOwner?: boolean }) => this.say(c, t, o), sleep: this.d.sleep, log: (e: string, data?: Record<string, unknown>) => this.d.log?.("info", e, data), waitEvent: (symbols: ReadonlySet<string>, ms: number) => this.waitEvent(symbols, ms), onShort: (symbol: string, qty: number, where: ShortWhere) => this.shortWatch.seen(symbol, qty, where) };
   }
 
   private statusLines(): string[] {
@@ -1626,7 +1640,11 @@ export class Worker {
       return "checked";
     }
     if (!(this.notFlat || outside)) return "checked";
-    const held = (await this.d.broker.listPositions()).map((p) => p.symbol);
+    const positionsHeld = await this.d.broker.listPositions();
+    const held = positionsHeld.map((p) => p.symbol);
+    // The short-position check (fixes 1 and 2): a short is noticed and named as one the stack cannot close.
+    noteShorts((symbol, qty, where) => this.shortWatch.seen(symbol, qty, where), positionsHeld, "not-flat check");
+    const shorts = shortsOf(positionsHeld);
     const date = etDate(now);
     if (held.length === 0) {
       if (!this.notFlat) return "checked";
@@ -1643,7 +1661,9 @@ export class Worker {
     }
     if (!this.notFlat) {
       await this.setNotFlat(true, held, date);
-      await this.say("alerts", `**Michael: positions are held outside the session (${held.join(", ")}) and nothing had flagged it.** Flagged as not flat: no entries until the account is flat, and I will sell at the next open. You can also close by hand in Alpaca.`, { mentionOwner: true });
+      const longs = held.filter((sym) => !shorts.some((x) => x.symbol === sym));
+      if (shorts.length > 0) await this.say("alerts", `**Michael: positions are held outside the session (${held.join(", ")}) and nothing had flagged it.** Flagged as not flat: no entries until the account is flat.${longs.length > 0 ? ` I will sell ${longs.join(", ")} at the next open.` : ""} ${shortSentence(shorts)}`, { mentionOwner: true });
+      else await this.say("alerts", `**Michael: positions are held outside the session (${held.join(", ")}) and nothing had flagged it.** Flagged as not flat: no entries until the account is flat, and I will sell at the next open. You can also close by hand in Alpaca.`, { mentionOwner: true });
     } else if (!this.notFlatSaved && this.notFlatSaveRetry.due(now.getTime())) {
       await this.setNotFlat(true, held, date); // the earlier save failed (database down): save it again, on the backoff
     }
@@ -3296,6 +3316,8 @@ export class Worker {
       closeOrder: (id, patch) => (store.updateOrderSoon ? store.updateOrderSoon(id, patch) : store.updateOrder(id, patch)),
       dropPosition: (symbol) => this.view.dropPosition(symbol),
       setPosition: (symbol, qty, price) => this.view.setPositionFromUpdate(symbol, qty, price),
+      // The short-position check, fix 1: a fill's position_qty below zero.
+      onShort: (symbol, qty) => this.shortWatch.seen(symbol, qty, "live update"),
       onExitEnded: (clientOrderId) => this.syncMemory.mustLook.add(clientOrderId),
       onLegEnded: (clientOrderId, x, event) => this.hiddenStopEnded(clientOrderId, x, event),
       onStopCancelled: (info) => {

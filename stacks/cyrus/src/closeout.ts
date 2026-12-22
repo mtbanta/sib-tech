@@ -10,6 +10,7 @@ import type { Broker } from "./broker.ts";
 import type { Store } from "./store.ts";
 import { ownOpenSellQty, type LiquidateResult, type Liquidator, type Say } from "./sells.ts";
 import { centralClock } from "./time.ts";
+import { noteShorts, shortSentence, shortsOf, type OnShort } from "./short-watch.ts";
 
 export interface CloseoutDeps {
   broker: Broker;
@@ -22,6 +23,8 @@ export interface CloseoutDeps {
   // The speed release, item 9: a pause that ends early (true) at a live order update for one of these symbols (a fill of the
   // close-out's own sell), so the wait for those fills ends at the event; the 2 second look stays as the backstop.
   waitEvent?: (symbols: ReadonlySet<string>, ms: number) => Promise<boolean>;
+  // The short-position check, fix 1 (Michael, 2026-12-17): told about every short this close-out's own positions reads show. Never sends.
+  onShort?: OnShort;
 }
 
 export interface CloseoutResult {
@@ -123,15 +126,21 @@ export async function closeOut(d: CloseoutDeps, tradeDate: string, options: Clos
   const marketClosed = clock ? !clock.isOpen : options.closeAt !== undefined && d.now() >= options.closeAt;
   if (marketClosed) {
     let held: string[];
+    let closedShorts: Array<{ symbol: string; qty: number }> = [];
     try {
-      held = (await d.broker.listPositions()).map((p) => p.symbol);
+      const ps = await d.broker.listPositions();
+      held = ps.map((p) => p.symbol);
+      closedShorts = shortsOf(ps);
+      noteShorts(d.onShort, ps, "close-out");
     } catch {
       held = [UNREAD_POSITIONS];
     }
     if (held.length > 0) {
       if (alert) {
-        await d.say("alerts", `**Michael: NOT FLAT and the market is closed: ${held.join(", ")}.** I will not queue sell orders after hours. I will sell at the next open, or close by hand in Alpaca now.`, { mentionOwner: true });
-        await d.say("commands", `**Michael: NOT FLAT: ${held.join(", ")}.** The market is closed, so nothing was sent. I will sell at the next open unless you close by hand first.`);
+        // Fix 2 of the short-position check: a short is named as one the stack cannot close (nothing is added for long positions).
+        const shortWords = closedShorts.length > 0 ? ` ${shortSentence(closedShorts)}` : "";
+        await d.say("alerts", `**Michael: NOT FLAT and the market is closed: ${held.join(", ")}.** I will not queue sell orders after hours. I will sell at the next open, or close by hand in Alpaca now.${shortWords}`, { mentionOwner: true });
+        await d.say("commands", `**Michael: NOT FLAT: ${held.join(", ")}.** The market is closed, so nothing was sent. I will sell at the next open unless you close by hand first.${shortWords}`);
         await d.store.addEvent("error", "closeout_not_flat", { remaining: held, marketClosed: true }).catch(() => undefined);
       }
       return { flat: false, remaining: held, deferred: true };
@@ -145,11 +154,15 @@ export async function closeOut(d: CloseoutDeps, tradeDate: string, options: Clos
   const res = await d.liquidator.flatten({ reason: path === "midday" ? "mid-day close-out" : "close-out", tradeDate, recordCloseoutLooks: true, ...(waitForOwn ? { returnWhenOnlyOwnSells: true } : {}), ...(options.maxRounds !== undefined ? { maxRounds: options.maxRounds } : {}), ...(options.onlySymbols ? { only: options.onlySymbols } : {}), ...(options.r1 ? { r1: options.r1 } : {}) });
   let flat = res.flat;
   let remaining = res.remaining;
+  // Fix 2 of the short-position check: the shorts the latest positions read showed (the sale's, then this close-out's own), for the wording.
+  let shorts: Array<{ symbol: string; qty: number }> = res.shorts ?? [];
   if (options.onlySymbols) {
     try {
       const held = await d.broker.listPositions();
       flat = held.length === 0;
       remaining = held.map((p) => p.symbol);
+      shorts = shortsOf(held);
+      noteShorts(d.onShort, held, "close-out");
     } catch {
       flat = false;
       remaining = [UNREAD_POSITIONS];
@@ -185,17 +198,27 @@ export async function closeOut(d: CloseoutDeps, tradeDate: string, options: Clos
           stillWorking = false;
           break;
         }
+        // Fix 2 of the short-position check: a short is never covered by a sell of ours; it is reported at once, not at the deadline.
+        shorts = shortsOf(held);
+        if (shorts.length > 0) {
+          noteShorts(d.onShort, held, "close-out");
+          stillWorking = false;
+          break;
+        }
         // Fix B (Michael's approval of 2026-11-10): open orders are read on timed looks only. Before, a look brought forward by an
         // update made `look` 0, and 0 % 5 is 0, so the check ran on it (on 2026-11-10 the wait ended after 544 ms).
         let coverChecked = false; // question 5: this look read the open orders and found every share held covered by a sell of ours
         if (!early && look % OWN_SELLS_ORDERS_EVERY === 0) {
           const open = (await d.broker.listOrdersPaged("open", "2000-01-01T00:00:00Z", 5, "the close-out's wait for its own sales")).orders;
-          const covered = (ps: Array<{ symbol: string; qty: number }>) => ps.every((p) => ownOpenSellQty(open, p.symbol) >= p.qty - 1e-6);
+          // Fix 2 of the short-position check: a negative count (a short) is not covered (for a long position the added test is always true).
+          const covered = (ps: Array<{ symbol: string; qty: number }>) => ps.every((p) => p.qty > 1e-9 && ownOpenSellQty(open, p.symbol) >= p.qty - 1e-6);
           if (!covered(held)) {
             // Fix B: a sale that filled between the positions read and the orders read looks gone. Positions are read once more
             // before ending: only a symbol still held without a working sell of ours ends the wait.
             const again = await d.broker.listPositions();
             remaining = again.map((p) => p.symbol);
+            shorts = shortsOf(again);
+            noteShorts(d.onShort, again, "close-out");
             if (again.length === 0) {
               flat = true;
               stillWorking = false;
@@ -241,7 +264,7 @@ export async function closeOut(d: CloseoutDeps, tradeDate: string, options: Clos
   } catch {
     goneWithoutOwnSale = null;
   }
-  await d.store.addEvent(flat ? "info" : "error", "closeout_result", { path, flat, remaining: flat ? [] : remaining, sold: res.sold, goneWithoutOwnSale, errors: res.errors.slice(0, 8), waitedMs, steps: res.steps ?? null, timing, ...(res.closeoutChecks ? { checks: res.closeoutChecks } : {}) }).catch(() => undefined);
+  await d.store.addEvent(flat ? "info" : "error", "closeout_result", { path, flat, remaining: flat ? [] : remaining, sold: res.sold, goneWithoutOwnSale, errors: res.errors.slice(0, 8), waitedMs, steps: res.steps ?? null, timing, ...(res.closeoutChecks ? { checks: res.closeoutChecks } : {}), ...(!flat && shorts.length > 0 ? { shorts } : {}) }).catch(() => undefined);
   if (flat) {
     // Flat, but something went wrong on the way (a sell was refused and had to be repeated): say so. Waiting for Alpaca to fill
     // our own sells, or Alpaca saying a cancel was already under way, is not a problem.
@@ -256,17 +279,20 @@ export async function closeOut(d: CloseoutDeps, tradeDate: string, options: Clos
     return path === "midday" ? { flat: true, remaining: [] } : finishFlat(d);
   }
   if (alert) {
+    // Fix 2 of the short-position check: a short still held is named as one the stack cannot close. Nothing is added without one.
+    const shortsLeft = shorts.filter((x) => remaining.includes(x.symbol));
+    const shortWords = shortsLeft.length > 0 ? ` ${shortSentence(shortsLeft)}` : "";
     if (stillWorking) {
       const sentAt = sells.length > 0 ? centralClock(new Date(sells[0]!.at)) : "earlier";
       const n = sells.filter((x) => remaining.includes(x.symbol)).length || remaining.length;
       const why = `${n} sell${n === 1 ? "" : "s"} sent at ${sentAt} for ${remaining.join(", ")}; Alpaca had not filled ${n === 1 ? "it" : "them"} by ${centralClock(d.now())}.`;
-      await d.say("alerts", `**Michael: NOT FLAT after the close-out: ${remaining.join(", ")}.** ${why} Please check Alpaca now.`.slice(0, 1800), { mentionOwner: true });
-      await d.say("commands", `**Michael: NOT FLAT after the close-out: ${remaining.join(", ")}.** ${why}`);
+      await d.say("alerts", `**Michael: NOT FLAT after the close-out: ${remaining.join(", ")}.** ${why} Please check Alpaca now.${shortWords}`.slice(0, 1800), { mentionOwner: true });
+      await d.say("commands", `**Michael: NOT FLAT after the close-out: ${remaining.join(", ")}.** ${why}${shortWords}`);
     } else {
       const last = errors.length > 0 ? errors[errors.length - 1] : res.errors[res.errors.length - 1];
       const why = last ? ` Last problem: ${last}` : "";
-      await d.say("alerts", `**Michael: NOT FLAT after the close-out: ${remaining.join(", ")}.** Please check Alpaca now and close by hand.${why}`.slice(0, 1800), { mentionOwner: true });
-      await d.say("commands", `**Michael: NOT FLAT after the close-out: ${remaining.join(", ")}.**`);
+      await d.say("alerts", `**Michael: NOT FLAT after the close-out: ${remaining.join(", ")}.**${shortWords} Please check Alpaca now and close by hand.${why}`.slice(0, 1800), { mentionOwner: true });
+      await d.say("commands", `**Michael: NOT FLAT after the close-out: ${remaining.join(", ")}.**${shortWords}`);
     }
   }
   return { flat: false, remaining };

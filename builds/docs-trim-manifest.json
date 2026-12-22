@@ -1,0 +1,337 @@
+{
+  "base": "5469d44",
+  "note": "Every passage moved by the documents trim of 2026-12-21, with why it is not in force (the builder's reading), and every line added. Read by builds/session-tools/check-docs-trim.mjs.",
+  "moved": [
+    {
+      "id": "C1",
+      "file": "CLAUDE.md",
+      "to": "builds/build-c2-log-index.md",
+      "title": "The archives of the C2 log and what each holds",
+      "reason": "A file index, not a rule: which numbered archive holds which stretch of the log, and when it was split. The rule on archiving and the sentence that says what \"The C2 log\" means stay in CLAUDE.md.",
+      "bytes": 8425,
+      "sha256": "5fd165e98803e6e054fdaf93132d29d01f719ca8ab073e4c61836e53eaa28c81",
+      "begins": "`builds/build-c2-log-archive-33.md` (the whole log at `ffb083c`: the split 32 header with its copies",
+      "pointer": "(builder's pointer: each archive, `builds/build-c2-log-archive-<n>.md`, and what it holds is listed in `builds/build-c2-log-index.md`; at each split the new archive's entry is added there; in this paragraph only the split named above and the count of files below change)"
+    },
+    {
+      "id": "P1",
+      "file": "PROJECT_STATE.md",
+      "to": "PROJECT_STATE-archive-trim-1.md",
+      "title": "Pointer lines to archives 6 to 16 (above Current Stage)",
+      "reason": "Pointers only: each says where an older resume note is and that nothing in it is still open that later entries do not carry.",
+      "bytes": 3230,
+      "sha256": "885e5c1764a43490d806f63f2d6d66b5382607b97b6cbf384fea7e712a1a3664",
+      "begins": "The earlier resume notes of 2026-12-14 (Monday, 1:44 AM and 12:22 AM CT) and 2026-12-13 (night, Sund",
+      "pointer": ""
+    },
+    {
+      "id": "P2",
+      "file": "PROJECT_STATE.md",
+      "to": "PROJECT_STATE-archive-trim-1.md",
+      "title": "Pointer lines to archives 1 to 27 (under Current Stage)",
+      "reason": "Pointers only: each says where an older resume note or stage entry is. The open items that splits 1 to 3 found in them are in Open Issues, which stays; later pointers (all but split 19's, which says nothing on it) say no item is open that is not carried.",
+      "bytes": 7403,
+      "sha256": "8e47a6b8d6e4134104c28375e046a060f363c0aa24d624895cc7ed6d0a91d87d",
+      "begins": "The resume note of 2026-12-21 (Monday, 3:19 PM CT) is in `PROJECT_STATE-archive-27.md`, word for wor",
+      "pointer": "(Builder's pointer.) Older resume notes and stage entries are in `PROJECT_STATE-archive-<n>.md`; which archive holds which is listed in `PROJECT_STATE-archive-trim-1.md`, passages P1 and P2.\n\n\n"
+    },
+    {
+      "id": "P3",
+      "file": "PROJECT_STATE.md",
+      "to": "PROJECT_STATE-archive-trim-1.md",
+      "title": "The Completed list",
+      "reason": "History: work finished between 2026-10-08 and 2026-11-21, nearly every entry naming its own record (the two git set-up entries of October name none).",
+      "bytes": 11585,
+      "sha256": "726d18e5e92d7ad631ff239c5c491b7ae23079fab617a84a675d1ac8ad91b1dd",
+      "begins": "- **2026-11-21. Strategy run 3, bull market winners revised with 1 minute detail and time of day (re",
+      "pointer": "(Builder's pointer.) The list of completed work (2026-10-08 to 2026-11-21) is in `PROJECT_STATE-archive-trim-1.md`, passage P3; later work is in the C2 log.\n\n"
+    },
+    {
+      "id": "P4",
+      "file": "PROJECT_STATE.md",
+      "to": "PROJECT_STATE-archive-trim-1.md",
+      "title": "Open Issues, run 1: two items left out of the commit",
+      "reason": "Resolved: \"the two items left out of the run 1 commit are now in `.gitignore`\" (passage P6).",
+      "bytes": 277,
+      "sha256": "71ae93ca0d41fd6140f5b37c00fed780506458b61549b68e0bfcc7af21633154",
+      "begins": "- **Two items left out of the run 1 commit on purpose.** `.claude/settings.local.json` (a per-machin",
+      "pointer": "- (Builder's pointer.) Issues recorded as resolved are in `PROJECT_STATE-archive-trim-1.md`, passages P4 to P11.\n"
+    },
+    {
+      "id": "P5",
+      "file": "PROJECT_STATE.md",
+      "to": "PROJECT_STATE-archive-trim-1.md",
+      "title": "Open Issues, run 1: the HTML filled in by script",
+      "reason": "Resolved: the owner approved it (passage P6; also the Decisions table, 2026-10-09).",
+      "bytes": 171,
+      "sha256": "862d40b715e3689671f1c1f71af39b36c13f029b893761d394f0d6431393a49a",
+      "begins": "- **The HTML was filled in partly by script.** Footnote numbers and source records were inserted mec",
+      "pointer": ""
+    },
+    {
+      "id": "P7",
+      "file": "PROJECT_STATE.md",
+      "to": "PROJECT_STATE-archive-trim-1.md",
+      "title": "Open Issues, run 2: perpetual contracts",
+      "reason": "Out of scope by the owner's ruling (the line \"Resolved from run 2\" and the Decisions table, 2026-10-13, both of which stay).",
+      "bytes": 536,
+      "sha256": "2626b1be6cf36bbe601d2a7b6eac96a5675e2885986532be23507c5bd900f9f4",
+      "begins": "- **Perpetual contracts for a U.S. resident.** Every onchain venue read (Hyperliquid, trade.xyz, Lig",
+      "pointer": ""
+    },
+    {
+      "id": "P6",
+      "file": "PROJECT_STATE.md",
+      "to": "PROJECT_STATE-archive-trim-1.md",
+      "title": "Open Issues, run 2: resolved from run 1",
+      "reason": "A record that two issues are resolved.",
+      "bytes": 184,
+      "sha256": "7275466eeca0f937c0427d3f624328a09007f1ca4cb64e9753195b85ee94108f",
+      "begins": "- **Resolved from run 1:** the two items left out of the run 1 commit are now in `.gitignore`, and t",
+      "pointer": ""
+    },
+    {
+      "id": "P8",
+      "file": "PROJECT_STATE.md",
+      "to": "PROJECT_STATE-archive-trim-1.md",
+      "title": "Open Issues, run 3: Supabase nano",
+      "reason": "Marked resolved 2026-10-28 in its own text; the rule is in CLAUDE.md.",
+      "bytes": 149,
+      "sha256": "b7e9e7cb3b52d9a9a4d61c398cfa1922d94b1881e9324462c3cbc8f70c728fd4",
+      "begins": "- **Supabase \"nano\".** Resolved 2026-10-28: the owner ruled in the correction brief, and `CLAUDE.md`",
+      "pointer": ""
+    },
+    {
+      "id": "P9",
+      "file": "PROJECT_STATE.md",
+      "to": "PROJECT_STATE-archive-trim-1.md",
+      "title": "Open Issues, run 3: Playwright",
+      "reason": "Marked resolved 2026-10-28 in its own text.",
+      "bytes": 107,
+      "sha256": "d083491ad5f934cb9c9095eed0c746362f52e2603290252ab829724a491fafd9",
+      "begins": "- **Playwright did not connect** during run 3. Resolved 2026-10-28: it connected for the run 3 corre",
+      "pointer": ""
+    },
+    {
+      "id": "P10",
+      "file": "PROJECT_STATE.md",
+      "to": "PROJECT_STATE-archive-trim-1.md",
+      "title": "Open Issues, run 4: Discord's free history",
+      "reason": "Resolved in run 5 (passage P11).",
+      "bytes": 146,
+      "sha256": "0ae26037c29f95f414a9436b7961da2099363691f32ec9e660acc68f37c9e32f",
+      "begins": "- **Does Discord keep free server history forever?** No vendor page limits it, and none promises it.",
+      "pointer": ""
+    },
+    {
+      "id": "P11a",
+      "file": "PROJECT_STATE.md",
+      "to": "PROJECT_STATE-archive-trim-1.md",
+      "title": "Open Issues, run 4: the Sources tab on a phone",
+      "reason": "Resolved in run 5: the tab now wraps at phone width (passage P11).",
+      "bytes": 175,
+      "sha256": "69b8ed6492035e49c038810be915190681373d7dd9602ee6ec2f0d5b6728c1cf",
+      "begins": "- **Run 3's Sources tab scrolls sideways on a phone** (long web addresses). It predates run 4 and wa",
+      "pointer": ""
+    },
+    {
+      "id": "P11",
+      "file": "PROJECT_STATE.md",
+      "to": "PROJECT_STATE-archive-trim-1.md",
+      "title": "Open Issues, run 5: resolved from run 4",
+      "reason": "A record that issues of run 4 are resolved.",
+      "bytes": 330,
+      "sha256": "3c3a548613b5cbf0355a657614249c9f45f77a4c78d82fdb4764de52a0207486",
+      "begins": "- **Resolved from run 4:** Discord free history (kept for the account's life, no message limit named",
+      "pointer": ""
+    },
+    {
+      "id": "P12",
+      "file": "PROJECT_STATE.md",
+      "to": "PROJECT_STATE-archive-trim-1.md",
+      "title": "Decisions: stack left unscoped (2026-10-07)",
+      "reason": "Superseded by the decision of 2026-10-29 to build two stacks, which stays.",
+      "bytes": 128,
+      "sha256": "ff8ec39621618901968b2c1ba6cce513776f529194950a1a68b1b71074e61f66",
+      "begins": "| 2026-10-07 | Stack deliberately left unscoped              | Connector-native and web-app approach",
+      "pointer": ""
+    },
+    {
+      "id": "P13",
+      "file": "PROJECT_STATE.md",
+      "to": "PROJECT_STATE-archive-trim-1.md",
+      "title": "Decisions: run 1's scope",
+      "reason": "Spent: about run 1 only, which is finished.",
+      "bytes": 145,
+      "sha256": "1054462e939875f948a2b4c4c29e982e5a7522dc889f29c225cbd8cdce123a53",
+      "begins": "| 2026-10-08 | Run 1 is stack scoping only, public-market research, no strategy | Keeps the first ru",
+      "pointer": ""
+    },
+    {
+      "id": "P14",
+      "file": "PROJECT_STATE.md",
+      "to": "PROJECT_STATE-archive-trim-1.md",
+      "title": "Decisions: run 2's lever",
+      "reason": "Spent: about run 2 only, which is finished.",
+      "bytes": 221,
+      "sha256": "c80a0c59162d7504fce578b5fad98f6a4931c48dd1d8cf06a5233381a5e49bd5",
+      "begins": "| 2026-10-09 | Run 2 changes one lever, context: the owner's answers to run 1's open questions and s",
+      "pointer": ""
+    },
+    {
+      "id": "P15",
+      "file": "PROJECT_STATE.md",
+      "to": "PROJECT_STATE-archive-trim-1.md",
+      "title": "Decisions: run 3's levers",
+      "reason": "Spent: about run 3 only, which is finished.",
+      "bytes": 212,
+      "sha256": "44ad00d25d71cd33e70fc32931d40341b29b2f01ff6030c5db3e85aedad34b5b",
+      "begins": "| 2026-10-13 | Run 3 changes two levers, context and instructions, as a stated exception | The owner",
+      "pointer": ""
+    },
+    {
+      "id": "P16",
+      "file": "PROJECT_STATE.md",
+      "to": "PROJECT_STATE-archive-trim-1.md",
+      "title": "Decisions: piece 0's recommendation (accounts per stack)",
+      "reason": "A recommendation, reversed by the owner's rulings of 2026-10-30 (one Discord account, one Alpaca login), which stay.",
+      "bytes": 313,
+      "sha256": "a9c484603c1c90448f5dcc91b423fd13d94441e1a92ea182159e5bee673dd626",
+      "begins": "| 2026-10-29 | Piece 0 recommendation: one Alpaca login and one Discord account per stack, stack C's",
+      "pointer": ""
+    },
+    {
+      "id": "P17",
+      "file": "PROJECT_STATE.md",
+      "to": "PROJECT_STATE-archive-trim-1.md",
+      "title": "Decisions: run 3's scoring of item 6",
+      "reason": "Spent: a scoring ruling for the finished run 3; the stack is chosen.",
+      "bytes": 221,
+      "sha256": "806e295299b583f4ad2a331d91548e9c7d7113a935193e7e547930d5da9e0ffb",
+      "begins": "| 2026-10-28 | Section 12, item 6 lowers ease of running for every option that runs hosted code (B, ",
+      "pointer": ""
+    },
+    {
+      "id": "P18",
+      "file": "PROJECT_STATE.md",
+      "to": "PROJECT_STATE-archive-trim-1.md",
+      "title": "The Runs table",
+      "reason": "History: the five finished research runs of October 2026 and what each found.",
+      "bytes": 4348,
+      "sha256": "95ef69632d3047b51f12ffa5c90a054cf9eb1cc338eacdcbb9ea73629afd2248",
+      "begins": "Research runs, oldest first. **Lever** is the one thing changed from the previous run: context, work",
+      "pointer": "(Builder's pointer.) The index of the research runs (runs 1 to 5, 2026-10-08 to 2026-10-28) is in `PROJECT_STATE-archive-trim-1.md`, passage P18; the runs themselves are in `runs/`.\n\n"
+    },
+    {
+      "id": "P19",
+      "file": "PROJECT_STATE.md",
+      "to": "PROJECT_STATE-archive-trim-1.md",
+      "title": "Next Steps of 2026-12-15, and pointer lines to archives 17 to 19",
+      "reason": "Superseded: v80 has replaced v73; the five decisions it names are entry 202 of the decisions file (partly replaced by entry 204), and the paging work was shelved to the backlog on 2026-12-21 (entry 219; the backlog paragraph in Open Issues, which stays); the rest are pointers.",
+      "bytes": 949,
+      "sha256": "5019c79b66fae621756b9fd86be70371d9af601c81aa8cd4342d452889f309be",
+      "begins": "**As of 2026-12-15 (4:20 PM CT, stop before a restart):** see the C2 log's \"Handoff for the next ses",
+      "pointer": "(Builder's pointer.) The next steps are in the resume note above and the C2 log's last handoff. Below are only older lines that hold something not recorded as done; the rest are in `PROJECT_STATE-archive-trim-1.md`, passages P19 and P21 to P28.\n\n"
+    },
+    {
+      "id": "P21",
+      "file": "PROJECT_STATE.md",
+      "to": "PROJECT_STATE-archive-trim-1.md",
+      "title": "Next Steps: the 2:30 close-out of 2026-11-23",
+      "reason": "Spent: it was for Monday 2026-11-23 only; the close-out time was then settled at 2:45 PM (decisions file, entry 71 item 3).",
+      "bytes": 481,
+      "sha256": "1bfa320845370184aaf9616d3800e553681cb2b94040158dbf50ed256e2f64f3",
+      "begins": "- C: **live in v35 (deployed 2026-11-20, 3:08 PM CT)**: the regular close-out at 2:30 PM on Monday 2",
+      "pointer": ""
+    },
+    {
+      "id": "P22",
+      "file": "PROJECT_STATE.md",
+      "to": "PROJECT_STATE-archive-trim-1.md",
+      "title": "Next Steps: the OCO proposal",
+      "reason": "Answered: it became the exit pair, approved 2026-11-21 (decisions file, entries 61 and 67).",
+      "bytes": 98,
+      "sha256": "1a2fc2c4e8a44ef5bde9bd0e043446cf1d862f3a23cc9c2ad00a01faca1c4d41",
+      "begins": "- The OCO replacement protection for remainders (proposal of 2026-11-19, for Michael's decision).\n\nA",
+      "pointer": ""
+    },
+    {
+      "id": "P23",
+      "file": "PROJECT_STATE.md",
+      "to": "PROJECT_STATE-archive-trim-1.md",
+      "title": "Next Steps: v11 runs",
+      "reason": "Superseded: v11 is long replaced.",
+      "bytes": 47,
+      "sha256": "b199d7844b70851d92f161dd8627d47bb60b40f35202253cea6979aa31fd787d",
+      "begins": "As of 2026-11-06 (11:45 PM Central): v11 runs.\n\n000000. **Monday 2026-11-09 and after:** Monday's re",
+      "pointer": ""
+    },
+    {
+      "id": "P24",
+      "file": "PROJECT_STATE.md",
+      "to": "PROJECT_STATE-archive-trim-1.md",
+      "title": "Next Steps of 2026-11-09, and a pointer line to archive 3",
+      "reason": "The review is done. Of the proposals it names, the lighter polling and the loss stop retry's per-check cap of 15 are kept as open backlog in entry 14 of the decisions file, and raising its budget above 60 a minute was superseded (\"Free to 75\", the same entry's note). The rest is a pointer.",
+      "bytes": 581,
+      "sha256": "d8776a3c5be88ae63033e25e6a7ed662d60015fff77791e03f7619dab57c2f7d",
+      "begins": "000000. **Monday 2026-11-09 and after:** Monday's review at 3:15 PM (`builds/monday-review-brief.md`",
+      "pointer": ""
+    },
+    {
+      "id": "P25",
+      "file": "PROJECT_STATE.md",
+      "to": "PROJECT_STATE-archive-trim-1.md",
+      "title": "Next Steps: the two proposals built in v10",
+      "reason": "Done: the line above them says \"The first two were built in the speed release (v10)\".",
+      "bytes": 423,
+      "sha256": "2c2cb18cb29f9c55b283de92d8b2fb6079d27102314878581891c94c12fadcdb",
+      "begins": "- **Live order updates on normal days.** Use release B's `trade_updates` listener on normal days too",
+      "pointer": ""
+    },
+    {
+      "id": "P26",
+      "file": "PROJECT_STATE.md",
+      "to": "PROJECT_STATE-archive-trim-1.md",
+      "title": "A pointer line to archive 3",
+      "reason": "A pointer only: the paragraph it names is marked done and is already in archive 3.",
+      "bytes": 164,
+      "sha256": "3fb669f2cbc4a3a2ba5b17767f2477f646c414ec862b169412d794740356626c",
+      "begins": "The Next Steps paragraph marked \"Done, superseded by item 0 above\" (Wednesday 2026-11-04) is in `PRO",
+      "pointer": ""
+    },
+    {
+      "id": "P27",
+      "file": "PROJECT_STATE.md",
+      "to": "PROJECT_STATE-archive-trim-1.md",
+      "title": "Next Steps of 2026-11-03, item 1: a faster order check",
+      "reason": "Done: live order updates first, with the order sync every 10 seconds (speed release, v10; decisions file, entry 10 item 1 and entry 31 item 2).",
+      "bytes": 553,
+      "sha256": "728a1f091e0abfecad15c93763e15b1b846a3f88c10197167ab52260de68e6ec",
+      "begins": "1. **Faster order check.** Run the order sync (the missing-exit check, which sells a position left w",
+      "pointer": ""
+    },
+    {
+      "id": "P28",
+      "file": "PROJECT_STATE.md",
+      "to": "PROJECT_STATE-archive-trim-1.md",
+      "title": "Next Steps of 2026-11-03, items 3 and 4 (wording; a load day), and a pointer line to archive 2",
+      "reason": "Done: the wording went into the speed release (decisions file, entry 10 item 6), and the load day was approved (entry 6) and built. What it still carries, the unconfirmed fact about fractional shares and Michael's option A, is in a line added to Open Issues. Item 2 of the same list is still open and stays live.",
+      "bytes": 3387,
+      "sha256": "cc72c2d8b134719ecac324d0e7f489d928eee5adf33b5b83082f4ed42b791919",
+      "begins": "3. **Wording, from Michael's 10:31 AM note.** A `resume` sent while the day's loss is over the limit",
+      "pointer": ""
+    }
+  ],
+  "added": [
+    {
+      "file": "CLAUDE.md",
+      "before": "## Project context",
+      "text": "(Builder's pointer, not Michael's words.) The start-up reading is the current parts only: this file; PROJECT_STATE.md; the live C2 log's last handoff (`builds/build-c2-log.md`); `builds/c2-decisions-in-force.md`. The archives (`PROJECT_STATE-archive-*.md`, `builds/build-c2-log-archive-*.md`, `builds/claude-md-archive-1.md`) and `builds/build-c2-log-index.md` are opened only when something needs them.\n\n"
+    },
+    {
+      "file": "PROJECT_STATE.md",
+      "before": "Raised by run 1 on 2026-10-08. Each is quoted and sourced in the run 1 deliverable. None is resolved.",
+      "text": "(Builder's pointer, not Michael's words.) Still not confirmed by a test order (note of 2026-11-03): whether Alpaca accepts fractional shares with our entry order (a bracket order); its documentation and forum suggest it does not. One paper test, with Michael's approval, would settle it. Until then, whole shares only; for load days Michael chose option A on 2026-11-03: a live list of 30 symbols priced well under 75 dollars, positions at most 75 dollars (that cap now holds only while a load window is on; see CLAUDE.md, \"Hard stop added\"). The note is in `PROJECT_STATE-archive-trim-1.md`, passage P28; the sources are in `builds/build-c2-log-archive-1.md`, \"Load day: whole shares\".\n\n"
+    }
+  ]
+}
