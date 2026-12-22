@@ -133,3 +133,65 @@ Three more pieces tonight, each on its own branch, unmerged until after Thursday
 Record all of this in the decisions file. Wednesday's waits and reviews come first.
 
 (End of Michael's message. In the decisions file: entry 235. It answers item 5(b) of the 3:49 PM handoff above and defers item 5(c).)
+
+## Tonight's three more pieces (entry 235): all passed review, none merged (written 5:19 PM CT Tuesday 2026-12-22, by `date` 18:18 Eastern)
+
+**1. P1 at the 8:55 list.** Branch `list-last-good-2026-12-22`, `6749a94`. **Group 1: CHANGES REQUIRED in round 1, PASS in round 2.**
+- When the last price read before the after-open list fails, or never starts (the worker is busy, or its pass comes more than 5 seconds late), the list is built from the good read before it, if that read started at most 20 seconds before the list time. No retry and no extra request. The `trading` post says which reads it was built from; `list_time_built` gains `windowEnd` and `lastReadFailed`; both review briefs explain them.
+- Only on the list step's first try. If the good read is older than that, the step retries with a fresh read, as before. While a read can still start (up to 5 seconds after the list time), it waits for that read.
+- Round 1 found no fault in the behaviour. It asked for one test (reads off the 15-second grid), added in `6749a94`. Full suite 3,250 of 3,250, by the builder and by the reviewer. The reviewer also compared old and new code over 60,000 made-up days: the pauses and the retries are unchanged.
+- **For Michael, two facts, nothing built for them:** (a) **at the 10:30 and 12:30 pauses, a last read that never starts still means no list.** P1 there covers only a read that failed. His words "as P1 does at the pauses" may assume more, and changing the pauses needs his yes. (b) The 20 seconds run to the list time, not to the moment the step runs. If the worker stalls, that can be up to 3 minutes later.
+- A small gap in the briefs' wording: `cause` "late" can also mean an earlier read was still running at the list time. To add when the briefs are next edited.
+
+**2. The 2:30 comparison script.** Branch `closeout-compare-2026-12-22`, `e8bed5e` (`builds/session-tools/closeout-compare.mjs`, its core and a test). **Group 2: CHANGES REQUIRED in round 1, PASS in round 2.**
+- It reads the database (read only) and saved order files. It sends nothing to Alpaca and no trading code uses it. "The session's result" is read as the paper dollars sold less bought in that session, before fees.
+- Its figures for the 15 close-outs of 2026-12-16 to 2026-12-22 match the saved reviews. Full suite 3,246 of 3,246.
+- Round 1's two findings, fixed: a close-out that sold nothing was shown as "nothing held", and the run steps did not work before the merge.
+- **So far (measured, regular close-outs only):** the 2:30 days (16 and 22) reached the last sale in 5.99 and 3.53 s and flat in 8.53 and 5.16 s; the 2:45 days with positions (17 and 21) in 6.48 and 4.85 s, and flat in 12.30 and 10.79 s. The worst time without a stop was longer at 2:30 (3.92 and 1.82 s against 1.68 and 0.78 s). On 2026-12-18 nothing was held at 2:45. Two days a side, with other settings changed between them, settle nothing.
+- If a close-out does not end flat, check its positions by hand in Alpaca's records: "at least N s" ignores a new stop placed later, and shows only when the stock still held has the longest time.
+
+**3. `builds/live-readiness.md`.** Branch `live-readiness-2026-12-22`, `53f7624`. **Group 2: CHANGES REQUIRED in round 1, PASS in round 2** (`f281593`; `53f7624` adds only the four wordings the reviewer named). It lists 33 items with status and source, and six suggestions of the builder's kept apart. Planning only. Round 1 found five recorded items missing and three listed as required that Michael had not ruled so; all corrected.
+
+**The merge order checked again, with tests this time:** in a throwaway copy, never pushed, all six branches merged onto `main` (`8b749cd`) in the order below with no conflict. The type check was clean and the full suite passed, 3,316 of 3,316. They were tested once, all together, not after each one. Each real merge still gets its own full suite.
+
+## Handoff for the next session (written 5:19 PM CT Tuesday 2026-12-22, by `date` 18:18 Eastern)
+
+It replaces the 3:49 PM handoff above. Paper trading only.
+
+**1. WEDNESDAY 2026-12-23'S THREE WAITS ARE RUNNING in Tuesday evening's session. A restart ends them.** If the session was restarted, start them again before 10:25 AM CT Wednesday: copy `builds/session-tools/phase-wait.mjs` into the session's own scratch folder, then start each as its own background command, no trailing `&`, with that folder's full path in place of SCRATCH (times are UTC):
+- `node SCRATCH/phase-wait.mjs wed-midday 2026-12-23 midday 2026-12-23T16:30:30Z 30 300 2026-12-23T19:30:00Z 2026-12-23T19:32:00Z` (then `builds/midday-review-brief.md`);
+- `node SCRATCH/phase-wait.mjs wed-midday2 2026-12-23 midday2 2026-12-23T18:30:30Z 30 300 2026-12-23T20:30:00Z 2026-12-23T20:32:00Z` (the same brief);
+- `node SCRATCH/phase-wait.mjs wed-eod 2026-12-23 summary 2026-12-23T21:05:30Z 30 300 2026-12-24T03:00:00Z 2026-12-24T03:02:00Z` (then `builds/daily-review-brief.md`).
+
+Check `SCRATCH/<name>.result` after any compaction and at least every 30 minutes. Wednesday's close-out is at 2:30 PM CT. The reviews use the briefs as they stand on `main`.
+
+**Thursday 2026-12-24 is a half day** (close 12:00 PM CT, close-out 11:30 AM CT, last entry 11:00 AM CT, no 12:30 pause), so it has two waits, started before 10:25 AM CT Thursday:
+- `node SCRATCH/phase-wait.mjs thu-midday 2026-12-24 midday 2026-12-24T16:30:30Z 30 300 2026-12-24T17:50:00Z 2026-12-24T17:52:00Z` (then `builds/midday-review-brief.md`);
+- `node SCRATCH/phase-wait.mjs thu-eod 2026-12-24 summary 2026-12-24T18:05:30Z 30 300 2026-12-25T00:00:00Z 2026-12-25T00:02:00Z` (then `builds/daily-review-brief.md`).
+
+After Thursday's 10:30 pause, entries need `go` or an approved deploy before 11:00 AM CT.
+
+**2. FIRST OF THE RELEASE WORK, THE SWITCH-BACK TO 15 (must not be missed).** After Thursday 2026-12-24's 12:00 PM CT close and the 12:05 summary, and before 8:00 AM CT Monday 2026-12-28, deploy `main` (close-out at 15) through `offhours-deploy.mjs` from a clean clone. No deploy of any kind before it, and none of item 4 is merged before it.
+- Before: push; a full suite on `main`; `git diff 33d4afa main -- stacks/cyrus scripts .githooks` must be empty (it is tonight), or hold only changes reviewed later.
+- After: `worker_started` must show `closeoutMinutesBeforeClose` 15, no `setting_invalid`, and still `firstEntriesGapSeconds` 3, `liveListTime` 25, `firstEntryMinutesAfterOpen` 30, `liveListSize` 30, `maxOpenPositions` 20, `listCheck` on, `trendPreset` aggressive and `shadowWatch` on (entry 215). The release gets a rollback marker once it has run well.
+- **Live until then:** v80 = `closeout-230-2026-12-22` `6bad7a2`, never a rollback target. Rollback order: `rollback-v79` (`0b89767`; none of v80's new pieces), `rollback-v78`, `rollback-v77`, `rollback-v74`. In market hours any deploy needs Michael's written yes.
+
+**3. THURSDAY AFTER THE CLOSE, THE 2:30 COMPARISON.** After the 12:05 PM summary, run `closeout-compare.mjs` from a worktree of `origin/closeout-compare-2026-12-22`. The exact steps are at the top of that file (`git show origin/closeout-compare-2026-12-22:builds/session-tools/closeout-compare.mjs`). It needs one order file a day for the seven days, about 30 seconds each, read with the market closed. Send Michael the comparison with its cautions. It does not have to wait for the switch-back, and the switch-back does not wait for it.
+
+**4. ONLY ONCE THE SWITCH-BACK IS DEPLOYED AND VERIFIED, merge in this order, with the full suite after each merge:**
+1. The clock check, with the 2-second cap: `close-clock-check-2026-12-22`, `96824a1` (group 1 PASS).
+2. The loss stop with its wording fixes: `loss-stop-stays-2026-12-22`, `e9fa441` (group 1 PASS at `6ba95cf`, group 2 PASS at `e9fa441`).
+3. The record-only additions: `sale-records-2026-12-22`, `1a43931` (group 2 PASS).
+4. P1 at the 8:55 list: `list-last-good-2026-12-22`, `6749a94` (group 1 PASS).
+5. The comparison script: `closeout-compare-2026-12-22`, `e8bed5e` (group 2 PASS).
+6. `builds/live-readiness.md`: `live-readiness-2026-12-22`, `53f7624` (group 2 PASS). Update its rows 1 to 3 and 5 when their code goes live.
+
+Items 1 to 4 change the worker and ship in the next release after the switch-back. Items 1 to 3 change some of the same sale code or its records, so read each merge by eye.
+
+**5. Waiting for Michael, not urgent:** at the pauses, should a last price read that never starts also fall back to the good read before it, as the 8:55 list now will? Today it means no list. (The question on cut-short reads under the "conservative" preset is deferred until he switches presets, entry 235.)
+
+**6. Guard refusals this session: three.** The builder's one is in the 3:49 PM handoff. The live-readiness reviewer had two, both searches whose pattern looked like a path, each rerun from a script file as the rules allow; word for word: "folder-guard: refused by rule e (the settings files and the guard are changed by Michael by hand): /Users/mtbanta/Projects/sib-tech/^(PROJECT_STATE\.md|builds/build-c2-log(-archive-35)?\.md)" and "folder-guard: refused by rule e (the settings files and the guard are changed by Michael by hand): /Users/mtbanta/Projects/sib-tech/^(PROJECT_STATE\.md|builds|runs/run-(3|5)-deliverable)".
+
+**7. Slips since the 3:49 PM handoff.** Builder: several outputs were too long and the harness saved them outside the project; none was opened. Reviewers: a few chained commands, some runs without the time-limit script, and long outputs saved by the harness, none opened. One reviewer's wait script checked for a line that never comes; the reviewer stopped it.
+
+**8. Disk and processes:** 74 GB free. All worktrees and review folders are deleted, and every branch is on GitHub. Only Wednesday's three waits are running, and each ends on its own.
