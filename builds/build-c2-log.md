@@ -202,3 +202,25 @@ The end-of-day times still fit: that wait looks for the 3:05 PM summary, which d
 **Analysts:** give each `builds/session-tools/common-rules.txt` (the folder rule word for word); account fields are equity, cash and buying power only; every read and script through the time-limit script.
 
 **Disk and processes:** the working, review and deploy copies are deleted (all their work is on GitHub); 76 GB free. No process and no wait is running.
+
+## New session: Michael's instructions (Monday 2026-12-21, night; received about 8:38 PM CT by `date` 21:38 Eastern), saved verbatim
+
+In the session, at its start (his message gives 9:40 PM CT; the Mac's clock read 21:38 Eastern, 8:38 PM CT). His message, word for word:
+
+```
+New session, Monday 2026-12-21, 9:40 PM CT. Paper trading only. Live is v80 (main plus the 2:30 close-out setting; Tuesday to Thursday); rollback-v79 has none of v80's new pieces. Thursday after the 12:00 PM CT close, the switch-back deploys main with the close-out back at 15.
+
+Start: read CLAUDE.md, PROJECT_STATE.md's resume note, the handoff at the end of builds/build-c2-log.md and builds/c2-decisions-in-force.md. Use this session's own scratch folder. The strategy chat has its own clone: fetch before every push, and leave strategy/ alone.
+
+Tonight is build and review only. Nothing deploys before Thursday's switch-back: v80 gets clean test days. Each piece goes on its own branch. Merge into main only after it passes review, so whatever passes rides Thursday's switch-back. If a piece doesn't pass by Thursday's close, it stays on its branch and the switch-back goes out without it. Reviews: up to 3 rounds per group, stopping at a pass. No new behavior in money code beyond what's asked without my yes (fixes to review findings within scope are fine).
+
+In this order:
+1. Trim what every session loads (group 2, docs only). Move CLAUDE.md's dated release history ("State on ..." lines) and obsolete sections to an archive file, and do the same for PROJECT_STATE.md. Keep every standing rule word for word, with a script proof that nothing in force was dropped. Point the start-up reading at the current parts only. Keep it on its branch until I approve it from your wrap-up (say how many tokens a new session saves).
+2. Short-position fixes 1 and 2 (branch short-fixes-2026-12-17): rebase onto main, which now has change 1's per-stock sale lines, resolve conflicts, and re-review under group 1. Required before any live trade.
+3. Paging part 2, option B (branch paging-worker-2026-12-15): resume with my decisions already in the decisions file (reservations 1, overdraft 1, controls 2, keep both wake limits, and the rest recorded there). Bring it onto main with change 1 and review under group 1. If a decision is missing or main's changes alter the design, stop that piece and bring me the question.
+4. If time allows, the messaging cleanups (group 2): the heading must not say "set" when every line was refused, and go, hold and load afternoon refusals get the Refused label.
+
+Tuesday: set Tuesday's three waits from the handoff before 10:25 AM CT (close-out at 2:30). Builds and reviews may continue during market hours, but no deploys and no Alpaca reads beyond the reviews' own.
+
+Wrap-up: per piece, its review result, test counts and whether it's merged; anything needing my decision. When you stop: log, update the handoff and PROJECT_STATE.md, push (fetch first), disk hygiene, stop every process except any waits, then send "safe to restart". Subagents get the folder rule word for word.
+```

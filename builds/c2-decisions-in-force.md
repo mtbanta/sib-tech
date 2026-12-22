@@ -2411,6 +2411,22 @@ Builder's note (not Michael's words): In force: fixes to review findings within 
 A correction to how you recorded my money-code reminder in CLAUDE.md: fixes to review findings within the scope of what I asked for do NOT need my yes. Make them in the review rounds as usual. What needs my yes first is new behavior in money code beyond what I asked, such as last night's two added rules (the side-by-side limit and oldest-first). If you are unsure whether a fix adds new behavior, ask. Update CLAUDE.md and the decisions file to say this, then push.
 <!-- copy ends -->
 
+### 217. 2026-12-21 night about 8:38 PM CT, live log: "New session: Michael's instructions (Monday 2026-12-21, night; received about 8:38 PM CT by `date` 21:38 Eastern), saved verbatim"
+
+Builder's note (not Michael's words): In force until carried out: nothing deploys before the switch-back after Thursday 2026-12-24's 12:00 PM CT close, which carries whatever has passed review and been merged into main by that close; each piece is on its own branch; the documents trim stays on its branch until he approves it; the short-position fixes are brought onto main with change 1 and reviewed again under group 1; paging part 2 resumes under group 1, and stops with a question to him if a decision is missing or main's changes alter the design; the messaging cleanups if time allows; no deploys and no Alpaca reads beyond the reviews' own in Tuesday's market hours. "keep both wake limits" answers the wake-limit proposal (`builds/c2-proposal-wake-limits-2026-12-15.md`), option K1. The builder found no recorded answer of his to the other design document (`builds/c2-proposal-paging-reservations-2026-12-15.md`: the re-sell, the stuck retry, the close-out retry and the two tests to re-shape); "reservations 1, overdraft 1, controls 2" match the numbers of the options he chose on 2026-12-15 (entry 205), before that document was written.
+
+<!-- copy begins: Michael's words -->
+Tonight is build and review only. Nothing deploys before Thursday's switch-back: v80 gets clean test days. Each piece goes on its own branch. Merge into main only after it passes review, so whatever passes rides Thursday's switch-back. If a piece doesn't pass by Thursday's close, it stays on its branch and the switch-back goes out without it. Reviews: up to 3 rounds per group, stopping at a pass. No new behavior in money code beyond what's asked without my yes (fixes to review findings within scope are fine).
+
+In this order:
+1. Trim what every session loads (group 2, docs only). Move CLAUDE.md's dated release history ("State on ..." lines) and obsolete sections to an archive file, and do the same for PROJECT_STATE.md. Keep every standing rule word for word, with a script proof that nothing in force was dropped. Point the start-up reading at the current parts only. Keep it on its branch until I approve it from your wrap-up (say how many tokens a new session saves).
+2. Short-position fixes 1 and 2 (branch short-fixes-2026-12-17): rebase onto main, which now has change 1's per-stock sale lines, resolve conflicts, and re-review under group 1. Required before any live trade.
+3. Paging part 2, option B (branch paging-worker-2026-12-15): resume with my decisions already in the decisions file (reservations 1, overdraft 1, controls 2, keep both wake limits, and the rest recorded there). Bring it onto main with change 1 and review under group 1. If a decision is missing or main's changes alter the design, stop that piece and bring me the question.
+4. If time allows, the messaging cleanups (group 2): the heading must not say "set" when every line was refused, and go, hold and load afternoon refusals get the Refused label.
+
+Tuesday: set Tuesday's three waits from the handoff before 10:25 AM CT (close-out at 2:30). Builds and reviews may continue during market hours, but no deploys and no Alpaca reads beyond the reviews' own.
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).
