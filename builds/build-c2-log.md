@@ -506,3 +506,13 @@ Builder's list so far, for the evening; nothing on it is built. Recommendations 
 Yes: build both record-only additions (each read's time during a protective sale, and each wait between sales) on their own branch, group 2, with the reviewer confirming no trading behavior changes. Leave it unmerged until after Thursday's switch-back. Record this in the decisions file.
 
 (End of Michael's message. In the decisions file: entry 233. It decides two items of the list of entry 232, which are built now; the rest of that list still waits for the evening.)
+
+## The two record-only additions: group 2 PASS in round 2, on their own branch (written 11:32 AM CT Tuesday 2026-12-22, from the clock)
+
+- **Branch `sale-records-2026-12-22`, passed at `1a43931`, pushed, NOT merged** (only after Thursday's switch-back; entry 233). It touches `sells.ts`, as pieces 2 and 3's branches do in part, so the merges need a look and a full suite.
+- **Each read's time during a protective sale:** `protective_sale_checks`, one row at the end of every one-position protective sale that is not a missing-exit sale (`sale`: "fast", "capped partial" or "remainder"), with each read's start and length. The sale timed them already but stored them only for missing-exit sales, so BP's 6.3 s could not be split. The cheap retry's look and the entry's own recount are now timed too.
+- **Each wait between sales:** `sale_turn_waited` (behind another sale, a close-out included, with what it was behind) and `sale_line_waited` (for Alpaca's room, before this in Fly's log only). Both review briefs explain the rows; the changed briefs are on the branch.
+- **No trading behavior changes: confirmed by both reviewers.** 584,112 simulator requests of 153 test files compared, old against new: 152 files identical. In one, whose simulator answers in 0 ms, requests due in the same instant swap places and one stop's own order id holds another time; same size, price and moment. With each answer in an event of its own, as real answers come, 2,000 worlds showed no difference.
+- **Round 1 (`bb9019c`): CHANGES REQUIRED,** one sentence in both briefs made untrue by the change; fixed, with smaller notes. **Round 2: PASS.** Full suite 3,245 of 3,245 (the builder's and the reviewer's runs).
+- **Not blocking, left:** a cheap retry's row can also hold a recount or the gate's own reads (the brief gives the usual case); no test pins `more` at exactly 10 stocks; the added inserts' effect on the database's 3 connections was reasoned, not measured.
+- **Reviewers' slips:** one large output saved by the harness, not opened; `secret-scan.mjs --help` ran a real scan (clean, nothing printed or changed). No guard refusal.
