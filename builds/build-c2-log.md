@@ -489,3 +489,14 @@ The stored `worker_started` row of Monday 7:37:46 PM (2026-12-22 01:37:46.939Z) 
 - Nothing was changed. Every command ran in the foreground and ended; no process of mine is left running.
 
 (End of the analyst's report.)
+
+## Michael's decision on the help-line fix and the batch after today's reviews (Tuesday 2026-12-22, morning; received about 10:46 AM CT), saved verbatim
+
+Hold the stop help-line fix for now. After today's end-of-day review, batch it with any findings from today's three reviews that need addressing: bring me the list first, each with your recommendation and its review group, and I'll decide which to build. The help-line fix itself is approved: wording only, group 2, on piece 3's branch.
+
+(End of Michael's message. In the decisions file: entry 232.)
+
+Builder's list so far, for the evening; nothing on it is built. Recommendations and any further findings come after the end-of-day review.
+- The `stop` help line (approved, held): wording only, group 2, on piece 3's branch.
+- From the 10:30 review: store each read's time inside a protection try (records only); store `sale_line_waited` in the run log (records only); the wording of the first count in `trading` ("8:55 AM CT to 9:00 AM CT: 10 entries sent", though they went out from 9:00:00 to 9:00:48).
+- Looked at in the same review, to weigh with the later ones: BP's 7.56 s without a stop with no queue wait; the 9.9 s order sync during the 10:30 close-out.

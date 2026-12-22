@@ -2555,6 +2555,14 @@ Builder's note (not Michael's words): In force for piece 3 of entry 229 (the los
 Yes: make the one-word fix to piece 3 on its own branch, add the test for that order of events, run the full suite, and allow up to three more group 1 review rounds, stopping at a pass. If a round finds a new problem in the design (not in this fix), stop and bring it to me. Also add a test that the loss stop fires again when the loss is still past the limit, since the reviewer only expected that from reading the code. Record this in the decisions file. Piece 3 stays unmerged until after Thursday's switch-back.
 <!-- copy ends -->
 
+### 232. 2026-12-22 morning about 10:46 AM CT, live log: "Michael's decision on the help-line fix and the batch after today's reviews (Tuesday 2026-12-22, morning; received about 10:46 AM CT), saved verbatim"
+
+Builder's note (not Michael's words): In force until carried out: the `stop` help-line fix is approved (wording only, group 2, on piece 3's branch `loss-stop-stays-2026-12-22`) but held. After the end-of-day review of 2026-12-22 the builder brings Michael one list: that fix and every finding of the day's three reviews that needs addressing, each with a recommendation and its review group. Michael decides which are built; none is built before that.
+
+<!-- copy begins: Michael's words -->
+Hold the stop help-line fix for now. After today's end-of-day review, batch it with any findings from today's three reviews that need addressing: bring me the list first, each with your recommendation and its review group, and I'll decide which to build. The help-line fix itself is approved: wording only, group 2, on piece 3's branch.
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).
