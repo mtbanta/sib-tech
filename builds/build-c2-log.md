@@ -138,3 +138,11 @@ The decisions-file index: yes, with these rules. The index lists every entry in 
 ```
 
 **Done with it (the builder's record):** entry 221 of `builds/c2-decisions-in-force.md`. His rules replace the builder's proposal (`builds/c2-proposal-startup-decisions-2026-12-21.md`) wherever they differ: a one-line summary and an area for each entry, not the whole note. The index is built on its own branch after the documents trim is merged, and reviewed under group 2. Until it is merged, a session still reads the decisions file whole.
+
+## Piece 1, the documents trim: merged into main, the proof passes there (Monday 2026-12-21, night, after 9:22 PM CT)
+
+- **Regenerated on `main` `5469d44`** (`4702119` on `docs-trim-2026-12-21`): the same 29 passages as in group 2's round 2, its notes applied. Merged after Michael's approval (entry 220).
+- **The proof on `main`:** `node builds/session-tools/check-docs-trim.mjs`: ALL CHECKS PASSED (CLAUDE.md 47,117 bytes = 38,692 kept + 8,425 moved; PROJECT_STATE.md 55,131 = 18,567 kept + 36,564 moved). In CLAUDE.md one line changed (the list of the log's archives left it) and one pointer line was added; every other line is the same.
+- **Tokens of the start-up reading (an estimate, characters divided by 2.69):** CLAUDE.md 17,509 to 14,629; PROJECT_STATE.md 20,488 to 7,487; the live log 8,431 and the decisions file 144,686 unchanged; in all 191,114 to 175,233, **about 15,900 saved a session**.
+- **At the next split:** the new archive's line goes into `builds/build-c2-log-index.md`, not CLAUDE.md; the count of files and the split number in CLAUDE.md still change; the live log's header should point to that index.
+- **Next:** the decisions-file index (entry 221), on `decisions-index-2026-12-21`, group 2.
