@@ -135,3 +135,11 @@ This replaces item 1, item 7(a) and the diff check of item 2 of the 10:50 PM han
 - **The switch-back (must not be missed):** as in item 2 above, but the first check is now `git diff d2d6aba main -- stacks/cyrus scripts .githooks`: empty, or only changes reviewed later. Beyond item 2's list `main` also holds the alert wordings (`489c3ce`, group 2) and the emergency close-out's further tries (`65e78be`, group 1). `fly.toml` is unchanged.
 - **Waiting for Michael:** the two questions of the message above, and items 7(b) and 7(c).
 - **Disk:** 76 GB free. Both branches' working copies and the reviewers' copies are deleted; the work is in `main` on GitHub.
+
+## Michael's answers on the clock check and the loss stop's retries (Tuesday 2026-12-22, morning; received about 7:28 AM CT by `date` 08:28 Eastern), saved verbatim
+
+My answers:
+1. Clock check before close-out sales: yes, but only for tries that start within the last 5 minutes before the close, so regular close-outs aren't slowed. Group 1, its own branch, after Thursday's switch-back, before any live trading.
+2. Loss stop retries after stop or flatten: run the simulator test first and report what actually happens. Then I'll decide. No code change yet.
+Record both in the decisions file. Keep the waits and reviews running today.
+

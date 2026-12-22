@@ -2498,6 +2498,17 @@ My answers to the three handoff decisions, to record word for word in the log an
 Build 1 and 3 tonight, each on its own branch. Reviews: up to 3 rounds per group, stopping at a pass. Merge into main only after it passes, so it rides Thursday's switch-back. No deploys before then. No new behavior in money code beyond this without my yes. If something needs my decision, park that piece and note the question.
 <!-- copy ends -->
 
+### 226. 2026-12-22 morning about 7:28 AM CT, live log: "Michael's answers on the clock check and the loss stop's retries (Tuesday 2026-12-22, morning; received about 7:28 AM CT by `date` 08:28 Eastern), saved verbatim"
+
+Builder's note (not Michael's words): In force: item 1, a close-out try that starts within the last 5 minutes before the close checks the market clock again before its sells; tries that start earlier do not (group 1, its own branch, built after the switch-back of Thursday 2026-12-24 and before any live trading). Item 2, what happens to the daily loss stop's own retries after his `stop` or `flatten` is run in the simulator and reported to him; no code change until he decides. The questions he answers are in the live log, "The consolidated message for about 7:00 AM CT Tuesday 2026-12-22 (written 11:58 PM CT Monday 2026-12-21)".
+
+<!-- copy begins: Michael's words -->
+My answers:
+1. Clock check before close-out sales: yes, but only for tries that start within the last 5 minutes before the close, so regular close-outs aren't slowed. Group 1, its own branch, after Thursday's switch-back, before any live trading.
+2. Loss stop retries after stop or flatten: run the simulator test first and report what actually happens. Then I'll decide. No code change yet.
+Record both in the decisions file. Keep the waits and reviews running today.
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).
