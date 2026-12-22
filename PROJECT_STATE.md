@@ -125,6 +125,8 @@ Older "Current Stage" entries (2026-12-02, 6:25 PM, back to the start, 2026-10-0
 
 ## Open Issues
 
+**Backlog: paging part 2, shelved (Michael, 2026-12-21, night; entry 219 of the decisions file).** His words: "Shelve paging part 2: the position cap of 20 keeps open orders far below a 500-leg page, so its risk no longer justifies its cost." Builder's note: unreviewed on `paging-worker-2026-12-15` (`bfda0bd`), left as it is; tonight's measurements on `main` with the per-stock sale lines are in `builds/c2-proposal-paging-on-main-2026-12-21.md`. To reopen it: the full-page guard's alert (branch `full-page-guard-2026-12-21`), or open orders growing toward 500 legs. The position cap applies on normal days only; a load day's open orders were not measured.
+
 **Known limit, accepted (Michael, 2026-12-08, about 7:28 AM CT; no fix):** piece c (the quick sale re-checks the held count, live since `b780bf7`): a stuck retry's full path or a timed-out stop's try may overdraw its reserved share of the request budget by one request (counted as `budget_overdraft`). His words: "Piece c: one request over the reserved share is accepted. Record it as a known limit; no fix."
 
 **Known limit, accepted (Michael, 2026-12-08, about 9:45 AM CT):** R1 fix 1 (in `078b1d7`): its one re-cancel request can push a close-out retry's reservation one over its size. His words: "Yes: my piece c acceptance also covers R1's one extra cancel request. Record it as a known limit."

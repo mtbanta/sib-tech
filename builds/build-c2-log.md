@@ -90,3 +90,19 @@ Yes to R1, S2 and C1 for paging part 2, and yes to rewriting the two tests for t
 ```
 
 **Done with it (the builder's record):** entry 218 of `builds/c2-decisions-in-force.md`. His stop condition is already met: the per-stock sale lines do change the design (the entry above and `builds/c2-proposal-paging-on-main-2026-12-21.md`), so nothing is built on paging until he answers on the measurements. The builder's estimates for the reviews to compare against, all guesses: S2, a stuck sale about 1.5 to 3 s later; C1, a stock whose cancel takes over 6 s sells at the next retry, 20 s later.
+
+## Michael's decision: paging part 2 shelved to the backlog, a full-page guard instead (Monday 2026-12-21, night; received about 9:18 PM CT by `date` 22:18 Eastern), saved verbatim
+
+In the session, after the builder's question on X, R1, S2 and C1. His message, word for word:
+
+```
+No to X, R1, S2 and C1. Shelve paging part 2: the position cap of 20 keeps open orders far below a 500-leg page, so its risk no longer justifies its cost. Record this word for word in the log and the decisions file, and move paging part 2 to the backlog with tonight's measurements. Leave its branch as it is.
+
+Instead, build a guard (group 2, records and alert only, no change to any sell decision): whenever any open-orders read returns a full page (500 legs), store a row and post one alert per day naming the read and the count. Merge it after review so it rides Thursday's switch-back.
+
+Continue with the trim and the short-position fixes as planned, then the messaging cleanups if time allows.
+```
+
+**Done with it (the builder's record):** entry 219 of `builds/c2-decisions-in-force.md`; entry 218 moved to that file's superseded list, and entries 194, 195, 198, 200, 201, 204, 205 and 217 marked replaced in part. Paging part 2 is in PROJECT_STATE.md's Open Issues as backlog, with tonight's measurements (`builds/c2-proposal-paging-on-main-2026-12-21.md`); its branch `paging-worker-2026-12-15` stays at `bfda0bd`. The guard is built on `full-page-guard-2026-12-21`.
+
+**Two facts for the backlog note (the builder's):** the position cap applies on normal days only (`openCapApplies` in `src/gate.ts`: not on load days, not in the afternoon load window). The most orders open at once, held legs counted, was 50 or 51 on each of 2026-12-09, 10, 11, 14 and 15 (archive 25, "The paging finding"); a load day's count was not measured.

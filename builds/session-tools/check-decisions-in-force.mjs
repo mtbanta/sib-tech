@@ -83,8 +83,9 @@ const BEGIN_B = "<!-- copy begins: the builder's record (not Michael's words) --
 const BUILDER_SIGNS = [/\bhis answer\b/i, /\bhe chose\b/i, /\bhis choice\b/i, /\bMichael's (?:answers?|choice|reply)\b/, /\bAsked\b/, /\(Recommended\)/, /^\s*(?:[-*] |> )?So[ ,]/, /\bBuilder's (?:note|reading|record)\b/, /\bword for word:\*\*/i, /\bverbatim:\*\*/i];
 const ENTRY = /^### (\d+)\. ([^,]+), (archive \d+|live log): "(.*)"$/;
 // Retired entry numbers: an entry that left "In force" keeps its number unused, so the logs' citations of later entries keep their
-// meaning. 188: Michael's correction of his answer 6 (2026-12-14, night; entry 190) sent it back to "Superseded".
-const RETIRED = new Set([188]);
+// meaning. 188: Michael's correction of his answer 6 (2026-12-14, night; entry 190) sent it back to "Superseded". 218: his answer on paging
+// part 2, replaced minutes later when he shelved it (2026-12-21, night; entry 219).
+const RETIRED = new Set([188, 218]);
 // A listed line: - DATE, SOURCE: "HEADING" (spent), or - DATE, SOURCE: "HEADING" | replaced by ... (superseded).
 const LISTED_HEAD = /^- ([^,]+), (archive \d+|live log): "/;
 function listedLine(l) {
