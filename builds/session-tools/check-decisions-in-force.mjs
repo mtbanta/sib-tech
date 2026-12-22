@@ -22,19 +22,27 @@
 //     (not Michael's words) -->" (Michael's decision of 2026-12-14, evening); a block labelled as his words fails if any
 //     line shows a mark of the builder's writing (BUILDER_SIGNS below). Whether every such line is truly his is left to review.
 // 10. Every quoted string outside the copy blocks (header, notes, lists) is text the C2 log, its archives or CLAUDE.md hold.
-// Not checked by script (left to review): whether a block holds the whole of an item, and whether each judgment is right.
+// 11. The index, builds/c2-decisions-index.md, and this file agree (Michael's decision of 2026-12-21, night; entry 221): every entry in
+//     force has exactly one index line, in order, with the entry's date, one or more known areas, a summary, and the hash of the entry's
+//     text and of its "Superseded in part" lines as they read now (so a changed entry, or a later replacement, forces a fresh look); an entry replaced in part says so in its summary.
+// Not checked by script (left to review): whether a block holds the whole of an item, whether each judgment is right, and whether an
+// index summary is true or its areas complete.
 //
-// Usage: node builds/session-tools/check-decisions-in-force.mjs [--file DRAFT.md] [path/to/an-old-live-log.md]
+// Usage: node builds/session-tools/check-decisions-in-force.mjs [--file DRAFT.md] [--index DRAFT-INDEX.md] [path/to/an-old-live-log.md]
+// A draft given with --file is compared with an index only when --index names one; otherwise check 11 is not run, and the result says so.
 // Reads only files under builds/. Prints no file contents except headings.
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { compareIndex } from "./decisions-index-common.mjs";
 
 const builds = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // --file PATH checks another copy of the decisions file (a draft); the default is builds/c2-decisions-in-force.md.
 const argv = process.argv.slice(2);
 const fi = argv.indexOf("--file");
 const DIF = fi >= 0 ? path.resolve(argv.splice(fi, 2)[1]) : path.join(builds, "c2-decisions-in-force.md");
+const xi = argv.indexOf("--index");
+const INDEX = xi >= 0 ? path.resolve(argv.splice(xi, 2)[1]) : fi >= 0 ? null : path.join(builds, "c2-decisions-index.md");
 
 function sourceFile(label) {
   const m = /^archive (\d+)$/.exec(label);
@@ -297,5 +305,17 @@ if (logArg) {
   console.log(`quoted strings outside the copy blocks: ${quoted}`);
 }
 
+// Check 11: the index and the file agree. A missing index file is a failure, never a skip.
+if (INDEX) {
+  let indexText = null;
+  try { indexText = readFileSync(INDEX, "utf8"); } catch { fails.push(`check 11: the index cannot be read: ${INDEX}`); }
+  if (indexText !== null) {
+    const c = compareIndex(dif.join("\n"), indexText);
+    for (const p of c.problems) fails.push(`check 11: ${p}`);
+    if (c.entries.map((e) => e.n).join() !== entries.map((e) => e.n).join()) fails.push("check 11: the entries compared with the index are not the entries this check read");
+    console.log(`index lines: ${c.rows.length}, for ${entries.length} entries in force`);
+  }
+}
+
 if (fails.length) { for (const f of fails) console.log(`FAIL ${f}`); console.log("RESULT: FAIL"); process.exit(1); }
-console.log("RESULT: PASS (checks 1 to 4 and 6 to 10)");
+console.log(INDEX ? "RESULT: PASS (checks 1 to 4 and 6 to 11)" : "RESULT: PASS (checks 1 to 4 and 6 to 10; check 11 NOT RUN: a draft without --index)");

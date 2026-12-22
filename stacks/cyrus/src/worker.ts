@@ -2948,7 +2948,7 @@ export class Worker {
     if (afternoonLoadStart(day) || this.afternoonScreenState?.date === date || this.inflight.has("afternoon-screen")) return RESCREEN_WINDOW_ASKED;
     if (alpaca) {
       const positions = (await this.d.broker.listPositions()).length;
-      const open = (await this.d.broker.listOrders("open")).length;
+      const open = (await this.d.broker.listOrders("open", undefined, "the mid-day re-screen's check that the account is flat")).length;
       if (positions !== 0 || open !== 0) return `Alpaca shows ${positions} position(s) and ${open} open order(s), so the account is not flat`;
     }
     const pause = await readPause(this.d.store, date, n);
