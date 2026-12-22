@@ -2,6 +2,8 @@
 // Usage: node builds/session-tools/check-docs-trim.mjs            the files on disk
 //        node builds/session-tools/check-docs-trim.mjs <commit>   the files as committed there (use this once the live files have moved on:
 //                                                                 name the commit that merged the trim into main)
+// From now on run it as: node builds/session-tools/check-docs-trim.mjs 1a7e4b0 (the trim's merge into main, 2026-12-21). Without a commit it
+// fails since the decisions-file index changed CLAUDE.md, by design: the proof is of the trim, not of later edits.
 // The old files are read at the base commit in builds/docs-trim-manifest.json ("base"): the main commit the trim was made from. If main's
 // CLAUDE.md or PROJECT_STATE.md changes before the merge, run docs-trim.mjs <that main commit> again first, or this proof does not cover it. What it cannot prove, so review must read them:
 // that a reason in the manifest is true, that a passage it calls done or superseded is, or that the words inside a labelled pointer or added
