@@ -33,7 +33,7 @@ test("one close-out: last sale, flat, the worst time without a stop, a leftover'
   assert.equal(c.minutesBeforeClose, 30);
   assert.deepEqual([c.lastSaleMs, c.flatMs, c.flatFrom], [7000, 8000, "liquidation_result"]);
   assert.deepEqual(c.positions.map((p: any) => [p.symbol, p.noStopMs]), [["AAA", 0], ["BBB", 1500], ["CCC", 2000]]);
-  assert.deepEqual([c.worstNoStop, c.totalNoStopMs, c.noStopUnknown], [{ symbol: "CCC", ms: 2000 }, 3500, []]);
+  assert.deepEqual([c.worstNoStop, c.totalNoStopMs, c.noStopUnknown], [{ symbol: "CCC", ms: 2000, atLeast: false }, 3500, []]);
   assert.deepEqual([c.leftovers, c.marketSales], [[{ symbol: "CCC", qty: 3 }], { positions: 1, qty: 3 }]);
   assert.equal(c.belowStop.qty, 3);
   assert.ok(Math.abs(c.belowStop.usd - 0.3) < 1e-9);
@@ -44,13 +44,30 @@ test("one close-out: last sale, flat, the worst time without a stop, a leftover'
 test("a position with no stop seen leaving is named, never counted as 0; one whose own stop sold it is 0", () => {
   const c = day([closeout(9)], [buy("AAA", 1, 20), sell("AAA", 1, 20, 3), buy("BBB", 1, 20), sell("BBB", 1, 19.8, 1, "stop", { stop_price: "19.8" })]).closeouts[0];
   assert.deepEqual(c.noStopUnknown, ["AAA"]);
-  assert.deepEqual(c.worstNoStop, { symbol: "BBB", ms: 0 });
+  assert.deepEqual(c.worstNoStop, { symbol: "BBB", ms: 0, atLeast: false });
 });
 
 test("flat: the close-out's own row when the sale stored none; a close-out that did not end flat has no time of flat", () => {
   assert.deepEqual([day([closeout(9)], []).closeouts[0].flatMs, day([closeout(9)], []).closeouts[0].flatFrom], [9000, "closeout_result"]);
   const c = day([closeout(9, { flat: false, remaining: ["AAA"] })], [], [row(t(8), { flat: false, reason: "close-out" })]).closeouts[0];
   assert.deepEqual([c.flatMs, c.stillHeld], [null, ["AAA"]]);
+});
+
+test("a close-out that failed is never a quiet day: what is still held counts in every measure (group 2 round 1, finding 1)", () => {
+  // Nothing sold at all.
+  const a = day([closeout(9, { flat: false, remaining: ["AAA"] })], [buy("AAA", 1, 10), stop("AAA", 9, 2)]);
+  assert.deepEqual([a.closeouts[0].nothingHeld, a.closeouts[0].positions.length, a.closeouts[0].worstNoStop], [false, 1, { symbol: "AAA", ms: 7000, atLeast: true }]);
+  const ga = compareGroups([a]).at230;
+  assert.deepEqual([ga.nothingHeld, ga.notFlat, ga.stillHeld, ga.worstIsAtLeast, ga.lastSaleMs], [[], [DAY], 1, true, null]);
+  // One sold in one piece, one still held 10 minutes later with its stop gone.
+  const b = day([closeout(600, { flat: false, remaining: [{ symbol: "BBB", qty: 1 }] })], [buy("AAA", 1, 10), sell("AAA", 1, 11, 2), stop("AAA", 9, 2), buy("BBB", 1, 10), stop("BBB", 9, 3)], [], {}).closeouts[0];
+  assert.deepEqual([b.positions.length, b.stillHeld, b.worstNoStop], [2, ["BBB"], { symbol: "BBB", ms: 597_000, atLeast: true }]);
+  // Still held with its stop never seen leaving: named, not 0. Not flat with nothing named: still not a quiet day.
+  assert.deepEqual(day([closeout(9, { flat: false, remaining: ["AAA"] })], []).closeouts[0].noStopUnknown, ["AAA"]);
+  const g = compareGroups([day([closeout(9, { flat: false })], [])]).at230;
+  assert.deepEqual([g.nothingHeld, g.notFlat], [[], [DAY]]);
+  // Truly nothing held.
+  assert.equal(day([closeout(1)], []).closeouts[0].nothingHeld, true);
 });
 
 test("a retry joins the close-out that was not flat; after a flat one, a row with no due time is a close-out of its own", () => {

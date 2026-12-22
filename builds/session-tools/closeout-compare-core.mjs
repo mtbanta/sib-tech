@@ -9,8 +9,8 @@ const END_SLACK_MS = 2_000; // fills are on Alpaca's clock, the close-out's row 
 const RETRY_WITHIN_MS = 30 * 60_000;
 
 // One entry per close-out from the day's `closeout_result` rows, oldest first. A retry has no due time and is joined to the scheduled
-// close-out before it when that one had not ended flat. Any other row without a due time (a `flatten`, for one) is a close-out of its own,
-// timed from when it was triggered.
+// close-out before it when that one had not ended flat. Any other row without a due time (an emergency or a carried close-out) is one of its
+// own, timed from when it was triggered. A `flatten` and the daily loss stop store no such row: they are not listed.
 export function groupCloseouts(rows) {
   const out = [];
   for (const r of [...rows].sort((a, b) => ms(a.at) - ms(b.at))) {
@@ -33,12 +33,15 @@ export function groupCloseouts(rows) {
 // and then its end is used (only to place it in a session, never as a sale time).
 const fillMs = (o) => ms(o.filled_at) ?? ms(o.canceled_at) ?? ms(o.replaced_at) ?? ms(o.updated_at);
 const filled = (o) => num(o.filled_qty) > 0;
+const names = (list) => (list ?? []).map((x) => (typeof x === "string" ? x : (x?.symbol ?? "?")));
 
 export function measureCloseout(c, orders, liquidations) {
   if (c.startMs === null) return { ...c, measured: false, why: "no due time and no trigger time stored" };
   const until = c.endMs + END_SLACK_MS;
   const sells = orders.filter((o) => o.side === "sell" && filled(o) && fillMs(o) >= c.startMs && fillMs(o) <= until);
-  const symbols = [...new Set(sells.map((o) => o.symbol))].sort();
+  // A stock still held at the end is a position too, whether or not any of it was sold: it is never left out of a measure.
+  const stillHeld = names(c.remaining);
+  const symbols = [...new Set([...sells.map((o) => o.symbol), ...stillHeld])].sort();
   const positions = symbols.map((symbol) => {
     const mine = sells.filter((o) => o.symbol === symbol);
     const timed = mine.filter((o) => o.filled_at != null);
@@ -48,7 +51,9 @@ export function measureCloseout(c, orders, liquidations) {
     const cancelled = stops.filter((o) => o.canceled_at != null && ms(o.canceled_at) >= c.startMs && ms(o.canceled_at) <= until);
     const stopLeftMs = cancelled.length ? Math.min(...cancelled.map((o) => ms(o.canceled_at))) : null;
     // One piece: the stop leaves when its sibling fills, so 0. No stop seen leaving and none filled: not measured, never 0.
-    const noStopMs = ownStop && stopLeftMs === null ? 0 : stopLeftMs === null || lastSoldMs === null ? null : Math.max(0, lastSoldMs - stopLeftMs);
+    // Still held: its time without a stop had not ended at the close-out's last row, so this is the least it can be.
+    const held = stillHeld.includes(symbol);
+    const noStopMs = held ? (stopLeftMs === null ? null : Math.max(0, c.endMs - stopLeftMs)) : ownStop && stopLeftMs === null ? 0 : stopLeftMs === null || lastSoldMs === null ? null : Math.max(0, lastSoldMs - stopLeftMs);
     const stopPrice = cancelled.length ? Math.max(...cancelled.map((o) => num(o.stop_price))) : null;
     const market = mine.filter((o) => (o.type ?? o.order_type) === "market");
     const marketQty = market.reduce((s, o) => s + num(o.filled_qty), 0);
@@ -58,6 +63,7 @@ export function measureCloseout(c, orders, liquidations) {
       qty: mine.reduce((s, o) => s + num(o.filled_qty), 0),
       lastSoldMs,
       noStopMs,
+      stillHeld: held,
       marketQty,
       belowQty: below.reduce((s, o) => s + num(o.filled_qty), 0),
       belowUsd: below.reduce((s, o) => s + num(o.filled_qty) * (stopPrice - num(o.filled_avg_price)), 0),
@@ -75,11 +81,13 @@ export function measureCloseout(c, orders, liquidations) {
     lastSaleMs: sold.length ? Math.max(...sold) - c.startMs : null,
     flatMs: c.flat ? (liq ? ms(liq.at) : c.endMs) - c.startMs : null,
     flatFrom: c.flat ? (liq ? "liquidation_result" : "closeout_result") : null,
-    worstNoStop: worst ? { symbol: worst.symbol, ms: worst.noStopMs } : null,
+    worstNoStop: worst ? { symbol: worst.symbol, ms: worst.noStopMs, atLeast: worst.stillHeld } : null,
     totalNoStopMs: measured.reduce((s, p) => s + p.noStopMs, 0),
     noStopUnknown: positions.filter((p) => p.noStopMs === null).map((p) => p.symbol),
     leftovers: positions.filter((p) => p.marketQty > 0).map((p) => ({ symbol: p.symbol, qty: p.marketQty })),
-    stillHeld: c.remaining,
+    stillHeld,
+    // Nothing held: nothing sold, nothing left, and the account flat. A close-out that sold nothing and is not flat is never this.
+    nothingHeld: positions.length === 0 && c.flat,
     marketSales: { positions: positions.filter((p) => p.marketQty > 0).length, qty: positions.reduce((s, p) => s + p.marketQty, 0) },
     belowStop: { qty: positions.reduce((s, p) => s + p.belowQty, 0), usd: positions.reduce((s, p) => s + p.belowUsd, 0) },
   };
@@ -127,7 +135,7 @@ export function measureDay(d) {
 export function compareGroups(days) {
   const side = (minutes) => {
     const all = days.filter((d) => d.ready).flatMap((d) => d.closeouts.filter((c) => c.minutesBeforeClose === minutes).map((c) => ({ date: d.date, ...c })));
-    const held = all.filter((c) => c.measured && c.positions.length > 0);
+    const held = all.filter((c) => c.measured && !c.nothingHeld);
     const range = (vals) => {
       const v = vals.filter((x) => x !== null).sort((a, b) => a - b);
       if (v.length === 0) return null;
@@ -136,7 +144,10 @@ export function compareGroups(days) {
     };
     return {
       days: all.map((c) => c.date),
-      nothingHeld: all.filter((c) => c.measured && c.positions.length === 0).map((c) => c.date),
+      nothingHeld: all.filter((c) => c.measured && c.nothingHeld).map((c) => c.date),
+      notFlat: all.filter((c) => !c.flat).map((c) => c.date),
+      worstIsAtLeast: held.some((c) => c.worstNoStop?.atLeast),
+      noStopUnknown: held.filter((c) => c.noStopUnknown.length > 0).map((c) => c.date),
       positions: range(held.map((c) => c.positions.length)),
       lastSaleMs: range(held.map((c) => c.lastSaleMs)),
       flatMs: range(held.map((c) => c.flatMs)),
