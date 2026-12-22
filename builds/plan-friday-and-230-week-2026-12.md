@@ -2,7 +2,7 @@
 
 Written by the builder on Wednesday 2026-12-16, night, at Michael's request (his instructions of 2026-12-16 night, items 1 and 3, saved verbatim in `builds/build-c2-log.md`; his decisions are entries 207 and 208 of `builds/c2-decisions-in-force.md`). A plan only: nothing here is deployed tonight. Research input for a human decision, never an instruction to act. Paper trading only.
 
-**Dates corrected on Monday 2026-12-21 (evening), at Michael's instruction (entry 214 of `builds/c2-decisions-in-force.md`):** the 2:30 release was not deployed for Monday, so the 2:30 close-out runs Tuesday 2026-12-22 to Thursday 2026-12-24, three trading days. The end date and the switch-back are unchanged. Friday's six settings stay on through Thursday. The release also carries three code pieces, each only if it passes group 1 in time: one sale line per stock (change 1), the first-minute gap at 3 seconds, and P1 (the last good price read, at most 20 seconds old).
+**Dates corrected on Monday 2026-12-21 (evening), at Michael's instruction (entry 214 of `builds/c2-decisions-in-force.md`):** the 2:30 release was not deployed for Monday, so the 2:30 close-out runs Tuesday 2026-12-22 to Thursday 2026-12-24, three trading days. The end date and the switch-back are unchanged. Friday's six settings stay on through Thursday, and after it too (Michael, later that evening, entry 215): the switch-back changes only the close-out, and the first-minute gap and P1 also stay on. The release also carries three code pieces, each only if it passes group 1 in time: one sale line per stock (change 1), the first-minute gap at 3 seconds, and P1 (the last good price read, at most 20 seconds old).
 
 ## Part A. Friday 2026-12-18's release
 

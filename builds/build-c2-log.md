@@ -143,11 +143,32 @@ The replayed 9:00 times are those in the entry above, except DXCM: 5.37 s, not 5
 
 **Slips and refusals.** Coordinating session: 1 more guard refusal, 2 in all (word for word, shortened at "..."; "folder-guard: refused by rule e (the settings files and the guard are changed by Michael by hand): /Users/mtbanta/Projects/sib-tech/s|^  \["the room rule ignored",|  ["the oldest sale does not always start", ..."; an edit pattern read as a path; the same scratch script was then changed with the edit tool). Some outputs were too large and saved by the harness, not opened. Reviewers' refusals: P1's, 3 ("folder-guard: refused by rule b (no path in the home folder outside ~/Projects/sib-tech): /Users/mtbanta/Projects/tools/*"; the same for "/Users/mtbanta/Projects/PROJECT_STATE.md" and "/^}/{exit}"); the split's, 1 ("folder-guard: refused by rule b (a word that starts with a variable or command output the guard cannot know): *"); change 1's round 1, 1 ("folder-guard: refused by rule b (no path in the home folder outside ~/Projects/sib-tech): /Users/mtbanta/Projects/suite.mjs"); rounds 2 and 3, none. Reviewers' slips: compound commands early on, and oversized outputs saved by the harness, not opened.
 
-## Handoff for the next session (written 7:38 PM CT Monday 2026-12-21, by `date` 20:38 Eastern)
+## Michael's answers on P1 and the after-open settings, his reminder on additions to money code, and this week's review items (Monday 2026-12-21, evening; received about 8:20 PM CT by `date` 21:20 Eastern), saved verbatim
+
+In the session, answering the two questions at the end of the v80 report (P1's reading of 20 seconds; whether the after-open settings stay on after Thursday). His message, word for word:
+
+```
+My answers to your two questions, to record word for word in the log and the decisions file (its check must pass):
+1. P1: yes. "At most 20 seconds old" is measured from the start of the price read to the list time (10:29:30 or 12:29:30).
+2. Friday's after-open settings (list at 8:55, first entries 9:00, list size 30, position cap 20, list check on, aggressive preset) stay on after Thursday. Thursday's switch-back changes only the close-out back to 15. The 9:00 split (3 s gap) and P1 stay on too.
+
+A reminder for future work: the two rules you added to change 1 (the limit on side-by-side sales and oldest-first) were sensible and passed review, but any addition to money code beyond what I ask needs my yes first. Propose it, then build it.
+
+For this week's reviews, also report:
+- any rate-limit errors (429s) and the lowest remaining requests, with the time;
+- for each close-out, any wait for a sale already under way, and how much it added to time to last sale;
+- for the 9:00 split, each option Q case's time without a stop, compared with Friday's and Monday's.
+
+Update the handoff with all of this. If this session is still open Tuesday morning, set Tuesday's three waits before 10:25 AM CT (the close-out is at 2:30, so check that the end-of-day wait's times fit). Then send "safe to restart".
+```
+
+**Done with it (the builder's record):** entry 215 of `builds/c2-decisions-in-force.md`, with entry 214 listed as replaced in part; his reminder added, in his words, to CLAUDE.md's standing rule on money-touching code; his three report items added to both review briefs with Friday's and Monday's 9:00 figures; the handoff below brought up to date in place (its 7:38 PM text is in commit `1735119`). No code changed and nothing deployed: `main` already holds every setting he names, with the close-out at 15.
+
+## Handoff for the next session (written 7:38 PM CT Monday 2026-12-21, brought up to date about 8:25 PM CT)
 
 This replaces the 3:19 PM handoff (copied above from archive 32) for everything it covers. Research input for a human decision, never an instruction to act. Paper trading only.
 
-**1. THE SWITCH-BACK TO 15 (must not be missed).** After Thursday 2026-12-24's 12:00 PM CT close and the 12:05 summary, and before 8:00 AM CT Monday 2026-12-28, deploy `main` (close-out at 15) through `offhours-deploy.mjs` from a clean clone. It keeps change 1, the split and P1. First: `git diff 07b4672 main -- stacks/cyrus` must be empty (or hold only reviewed changes), and the full suite must pass. Then `worker_started` must show `closeoutMinutesBeforeClose` 15 and no `setting_invalid`. Friday's after-open settings were approved only through Thursday: ask Michael before the switch-back whether they stay. The switch-back release gets a rollback marker once it has run well.
+**1. THE SWITCH-BACK TO 15 (must not be missed).** After Thursday 2026-12-24's 12:00 PM CT close and the 12:05 summary, and before 8:00 AM CT Monday 2026-12-28, deploy `main` (close-out at 15) through `offhours-deploy.mjs` from a clean clone. It keeps change 1, the split and P1. First: `git diff 07b4672 main -- stacks/cyrus` must be empty (or hold only reviewed changes), and the full suite must pass. Then `worker_started` must show `closeoutMinutesBeforeClose` 15 and no `setting_invalid`. **It changes only the close-out** (Michael, 2026-12-21, evening, entry 215): Friday's six after-open settings, the 9:00 split (3 s gap) and P1 all stay on, so `worker_started` must also still show `firstEntriesGapSeconds` 3, `liveListTime` 25, `firstEntryMinutesAfterOpen` 30, `liveListSize` 30, `maxOpenPositions` 20, `listCheck` on, `trendPreset` aggressive and `shadowWatch` on. The switch-back release gets a rollback marker once it has run well.
 
 **2. Live:** Fly **v80** = `closeout-230-2026-12-22` `6bad7a2`, close-out at 2:30 PM CT (11:30 AM on Thursday's half day), Tuesday 2026-12-22 to Thursday 2026-12-24. **v80 is never a rollback target and has no marker.**
 **A rollback goes to `rollback-v79` (`0b89767`), then `rollback-v78`, `rollback-v77`, `rollback-v74`, through the checker. `rollback-v79` has none of the new pieces (no change 1, no split, no P1) and closes out at 2:45, not 2:30.** During market hours any deploy needs Michael's written yes.
@@ -158,11 +179,15 @@ This replaces the 3:19 PM handoff (copied above from archive 32) for everything 
 - `node phase-wait.mjs tue-eod 2026-12-22 summary 2026-12-22T21:05:30Z 30 300 2026-12-23T03:00:00Z 2026-12-23T03:02:00Z` (then `builds/daily-review-brief.md`).
 The end-of-day times still fit: that wait looks for the 3:05 PM summary, which does not move. The reviews should expect the close-out at 2:30 PM CT.
 
-**4. What Tuesday's reviews should measure:** 9:00 entries at least 3 s apart, and how many were sent; at 9:00, the time without exits against 5 s (the replays say most still miss it) and whether Alpaca answers as fast with sales side by side (a guess so far); any rate-limit answer; `sale_line_waited` rows; the 10:30 and 12:30 close-outs against Monday's 7.016 / 8.236 and 7.627 / 10.392 s; whether P1 was used (`lastReadFailed` in `pause_list_built`); the 2:30 close-out.
+**4a. This week's reviews also report (Michael, 2026-12-21, evening, entry 215; in both briefs, with Friday's and Monday's 9:00 figures):** any rate-limit errors (429s) and the lowest remaining requests, with the time; for each close-out, any wait for a sale already under way and how much it added to time to last sale; each option Q case's time without a stop at 9:00, against Friday's and Monday's.
+
+**4b. What else Tuesday's reviews should measure:** 9:00 entries at least 3 s apart, and how many were sent; at 9:00, the time without exits against 5 s (the replays say most still miss it) and whether Alpaca answers as fast with sales side by side (a guess so far); any rate-limit answer; `sale_line_waited` rows; the 10:30 and 12:30 close-outs against Monday's 7.016 / 8.236 and 7.627 / 10.392 s; whether P1 was used (`lastReadFailed` in `pause_list_built`); the 2:30 close-out.
 
 **5. Thursday's half day:** see the corrections in Part B of `builds/plan-friday-and-230-week-2026-12.md`: after the 10:30 pause, entries need `go` or an approved deploy before 11:00 AM CT, and the shadow watch's 10:30 outcome should carry no prices.
 
-**6. Waiting for Michael:** (a) P1's reading of "at most 20 seconds old": from the read's start to the list time; (b) a proposal: a last read that never started because a sale was running still means no list; (c) before any switch to the "conservative" preset, whether dips seen only in a cut-short read count (against his decision 2 of 2026-12-14); (d) the review follow-ups above; (e) the proposals under "Waiting for Michael besides" in the 3:19 PM handoff above, unchanged except that the `midday.test.ts` flake is now explained.
+**6. Money code (Michael, 2026-12-21, evening):** "any addition to money code beyond what I ask needs my yes first. Propose it, then build it." That covers every review follow-up below that touches money code.
+
+**7. Waiting for Michael** ((a), P1's reading, is answered: yes): (b) a proposal: a last read that never started because a sale was running still means no list; (c) before any switch to the "conservative" preset, whether dips seen only in a cut-short read count (against his decision 2 of 2026-12-14); (d) the review follow-ups above; (e) the proposals under "Waiting for Michael besides" in the 3:19 PM handoff above, unchanged except that the `midday.test.ts` flake is now explained.
 
 **Analysts:** give each `builds/session-tools/common-rules.txt` (the folder rule word for word); account fields are equity, cash and buying power only; every read and script through the time-limit script.
 

@@ -2387,6 +2387,22 @@ Deploy: after this evening's checks, before 8:00 AM CT Tuesday, through the off-
 Do not include the short-position fixes. Don't break Tuesday's approved limits, the rollback markers, or the 10:30 and 12:30 pauses. No change to money code beyond what's asked.
 <!-- copy ends -->
 
+### 215. 2026-12-21 evening about 8:20 PM CT, live log: "Michael's answers on P1 and the after-open settings, his reminder on additions to money code, and this week's review items (Monday 2026-12-21, evening; received about 8:20 PM CT by `date` 21:20 Eastern), saved verbatim"
+
+Builder's note (not Michael's words): In force: (1) P1's 20 seconds run from the start of the price read to the list time, as built; (2) the six after-open settings, the 9:00 split and P1 stay on after Thursday 2026-12-24 with no end date, and Thursday's switch-back changes only the close-out, to 15; the reminder that every addition to money code beyond his request is proposed first and built only after his yes; and three more items in the reviews of the week of 2026-12-21. The handoff update and Tuesday's waits, in the message's last paragraph, are one-time and not copied.
+
+<!-- copy begins: Michael's words -->
+1. P1: yes. "At most 20 seconds old" is measured from the start of the price read to the list time (10:29:30 or 12:29:30).
+2. Friday's after-open settings (list at 8:55, first entries 9:00, list size 30, position cap 20, list check on, aggressive preset) stay on after Thursday. Thursday's switch-back changes only the close-out back to 15. The 9:00 split (3 s gap) and P1 stay on too.
+
+A reminder for future work: the two rules you added to change 1 (the limit on side-by-side sales and oldest-first) were sensible and passed review, but any addition to money code beyond what I ask needs my yes first. Propose it, then build it.
+
+For this week's reviews, also report:
+- any rate-limit errors (429s) and the lowest remaining requests, with the time;
+- for each close-out, any wait for a sale already under way, and how much it added to time to last sale;
+- for the 9:00 split, each option Q case's time without a stop, compared with Friday's and Monday's.
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).
@@ -2478,6 +2494,7 @@ Entries above whose original also holds an item or clause that a later decision 
 - Entry 206, 2026-12-15 about 7:51 PM CT, archive 27: "Michael's change of plan: test option Q on the trial day too (Tuesday 2026-12-15, received about 7:51 PM CT by `date` 19:51), saved verbatim" | replaced in part by archive 28, entry 207, "Michael's decisions of 2026-12-16 evening (Wednesday, received about 10:18 PM CT by `date` 22:18), saved verbatim" ("rollback-v77, then rollback-v74"): "Rollback stays rollback-v74"
 - Entry 208, 2026-12-16 about 10:34 PM CT, archive 29: "Michael's answers on Friday, the 2:30 week and item 2 (Wednesday 2026-12-16, received about 10:34 PM CT by `date` 22:34), saved verbatim" | replaced in part by archive 32, entry 214, "New session: Michael's instructions and answers for tonight's release (Monday 2026-12-21, evening; received about 5:21 PM CT by `date` 18:21 Eastern), saved verbatim" (item 3): item 2's Monday 2026-12-21 start (the 2:30 days are Tuesday 2026-12-22 to Thursday 2026-12-24); and item 1's open decision, now made (the settings stay on through Thursday)
 - Entry 211, 2026-12-17 about 1:04 PM CT, archive 30: "Michael's request: can both exits fill and leave a short position (Thursday 2026-12-17, received about 1:04 PM CT by `date` 13:04), saved verbatim" | replaced in part by archive 30, entry 212, "Michael's answers on the short-position check (Thursday 2026-12-17, received about 2:27 PM CT by `date` 14:27), saved verbatim" ("Fixes 1 and 2: build them, group 1, on their own branch."): the fix as a proposal only, for fixes 1 and 2 (fix 3 held)
+- Entry 214, 2026-12-21 evening about 5:21 PM CT, archive 32: "New session: Michael's instructions and answers for tonight's release (Monday 2026-12-21, evening; received about 5:21 PM CT by `date` 18:21 Eastern), saved verbatim" | replaced in part by live log, entry 215, "Michael's answers on P1 and the after-open settings, his reminder on additions to money code, and this week's review items (Monday 2026-12-21, evening; received about 8:20 PM CT by `date` 21:20 Eastern), saved verbatim" (item 2): item 1's end date (the after-open settings stay on after Thursday 2026-12-24)
 
 ## Spent (one-time, carried out)
 
