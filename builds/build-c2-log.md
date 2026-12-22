@@ -123,3 +123,13 @@ They change some of the same sale code or its records, so read each merge by eye
 **8. Disk and processes:** 76 GB free. Both worktrees and both review folders are deleted; all branches are on GitHub. Only Wednesday's three waits are running, and each ends on its own.
 
 **9. The split 29 proof:** `check-ps-split29.mjs` passed at the split's commit (`aa183a5`). It compares the live file, so it fails from the 3:49 PM resume note on; that is not lost text. A byte for byte check showed PROJECT_STATE.md is the committed file plus that one note.
+
+## Michael's three more pieces for tonight: P1 at the 8:55 list, a 2:30 comparison script, builds/live-readiness.md (Tuesday 2026-12-22, evening; received about 4:33 PM CT by `date` 17:33 Eastern), saved verbatim
+
+Three more pieces tonight, each on its own branch, unmerged until after Thursday's switch-back:
+1. P1 at the 8:55 list (group 1): if the last price read before the after-open list can't start or fails, build the list from the last good read if it is at most 20 seconds old, as P1 does at the pauses. This answers your first carried-over question. The second (cut-short reads under the conservative preset) is deferred until I switch presets.
+2. A comparison script for the 2:30 trial (reviews only, no trading code): for each close-out from Dec 16 to Dec 24, time to last sale, time to confirmed flat, worst time without a stop, leftovers, market sales, and the session's result, with 2:30 days against 2:45 days. Ready to run Thursday after the close.
+3. builds/live-readiness.md (document only): every item that must be done before any live trade, each with its status and where it is recorded, including builds/live-test-checklist.md and Alpaca's open questions. This is planning only; no move toward real money.
+Record all of this in the decisions file. Wednesday's waits and reviews come first.
+
+(End of Michael's message. In the decisions file: entry 235. It answers item 5(b) of the 3:49 PM handoff above and defers item 5(c).)

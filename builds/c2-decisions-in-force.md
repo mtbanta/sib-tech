@@ -2579,6 +2579,18 @@ Builder's note (not Michael's words): In force: his answer to the evening list o
 "Yes: build wording fixes 1, 2 and 3 together on piece 3's branch, one group 2 review, unmerged until after Thursday's switch-back. Watch items 4 to 7 as you recommend; 9 stays as it is. For item 8, add to the review briefs: count the stop raises held back by the trail's request limit, per session. No change to the trail itself."
 <!-- copy ends -->
 
+### 235. 2026-12-22 evening about 4:33 PM CT, live log: "Michael's three more pieces for tonight: P1 at the 8:55 list, a 2:30 comparison script, builds/live-readiness.md (Tuesday 2026-12-22, evening; received about 4:33 PM CT by `date` 17:33 Eastern), saved verbatim"
+
+Builder's note (not Michael's words): In force: three pieces, each on its own branch, none merged until the switch-back of Thursday 2026-12-24 is deployed and verified. (1) P1 (the pause list from the last good price read, at most 20 s old) also for the after-open list read at 8:55 AM CT, group 1. It answers item 7(b) of the 10:50 PM handoff of 2026-12-21 (archive 35): a last read that could not start because a sale was running meant no list. Item 7(c), whether dips seen only in a cut-short read count under the "conservative" preset, is deferred until Michael switches presets. (2) A script that compares the close-outs of the 2:30 days with those of the 2:45 days, 2026-12-16 to 2026-12-24; it only reads, and is run on Thursday after the close. (3) `builds/live-readiness.md`, a document for planning only; it moves nothing toward real money, and the hard stop on that stands.
+
+<!-- copy begins: Michael's words -->
+Three more pieces tonight, each on its own branch, unmerged until after Thursday's switch-back:
+1. P1 at the 8:55 list (group 1): if the last price read before the after-open list can't start or fails, build the list from the last good read if it is at most 20 seconds old, as P1 does at the pauses. This answers your first carried-over question. The second (cut-short reads under the conservative preset) is deferred until I switch presets.
+2. A comparison script for the 2:30 trial (reviews only, no trading code): for each close-out from Dec 16 to Dec 24, time to last sale, time to confirmed flat, worst time without a stop, leftovers, market sales, and the session's result, with 2:30 days against 2:45 days. Ready to run Thursday after the close.
+3. builds/live-readiness.md (document only): every item that must be done before any live trade, each with its status and where it is recorded, including builds/live-test-checklist.md and Alpaca's open questions. This is planning only; no move toward real money.
+Record all of this in the decisions file. Wednesday's waits and reviews come first.
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).
