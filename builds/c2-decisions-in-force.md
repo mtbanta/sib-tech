@@ -2448,6 +2448,14 @@ Builder's note (not Michael's words): In force: item 1, the guard of entry 219 a
 2. The documents trim: approved. Merge it once the proof that every standing rule is kept word for word passes on main, and report how many tokens a new session's start-up reading saves.
 <!-- copy ends -->
 
+### 221. 2026-12-21 night about 9:22 PM CT, live log: "Michael's decision: the decisions-file index, yes, with rules (Monday 2026-12-21, night; received about 9:22 PM CT by `date` 22:22 Eastern), saved verbatim"
+
+Builder's note (not Michael's words): In force: an index of this file, one line and the areas for each entry in force; a session reads only the index at start-up, and before any build, review or deploy every full entry of the areas that work touches; group 1 reviewers always read the full money-code entries; a script check proves the index lists every entry in force, and this file's own check fails when the two differ. Until the index is built, reviewed and merged, a session reads this file whole.
+
+<!-- copy begins: Michael's words -->
+The decisions-file index: yes, with these rules. The index lists every entry in force with a one-line summary and its area (money code, messaging, reviews, deploys, accounts). At start-up a session reads the index only. Before any build, review or deploy, it reads every full entry for the areas that work touches. Reviewers in group 1 always read the full money-code entries. A script check proves the index lists every entry in force, and the decisions file's own check fails if they ever differ. Record this in the decisions file.
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).

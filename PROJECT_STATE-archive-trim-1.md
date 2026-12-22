@@ -1,6 +1,6 @@
 # PROJECT_STATE archive, trim 1 (moved out of PROJECT_STATE.md on 2026-12-21 by Michael's item 1 of 2026-12-21, night)
 
-Word for word from PROJECT_STATE.md as committed at `0739bc8`. These passages are history: finished, resolved, superseded, or pointers to older archives. Michael's decisions in them still stand unless a later entry, the C2 log or CLAUDE.md changes them. Proof: `node builds/session-tools/check-docs-trim.mjs`.
+Word for word from PROJECT_STATE.md as committed at `5469d44`. These passages are history: finished, resolved, superseded, or pointers to older archives. Michael's decisions in them still stand unless a later entry, the C2 log or CLAUDE.md changes them. Proof: `node builds/session-tools/check-docs-trim.mjs`.
 
 ## Index
 

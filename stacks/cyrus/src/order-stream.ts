@@ -228,6 +228,9 @@ export interface FreeDeps {
   // The trailing stop (2026-11-30): true when this update must not be acted on (it is about a stop a raise replaced, about a replacement that
   // never took effect, or it waits for a raise to settle and is then handed to `apply`). It never sends anything.
   heldByTrail?: (u: TradeUpdate) => boolean;
+  // The short-position check, fix 1 (Michael, 2026-12-17): a fill's `position_qty` below zero (a short). Never sends anything; the worker
+  // records it and alerts (short-watch.ts). Called safely: it can never break the handler.
+  onShort?: (symbol: string, qty: number) => void;
   now: () => number;
   log?: (event: string, data?: Record<string, unknown>) => void;
 }
@@ -339,6 +342,15 @@ export class OrderUpdateHandler {
     await this.apply(u, first);
   }
 
+  // Fix 1 of the short-position check: tells the worker, never throws.
+  private noteShort(symbol: string, qty: number): void {
+    try {
+      this.d.onShort?.(symbol, qty);
+    } catch {
+      /* noticing must never break the handler */
+    }
+  }
+
   // Piece a, round 4 (the record only): true when `u` is a stop's cancel report and no cancel report of that order was received before.
   // Every other update: false (it is only read for a stop's cancel). Never throws; changes nothing but its own set.
   private firstStopCancelReport(u: TradeUpdate): boolean {
@@ -369,6 +381,7 @@ export class OrderUpdateHandler {
         if (ours) this.filledIds.add(o.clientOrderId);
         if (first && o.filledQty > 0) this.d.onEntryFill?.({ clientOrderId: o.clientOrderId, symbol: o.symbol, filledQty: o.filledQty, atMs: u.atMs ?? this.d.now() });
         if (u.positionQty !== null) this.d.setPosition?.(o.symbol, u.positionQty, fillPrice);
+        if (u.positionQty !== null && u.positionQty < -1e-9) this.noteShort(o.symbol, u.positionQty);
         // Decision 1 of 2026-11-06: the entry's fill can arrive after both exits' cancels; check again now that it is known.
         if (ours && g && o.filledQty > 0) this.checkLostExits(g, o.symbol, u.atMs);
       }
@@ -422,10 +435,13 @@ export class OrderUpdateHandler {
       legs.set(o.id, o.filledQty);
       this.exitLegs.set(g, legs);
     }
-    if (u.positionQty !== null && u.positionQty > 1e-9) this.d.setPosition?.(o.symbol, u.positionQty, fillPrice);
+    // Fix 1 of the short-position check: a negative count (a short) is set in the cached positions too (held, never dropped), and noticed.
+    if (u.positionQty !== null && Math.abs(u.positionQty) > 1e-9) this.d.setPosition?.(o.symbol, u.positionQty, fillPrice);
+    if (u.positionQty !== null && u.positionQty < -1e-9) this.noteShort(o.symbol, u.positionQty);
     const info = g ? this.entry(g) : null;
     let flat: boolean;
-    if (u.positionQty !== null) flat = u.positionQty <= 1e-9;
+    // Fix 1: only 0 shares is flat; a short (below 0) is not.
+    if (u.positionQty !== null) flat = Math.abs(u.positionQty) <= 1e-9;
     else if (g && info && info.final && info.filledQty > 0) flat = [...(this.exitLegs.get(g) ?? new Map<string, number>()).values()].reduce((a, b) => a + b, 0) >= info.filledQty - 1e-9;
     else flat = false; // cannot be decided here: the order sync will
     if (!flat) return;

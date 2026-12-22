@@ -118,3 +118,23 @@ Two things:
 ```
 
 **Done with it (the builder's record):** entry 220 of `builds/c2-decisions-in-force.md`; entry 219 marked replaced in part (its 500); the guard's builder told at 9:21 PM CT. The trim is run again on today's `main` and merged after its proof passes there. His approval names the trim only, so the separate start-up proposal for the decisions file (its index and script) is not merged and still waits for his yes or no.
+
+## Piece 2, short-position fixes 1 and 2: group 1 PASS in round 1, merged into main (written 9:22 PM CT Monday 2026-12-21, by `date` 22:22 Eastern)
+
+- **Branch `short-fixes-main-2026-12-21`:** `3675d66` (`e6bc0b4` cherry-picked, not rebased, because that commit is on GitHub and cited here; the only conflict was the import lines of `commands.ts`) and `4b3c7f2` (14 tests for sales that overlap; no source change). Merged at `4dfd76c`; the merged worker code is the same as the reviewed branch's (`git diff` empty for `stacks`, `scripts`, `.githooks`). Not deployed: it rides Thursday's switch-back.
+- **Tests:** full suite 3,147 of 3,147, by the builder and again by the reviewer. Deliberate breaks: the builder's 11 of 11 caught; the reviewer's 16 of 20, run against the two short-position files only.
+- **For Michael, found by the builder and confirmed by the reviewer; already on `main` and in v80, not from these fixes (simulator):** the gate's last check before a sell may use another sale's copy of the account, by the code up to just under 1 s old. If shares leave in that moment with no open order showing (a late exit fill, a sale by hand), a sell larger than the holding can be sent, for a stock held long too. Measured: 5 sent when 2 were held, at most 350 ms after. In the reviewer's sweep the total of such sells did not rise with change 1 (56 of 56 before, 55 or 56 after). The simulator refused every one; that Alpaca refuses is a guess.
+  - A: a one-stock sale never uses a copy read before its sell was asked (at most 2 more requests for each overlapping sale; the only one that covers long positions; it returns to the window from before change 1, it does not close it). B: a noticed short clears the gate's copy (shorts only). C: a one-stock sale ends at once when its stock is short.
+- **Also for him, not new:** a sale asked for a stock already short does nothing for its rounds (4.9 s at 100 ms a request, 8.7 s at 300 ms). With no room at Alpaca, other stocks then sell 1.1 to 5.7 s later. C would address it.
+- **Follow-ups:** a worker-level test of the short-position wiring (three wiring breaks survived the two files); before live trading, how Alpaca reports a short (the sign) and whether it refuses a sell larger than the holding.
+- **Refusals:** none. **Slips:** `cd` chains and joined commands; two oversized outputs saved by the harness, not opened; a failed checkout whose figures were discarded and rerun.
+
+## Michael's decision: the decisions-file index, yes, with rules (Monday 2026-12-21, night; received about 9:22 PM CT by `date` 22:22 Eastern), saved verbatim
+
+In the session. His message, word for word:
+
+```
+The decisions-file index: yes, with these rules. The index lists every entry in force with a one-line summary and its area (money code, messaging, reviews, deploys, accounts). At start-up a session reads the index only. Before any build, review or deploy, it reads every full entry for the areas that work touches. Reviewers in group 1 always read the full money-code entries. A script check proves the index lists every entry in force, and the decisions file's own check fails if they ever differ. Record this in the decisions file.
+```
+
+**Done with it (the builder's record):** entry 221 of `builds/c2-decisions-in-force.md`. His rules replace the builder's proposal (`builds/c2-proposal-startup-decisions-2026-12-21.md`) wherever they differ: a one-line summary and an area for each entry, not the whole note. The index is built on its own branch after the documents trim is merged, and reviewed under group 2. Until it is merged, a session still reads the decisions file whole.

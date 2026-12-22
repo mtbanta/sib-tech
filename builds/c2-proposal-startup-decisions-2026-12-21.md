@@ -1,6 +1,6 @@
 # PROPOSAL, NOT IN FORCE: how a session reads the decisions file at the start (2026-12-21)
 
-**Status: waiting for Michael's yes or no.** It stands apart from the rest of the documents trim: he can approve the trim and refuse this, or the other way round. Everything here is the builder's wording. Until he approves it, every session reads `builds/c2-decisions-in-force.md` whole, as now.
+**Status: decided by Michael on 2026-12-21, night: yes, with his own rules (entry 221 of `builds/c2-decisions-in-force.md`), which replace this proposal wherever they differ.** The index is a piece of its own, not yet built; until it is built, reviewed and merged, every session reads `builds/c2-decisions-in-force.md` whole, as now. Everything below is the builder's wording from before his decision.
 
 **Where the parts are:** the index (`builds/c2-decisions-index.md`), its script (`builds/session-tools/decisions-index.mjs`) and the lines of `builds/session-tools/startup-size.mjs` that measure the index are not on `main`. They are on the branch `docs-trim-2026-12-21` at `f8e1285`, and come in only with his yes; the index is then made again from the decisions file of that day. His approval of the documents trim (2026-12-21, about 9:21 PM CT; entry 220) does not cover this proposal.
 

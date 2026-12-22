@@ -1,6 +1,6 @@
 # Index of the C2 log's archives
 
-What each `builds/build-c2-log-archive-<n>.md` holds. Moved out of CLAUDE.md on 2026-12-21 (Michael's item 1 of 2026-12-21, night), byte for byte as in CLAUDE.md at `0739bc8`. At each split, the new archive's line is added in the section "Archives added since", newest first; the passage below is not edited.
+What each `builds/build-c2-log-archive-<n>.md` holds. Moved out of CLAUDE.md on 2026-12-21 (Michael's item 1 of 2026-12-21, night), byte for byte as in CLAUDE.md at `5469d44`. At each split, the new archive's line is added in the section "Archives added since", newest first; the passage below is not edited.
 
 ## Archives added since
 
