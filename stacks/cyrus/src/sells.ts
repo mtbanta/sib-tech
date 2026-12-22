@@ -333,7 +333,7 @@ export class SellGate {
       if (state.gone) return gone;
       // Open orders first, then positions, as `read`; one page (a raise is three requests); not kept as the gate's view (a sale may have taken the
       // queue meanwhile).
-      const listed = await this.d.broker.listOrdersPaged("open", FAR_PAST, 1);
+      const listed = await this.d.broker.listOrdersPaged("open", FAR_PAST, 1, "the check before a stop raise");
       if (state.gone) return gone;
       if (!listed.complete) return { status: "dropped", why: "the list of open orders is longer than one page" };
       const positions = await this.d.broker.listPositions();
@@ -564,7 +564,7 @@ export class SellGate {
     // Open orders FIRST, then positions: a sell that fills between the two reads then shows up in both (the shares gone
     // from the position AND the sell still counted as open), so the gate errs toward refusing, never toward overselling.
     // Item 1 of 2026-11-21 (logging only): a sale's timer, when given, times each of the two reads; it changes nothing they return or throw.
-    const readOpen = () => this.d.broker.listOrdersPaged("open", FAR_PAST, 5);
+    const readOpen = () => this.d.broker.listOrdersPaged("open", FAR_PAST, 5, "the sale gate's check");
     const readPositions = () => this.d.broker.listPositions();
     const listed = time ? await time("openOrders", readOpen, (l) => l.pages) : await readOpen();
     if (!listed.complete) throw new Error("the list of open orders is longer than I can read, so I cannot count the sells already open");
@@ -1434,7 +1434,7 @@ export class Liquidator {
 
   // `time`: item 1 of 2026-11-21 (logging only), the sale's timer for the listing.
   private async openOrders(time?: <T extends { pages: number }>(f: () => Promise<T>) => Promise<T>): Promise<Order[]> {
-    const read = () => this.d.broker.listOrdersPaged("open", FAR_PAST, 5);
+    const read = () => this.d.broker.listOrdersPaged("open", FAR_PAST, 5, "a sale's own look (close-out, flatten, loss stop or missing-exit sale)");
     const listed = time ? await time(read) : await read();
     this.startWaitingLines(); // change 1: Alpaca's room may have come back meanwhile (nothing waiting: nothing)
     if (!listed.complete) throw new Error("the list of open orders is longer than I can read");

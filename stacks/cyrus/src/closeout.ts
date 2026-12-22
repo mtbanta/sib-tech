@@ -189,7 +189,7 @@ export async function closeOut(d: CloseoutDeps, tradeDate: string, options: Clos
         // update made `look` 0, and 0 % 5 is 0, so the check ran on it (on 2026-11-10 the wait ended after 544 ms).
         let coverChecked = false; // question 5: this look read the open orders and found every share held covered by a sell of ours
         if (!early && look % OWN_SELLS_ORDERS_EVERY === 0) {
-          const open = (await d.broker.listOrdersPaged("open", "2000-01-01T00:00:00Z", 5)).orders;
+          const open = (await d.broker.listOrdersPaged("open", "2000-01-01T00:00:00Z", 5, "the close-out's wait for its own sales")).orders;
           const covered = (ps: Array<{ symbol: string; qty: number }>) => ps.every((p) => ownOpenSellQty(open, p.symbol) >= p.qty - 1e-6);
           if (!covered(held)) {
             // Fix B: a sale that filled between the positions read and the orders read looks gone. Positions are read once more

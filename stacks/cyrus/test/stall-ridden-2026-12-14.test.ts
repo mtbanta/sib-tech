@@ -296,6 +296,6 @@ test("through the worker: a record that throws never breaks the handover; main.t
   };
   assert.doesNotThrow(() => k.writeRidden("2026-11-02", true));
   const main = readFileSync(new URL("../src/main.ts", import.meta.url), "utf8");
-  assert.match(main, /new AlpacaTrading\(settings, \{ onRate: \(info\) => governor\.observe\(info\), onSend: \(path\) => budget\.onSend\(path\), onRiddenStall: \(info\) => onRidden\(info\) \}\);/);
+  assert.match(main, /new AlpacaTrading\(settings, \{ onRate: \(info\) => governor\.observe\(info\), onSend: \(path\) => budget\.onSend\(path\), onRiddenStall: \(info\) => onRidden\(info\), onLargeOpenPage: \(info\) => openOrdersGuard\.seen\(info\) \}\);/);
   assert.match(main, /\n\}\);\nonRidden = \(info\) => worker\.noteRiddenStall\(info\);\n/);
 });

@@ -562,7 +562,7 @@ async function startupProtectionCheck(d: RiskDeps, mem: SyncMemory, tradeDate: s
   }
   if (!mem.alpacaChecked) {
     try {
-      const open = await d.broker.listOrdersPaged("open", FAR_PAST_ISO, 5);
+      const open = await d.broker.listOrdersPaged("open", FAR_PAST_ISO, 5, "the start-up protection check");
       if (!open.complete) throw new Error("the list of open orders is longer than I can read");
       for (const p of positions) {
         const entry = latestPerSymbol.get(p.symbol);
@@ -1977,7 +1977,7 @@ async function timedOutWait(d: RiskDeps, mem: SyncMemory, s: OrderRecord, listed
             // The lookup by client id failed: Alpaca's open orders are the second way (one more request, in the same reservation; as at
             // the 15 second limit). Not among them: taken as ended, and the sale is tried (it never sells shares a working stop holds, sells.ts).
             d.log?.("fresh_stop_lookup_failed", { symbol: s.symbol, stopClientOrderId: stop, by: "status check", error: (err as Error).message.slice(0, 120) });
-            const x = (await d.broker.listOrders("open")).find((y) => y.clientOrderId === stop);
+            const x = (await d.broker.listOrders("open", undefined, "the status check of a timed-out stop")).find((y) => y.clientOrderId === stop);
             status = x ? x.status : "not in Alpaca's open orders";
             orderId = x?.id;
           }
@@ -2071,7 +2071,7 @@ async function freshStopTimeout(d: RiskDeps, day: DayRecord, mem: SyncMemory, s:
         d.log?.("fresh_stop_lookup_failed", { symbol: f.symbol, error: (err as Error).message.slice(0, 120) });
         // The lookup by client id failed: Alpaca's open orders are a second way to find it (one more request, in the same reservation).
         try {
-          const x = (await d.broker.listOrders("open")).find((y) => y.clientOrderId === f.stopClientOrderId);
+          const x = (await d.broker.listOrders("open", undefined, "the look for a fresh stop at its time limit")).find((y) => y.clientOrderId === f.stopClientOrderId);
           found = x ? x.status : "not in Alpaca's open orders";
           cancelId = x ? x.id : null;
         } catch {
@@ -3150,7 +3150,7 @@ export async function sweepEntriesWhileStopped(d: RiskDeps): Promise<number> {
 async function sweepEntriesNow(d: RiskDeps): Promise<number> {
   const flag = await d.store.getControl<StopFlag>(CONTROL_STOP);
   if (!flag?.on) return 0;
-  const open = await d.broker.listOrders("open");
+  const open = await d.broker.listOrders("open", undefined, "the check for unfilled entries while stopped");
   let n = 0;
   for (const o of open) {
     if (o.side === "buy" && o.filledQty === 0) {
