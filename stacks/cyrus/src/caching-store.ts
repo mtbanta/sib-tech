@@ -80,9 +80,15 @@ export class CachingStore implements Store {
       this.unsavedStop = structuredClone(value);
       this.unsavedDecide = null;
     }
+    const asked = this.unsavedStop; // this stop; for an "off", the unsaved stop it clears
     const write = async () => {
       await this.inner.setControl(key, value); // a failed write leaves memory as it was (a stop that was set stays set)
-      if (key === CONTROL_STOP) this.unsavedStop = this.unsavedDecide = null; // saved (on or off): the database is the truth again
+      if (key === CONTROL_STOP) {
+        // A newer stop asked for while this write waited (the loss stop's) stays in force and unsaved; its own write follows (entry 227: the
+        // loss stop stays in charge; group 1, round 2).
+        if (this.unsavedStop !== null && this.unsavedStop !== asked) return;
+        this.unsavedStop = this.unsavedDecide = null; // saved (on or off): the database is the truth again
+      }
       if (isFastKey(key)) this.controls.set(key, { value: structuredClone(value), at: this.now() });
       this.bump(k);
     };
@@ -99,7 +105,7 @@ export class CachingStore implements Store {
     if (this.unsavedDecide === null && (this.unsavedStop !== null || held)) {
       const flag = decide((this.unsavedStop ?? held!.value) as StopFlag | null);
       await this.setControl(CONTROL_STOP, flag);
-      return flag;
+      return this.unsavedStop === null ? flag : (structuredClone(this.unsavedStop) as StopFlag); // a newer stop came meanwhile: that one is in force
     }
     this.bump(`c:${CONTROL_STOP}`);
     const pending = structuredClone(own);
@@ -111,7 +117,7 @@ export class CachingStore implements Store {
   // Runs inside the queue. It answers only after a write of its own has completed; a write that fails rejects (group 1, round 1).
   private async storeDecided(own: unknown, decide: (current: StopFlag | null) => StopFlag): Promise<StopFlag> {
     if (this.unsavedStop === null) {
-      // An "off" asked for before his stop was still being written and cleared the mark: his stop is the later one, so it is in force again.
+      // The retry of an earlier unsaved stop took this one along (below) and cleared the mark: his stop is decided again over what is stored now.
       this.unsavedStop = own;
       this.unsavedDecide = decide;
       this.controls.set(CONTROL_STOP, { value: structuredClone(own), at: this.now() });

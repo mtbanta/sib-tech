@@ -53,7 +53,9 @@ test("the rule: today's loss stop stays; anything else is replaced by his own st
   assert.deepEqual(ownerStopOver({ ...lossFlag(), on: false }, own()), own(), "cleared by `resume`");
   assert.deepEqual(ownerStopOver(own(z("14:00:00").toISOString()), own()), own());
   assert.deepEqual(ownerStopOver(lossFlag("2026-11-01T20:00:00.000Z"), own()), own(), "one left on from an earlier day");
-  assert.deepEqual(ownerStopOver({ ...lossFlag(), at: "2026-11-03T04:30:00.000Z" }, own("2026-11-03T04:40:00.000Z")), { ...lossFlag(), at: "2026-11-03T04:30:00.000Z" }, "the ET date, not the UTC one");
+  assert.deepEqual(ownerStopOver({ ...lossFlag(), at: "2026-11-03T04:30:00.000Z" }, own("2026-11-03T04:40:00.000Z")), { ...lossFlag(), at: "2026-11-03T04:30:00.000Z" }, "the same ET date");
+  assert.deepEqual(ownerStopOver(lossFlag("2026-11-02T20:30:00.000Z"), own("2026-11-03T00:10:00.000Z")), lossFlag("2026-11-02T20:30:00.000Z"), "7:10 PM ET the same evening: the ET date, not the UTC one");
+  assert.deepEqual(ownerStopOver(lossFlag("2026-11-03T00:10:00.000Z"), own("2026-11-03T14:40:00.000Z")), own("2026-11-03T14:40:00.000Z"), "the next ET day, the same UTC date");
 });
 
 for (const command of ["stop", "flatten"] as const) {
@@ -233,12 +235,16 @@ test("the loss stop fires while his stop's read waits and the writes fail: his s
 
 test("his stop while an earlier `resume` is still being written, the flag never read: his stop is the one in force and stored", async () => {
   const h = heldDb(lossFlag("2026-11-01T20:00:00.000Z"));
-  const s = new CachingStore(h.db, () => 0);
+  let t = 0;
+  const s = new CachingStore(h.db, () => t);
   const go = h.hold(h.writes);
   const a = s.setControl(CONTROL_STOP, { ...own(), on: false, reason: "owner command (resume)" });
   const b = s.setOwnerStop(own(), over(own()));
+  t = 60_000; // however long the write takes
+  assert.deepEqual(await s.getControl(CONTROL_STOP), own());
   go();
   await a;
+  assert.deepEqual(await s.getControl(CONTROL_STOP), own(), "the `resume` landing does not take his later stop away");
   assert.deepEqual(await b, own());
   assert.deepEqual([h.stored(), await s.getControl(CONTROL_STOP), s.hasUnsavedStop()], [own(), own(), false]);
 });
@@ -256,6 +262,75 @@ test("the same, and his stop's own save fails: he is told so, his stop is in for
   assert.deepEqual([await s.getControl(CONTROL_STOP), s.hasUnsavedStop()], [own(), true]);
   assert.equal(await s.retryUnsavedStop(), true);
   assert.deepEqual(h.stored(), own());
+});
+
+// ---- Group 1, round 2 ----
+test("the loss stop fires while his `stop` is being written, then `flatten` comes: the loss stop stays in charge, every save working", async () => {
+  const h = heldDb();
+  const s = new CachingStore(h.db, () => 0);
+  await s.getControl(CONTROL_STOP); // read before: off
+  const goStop = h.hold(h.writes);
+  const goLoss = h.hold(h.writes);
+  const a = s.setOwnerStop(own(), over(own()));
+  await turns();
+  const b = s.setControl(CONTROL_STOP, lossFlag());
+  goStop();
+  assert.deepEqual(await a, lossFlag(), "his reply names the flag in force");
+  const flatten: StopFlag = { ...own(), reason: "owner command (flatten)" };
+  const c = s.setOwnerStop(flatten, over(flatten));
+  goLoss();
+  await b;
+  assert.deepEqual(await c, lossFlag());
+  assert.deepEqual([h.stored(), await s.getControl(CONTROL_STOP), s.hasUnsavedStop()], [lossFlag(), lossFlag(), false]);
+});
+
+test("the same, and the loss stop's own save fails: it stays in force and the retry stores it", async () => {
+  const h = heldDb();
+  const s = new CachingStore(h.db, () => 0);
+  await s.getControl(CONTROL_STOP);
+  const goStop = h.hold(h.writes);
+  h.fail();
+  const a = s.setOwnerStop(own(), over(own()));
+  await turns();
+  const b = s.setControl(CONTROL_STOP, lossFlag());
+  goStop();
+  await a;
+  await assert.rejects(b, /write failed/);
+  assert.deepEqual([h.stored(), await s.getControl(CONTROL_STOP), s.hasUnsavedStop()], [own(), lossFlag(), true]);
+  assert.equal(await s.retryUnsavedStop(), true);
+  assert.deepEqual([h.stored(), await s.getControl(CONTROL_STOP)], [lossFlag(), lossFlag()]);
+});
+
+test("just after a start, the loss stop fires during his stop's read and only the loss stop's own save fails: the loss stop is stored by his write", async () => {
+  const h = heldDb();
+  const s = new CachingStore(h.db, () => 0);
+  const go = h.hold(h.reads);
+  h.writes.push(Promise.resolve());
+  h.fail();
+  const a = s.setOwnerStop(own(), over(own()));
+  const b = s.setControl(CONTROL_STOP, lossFlag());
+  go();
+  assert.deepEqual(await a, lossFlag());
+  await assert.rejects(b, /write failed/);
+  assert.deepEqual([h.stored(), await s.getControl(CONTROL_STOP)], [lossFlag(), lossFlag()]);
+});
+
+test("just after a start with today's loss stop stored: his first stop's read fails, and his second comes while the retry runs: the loss stop stays", async () => {
+  const h = heldDb(lossFlag());
+  const s = new CachingStore(h.db, () => 0);
+  const bad = Promise.reject(new Error("read failed (test)"));
+  bad.catch(() => undefined);
+  h.reads.push(bad);
+  await assert.rejects(s.setOwnerStop(own(), over(own())), /read failed/);
+  const go = h.hold(h.reads);
+  const retry = s.retryUnsavedStop();
+  await turns();
+  const again = own(z("15:01:10").toISOString());
+  const b = s.setOwnerStop(again, over(again));
+  go();
+  await retry;
+  assert.deepEqual(await b, lossFlag());
+  assert.deepEqual([h.stored(), await s.getControl(CONTROL_STOP), s.hasUnsavedStop()], [lossFlag(), lossFlag(), false]);
 });
 
 test("just after a start with the database down: his stop, then the loss stop, neither saved; the later save stores the loss stop", async () => {
