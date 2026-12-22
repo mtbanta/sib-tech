@@ -1583,7 +1583,7 @@ export class Worker {
   // Tried again since Michael's answer 1 of 2026-12-21, night (entry 225), while the last try threw or left positions. What bounds it: at most
   // EMERGENCY_CLOSEOUT_TRIES a day, waits of 20 s, 40 s, then 60 s from the end of one try to the next (a refused reservation is not a try; the
   // next pass asks again, locally), and none starts from the close on (the close the first try read; no clock is
-  // read between tries). As in every close-out, a try started seconds before the close can still send its sell just after it.
+  // read between tries). A try that starts in the last 5 minutes reads the clock before each sell (closeCheckFor in closeout.ts).
   //  - `passFinished`: a pass that ran to its end on the day record in memory started the regular close-out's own tries, so there is no
   //    further emergency try then, only the first as before. A pass that threw or is stuck did not.
   //  - A further try is a mid-day close-out's retry: one round without the wait for its own sells (the next try looks again), at most ten

@@ -891,7 +891,8 @@ export interface LiquidateOptions {
   // minutes before the close, so regular close-outs aren't slowed." Set only by closeout.ts, for such a try. Alpaca's clock is then read once
   // more right before each market sell, in the sell gate, after the gate's own reads: one try, at most CLOSE_CHECK_TIMEOUT_MS, no retry. When it
   // says the market is closed, that sell is not sent and the whole sale ends there (no other sell, no further round). When it does not answer,
-  // the worker's own clock decides against `closeAtMs`: from the close on nothing is sent, before it the sell goes out. The moved
+  // the worker's own clock decides against `closeAtMs`, for that sell and the rest of the sale, without asking again (so a silent clock costs one
+  // time limit a sale, not one a sell): from the close on nothing is sent, before it the sell goes out. The moved
   // take-profits and the cancels are not checked again (each round reads the clock before them, as before).
   closeCheck?: { closeAtMs: number };
   // Michael's item c of 2026-12-07 ("The quick sale re-checks the held count right before it sells, for every single-position sale that
@@ -1590,9 +1591,11 @@ export class Liquidator {
       }
     };
     const closeCheck = o.closeCheck;
+    let clockSilent = false; // a check of this sale got no answer: it is not asked again (group 1, round 1)
     const lastCheck = closeCheck
       ? async (): Promise<string | null> => {
-          const c = await timedRead("clock", () => this.d.broker.getClock(CLOSE_CHECK_TIMEOUT_MS), undefined, "gate").catch(() => null);
+          const c = clockSilent ? null : await timedRead("clock", () => this.d.broker.getClock(CLOSE_CHECK_TIMEOUT_MS), undefined, "gate").catch(() => null);
+          clockSilent = c === null;
           if (c ? c.isOpen : this.d.now().getTime() < closeCheck.closeAtMs) return null;
           return c ? "the market closed before this sell went out, so it was not sent" : "the market clock did not answer and the close has passed, so this sell was not sent";
         }
