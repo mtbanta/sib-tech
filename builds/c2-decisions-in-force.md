@@ -2539,6 +2539,14 @@ Build now while the market is open, each on its own branch, using the simulator 
 Pieces 2 and 3 stay on their branches after passing. Merge them only after Thursday's switch-back is deployed and verified; they ship in the next release. No deploys today. No new behavior in money code beyond these without my yes.
 <!-- copy ends -->
 
+### 230. 2026-12-22 morning about 9:18 AM CT, live log: "Michael's yes to the 2-second cap on the clock checks (Tuesday 2026-12-22, morning; received about 9:18 AM CT by `date` 10:18 Eastern), saved verbatim"
+
+Builder's note (not Michael's words): In force, an addition to the clock check of entry 226 (piece 2 of entry 229): the time one sale spends waiting on its checks of the market clock right before its sells is added up; once it reaches 2 seconds, that sale asks no more and the worker's own clock decides against the close for the rest of it. Group 1 review of the cap before piece 2 is merged (which is still only after the switch-back of Thursday 2026-12-24 is deployed and verified).
+
+<!-- copy begins: Michael's words -->
+Yes: add the 2-second cap to piece 2. Once a sale has spent 2 seconds in total on clock checks, it uses the worker's own clock. Review the cap under group 1 before piece 2 is merged, and record it in the decisions file.
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).

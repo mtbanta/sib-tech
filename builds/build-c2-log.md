@@ -260,3 +260,9 @@ Pieces 2 and 3 stay on their branches after passing. Merge them only after Thurs
 - **The cost, in the simulator (0.1 s a request, 20 stocks):** the last sell goes out 2.4 s later (6.45 s against 4.05 s), 71 requests against 47. Started 5 s before the close, 14 of 20 sells go out before it (`main`: 20); started 6 s before, 8 were still held at the end (`main`: 0).
 - **Open, for Michael (new behavior, so not built):** a clock that answers slowly, but within the 1 s, still adds up on every sell. With the check alone at 0.9 s, 20 stocks started 8 s before the close left 16 held (`main`: 0), started 20 s before, 6. A limit on the total time a sale spends on checks would cap it.
 - **Other notes, not blocking:** with a silent clock and the worker's own clock seconds wrong, sells can go out late or be held back; two comments (`closeCheckFor`, `emergencyCloseoutIfNeeded`) say "before each sell" without that exception (to correct when the branch is next touched); an older test's bound went from 11 to 13 s (both reviewers' reading: no regression).
+
+## Michael's yes to the 2-second cap on the clock checks (Tuesday 2026-12-22, morning; received about 9:18 AM CT by `date` 10:18 Eastern), saved verbatim
+
+Yes: add the 2-second cap to piece 2. Once a sale has spent 2 seconds in total on clock checks, it uses the worker's own clock. Review the cap under group 1 before piece 2 is merged, and record it in the decisions file.
+
+(End of Michael's message. In the decisions file: entry 230. It answers the open question in "Piece 2, the clock check before late close-out sales" above.)
