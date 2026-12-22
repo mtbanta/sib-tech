@@ -2500,13 +2500,23 @@ Build 1 and 3 tonight, each on its own branch. Reviews: up to 3 rounds per group
 
 ### 226. 2026-12-22 morning about 7:28 AM CT, live log: "Michael's answers on the clock check and the loss stop's retries (Tuesday 2026-12-22, morning; received about 7:28 AM CT by `date` 08:28 Eastern), saved verbatim"
 
-Builder's note (not Michael's words): In force: item 1, a close-out try that starts within the last 5 minutes before the close checks the market clock again before its sells; tries that start earlier do not (group 1, its own branch, built after the switch-back of Thursday 2026-12-24 and before any live trading). Item 2, what happens to the daily loss stop's own retries after his `stop` or `flatten` is run in the simulator and reported to him; no code change until he decides. The questions he answers are in the live log, "The consolidated message for about 7:00 AM CT Tuesday 2026-12-22 (written 11:58 PM CT Monday 2026-12-21)".
+Builder's note (not Michael's words): In force: item 1, a close-out try that starts within the last 5 minutes before the close checks the market clock again before its sells; tries that start earlier do not (group 1, its own branch, built after the switch-back of Thursday 2026-12-24 and before any live trading). Item 2, what happens to the daily loss stop's own retries after his `stop` or `flatten` is run in the simulator and reported to him; no code change until he decides. Replaced in part (entry 227, 2026-12-22 morning): item 2 is done and he decided. The questions he answers are in the live log, "The consolidated message for about 7:00 AM CT Tuesday 2026-12-22 (written 11:58 PM CT Monday 2026-12-21)".
 
 <!-- copy begins: Michael's words -->
 My answers:
 1. Clock check before close-out sales: yes, but only for tries that start within the last 5 minutes before the close, so regular close-outs aren't slowed. Group 1, its own branch, after Thursday's switch-back, before any live trading.
 2. Loss stop retries after stop or flatten: run the simulator test first and report what actually happens. Then I'll decide. No code change yet.
 Record both in the decisions file. Keep the waits and reviews running today.
+<!-- copy ends -->
+
+### 227. 2026-12-22 morning about 7:35 AM CT, live log: "Michael's yes to the loss stop change, and his rule on the key file (Tuesday 2026-12-22, morning; received about 7:35 AM CT by `date` 08:35 Eastern), saved verbatim"
+
+Builder's note (not Michael's words): In force: after the switch-back of Thursday 2026-12-24 and before any live trading, the daily loss stop, once fired, stays in charge for the rest of the day after his later `stop` or `flatten`, until his `resume`, and the `stop` reply is made true (group 1, its own branch). Copies of code for tests never hold the key file or any `.env` file (the rule and the tool are in CLAUDE.md, "Copies for tests"). The confirmation he asks for is one-time; it is in the live log, "The key-file slip closed". The proposal he accepts is in the live log, "Correction to the entry above: with 15 and 26 positions, and a changed recommendation".
+
+<!-- copy begins: Michael's words -->
+Yes: after Thursday's switch-back, build the loss stop change (it stays in charge for the rest of the day after stop or flatten, until resume) and correct the stop reply, group 1, on its own branch, before any live trading. Record it in the decisions file.
+
+On the key-file slip: change how you copy code for tests so the key file (and any .env file) is never copied, and add that rule to CLAUDE.md. Confirm the copy is gone from every scratch and backup location, and that nothing with it was committed or pushed.
 <!-- copy ends -->
 
 ## Superseded
@@ -2613,6 +2623,7 @@ Entries above whose original also holds an item or clause that a later decision 
 - Entry 219, 2026-12-21 night about 9:18 PM CT, archive 34: "Michael's decision: paging part 2 shelved to the backlog, a full-page guard instead (Monday 2026-12-21, night; received about 9:18 PM CT by `date` 22:18 Eastern), saved verbatim" | replaced in part by archive 34, entry 220, "Michael's two decisions: the guard alerts at 400 counted legs, and the documents trim is approved (Monday 2026-12-21, night; received about 9:21 PM CT by `date` 22:21 Eastern), saved verbatim" (item 1): the guard's threshold of 500 legs, now 400 counted legs
 - Entry 219, 2026-12-21 night about 9:18 PM CT, archive 34: "Michael's decision: paging part 2 shelved to the backlog, a full-page guard instead (Monday 2026-12-21, night; received about 9:18 PM CT by `date` 22:18 Eastern), saved verbatim" | replaced in part by archive 34, entry 223, "Michael's two adjustments to the guard: a group 1 review of the merged close-out lines, and every read of 500 or more alerts (Monday 2026-12-21, night; received about 9:33 PM CT by `date` 22:33 Eastern), saved verbatim" (item 2): the guard's one alert a day, now for the early warning at 400 to 499 only
 - Entry 223, 2026-12-21 night about 9:33 PM CT, archive 34: "Michael's two adjustments to the guard: a group 1 review of the merged close-out lines, and every read of 500 or more alerts (Monday 2026-12-21, night; received about 9:33 PM CT by `date` 22:33 Eastern), saved verbatim" | replaced in part by archive 34, entry 224, "Michael's change to the guard's alerts at 500 or more: at most one per kind of read every 5 minutes (Monday 2026-12-21, night; received about 9:34 PM CT by `date` 22:34 Eastern), saved verbatim": an alert of its own for every read of 500 or more
+- Entry 226, 2026-12-22 morning about 7:28 AM CT, live log: "Michael's answers on the clock check and the loss stop's retries (Tuesday 2026-12-22, morning; received about 7:28 AM CT by `date` 08:28 Eastern), saved verbatim" | replaced in part by live log, entry 227, "Michael's yes to the loss stop change, and his rule on the key file (Tuesday 2026-12-22, morning; received about 7:35 AM CT by `date` 08:35 Eastern), saved verbatim": item 2, the test first and no code change until he decides (tested; the change is approved)
 
 ## Spent (one-time, carried out)
 

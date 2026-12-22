@@ -1,6 +1,6 @@
 // The probe of 2026-12-22 (Michael's answer 2, entry 226): what happens to the daily loss stop's unsold positions after his `stop` or `flatten`.
 // Paper trading only; the simulated Alpaca, no real request. It writes two files into a COPY of stacks/cyrus (made at bd514d4), never the repo:
-// (Make the copy WITHOUT .env.local: the key file is never copied.)
+// (Make the copy with builds/session-tools/copy-for-tests.mjs, which never copies a key file.)
 //   node builds/session-tools/loss-stop-after-command-probe.mjs <copy of stacks/cyrus>
 //   node <copy>/test/zz-loss.ts stop,60,4,no,150     (none, stop or flatten; seconds of refusals after it; other positions; late or no; seconds after)
 import { readFileSync, writeFileSync } from "node:fs";
