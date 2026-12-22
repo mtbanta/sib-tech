@@ -143,20 +143,28 @@ export async function scenario(kind: Kind, f: Fault, runMs = 40_000) {
     } else spans.run = 0;
   };
   let lastPass = sim.simMs;
+  // The worker's own work is let through (8 turns of Node's loop) on a step where a wait, a timer or a pass came due, at the start of a run, and
+  // on the two steps after it; on any other step nothing is under way. (Letting it through on every step gave the same outcomes, about twice as slow.)
+  let busy = 3;
   const step = async () => {
+    if (r.timers().some((due) => due <= sim.simMs + STEP)) busy = 3;
     r.setNow(new Date(sim.simMs + STEP).toISOString());
     for (const s of sleepers.filter((x) => x.at <= sim.simMs)) {
       sleepers.splice(sleepers.indexOf(s), 1);
       s.go();
+      busy = 3;
     }
     if (sim.simMs - lastPass >= 5_000) {
       lastPass = sim.simMs;
       void r.worker.tick(); // the worker's pass every 5 s, never waited for
+      busy = 3;
     }
-    await settle();
+    if (busy > 0) await settle();
+    busy--;
     look();
   };
   const run = async (ms: number, done: () => boolean = () => false) => {
+    busy = 3; // what was started since the last run
     for (const end = sim.simMs + ms; sim.simMs < end && !done(); ) await step();
   };
 
