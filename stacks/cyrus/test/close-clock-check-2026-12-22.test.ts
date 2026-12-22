@@ -4,7 +4,7 @@
 // clock. The lags are chosen to cross the close, not measured. Paper trading only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { AlpacaTrading } from "../src/alpaca-trading.ts";
+import { AlpacaError, AlpacaTrading } from "../src/alpaca-trading.ts";
 import { CLOSE_CHECK_WITHIN_MS, UNREAD_POSITIONS, closeCheckFor, closeOut, type CloseoutOptions } from "../src/closeout.ts";
 import { clientOrderIdFor } from "../src/gate.ts";
 import { CLOSE_CHECKS_TOTAL_MS, CLOSE_CHECK_TIMEOUT_MS, Liquidator, SellGate } from "../src/sells.ts";
@@ -15,9 +15,10 @@ import { SimBroker } from "./sim-broker.ts";
 
 const CLOSE = Date.UTC(2026, 10, 2, 21, 0);
 const NAMES = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map((c) => `A${c}A`);
+const USED_UP = "this sale's 2 seconds of clock checks were used up and the close has passed by the worker's own clock, so this sell was not sent";
 type ClockFault = "none" | "throws" | "hangs";
 
-async function world(o: { beforeCloseMs: number; symbols?: number; lag?: number; closeMs?: number; clockLateFault?: ClockFault; checkMs?: number }) {
+async function world(o: { beforeCloseMs: number; symbols?: number; lag?: number; closeMs?: number; clockLateFault?: ClockFault; checkMs?: number; refuseSells?: number; clockBackMs?: number; failCheck?: number }) {
   const close = o.closeMs ?? CLOSE;
   const start = close - o.beforeCloseMs;
   const sim = new SimBroker(start - 60_000);
@@ -29,6 +30,9 @@ async function world(o: { beforeCloseMs: number; symbols?: number; lag?: number;
   }
   sim.advanceTo(start);
   const lag = o.lag ?? 100;
+  let nth = 0; // the checks right before the sells, counted; the `failCheck`th one fails after `lag`
+  let refuse = o.refuseSells ?? 0; // this many sells are refused first
+  let behindMs = 0; // the worker's own clock steps back by `clockBackMs` during the first check
   const calls: Array<{ name: string; at: number; oneTryMs?: number }> = [];
   for (const name of ["listOrdersPaged", "listPositions", "getClock", "getOrderById", "cancelOrder", "cancelAllOrders", "submitSell", "setAccountConfig"]) {
     const f = (sim as any)[name].bind(sim);
@@ -40,6 +44,11 @@ async function world(o: { beforeCloseMs: number; symbols?: number; lag?: number;
       }
       // `checkMs`: how long the checks right before the sells take to answer (the other requests keep `lag`).
       const mine = name === "getClock" && a[0] !== undefined ? (o.checkMs ?? lag) : lag;
+      if (name === "getClock" && a[0] !== undefined && ++nth === o.failCheck) {
+        calls.push({ name, at: sim.simMs, oneTryMs: a[0] });
+        sim.advance(lag);
+        throw new Error("an error at once (test)");
+      }
       if (mine > (name === "getClock" ? (a[0] ?? Infinity) : Infinity)) {
         calls.push({ name, at: sim.simMs, oneTryMs: a[0] });
         sim.advance(a[0]);
@@ -47,6 +56,8 @@ async function world(o: { beforeCloseMs: number; symbols?: number; lag?: number;
       }
       sim.advance(mine / 2);
       calls.push({ name, at: sim.simMs, ...(name === "getClock" && a[0] !== undefined ? { oneTryMs: a[0] } : {}) });
+      if (name === "submitSell" && refuse-- > 0) throw new AlpacaError("refused (test)", 403);
+      if (mine !== lag && a[0] !== undefined && behindMs === 0) behindMs = o.clockBackMs ?? 0;
       const open = sim.simMs < close;
       const v = name === "getClock" ? { isOpen: open, timestamp: new Date(sim.simMs).toISOString(), nextOpen: "", nextClose: new Date(open ? close : close + 24 * 3_600_000).toISOString() } : await f(...a);
       sim.advance(mine / 2);
@@ -57,7 +68,7 @@ async function world(o: { beforeCloseMs: number; symbols?: number; lag?: number;
   const log = (event: string, data?: Record<string, unknown>) => void logs.push({ event, data });
   const said: Array<{ channel: string; text: string }> = [];
   const say = async (channel: string, text: string) => (said.push({ channel, text }), true);
-  const now = () => new Date(sim.simMs);
+  const now = () => new Date(sim.simMs - behindMs);
   const gate = new SellGate({ broker: sim, say, nowMs: () => sim.simMs, log });
   const liquidator = new Liquidator({ broker: sim, gate, now, sleep: sim.sleep, log });
   const store = new MemoryStore();
@@ -203,7 +214,54 @@ test("after the 2 s are spent, nothing is sent from the close on by the worker's
   assert.ok(w.sells().length > 0 && w.sells().length < 20, String(w.sells().length));
   for (const s of w.sells()) assert.ok(s.at < CLOSE + 100, `a sell reached Alpaca ${s.at - CLOSE} ms after the close`);
   assert.equal(r.flat, false);
-  assert.match(w.said.find((s) => s.channel === "alerts")!.text, /the close has passed, so this sell was not sent/);
+  assert.ok(w.said.find((s) => s.channel === "alerts")!.text.includes(`: ${USED_UP}`), "the last check was cut short to 0.2 s");
+  // The 2 s used up exactly, every check answered (the reviewer's case).
+  const exact = await world({ beforeCloseMs: 4_000, symbols: 8, checkMs: 500 });
+  await exact.run({ path: "retry" });
+  assert.deepEqual(exact.checks().map((c) => c.oneTryMs), [1_000, 1_000, 1_000, 500]);
+  const text = exact.said.find((s) => s.channel === "alerts")!.text;
+  assert.ok(text.includes(`: ${USED_UP}`) && !text.includes("did not answer"), text);
+});
+
+test("a last check that fails at once, before the 2 s are used up, is still told as a clock that did not answer", async () => {
+  const w = await world({ beforeCloseMs: 3_600, symbols: 8, checkMs: 500, failCheck: 4 });
+  await w.run({ path: "retry" });
+  assert.deepEqual(w.checks().map((c) => c.oneTryMs), [1_000, 1_000, 1_000, 500]);
+  const text = w.said.find((s) => s.channel === "alerts")!.text;
+  assert.ok(text.includes(": the market clock did not answer and the close has passed, so this sell was not sent"), text);
+});
+
+test("the 2 s, and a silent clock, count for the whole sale: refused sells tried again in later rounds do not start afresh", async () => {
+  const slow = await world({ beforeCloseMs: 120_000, symbols: 3, checkMs: 900, refuseSells: 3 });
+  await slow.run({ path: "retry" });
+  assert.equal(slow.sells().length, 6, "each refused once, then sent");
+  assert.deepEqual(slow.checks().map((c) => c.oneTryMs), [1_000, 1_000, 200]);
+  const two = await world({ beforeCloseMs: 120_000, symbols: 2, checkMs: 900, refuseSells: 2 });
+  await two.run({ path: "retry" });
+  assert.deepEqual(two.checks().map((c) => c.oneTryMs), [1_000, 1_000, 200], "round 2 has only what round 1 left");
+  const silent = await world({ beforeCloseMs: 120_000, symbols: 2, clockLateFault: "hangs", refuseSells: 2 });
+  await silent.run({ path: "retry" });
+  assert.deepEqual([silent.sells().length, silent.checks().length], [4, 1]);
+});
+
+test("the worker's own clock stepping back during a check gives no time back", async () => {
+  const w = await world({ beforeCloseMs: 120_000, symbols: 6, checkMs: 900, clockBackMs: 5_000 });
+  await w.run({ path: "retry" });
+  assert.deepEqual(w.checks().map((c) => c.oneTryMs), [1_000, 1_000, 1_000, 200], "that one check counts as 0, the next ones as before");
+});
+
+test("a failed check, by the worker's own clock: sent up to the last ms before the close, not at the close itself", async () => {
+  let atClose = 0;
+  for (let beforeCloseMs = 500; beforeCloseMs <= 3_000; beforeCloseMs += 50) {
+    const w = await world({ beforeCloseMs, clockLateFault: "throws" });
+    await w.run({ path: "retry" });
+    const c = w.checks()[0];
+    if (!c) continue; // the round's own clock read already said closed
+    const decided = c.at + 100;
+    if (decided === CLOSE) atClose++;
+    assert.equal(w.sells().length, decided < CLOSE ? 1 : 0, `decided ${decided - CLOSE} ms from the close`);
+  }
+  assert.ok(atClose > 0, "the exact close was met");
 });
 
 test("the 2 s with a clock at its normal speed (0.1 s): 20 sells are all checked, from the 21st the worker's own clock decides", async () => {

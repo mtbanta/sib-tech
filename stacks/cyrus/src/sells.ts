@@ -1595,17 +1595,24 @@ export class Liquidator {
       }
     };
     const closeCheck = o.closeCheck;
-    let clockSilent = false; // a check of this sale got no answer: it is not asked again (group 1, round 1)
-    let clockSpentMs = 0; // what this sale has waited on its checks so far (CLOSE_CHECKS_TOTAL_MS)
+    let clockSpentMs = 0; // what this sale has waited on its checks so far, over all its rounds (CLOSE_CHECKS_TOTAL_MS)
+    // Why this sale asks the clock no more; from then on the worker's own clock decides. A check got no answer (group 1, round 1), or the total is
+    // used up, by a last check cut short to what was left too (group 1, the cap's round 1: an alert must not blame a clock that answers).
+    let clockDone: string | null = null;
     const lastCheck = closeCheck
       ? async (): Promise<string | null> => {
+          const usedUp = "this sale's 2 seconds of clock checks were used up and the close has passed by the worker's own clock, so this sell was not sent";
           const left = CLOSE_CHECKS_TOTAL_MS - clockSpentMs;
-          const t0 = this.d.now().getTime();
-          const c = clockSilent || left <= 0 ? null : await timedRead("clock", () => this.d.broker.getClock(Math.min(CLOSE_CHECK_TIMEOUT_MS, left)), undefined, "gate").catch(() => null);
-          clockSpentMs += Math.max(0, this.d.now().getTime() - t0);
-          clockSilent = c === null;
-          if (c ? c.isOpen : this.d.now().getTime() < closeCheck.closeAtMs) return null;
-          return c ? "the market closed before this sell went out, so it was not sent" : "the market clock did not answer and the close has passed, so this sell was not sent";
+          if (clockDone === null && left <= 0) clockDone = usedUp;
+          if (clockDone === null) {
+            const t0 = this.d.now().getTime();
+            const c = await timedRead("clock", () => this.d.broker.getClock(Math.min(CLOSE_CHECK_TIMEOUT_MS, left)), undefined, "gate").catch(() => null);
+            clockSpentMs += Math.max(0, this.d.now().getTime() - t0);
+            if (c) return c.isOpen ? null : "the market closed before this sell went out, so it was not sent";
+            // 10 ms of grace: a timer may end a cut-short check a moment early.
+            clockDone = left < CLOSE_CHECK_TIMEOUT_MS && clockSpentMs >= CLOSE_CHECKS_TOTAL_MS - 10 ? usedUp : "the market clock did not answer and the close has passed, so this sell was not sent";
+          }
+          return this.d.now().getTime() < closeCheck.closeAtMs ? null : clockDone;
         }
       : null;
     const cancelIds = [...new Set(o.cancelIds ?? [])];
