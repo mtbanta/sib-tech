@@ -492,7 +492,7 @@ export function replyLine(it: ReplyItem, line: string, multi: boolean): string {
 // What a message's lines did, for one day's heading (day-summary.ts summaryHeading). `days`: the days each line set (true) or tried to set
 // (false). A line that was for another day only does not count here; a refused line that names no day counts for every day shown.
 export function lineOutcomes(date: string, slots: readonly ReplyItem[][], days: ReadonlyArray<ReadonlyMap<string, boolean>>, notRead: number): LineOutcomes {
-  const o: LineOutcomes = { stored: false, lines: slots.length + notRead, refused: 0, failed: notRead, error: false };
+  const o: LineOutcomes = { stored: false, lines: slots.length + notRead, refused: 0, failed: notRead, error: false, settingMissed: notRead > 0, settingError: false };
   slots.forEach((items, i) => {
     const mine = days[i]!;
     if (mine.get(date)) o.stored = true;
@@ -501,6 +501,9 @@ export function lineOutcomes(date: string, slots: readonly ReplyItem[][], days: 
     if (has("refused")) o.refused++;
     else if (has("error") || has("unknown")) o.failed++;
     if (has("error")) o.error = true;
+    // A line not understood may have been meant as a day setting.
+    if (has("unknown") || items.some((it) => it.setting && (it.kind === "refused" || it.kind === "error"))) o.settingMissed = true;
+    if (items.some((it) => it.setting && it.kind === "error")) o.settingError = true;
   });
   return o;
 }

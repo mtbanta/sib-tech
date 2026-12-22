@@ -129,7 +129,7 @@ test("the summary: an armed day says only lowering is allowed; a load day says w
   assert.match(load, /- Trail: on but NOT used: a load day\n/);
   assert.match(load, /- Mode: load day \(/);
   const lapsed = replyOf(await result("lapsed day"), 0)[0]!;
-  assert.match(lapsed, /^\*\*Monday 2026-12-21 \(pending\): nothing changed, 4 lines refused\*\*\n/);
+  assert.match(lapsed, /^\*\*Monday 2026-12-21 \(pending\): none of these settings changed, 4 lines refused\*\*\n/);
   assert.match(lapsed, /\n\*\*Friday 2026-12-18 \(lapsed\): set in part, 2 lines refused\*\*\n/);
   assert.match(lapsed, /\nThat day opened with limits undecided, so there is no trading that day\. /);
 });

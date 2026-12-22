@@ -72,23 +72,37 @@ test("in a several-line message the three commands' refusals are marked, `hold` 
 
 const D = "**Friday 2026-12-18";
 const M = "**Monday 2026-12-21";
+const NONE1 = `${D} (approved): none of these settings changed, 1 line refused**`;
 // Each heading scenario: the headings of each message, in order. A message with no summary has none.
 const HEADINGS: Record<string, string[][]> = {
-  "several lines: hold refused, a limit lowered": [[`${D} (approved): set in part, 1 line refused**`]],
-  "heading: one line, refused": [[`${D} (approved): nothing changed, refused**`], [], [], []],
-  "heading: armed day, one line refused each": [[`${D} (approved): nothing changed, refused**`], [`${D} (approved): nothing changed, refused**`], [`${D} (approved): nothing changed, refused**`], [`${D} (approved): nothing changed, refused**`], [`${D}: set (approved)**`]],
-  "heading: every line refused": [[`${D} (approved): nothing changed, every line refused**`]],
+  "several lines: hold refused, a limit lowered": [[`${D} (approved): set, 1 line refused**`]],
+  "heading: one line, refused": [[`${D} (approved): none of these settings changed, refused**`], [], [], []],
+  "heading: armed day, one line refused each": [[`${D} (approved): none of these settings changed, refused**`], [`${D} (approved): none of these settings changed, refused**`], [`${D} (approved): none of these settings changed, refused**`], [`${D} (approved): none of these settings changed, refused**`], [`${D}: set (approved)**`]],
+  "heading: every line refused": [[`${D} (approved): none of these settings changed, every line refused**`]],
   "heading: some refused": [[`${D} (approved): set in part, 1 line refused**`], [`${D} (approved): set in part, 2 lines refused**`]],
   "heading: refused lines that name no day": [[`${D} (pending): set in part, 1 line refused**`], [`${D} (approved): set in part, 2 lines refused**`], [`${D} (approved): set in part, 1 line refused**`]],
   "heading: all accepted": [[`${D}: set (approved)**`], [`${D}: set (approved)**`], [`${D}: set (approved)**`]],
-  "heading: a line not understood": [[`${D} (pending): set in part, 1 line not done**`], [`${D} (pending): nothing changed, 2 lines not done**`]],
-  "heading: nothing to change": [[`${D} (approved): nothing changed**`], [`${D} (approved): nothing changed, 1 line refused**`], [`${D}: set (approved)**`]],
-  "heading: the account cannot be read": [[`${D} (pending): as stored now, 1 line not done**`], [`${D} (pending): set in part, 1 line not done**`], [`${D} (pending): as stored now, 3 lines not done**`]],
-  "heading: two days, one refused": [[`${M} (pending): nothing changed, 1 line refused**`, `${D}: set (lapsed)**`], [`${D}: set (lapsed)**`]],
-  "heading: two days, both set": [[`${M}: set (pending)**`, `${D}: set (lapsed)**`], [`${M} (pending): nothing changed, 1 line refused**`, `${D}: set (lapsed)**`]],
+  "heading: a line not understood": [[`${D} (pending): set in part, 1 line not done**`], [`${D} (pending): none of these settings changed, 2 lines not done**`]],
+  "heading: nothing to change": [[`${D} (approved): none of these settings changed**`], [`${D} (approved): none of these settings changed, 1 line refused**`], [`${D}: set (approved)**`]],
+  "heading: the account cannot be read": [[`${D} (pending): as stored now, 1 line not fully done**`], [`${D} (pending): set in part, 1 line not fully done**`], [`${D} (pending): as stored now, 3 lines not fully done**`]],
+  "heading: two days, one refused": [[`${M} (pending): none of these settings changed, 1 line refused**`, `${D}: set (lapsed)**`], [`${D}: set (lapsed)**`]],
+  "heading: two days, both set": [[`${M}: set (pending)**`, `${D}: set (lapsed)**`], [`${M} (pending): none of these settings changed, 1 line refused**`, `${D}: set (lapsed)**`]],
   "heading: more than 20 lines": [[`${D} (pending): set in part, 2 lines not done**`]],
-  "heading: with a refused go": [[`${D} (approved): set in part, 1 line refused**`]],
+  "heading: with a refused go": [[`${D} (approved): set, 1 line refused**`]],
+  // Group 2, round 1: beside a line that did act, only the settings are said not to have changed.
+  "heading: stop beside a refused setting": [[NONE1]],
+  "heading: flatten beside a refused setting": [[NONE1], []], // its later "the account is flat" is its own post
+  "heading: resume beside a refused setting": [[NONE1]],
+  "heading: go beside a refused setting": [[NONE1]],
+  "heading: hold beside a refused setting": [[NONE1]],
+  "heading: load afternoon beside a refused setting, the screen starts": [[NONE1]],
+  "heading: load afternoon beside a refused setting, the window starts": [[NONE1]],
+  "heading: stop beside nothing to change": [[`${D} (approved): none of these settings changed**`]],
+  "heading: every setting stored, the others refused": [[`${D} (approved): set, 2 lines refused**`], [`${D} (approved): set in part, 2 lines refused**`]],
+  "heading: stop whose cancels failed": [[`${D} (approved): none of these settings changed, 2 lines not fully done**`], [`${D} (approved): set, 1 line not fully done**`]],
+  "heading: flatten whose stop flag was not saved": [[`${D} (approved): none of these settings changed, 2 lines not fully done**`], [], [`${D} (approved): set, 1 line not fully done**`], []],
 };
+const NEVER = /nothing changed/;
 const isHeading = (l: string) => /^\*\*\w+day \d{4}-\d{2}-\d{2}/.test(l);
 
 test("the headings: never \"set\" when every line was refused; true of the whole when some were; unchanged when every line was accepted; nothing else in the reply changed", async () => {
@@ -100,6 +114,7 @@ test("the headings: never \"set\" when every line was refused; true of the whole
     for (const [i, p] of now.posts.entries()) {
       const lines = p.text.split("\n");
       assert.deepEqual(lines.filter(isHeading), want[i], `${name}, message ${i}`);
+      for (const h of lines.filter(isHeading)) assert.doesNotMatch(h, NEVER, name);
       assert.doesNotMatch(p.text, /[\u2013\u2014]/);
       const rest = (t: string) => t.split("\n").filter((l) => !isHeading(l)).map((l) => l.replace("**No change** `hold`", "**Refused** `hold`"));
       assert.deepEqual(rest(p.text), rest(was.posts[i]!.text), `${name}, message ${i}: only the heading changed`);
@@ -107,10 +122,24 @@ test("the headings: never \"set\" when every line was refused; true of the whole
   }
 });
 
+test("beside a refused setting, `stop`, `flatten`, `resume`, `go`, `hold` and `load afternoon` did act, yet every setting the summary lists is as it was", async () => {
+  const listed = (d: unknown) => {
+    const day = d as { limits: unknown; decided: unknown; status: string; phases: Record<string, string> };
+    return [day.limits, day.decided, day.status, ...["bracket", "exitPair", "capped", "trail", "load", "r1"].map((k) => day.phases[k])];
+  };
+  for (const [name, load] of [["stop"], ["flatten"], ["resume"], ["go"], ["hold"], ["load afternoon", ", the window starts"]] as const) {
+    const r = await result(`heading: ${name} beside a refused setting${load ?? ""}`);
+    assert.ok(r.storeWrites.some((w) => !JSON.stringify(w).includes("cursor")), `${name} stored something`);
+    const day = r.days["2026-12-18"] as { phases: Record<string, string> };
+    assert.deepEqual(listed(day), [{ maxPositionUsd: 250, dailyLossStopUsd: 500, maxTradesPerMinute: 100, borrowingCap: 1 }, { position: true, loss: true, trades: true, cap: true }, "approved", undefined, undefined, undefined, undefined, load ? "on" : undefined, undefined], name);
+    if (load) assert.ok(day.phases.loadAfternoon && day.phases.loadAfternoonExits, "the window was written into the day's record");
+  }
+});
+
 test("the heading in a message where every line was refused never holds the word \"set\", for any day status and any number of lines", () => {
   for (const status of ["approved", "pending", "lapsed"] as const)
     for (const lines of [1, 2, 20]) {
-      const o: LineOutcomes = { stored: false, lines, refused: lines, failed: 0, error: false };
+      const o: LineOutcomes = { stored: false, lines, refused: lines, failed: 0, error: false, settingMissed: true, settingError: false };
       const h = summaryHeading({ tradeDate: "2026-12-18", status }, o);
       assert.doesNotMatch(h, /\bset\b/, h);
       assert.match(h, /refused/);

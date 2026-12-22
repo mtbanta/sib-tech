@@ -67,6 +67,13 @@ const lossStop = stop("daily loss stop: test");
 const equity = (e: number): Setup => async ({ broker }) => void (broker.account = { ...broker.account, equity: e });
 const failing = (fn: string): Setup => async ({ broker }) => void broker.failOn.add(fn);
 const notFlat: Setup = async ({ store }) => void (await store.setControl(CONTROL_NOT_FLAT, { on: true, at: SINCE, positions: ["AAA"] }));
+const stopNotSaved: Setup = async ({ store }) => {
+  const save = store.setControl.bind(store);
+  store.setControl = async (key, value) => {
+    if (key === CONTROL_STOP) throw new Error("setControl failed (test)");
+    return save(key, value);
+  };
+};
 const shortDay: Setup = async ({ store }) => void (await store.updateDay(FRI, { closeAt: new Date("2026-12-18T16:35:00Z") }));
 const position: Setup = async ({ broker }) => void (broker.positions = [{ symbol: "AAA", qty: 1, avgEntryPrice: 10, currentPrice: 10, marketValue: 10, unrealizedPl: 0 } as unknown as (typeof broker.positions)[number]]);
 const openOrder: Setup = async ({ broker }) => void (broker.orders = [order()]);
@@ -151,6 +158,18 @@ export const CLEANUPS: CleanupScenario[] = [
   s("heading: two days, both set", IN_SESSION, [lapsed, async ({ store }) => { await store.updateDay(MON, { limits: { ...LIMITS }, suggested: { ...LIMITS }, decided: {}, status: "pending" }); await setPhase(store, MON, "request", "2026-12-17T21:05:00.000Z"); }], ["position 300\npair on", "trades 500\npair on"]),
   s("heading: more than 20 lines", EVENING, [pending], [Array.from({ length: 22 }, () => "pair on").join("\n")]),
   s("heading: with a refused go", EVENING, [pending], ["approve\ngo"]),
+  // Group 2, round 1: a line that sets nothing on the day but does act (a stop, a sale, a resume, a window), beside a refused setting.
+  s("heading: stop beside a refused setting", IN_SESSION, [armed], ["stop\nposition 9999"]),
+  s("heading: flatten beside a refused setting", IN_SESSION, [armed], ["flatten\nposition 9999"]),
+  s("heading: resume beside a refused setting", IN_SESSION, [armed, own], ["resume\nposition 9999"]),
+  s("heading: go beside a refused setting", PAUSED, paused, ["go\nposition 9999"]),
+  s("heading: hold beside a refused setting", IN_SESSION, [armed], ["hold\nposition 9999"]),
+  s("heading: load afternoon beside a refused setting, the screen starts", PAUSED, paused, ["load afternoon\nposition 9999"], { screen: true }),
+  s("heading: load afternoon beside a refused setting, the window starts", PAUSED, [...paused, ph("load", "on")], ["load afternoon stop 5 take 3\nposition 9999"], { screen: true }),
+  s("heading: stop beside nothing to change", EVENING, [approved], ["stop\nbracket default"]),
+  s("heading: every setting stored, the others refused", PAUSED, resumed1, ["position 100\ngo\nload afternoon", "position 90\ngo\nposition 9999"], { screen: true }),
+  s("heading: stop whose cancels failed", IN_SESSION, [armed, failing("listOrders")], ["stop\nposition 9999", "stop\nposition 100"]),
+  s("heading: flatten whose stop flag was not saved", IN_SESSION, [armed, stopNotSaved], ["flatten\nposition 9999", "flatten\nposition 100"]),
 ];
 
 export interface CleanupResult {

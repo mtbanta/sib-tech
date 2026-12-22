@@ -12106,5 +12106,2219 @@
     "text": "**Friday 2026-12-18: set (approved)**\n- Limits: position $250, loss stop $500, 100 orders a minute, borrowing cap 1 (no borrowing)\n- Bracket: default (stop 0.4%, take-profit 0.25%)\n- Exit pairs: off\n- Capped entries: off\n- Trail: off\n- Mode: normal\nChange any of these until Armed (8:25 AM CT). `help <command>` explains one.\n**Refused** `go`: Not resumed: trading is not paused for the mid-day cycle."
    }
   ]
+ },
+ "heading: stop beside a refused setting": {
+  "storeWrites": [
+   {
+    "fn": "setControl",
+    "args": [
+     "discord_command_cursor",
+     {
+      "id": "0"
+     }
+    ]
+   },
+   {
+    "fn": "setControl",
+    "args": [
+     "stop_flag",
+     {
+      "on": true,
+      "at": "2026-12-18T15:00:00.000Z",
+      "reason": "owner command (stop)"
+     }
+    ]
+   },
+   {
+    "fn": "setControl",
+    "args": [
+     "discord_command_cursor",
+     {
+      "id": "100000000000000001"
+     }
+    ]
+   }
+  ],
+  "brokerCalls": [
+   {
+    "fn": "listOrders",
+    "args": [
+     "open",
+     null
+    ]
+   },
+   {
+    "fn": "getAccount",
+    "args": []
+   }
+  ],
+  "events": [
+   {
+    "event": "command",
+    "data": {
+     "kind": "stop"
+    }
+   },
+   {
+    "event": "command",
+    "data": {
+     "kind": "set"
+    }
+   }
+  ],
+  "written": [],
+  "screens": [],
+  "days": {
+   "2026-12-17": {
+    "tradeDate": "2026-12-17",
+    "suggested": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {},
+    "liveList": null,
+    "phases": {
+     "c2": "1"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-17T14:30:00.000Z",
+    "closeAt": "2026-12-17T21:00:00.000Z",
+    "status": "pending"
+   },
+   "2026-12-18": {
+    "tradeDate": "2026-12-18",
+    "suggested": {
+     "maxPositionUsd": 250,
+     "dailyLossStopUsd": 500,
+     "maxTradesPerMinute": 100,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 250,
+     "dailyLossStopUsd": 500,
+     "maxTradesPerMinute": 100,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {
+     "position": true,
+     "loss": true,
+     "trades": true,
+     "cap": true
+    },
+    "liveList": null,
+    "phases": {
+     "c2": "1",
+     "request": "2026-12-17T21:05:00.000Z",
+     "armed": "2026-12-18T14:25:00.000Z"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-18T14:30:00.000Z",
+    "closeAt": "2026-12-18T21:00:00.000Z",
+    "status": "approved"
+   },
+   "2026-12-21": {
+    "tradeDate": "2026-12-21",
+    "suggested": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {},
+    "liveList": null,
+    "phases": {
+     "c2": "1"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-21T14:30:00.000Z",
+    "closeAt": "2026-12-21T21:00:00.000Z",
+    "status": "pending"
+   }
+  },
+  "controls": {
+   "discord_command_cursor": {
+    "id": "100000000000000001"
+   },
+   "stop_flag": {
+    "on": true,
+    "at": "2026-12-18T15:00:00.000Z",
+    "reason": "owner command (stop)"
+   }
+  },
+  "posts": [
+   {
+    "message": 0,
+    "text": "**Friday 2026-12-18: set (approved)**\n- Limits: position $250, loss stop $500, 100 orders a minute, borrowing cap 1 (no borrowing)\n- Bracket: default (stop 0.4%, take-profit 0.25%)\n- Exit pairs: off\n- Capped entries: off\n- Trail: off\n- Mode: normal\nArmed: a limit can only be lowered until the next evening post. `help <command>` explains one.\n**stop**: Stopped. No new entries. Cancelled 0 unfilled entries. Open positions keep their protective stops and will be closed at the end of the day (or type `flatten`).\n**Refused** `position 9999`: Locked: the day is armed, so a limit can only be lowered now. Not changed: position (it is largest position 250 dollars, daily loss stop 500 dollars, at most 100 orders a minute (no daily total), borrowing cap 1). Loosening opens again with the next evening post."
+   }
+  ]
+ },
+ "heading: flatten beside a refused setting": {
+  "storeWrites": [
+   {
+    "fn": "setControl",
+    "args": [
+     "discord_command_cursor",
+     {
+      "id": "0"
+     }
+    ]
+   },
+   {
+    "fn": "setControl",
+    "args": [
+     "stop_flag",
+     {
+      "on": true,
+      "at": "2026-12-18T15:00:00.000Z",
+      "reason": "owner command (flatten)"
+     }
+    ]
+   },
+   {
+    "fn": "setControl",
+    "args": [
+     "discord_command_cursor",
+     {
+      "id": "100000000000000001"
+     }
+    ]
+   }
+  ],
+  "brokerCalls": [
+   {
+    "fn": "getClock",
+    "args": []
+   },
+   {
+    "fn": "listPositions",
+    "args": []
+   },
+   {
+    "fn": "getAccount",
+    "args": []
+   },
+   {
+    "fn": "listOrdersPaged",
+    "args": [
+     "open",
+     "2000-01-01T00:00:00Z"
+    ]
+   },
+   {
+    "fn": "listOrders",
+    "args": [
+     "open",
+     "2000-01-01T00:00:00Z"
+    ]
+   }
+  ],
+  "events": [
+   {
+    "event": "command",
+    "data": {
+     "kind": "flatten"
+    }
+   },
+   {
+    "event": "command",
+    "data": {
+     "kind": "set"
+    }
+   }
+  ],
+  "written": [],
+  "screens": [],
+  "days": {
+   "2026-12-17": {
+    "tradeDate": "2026-12-17",
+    "suggested": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {},
+    "liveList": null,
+    "phases": {
+     "c2": "1"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-17T14:30:00.000Z",
+    "closeAt": "2026-12-17T21:00:00.000Z",
+    "status": "pending"
+   },
+   "2026-12-18": {
+    "tradeDate": "2026-12-18",
+    "suggested": {
+     "maxPositionUsd": 250,
+     "dailyLossStopUsd": 500,
+     "maxTradesPerMinute": 100,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 250,
+     "dailyLossStopUsd": 500,
+     "maxTradesPerMinute": 100,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {
+     "position": true,
+     "loss": true,
+     "trades": true,
+     "cap": true
+    },
+    "liveList": null,
+    "phases": {
+     "c2": "1",
+     "request": "2026-12-17T21:05:00.000Z",
+     "armed": "2026-12-18T14:25:00.000Z"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-18T14:30:00.000Z",
+    "closeAt": "2026-12-18T21:00:00.000Z",
+    "status": "approved"
+   },
+   "2026-12-21": {
+    "tradeDate": "2026-12-21",
+    "suggested": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {},
+    "liveList": null,
+    "phases": {
+     "c2": "1"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-21T14:30:00.000Z",
+    "closeAt": "2026-12-21T21:00:00.000Z",
+    "status": "pending"
+   }
+  },
+  "controls": {
+   "discord_command_cursor": {
+    "id": "100000000000000001"
+   },
+   "stop_flag": {
+    "on": true,
+    "at": "2026-12-18T15:00:00.000Z",
+    "reason": "owner command (flatten)"
+   }
+  },
+  "posts": [
+   {
+    "message": 0,
+    "text": "**Friday 2026-12-18: set (approved)**\n- Limits: position $250, loss stop $500, 100 orders a minute, borrowing cap 1 (no borrowing)\n- Bracket: default (stop 0.4%, take-profit 0.25%)\n- Exit pairs: off\n- Capped entries: off\n- Trail: off\n- Mode: normal\nArmed: a limit can only be lowered until the next evening post. `help <command>` explains one.\n**flatten**: Stopped. Selling every position and cancelling every open order now; I will say when the account is flat.\n**Refused** `position 9999`: Locked: the day is armed, so a limit can only be lowered now. Not changed: position (it is largest position 250 dollars, daily loss stop 500 dollars, at most 100 orders a minute (no daily total), borrowing cap 1). Loosening opens again with the next evening post."
+   },
+   {
+    "message": 0,
+    "text": "Stopped, and sold every position and cancelled every open order: the account is flat."
+   }
+  ]
+ },
+ "heading: resume beside a refused setting": {
+  "storeWrites": [
+   {
+    "fn": "setControl",
+    "args": [
+     "discord_command_cursor",
+     {
+      "id": "0"
+     }
+    ]
+   },
+   {
+    "fn": "setControl",
+    "args": [
+     "stop_flag",
+     {
+      "on": false,
+      "at": "2026-12-18T15:00:00.000Z",
+      "reason": "owner command (resume)"
+     }
+    ]
+   },
+   {
+    "fn": "setControl",
+    "args": [
+     "discord_command_cursor",
+     {
+      "id": "100000000000000001"
+     }
+    ]
+   }
+  ],
+  "brokerCalls": [
+   {
+    "fn": "getAccount",
+    "args": []
+   },
+   {
+    "fn": "getAccount",
+    "args": []
+   }
+  ],
+  "events": [
+   {
+    "event": "command",
+    "data": {
+     "kind": "resume"
+    }
+   },
+   {
+    "event": "command",
+    "data": {
+     "kind": "set"
+    }
+   }
+  ],
+  "written": [],
+  "screens": [],
+  "days": {
+   "2026-12-17": {
+    "tradeDate": "2026-12-17",
+    "suggested": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {},
+    "liveList": null,
+    "phases": {
+     "c2": "1"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-17T14:30:00.000Z",
+    "closeAt": "2026-12-17T21:00:00.000Z",
+    "status": "pending"
+   },
+   "2026-12-18": {
+    "tradeDate": "2026-12-18",
+    "suggested": {
+     "maxPositionUsd": 250,
+     "dailyLossStopUsd": 500,
+     "maxTradesPerMinute": 100,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 250,
+     "dailyLossStopUsd": 500,
+     "maxTradesPerMinute": 100,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {
+     "position": true,
+     "loss": true,
+     "trades": true,
+     "cap": true
+    },
+    "liveList": null,
+    "phases": {
+     "c2": "1",
+     "request": "2026-12-17T21:05:00.000Z",
+     "armed": "2026-12-18T14:25:00.000Z"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-18T14:30:00.000Z",
+    "closeAt": "2026-12-18T21:00:00.000Z",
+    "status": "approved"
+   },
+   "2026-12-21": {
+    "tradeDate": "2026-12-21",
+    "suggested": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {},
+    "liveList": null,
+    "phases": {
+     "c2": "1"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-21T14:30:00.000Z",
+    "closeAt": "2026-12-21T21:00:00.000Z",
+    "status": "pending"
+   }
+  },
+  "controls": {
+   "discord_command_cursor": {
+    "id": "100000000000000001"
+   },
+   "stop_flag": {
+    "on": false,
+    "at": "2026-12-18T15:00:00.000Z",
+    "reason": "owner command (resume)"
+   }
+  },
+  "posts": [
+   {
+    "message": 0,
+    "text": "**Friday 2026-12-18: set (approved)**\n- Limits: position $250, loss stop $500, 100 orders a minute, borrowing cap 1 (no borrowing)\n- Bracket: default (stop 0.4%, take-profit 0.25%)\n- Exit pairs: off\n- Capped entries: off\n- Trail: off\n- Mode: normal\nArmed: a limit can only be lowered until the next evening post. `help <command>` explains one.\n**resume**: Stop cleared. Entries resume now under today's approved limits.\n**Refused** `position 9999`: Locked: the day is armed, so a limit can only be lowered now. Not changed: position (it is largest position 250 dollars, daily loss stop 500 dollars, at most 100 orders a minute (no daily total), borrowing cap 1). Loosening opens again with the next evening post."
+   }
+  ]
+ },
+ "heading: go beside a refused setting": {
+  "storeWrites": [
+   {
+    "fn": "setControl",
+    "args": [
+     "discord_command_cursor",
+     {
+      "id": "0"
+     }
+    ]
+   },
+   {
+    "fn": "setControl",
+    "args": [
+     "midday_pause:2026-12-18",
+     {
+      "on": false,
+      "since": "2026-12-18T16:30:00.000Z",
+      "reason": "mid-day",
+      "resumedAt": "2026-12-18T16:45:00.000Z",
+      "resumedBy": "go",
+      "deployedAt": null
+     }
+    ]
+   },
+   {
+    "fn": "setControl",
+    "args": [
+     "discord_command_cursor",
+     {
+      "id": "100000000000000001"
+     }
+    ]
+   }
+  ],
+  "brokerCalls": [
+   {
+    "fn": "getAccount",
+    "args": []
+   }
+  ],
+  "events": [
+   {
+    "event": "command",
+    "data": {
+     "kind": "go"
+    }
+   },
+   {
+    "event": "command",
+    "data": {
+     "kind": "set"
+    }
+   }
+  ],
+  "written": [],
+  "screens": [],
+  "days": {
+   "2026-12-17": {
+    "tradeDate": "2026-12-17",
+    "suggested": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {},
+    "liveList": null,
+    "phases": {
+     "c2": "1"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-17T14:30:00.000Z",
+    "closeAt": "2026-12-17T21:00:00.000Z",
+    "status": "pending"
+   },
+   "2026-12-18": {
+    "tradeDate": "2026-12-18",
+    "suggested": {
+     "maxPositionUsd": 250,
+     "dailyLossStopUsd": 500,
+     "maxTradesPerMinute": 100,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 250,
+     "dailyLossStopUsd": 500,
+     "maxTradesPerMinute": 100,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {
+     "position": true,
+     "loss": true,
+     "trades": true,
+     "cap": true
+    },
+    "liveList": null,
+    "phases": {
+     "c2": "1",
+     "request": "2026-12-17T21:05:00.000Z",
+     "armed": "2026-12-18T14:25:00.000Z",
+     "midday": "2026-12-18T16:32:00.000Z",
+     "middayFlat": "yes"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-18T14:30:00.000Z",
+    "closeAt": "2026-12-18T21:00:00.000Z",
+    "status": "approved"
+   },
+   "2026-12-21": {
+    "tradeDate": "2026-12-21",
+    "suggested": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {},
+    "liveList": null,
+    "phases": {
+     "c2": "1"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-21T14:30:00.000Z",
+    "closeAt": "2026-12-21T21:00:00.000Z",
+    "status": "pending"
+   }
+  },
+  "controls": {
+   "discord_command_cursor": {
+    "id": "100000000000000001"
+   },
+   "midday_pause:2026-12-18": {
+    "on": false,
+    "since": "2026-12-18T16:30:00.000Z",
+    "reason": "mid-day",
+    "resumedAt": "2026-12-18T16:45:00.000Z",
+    "resumedBy": "go",
+    "deployedAt": null
+   }
+  },
+  "posts": [
+   {
+    "message": 0,
+    "text": "**Friday 2026-12-18: set (approved)**\n- Limits: position $250, loss stop $500, 100 orders a minute, borrowing cap 1 (no borrowing)\n- Bracket: default (stop 0.4%, take-profit 0.25%)\n- Exit pairs: off\n- Capped entries: off\n- Trail: off\n- Mode: normal\nArmed: a limit can only be lowered until the next evening post. `help <command>` explains one.\n**go**: Resumed: the mid-day pause is over. Same limits as this morning; the loss stop counts from the open.\n**Refused** `position 9999`: Locked: the day is armed, so a limit can only be lowered now. Not changed: position (it is largest position 250 dollars, daily loss stop 500 dollars, at most 100 orders a minute (no daily total), borrowing cap 1). Loosening opens again with the next evening post."
+   }
+  ]
+ },
+ "heading: hold beside a refused setting": {
+  "storeWrites": [
+   {
+    "fn": "setControl",
+    "args": [
+     "discord_command_cursor",
+     {
+      "id": "0"
+     }
+    ]
+   },
+   {
+    "fn": "setControl",
+    "args": [
+     "midday_hold:2026-12-18",
+     {
+      "on": true,
+      "at": "2026-12-18T15:00:00.000Z"
+     }
+    ]
+   },
+   {
+    "fn": "setControl",
+    "args": [
+     "discord_command_cursor",
+     {
+      "id": "100000000000000001"
+     }
+    ]
+   }
+  ],
+  "brokerCalls": [
+   {
+    "fn": "getAccount",
+    "args": []
+   }
+  ],
+  "events": [
+   {
+    "event": "command",
+    "data": {
+     "kind": "hold"
+    }
+   },
+   {
+    "event": "command",
+    "data": {
+     "kind": "set"
+    }
+   }
+  ],
+  "written": [],
+  "screens": [],
+  "days": {
+   "2026-12-17": {
+    "tradeDate": "2026-12-17",
+    "suggested": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {},
+    "liveList": null,
+    "phases": {
+     "c2": "1"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-17T14:30:00.000Z",
+    "closeAt": "2026-12-17T21:00:00.000Z",
+    "status": "pending"
+   },
+   "2026-12-18": {
+    "tradeDate": "2026-12-18",
+    "suggested": {
+     "maxPositionUsd": 250,
+     "dailyLossStopUsd": 500,
+     "maxTradesPerMinute": 100,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 250,
+     "dailyLossStopUsd": 500,
+     "maxTradesPerMinute": 100,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {
+     "position": true,
+     "loss": true,
+     "trades": true,
+     "cap": true
+    },
+    "liveList": null,
+    "phases": {
+     "c2": "1",
+     "request": "2026-12-17T21:05:00.000Z",
+     "armed": "2026-12-18T14:25:00.000Z"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-18T14:30:00.000Z",
+    "closeAt": "2026-12-18T21:00:00.000Z",
+    "status": "approved"
+   },
+   "2026-12-21": {
+    "tradeDate": "2026-12-21",
+    "suggested": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {},
+    "liveList": null,
+    "phases": {
+     "c2": "1"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-21T14:30:00.000Z",
+    "closeAt": "2026-12-21T21:00:00.000Z",
+    "status": "pending"
+   }
+  },
+  "controls": {
+   "discord_command_cursor": {
+    "id": "100000000000000001"
+   },
+   "midday_hold:2026-12-18": {
+    "on": true,
+    "at": "2026-12-18T15:00:00.000Z"
+   }
+  },
+  "posts": [
+   {
+    "message": 0,
+    "text": "**Friday 2026-12-18: set (approved)**\n- Limits: position $250, loss stop $500, 100 orders a minute, borrowing cap 1 (no borrowing)\n- Bracket: default (stop 0.4%, take-profit 0.25%)\n- Exit pairs: off\n- Capped entries: off\n- Trail: off\n- Mode: normal\nArmed: a limit can only be lowered until the next evening post. `help <command>` explains one.\n**hold**: Hold: after today's mid-day deploy I will stay paused until you send `go` (the first pause; the second needs its own `hold`).\n**Refused** `position 9999`: Locked: the day is armed, so a limit can only be lowered now. Not changed: position (it is largest position 250 dollars, daily loss stop 500 dollars, at most 100 orders a minute (no daily total), borrowing cap 1). Loosening opens again with the next evening post."
+   }
+  ]
+ },
+ "heading: load afternoon beside a refused setting, the screen starts": {
+  "storeWrites": [
+   {
+    "fn": "setControl",
+    "args": [
+     "discord_command_cursor",
+     {
+      "id": "0"
+     }
+    ]
+   },
+   {
+    "fn": "setControl",
+    "args": [
+     "discord_command_cursor",
+     {
+      "id": "100000000000000001"
+     }
+    ]
+   }
+  ],
+  "brokerCalls": [
+   {
+    "fn": "listPositions",
+    "args": []
+   },
+   {
+    "fn": "listOrders",
+    "args": [
+     "open",
+     null
+    ]
+   },
+   {
+    "fn": "getAccount",
+    "args": []
+   }
+  ],
+  "events": [
+   {
+    "event": "command",
+    "data": {
+     "kind": "loadAfternoon"
+    }
+   },
+   {
+    "event": "command",
+    "data": {
+     "kind": "set"
+    }
+   }
+  ],
+  "written": [],
+  "screens": [
+   [
+    "2026-12-18",
+    "pause",
+    {
+     "stopCents": 2,
+     "takeProfitCents": 1
+    }
+   ]
+  ],
+  "days": {
+   "2026-12-17": {
+    "tradeDate": "2026-12-17",
+    "suggested": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {},
+    "liveList": null,
+    "phases": {
+     "c2": "1"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-17T14:30:00.000Z",
+    "closeAt": "2026-12-17T21:00:00.000Z",
+    "status": "pending"
+   },
+   "2026-12-18": {
+    "tradeDate": "2026-12-18",
+    "suggested": {
+     "maxPositionUsd": 250,
+     "dailyLossStopUsd": 500,
+     "maxTradesPerMinute": 100,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 250,
+     "dailyLossStopUsd": 500,
+     "maxTradesPerMinute": 100,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {
+     "position": true,
+     "loss": true,
+     "trades": true,
+     "cap": true
+    },
+    "liveList": null,
+    "phases": {
+     "c2": "1",
+     "request": "2026-12-17T21:05:00.000Z",
+     "armed": "2026-12-18T14:25:00.000Z",
+     "midday": "2026-12-18T16:32:00.000Z",
+     "middayFlat": "yes"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-18T14:30:00.000Z",
+    "closeAt": "2026-12-18T21:00:00.000Z",
+    "status": "approved"
+   },
+   "2026-12-21": {
+    "tradeDate": "2026-12-21",
+    "suggested": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {},
+    "liveList": null,
+    "phases": {
+     "c2": "1"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-21T14:30:00.000Z",
+    "closeAt": "2026-12-21T21:00:00.000Z",
+    "status": "pending"
+   }
+  },
+  "controls": {
+   "discord_command_cursor": {
+    "id": "100000000000000001"
+   }
+  },
+  "posts": [
+   {
+    "message": 0,
+    "text": "**Friday 2026-12-18: set (approved)**\n- Limits: position $250, loss stop $500, 100 orders a minute, borrowing cap 1 (no borrowing)\n- Bracket: default (stop 0.4%, take-profit 0.25%)\n- Exit pairs: off\n- Capped entries: off\n- Trail: off\n- Mode: normal\nArmed: a limit can only be lowered until the next evening post. `help <command>` explains one.\n**load afternoon**: Running the cheap-symbol screen for the afternoon load window now; it can take a few minutes. When it is done I check again that the account is flat and paused, then start the window and resume trading. `stop`, `flatten` or `go` before then cancels the window. The window will use the defaults, stop 2 cents and take-profit 1 cent.\n**Refused** `position 9999`: Locked: the day is armed, so a limit can only be lowered now. Not changed: position (it is largest position 250 dollars, daily loss stop 500 dollars, at most 100 orders a minute (no daily total), borrowing cap 1). Loosening opens again with the next evening post."
+   }
+  ]
+ },
+ "heading: load afternoon beside a refused setting, the window starts": {
+  "storeWrites": [
+   {
+    "fn": "setControl",
+    "args": [
+     "discord_command_cursor",
+     {
+      "id": "0"
+     }
+    ]
+   },
+   {
+    "fn": "updateDay",
+    "args": [
+     "2026-12-18",
+     {
+      "phases": {
+       "c2": "1",
+       "request": "2026-12-17T21:05:00.000Z",
+       "armed": "2026-12-18T14:25:00.000Z",
+       "midday": "2026-12-18T16:32:00.000Z",
+       "middayFlat": "yes",
+       "load": "on",
+       "loadAfternoon": "2026-12-18T16:45:00.000Z",
+       "loadAfternoonExits": "stop 5 take 3"
+      }
+     }
+    ]
+   },
+   {
+    "fn": "setControl",
+    "args": [
+     "midday_pause:2026-12-18",
+     {
+      "on": false,
+      "since": "2026-12-18T16:30:00.000Z",
+      "reason": "mid-day",
+      "resumedAt": "2026-12-18T16:45:00.000Z",
+      "resumedBy": "load afternoon",
+      "deployedAt": null
+     }
+    ]
+   },
+   {
+    "fn": "setControl",
+    "args": [
+     "discord_command_cursor",
+     {
+      "id": "100000000000000001"
+     }
+    ]
+   }
+  ],
+  "brokerCalls": [
+   {
+    "fn": "listPositions",
+    "args": []
+   },
+   {
+    "fn": "listOrders",
+    "args": [
+     "open",
+     null
+    ]
+   },
+   {
+    "fn": "getAccount",
+    "args": []
+   }
+  ],
+  "events": [
+   {
+    "event": "command",
+    "data": {
+     "kind": "loadAfternoon"
+    }
+   },
+   {
+    "event": "load_afternoon",
+    "data": {
+     "date": "2026-12-18",
+     "switched": false,
+     "symbols": 0,
+     "clearedStop": false,
+     "stopCents": 5,
+     "takeProfitCents": 3
+    }
+   },
+   {
+    "event": "command",
+    "data": {
+     "kind": "set"
+    }
+   }
+  ],
+  "written": [
+   {
+    "tradeDate": "2026-12-18",
+    "suggested": {
+     "maxPositionUsd": 250,
+     "dailyLossStopUsd": 500,
+     "maxTradesPerMinute": 100,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 250,
+     "dailyLossStopUsd": 500,
+     "maxTradesPerMinute": 100,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {
+     "position": true,
+     "loss": true,
+     "trades": true,
+     "cap": true
+    },
+    "liveList": null,
+    "phases": {
+     "c2": "1",
+     "request": "2026-12-17T21:05:00.000Z",
+     "armed": "2026-12-18T14:25:00.000Z",
+     "midday": "2026-12-18T16:32:00.000Z",
+     "middayFlat": "yes",
+     "load": "on",
+     "loadAfternoon": "2026-12-18T16:45:00.000Z",
+     "loadAfternoonExits": "stop 5 take 3"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-18T14:30:00.000Z",
+    "closeAt": "2026-12-18T21:00:00.000Z",
+    "status": "approved"
+   }
+  ],
+  "screens": [],
+  "days": {
+   "2026-12-17": {
+    "tradeDate": "2026-12-17",
+    "suggested": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {},
+    "liveList": null,
+    "phases": {
+     "c2": "1"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-17T14:30:00.000Z",
+    "closeAt": "2026-12-17T21:00:00.000Z",
+    "status": "pending"
+   },
+   "2026-12-18": {
+    "tradeDate": "2026-12-18",
+    "suggested": {
+     "maxPositionUsd": 250,
+     "dailyLossStopUsd": 500,
+     "maxTradesPerMinute": 100,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 250,
+     "dailyLossStopUsd": 500,
+     "maxTradesPerMinute": 100,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {
+     "position": true,
+     "loss": true,
+     "trades": true,
+     "cap": true
+    },
+    "liveList": null,
+    "phases": {
+     "c2": "1",
+     "request": "2026-12-17T21:05:00.000Z",
+     "armed": "2026-12-18T14:25:00.000Z",
+     "midday": "2026-12-18T16:32:00.000Z",
+     "middayFlat": "yes",
+     "load": "on",
+     "loadAfternoon": "2026-12-18T16:45:00.000Z",
+     "loadAfternoonExits": "stop 5 take 3"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-18T14:30:00.000Z",
+    "closeAt": "2026-12-18T21:00:00.000Z",
+    "status": "approved"
+   },
+   "2026-12-21": {
+    "tradeDate": "2026-12-21",
+    "suggested": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {},
+    "liveList": null,
+    "phases": {
+     "c2": "1"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-21T14:30:00.000Z",
+    "closeAt": "2026-12-21T21:00:00.000Z",
+    "status": "pending"
+   }
+  },
+  "controls": {
+   "discord_command_cursor": {
+    "id": "100000000000000001"
+   },
+   "midday_pause:2026-12-18": {
+    "on": false,
+    "since": "2026-12-18T16:30:00.000Z",
+    "reason": "mid-day",
+    "resumedAt": "2026-12-18T16:45:00.000Z",
+    "resumedBy": "load afternoon",
+    "deployedAt": null
+   }
+  },
+  "posts": [
+   {
+    "message": 0,
+    "text": "**Friday 2026-12-18: set (approved)**\n- Limits: position $250, loss stop $500, 100 orders a minute, borrowing cap 1 (no borrowing)\n- Bracket: default (stop 0.4%, take-profit 0.25%)\n- Exit pairs: off\n- Capped entries: off\n- Trail: off\n- Mode: load day (cheap list, 1 share churn, at most $75 a position until the mid-day pause, then a normal day)\nArmed: a limit can only be lowered until the next evening post. `help <command>` explains one.\n**load afternoon stop 5 take 3**: Afternoon load window on until 11:15 AM CT: 1 share a trade on any new print, a limit buy at the price seen plus 1 cent, cancelled if not filled in 5 seconds, take-profit 3 cents up and stop 5 cents down from the limit price; at most 75 dollars a position and up to 150 orders a minute (your ruling, this window only). Resumed: the mid-day pause is over. At 11:15 AM CT entries pause and a close-out sells to flat; trading does not resume on its own after it. The loss stop counts from the open; the regular close-out runs at 2:55 PM CT. In force for this window only: stop 5 cents and take-profit 3 cents; after it, back to the defaults (stop 2 cents and take-profit 1 cent).\n**Refused** `position 9999`: Locked: the day is armed, so a limit can only be lowered now. Not changed: position (it is largest position 250 dollars, daily loss stop 500 dollars, at most 100 orders a minute (no daily total), borrowing cap 1). Loosening opens again with the next evening post."
+   }
+  ]
+ },
+ "heading: stop beside nothing to change": {
+  "storeWrites": [
+   {
+    "fn": "setControl",
+    "args": [
+     "discord_command_cursor",
+     {
+      "id": "0"
+     }
+    ]
+   },
+   {
+    "fn": "setControl",
+    "args": [
+     "stop_flag",
+     {
+      "on": true,
+      "at": "2026-12-17T23:30:00.000Z",
+      "reason": "owner command (stop)"
+     }
+    ]
+   },
+   {
+    "fn": "setControl",
+    "args": [
+     "discord_command_cursor",
+     {
+      "id": "100000000000000001"
+     }
+    ]
+   }
+  ],
+  "brokerCalls": [
+   {
+    "fn": "listOrders",
+    "args": [
+     "open",
+     null
+    ]
+   },
+   {
+    "fn": "getCalendar",
+    "args": [
+     "2026-12-17",
+     "2026-12-31"
+    ]
+   }
+  ],
+  "events": [
+   {
+    "event": "command",
+    "data": {
+     "kind": "stop"
+    }
+   },
+   {
+    "event": "command",
+    "data": {
+     "kind": "bracketDefault"
+    }
+   }
+  ],
+  "written": [],
+  "screens": [],
+  "days": {
+   "2026-12-17": {
+    "tradeDate": "2026-12-17",
+    "suggested": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {},
+    "liveList": null,
+    "phases": {
+     "c2": "1"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-17T14:30:00.000Z",
+    "closeAt": "2026-12-17T21:00:00.000Z",
+    "status": "pending"
+   },
+   "2026-12-18": {
+    "tradeDate": "2026-12-18",
+    "suggested": {
+     "maxPositionUsd": 250,
+     "dailyLossStopUsd": 500,
+     "maxTradesPerMinute": 100,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 250,
+     "dailyLossStopUsd": 500,
+     "maxTradesPerMinute": 100,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {
+     "position": true,
+     "loss": true,
+     "trades": true,
+     "cap": true
+    },
+    "liveList": null,
+    "phases": {
+     "c2": "1",
+     "request": "2026-12-17T21:05:00.000Z"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-18T14:30:00.000Z",
+    "closeAt": "2026-12-18T21:00:00.000Z",
+    "status": "approved"
+   },
+   "2026-12-21": {
+    "tradeDate": "2026-12-21",
+    "suggested": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {},
+    "liveList": null,
+    "phases": {
+     "c2": "1"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-21T14:30:00.000Z",
+    "closeAt": "2026-12-21T21:00:00.000Z",
+    "status": "pending"
+   }
+  },
+  "controls": {
+   "discord_command_cursor": {
+    "id": "100000000000000001"
+   },
+   "stop_flag": {
+    "on": true,
+    "at": "2026-12-17T23:30:00.000Z",
+    "reason": "owner command (stop)"
+   }
+  },
+  "posts": [
+   {
+    "message": 0,
+    "text": "**Friday 2026-12-18: set (approved)**\n- Limits: position $250, loss stop $500, 100 orders a minute, borrowing cap 1 (no borrowing)\n- Bracket: default (stop 0.4%, take-profit 0.25%)\n- Exit pairs: off\n- Capped entries: off\n- Trail: off\n- Mode: normal\nChange any of these until Armed (8:25 AM CT). `help <command>` explains one.\n**stop**: Stopped. No new entries. Cancelled 0 unfilled entries. Open positions keep their protective stops and will be closed at the end of the day (or type `flatten`).\n**No change** `bracket default`: The bracket for Friday 2026-12-18 was already the default (stop 0.4%, take-profit 0.25%), so nothing changed."
+   }
+  ]
+ },
+ "heading: every setting stored, the others refused": {
+  "storeWrites": [
+   {
+    "fn": "setControl",
+    "args": [
+     "discord_command_cursor",
+     {
+      "id": "0"
+     }
+    ]
+   },
+   {
+    "fn": "updateDay",
+    "args": [
+     "2026-12-18",
+     {
+      "limits": {
+       "maxPositionUsd": 100,
+       "dailyLossStopUsd": 500,
+       "maxTradesPerMinute": 100,
+       "borrowingCap": 1
+      },
+      "decided": {
+       "position": true,
+       "loss": true,
+       "trades": true,
+       "cap": true
+      },
+      "status": "approved"
+     }
+    ]
+   },
+   {
+    "fn": "setControl",
+    "args": [
+     "discord_command_cursor",
+     {
+      "id": "100000000000000001"
+     }
+    ]
+   },
+   {
+    "fn": "updateDay",
+    "args": [
+     "2026-12-18",
+     {
+      "limits": {
+       "maxPositionUsd": 90,
+       "dailyLossStopUsd": 500,
+       "maxTradesPerMinute": 100,
+       "borrowingCap": 1
+      },
+      "decided": {
+       "position": true,
+       "loss": true,
+       "trades": true,
+       "cap": true
+      },
+      "status": "approved"
+     }
+    ]
+   },
+   {
+    "fn": "setControl",
+    "args": [
+     "discord_command_cursor",
+     {
+      "id": "100000000000000002"
+     }
+    ]
+   }
+  ],
+  "brokerCalls": [
+   {
+    "fn": "getAccount",
+    "args": []
+   },
+   {
+    "fn": "listPositions",
+    "args": []
+   },
+   {
+    "fn": "listOrders",
+    "args": [
+     "open",
+     null
+    ]
+   },
+   {
+    "fn": "getAccount",
+    "args": []
+   },
+   {
+    "fn": "getAccount",
+    "args": []
+   }
+  ],
+  "events": [
+   {
+    "event": "command",
+    "data": {
+     "kind": "set"
+    }
+   },
+   {
+    "event": "limits_decision",
+    "data": {
+     "status": "approved",
+     "limits": {
+      "maxPositionUsd": 100,
+      "dailyLossStopUsd": 500,
+      "maxTradesPerMinute": 100,
+      "borrowingCap": 1
+     },
+     "mode": "tighten",
+     "date": "2026-12-18"
+    }
+   },
+   {
+    "event": "command",
+    "data": {
+     "kind": "go"
+    }
+   },
+   {
+    "event": "command",
+    "data": {
+     "kind": "loadAfternoon"
+    }
+   },
+   {
+    "event": "command",
+    "data": {
+     "kind": "set"
+    }
+   },
+   {
+    "event": "limits_decision",
+    "data": {
+     "status": "approved",
+     "limits": {
+      "maxPositionUsd": 90,
+      "dailyLossStopUsd": 500,
+      "maxTradesPerMinute": 100,
+      "borrowingCap": 1
+     },
+     "mode": "tighten",
+     "date": "2026-12-18"
+    }
+   },
+   {
+    "event": "command",
+    "data": {
+     "kind": "go"
+    }
+   },
+   {
+    "event": "command",
+    "data": {
+     "kind": "set"
+    }
+   }
+  ],
+  "written": [],
+  "screens": [],
+  "days": {
+   "2026-12-17": {
+    "tradeDate": "2026-12-17",
+    "suggested": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {},
+    "liveList": null,
+    "phases": {
+     "c2": "1"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-17T14:30:00.000Z",
+    "closeAt": "2026-12-17T21:00:00.000Z",
+    "status": "pending"
+   },
+   "2026-12-18": {
+    "tradeDate": "2026-12-18",
+    "suggested": {
+     "maxPositionUsd": 250,
+     "dailyLossStopUsd": 500,
+     "maxTradesPerMinute": 100,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 90,
+     "dailyLossStopUsd": 500,
+     "maxTradesPerMinute": 100,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {
+     "position": true,
+     "loss": true,
+     "trades": true,
+     "cap": true
+    },
+    "liveList": null,
+    "phases": {
+     "c2": "1",
+     "request": "2026-12-17T21:05:00.000Z",
+     "armed": "2026-12-18T14:25:00.000Z",
+     "midday": "2026-12-18T16:32:00.000Z",
+     "middayFlat": "yes"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-18T14:30:00.000Z",
+    "closeAt": "2026-12-18T21:00:00.000Z",
+    "status": "approved"
+   },
+   "2026-12-21": {
+    "tradeDate": "2026-12-21",
+    "suggested": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {},
+    "liveList": null,
+    "phases": {
+     "c2": "1"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-21T14:30:00.000Z",
+    "closeAt": "2026-12-21T21:00:00.000Z",
+    "status": "pending"
+   }
+  },
+  "controls": {
+   "discord_command_cursor": {
+    "id": "100000000000000002"
+   }
+  },
+  "posts": [
+   {
+    "message": 0,
+    "text": "**Friday 2026-12-18: set (approved)**\n- Limits: position $100, loss stop $500, 100 orders a minute, borrowing cap 1 (no borrowing)\n- Bracket: default (stop 0.4%, take-profit 0.25%)\n- Exit pairs: off\n- Capped entries: off\n- Trail: off\n- Mode: normal\nArmed: a limit can only be lowered until the next evening post. `help <command>` explains one.\n**Refused** `go`: Not resumed: trading has already resumed today.\n**Refused** `load afternoon`: Not started: trading has already resumed today."
+   },
+   {
+    "message": 1,
+    "text": "**Friday 2026-12-18: set (approved)**\n- Limits: position $90, loss stop $500, 100 orders a minute, borrowing cap 1 (no borrowing)\n- Bracket: default (stop 0.4%, take-profit 0.25%)\n- Exit pairs: off\n- Capped entries: off\n- Trail: off\n- Mode: normal\nArmed: a limit can only be lowered until the next evening post. `help <command>` explains one.\n**Refused** `go`: Not resumed: trading has already resumed today.\n**Refused** `position 9999`: Locked: the day is armed, so a limit can only be lowered now. Not changed: position (it is largest position 90 dollars, daily loss stop 500 dollars, at most 100 orders a minute (no daily total), borrowing cap 1). Loosening opens again with the next evening post."
+   }
+  ]
+ },
+ "heading: stop whose cancels failed": {
+  "storeWrites": [
+   {
+    "fn": "setControl",
+    "args": [
+     "discord_command_cursor",
+     {
+      "id": "0"
+     }
+    ]
+   },
+   {
+    "fn": "setControl",
+    "args": [
+     "stop_flag",
+     {
+      "on": true,
+      "at": "2026-12-18T15:00:00.000Z",
+      "reason": "owner command (stop)"
+     }
+    ]
+   },
+   {
+    "fn": "setControl",
+    "args": [
+     "discord_command_cursor",
+     {
+      "id": "100000000000000001"
+     }
+    ]
+   },
+   {
+    "fn": "setControl",
+    "args": [
+     "stop_flag",
+     {
+      "on": true,
+      "at": "2026-12-18T15:00:00.000Z",
+      "reason": "owner command (stop)"
+     }
+    ]
+   },
+   {
+    "fn": "updateDay",
+    "args": [
+     "2026-12-18",
+     {
+      "limits": {
+       "maxPositionUsd": 100,
+       "dailyLossStopUsd": 500,
+       "maxTradesPerMinute": 100,
+       "borrowingCap": 1
+      },
+      "decided": {
+       "position": true,
+       "loss": true,
+       "trades": true,
+       "cap": true
+      },
+      "status": "approved"
+     }
+    ]
+   },
+   {
+    "fn": "setControl",
+    "args": [
+     "discord_command_cursor",
+     {
+      "id": "100000000000000002"
+     }
+    ]
+   }
+  ],
+  "brokerCalls": [
+   {
+    "fn": "listOrders",
+    "args": [
+     "open",
+     null
+    ]
+   },
+   {
+    "fn": "getAccount",
+    "args": []
+   },
+   {
+    "fn": "listOrders",
+    "args": [
+     "open",
+     null
+    ]
+   },
+   {
+    "fn": "getAccount",
+    "args": []
+   }
+  ],
+  "events": [
+   {
+    "event": "command",
+    "data": {
+     "kind": "stop"
+    }
+   },
+   {
+    "event": "command",
+    "data": {
+     "kind": "set"
+    }
+   },
+   {
+    "event": "command",
+    "data": {
+     "kind": "stop"
+    }
+   },
+   {
+    "event": "command",
+    "data": {
+     "kind": "set"
+    }
+   },
+   {
+    "event": "limits_decision",
+    "data": {
+     "status": "approved",
+     "limits": {
+      "maxPositionUsd": 100,
+      "dailyLossStopUsd": 500,
+      "maxTradesPerMinute": 100,
+      "borrowingCap": 1
+     },
+     "mode": "tighten",
+     "date": "2026-12-18"
+    }
+   }
+  ],
+  "written": [],
+  "screens": [],
+  "days": {
+   "2026-12-17": {
+    "tradeDate": "2026-12-17",
+    "suggested": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {},
+    "liveList": null,
+    "phases": {
+     "c2": "1"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-17T14:30:00.000Z",
+    "closeAt": "2026-12-17T21:00:00.000Z",
+    "status": "pending"
+   },
+   "2026-12-18": {
+    "tradeDate": "2026-12-18",
+    "suggested": {
+     "maxPositionUsd": 250,
+     "dailyLossStopUsd": 500,
+     "maxTradesPerMinute": 100,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 100,
+     "dailyLossStopUsd": 500,
+     "maxTradesPerMinute": 100,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {
+     "position": true,
+     "loss": true,
+     "trades": true,
+     "cap": true
+    },
+    "liveList": null,
+    "phases": {
+     "c2": "1",
+     "request": "2026-12-17T21:05:00.000Z",
+     "armed": "2026-12-18T14:25:00.000Z"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-18T14:30:00.000Z",
+    "closeAt": "2026-12-18T21:00:00.000Z",
+    "status": "approved"
+   },
+   "2026-12-21": {
+    "tradeDate": "2026-12-21",
+    "suggested": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {},
+    "liveList": null,
+    "phases": {
+     "c2": "1"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-21T14:30:00.000Z",
+    "closeAt": "2026-12-21T21:00:00.000Z",
+    "status": "pending"
+   }
+  },
+  "controls": {
+   "discord_command_cursor": {
+    "id": "100000000000000002"
+   },
+   "stop_flag": {
+    "on": true,
+    "at": "2026-12-18T15:00:00.000Z",
+    "reason": "owner command (stop)"
+   }
+  },
+  "posts": [
+   {
+    "message": 0,
+    "text": "**Friday 2026-12-18: set (approved)**\n- Limits: position $250, loss stop $500, 100 orders a minute, borrowing cap 1 (no borrowing)\n- Bracket: default (stop 0.4%, take-profit 0.25%)\n- Exit pairs: off\n- Capped entries: off\n- Trail: off\n- Mode: normal\nArmed: a limit can only be lowered until the next evening post. `help <command>` explains one.\n**Error** `stop`: Stop flag is set, so no new entries. But **cancelling unfilled entries failed**: check Alpaca's dashboard for open buy orders.\n**Refused** `position 9999`: Locked: the day is armed, so a limit can only be lowered now. Not changed: position (it is largest position 250 dollars, daily loss stop 500 dollars, at most 100 orders a minute (no daily total), borrowing cap 1). Loosening opens again with the next evening post."
+   },
+   {
+    "message": 1,
+    "text": "**Friday 2026-12-18: set (approved)**\n- Limits: position $100, loss stop $500, 100 orders a minute, borrowing cap 1 (no borrowing)\n- Bracket: default (stop 0.4%, take-profit 0.25%)\n- Exit pairs: off\n- Capped entries: off\n- Trail: off\n- Mode: normal\nArmed: a limit can only be lowered until the next evening post. `help <command>` explains one.\n**Error** `stop`: Stop flag is set, so no new entries. But **cancelling unfilled entries failed**: check Alpaca's dashboard for open buy orders.\n**Warning** `position 100`: **Note: the stop flag is ON (owner command (stop)), so there will be no entries until you type `resume`.**"
+   }
+  ]
+ },
+ "heading: flatten whose stop flag was not saved": {
+  "storeWrites": [
+   {
+    "fn": "setControl",
+    "args": [
+     "discord_command_cursor",
+     {
+      "id": "0"
+     }
+    ]
+   },
+   {
+    "fn": "setControl",
+    "args": [
+     "stop_flag",
+     {
+      "on": true,
+      "at": "2026-12-18T15:00:00.000Z",
+      "reason": "owner command (flatten)"
+     }
+    ]
+   },
+   {
+    "fn": "setControl",
+    "args": [
+     "discord_command_cursor",
+     {
+      "id": "100000000000000001"
+     }
+    ]
+   },
+   {
+    "fn": "setControl",
+    "args": [
+     "stop_flag",
+     {
+      "on": true,
+      "at": "2026-12-18T15:00:00.000Z",
+      "reason": "owner command (flatten)"
+     }
+    ]
+   },
+   {
+    "fn": "updateDay",
+    "args": [
+     "2026-12-18",
+     {
+      "limits": {
+       "maxPositionUsd": 100,
+       "dailyLossStopUsd": 500,
+       "maxTradesPerMinute": 100,
+       "borrowingCap": 1
+      },
+      "decided": {
+       "position": true,
+       "loss": true,
+       "trades": true,
+       "cap": true
+      },
+      "status": "approved"
+     }
+    ]
+   },
+   {
+    "fn": "setControl",
+    "args": [
+     "discord_command_cursor",
+     {
+      "id": "100000000000000002"
+     }
+    ]
+   }
+  ],
+  "brokerCalls": [
+   {
+    "fn": "getClock",
+    "args": []
+   },
+   {
+    "fn": "listPositions",
+    "args": []
+   },
+   {
+    "fn": "getAccount",
+    "args": []
+   },
+   {
+    "fn": "listOrdersPaged",
+    "args": [
+     "open",
+     "2000-01-01T00:00:00Z"
+    ]
+   },
+   {
+    "fn": "listOrders",
+    "args": [
+     "open",
+     "2000-01-01T00:00:00Z"
+    ]
+   },
+   {
+    "fn": "getClock",
+    "args": []
+   },
+   {
+    "fn": "listPositions",
+    "args": []
+   },
+   {
+    "fn": "getAccount",
+    "args": []
+   },
+   {
+    "fn": "listOrdersPaged",
+    "args": [
+     "open",
+     "2000-01-01T00:00:00Z"
+    ]
+   },
+   {
+    "fn": "listOrders",
+    "args": [
+     "open",
+     "2000-01-01T00:00:00Z"
+    ]
+   }
+  ],
+  "events": [
+   {
+    "event": "command",
+    "data": {
+     "kind": "flatten"
+    }
+   },
+   {
+    "event": "command",
+    "data": {
+     "kind": "set"
+    }
+   },
+   {
+    "event": "command",
+    "data": {
+     "kind": "flatten"
+    }
+   },
+   {
+    "event": "command",
+    "data": {
+     "kind": "set"
+    }
+   },
+   {
+    "event": "limits_decision",
+    "data": {
+     "status": "approved",
+     "limits": {
+      "maxPositionUsd": 100,
+      "dailyLossStopUsd": 500,
+      "maxTradesPerMinute": 100,
+      "borrowingCap": 1
+     },
+     "mode": "tighten",
+     "date": "2026-12-18"
+    }
+   }
+  ],
+  "written": [],
+  "screens": [],
+  "days": {
+   "2026-12-17": {
+    "tradeDate": "2026-12-17",
+    "suggested": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {},
+    "liveList": null,
+    "phases": {
+     "c2": "1"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-17T14:30:00.000Z",
+    "closeAt": "2026-12-17T21:00:00.000Z",
+    "status": "pending"
+   },
+   "2026-12-18": {
+    "tradeDate": "2026-12-18",
+    "suggested": {
+     "maxPositionUsd": 250,
+     "dailyLossStopUsd": 500,
+     "maxTradesPerMinute": 100,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 100,
+     "dailyLossStopUsd": 500,
+     "maxTradesPerMinute": 100,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {
+     "position": true,
+     "loss": true,
+     "trades": true,
+     "cap": true
+    },
+    "liveList": null,
+    "phases": {
+     "c2": "1",
+     "request": "2026-12-17T21:05:00.000Z",
+     "armed": "2026-12-18T14:25:00.000Z"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-18T14:30:00.000Z",
+    "closeAt": "2026-12-18T21:00:00.000Z",
+    "status": "approved"
+   },
+   "2026-12-21": {
+    "tradeDate": "2026-12-21",
+    "suggested": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "limits": {
+     "maxPositionUsd": 1000,
+     "dailyLossStopUsd": 200,
+     "maxTradesPerMinute": 20,
+     "borrowingCap": 1
+    },
+    "carried": {},
+    "decided": {},
+    "liveList": null,
+    "phases": {
+     "c2": "1"
+    },
+    "dayStartEquity": 20000,
+    "isTradingDay": true,
+    "openAt": "2026-12-21T14:30:00.000Z",
+    "closeAt": "2026-12-21T21:00:00.000Z",
+    "status": "pending"
+   }
+  },
+  "controls": {
+   "discord_command_cursor": {
+    "id": "100000000000000002"
+   },
+   "stop_flag": {
+    "on": true,
+    "at": "2026-12-18T15:00:00.000Z",
+    "reason": "owner command (flatten)"
+   }
+  },
+  "posts": [
+   {
+    "message": 0,
+    "text": "**Friday 2026-12-18: set (approved)**\n- Limits: position $250, loss stop $500, 100 orders a minute, borrowing cap 1 (no borrowing)\n- Bracket: default (stop 0.4%, take-profit 0.25%)\n- Exit pairs: off\n- Capped entries: off\n- Trail: off\n- Mode: normal\nArmed: a limit can only be lowered until the next evening post. `help <command>` explains one.\n**Error** `flatten`: **The stop flag could not be saved.** Selling every position now anyway; I will say when it is done.\n**Refused** `position 9999`: Locked: the day is armed, so a limit can only be lowered now. Not changed: position (it is largest position 250 dollars, daily loss stop 500 dollars, at most 100 orders a minute (no daily total), borrowing cap 1). Loosening opens again with the next evening post."
+   },
+   {
+    "message": 0,
+    "text": "Sold everything, but **the stop flag could not be saved**: no new entries can happen while the database is down, check `status` once it is back."
+   },
+   {
+    "message": 1,
+    "text": "**Friday 2026-12-18: set (approved)**\n- Limits: position $100, loss stop $500, 100 orders a minute, borrowing cap 1 (no borrowing)\n- Bracket: default (stop 0.4%, take-profit 0.25%)\n- Exit pairs: off\n- Capped entries: off\n- Trail: off\n- Mode: normal\nArmed: a limit can only be lowered until the next evening post. `help <command>` explains one.\n**Error** `flatten`: **The stop flag could not be saved.** Selling every position now anyway; I will say when it is done."
+   },
+   {
+    "message": 1,
+    "text": "Sold everything, but **the stop flag could not be saved**: no new entries can happen while the database is down, check `status` once it is back."
+   }
+  ]
  }
 }
