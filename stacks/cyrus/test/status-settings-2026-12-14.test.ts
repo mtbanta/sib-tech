@@ -19,7 +19,7 @@ import { rig } from "./rig.ts";
 import { SimBroker } from "./sim-broker.ts";
 import { FakeBot, FakeBroker, liquidatorFor, settings } from "./helpers.ts";
 
-const ALL_OFF = "After-open settings: shadow watch off; list time off; position cap off; list check off";
+const ALL_OFF = "After the open: shadow watch off; list time off; position cap off; list check off; first-entries gap off; trend preset conservative";
 
 test("status settings: every after-open setting off (the default) reads off", () => {
   assert.equal(afterOpenSettingsLine(loadSettings({ ...FAKE_ENV })), ALL_OFF);
@@ -29,10 +29,10 @@ test("status settings: every after-open setting off (the default) reads off", ()
 test("status settings: the Friday 2026-12-18 fly.toml values (decision 1 of 2026-12-16 evening: all on)", () => {
   const toml = readFileSync(new URL("../fly.toml", import.meta.url), "utf8");
   const val = (k: string) => toml.match(new RegExp(`^\\s*${k}\\s*=\\s*"([^"]*)"`, "m"))?.[1];
-  const env = { ...FAKE_ENV, SHADOW_WATCH: val("SHADOW_WATCH") ?? "", LIVE_LIST_TIME: val("LIVE_LIST_TIME") ?? "", MAX_OPEN_POSITIONS: val("MAX_OPEN_POSITIONS") ?? "", LIST_CHECK: val("LIST_CHECK") ?? "" };
+  const env = { ...FAKE_ENV, SHADOW_WATCH: val("SHADOW_WATCH") ?? "", LIVE_LIST_TIME: val("LIVE_LIST_TIME") ?? "", MAX_OPEN_POSITIONS: val("MAX_OPEN_POSITIONS") ?? "", LIST_CHECK: val("LIST_CHECK") ?? "", FIRST_ENTRIES_GAP_SECONDS: val("FIRST_ENTRIES_GAP_SECONDS") ?? "", TREND_PRESET: val("TREND_PRESET") ?? "" };
   assert.equal(
     afterOpenSettingsLine(loadSettings(env)),
-    "After-open settings: shadow watch on (logging only); list time 25 minutes after the open; position cap 20 names; list check on",
+    "After the open: shadow watch on; list time 25 min; position cap 20; list check on; first-entries gap 3 s; trend preset aggressive",
   );
 });
 
@@ -40,7 +40,7 @@ test("status settings: each setting on reads its value", () => {
   const s = loadSettings({ ...FAKE_ENV, SHADOW_WATCH: "on", LIVE_LIST_TIME: "15", MAX_OPEN_POSITIONS: "20", LIST_CHECK: "on" });
   assert.equal(
     afterOpenSettingsLine(s),
-    "After-open settings: shadow watch on (logging only); list time 15 minutes after the open; position cap 20 names; list check on",
+    "After the open: shadow watch on; list time 15 min; position cap 20; list check on; first-entries gap off; trend preset conservative",
   );
 });
 
@@ -53,7 +53,7 @@ test("status settings: a bad value has fallen back to off, and the line says off
 test("status settings: the `status` reply carries the line, after the pause settings line", async () => {
   for (const [opts, want] of [
     [{}, ALL_OFF],
-    [{ liveListTime: 15 }, "After-open settings: shadow watch off; list time 15 minutes after the open; position cap off; list check off"],
+    [{ liveListTime: 15 }, "After the open: shadow watch off; list time 15 min; position cap off; list check off; first-entries gap off; trend preset conservative"],
   ] as const) {
     const sim = new SimBroker(Date.UTC(2026, 10, 1, 22, 0));
     const r = rig<SimBroker, any>({ broker: sim, sleep: sim.sleep, simClock: sim, bot: new FakeBot(), ...opts });
@@ -125,7 +125,7 @@ async function statusIn(o: StateOpts): Promise<string[]> {
   if (o.skipped2) await setPhase(store, SD, MIDDAY2_SKIPPED_PHASE, o.skipped2);
   if (o.hold) await setHold(store, SD, `${SD}T20:01:00.000Z`);
   if (o.stop) await store.setControl(CONTROL_STOP, { on: true, reason: o.stop, at: o.at });
-  const proc = new CommandProcessor({ settings: { ...settings, shadowWatch: true, liveListTime: 45, maxOpenPositions: 28, listCheck: true }, store, broker, bot, liquidator: liquidatorFor(broker, async () => true, () => now), now: () => now, sessions: new NextSessionFinder(broker), log: () => undefined, dayWritten: () => undefined, ...(o.worker ? { extraStatus: async () => (o.worker === "failing" ? FAILING : WORKER) } : {}) });
+  const proc = new CommandProcessor({ settings: { ...settings, shadowWatch: true, liveListTime: 45, maxOpenPositions: 28, listCheck: true, firstEntriesGapSeconds: 10, trendPreset: "conservative" }, store, broker, bot, liquidator: liquidatorFor(broker, async () => true, () => now), now: () => now, sessions: new NextSessionFinder(broker), log: () => undefined, dayWritten: () => undefined, ...(o.worker ? { extraStatus: async () => (o.worker === "failing" ? FAILING : WORKER) } : {}) });
   await proc.poll();
   const before = bot.posts.length;
   bot.say("status", now);
@@ -155,7 +155,7 @@ test("status length: ordinary states leave at least 200 characters free of one D
     const posts = await statusIn(o);
     assert.equal(posts.length, 1, `${name}: ${posts.length} posts`);
     assert.ok(posts[0]!.length <= ONE_POST - 200, `${name}: ${posts[0]!.length} characters`);
-    assert.ok(posts[0]!.includes("\nAfter-open settings: shadow watch on (logging only); list time 45 minutes after the open; position cap 28 names; list check on"), posts[0]!);
+    assert.ok(posts[0]!.includes("\nAfter the open: shadow watch on; list time 45 min; position cap 28; list check on; first-entries gap 10 s; trend preset conservative"), posts[0]!);
   }
 });
 
@@ -182,7 +182,7 @@ test("status length: the rarest stacked states with a step failing may be two po
     for (const p of posts) assert.ok(p.length <= ONE_POST, `${name}: a post of ${p.length}`);
     const all = posts.join("\n");
     for (const line of FAILING) assert.ok(all.includes(line), `${name}: missing ${line}`);
-    assert.ok(all.includes("\nAfter-open settings: "), name);
+    assert.ok(all.includes("\nAfter the open: "), name);
     if (posts.length === 2) assert.ok(posts[0]!.endsWith("(continued in the next message)"), posts[0]!);
   }
 });
@@ -219,4 +219,69 @@ test("O3 is the round 3 reviewer's tightest ordinary state: the first pause resu
   assert.match(st, /\nMid-day cycle: resumed at 1:30 PM( CT)? \(by `load afternoon`\)/);
   assert.ok(st.includes("\nSecond mid-day pause: not run today (trading did not resume by `go` or a deploy after the first mid-day pause)"), st);
   assert.ok(st.length >= ONE_POST - 230 && st.length <= ONE_POST - 200, String(st.length));
+});
+
+// Michael's item of 2026-12-22 (entry 228, built the same day by entry 229): "status should show today's close-out time, the first-entries gap
+// setting and the trend preset; on a day already approved, the "Next session ... limits request not posted yet" line should not contradict
+// "Today: approved"." Words only.
+async function statusAt(o: { at: string; close?: string; closeoutMinutes?: number; approved?: boolean; todayRecord?: boolean; nextRecord?: boolean; gap?: number | null; preset?: "conservative" | "aggressive" }): Promise<string> {
+  const store = new MemoryStore();
+  const broker = new FakeBroker();
+  broker.calendar = [{ date: SD, open: "09:30", close: o.close ?? "16:00" }, fullDay(ST)];
+  const bot = new FakeBot();
+  const now = new Date(o.at);
+  if (o.todayRecord !== false) await ensureDay({ store, broker }, SD);
+  if (o.nextRecord) await ensureDay({ store, broker }, ST);
+  if (o.approved !== false && o.todayRecord !== false) await store.updateDay(SD, { status: "approved" });
+  const proc = new CommandProcessor({ settings: { ...settings, closeoutMinutesBeforeClose: o.closeoutMinutes ?? 15, firstEntriesGapSeconds: o.gap ?? null, trendPreset: o.preset ?? "conservative" }, store, broker, bot, liquidator: liquidatorFor(broker, async () => true, () => now), now: () => now, sessions: new NextSessionFinder(broker), log: () => undefined, dayWritten: () => undefined });
+  await proc.poll();
+  bot.say("status", now);
+  await proc.poll();
+  return bot.posts.filter((p) => p.channel === "commands").at(-1)!.text;
+}
+const lineOf = (text: string, start: string) => text.split("\n").find((l) => l.startsWith(start));
+
+test("next session, before the open: the line gives its date and open only, and nothing says the limits request is not posted", async () => {
+  for (const approved of [true, false]) {
+    const st = await statusAt({ at: `${SD}T12:00:00Z`, approved });
+    assert.equal(lineOf(st, "Next session: "), "Next session: Monday 2026-11-02, opens 8:30 AM CT");
+    assert.ok(lineOf(st, "Today (2026-11-02): ")!.startsWith(`Today (2026-11-02): ${approved ? "approved" : "pending"}, limits: `), st);
+    assert.ok(!st.includes("not posted yet"), st);
+  }
+});
+
+// Group 2, round 1 of 2026-12-22: from 11:00 PM CT the stack's "today" (the New York date) is tomorrow for Michael, so neither line says "today".
+test("at 11:15 PM CT the evening before, the next session line gives the date, not \"today\", and the close-out part has no \"today\"", async () => {
+  const st = await statusAt({ at: `${SD}T05:15:00Z` });
+  assert.equal(lineOf(st, "Next session: "), "Next session: Monday 2026-11-02, opens 8:30 AM CT");
+  assert.ok(lineOf(st, "Settings: ")!.includes("; close-out 2:45 PM CT; "), st);
+});
+
+test("next session, no record yet: the line still says the limits request is not posted, for today and for a later day", async () => {
+  const noToday = await statusAt({ at: `${SD}T12:00:00Z`, todayRecord: false });
+  assert.equal(lineOf(noToday, "Next session: "), "Next session: Monday 2026-11-02, opens 8:30 AM CT, limits request not posted yet");
+  assert.equal(lineOf(noToday, "Today: "), "Today: not set up yet");
+  const inSession = await statusAt({ at: `${SD}T18:00:00Z` });
+  assert.equal(lineOf(inSession, "Next session: "), "Next session: Tuesday 2026-11-03, opens 8:30 AM CT, limits request not posted yet");
+  const evening = await statusAt({ at: `${SD}T22:00:00Z`, nextRecord: true });
+  assert.equal(lineOf(evening, "Next session: "), "Next session: Tuesday 2026-11-03, opens 8:30 AM CT, limits pending");
+});
+
+test("today's close-out time: from the setting and today's own close, a half day's too; left out with no session today", async () => {
+  const at = `${SD}T16:00:00Z`;
+  const cases: Array<[Parameters<typeof statusAt>[0], string]> = [
+    [{ at }, "2:45 PM CT"],
+    [{ at, closeoutMinutes: 30 }, "2:30 PM CT"],
+    [{ at, close: "13:00" }, "11:45 AM CT"],
+    [{ at, close: "13:00", closeoutMinutes: 30 }, "11:30 AM CT"],
+  ];
+  for (const [o, want] of cases) assert.equal(lineOf(await statusAt(o), "Settings: "), `Settings: pauses 10:30 AM and 12:30 PM CT; close-out ${want}; list size ${settings.liveListSize} (load day 30)`);
+  const sunday = "2026-11-01T18:00:00Z";
+  assert.equal(lineOf(await statusAt({ at: sunday, todayRecord: false }), "Settings: "), `Settings: pauses 10:30 AM and 12:30 PM CT; list size ${settings.liveListSize} (load day 30)`);
+});
+
+test("the first-entries gap and the trend preset, as in use", async () => {
+  const at = `${SD}T16:00:00Z`;
+  assert.ok(lineOf(await statusAt({ at, gap: 3, preset: "aggressive" }), "After the open: ")!.endsWith("; first-entries gap 3 s; trend preset aggressive"));
+  assert.ok(lineOf(await statusAt({ at }), "After the open: ")!.endsWith("; first-entries gap off; trend preset conservative"));
 });

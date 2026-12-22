@@ -554,12 +554,15 @@ export function liveListMinutes(s: { liveListTime?: number | null }): number | u
 // anything. Where each applies: the shadow watch, approved normal days (shadow-watch.ts); the list time, normal days (worker.ts); the position
 // cap, normal days outside an afternoon load window (gate.ts openCapApplies); the list check, every entry (gate.ts). Kept short (Michael's answer
 // of 2026-12-14, before 8:47 AM CT: the longest `status` leaves at least 200 characters free): the values only, not where each applies.
-export function afterOpenSettingsLine(s: { shadowWatch?: boolean; liveListTime?: number | null; maxOpenPositions?: number | null; listCheck?: boolean }): string {
-  const shadow = s.shadowWatch === true ? "on (logging only)" : "off";
-  const listTime = typeof s.liveListTime === "number" ? `${s.liveListTime} minutes after the open` : "off";
-  const cap = typeof s.maxOpenPositions === "number" ? `${s.maxOpenPositions} names` : "off";
+// Michael's item of 2026-12-22 (entries 228 and 229): the first-entries gap and the trend preset are named too. The words around them are shorter
+// ("minutes after the open", "names" and "(logging only)" went), so `status` keeps the 200 characters free of his answer of 2026-12-14.
+export function afterOpenSettingsLine(s: { shadowWatch?: boolean; liveListTime?: number | null; maxOpenPositions?: number | null; listCheck?: boolean; firstEntriesGapSeconds?: number | null; trendPreset?: "conservative" | "aggressive" }): string {
+  const shadow = s.shadowWatch === true ? "on" : "off";
+  const listTime = typeof s.liveListTime === "number" ? `${s.liveListTime} min` : "off";
+  const cap = typeof s.maxOpenPositions === "number" ? String(s.maxOpenPositions) : "off";
   const check = s.listCheck === true ? "on" : "off";
-  return `After-open settings: shadow watch ${shadow}; list time ${listTime}; position cap ${cap}; list check ${check}`;
+  const gap = typeof s.firstEntriesGapSeconds === "number" ? `${s.firstEntriesGapSeconds} s` : "off";
+  return `After the open: shadow watch ${shadow}; list time ${listTime}; position cap ${cap}; list check ${check}; first-entries gap ${gap}; trend preset ${s.trendPreset ?? "conservative"}`;
 }
 
 // The pending view's limits in `status` (Michael's answer of 2026-12-14, before 9:03 AM CT, words only: "in the short pending view, each limit
@@ -1899,11 +1902,13 @@ export class CommandProcessor {
     return `Second mid-day pause: at ${centralClock(at)}${hold}`;
   }
 
-  // The settings of Michael's request A of 2026-12-06, as in use.
-  private pauseSettingsLine(): string {
+  // The settings of Michael's request A of 2026-12-06, as in use, and (his item of 2026-12-22, entries 228 and 229) today's close-out time,
+  // from today's own close (a half day's is earlier); left out on a day with no session.
+  private pauseSettingsLine(day: DayRecord | null): string {
     const t = middayPauseTimes();
-    const pauses = t.second === null ? `mid-day pause ${clockWords(t.first)} (no second pause)` : `mid-day pauses ${clockWords(t.first)} and ${clockWords(t.second)}`;
-    return `Settings: ${pauses}; live list size on a normal day ${this.d.settings.liveListSize} (a load day 30)`;
+    const pauses = t.second === null ? `pause ${clockWords(t.first)} (no second pause)` : `pauses ${clockWords(t.first).replace(/ CT$/, "")} and ${clockWords(t.second)}`;
+    const closeout = day?.isTradingDay && day.closeAt ? `; close-out ${centralClock(addMinutes(day.closeAt, -this.d.settings.closeoutMinutesBeforeClose))}` : "";
+    return `Settings: ${pauses}${closeout}; list size ${this.d.settings.liveListSize} (load day 30)`;
   }
 
   private async statusText(now: Date): Promise<string> {
@@ -1912,7 +1917,10 @@ export class CommandProcessor {
     const [account, positions, clock] = await Promise.all([this.d.broker.getAccount(), this.d.broker.listPositions(), this.d.broker.getClock()]);
     const orders = day ? await this.d.store.listOrders(day.tradeDate) : [];
     const next = await this.d.sessions.next(now).catch(() => null);
-    const nextDay = next && (!day || next.date !== day.tradeDate) ? await this.d.store.getDay(next.date) : null;
+    // Before the open the next session is today: its limits and switches are on the "Today" lines below, so the line names only the open
+    // (Michael's item of 2026-12-22, entry 228: it said "limits request not posted yet" beside "Today: approved").
+    const nextIsToday = Boolean(next && day && next.date === day.tradeDate);
+    const nextDay = next && !nextIsToday ? await this.d.store.getDay(next.date) : null;
     const phase = sessionPhase(day, now);
     const phaseText = { no_session: "no session today (weekend, holiday or not set up)", before_open: `session not started (opens ${day?.openAt ? centralClock(day.openAt) : "?"})`, open: "session in progress", after_close: "session ended" }[phase];
     const disagree = (phase === "open") !== clock.isOpen && phase !== "no_session" ? " (the calendar and Alpaca's clock disagree, so check Alpaca)" : "";
@@ -1922,7 +1930,7 @@ export class CommandProcessor {
       `Stop flag: ${flag?.on ? `ON (${flag.reason})` : "off"}`,
       `Market: ${clock.isOpen ? "open" : "closed"} by Alpaca's clock; ${phaseText}${disagree}`,
       // Michael's yes of 2026-12-03 (about 7:15 AM, item 4): an exit pair switch stored for the next session (an evening `pair on`) shows here.
-      next ? `Next session: ${dayWord(next.date)}, opens ${centralClock(next.openAt)}${nextDay ? `, limits ${nextDay.status}` : ", limits request not posted yet"}${nextDay && exitPairOn(nextDay) ? ", exit pairs on" : ""}${nextDay && cappedWillApply(nextDay) !== null ? `, capped entries on (cushion ${pctWords(cappedWillApply(nextDay)!)})` : ""}${nextDay && storedTrail(nextDay) ? `, trail on (${storedTrail(nextDay)!.uncapped ? "uncapped" : "capped"}${isLoadDay(nextDay) ? ", NOT used: a load day" : ""})` : ""}` : "",
+      next && nextIsToday ? `Next session: ${dayWord(next.date)}, opens ${centralClock(next.openAt)}` : next ? `Next session: ${dayWord(next.date)}, opens ${centralClock(next.openAt)}${nextDay ? `, limits ${nextDay.status}` : ", limits request not posted yet"}${nextDay && exitPairOn(nextDay) ? ", exit pairs on" : ""}${nextDay && cappedWillApply(nextDay) !== null ? `, capped entries on (cushion ${pctWords(cappedWillApply(nextDay)!)})` : ""}${nextDay && storedTrail(nextDay) ? `, trail on (${storedTrail(nextDay)!.uncapped ? "uncapped" : "capped"}${isLoadDay(nextDay) ? ", NOT used: a load day" : ""})` : ""}` : "",
       day ? `Today (${day.tradeDate}): ${day.status}${day.isTradingDay ? `, limits: ${day.status === "pending" ? pendingLimitsShort(day) : describeLimits(day.limits)}` : ""}` : "Today: not set up yet",
       day && day.isTradingDay ? loadLine(day).replace(/^5\. mode: /, "Mode today: ") : "",
       // Piece 3 fix (b): while the "list pending" hold refuses entries (or will from Armed), the line says so and names no entry time.
@@ -1945,7 +1953,7 @@ export class CommandProcessor {
       `Equity: ${account.equity.toFixed(2)} (day start ${day?.dayStartEquity?.toFixed(2) ?? "?"})`,
       await this.middayStatus(day),
       await this.midday2Status(day),
-      this.pauseSettingsLine(),
+      this.pauseSettingsLine(day),
       afterOpenSettingsLine(this.d.settings),
       ...((await this.d.extraStatus?.()) ?? []),
     ];

@@ -18,9 +18,10 @@ import { DISCORD_MAX, LOAD_AFTERNOON_HELP, REPLY_LABEL, helpPieces, helpText, he
 import { HELP_TOPICS } from "../src/morning.ts";
 import { dayWord } from "../src/time.ts";
 import { withFlattenWords } from "./flatten-words.ts";
+import { withStatusWords } from "./status-words.ts";
 import { FRI, MON, SCENARIOS, THU, TONIGHT, parseAll, runScenario, type ScenarioResult } from "./msg-reply-scenarios.ts";
 
-const fixture = JSON.parse(withFlattenWords(readFileSync(new URL("./fixtures/msg-reply-v78.json", import.meta.url), "utf8"))) as { scenarios: Record<string, ScenarioResult>; parse: Array<{ text: string; cmd: unknown }> };
+const fixture = JSON.parse(withStatusWords(withFlattenWords(readFileSync(new URL("./fixtures/msg-reply-v78.json", import.meta.url), "utf8")))) as { scenarios: Record<string, ScenarioResult>; parse: Array<{ text: string; cmd: unknown }> };
 
 const results = new Map<string, ScenarioResult>();
 async function result(name: string): Promise<ScenarioResult> {

@@ -305,7 +305,7 @@ test("a full day with two pauses: the second close-out sells to flat, records it
   await r.at("18:42:05");
   const status = r.said("commands").find((t) => t.includes("Second mid-day pause: resumed at"))!;
   assert.ok(status, r.said("commands").slice(-2).join(" | "));
-  assert.ok(status.includes("Settings: mid-day pauses 10:30 AM CT and 12:30 PM CT; live list size on a normal day 25 (a load day 30)"));
+  assert.ok(status.includes("Settings: pauses 10:30 AM and 12:30 PM CT; close-out 2:55 PM CT; list size 25 (load day 30)"));
   // no 1:30 note after the resume
   await r.at("19:30:05");
   assert.ok(!r.said("commands").some((t) => t.startsWith("1:30 PM CT")));
@@ -340,7 +340,7 @@ test("non-default times (10:00 and 13:00): both pauses run at their set times, a
   assert.ok(r.said("trading").includes("Second mid-day close-out done: the account is flat. Paused for the second mid-day pause."));
   r.ownerSays("status\nhelp", "19:01:00");
   await r.at("19:01:05");
-  assert.ok(r.said("commands").some((t) => t.includes("Settings: mid-day pauses 10:00 AM CT and 1:00 PM CT")));
+  assert.ok(r.said("commands").some((t) => t.includes("Settings: pauses 10:00 AM and 1:00 PM CT")));
   const help = r.said("commands").find((t) => t.includes("**Commands**"))!;
   assert.ok(help.includes("`go` end a mid-day pause (at 10:00 AM CT and 1:00 PM CT) once its close-out is flat."), help);
   // back to the defaults for the module's later tests
