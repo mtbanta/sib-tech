@@ -15,6 +15,7 @@ import type { Order, Position } from "./alpaca-trading.ts";
 import { AlpacaError } from "./alpaca-trading.ts";
 import type { SellBroker } from "./broker.ts";
 import { MAX_EARLY_WAKES } from "./early-wake.ts";
+import { FIRST_TRY_MOST } from "./request-budget.ts";
 import { requestScope, type Scope } from "./request-scope.ts";
 import type { PauseEnd } from "./cancel-seen.ts";
 import { MOVED_TAKE_PROFIT, MOVE_ALPACA_TEXT_MAX, MOVE_CLIENT_ID_PREFIX, MOVE_FILL_WAIT_MS, MOVE_MAX_PER_SALE, MOVE_PARALLEL, type MovePlan, MOVE_SEND_WINDOW_MS, MOVE_SETS_CLIENT_ID, type MoveRow, type MoveWatch, MOVE_REPLACE_TIMEOUT_MS, MOVE_STOPS_TIMEOUT_MS, MOVE_VIEW_MAX_AGE_MS, moveFloor, moveWaitCap, pricedMoves, type QuoteIn, R1_CLOSEOUTS_KEPT, R1_CLIENT_TIMEOUT_FLOOR_MS, R1_GRACE_MS, R1_MIN_LEFT_MS, type R1LateWatch, type R1Row, type R1State, R1_VIEW_MAX_AGE_MS, type Skip, stopVerdict, structuralCandidates, withStops } from "./moved-take-profit.ts";
@@ -208,6 +209,12 @@ export class SellGate {
   private invalidAlertSeq = 0;
   private chain: Promise<unknown> = Promise.resolve();
   private view: { positions: Position[]; open: Order[]; at: number } | null = null;
+  // Change 1 of 2026-12-21 (one sale line per stock): several sales may now be at work at once, so a read can be in flight for one sale when
+  // another clears the kept view. `viewGen` counts the clearings and `readSeq` the reads as they begin: a read is kept for later sells only if
+  // nothing was cleared since it began and no read begun after it is already kept. The sell that made the read still uses it for its own check.
+  private viewGen = 0;
+  private readSeq = 0;
+  private keptSeq = 0;
   private sent: Array<{ symbol: string; qty: number; at: number }> = [];
   // Sells and replaces asked for and not finished; and the raise going through the gate, with what it is doing.
   private queued = 0;
@@ -371,7 +378,7 @@ export class SellGate {
     try {
       v = given && this.nowMs() - given.atMs < Math.min(given.maxAgeMs ?? VIEW_MAX_AGE_MS, 10_000) ? given : await this.read(time);
     } catch (err) {
-      this.view = null;
+      this.invalidate();
       return { status: "error", reason: `could not read the position to check the replace: ${(err as Error).message.slice(0, 120)}`, unclear: false, notSent: true };
     }
     const held = v.positions.find((p) => p.symbol === req.symbol)?.qty ?? 0;
@@ -387,20 +394,20 @@ export class SellGate {
       const reason = `refused a replace for ${req.symbol} (${reasonShown(req.reason)}): the quantity is not a valid number (${invalidShown(raw)}), so it cannot be checked`;
       const alerted = this.alertInvalidFreeCount(req.symbol, `**Michael: ${reason}.** Nothing was sent. This points to a fault in the shares the order change named; check the order at Alpaca.`);
       this.d.log?.("replace_refused", { symbol: req.symbol, orderId: req.orderId, qty: null, held, reason: req.reason, invalidQty: raw, alerted });
-      this.view = null;
+      this.invalidate();
       return { status: "refused", reason };
     }
     const why = replaceWhyNot(v, req);
     if (why) {
       this.d.log?.("replace_refused", { symbol: req.symbol, orderId: req.orderId, qty: req.qty, held, reason: req.reason, why });
-      this.view = null;
+      this.invalidate();
       return { status: "refused", reason: `refused a replace for ${req.symbol} (${reasonShown(req.reason)}): ${why}` };
     }
     try {
       const order = await this.d.broker.replaceOrder(req.orderId, { ...(req.limitPrice !== undefined ? { limitPrice: req.limitPrice } : {}), ...(req.stopPrice !== undefined ? { stopPrice: req.stopPrice } : {}), ...(req.clientOrderId !== undefined ? { clientOrderId: req.clientOrderId } : {}) }, req.timeoutMs);
       return { status: "sent", order };
     } catch (err) {
-      this.view = null;
+      this.invalidate();
       return this.replaceFailed(err);
     }
   }
@@ -539,6 +546,7 @@ export class SellGate {
   // Forget the last read (the liquidator calls this after its cancels, so the next sell checks the world as it is now).
   invalidate(): void {
     this.view = null;
+    this.viewGen++;
   }
 
   // What the gate checks sells against: open orders and positions as the broker shows them (read again if the last read is
@@ -551,6 +559,8 @@ export class SellGate {
   private async read(time?: GateReadTimer): Promise<{ positions: Position[]; open: Order[]; at: number }> {
     const t = this.nowMs();
     if (this.view && t - this.view.at < VIEW_MAX_AGE_MS) return this.view;
+    const gen = this.viewGen;
+    const seq = ++this.readSeq;
     // Open orders FIRST, then positions: a sell that fills between the two reads then shows up in both (the shares gone
     // from the position AND the sell still counted as open), so the gate errs toward refusing, never toward overselling.
     // Item 1 of 2026-11-21 (logging only): a sale's timer, when given, times each of the two reads; it changes nothing they return or throw.
@@ -559,10 +569,14 @@ export class SellGate {
     const listed = time ? await time("openOrders", readOpen, (l) => l.pages) : await readOpen();
     if (!listed.complete) throw new Error("the list of open orders is longer than I can read, so I cannot count the sells already open");
     const positions = time ? await time("positions", readPositions) : await readPositions();
-    this.view = { positions, open: listed.orders, at: t };
+    const v = { positions, open: listed.orders, at: t };
+    if (gen === this.viewGen && seq > this.keptSeq) {
+      this.view = v;
+      this.keptSeq = seq;
+    }
     // A sell sent clearly before this read is now part of what the broker shows.
     this.sent = this.sent.filter((x) => x.at + SEEN_MARGIN_MS > t);
-    return this.view;
+    return v;
   }
 
   // Michael's item 3 of 2026-12-04 and his choice of about 7:35 AM CT ("Add where the sale stops"): a sale that stops before the gate because
@@ -623,7 +637,7 @@ export class SellGate {
     try {
       v = await this.read(time);
     } catch (err) {
-      this.view = null;
+      this.invalidate();
       return { status: "error", reason: `could not read the position to check the sell: ${(err as Error).message.slice(0, 120)}`, notSent: true };
     }
     const pos = v.positions.find((p) => p.symbol === req.symbol);
@@ -640,7 +654,7 @@ export class SellGate {
       // No `open` or `unseen` in this row: the refusal comes before any count. `qty` is null (JSON has no NaN); `invalidQty` keeps it as text.
       const alerted = this.alertInvalidFreeCount(req.symbol, `**Michael: ${reason}.** Nothing was sent. This points to a fault in how the sale was sized; check the position at Alpaca.`);
       this.d.log?.("sell_refused", { symbol: req.symbol, qty: null, held, reason: req.reason, invalidQty: raw, alerted });
-      this.view = null; // look again next time
+      this.invalidate(); // look again next time
       return { status: "refused", reason };
     }
     // Michael's item 3 of 2026-12-04 (about 7:20 AM CT): "the sell gate refuses any sell when Alpaca's free count is not a valid number (no
@@ -653,7 +667,7 @@ export class SellGate {
       // No `open` or `unseen` in this row: the refusal comes before any count.
       const alerted = this.alertInvalidFreeCount(req.symbol, `**Michael: ${reason}.** Every sell of ${req.symbol} is refused until Alpaca reports a valid free count. Nothing was sent.`);
       this.d.log?.("sell_refused", { symbol: req.symbol, qty: req.qty, held, reason: req.reason, invalidFreeCount: raw, alerted });
-      this.view = null; // look again next time
+      this.invalidate(); // look again next time
       return { status: "refused", reason };
     }
     // The close-out fix (2026-12-03, night): a whole-account market sell leaves out orders reported ended before this read began.
@@ -664,7 +678,7 @@ export class SellGate {
     const laneOpen = this.laneOpenFor(req.symbol, v, notCounted);
     const openListed = openSellQty(v.open, req.symbol, notCounted);
     const open = openListed + laneOpen;
-    const unseen = this.sent.filter((x) => x.symbol === req.symbol && x.at >= (this.view?.at ?? 0)).reduce((n, x) => n + x.qty, 0);
+    const unseen = this.sent.filter((x) => x.symbol === req.symbol && x.at >= v.at).reduce((n, x) => n + x.qty, 0);
     const byCount = held - open - unseen;
     const free = pos?.qtyAvailable != null ? Math.min(byCount, pos.qtyAvailable - unseen) : byCount;
     if (!(req.qty > 0) || req.qty > free + EPS) {
@@ -684,7 +698,7 @@ export class SellGate {
       const leftNote = !leftOutAny ? "" : left.length > 0 ? ` (${left.length} more order${left.length === 1 ? "" : "s"} Alpaca still listed, reported cancelled or filled, not counted)` : " (orders Alpaca still listed, reported cancelled or filled, not counted)";
       const reason = `refused a sell of ${req.qty} ${req.symbol} (${reasonShown(req.reason)}): ${held} held, ${open + unseen} already being sold${leftNote}, so ${Math.max(0, free)} can be sold`;
       this.d.log?.("sell_refused", { symbol: req.symbol, qty: req.qty, held, open: listed, unseen, reason: req.reason, ...(leftOutAny ? { openCounted: openListed, qtyAvailable: pos?.qtyAvailable ?? null, notCounted: left.slice(0, 5), notCountedMore: Math.max(0, left.length - 5) } : {}), ...(laneOpen > 0 ? { laneOpen } : {}) });
-      this.view = null; // look again next time
+      this.invalidate(); // look again next time
       // Not awaited: Discord's own rate limit must never hold up the next sell, close-out sells included.
       void this.d.say("alerts", `**Michael: ${reason}.** A sell larger than the position would be a short sale, and this stack is long only. Nothing was sent.`, { mentionOwner: true }).catch(() => undefined);
       return { status: "refused", reason };
@@ -695,7 +709,7 @@ export class SellGate {
       return { status: "sent", order };
     } catch (err) {
       const msg = (err as Error).message.slice(0, 200);
-      this.view = null;
+      this.invalidate();
       // Michael's item 2 of 2026-11-13 (afternoon): a fresh stop the order refused is logged once, by the sale (`fresh_stop_refused` or
       // `fresh_stop_unclear`), not also as a failed sale.
       if (req.stopPrice === undefined) this.d.log?.("sell_failed", { symbol: req.symbol, qty: req.qty, reason: req.reason, error: msg, status: err instanceof AlpacaError ? err.status : null });
@@ -1186,6 +1200,9 @@ export interface LiquidatorDeps {
   // Item 1 of the night build (round 1 follow-up): whether there is room for one lookup of a cancel's result above the urgent floor (the
   // shared request budget's `urgentRoom(1)`). Unset: always (the lookup is made, as in the tests that build a liquidator alone).
   lookupRoom?: () => boolean;
+  // Change 1 of 2026-12-21 (one sale line per stock): whether Alpaca's remaining requests, less the room reserved unsent, stay at or above the
+  // reserve of 80 after `n` more (no request). Unset: always.
+  lineRoom?: (n: number) => boolean;
   // The moved take-profit (Michael's decision of 2026-11-18): what a sale of the whole account (and a close-out's retry of named symbols)
   // needs to move take-profits. Unset: no moves (today's path for every position). `quotes`: one market-data read of the latest bid and ask
   // (short time limit). `stopsFor`: the stop price of each take-profit leg's bracket, by leg id, from what the worker already holds (no
@@ -1242,12 +1259,29 @@ export const CANCEL_LOOKUP_FAILS_MAX = 3;
 // CANCEL_THROWS_MEMORY_MS); after that a cancel that throws counts as sent and `cancel_not_confirmed` is stored once.
 export const CANCEL_THROWS_MAX = 3;
 export const CANCEL_THROWS_MEMORY_MS = 10 * 60_000;
+// Change 1 of 2026-12-21 (one sale line per stock): what a one-entry sale is taken to send, for the room asked of Alpaca before one more
+// starts beside those running: the shared budget's own measured figure for a one-entry sale's 3 rounds (FIRST_TRY_MOST, 25). A running
+// sale counts only for what is left of that, since Alpaca's remaining already shows what it sent. A sale waiting on a slow cancel can send more
+// (up to 42 measured with cancels of 11 s: each look is 2 requests), spread over many seconds of refill. With 13 (group 1 round 1's finding B1 of
+// 2026-12-21) six or more sales with slow cancels could use Alpaca's requests up; with 25, 96 such cases in the simulator had no rate-limit
+// answer (3 went below 80, the lowest 67). A budgeted retry counts nothing here: its room is already held in the shared budget. Quick sales are not
+// counted when another kind starts (below), and the oldest sale starts whatever the room, so with little room already two or more can run at once and use
+// Alpaca's requests up: in the whole worker's simulated trials (280, half of them starting at 125 or less) 17 had rate-limit answers, 1 before change 1; in those
+// 17 no position was without its exits more than 0.1 s longer than before change 1, and the mean time halved.
+export const SALE_LINE_REQUESTS = FIRST_TRY_MOST;
+interface SaleLine {
+  quick: boolean;
+  toSend: () => number;
+}
 type CancelSent = { at: number; waitMs: number; resends: number; lookups: number; lookupFails?: number };
 
 export class Liquidator {
   private readonly d: LiquidatorDeps;
   private readonly sleep: (ms: number) => Promise<void>;
-  private chain: Promise<unknown> = Promise.resolve();
+  // Change 1 (Michael's approval of 2026-12-21, evening: "each stock gets its own sale line"): the end of each stock's line of one-entry sales,
+  // while that line has a sale waiting or running, and the end of the last whole-account sale, while one is waiting or running.
+  private readonly lines = new Map<string, Promise<unknown>>();
+  private alone: Promise<unknown> | null = null;
   private running = 0;
   // Item 1 of the night build: the cancels sent by whole-account sales, by order id, and the last "cancel every order".
   private readonly cancelSent = new Map<string, CancelSent>();
@@ -1301,31 +1335,96 @@ export class Liquidator {
 
   // The redesign of 2026-11-14, part 2: true while a liquidation other than a one-entry cleanup sale (`ownEntryOnly`: the protection loop's
   // sales and the fast sale) is asked for or running: a close-out, `flatten`, the loss stop's sale, a carried-position sale. One position's
-  // own sale no longer keeps the loop from deciding for the others (they wait their turn in this one-at-a-time queue).
+  // own sale no longer keeps the loop from deciding for the others (since change 1 of 2026-12-21 each stock's sales wait only in its own line).
   isLiquidatingOthers(): boolean {
     return this.runningOthers > 0;
   }
   private runningOthers = 0;
 
-  // One liquidation at a time: a second request waits for the first and then looks again (usually it finds the
-  // account flat and has nothing to do), so two can never sell the same shares.
-  // A priority sale still waits for the sale running ahead of it, but a remainder sale (`yieldToPriority`) gives way at its next step.
+  // Change 1 (Michael's approval of 2026-12-21, evening): "each stock gets its own sale line; the final check before each sell stays single file;
+  // close-outs, flatten and the loss stop still run alone, after any sale already under way."
+  //  - A one-entry cleanup sale of one stock (`ownEntryOnly`, one symbol) waits only for the sales of that same stock asked before it, and for a
+  //    whole-account sale asked before it. Sales of different stocks run side by side, so one that finds nothing to sell holds up no other stock.
+  //  - Every other sale (the close-outs, `flatten`, the loss stop, a carried position, a close-out's retry) runs alone: it waits for every sale
+  //    asked before it, in every line, and every sale asked after it waits for it.
+  // So two sales can never work on the same shares at once: within a line a second request waits for the first and then looks again (usually it
+  // finds nothing left to do). Each sell still goes through the one sell gate, one at a time.
+  // How many lines run at once is bounded by Alpaca's room (`lineRoom`, no request): the first always starts; one more starts only while the
+  // remaining requests stay at or above the reserve of 80 after what it and the lines running can still send (SALE_LINE_REQUESTS). Without that room it waits
+  // for a line to end; the oldest sale not ended always starts, so none starts later than in the single queue before change 1. The quick sale for lost exits (`waitForAlpacaCancel`),
+  // which often finds the exits kept and sells nothing, is never counted against another kind of sale, so it takes no place from it; only a
+  // further quick sale counts those running (so many at once cannot all start on the same room). The wait sends nothing and has no timer or
+  // retry of its own: it is looked at again at each order-list read of a running sale and when a sale ends (one always runs while another waits). Once a
+  // whole-account sale is asked, the waiting sales stand aside at that next look, sending nothing.
+  // A priority sale still waits for the sales running ahead of it, but a remainder sale (`yieldToPriority`) gives way at its next step.
   flatten(o: LiquidateOptions): Promise<LiquidateResult> {
-    // Michael's item c of 2026-12-07: whether this sale waits its turn (another sale is running or waiting ahead of it), and when it asked.
-    const queue = { queued: this.running > 0, askedAtMs: this.d.now().getTime() };
+    const line = o.ownEntryOnly && o.only && new Set(o.only).size === 1 ? o.only[0]! : null;
+    const ahead: Promise<unknown>[] = [...(this.alone ? [this.alone] : []), ...(line === null ? this.lines.values() : this.lines.has(line) ? [this.lines.get(line)!] : [])];
+    // Michael's item c of 2026-12-07: whether this sale waits its turn (another sale is running or waiting ahead of it in its line, or a
+    // whole-account sale), and when it asked.
+    const queue = { queued: ahead.length > 0, askedAtMs: this.d.now().getTime() };
     this.running++;
     const other = !o.ownEntryOnly;
     this.d.gate.abandonRaise(); // the trailing stop: a raise that has not sent its replace yet is dropped, so this sale waits for nothing
     if (other) this.runningOthers++;
     if (other) this.d.onWholeAccountAsk?.();
     if (o.priority) this.priorityPending++;
-    const run = this.chain.then(() => this.run(o, queue));
-    this.chain = run.catch(() => undefined);
+    const turn: Promise<unknown> = ahead.length === 0 ? Promise.resolve() : ahead.length === 1 ? ahead[0]! : Promise.all(ahead); // (none ever rejects)
+    const held = requestScope.getStore()?.reservation;
+    const place: SaleLine = { quick: o.waitForAlpacaCancel === true, toSend: () => (held?.budgeted ? 0 : Math.max(0, SALE_LINE_REQUESTS - (held?.used ?? 0))) };
+    if (line !== null) this.linesAsked.add(place);
+    const run = line === null ? turn.then(() => this.run(o, queue)) : turn.then(() => this.runLine(o, queue, line, place));
+    const end = run.catch(() => undefined);
+    if (line === null) this.alone = end;
+    else this.lines.set(line, end);
     return run.finally(() => {
+      if (line === null) {
+        if (this.alone === end) this.alone = null;
+      } else if (this.lines.get(line) === end) this.lines.delete(line);
       this.running--;
       if (other) this.runningOthers--;
       if (o.priority) this.priorityPending--;
     });
+  }
+
+  // Change 1: every one-entry sale asked for and not ended, oldest first; those running now; and those whose turn came without Alpaca's room for
+  // one more line (in the order they came).
+  private readonly linesAsked = new Set<SaleLine>();
+  private readonly linesRunning = new Set<SaleLine>();
+  private readonly waitingForRoom: Array<{ line: SaleLine; start: () => void }> = [];
+  private lineMayStart(line: SaleLine): boolean {
+    if (this.runningOthers > 0 || this.d.ownSalesMayRun?.() === false) return true; // it stands aside at once, sending nothing (run)
+    const beside = [...this.linesRunning].filter((x) => line.quick || !x.quick);
+    if (beside.length === 0) return true;
+    // Group 1 round 2's finding (2026-12-21): the oldest sale not ended always starts, whatever the room and whoever runs beside it. So no sale starts
+    // later than after every one-entry sale asked before it, as in the single queue before change 1, and none asked later can hold it back.
+    if (this.linesAsked.values().next().value === line) return true;
+    return this.d.lineRoom?.(beside.reduce((n, x) => n + x.toSend(), line.toSend())) ?? true;
+  }
+  private startWaitingLines(): void {
+    for (const w of [...this.waitingForRoom]) {
+      if (!this.lineMayStart(w.line)) continue;
+      this.waitingForRoom.splice(this.waitingForRoom.indexOf(w), 1);
+      this.linesRunning.add(w.line); // counted as it starts, so the next one waiting sees it
+      w.start();
+    }
+  }
+  private async runLine(o: LiquidateOptions, queue: { queued: boolean; askedAtMs: number }, symbol: string, line: SaleLine): Promise<LiquidateResult> {
+    let waitedFrom: number | null = null;
+    if (this.lineMayStart(line)) this.linesRunning.add(line);
+    else {
+      waitedFrom = this.d.now().getTime();
+      queue.queued = true; // it waited its turn (item c of 2026-12-07: its shares are read again before it sells)
+      await new Promise<void>((go) => this.waitingForRoom.push({ line, start: go }));
+    }
+    try {
+      if (waitedFrom !== null) this.d.log?.("sale_line_waited", { symbol, reason: o.reason, waitedMs: Math.max(0, this.d.now().getTime() - waitedFrom) });
+      return await this.run(o, queue);
+    } finally {
+      this.linesRunning.delete(line);
+      this.linesAsked.delete(line);
+      this.startWaitingLines();
+    }
   }
 
   // True while a priority sale (the daily loss stop) is waiting or running.
@@ -1337,6 +1436,7 @@ export class Liquidator {
   private async openOrders(time?: <T extends { pages: number }>(f: () => Promise<T>) => Promise<T>): Promise<Order[]> {
     const read = () => this.d.broker.listOrdersPaged("open", FAR_PAST, 5);
     const listed = time ? await time(read) : await read();
+    this.startWaitingLines(); // change 1: Alpaca's room may have come back meanwhile (nothing waiting: nothing)
     if (!listed.complete) throw new Error("the list of open orders is longer than I can read");
     return listed.orders;
   }

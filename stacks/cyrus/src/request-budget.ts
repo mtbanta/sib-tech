@@ -92,6 +92,9 @@ export const CLOSEOUT_SPELL_GAP_MS = 15_000;
 // The close-outs' first tries are not paced (night-a2 tuning): measured on 2026-11-16 (simulator, the worker's own regular (then at 2:55) and mid-day close-outs
 // with Alpaca's remaining at 60), a wait of 1.8 to 3 s before the close-out delayed its sales by as much against v24.
 export const FIRST_TRY_MOST = 25;
+// Change 1 of 2026-12-21 (one sale line per stock): room kept above the reserve of 80, when one more sale line asks to start, for the worker's own
+// routine reads while the lines run (about 6 requests at each 5 second pass with an order sync, measured in the simulator).
+export const SALE_LINE_ROUTINE_MARGIN = 10;
 const REFILL_PER_MS = ALPACA_REQUESTS_PER_MINUTE / 60_000;
 
 // `floorShort`: Alpaca's remaining requests (as the governor estimates them) would fall below the try's floor, and `floorAt` when the floor
@@ -161,6 +164,9 @@ export class Reservation implements ScopeReservation {
   }
   roomLeft(): number {
     return this.cls === null ? Infinity : Math.max(0, this.size - this.used);
+  }
+  get budgeted(): boolean {
+    return this.cls !== null;
   }
   retryRoomLeft(): number {
     return this.limitRetries ? this.roomLeft() : Infinity;

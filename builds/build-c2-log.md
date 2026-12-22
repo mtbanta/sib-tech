@@ -69,3 +69,38 @@ Michael's standing archiving rules (2026-12-01 and 2026-12-03): at every session
 - **The log:** the whole log is in `builds/build-c2-log-archive-32.md`; the live log keeps Monday's handoff and this session's instructions as copies.
 - **PROJECT_STATE.md:** the resume note of Friday 2026-12-18 (3:18 PM) moved to `PROJECT_STATE-archive-26.md`, replaced by a pointer line.
 - **The decisions file:** entry 214's label now says archive 32.
+
+## Tonight's release: the four pieces built, the 2:30 settings passed (written 5:51 PM CT Monday 2026-12-21, by `date` 18:51 Eastern)
+
+Research input for a human decision, never an instruction to act. Paper trading only. Michael's instructions: this evening's message (above, items a to d). Nothing is deployed yet; live is v79.
+
+**a. The 2:30 settings: group 1 PASS in round 1.** Branch `closeout-230-2026-12-22`, `70615f3` (pushed by name; push scan clean): only `stacks/cyrus/fly.toml`, `CLOSEOUT_MINUTES_BEFORE_CLOSE` "30". Reviewer's suite 3,080 of 3,080. The PASS covers that commit; the release needs `git diff main <release> -- stacks/cyrus` to show this change only, and a full suite. Its notes: two corrections to Part B of the plan (made: entries after Thursday's 10:30 pause need `go`, or an approved deploy, before 11:00 AM CT; the shadow watch's 10:30 outcome on Thursday should carry no prices); and a close-out sell that hangs could be waited on for up to 28 minutes (13 at the setting of 15), which is bounded.
+
+**b. Change 1, one sale line per stock.** Branch `sale-lines-2026-12-21`, `216b917`; full suite 3,095 of 3,095.
+- A single-stock sale waits only for earlier sales of the same stock and for a whole-account sale asked before it. Close-outs, `flatten`, the loss stop, a carried position and a close-out's retry run alone, after every sale already under way. The final check before each sell stays single file.
+- **The builder's addition, for Michael to know:** how many lines run at once is bounded by Alpaca's room: one always starts; one more starts only while the remaining requests stay at or above the reserve of 80. No timer, no retry, no request of its own. A no-op quick sale takes no place from any other kind of sale. In the replays below no sale waited for room.
+- The gate's kept copy of the account is no longer kept when another sale cleared it while it was being read.
+- **Tests:** 15 new ones force both overlaps, no-op sales, the room rule and random mixes; nine deliberate breaks of the new code are each caught. Five existing test files changed in their setup only, no check removed or loosened. One of them (`trail-r8-2026-12-01`, a restart with six positions) had failed on a full run: the simulator's pauses move its one shared clock, so two sales pausing at once added up. With pauses that overlap, all six sales go at the same moment; on the live code the sixth goes 10 s later.
+- **Replayed times without a stop, in seconds** (simulator; each case's request speed fitted to its own actual run):
+
+| Case | Actual | Replay, live code | Replay, change 1 |
+|---|---|---|---|
+| IREN (Friday) | 8.93 | 8.41 | 8.41 |
+| CRWV (Friday) | 12.23 | 11.80 | 7.96 |
+| DAL (Friday) | 16.80 | 16.15 | 7.45 |
+| WFC (Friday) | 24.03 | 22.90 | 9.31 |
+| TPR (Monday) | 7.46 | 7.46 | 7.46 |
+| RIVN (Monday) | 20.39 | 20.35 | 6.43 |
+| CMG (Monday) | 32.27 | 32.53 | 5.65 |
+| DXCM (Monday) | 33.84 | 34.25 | 5.29 |
+| BSX (Monday) | 35.11 | 35.79 | 5.35 |
+
+  **All nine are still over 5 s,** so change 1 alone does not make the 9:00 pass rule hold. No rate-limit answer and no oversell try in any replay. A guess in it: that Alpaca answers as fast with sales side by side; Tuesday at 9:00 measures that. The ask times of three no-op sales (NU, COP, NFLX) are estimates.
+
+**c. The 9:00 split.** Branch `entry-gap-2026-12-21`, `caac6a9`; full suite 3,090 of 3,090. `FIRST_ENTRIES_GAP_SECONDS`: off by default in the code, or 1 to 30; "3" in `fly.toml`. From 9:00:00 to 9:00:59 the gate refuses an entry less than 3 s after the last one sent (refused, not queued; counted, one row a minute; "spacing the first minute's entries"). Normal days only, like the position cap. After a restart the last stored entry counts. At most 20 entries fit in that minute; a refused name's next signal comes at least 15 s later (the strategy's own rule, unchanged), so expect fewer.
+
+**d. P1 at 20 s.** Branch `pause-last-good-2026-12-21`, `b96f2f1`; full suite 3,088 of 3,088. At a pause, when only the latest price read failed, the list is built from the reads up to the one before it. **The builder's reading of "at most 20 seconds old", for Michael to confirm:** from that read's start to the list time (10:29:30 or 12:29:30), as in P1's proposal; Friday's case was about 11 s. The trading post and the `pause_list_built` row say when this happened. Not covered (a proposal, not built): a last read that never started because a sale was running still means no list.
+
+**Reviews:** group 1 round 1 of b, c and d started side by side at 5:50 PM CT, each on its own clean copy.
+
+**Slips and refusals so far.** Coordinating session: 1 guard refusal (word for word: "folder-guard: refused by rule e (the settings files and the guard are changed by Michael by hand): /Users/mtbanta/Projects/sib-tech/s|^import { Reservation, RequestBudget, withReservation } from "./request-budget.ts";|import { P1_FLOOR, P2_FLOOR, Reservation, RequestBudget, withReservation } from "./request-budget.ts";|"; an edit pattern read as a path; done with a scratch script on the same scratch file). Slips: some compound commands early on; one process listing of the whole machine instead of its own processes (saved by the harness, not opened). The 2:30 reviewer: 1 refusal ("folder-guard: refused by rule b (no path in the home folder outside ~/Projects/sib-tech): /Users/mtbanta/Projects", a listing of the parent folder, dropped), compound commands, and three oversized outputs saved by the harness, not opened.

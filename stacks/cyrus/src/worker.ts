@@ -37,7 +37,7 @@ import { bracketAt } from "./bracket.ts";
 import { CAPPED_WAIT_MS, cappedAt, cappedEntryAt } from "./capped.ts";
 import { PRESETS, WATCH_PASS_SLACK_MS, WATCH_POLL_MS, prevListTimes, shadowCushion, wouldBeList, type ShadowWatch } from "./shadow-watch.ts";
 import { EMPTY_WATCH_SET_DETAIL, LIST_HOLD_PHASE, LIST_TIME_MARK_PHASE, LIST_WRITER_WORDS, LIST_WRITTEN_PHASE, NO_WATCH_SET_PREFIX, holdPhase, holdSession, listHoldOn, listMarkValue, listMarked, listWrittenValue, writtenPhase, type HoldSession, type ListWriter } from "./list-hold.ts";
-import { flatNextLine, heldDeployUntil, heldLine, firstListEmpty, heldForSecondTime, pauseListMarkPhase, pauseListMarkValue, pauseListMarked, pauseWindow, resumedBeforeListView, type PauseWindow } from "./pause-list.ts";
+import { flatNextLine, heldDeployUntil, heldLine, firstListEmpty, heldForSecondTime, pauseListMarkPhase, pauseListMarkValue, pauseListMarked, pauseWindow, resumedBeforeListView, type PauseWindow, PAUSE_LAST_GOOD_WITHIN_MS, lastReadFailedLine } from "./pause-list.ts";
 import { TURN_DOWN_CONTROL, isSuperseded, laterListOn, latestListBy, parseTurnDownState, sameList, type TurnDownState } from "./turn-down.ts";
 import { LIST_STEP_LATEST_MS, LIST_STEP_WAITS_MS, LIST_TIME_PHASE, PROVISIONAL_STREAM_SIZE, SWITCH_SETTLE_MS, WATCH_SET_CONTROL, WATCH_SET_WAITS_MS, listSkipsLine, type OpenWatch } from "./after-open.ts";
 import { r1On } from "./r1.ts";
@@ -60,7 +60,7 @@ import { addMinutes, centralClock, dayWord, etDate, etInstant, sessionPhase } fr
 import { PAPER_ONLY } from "./discord.ts";
 import { CLOSEOUT_RETRY_MOST, MIDDAY_NOT_FLAT_ALERT_AFTER_MS, MIDDAY_NOTE_PHASE, MIDDAY_PHASE, MIDDAY_RETRY_MS, blockedNext, lossPast, middayFlat, middayTimes, readHold, readPause, resumedByText, retrySymbols, startupAction, updatePause, type StartupAction } from "./midday.ts";
 import { MIDDAY2_PHASE, MIDDAY2_SKIPPED_PHASE, closeoutName, configureMiddayPauses, currentPause, lateResumeLine, midday2Flat, pauseFlat, pauseName, readPause2, secondPauseAt, secondPauseSkipWhy, twoPauses, type PauseNo } from "./midday.ts";
-import { Reservation, RequestBudget, withReservation } from "./request-budget.ts";
+import { P1_FLOOR, P2_FLOOR, Reservation, RequestBudget, SALE_LINE_ROUTINE_MARGIN, withReservation } from "./request-budget.ts";
 import { ProtectFirst } from "./protect-first.ts";
 import { inRequestScope, outsideScope, type ScopeReservation } from "./request-scope.ts";
 import { ProtectionLoop, type WakeKind } from "./protection.ts";
@@ -532,6 +532,9 @@ export class Worker {
       onWholeAccountAsk: () => this.budget.wakeFirstWaiters(),
       // Item 1 of the night build (round 1 follow-up): a cancel's result is looked up only with room above the urgent floor.
       lookupRoom: () => this.budget.urgentRoom(1),
+      // Change 1 of 2026-12-21: one more sale line starts only while Alpaca's remaining stays at or above the reserve of 80 (urgentRoom's
+      // floor is 20, so the 60 between the two is asked for as well), with SALE_LINE_ROUTINE_MARGIN left for the worker's own routine reads.
+      lineRoom: (n) => this.budget.urgentRoom(n + P2_FLOOR - P1_FLOOR + SALE_LINE_ROUTINE_MARGIN),
     });
     // The load window's 5 second cancels are part of entering (tagged as entries for the shared request budget's statistics).
     this.entryExpiry = new EntryExpiry({ cancelOrder: (id) => inRequestScope({ tag: "entry" }, () => deps.broker.cancelOrder(id)), wasFilled: (id) => this.orderHandler?.wasFilled(id) ?? false, fillState: (id) => this.orderHandler?.entryFill(id) ?? null, readOrder: (id) => inRequestScope({ tag: "entry", reservation: READ_ONCE }, () => deps.broker.getOrderById(id)), partialPath: { stopFlagOn: async () => (await deps.store.getControl<StopFlag>(CONTROL_STOP))?.on === true, onCancelSent: (x) => this.cappedPartialLook(x.clientOrderId, x.symbol, "a capped entry partly filled at its 5 second limit, its rest cancelled") }, log: (e, data) => deps.log?.("info", e, data), nowMs: () => deps.now().getTime(), ...(deps.setTimer ? { setTimer: deps.setTimer } : {}) });
@@ -571,6 +574,7 @@ export class Worker {
       // Piece 2 and 2b of the screen-after-open proposal: both shipped off (MAX_OPEN_POSITIONS "off", LIST_CHECK "off").
       maxOpenPositions: deps.settings.maxOpenPositions ?? null,
       listCheck: deps.settings.listCheck === true,
+      firstEntriesGapSeconds: deps.settings.firstEntriesGapSeconds ?? null,
     });
   }
 
@@ -1127,7 +1131,7 @@ export class Worker {
   // May the order sync sell a position whose exits are gone? Not while any liquidation runs or waits (close-out, flatten, loss
   // stop, carried, emergency), and not from the close-out time on: the close-out alone flattens the account. Since the redesign of
   // 2026-11-14 (part 2) one position's own cleanup sale (the loop's, or the fast sale) does not stop the others: they wait their turn in the
-  // one-at-a-time sale queue (`isLiquidatingOthers`).
+  // sale lines (`isLiquidatingOthers`; one line per stock since change 1 of 2026-12-21).
   protectNow(closeAt: Date): boolean {
     return !this.closingOut && !this.liquidator.isLiquidatingOthers() && !this.inflight.has("closeout") && !this.inflight.has("carried") && !this.inflight.has("midday") && !this.middayOwnsSelling && this.d.now() < this.closeoutAt(closeAt);
   }
@@ -3179,7 +3183,8 @@ export class Worker {
       if (!win || !set) return await noList("nolist", "there is no watch set today", { alert: failAlert("there is no watch set today") });
       const watch = this.d.pauseWatch!(n);
       if (watch.dayOf() !== date) return await noList("nolist", "no price reads ran in the window", { alert: failAlert("no price reads ran in the window") });
-      const res = watch.result();
+      // P1 (Michael, 2026-12-21): a failed latest read no longer ends the list when the read before it is good and recent enough.
+      const res = watch.result({ lastGoodWithinMs: PAUSE_LAST_GOOD_WITHIN_MS });
       if (res.state === "pending") throw new Error("the window's price reads were still running");
       if (res.state === "failed") return await noList("nolist", res.why, { alert: failAlert(res.why) });
       // The reference is the window's first read (section 3.3): it must be good and from the window's first poll interval (WATCH_POLL_MS, 15 s since item 3 of 2026-12-14; it was 30 s). After a restart inside the
@@ -3190,12 +3195,16 @@ export class Worker {
         return await noList("nolist", why, { alert: failAlert(why) });
       }
       const okRounds = res.rounds.filter((r) => r.ok);
+      const cut = res.lastFailed ?? null;
+      const endMs = okRounds[okRounds.length - 1]!.at;
+      // With the latest read failed, the list time is the last good read's own slot on the reads' grid, so the hold rule expects no later read.
+      const listAtMs = cut ? win.startMs + Math.floor((endMs - win.startMs) / WATCH_POLL_MS) * WATCH_POLL_MS : win.listAtMs;
       const preset = this.trendPreset();
       const ceiling = priceCeilingFor(day);
       const cushion = shadowCushion(day, this.d.now());
-      const built = wouldBeList(set, res.rounds, { kind: "pause", openAtMs: day.openAt.getTime(), windowStartMs: win.startMs, endMs: okRounds[okRounds.length - 1]!.at, listAtMs: win.listAtMs, tradeDate: date, preset, ceilingUsd: ceiling.ceilingUsd, cushionFraction: cushion, size: Math.min(this.d.settings.liveListSize, PROVISIONAL_STREAM_SIZE), pollMs: WATCH_POLL_MS });
+      const built = wouldBeList(set, res.rounds, { kind: "pause", openAtMs: day.openAt.getTime(), windowStartMs: win.startMs, endMs, listAtMs, tradeDate: date, preset, ceilingUsd: ceiling.ceilingUsd, cushionFraction: cushion, size: Math.min(this.d.settings.liveListSize, PROVISIONAL_STREAM_SIZE), pollMs: WATCH_POLL_MS });
       const list = built.list.map((x) => x.symbol);
-      this.d.log?.("info", "pause_list_built", { date, pause: n, preset: preset.name, windowMinutes: preset.windowMinutes, qualified: built.qualified, listed: list.length, skips: built.skips, holdGap: Boolean(built.holdGap), holdSlots: built.holdSlots ?? null, holdSlotsGood: built.holdSlotsGood ?? null, holdSlotsNeeded: built.holdSlotsNeeded ?? null, ceilingUsd: ceiling.ceilingUsd, cushionFraction: cushion, rounds: res.rounds.length, roundsOk: okRounds.length, failedRounds: watch.causes(), list: built.list.map((x) => `${x.symbol} ${x.chgPct}%`) });
+      this.d.log?.("info", "pause_list_built", { date, pause: n, preset: preset.name, windowMinutes: preset.windowMinutes, qualified: built.qualified, listed: list.length, skips: built.skips, holdGap: Boolean(built.holdGap), holdSlots: built.holdSlots ?? null, holdSlotsGood: built.holdSlotsGood ?? null, holdSlotsNeeded: built.holdSlotsNeeded ?? null, ceilingUsd: ceiling.ceilingUsd, cushionFraction: cushion, rounds: res.rounds.length + (cut ? 1 : 0), roundsOk: okRounds.length, failedRounds: watch.causes(), windowEnd: new Date(endMs).toISOString(), lastReadFailed: cut ? { at: new Date(cut.at).toISOString(), cause: cut.cause } : null, list: built.list.map((x) => `${x.symbol} ${x.chgPct}%`) });
       const hm = built.holdMinutes ?? 0;
       // Michael's decision 2 of 2026-12-14: only too few good reads in the hold time (under 80%) ends the step; a single gap does not.
       if (built.holdThin) {
@@ -3203,7 +3212,8 @@ export class Worker {
         return await noList("nolist", why, { alert: failAlert(why) });
       }
       const rule = `up more than ${preset.upPct}% over the last ${preset.windowMinutes} minutes${hm > 0 ? `, held ${hm} minutes` : ""}`;
-      const skipLine = listSkipsLine(built.skips, "pause");
+      const skips = listSkipsLine(built.skips, "pause");
+      const skipLine = cut ? `${lastReadFailedLine(cut)}${skips ? `\n${skips}` : ""}` : skips;
       if (list.length === 0) return await noList("none", "0", { trading: `No names qualify for the live list for ${session} at ${where} (${rule}). The "list pending" hold stays and \`go\` is refused for this pause, so ${after()}.${skipLine ? `\n${skipLine}` : ""}\n${PAPER_ONLY}` });
       const blocked = await this.rescreenBlocked(date, heldBy, true);
       if (blocked) return blocked === RESCREEN_WINDOW_ASKED ? await notSwitched(blocked) : await noList("nolist", blocked, { alert: failAlert(blocked) });
@@ -3452,7 +3462,7 @@ export class Worker {
   // A5 of 2026-11-12: the fast sale of an entry that filled as its cancel reached Alpaca. Not while a close-out, the mid-day close-out or
   // a carried-position sale runs, nor from the close-out time on, nor while the daily loss stop is in force (they sell it themselves);
   // only the newest open entry of its symbol (the order sync's rule). Another one-entry sale running does not stop it: it waits its turn in
-  // the one-at-a-time sell path, and stands aside at its turn if a sale of the whole account was asked for, a close-out step owns selling
+  // the one checked sell path, and stands aside at its turn if a sale of the whole account was asked for, a close-out step owns selling
   // or the close-out time has come (part 2 of the redesign, `Liquidator.run`). Never throws.
   private async fastLostExit(clientOrderId: string, symbol: string, fillAtMs: number): Promise<void> {
     try {

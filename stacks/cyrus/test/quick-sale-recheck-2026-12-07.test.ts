@@ -42,7 +42,7 @@ function world(opts: { blockSym?: string } = {}) {
         return false;
       }
     : undefined;
-  const liquidator: Liquidator = new Liquidator({ broker: sim, gate, now: () => new Date(sim.simMs), sleep: sim.sleep, log, ...(waitEvent ? { waitEvent } : {}) });
+  const liquidator: Liquidator = new Liquidator({ broker: sim, gate, now: () => new Date(sim.simMs), sleep: sim.sleep, log, ...(waitEvent ? { waitEvent } : {}), ...(opts.blockSym ? { lineRoom: () => false } : {}) }); // (change 1 of 2026-12-21: with a sale ahead, no room at Alpaca for a second sale line)
   const store = new MemoryStore();
   const now = () => new Date(sim.simMs);
   const memory = new SyncMemory();

@@ -17,7 +17,8 @@
 import { WATCH_PASS_SLACK_MS, WATCH_PAUSE_GAP_MS, type Preset } from "./shadow-watch.ts";
 import { holdPhase, holdSession, listMarkValue, listMarked, writtenPhase } from "./list-hold.ts";
 import { MIDDAY2_PHASE } from "./midday.ts";
-import { centralClock } from "./time.ts";
+import { centralClock, centralTime } from "./time.ts";
+import type { FailedRead } from "./after-open.ts";
 import { rescreenPhase, rescreenValue } from "./rescreen.ts";
 
 // Round 5 (group 2 round 4 B1; wording only): a deploy that ends pause n before that pause's list step has an outcome or a written list. The
@@ -33,6 +34,15 @@ export function resumedBeforeListView<D extends { phases: Record<string, string>
 
 // The window's last read is due this long before the pause (30 s; none starts later than 25 s before it, as the shadow watch's windows).
 export const PAUSE_LIST_LAST_READ_BEFORE_MS = WATCH_PAUSE_GAP_MS + WATCH_PASS_SLACK_MS;
+
+// P1 (Michael's approval of 2026-12-21, evening: "P1 uses the last good price read only if it is at most 20 seconds old (not 30)", "no retry, no extra
+// requests"): when only the window's latest read failed, the list is built from the reads up to the last good one, if that one started at most this
+// long before the list time (the window's last read is due then). The window ends at that read; every other check is unchanged.
+export const PAUSE_LAST_GOOD_WITHIN_MS = 20_000;
+const FAIL_WORDS: Readonly<Record<string, string>> = { timeout: "no answer in time", "time limit": "it took too long", busy: "cut short by a sale", error: "an error" };
+export function lastReadFailedLine(f: FailedRead): string {
+  return `Built from price reads up to ${centralTime(new Date(f.lastGoodAt))} CT: the last read, at ${centralTime(new Date(f.at))} CT, failed (${FAIL_WORDS[f.cause] ?? f.cause}).`;
+}
 
 export interface PauseWindow {
   pauseMs: number;

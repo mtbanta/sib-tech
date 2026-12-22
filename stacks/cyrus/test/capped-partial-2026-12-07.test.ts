@@ -720,6 +720,7 @@ test("`flatten` with a kept position: its fresh stop is cancelled and exactly th
 test("item d's try that waits its turn behind another sale: one `sale_recheck` row (queued, its queue wait), the fresh stop for exactly the 4, kept, nothing oversold", async () => {
   const s = await setup();
   const liquidator = (s.r.worker as any).liquidator;
+  liquidator.d.lineRoom = () => false; // change 1 of 2026-12-21: no room at Alpaca for a second sale line, so the sales go one at a time
   // Every flatten asked, by symbols.
   const asked: string[][] = [];
   const realFlatten = liquidator.flatten.bind(liquidator);

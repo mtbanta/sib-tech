@@ -1443,7 +1443,7 @@ function noteCappedPartialDecision(d: RiskDeps, mem: SyncMemory, s: OrderRecord,
     const t = Date.parse(o.canceledAt ?? o.updatedAt ?? "");
     // Round 2 (group 2's blocking 2, logging only): `settleWaitedMs`, the time this worker really waited for the exits to settle (from its
     // first sight of them held or pending cancel to this look's start; null when there was no settle wait); `decidedAt`, this worker's clock
-    // at the decision (once per entry). Before the first try's turn in the one-at-a-time sale queue came (the fresh stop row's
+    // at the decision (once per entry). Before the first try's turn in the sale queue (its stock's line) came (the fresh stop row's
     // `times.saleStartedAt`) there are also the protection loop starting the try, its request reservation, any wait for a trailing-stop
     // raise of the same stock, and the try's own fresh look of the entry.
     const seen = mem.cappedSettleSeen.get(s.clientOrderId);
@@ -2541,7 +2541,7 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
     } } : {}),
     // Michael's item c of 2026-12-07 ("The quick sale re-checks the held count right before it sells, for every single-position sale that
     // waited its turn"): the entry looked up again by its own id at the sale's selling step, counted as `ownShares` above, once; always for the
-    // fast sale, and for every other sale here when it waited its turn in the one-at-a-time queue (sells.ts decides, `ownRecheck`).
+    // fast sale, and for every other sale here when it waited its turn (behind a sale of its stock, a whole-account sale, or for Alpaca's room; sells.ts decides, `ownRecheck`).
     ownRecheck: { always: !!extra.fast, entry: s.clientOrderId, read: async () => {
       const raw = await d.broker.findOrderByClientId(s.clientOrderId);
       const x = raw && mem.trail ? mem.trail.view(raw) : raw;

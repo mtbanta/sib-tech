@@ -46,6 +46,8 @@ export interface Settings {
   maxOpenPositions: number | null;
   // The list check (LIST_CHECK; parseListCheck): false is off, the default and the shipped value.
   listCheck: boolean;
+  // The gap between the first minute's entries (FIRST_ENTRIES_GAP_SECONDS; parseFirstEntriesGap): null is off, the default.
+  firstEntriesGapSeconds: number | null;
   // The after-open list (piece 3): LIVE_LIST_TIME in minutes after the open, null is off (the default and the shipped value); TREND_PRESET.
   liveListTime: number | null;
   trendPreset: "conservative" | "aggressive";
@@ -197,6 +199,19 @@ export function parseLiveListTime(raw: string | undefined): { minutes: number | 
   return { minutes: null, warning: `Setting LIVE_LIST_TIME is "${shownValue(value)}", not "off" or a whole number of minutes from ${MIN_LIVE_LIST_TIME} to ${MAX_LIVE_LIST_TIME}: using the default, off` };
 }
 
+// The 9:00 split (Michael's approval of 2026-12-21, evening, word for word: "The 9:00 split, option A: a new deploy setting (for example
+// FIRST_ENTRIES_GAP_SECONDS), off by default, set to 3 for this release; one entry every 3 s for the first minute."): "off", or the least whole
+// seconds between two entries in the minute that starts at the first entry time (first-entry.ts). A bad value is "off" with a warning.
+export const MIN_FIRST_ENTRIES_GAP_SECONDS = 1;
+export const MAX_FIRST_ENTRIES_GAP_SECONDS = 30;
+export function parseFirstEntriesGap(raw: string | undefined): { seconds: number | null; warning: string | null } {
+  const value = raw?.trim() ?? "";
+  if (value === "" || value.toLowerCase() === "off") return { seconds: null, warning: null };
+  const n = /^\d{1,2}$/.test(value) ? Number(value) : NaN;
+  if (Number.isInteger(n) && n >= MIN_FIRST_ENTRIES_GAP_SECONDS && n <= MAX_FIRST_ENTRIES_GAP_SECONDS) return { seconds: n, warning: null };
+  return { seconds: null, warning: `Setting FIRST_ENTRIES_GAP_SECONDS is "${shownValue(value)}", not "off" or a whole number of seconds from ${MIN_FIRST_ENTRIES_GAP_SECONDS} to ${MAX_FIRST_ENTRIES_GAP_SECONDS}: using the default, off` };
+}
+
 // The trend preset (section 2, TREND_PRESET): "conservative" (the default: up more than 1.0 percent, held 5 minutes) or "aggressive" (up more than
 // 0.3 percent, no hold). A bad value is "conservative" with a warning.
 export function parseTrendPreset(raw: string | undefined): { preset: "conservative" | "aggressive"; warning: string | null } {
@@ -312,6 +327,7 @@ export function loadSettings(env: Env = process.env, options: { requireDatabase?
   const listSize = parseLiveListSize(env.LIVE_LIST_SIZE);
   const openCap = parseMaxOpenPositions(env.MAX_OPEN_POSITIONS);
   const listCheck = parseListCheck(env.LIST_CHECK);
+  const firstGap = parseFirstEntriesGap(env.FIRST_ENTRIES_GAP_SECONDS);
   const listTime = parseLiveListTime(env.LIVE_LIST_TIME);
   const trendPreset = parseTrendPreset(env.TREND_PRESET);
   const shadow = parseShadowWatch(env.SHADOW_WATCH);
@@ -342,12 +358,13 @@ export function loadSettings(env: Env = process.env, options: { requireDatabase?
     liveListSize: listSize.size,
     maxOpenPositions: openCap.cap,
     listCheck: listCheck.on,
+    firstEntriesGapSeconds: firstGap.seconds,
     liveListTime: listTime.minutes,
     trendPreset: trendPreset.preset,
     shadowWatch: shadow.on,
     watchSetSize: watchSize.size,
     watchMinDollarVolume: watchFloor.dollars,
-    warnings: [closeout.warning, firstEntry.warning, ...pauses.warnings, listSize.warning, openCap.warning, listCheck.warning, listTime.warning, trendPreset.warning, shadow.warning, watchSize.warning, watchFloor.warning].filter((w): w is string => w !== null),
+    warnings: [closeout.warning, firstEntry.warning, ...pauses.warnings, listSize.warning, openCap.warning, listCheck.warning, firstGap.warning, listTime.warning, trendPreset.warning, shadow.warning, watchSize.warning, watchFloor.warning].filter((w): w is string => w !== null),
   };
 }
 

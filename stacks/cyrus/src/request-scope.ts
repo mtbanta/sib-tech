@@ -19,6 +19,10 @@ export interface ScopeReservation {
   // retries are limited (a timed-out stop's tries, checks and cancels, item 2 of 2026-11-13); Infinity in every other try (design 3.2: a try
   // is never stopped halfway; its extra requests are counted).
   retryRoomLeft(): number;
+  // Requests sent in this scope so far, and whether the shared budget already holds the rest of the try's room (a budgeted retry). Read by
+  // change 1 of 2026-12-21 only (sells.ts: what a running sale can still send is counted once).
+  readonly used?: number;
+  readonly budgeted?: boolean;
 }
 
 export interface Scope {
