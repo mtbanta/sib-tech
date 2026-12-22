@@ -18,6 +18,8 @@ export const WATCH_SET_WAITS_MS = [30_000, 60_000]; // the 8:15 watch set: at mo
 export const LIST_STEP_LATEST_MS = 3 * 60_000; // the list step's first try must start within this of the list time, or it ends (group 2 round 1, B1)
 export const SWITCH_SETTLE_MS = 6_000; // the hold is cleared at least this long after the switch (the gate refuses a signal queued more than 5 s)
 
+export const OPEN_WATCH_LATE_MS = 5_000; // no read of the watch's own starts later than this after the list time
+
 export const LIST_TIME_PHASE = "listTime"; // the list step's outcome: "done|n", "none|0" or "failed|why" (with the time first)
 export const WATCH_SET_CONTROL = (date: string) => `watch_set:${date}`;
 
@@ -32,12 +34,14 @@ export interface OpenWatchDeps {
 
 // `final`: no retry can change it (the watch stopped, no watch set, an empty one), so the list step ends at once (group 2 round 1, B4).
 export type OpenWatchResult = { state: "pending" } | { state: "failed"; why: string; rounds: Round[]; final?: boolean } | { state: "ready"; rounds: Round[]; lastFailed?: FailedRead };
-// P1 (Michael's approval of 2026-12-21, evening): the failed latest read a pause list was built without. `rounds` then ends at the good read
-// before it, which started at `lastGoodAt`.
+// P1 (Michael's approval of 2026-12-21, evening; at the after-open list too since the request of 2026-12-22, evening): the failed latest read a
+// list was built without. `rounds` then ends at the good read before it, which started at `lastGoodAt`. `neverStarted` (the after-open list
+// only): the read due at the list time (`at`) never started, so no read failed.
 export interface FailedRead {
   at: number;
   cause: string;
   lastGoodAt: number;
+  neverStarted?: true;
 }
 
 // The morning rounds of one day: from the open to the list time, every 15 s (WATCH_POLL_MS; Michael's item 3 of 2026-12-14, after the 12:30
@@ -56,6 +60,7 @@ export class OpenWatch {
   private running = false;
   private extra: Promise<void> | null = null;
   private failCauses: Record<string, number> = {};
+  private busyAt = 0; // the latest pass whose due read did not start because the worker was busy
   private lastFailCause = "error"; // the latest failed round's own cause ("timeout" told apart from other errors)
   private readonly clock: () => number;
 
@@ -75,6 +80,7 @@ export class OpenWatch {
     this.nextAt = this.openMs;
     this.failures = 0;
     this.stopped = false;
+    this.busyAt = 0;
     this.failCauses = {};
   }
 
@@ -91,8 +97,9 @@ export class OpenWatch {
     try {
       if (!this.date || this.set.length === 0) return;
       const now = this.d.now().getTime();
-      if (this.stopped || this.running || now < this.openMs || now > this.listMs + 5_000 || now < this.nextAt) return;
+      if (this.stopped || this.running || now < this.openMs || now > this.listMs + OPEN_WATCH_LATE_MS || now < this.nextAt) return;
       if (this.d.busy()) {
+        this.busyAt = now;
         this.nextAt = now + WATCH_POLL_MS;
         return;
       }
@@ -113,10 +120,14 @@ export class OpenWatch {
     await this.round();
   }
 
-  // `lastGoodWithinMs` (P1, the pause lists only; Michael, 2026-12-21, evening: "P1 uses the last good price read only if it is at most 20 seconds
+  // `lastGoodWithinMs` (P1; Michael, 2026-12-21, evening: "P1 uses the last good price read only if it is at most 20 seconds
   // old"): when only the latest round failed and the one just before it is good and started at most this long before the list time, the rounds up
-  // to that good one are the answer. No retry, no request. Not given (the morning list): a failed latest round is a failure, as before.
-  result(o: { lastGoodWithinMs?: number } = {}): OpenWatchResult {
+  // to that good one are the answer. No retry, no request. Not given (a retry of the list step): a failed latest round is a failure, as before.
+  // `orNeverStarted` (the after-open list only; Michael, 2026-12-22, evening: "if the last price read before the after-open list can't start or
+  // fails, build the list from the last good read if it is at most 20 seconds old"): the same when the read due at the list time never started
+  // (the worker was busy, or its pass came too late); and while a read of the watch's own can still start, the answer is "pending", not the
+  // older read. The pauses do not give it: there a read that never started is still a failure.
+  result(o: { lastGoodWithinMs?: number; orNeverStarted?: boolean } = {}): OpenWatchResult {
     const now = this.d.now().getTime();
     if (!this.date) return { state: "failed", why: "no watch set today", rounds: [], final: true };
     if (this.set.length === 0) return { state: "failed", why: "the watch set is empty", rounds: [], final: true };
@@ -128,11 +139,24 @@ export class OpenWatch {
     if (!last) return { state: "failed", why: "no price read ran", rounds: this.rounds };
     if (!last.ok) {
       const good = this.rounds[this.rounds.length - 2];
-      if (o.lastGoodWithinMs !== undefined && good?.ok && good.at >= this.listMs - o.lastGoodWithinMs) return { state: "ready", rounds: this.rounds.slice(0, -1), lastFailed: { at: last.at, cause: this.lastFailCause, lastGoodAt: good.at } };
+      if (o.lastGoodWithinMs !== undefined && good?.ok && good.at >= this.listMs - o.lastGoodWithinMs) {
+        if (o.orNeverStarted && this.readStillDue(now)) return { state: "pending" };
+        return { state: "ready", rounds: this.rounds.slice(0, -1), lastFailed: { at: last.at, cause: this.lastFailCause, lastGoodAt: good.at } };
+      }
       return { state: "failed", why: "the latest price read failed", rounds: this.rounds };
+    }
+    if (last.at < this.listMs && o.orNeverStarted && o.lastGoodWithinMs !== undefined && last.at >= this.listMs - o.lastGoodWithinMs) {
+      if (this.readStillDue(now)) return { state: "pending" };
+      return { state: "ready", rounds: this.rounds, lastFailed: { at: this.listMs, cause: this.busyAt > last.at ? "busy" : "late", lastGoodAt: last.at, neverStarted: true } };
     }
     if (last.at < this.listMs) return { state: "failed", why: "no price read at the list time", rounds: this.rounds };
     return { state: "ready", rounds: this.rounds };
+  }
+
+  // True while onPass can still start a read of its own (due, and not too long after the list time).
+  private readStillDue(now: number): boolean {
+    const latest = this.listMs + OPEN_WATCH_LATE_MS;
+    return !this.stopped && now <= latest && this.nextAt <= latest;
   }
 
   private round(): Promise<void> {

@@ -163,9 +163,12 @@ test("the first read failed too: no start prices, so no list (every other check 
   assert.match(String(m.d.phases[rescreenPhase(1)]), /^nolist\|.*first price read failed or is missing/);
 });
 
-test("only the pause step asks for it (structure), and the words for each cause", () => {
+// Changed on purpose on 2026-12-22 (Michael's request that evening): the after-open list step asks for it too, on its first try only.
+test("only the pause step and the after-open list's first try ask for it (structure), and the words for each cause", () => {
   const src = readFileSync(new URL("../src/worker.ts", import.meta.url), "utf8");
-  assert.equal(src.split("lastGoodWithinMs").length, 2);
+  assert.equal(src.split("lastGoodWithinMs").length, 3);
+  assert.equal(src.split("orNeverStarted").length, 2, "the pauses do not ask for the never-started case");
+  assert.match(src, /openWatch!\.result\(firstTry \? \{ lastGoodWithinMs: PAUSE_LAST_GOOD_WITHIN_MS, orNeverStarted: true \} : \{\}\)/);
   assert.match(src, /const watch = this\.d\.pauseWatch!\(n\);[\s\S]{0,400}watch\.result\(\{ lastGoodWithinMs: PAUSE_LAST_GOOD_WITHIN_MS \}\)/);
   const line = (cause: string) => lastReadFailedLine({ at: L1 + 4_500, cause, lastGoodAt: L1 - 10_500 });
   assert.match(line("busy"), /failed \(cut short by a sale\)\.$/);
