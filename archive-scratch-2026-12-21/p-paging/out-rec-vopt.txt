@@ -1,0 +1,46 @@
+# pass 3107 # fail 17
+start-up protection check first                    sizes Infinity n 2911 over 0 median 2 p90 2 most 2 b1-lookup-times-2026-12-10.test.ts
+remainder first                                    sizes Infinity n 6440 over 0 median 4 p90 14 most 108 release-2026-11-12.test.ts
+close-out first                                    sizes Infinity n 342 over 0 median 17 p90 23 most 75 trail-settle-2026-11-30.test.ts
+missing-exit sale first                            sizes Infinity n 1860 over 0 median 21 p90 26 most 71 capped-held-exits-2026-12-03.test.ts
+stuck retry P1                                     sizes 13,10,1,11 n 1080 over 79 median 10 p90 13 most 26 redesign-part1.test.ts
+loss stop first sale first                         sizes Infinity n 51 over 0 median 13 p90 25 most 128 round8.test.ts
+loss stop re-sell P1                               sizes 15 n 383 over 0 median 5 p90 13 most 13 paging-b-2026-12-15.test.ts
+test P1                                            sizes 2,1 n 2 over 0 median 2 p90 2 most 2 alpaca-trading.test.ts
+fast sale first                                    sizes Infinity n 34 over 0 median 14 p90 17 most 24 release-2026-11-12.test.ts
+mid-day close-out first                            sizes Infinity n 306 over 0 median 3 p90 16 most 704 midday.test.ts
+afternoon close-out first                          sizes Infinity n 17 over 0 median 2 p90 35 most 47 release-2026-11-12-pm.test.ts
+afternoon close-out retry P1                       sizes 50 n 4 over 0 median 10 p90 11 most 11 release-2026-11-12-pm.test.ts
+carried-position sale first                        sizes Infinity n 19 over 0 median 23 p90 74 most 74 release-11.test.ts
+carried-position retry P1                          sizes 46 n 15 over 0 median 46 p90 46 most 46 closeout-setting.test.ts
+close-out retry P1                                 sizes 50,1,60,49 n 36 over 2 median 13 p90 14 most 70 redesign-part1.test.ts
+fresh stop lookup P1                               sizes 1 n 34 over 3 median 1 p90 1 most 3 release-2026-11-12-night.test.ts
+fresh stop lookup P2                               sizes 1 n 1200 over 0 median 1 p90 1 most 1 exit-pair-2026-11-21.test.ts
+second mid-day close-out first                     sizes Infinity n 39 over 0 median 3 p90 35 most 704 three-sessions-2026-12-06.test.ts
+list lag recheck P2                                sizes 1,30,3,4,5 n 312 over 0 median 3 p90 3 most 30 redesign-part1.test.ts
+unclear fresh stop lookup P1                       sizes 15,21 n 2 over 0 median 21 p90 21 most 21 redesign-part1.test.ts
+other P1 work P1                                   sizes 36,30,34,4 n 4 over 0 median 34 p90 36 most 36 hold-counter-2026-11-15.test.ts
+old P1                                             sizes 39,30 n 2 over 0 median 39 p90 39 most 39 hold-counter-2026-11-15.test.ts
+recent P1                                          sizes 1 n 24 over 0 median 1 p90 1 most 1 hold-counter-2026-11-15.test.ts
+mid-day close-out retry P1                         sizes 50 n 34 over 0 median 17 p90 37 most 45 midday.test.ts
+live cancel pair first                             sizes Infinity n 18 over 0 median 11 p90 11 most 22 q1-gaps-2026-12-15.test.ts
+a P1                                               sizes 15,10,60 n 3 over 0 median 10 p90 12 most 12 redesign-part1.test.ts
+e P1                                               sizes 15 n 4 over 0 median 15 p90 15 most 15 redesign-part1.test.ts
+recheck P2                                         sizes 10 n 4 over 0 median 10 p90 10 most 10 redesign-part1.test.ts
+stuck P1                                           sizes 5,10 n 4245 over 1 median 5 p90 9 most 10 trail-r2-2026-11-30.test.ts
+b first                                            sizes Infinity n 1 over 0 median 12 p90 12 most 12 redesign-part1.test.ts
+timed-out stop check P1                            sizes 1,2 n 4347 over 0 median 2 p90 2 most 2 release-2026-11-12-night.test.ts
+test: a full minute P1                             sizes 60 n 4 over 0 median 60 p90 60 most 60 redesign-part1.test.ts
+15 second limit lookup P1                          sizes 2,3 n 18 over 1 median 1 p90 3 most 3 release-2026-11-12-night.test.ts
+timed-out stop try P1                              sizes 13 n 1691 over 0 median 9 p90 9 most 12 trail-kept-2026-12-01.test.ts
+timed-out stop cancel again P1                     sizes 1 n 620 over 0 median 1 p90 1 most 1 release-2026-11-12-night.test.ts
+test: a P1 burst P1                                sizes 15 n 1 over 0 median 15 p90 15 most 15 release-2026-11-12-night.test.ts
+other urgent work P1                               sizes 55,61 n 2 over 0 median 61 p90 61 most 61 round8.test.ts
+test sale first                                    sizes Infinity n 868 over 0 median 11 p90 23 most 34 sale-lines-2026-12-21.test.ts
+x P1                                               sizes 10 n 1 over 0 median 10 p90 10 most 10 rulings-2026-11-14.test.ts
+x P2                                               sizes 8 n 1 over 0 median 8 p90 8 most 8 rulings-2026-11-14.test.ts
+second mid-day close-out retry P1                  sizes 50 n 24 over 0 median 19 p90 37 most 37 three-sessions-2026-12-06.test.ts
+look P1                                            sizes 2 n 5368 over 0 median 2 p90 2 most 2 trail-r2-2026-11-30.test.ts
+lag P2                                             sizes 5,6,3,4,9,7 n 210 over 0 median 4 p90 6 most 8 trail-r2-2026-11-30.test.ts
+loss P1                                            sizes 15 n 994 over 0 median 5 p90 9 most 12 trail-r2-2026-11-30.test.ts
+closeout P1                                        sizes 31,21,27,28,26,29 n 170 over 0 median 5 p90 8 most 12 trail-r2-2026-11-30.test.ts

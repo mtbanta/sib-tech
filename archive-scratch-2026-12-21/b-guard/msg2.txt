@@ -1,0 +1,7 @@
+Open-orders page guard: reads of 500 or more alert at most once per kind of read every 5 minutes, with the number stored since the last alert; records and alerts only; paper only
+
+Michael's changed rule of 2026-12-21, night. The once-a-day early warning at 400 to 499 stays, and a read of 500 or more neither uses it up
+nor waits for it. Every read is still stored. The guard's posts go out one at a time. No money file is changed.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_011XB1uexwm4FU4YD3gQywFN

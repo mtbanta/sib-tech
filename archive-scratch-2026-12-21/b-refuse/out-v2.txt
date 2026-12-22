@@ -1,0 +1,84 @@
+loss stop {"held":5,"left":2,"cause":"hand","staleMs":10000} | read 1.1 next 13.5 gone 15 stop null bare 15 selling 1.5 held 0 asks market5-@0 market5-@3.5 market2+@13.5 {"stuck":0,"wakes":0,"liquidating":false}
+   row -1.45 info startup_protection_check {"positions":1,"storedTimedOut":0,"unconfirmed":0}
+   row 0.05 info sell_failed {"symbol":"AAA","qty":5,"reason":"daily loss stop","error":"insufficient qty available for order (requested: 5, available: 2)","status":403}
+   row 1.15 info liquidation_result {"reason":"daily loss stop","flat":false,"remaining":["AAA"],"sold":0,"errors":["round 1: AAA: insufficient qty available for order (requested: 5, available: 2)"]}
+   row 3.55 info sell_failed {"symbol":"AAA","qty":5,"reason":"daily loss stop (retry)","error":"insufficient qty available for order (requested: 5, available: 2)","status":403}
+   row 3.55 info loss_stop_retry_backoff {"ms":5000,"refused":1}
+   row 3.55 info loss_stop_sale_retried {"held":1,"sent":0,"failed":1,"backoffMs":5000}
+   row 13.55 info loss_stop_sale_retried {"held":1,"sent":1,"failed":0,"backoffMs":0}
+   row 18.15 info budget_refused {"cls":"P1","n":15,"label":"loss stop re-sell","why":"five","roomInMs":350}
+   row 28.15 info budget_refused {"cls":"P1","n":15,"label":"loss stop re-sell","why":"five","roomInMs":50}
+   row 38.15 info budget_refused {"cls":"P1","n":15,"label":"loss stop re-sell","why":"five","roomInMs":50}
+   row 48.15 info budget_refused {"cls":"P1","n":15,"label":"loss stop re-sell","why":"five","roomInMs":50}
+   row 58.15 info budget_refused {"cls":"P1","n":15,"label":"loss stop re-sell","why":"five","roomInMs":50}
+   row 68.15 info budget_refused {"cls":"P1","n":15,"label":"loss stop re-sell","why":"five","roomInMs":50}
+   row 78.15 info budget_refused {"cls":"P1","n":15,"label":"loss stop re-sell","why":"five","roomInMs":50}
+   row 88.15 info budget_refused {"cls":"P1","n":15,"label":"loss stop re-sell","why":"five","roomInMs":50}
+   ev warn daily_loss_stop {"loss":980000,"earlier":null}
+   ev info governor_stats {"requestsLastMinute":0,"lowestBudget":null,"peakTradesPerMinute":0,"refusedByGovernor":0,"rateLimitAnswers":0,"reserveNow":80,"lowestAboveReserve":null,"tradesLastMinute":0,"orderStream":{"status":"live","events":0,"freed":0,"closedRecords":0,"cancelledEntrie
+   ev info governor_stats {"requestsLastMinute":0,"lowestBudget":null,"peakTradesPerMinute":0,"refusedByGovernor":0,"rateLimitAnswers":0,"reserveNow":80,"lowestAboveReserve":null,"tradesLastMinute":0,"orderStream":{"status":"live","events":0,"freed":0,"closedRecords":0,"cancelledEntrie
+   ALERT **Michael: daily loss stop reached but I could not sell AAA yet.** Check Alpaca now. I retry every 5 seconds.
+Paper trading only.
+   ALERT **Michael: daily loss stop: selling is still failing (AAA).** I retry only those every 5 seconds, inside a fixed request budget. Check Alpaca now.
+Paper trading only.
+   CMD **Daily loss stop reached** (down 980000.00 of the 200 dollar limit). Stopped for the day and sent sells, but could not sell AAA yet (I retry only those, every 5 seconds).
+   CMD Daily loss stop: everything is sold, the account is flat.
+flatten {"held":5,"left":2,"cause":"hand","staleMs":10000} | read 1.2 next 14.4 gone 15.9 stop null bare 15.9 selling 1.5 held 0 asks market5-@0 market5-@1.9 market5-@3.8 market5-@5.7 market2+@14.4 {"stuck":0,"wakes":0,"liquidating":false}
+   row -1.65 info command {"kind":"flatten"}
+   row -1.25 info startup_protection_check {"positions":1,"storedTimedOut":0,"unconfirmed":0}
+   row 0.05 info sell_failed {"symbol":"AAA","qty":5,"reason":"flatten command","error":"insufficient qty available for order (requested: 5, available: 2)","status":403}
+   row 1.95 info sell_failed {"symbol":"AAA","qty":5,"reason":"flatten command","error":"insufficient qty available for order (requested: 5, available: 2)","status":403}
+   row 3.85 info sell_failed {"symbol":"AAA","qty":5,"reason":"flatten command","error":"insufficient qty available for order (requested: 5, available: 2)","status":403}
+   row 5.75 info sell_failed {"symbol":"AAA","qty":5,"reason":"flatten command","error":"insufficient qty available for order (requested: 5, available: 2)","status":403}
+   row 6.85 info liquidation_result {"reason":"flatten command","flat":false,"remaining":["AAA"],"sold":0,"errors":["round 1: AAA: insufficient qty available for order (requested: 5, available: 2)","round 2: AAA: insufficient qty available for order (requested: 5, available: 2)","round 3: AAA: insufficient qty available for order (requested: 5, available: 2)","rou
+   row 13.45 info unprotected_position {"symbol":"AAA","clientOrderId":"cyrus-20261102-AAA-1","foundBy":"listing","listAgeMs":0}
+   row 13.45 info late_notice {"symbol":"AAA","clientOrderId":"cyrus-20261102-AAA-1","kind":"missing","lagMs":14550,"cancelledAt":"2026-11-02T15:00:05.550Z","syncStartedAgoMs":100,"gapSincePreviousSyncMs":14600,"cleanupsEarlierThisSync":0,"cleanupMsThisSync":0,"foundBy":"listing","mustLook":false,"listAgeMs":0,"streamLive":true,"streamReportedCancel":null,"s
+   row 17.25 info liquidation_result {"reason":"protective stop not confirmed","flat":true,"remaining":[],"sold":1,"errors":[]}
+   row 17.25 info remainder_recount {"symbol":"AAA","clientOrderId":"cyrus-20261102-AAA-1","kind":"missing","counted":5,"recounted":2,"sold":2}
+   ev info governor_stats {"requestsLastMinute":0,"lowestBudget":null,"peakTradesPerMinute":0,"refusedByGovernor":0,"rateLimitAnswers":0,"reserveNow":80,"lowestAboveReserve":null,"tradesLastMinute":0,"orderStream":{"status":"live","events":0,"freed":0,"closedRecords":0,"cancelledEntrie
+   ev info governor_stats {"requestsLastMinute":0,"lowestBudget":null,"peakTradesPerMinute":0,"refusedByGovernor":0,"rateLimitAnswers":0,"reserveNow":80,"lowestAboveReserve":null,"tradesLastMinute":0,"orderStream":{"status":"live","events":0,"freed":0,"closedRecords":0,"cancelledEntrie
+   ALERT **AAA: I could not confirm a live protective stop, so I sold it.**
+Paper trading only.
+   CMD Stopped. Selling every position and cancelling every open order now; I will say when the account is flat.
+   CMD Stop flag is set, but **the account is not flat yet (AAA)**. I keep the stop on; check Alpaca's dashboard and close positions by hand if it stays that way.
+mid-day close-out {"held":5,"left":2,"cause":"hand","staleMs":10000} | read 1.2 next 20 gone 21.5 stop null bare 21.5 selling 1.5 held 0 asks market5-@0 market5-@1.9 market5-@3.8 market5-@5.7 market2+@20 {"stuck":0,"wakes":0,"liquidating":false}
+   row -6.35 info startup_protection_check {"positions":1,"storedTimedOut":0,"unconfirmed":0}
+   row 0.05 info sell_failed {"symbol":"AAA","qty":5,"reason":"mid-day close-out","error":"insufficient qty available for order (requested: 5, available: 2)","status":403}
+   row 1.95 info sell_failed {"symbol":"AAA","qty":5,"reason":"mid-day close-out","error":"insufficient qty available for order (requested: 5, available: 2)","status":403}
+   row 3.85 info sell_failed {"symbol":"AAA","qty":5,"reason":"mid-day close-out","error":"insufficient qty available for order (requested: 5, available: 2)","status":403}
+   row 5.75 info sell_failed {"symbol":"AAA","qty":5,"reason":"mid-day close-out","error":"insufficient qty available for order (requested: 5, available: 2)","status":403}
+   row 6.85 info liquidation_result {"reason":"mid-day close-out","flat":false,"remaining":["AAA"],"sold":0,"errors":["round 1: AAA: insufficient qty available for order (requested: 5, available: 2)","round 2: AAA: insufficient qty available for order (requested: 5, available: 2)","round 3: AAA: insufficient qty available for order (requested: 5, available: 2)","r
+   row 21.15 info liquidation_result {"reason":"mid-day close-out","flat":false,"remaining":["AAA"],"sold":1,"errors":[]}
+   row 43.55 info stream_started {"symbols":2}
+   row 43.55 info rescreen_done {"date":"2026-11-02","pause":1,"size":2,"in":[],"out":[],"screenAt":"2026-11-02T16:30:45.100Z","durationMs":200,"newestBarDate":null,"ceilingUsd":300,"skipped":[],"tries":1}
+   ev info governor_stats {"requestsLastMinute":0,"lowestBudget":null,"peakTradesPerMinute":0,"refusedByGovernor":0,"rateLimitAnswers":0,"reserveNow":80,"lowestAboveReserve":null,"tradesLastMinute":0,"orderStream":{"status":"live","events":0,"freed":0,"closedRecords":0,"cancelledEntrie
+   ev error closeout_result {"path":"midday","flat":false,"remaining":["AAA"],"sold":[],"goneWithoutOwnSale":[],"errors":["round 1: AAA: insufficient qty available for order (requested: 5, available: 2)","round 2: AAA: insufficient qty available for order (requested: 5, available: 2)","r
+   ev error closeout_result {"path":"midday","flat":false,"remaining":["AAA"],"sold":[{"symbol":"AAA","qty":2}],"goneWithoutOwnSale":[],"errors":[],"waitedMs":0,"steps":{"cancelsSentAt":["2026-11-02T16:30:20.400Z"],"cancelsAnsweredAt":["2026-11-02T16:30:20.500Z"],"sells":[{"symbol":"AAA"
+   ev info closeout_result {"path":"midday","flat":true,"remaining":[],"sold":[],"goneWithoutOwnSale":[],"errors":[],"waitedMs":0,"steps":null,"timing":{"dueAt":null,"triggeredAt":"2026-11-02T16:30:40.000Z","triggeredBy":"pass","startedAt":"2026-11-02T16:30:40.000Z","saleStartedAt":"202
+   ev info governor_stats {"requestsLastMinute":0,"lowestBudget":null,"peakTradesPerMinute":0,"refusedByGovernor":0,"rateLimitAnswers":0,"reserveNow":80,"lowestAboveReserve":null,"tradesLastMinute":0,"orderStream":{"status":"live","events":0,"freed":0,"closedRecords":0,"cancelledEntrie
+   ALERT **Michael: the mid-day close-out is NOT FLAT yet: AAA.** New entries stay paused. I keep trying (20 seconds apart, longer while nothing sells, at most a minute) within 60 Alpaca requests a minute. No deploy until the account is flat.
+Paper trading only.
+   CMD Morning (open to 10:30 AM CT): 1 entry sent (1 filled); P and L +15.00 dollars (equity 20000.00 to 20015.00); rate-limit answers from Alpaca: 0. Next: after a deploy before 1:30 PM CT I resume on my own under today's limits, unless you send `hold`. Without a deploy, send `go` to resume; from 1:30 PM CT I stay paused unless you send `go` (last entry 2:00 PM CT).
+regular close-out {"held":5,"left":2,"cause":"hand","staleMs":10000} | read 1.2 next 20.1 gone 21.6 stop null bare 21.6 selling 1.5 held 0 asks market5-@0 market5-@1.9 market5-@3.8 market5-@5.7 market2+@20.1 {"stuck":0,"wakes":0,"liquidating":false}
+   row -6.55 info midday2_skipped {"date":"2026-11-02","why":"trading was still paused from the first mid-day pause","pauseAt":"2026-11-02T18:30:00.000Z"}
+   row -6.55 info rescreen_skipped {"date":"2026-11-02","pause":1,"why":"no entries are left today"}
+   row -6.35 info startup_protection_check {"positions":1,"storedTimedOut":0,"unconfirmed":0}
+   row 0.05 info sell_failed {"symbol":"AAA","qty":5,"reason":"close-out","error":"insufficient qty available for order (requested: 5, available: 2)","status":403}
+   row 1.95 info sell_failed {"symbol":"AAA","qty":5,"reason":"close-out","error":"insufficient qty available for order (requested: 5, available: 2)","status":403}
+   row 3.85 info sell_failed {"symbol":"AAA","qty":5,"reason":"close-out","error":"insufficient qty available for order (requested: 5, available: 2)","status":403}
+   row 5.75 info sell_failed {"symbol":"AAA","qty":5,"reason":"close-out","error":"insufficient qty available for order (requested: 5, available: 2)","status":403}
+   row 6.85 info liquidation_result {"reason":"close-out","flat":false,"remaining":["AAA"],"sold":0,"errors":["round 1: AAA: insufficient qty available for order (requested: 5, available: 2)","round 2: AAA: insufficient qty available for order (requested: 5, available: 2)","round 3: AAA: insufficient qty available for order (requested: 5, available: 2)","round 4: 
+   row 8.35 warn heartbeat_fail {"reason":"not flat","count":1}
+   row 13.45 warn heartbeat_fail {"reason":"not flat","count":2}
+   row 18.35 warn heartbeat_fail {"reason":"not flat","count":3}
+   row 21.45 info liquidation_result {"reason":"close-out","flat":false,"remaining":["AAA"],"sold":1,"errors":[],"working":["AAA"]}
+   row 23.45 warn heartbeat_fail {"reason":"not flat","count":4}
+   row 28.25 info heartbeat_recovered {"failSignals":4}
+   ev info governor_stats {"requestsLastMinute":0,"lowestBudget":null,"peakTradesPerMinute":0,"refusedByGovernor":0,"rateLimitAnswers":0,"reserveNow":80,"lowestAboveReserve":null,"tradesLastMinute":0,"orderStream":{"status":"live","events":0,"freed":0,"closedRecords":0,"cancelledEntrie
+   ev error closeout_result {"path":"close-out","flat":false,"remaining":["AAA"],"sold":[],"goneWithoutOwnSale":[],"errors":["round 1: AAA: insufficient qty available for order (requested: 5, available: 2)","round 2: AAA: insufficient qty available for order (requested: 5, available: 2)"
+   ev warn heartbeat_fail {"reason":"not flat"}
+   ev info closeout_result {"path":"retry","flat":true,"remaining":[],"sold":[{"symbol":"AAA","qty":2}],"goneWithoutOwnSale":[],"errors":[],"waitedMs":2100,"steps":{"cancelsSentAt":["2026-11-02T20:55:20.500Z"],"cancelsAnsweredAt":["2026-11-02T20:55:20.600Z"],"sells":[{"symbol":"AAA","qt
+   ev info governor_stats {"requestsLastMinute":0,"lowestBudget":null,"peakTradesPerMinute":0,"refusedByGovernor":0,"rateLimitAnswers":0,"reserveNow":80,"lowestAboveReserve":null,"tradesLastMinute":0,"orderStream":{"status":"live","events":0,"freed":0,"closedRecords":0,"cancelledEntrie
+   ALERT **Michael: NOT FLAT after the close-out: AAA.** Please check Alpaca now and close by hand. Last problem: round 4: AAA: insufficient qty available for order (requested: 5, available: 2)
+Paper trading only.
+   CMD **Michael: NOT FLAT after the close-out: AAA.**

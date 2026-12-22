@@ -1,0 +1,16 @@
+BREAK W1 the short half of covered removed: CAUGHT (1 failing)
+    not ok 1 - the close-out's wait: a position long and uncovered at the look that reads the 
+    error: |- five looks 2 s apart, the fifth reads the orders and the positions again, and no look after it
+    restored: true
+BREAK W2 the sales' onShort cut: CAUGHT (1 failing)
+    not ok 2 - the worker's sales tell the short-position watch: a short its sale reads leaves
+    error: |- one row in the store
+    restored: true
+BREAK W3 the account view's onShort cut: CAUGHT (1 failing)
+    not ok 3 - the worker's account view tells the short-position watch: a short its read show
+    error: |- one row in the store
+    restored: true
+BREAK W4 the live updates' onShort cut: CAUGHT (1 failing)
+    not ok 4 - the worker's live updates tell the short-position watch: a fill that leaves the
+    error: |- one row in the store
+    restored: true

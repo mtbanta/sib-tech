@@ -1,0 +1,10 @@
+Too-large refusal tests: honest timing, group 2 round 1's findings (tests only; paper only)
+
+The rig gives Discord and database calls simulated time, collects the trading channel, tells a sale's own positions read from any other, and
+finishes its last database writes. The quick sale's true worst wait is 14.5 s (16.0 s without a stop), over the order sync's real 15 s cycle.
+New: the moment swept for flatten and the close-outs, the posts after NOT FLAT word for word, the sell gate's new read after a refusal, the
+extra refused-sell alert, and two known gaps awaiting Michael (no second emergency close-out the same day; flatten's missing all-clear).
+Nothing under src changed.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_011XB1uexwm4FU4YD3gQywFN

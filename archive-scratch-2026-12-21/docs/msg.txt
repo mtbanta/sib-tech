@@ -1,0 +1,6 @@
+Documents trim: history moved out of CLAUDE.md and PROJECT_STATE.md word for word, with a proof; the decisions-file start-up rule is a separate proposal; paper only
+
+30 passages moved by builds/session-tools/docs-trim.mjs from 6e4defe: the list of the log's archives to builds/build-c2-log-index.md, the rest to PROJECT_STATE-archive-trim-1.md. Reasons in builds/docs-trim-manifest.json; proof in builds/session-tools/check-docs-trim.mjs. No rule changed. Waits for Michael's approval; not merged.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_011XB1uexwm4FU4YD3gQywFN

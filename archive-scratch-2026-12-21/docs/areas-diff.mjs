@@ -1,0 +1,11 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+const W = "/private/tmp/claude-501/s/586247586514/scratchpad/wt-docs", I = "builds/c2-decisions-index.md";
+const ALL = "money code, messaging, reviews, deploys, accounts";
+const read = (t) => new Map(t.split("\n").filter((l) => /^- \d+ \|/.test(l)).map((l) => l.split(" | ")).map((p) => [p[0].slice(2), p[2] === "all five" ? ALL : p[2]]));
+const a = read(execFileSync("git", ["-C", W, "show", `d2e071d:${I}`], { encoding: "utf8" })), b = read(readFileSync(`${W}/${I}`, "utf8"));
+const ch = [...a].filter(([n, x]) => b.get(n) !== x);
+console.log(`changed: ${ch.length}`);
+for (const [n, x] of ch) console.log(`${n}: ${x} -> ${b.get(n)}`);
+for (const k of ALL.split(", ")) console.log(`lost ${k}:`, ch.filter(([n, x]) => x.includes(k) && !b.get(n).includes(k)).map(([n]) => n).join(", "));
+console.log("gained any:", ch.filter(([n, x]) => b.get(n).split(", ").some((k) => !x.includes(k))).map(([n]) => n).join(", ") || "none");

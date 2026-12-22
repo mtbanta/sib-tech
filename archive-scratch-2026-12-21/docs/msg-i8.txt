@@ -1,0 +1,6 @@
+Decisions-file index, group 2 round 1 fixes: stale lines and notes corrected against later entries, the live settings and v80; areas widened; a later replacement now changes an entry's hash; paper only
+
+Builder's notes corrected for entries 73, 138, 153, 159, 160, 166, 171, 177 and 178 (no copy block changed); entry 73 leaves the "Superseded in part" list, since option B was shelved before it was built.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_011XB1uexwm4FU4YD3gQywFN

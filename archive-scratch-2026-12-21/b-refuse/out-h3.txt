@@ -1,0 +1,11 @@
+50 3 s 35 MB
+100 6 s 32 MB
+150 8 s 31 MB
+Warning: Detected unsettled top-level await at file:///private/tmp/claude-501/s/586247586514/scratchpad/b-refuse/hang2.mjs:18
+    await scenario("mid-day close-out", { held: 5, left: 2, staleMs: 10_000, passMs: x });
+    ^
+
+
+
+
+stood at mark 1 {"early":true,"now":"2026-11-01T22:10:00.000Z","inflight":[],"ticking":true,"last":[]}

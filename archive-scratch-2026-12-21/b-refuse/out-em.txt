@@ -1,0 +1,128 @@
+
+== pass stuck stale 10000 ends undefined | refused 2026-11-02T20:55:01.950Z ended 2026-11-02T21:15:01.950Z | next null gone null bare 1200.025 held 2 asks 4 reread 1.2 | 786 ms real
+  - alerts: **Michael: I have not been able to read your commands for 2 minutes, so I have blocked new entries.** Protective stops at Alpaca, the daily loss stop and the close-out carry on. Entries resume as soon as a read works. // Paper trading only.
+  - alerts: **Michael: my main loop is stuck** (one pass has run for 60 seconds). Entries are not being placed by it. I keep running the daily loss stop and, near the close, the close-out from the broker alone. Check the Fly logs. // Paper trading only.
+  - alerts: My main loop is stuck near the close, so I am closing everything from the broker's clock alone. // Paper trading only.
+  - alerts: **Michael: NOT FLAT after the close-out: AAA.** Please check Alpaca now and close by hand. Last problem: round 4: AAA: insufficient qty available for order (requested: 5, available: 2) // Paper trading only.
+  - commands: **Michael: NOT FLAT after the close-out: AAA.**
+  last pings fail,fail,fail
+
+== pass stuck stale 10000 ends 60000 | refused 2026-11-02T20:55:01.950Z ended 2026-11-02T21:00:01.950Z | next 62.18 gone 63.68 bare 63.675 held 0 asks 5 reread 1.2 | 566 ms real
+  - alerts: **Michael: I have not been able to read your commands for 2 minutes, so I have blocked new entries.** Protective stops at Alpaca, the daily loss stop and the close-out carry on. Entries resume as soon as a read works. // Paper trading only.
+  - alerts: **Michael: my main loop is stuck** (one pass has run for 60 seconds). Entries are not being placed by it. I keep running the daily loss stop and, near the close, the close-out from the broker alone. Check the Fly logs. // Paper trading only.
+  - alerts: My main loop is stuck near the close, so I am closing everything from the broker's clock alone. // Paper trading only.
+  - alerts: **Michael: NOT FLAT after the close-out: AAA.** Please check Alpaca now and close by hand. Last problem: round 4: AAA: insufficient qty available for order (requested: 5, available: 2) // Paper trading only.
+  - commands: **Michael: NOT FLAT after the close-out: AAA.**
+  - alerts: I can read your commands again, so new entries are allowed again (within today's limits). // Paper trading only.
+  - trading: Close-out done: the account is flat.
+  - trading: Close-out done: the account is flat.
+  last pings ok,ok,ok
+
+== pass stuck stale 10000 ends 900000 | refused 2026-11-02T20:55:01.950Z ended 2026-11-02T21:25:01.950Z | next 902.18 gone 903.68 bare 903.675 held 0 asks 5 reread 1.2 | 1491 ms real
+  - alerts: **Michael: I have not been able to read your commands for 2 minutes, so I have blocked new entries.** Protective stops at Alpaca, the daily loss stop and the close-out carry on. Entries resume as soon as a read works. // Paper trading only.
+  - alerts: **Michael: my main loop is stuck** (one pass has run for 60 seconds). Entries are not being placed by it. I keep running the daily loss stop and, near the close, the close-out from the broker alone. Check the Fly logs. // Paper trading only.
+  - alerts: My main loop is stuck near the close, so I am closing everything from the broker's clock alone. // Paper trading only.
+  - alerts: **Michael: NOT FLAT after the close-out: AAA.** Please check Alpaca now and close by hand. Last problem: round 4: AAA: insufficient qty available for order (requested: 5, available: 2) // Paper trading only.
+  - commands: **Michael: NOT FLAT after the close-out: AAA.**
+  - alerts: I can read your commands again, so new entries are allowed again (within today's limits). // Paper trading only.
+  - trading: Close-out done: the account is flat.
+  - trading: Close-out done: the account is flat.
+  - trading: **Daily summary for 2026-11-02** // Limits: largest position 300 dollars, daily loss stop 200 dollars, at most 20 orders a minute (no daily total), borrowing cap 1 // Trades: 1 entry orders sent (1 filled), 1 sells filled. Closed trades: 0 won, 0 lost, 1 broke even. // - AAA: bought 5, sold 2, +0.00 // Profit or loss: +0.00 from closed trades; account equity 20000.00 to 20015.00 (+15.00) // Speed: no orders 
+  last pings ok,ok,ok
+
+== database down stale 10000 ends undefined | refused 2026-11-02T20:55:01.750Z ended 2026-11-02T21:15:01.750Z | next 10.35 gone 11.85 bare 11.85 held 0 asks 5 reread 1.2 | 1175 ms real
+  - alerts: **Michael: I cannot read today's record from the database** (the database is unreachable (test)). I keep running the daily loss stop, the missing-exit check and the close-out from the copy in memory. The order gate refuses any entry it cannot write down first. I keep trying. // Paper trading only.
+  - alerts: Step "midday" failed: the database is unreachable (test) // Paper trading only.
+  - alerts: **Michael: I have not been able to read your commands for 2 minutes, so I have blocked new entries.** Protective stops at Alpaca, the daily loss stop and the close-out carry on. Entries resume as soon as a read works. // Paper trading only.
+  - alerts: Step "risk" failed: the database is unreachable (test) // Paper trading only.
+  - alerts: **Michael: NOT FLAT after the close-out: AAA.** Please check Alpaca now and close by hand. Last problem: round 4: AAA: insufficient qty available for order (requested: 5, available: 2) // Paper trading only.
+  - commands: **Michael: NOT FLAT after the close-out: AAA.**
+  - alerts: The database is unreachable near the close, so I am closing everything from the broker's clock alone. // Paper trading only.
+  - trading: Close-out done: the account is flat.
+  - trading: Close-out done: the account is flat.
+  - alerts: Step "closeout" failed: the database is unreachable (test) // Paper trading only.
+  - trading: Close-out done: the account is flat.
+  - trading: Close-out done: the account is flat.
+  - alerts: Step "risk" failed: the database is unreachable (test) // Paper trading only.
+  - trading: Close-out done: the account is flat.
+  - trading: Close-out done: the account is flat.
+  - trading: Close-out done: the account is flat.
+  - trading: Close-out done: the account is flat.
+  - alerts: **Michael: I cannot read today's record from the database** (the database is unreachable (test)). I keep running the daily loss stop, the missing-exit check and the close-out from the copy in memory. The order gate refuses any entry it cannot write down first. I keep trying. // Paper trading only.
+  - trading: Close-out done: the account is flat.
+  - alerts: Step "closeout" failed: the database is unreachable (test) // Paper trading only.
+  - trading: Close-out done: the account is flat.
+  - alerts: Step "closeout" failed: the database is unreachable (test) // Paper trading only.
+  - alerts: **Michael: I cannot read today's record from the database** (the database is unreachable (test)). I keep running the daily loss stop, the missing-exit check and the close-out from the copy in memory. The order gate refuses any entry it cannot write down first. I keep trying. // Paper trading only.
+  last pings fail,fail,fail
+
+== database down stale 10000 ends 60000 | refused 2026-11-02T20:55:01.750Z ended 2026-11-02T21:00:01.750Z | next 10.35 gone 11.85 bare 11.85 held 0 asks 5 reread 1.2 | 566 ms real
+  - alerts: **Michael: I cannot read today's record from the database** (the database is unreachable (test)). I keep running the daily loss stop, the missing-exit check and the close-out from the copy in memory. The order gate refuses any entry it cannot write down first. I keep trying. // Paper trading only.
+  - alerts: Step "midday" failed: the database is unreachable (test) // Paper trading only.
+  - alerts: **Michael: I have not been able to read your commands for 2 minutes, so I have blocked new entries.** Protective stops at Alpaca, the daily loss stop and the close-out carry on. Entries resume as soon as a read works. // Paper trading only.
+  - alerts: Step "risk" failed: the database is unreachable (test) // Paper trading only.
+  - alerts: **Michael: NOT FLAT after the close-out: AAA.** Please check Alpaca now and close by hand. Last problem: round 4: AAA: insufficient qty available for order (requested: 5, available: 2) // Paper trading only.
+  - commands: **Michael: NOT FLAT after the close-out: AAA.**
+  - alerts: The database is unreachable near the close, so I am closing everything from the broker's clock alone. // Paper trading only.
+  - trading: Close-out done: the account is flat.
+  - trading: Close-out done: the account is flat.
+  - alerts: Step "closeout" failed: the database is unreachable (test) // Paper trading only.
+  - trading: Close-out done: the account is flat.
+  - alerts: I can read your commands again, so new entries are allowed again (within today's limits). // Paper trading only.
+  - trading: Close-out done: the account is flat.
+  last pings ok,ok,ok
+
+== database down stale 10000 ends 900000 | refused 2026-11-02T20:55:01.750Z ended 2026-11-02T21:25:01.750Z | next 10.35 gone 11.85 bare 11.85 held 0 asks 5 reread 1.2 | 1847 ms real
+  - alerts: **Michael: I cannot read today's record from the database** (the database is unreachable (test)). I keep running the daily loss stop, the missing-exit check and the close-out from the copy in memory. The order gate refuses any entry it cannot write down first. I keep trying. // Paper trading only.
+  - alerts: Step "midday" failed: the database is unreachable (test) // Paper trading only.
+  - alerts: **Michael: I have not been able to read your commands for 2 minutes, so I have blocked new entries.** Protective stops at Alpaca, the daily loss stop and the close-out carry on. Entries resume as soon as a read works. // Paper trading only.
+  - alerts: Step "risk" failed: the database is unreachable (test) // Paper trading only.
+  - alerts: **Michael: NOT FLAT after the close-out: AAA.** Please check Alpaca now and close by hand. Last problem: round 4: AAA: insufficient qty available for order (requested: 5, available: 2) // Paper trading only.
+  - commands: **Michael: NOT FLAT after the close-out: AAA.**
+  - alerts: The database is unreachable near the close, so I am closing everything from the broker's clock alone. // Paper trading only.
+  - trading: Close-out done: the account is flat.
+  - trading: Close-out done: the account is flat.
+  - alerts: Step "closeout" failed: the database is unreachable (test) // Paper trading only.
+  - trading: Close-out done: the account is flat.
+  - trading: Close-out done: the account is flat.
+  - alerts: Step "risk" failed: the database is unreachable (test) // Paper trading only.
+  - trading: Close-out done: the account is flat.
+  - trading: Close-out done: the account is flat.
+  - trading: Close-out done: the account is flat.
+  - trading: Close-out done: the account is flat.
+  - alerts: **Michael: I cannot read today's record from the database** (the database is unreachable (test)). I keep running the daily loss stop, the missing-exit check and the close-out from the copy in memory. The order gate refuses any entry it cannot write down first. I keep trying. // Paper trading only.
+  - trading: Close-out done: the account is flat.
+  - alerts: Step "closeout" failed: the database is unreachable (test) // Paper trading only.
+  - trading: Close-out done: the account is flat.
+  - alerts: Step "closeout" failed: the database is unreachable (test) // Paper trading only.
+  - alerts: I can read your commands again, so new entries are allowed again (within today's limits). // Paper trading only.
+  - trading: Close-out done: the account is flat.
+  - trading: **Daily summary for 2026-11-02** // Limits: largest position 300 dollars, daily loss stop 200 dollars, at most 20 orders a minute (no daily total), borrowing cap 1 // Trades: 1 entry orders sent (1 filled), 1 sells filled. Closed trades: 0 won, 0 lost, 1 broke even. // - AAA: bought 5, sold 2, +0.00 // Profit or loss: +0.00 from closed trades; account equity 20000.00 to 20015.00 (+15.00) // Speed: no orders 
+  last pings ok,ok,ok
+
+== database down, no copy of the day stale 10000 ends undefined | refused 2026-11-02T20:55:02.000Z ended 2026-11-02T21:15:02.000Z | next null gone null bare 1200.025 held 2 asks 4 reread 1.2 | 524 ms real
+  - alerts: **Michael: I have not been able to read your commands for 2 minutes, so I have blocked new entries.** Protective stops at Alpaca, the daily loss stop and the close-out carry on. Entries resume as soon as a read works. // Paper trading only.
+  - alerts: The database is unreachable near the close, so I am closing everything from the broker's clock alone. // Paper trading only.
+  - alerts: **Michael: NOT FLAT after the close-out: AAA.** Please check Alpaca now and close by hand. Last problem: round 4: AAA: insufficient qty available for order (requested: 5, available: 2) // Paper trading only.
+  - commands: **Michael: NOT FLAT after the close-out: AAA.**
+  last pings fail,fail,fail
+
+== database down, no copy of the day stale 10000 ends 60000 | refused 2026-11-02T20:55:02.000Z ended 2026-11-02T21:00:02.000Z | next 65.35 gone 66.85 bare 66.85 held 0 asks 5 reread 1.2 | 328 ms real
+  - alerts: **Michael: I have not been able to read your commands for 2 minutes, so I have blocked new entries.** Protective stops at Alpaca, the daily loss stop and the close-out carry on. Entries resume as soon as a read works. // Paper trading only.
+  - alerts: The database is unreachable near the close, so I am closing everything from the broker's clock alone. // Paper trading only.
+  - alerts: **Michael: NOT FLAT after the close-out: AAA.** Please check Alpaca now and close by hand. Last problem: round 4: AAA: insufficient qty available for order (requested: 5, available: 2) // Paper trading only.
+  - commands: **Michael: NOT FLAT after the close-out: AAA.**
+  - alerts: I can read your commands again, so new entries are allowed again (within today's limits). // Paper trading only.
+  - trading: Close-out done: the account is flat.
+  last pings ok,ok,ok
+
+== database down, no copy of the day stale 10000 ends 900000 | refused 2026-11-02T20:55:02.000Z ended 2026-11-02T21:25:02.000Z | next 905.03 gone 906.53 bare 906.525 held 0 asks 5 reread 1.2 | 1099 ms real
+  - alerts: **Michael: I have not been able to read your commands for 2 minutes, so I have blocked new entries.** Protective stops at Alpaca, the daily loss stop and the close-out carry on. Entries resume as soon as a read works. // Paper trading only.
+  - alerts: The database is unreachable near the close, so I am closing everything from the broker's clock alone. // Paper trading only.
+  - alerts: **Michael: NOT FLAT after the close-out: AAA.** Please check Alpaca now and close by hand. Last problem: round 4: AAA: insufficient qty available for order (requested: 5, available: 2) // Paper trading only.
+  - commands: **Michael: NOT FLAT after the close-out: AAA.**
+  - alerts: I can read your commands again, so new entries are allowed again (within today's limits). // Paper trading only.
+  - commands: The account is flat now, so the not-flat flag is cleared.
+  - trading: Close-out done: the account is flat.
+  - trading: **Daily summary for 2026-11-02** // Limits: largest position 300 dollars, daily loss stop 200 dollars, at most 20 orders a minute (no daily total), borrowing cap 1 // Trades: 1 entry orders sent (1 filled), 1 sells filled. Closed trades: 0 won, 0 lost, 1 broke even. // - AAA: bought 5, sold 2, +0.00 // Profit or loss: +0.00 from closed trades; account equity 20000.00 to 20015.00 (+15.00) // Speed: no orders 
+  last pings ok,ok,ok

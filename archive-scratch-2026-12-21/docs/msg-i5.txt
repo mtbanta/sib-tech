@@ -1,0 +1,4 @@
+Decisions-file index: lines for entries 219, 220 and 223 (221 entries in force); not yet reviewed; paper only
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_011XB1uexwm4FU4YD3gQywFN

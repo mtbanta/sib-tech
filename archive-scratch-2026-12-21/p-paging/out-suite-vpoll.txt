@@ -1,0 +1,52 @@
+tsc exit 0 
+vpoll secs 197
+# tests 3124
+# pass 3102
+# fail 22
+# cancelled 0
+# skipped 0
+FAILS 22
+ - missing-exit-times-2026-11-25.test.ts:198:3 | decision 2 of 2026-11-25, the pin (requests and their times as before the change): broken pair, the full half second (no live confirmation), the cancel lands after 700 ms
+      error: |- Expected values to be strictly deep-equal: + actual - expected ... Skipped lines  [ 'listOrdersPaged(all)@0',
+ - missing-exit-times-2026-11-25.test.ts:198:3 | decision 2 of 2026-11-25, the pin (requests and their times as before the change): broken pair, the live confirmation 40 ms into the pause
+      error: |- Expected values to be strictly deep-equal: + actual - expected ... Skipped lines  [ 'listOrdersPaged(all)@0',
+ - missing-exit-times-2026-11-25.test.ts:198:3 | decision 2 of 2026-11-25, the pin (requests and their times as before the change): broken pair, live updates not connected (the full half second)
+      error: |- Expected values to be strictly deep-equal: + actual - expected ... Skipped lines  [ 'listOrdersPaged(all)@0',
+ - missing-exit-times-2026-11-25.test.ts:198:3 | decision 2 of 2026-11-25, the pin (requests and their times as before the change): broken pair, polls woken early by a live update
+      error: |- Expected values to be strictly deep-equal: + actual - expected ... Skipped lines  [ 'listOrdersPaged(all)@0',
+ - missing-exit-times-2026-11-25.test.ts:198:3 | decision 2 of 2026-11-25, the pin (requests and their times as before the change): broken pair, Alpaca's cancel takes 12 s: a blocked round, then round 2
+      error: |- Expected values to be strictly deep-equal: + actual - expected ... Skipped lines  [ 'listOrdersPaged(all)@0',
+ - missing-exit-times-2026-11-25.test.ts:210:1 | decision 2: AMBA-57's shape stores one row: the half-second pause (timer), the look that still saw the share held by the pair's rest, the poll, the look that saw it free, the step's read, and the market sale asked and answered
+      error: |- Expected values to be strictly equal:  19 !== 18  code: 'ERR_ASSERTION' name: 'AssertionError'
+ - missing-exit-times-2026-11-25.test.ts:250:1 | decision 2: Alpaca's cancel taking 12 s: every look of round 1 still saw the share held, the last one at the waiting limit; round 2's pause and looks follow
+      error: |- Expected values to be strictly equal:  2 !== 10  code: 'ERR_ASSERTION' name: 'AssertionError'
+ - missing-exit-times-2026-11-25.test.ts:273:1 | decision 2: capped (40 looks and 40 polls kept, the rest counted); a sale of the whole account carries no checks
+      error: |- Expected values to be strictly equal:  3 !== 40  code: 'ERR_ASSERTION' name: 'AssertionError'
+ - missing-exit-times-2026-11-25.test.ts:291:1 | decision 2: a run log that throws on the row changes nothing: the same requests at the same times, the share sold
+      error: |- Expected values to be strictly deep-equal: + actual - expected ... Skipped lines  [ 'listOrdersPaged(all)@0',
+ - missing-exit-times-2026-11-25.test.ts:374:1 | decision 2 (round 2): a failed re-read of the positions before the sale's step is stored as a step look that is not ok; the sale goes on in round 2
+      error: "Cannot read properties of undefined (reading 'ok')" code: 'ERR_TEST_FAILURE' name: 'TypeError' stack: |- TestContext.<anonymous> (file:///private/tmp/claude-501/s/586247586514/scratchpad/p-paging/v-poll/stacks/cyrus/test/missing-exit-times-2026-11-25.test.ts:398:26) async Test.run (node:internal/test_runner/test:1313:7) async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+ - msg-reply-2026-12-17.test.ts:33:1 | differential: every message block stores, calls the broker and logs exactly what v78 did (store writes, broker calls, log rows, worker copies, final days, stop flag)
+      error: |- commands that set nothing, evening: brokerCalls + actual - expected ... Skipped lines  [ {
+ - paging-b-2026-12-15.test.ts:101:1 | one entry's own sale is unchanged: every look of its wait reads the open list, then positions (no look skipped)
+      error: 'no positions-only look in a one-entry sale (7): [["positions",0],["open",0],["open",500],["positions",500],["positions",750],["positions",1150],["positions",1750],["positions",2550],["positions",3350],["open",3350],["positions",3350],["positions",3350],["open",3350],["positions",3350],["positions",4350]]' code: 'ERR_ASSERTION' name: 'AssertionError' expected: true actual: false operator: '==' stack: |-
+ - r1-recancel-2026-12-08.test.ts:241:1 | fix 1: R1's new order listed as pending new at the first acted-on look (2,500) and working only from 2,800: the one cancel is not spent early; it is sent once, at 2,800, by id, and the leftovers are sold after it
+      error: |- one cancel, by the fix, once the order was working + actual - expected  [ [ '00000000-0000-0000-0000-000000000009',
+ - r1-recancel-2026-12-08.test.ts:323:1 | fix 1 never extends the wait: a re-cancel sent mid-wait (4,400) that never answers and leaves R1's order working; the wait still ends on its 6 s bound counted from the cancel of every order at 2,000 (last look 8,400; CCC sold at 8,400, AAA at 9,900 after today's own cancel in the next round)
+      error: |- the fix's one cancel, then today's own in the next round + actual - expected  [ [ +     8400,
+ - release-2026-11-12-night.test.ts:1483:1 | group 2, round 5 of the weekend build: the list-clearing event comes once per entry, and the list's real lag lies between its two bounds
+      error: 'lag 29000: bounds 23500 to 33500 within one recheck (at most 2 s apart)' code: 'ERR_ASSERTION' name: 'AssertionError' expected: true actual: false operator: '==' stack: |-
+ - release-2026-11-12-night.test.ts:1511:1 | group 1, round 5 of the weekend build: no sync asks for a quick recheck from 30 s after the live report; every one before that asks within 2 s
+      error: 'quick rechecks inside the window: 14' code: 'ERR_ASSERTION' name: 'AssertionError' expected: true actual: false operator: '==' stack: |-
+ - release-2026-11-12-night.test.ts:2468:1 | rulings round 2 (B3 shape): with a stuck symbol's retries at the most of the minute they may take, another symbol's unclear fresh stop is confirmed; no 15 second limit, nothing sold
+      error: 'the stuck retries reached their most' code: 'ERR_ASSERTION' name: 'AssertionError' expected: true actual: false operator: '==' stack: |-
+ - rulings-2026-11-14.test.ts:64:3 | Michael's answer (60 of 75 for stuck retries, decision 2 of 2026-11-17; was 45 of 60): with another position stuck and every sale refused, a timed-out position's try (13) still gets room (it becomes due 40 s after the other got stuck)
+      error: |- Expected values to be strictly equal:  12 !== 0  code: 'ERR_ASSERTION' name: 'AssertionError'
+ - rulings-2026-11-14.test.ts:64:3 | Michael's answer (60 of 75 for stuck retries, decision 2 of 2026-11-17; was 45 of 60): with another position stuck and every sale refused, a timed-out position's try (13) still gets room (it becomes due 45 s after the other got stuck)
+      error: |- Expected values to be strictly equal:  12 !== 0  code: 'ERR_ASSERTION' name: 'AssertionError'
+ - rulings-2026-11-14.test.ts:95:1 | Michael's answer (60 of 75 for stuck retries, decision 2 of 2026-11-17; was 45 of 60): with another position stuck and every sale refused, an unclear fresh stop's lookup still gets room; confirmed, nothing of it sold, no 15 second limit
+      error: "the lookup used the urgent room above the stuck retries' 60: peak 53" code: 'ERR_ASSERTION' name: 'AssertionError' expected: true actual: false operator: '==' stack: |-
+ - rulings-2026-11-14.test.ts:401:1 | Michael's answer (rechecks leave room): with the order list lagging throughout, a stuck sale is still retried within a minute, and the rechecks still get room
+      error: |- Expected values to be strictly equal:  36 !== 0  code: 'ERR_ASSERTION' name: 'AssertionError'
+ - trail-r8-2026-12-01.test.ts:13:75 | after a restart (not tracked), told or shown, lookups hanging 30.75 s: as soon as with trailing off
+      error: 'false both exits gone 6 3000 CCC: 11000,11000,11800,11000,11000,11000 against 11000,11000,11000,11000,11000,11000' code: 'ERR_ASSERTION' name: 'AssertionError' expected: true actual: false operator: '==' stack: |-

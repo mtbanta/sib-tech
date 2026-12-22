@@ -1,0 +1,6 @@
+Decisions-file index: the areas gone through again entry by entry, and lines for entries 219, 220, 223 and 224 (222 entries in force); not yet reviewed; paper only
+
+An entry has an area only when something in force in it must be followed or known by that kind of work.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_011XB1uexwm4FU4YD3gQywFN

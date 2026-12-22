@@ -1,0 +1,6 @@
+Decisions file and index: group 2 round 2's notes taken (builder's notes of 73, 200, 204, 206 to 208, 211 and 214; every print of an entry shows its "Superseded in part" lines); paper only
+
+Paging option B was built on paging-worker-2026-12-15 (bcf6c9d), never reviewed or merged; the notes and lines said not built. Entry 207's rollback order is listed as replaced by entry 214. No copy block changed.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_011XB1uexwm4FU4YD3gQywFN

@@ -1,0 +1,39 @@
+== main-copy exit 0
+PROBE refused 90 s, stocks 1 sell tries 14 sold after accept (s) 3.6 overdraft 0 peak minute 60 five 10 429 0
+PROBE refused 90 s, stocks 3 sell tries 21 sold after accept (s) 3.6,8.6,13.6 overdraft 0 peak minute 60 five 10 429 0
+PROBE refused 90 s, stocks 6 sell tries 32 sold after accept (s) 5.6,10.6,15.6,20.6,56.6,61.6 overdraft 0 peak minute 60 five 10 429 0
+PROBE retry cancels 200 ms, stocks 1 protected after (s) 0.5 overdraft 1 peak minute 11 five 11 oversell 0
+PROBE retry cancels 200 ms, stocks 3 protected after (s) 0.5,6.5,12.0 overdraft 3 peak minute 33 five 11 oversell 0
+PROBE retry cancels 200 ms, stocks 6 protected after (s) 0.5,6.5,12.0,17.5,23.0,61.0 overdraft 6 peak minute 55 five 11 oversell 0
+PROBE retry cancels 2000 ms, stocks 1 protected after (s) 2.5 overdraft 9 peak minute 19 five 19 oversell 0
+PROBE retry cancels 2000 ms, stocks 3 protected after (s) 2.5,10.1,21.6 overdraft 27 peak minute 57 five 19 oversell 0
+PROBE retry cancels 2000 ms, stocks 6 protected after (s) 2.5,10.1,21.6,63.3,71.5,82.3 overdraft 54 peak minute 57 five 19 oversell 0
+PROBE retry cancels 4000 ms, stocks 1 protected after (s) 4.2 overdraft 13 peak minute 23 five 23 oversell 0
+PROBE retry cancels 4000 ms, stocks 3 protected after (s) 4.2,13.3,23.1 overdraft 39 peak minute 69 five 23 oversell 0
+PROBE retry cancels 4000 ms, stocks 6 protected after (s) 4.2,13.3,23.1,68.3,78.2,88.2 overdraft 78 peak minute 69 five 23 oversell 0
+== v-poll exit 0
+PROBE refused 90 s, stocks 1 sell tries 14 sold after accept (s) 3.6 overdraft 0 peak minute 60 five 10 429 0
+PROBE refused 90 s, stocks 3 sell tries 21 sold after accept (s) 3.6,8.6,13.6 overdraft 0 peak minute 60 five 10 429 0
+PROBE refused 90 s, stocks 6 sell tries 32 sold after accept (s) 5.6,10.6,15.6,20.6,56.6,61.6 overdraft 0 peak minute 60 five 10 429 0
+PROBE retry cancels 200 ms, stocks 1 protected after (s) 0.5 overdraft 2 peak minute 12 five 12 oversell 0
+PROBE retry cancels 200 ms, stocks 3 protected after (s) 0.5,6.5,12.0 overdraft 12 peak minute 42 five 14 oversell 0
+PROBE retry cancels 200 ms, stocks 6 protected after (s) 0.5,6.5,12.0,17.5,61.0,67.0 overdraft 24 peak minute 56 five 14 oversell 0
+PROBE retry cancels 2000 ms, stocks 1 protected after (s) 2.5 overdraft 9 peak minute 19 five 19 oversell 0
+PROBE retry cancels 2000 ms, stocks 3 protected after (s) 2.5,10.1,21.6 overdraft 33 peak minute 63 five 21 oversell 0
+PROBE retry cancels 2000 ms, stocks 6 protected after (s) 2.5,10.1,21.6,65.1,76.5,86.5 overdraft 66 peak minute 63 five 21 oversell 0
+PROBE retry cancels 4000 ms, stocks 1 protected after (s) 4.2 overdraft 11 peak minute 21 five 21 oversell 0
+PROBE retry cancels 4000 ms, stocks 3 protected after (s) 4.2,13.3,23.1 overdraft 39 peak minute 69 five 23 oversell 0
+PROBE retry cancels 4000 ms, stocks 6 protected after (s) 4.2,13.3,23.1,68.3,78.2,88.2 overdraft 78 peak minute 69 five 23 oversell 0
+== v-options exit 0
+PROBE refused 90 s, stocks 1 sell tries 13 sold after accept (s) 3.6 overdraft 0 peak minute 50 five 10 429 0
+PROBE refused 90 s, stocks 3 sell tries 21 sold after accept (s) 5.6,45.6,50.6 overdraft 0 peak minute 50 five 10 429 0
+PROBE refused 90 s, stocks 6 sell tries 31 sold after accept (s) 5.6,10.6,15.6,55.6,60.6,65.6 overdraft 0 peak minute 50 five 10 429 0
+PROBE retry cancels 200 ms, stocks 1 protected after (s) 0.5 overdraft 0 peak minute 12 five 12 oversell 0
+PROBE retry cancels 200 ms, stocks 3 protected after (s) 0.5,6.5,12.0 overdraft 3 peak minute 42 five 14 oversell 0
+PROBE retry cancels 200 ms, stocks 6 protected after (s) 0.5,6.5,12.0,17.5,61.0,67.0 overdraft 6 peak minute 56 five 14 oversell 0
+PROBE retry cancels 2000 ms, stocks 1 protected after (s) 5.5 overdraft 0 peak minute 20 five 11 oversell 0
+PROBE retry cancels 2000 ms, stocks 3 protected after (s) 5.5,16.0,60.5 overdraft 0 peak minute 60 five 14 oversell 0
+PROBE retry cancels 2000 ms, stocks 6 protected after (s) 5.5,16.0,60.5,71.0,81.5,126.0 overdraft 0 peak minute 60 five 14 oversell 0
+PROBE retry cancels 4000 ms, stocks 1 protected after (s) 5.5 overdraft 0 peak minute 20 five 11 oversell 0
+PROBE retry cancels 4000 ms, stocks 3 protected after (s) 5.5,16.0,60.5 overdraft 0 peak minute 60 five 14 oversell 0
+PROBE retry cancels 4000 ms, stocks 6 protected after (s) 5.5,16.0,60.5,71.0,81.5,126.0 overdraft 0 peak minute 60 five 14 oversell 0

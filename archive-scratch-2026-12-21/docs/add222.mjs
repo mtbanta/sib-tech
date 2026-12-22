@@ -1,0 +1,2 @@
+import { appendFileSync } from "node:fs";
+appendFileSync("/private/tmp/claude-501/s/586247586514/scratchpad/docs/sum-7.txt", "222|MRA|No fresh account check of its own before a one-stock sale; before live trading, confirm Alpaca refuses a sell larger than the holding on a no-shorting account (`builds/live-test-checklist.md` item 4); a test only, no new behavior, of how the stack recovers when Alpaca refuses a sale as too large, any fault coming as a proposal and nothing built.\n");

@@ -1,0 +1,12 @@
+plain, exits gone, market sale     20ms: 20 req, 2.5s, held 0 | 100ms: 20 req, 4.3s, held 0 | 350ms: 13 req, 6.3s, held 0 {"getClock":3,"listPositions":9,"listOrdersPaged":5,"submitSell":1}
+plain, exits gone, exit pair       20ms: 12 req, 0.3s, held 3 | 100ms: 12 req, 1.3s, held 3 | 350ms: 12 req, 4.5s, held 3 {"getClock":1,"listPositions":5,"listOrdersPaged":3,"submitSell":1}
+plain, exits gone, quick           20ms: 13 req, 1.3s, held 3 | 100ms: 13 req, 2.4s, held 3 | 350ms: 13 req, 5.9s, held 0 {"getClock":1,"listPositions":5,"listOrdersPaged":3,"findOrderByClientId":1,"submitSell":1}
+no-op quick (exits kept)           20ms: 23 req, 4.3s, held 3 | 100ms: 23 req, 6.3s, held 3 | 350ms: 20 req, 11.2s, held 3 {"getClock":1,"listPositions":9,"listOrdersPaged":7}
+cancel 200 ms, missing             20ms: 21 req, 3.0s, held 0 | 100ms: 21 req, 4.9s, held 0 | 350ms: 14 req, 7.1s, held 0 {"getClock":3,"listPositions":9,"listOrdersPaged":5,"cancelOrder":1,"submitSell":1}
+cancel 2000 ms, missing            20ms: 33 req, 5.3s, held 0 | 100ms: 30 req, 7.0s, held 0 | 350ms: 17 req, 8.4s, held 0 {"getClock":3,"listPositions":12,"listOrdersPaged":8,"cancelOrder":1,"submitSell":1}
+cancel 7000 ms, missing            20ms: 48 req, 9.6s, held 0 | 100ms: 42 req, 11.4s, held 0 | 350ms: 26 req, 13.3s, held 0 {"getClock":3,"listPositions":16,"listOrdersPaged":12,"cancelOrder":1,"submitSell":1}
+cancel 11000 ms, missing           20ms: 67 req, 13.5s, held 0 | 100ms: 55 req, 15.8s, held 0 | 350ms: 35 req, 18.9s, held 0 {"getClock":3,"listPositions":20,"listOrdersPaged":16,"cancelOrder":2,"submitSell":1}
+cancel 200 ms, pair                20ms: 13 req, 0.8s, held 3 | 100ms: 13 req, 1.9s, held 3 | 350ms: 13 req, 5.4s, held 3 {"getClock":1,"listPositions":5,"listOrdersPaged":3,"cancelOrder":1,"submitSell":1}
+cancel 2000 ms, pair               20ms: 25 req, 3.1s, held 3 | 100ms: 22 req, 4.0s, held 3 | 350ms: 16 req, 6.7s, held 3 {"getClock":1,"listPositions":8,"listOrdersPaged":6,"cancelOrder":1,"submitSell":1}
+cancel 7000 ms, pair               20ms: 40 req, 7.4s, held 3 | 100ms: 34 req, 8.4s, held 3 | 350ms: 25 req, 11.7s, held 3 {"getClock":1,"listPositions":12,"listOrdersPaged":10,"cancelOrder":1,"submitSell":1}
+cancel 11000 ms, pair              20ms: 60 req, 11.3s, held 3 | 100ms: 48 req, 13.1s, held 3 | 350ms: 34 req, 17.2s, held 3 {"getClock":2,"listPositions":17,"listOrdersPaged":14,"cancelOrder":2,"submitSell":1}

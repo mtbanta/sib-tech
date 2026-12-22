@@ -1,0 +1,4 @@
+main-copy exit 0 PROBE flat after s 125 retry costs 14 worst minute 52
+throwaway-paging exit 0 PROBE flat after s 125 retry costs 14 worst minute 39
+v-options exit 1 PROBE flat after s 295 retry costs 15 worst minute 37
+v-c1 exit 1 PROBE flat after s 295 retry costs 15 worst minute 37

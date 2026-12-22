@@ -1,0 +1,15 @@
+
+3525 run 40000: next 21.8 gone 23.3 held 0 trying {"stuck":0,"wakes":0,"liquidating":false} asks 5
+
+3775 run 38000: next 21.55 gone 23.05 held 0 trying {"stuck":0,"wakes":0,"liquidating":false} asks 5
+
+3775 run 40000: next 21.55 gone 23.05 held 0 trying {"stuck":0,"wakes":0,"liquidating":true} asks 5
+
+3775 run 42000: next 21.55 gone 23.05 held 0 trying {"stuck":0,"wakes":0,"liquidating":false} asks 5
+
+3775 run 45000: next 21.55 gone 23.05 held 0 trying {"stuck":0,"wakes":0,"liquidating":false} asks 5
+   22.7 liquidation_result {"reason":"mid-day close-out","flat":false,"remaining":["AAA"],"sold":1,"errors":[]}
+   44.875 stream_started {"symbols":2}
+   44.875 rescreen_done {"date":"2026-11-02","pause":1,"size":2,"in":[],"out":[],"screenAt":"2026-11-02T16:30:46.400Z","durationMs":275,"newestBarDate":null,"ceilingUsd":300,"skipped":[],"tries"
+
+3775 run 90000: next 21.55 gone 23.05 held 0 trying {"stuck":0,"wakes":0,"liquidating":false} asks 5

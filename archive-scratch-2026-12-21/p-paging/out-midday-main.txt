@@ -1,0 +1,7 @@
+main-midday secs 4
+# tests 33
+# pass 33
+# fail 0
+# cancelled 0
+# skipped 0
+FAILS 0

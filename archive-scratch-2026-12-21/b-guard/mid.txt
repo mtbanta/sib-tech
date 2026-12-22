@@ -1,0 +1,53 @@
+const full = (over: Partial<LargeOpenPage> = {}): LargeOpenPage => info({ parents: 170, legs: 330, total: 500, ...over });
+
+type Over = { post?: (text: string, n: number) => Promise<boolean>; storeRow?: (event: string, fields: Record<string, unknown>) => Promise<void> };
+// A guard on a fake clock. `pass(ms)` moves the clock, ending each of the guard's waits at its own time.
+function guard(store: MemoryStore, startMs = T0, over: Over = {}) {
+  const clock = { t: startMs };
+  const posts: string[] = [];
+  const fly: string[] = [];
+  const triedAt: number[] = [];
+  let sleeps: Array<{ due: number; end: () => void }> = [];
+  let under = 0;
+  const most = { posts: 0 };
+  const g = new OpenOrdersGuard({
+    log: (_l, event) => void fly.push(event),
+    storeRow: over.storeRow ?? ((event, fields) => store.addEvent("warn", event, fields)),
+    store,
+    post: async (text) => {
+      triedAt.push(clock.t);
+      most.posts = Math.max(most.posts, ++under);
+      try {
+        const ok = over.post ? await over.post(text, triedAt.length) : true;
+        if (ok) posts.push(text);
+        return ok;
+      } finally {
+        under--;
+      }
+    },
+    now: () => new Date(clock.t),
+    sleep: (ms) => new Promise<void>((end) => void sleeps.push({ due: clock.t + ms, end })),
+  });
+  const pass = async (ms: number) => {
+    const until = clock.t + ms;
+    await turns(8);
+    for (;;) {
+      const next = sleeps.filter((s) => s.due <= until).sort((a, b) => a.due - b.due)[0];
+      if (!next) break;
+      sleeps = sleeps.filter((s) => s !== next);
+      clock.t = Math.max(clock.t, next.due);
+      next.end();
+      await turns(8);
+    }
+    clock.t = until;
+  };
+  const see = async (i: LargeOpenPage) => {
+    g.seen(i);
+    await turns(8);
+  };
+  return { g, posts, fly, triedAt, clock, pass, see, most };
+}
+const rowsOf = (s: MemoryStore, event: string) => s.events.filter((e) => e.event === event);
+const stored = (text: string) => Number(/stored in the run log since [\w ]+: (\d+) \(/.exec(text)?.[1]);
+const isEarly = (text: string) => /getting close to/.test(text);
+

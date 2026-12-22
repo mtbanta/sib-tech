@@ -1,0 +1,18 @@
+import { readFileSync, writeFileSync } from "node:fs";
+const T = "/private/tmp/claude-501/s/586247586514/scratchpad/wt-guard/stacks/cyrus/test/full-page-guard-2026-12-21.test.ts";
+let t = readFileSync(T, "utf8");
+const sub = (a, b) => { if (t.split(a).length !== 2) throw new Error("matches: " + a); t = t.replace(a, () => b); };
+sub(`  assert.equal(x.posts.length, 1, "the second waits its turn");
+`, `  assert.equal(x.posts.length, 1, "the second waits its turn");
+  x.g.seen(full({ read: "check two", legs: 400, total: 570 }));
+`);
+sub(`[[true, 1], [false, 2]]);`, `[[true, 1], [false, 3]]);
+  assert.match(x.posts[1]!, /check two got 570 orders/, "the numbers of the moment it is posted");`);
+sub(`  await y.pass(DAY);
+  assert.equal(y.triedAt.length, ALERT_TRIES_MAX);`, `  while (rowsOf(never, "open_orders_alert_not_posted").length === 0 && y.clock.t < T0 + DAY) await y.pass(60_000);
+  await y.see(full());
+  await y.pass(ALERT_MAX_WAIT_MS - 120_000);
+  await y.see(full());
+  assert.equal(y.triedAt.length, ALERT_TRIES_MAX, "given up: silent until the longest wait has passed");
+  await y.pass(120_000);`);
+writeFileSync(T, t);

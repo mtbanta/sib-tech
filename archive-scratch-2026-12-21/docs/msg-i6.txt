@@ -1,0 +1,4 @@
+Merge main acdcf67 (entry 224) into the decisions-file index; its line follows in the next commit; paper only
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_011XB1uexwm4FU4YD3gQywFN

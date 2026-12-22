@@ -1,0 +1,8 @@
+Decisions-file index under Michael's rules (entry 221): one line for each entry in force, and the decisions file's own check fails when they differ; paper only
+
+builds/c2-decisions-index.md: number, date, areas, a short hash of the entry's text and a summary written from the whole entry.
+check-decisions-in-force.mjs gains check 11 (index against file); every earlier check is kept. decisions-index.mjs prints an area's entries whole, in parts.
+His rules are quoted in CLAUDE.md's start-up pointer and in common-rules.txt; the earlier proposal is marked as replaced. No decision is changed. Not yet reviewed.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_011XB1uexwm4FU4YD3gQywFN

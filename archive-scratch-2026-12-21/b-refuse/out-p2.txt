@@ -1,0 +1,48 @@
+LONG missing exit | next null gone null stop null bare 180.05 held 2 account 1 asks 52 gaps 0 1.9 1.9 3.6 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 4.3 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 4.3 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 {"stuck":1,"wakes":0,"liquidating":false}
+LONG quick | next null gone null stop null bare 180.05 held 2 account 1 asks 51 gaps 0 4.7 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 4.3 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.6 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 4.3 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 {"stuck":1,"wakes":1,"liquidating":false}
+LONG stuck retry | next null gone null stop null bare 180.05 held 2 account 1 asks 51 gaps 0 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 4.3 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 4.3 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 4.3 {"stuck":1,"wakes":1,"liquidating":false}
+LONG fresh stop | next null gone null stop null bare 180.05 held 2 account 1 asks 30 gaps 0 0.3 1.9 0.3 1.9 0.3 4.2 0.3 5.7 0.3 5.7 0.3 5.7 0.3 42.2 0.3 5.7 0.3 5.7 0.3 5.7 0.3 42.2 0.3 5.7 0.3 5.7 0.3 5.7 0.3 {"stuck":1,"wakes":0,"liquidating":false}
+LONG exit pair | next null gone null stop null bare 180.05 held 2 account 1 asks 31 gaps 0 0.3 0.3 1.9 0.3 1.9 0.3 4.2 0.3 5.7 0.3 5.7 0.3 5.7 0.3 42.2 0.3 5.7 0.3 5.7 0.3 5.7 0.3 42.2 0.3 5.7 0.3 5.7 0.3 5.7 0.3 {"stuck":1,"wakes":0,"liquidating":false}
+LONG loss stop | next null gone null stop null bare 180.05 held 2 account 1 asks 8 gaps 0 3.5 10 15 25 35 35 35 {"stuck":0,"wakes":0,"liquidating":false}
+LONG loss stop re-sell | next null gone null stop null bare 180.05 held 2 account 1 asks 7 gaps 0 10 15 25 35 35 35 {"stuck":0,"wakes":0,"liquidating":false}
+LONG flatten | next null gone null stop null bare 180.05 held 2 account 1 asks 52 gaps 0 1.9 1.9 1.9 8.7 1.9 1.9 3.6 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 4.3 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 4.3 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 3.5 {"stuck":1,"wakes":1,"liquidating":false}
+LONG mid-day close-out | next null gone null stop null bare 180.05 held 2 account 1 asks 8 gaps 0 1.9 1.9 1.9 14.3 20 40 60 {"stuck":0,"wakes":0,"liquidating":false}
+LONG regular close-out | next null gone null stop null bare 180.05 held 2 account 1 asks 16 gaps 0 1.9 1.9 1.9 14.4 1.9 1.9 1.9 59.5 1.9 1.9 1.9 59.1 1.9 1.9 1.9 {"stuck":0,"wakes":0,"liquidating":false}
+422 missing exit | next 1.9 gone 3.4 stop null bare 3.4 held 0 account 0 asks 2 gaps 0 1.9 {"stuck":0,"wakes":0,"liquidating":false}
+422 quick | next 4.65 gone 6.15 stop null bare 6.15 held 0 account 0 asks 2 gaps 0 4.7 {"stuck":0,"wakes":0,"liquidating":false}
+422 stuck retry | next 3.5 gone 5 stop null bare 5 held 0 account 0 asks 2 gaps 0 3.5 {"stuck":0,"wakes":0,"liquidating":false}
+422 fresh stop | next 2.1 gone null stop 2.1 bare 2.1 held 2 account 1 asks 2 gaps 0 2.1 {"stuck":0,"wakes":0,"liquidating":false}
+422 exit pair | next 3.4 gone 4.9 stop null bare 4.9 held 0 account 0 asks 2 gaps 0 3.4 {"stuck":0,"wakes":0,"liquidating":false}
+422 loss stop | next 3.5 gone 5 stop null bare 5 held 0 account 0 asks 2 gaps 0 3.5 {"stuck":0,"wakes":0,"liquidating":false}
+422 loss stop re-sell | next 10 gone 11.5 stop null bare 11.5 held 0 account 0 asks 2 gaps 0 10 {"stuck":0,"wakes":0,"liquidating":false}
+422 flatten | next 1.9 gone 3.4 stop null bare 3.4 held 0 account 0 asks 2 gaps 0 1.9 {"stuck":0,"wakes":0,"liquidating":false}
+422 mid-day close-out | next 1.9 gone 3.4 stop null bare 3.4 held 0 account 0 asks 2 gaps 0 1.9 {"stuck":0,"wakes":0,"liquidating":false}
+422 regular close-out | next 1.9 gone 3.4 stop null bare 3.4 held 0 account 0 asks 2 gaps 0 1.9 {"stuck":0,"wakes":0,"liquidating":false}
+OTHERS3 loss stop 0 | next 3.5 gone 5 stop null bare 5 held 0 account 0 asks 2 gaps 0 3.5 {"stuck":0,"wakes":0,"liquidating":false}
+OTHERS3 loss stop 10000 | next 13.5 gone 15 stop null bare 15 held 0 account 0 asks 3 gaps 0 3.5 10 {"stuck":0,"wakes":0,"liquidating":false}
+OTHERS3 flatten 0 | next 2.85 gone 4.35 stop null bare 4.35 held 0 account 0 asks 2 gaps 0 2.9 {"stuck":0,"wakes":0,"liquidating":false}
+OTHERS3 flatten 10000 | next 14.4 gone 15.9 stop null bare 15.9 held 0 account 0 asks 5 gaps 0 2.9 1.9 1.9 7.8 {"stuck":0,"wakes":0,"liquidating":false}
+OTHERS3 mid-day close-out 0 | next 2.85 gone 4.35 stop null bare 4.35 held 0 account 0 asks 2 gaps 0 2.9 {"stuck":0,"wakes":0,"liquidating":false}
+OTHERS3 mid-day close-out 10000 | next 20 gone 21.5 stop null bare 21.5 held 0 account 0 asks 5 gaps 0 2.9 1.9 1.9 13.4 {"stuck":0,"wakes":0,"liquidating":false}
+OTHERS3 regular close-out 0 | next 2.85 gone 4.35 stop null bare 4.35 held 0 account 0 asks 2 gaps 0 2.9 {"stuck":0,"wakes":0,"liquidating":false}
+OTHERS3 regular close-out 10000 | next 20.1 gone 21.6 stop null bare 21.6 held 0 account 0 asks 5 gaps 0 2.9 1.9 1.9 13.5 {"stuck":0,"wakes":0,"liquidating":false}
+LAG50 missing exit | next 1.9 gone 3.4 stop null bare 3.4 held 0 account 0 asks 2 gaps 0 1.9 {"stuck":0,"wakes":0,"liquidating":false}
+LAG250 missing exit | next 3.7 gone 5.2 stop null bare 5.2 held 0 account 0 asks 2 gaps 0 3.7 {"stuck":0,"wakes":0,"liquidating":false}
+LAG50 quick | next 4.65 gone 6.15 stop null bare 6.15 held 0 account 0 asks 2 gaps 0 4.7 {"stuck":0,"wakes":0,"liquidating":false}
+LAG250 quick | next 4.8 gone 6.3 stop null bare 6.3 held 0 account 0 asks 2 gaps 0 4.8 {"stuck":0,"wakes":0,"liquidating":false}
+LAG50 stuck retry | next 3.5 gone 5 stop null bare 5 held 0 account 0 asks 2 gaps 0 3.5 {"stuck":0,"wakes":0,"liquidating":false}
+LAG250 stuck retry | next 4.5 gone 6 stop null bare 6 held 0 account 0 asks 2 gaps 0 4.5 {"stuck":0,"wakes":0,"liquidating":false}
+LAG50 fresh stop | next 2.1 gone null stop 2.1 bare 2.1 held 2 account 1 asks 2 gaps 0 2.1 {"stuck":0,"wakes":0,"liquidating":false}
+LAG250 fresh stop | next 4.3 gone null stop 4.3 bare 4.3 held 2 account 1 asks 2 gaps 0 4.3 {"stuck":0,"wakes":0,"liquidating":false}
+LAG50 exit pair | next 3.4 gone 4.9 stop null bare 4.9 held 0 account 0 asks 2 gaps 0 3.4 {"stuck":0,"wakes":0,"liquidating":false}
+LAG250 exit pair | next 6.2 gone 7.7 stop null bare 7.7 held 0 account 0 asks 2 gaps 0 6.2 {"stuck":0,"wakes":0,"liquidating":false}
+LAG50 loss stop | next 3.5 gone 5 stop null bare 5 held 0 account 0 asks 2 gaps 0 3.5 {"stuck":0,"wakes":0,"liquidating":false}
+LAG250 loss stop | next 6.5 gone 8 stop null bare 8 held 0 account 0 asks 2 gaps 0 6.5 {"stuck":0,"wakes":0,"liquidating":false}
+LAG50 loss stop re-sell | next 10 gone 11.5 stop null bare 11.5 held 0 account 0 asks 2 gaps 0 10 {"stuck":0,"wakes":0,"liquidating":false}
+LAG250 loss stop re-sell | next 10 gone 11.5 stop null bare 11.5 held 0 account 0 asks 2 gaps 0 10 {"stuck":0,"wakes":0,"liquidating":false}
+LAG50 flatten | next 1.9 gone 3.4 stop null bare 3.4 held 0 account 0 asks 2 gaps 0 1.9 {"stuck":0,"wakes":0,"liquidating":false}
+LAG250 flatten | next 3.7 gone 5.2 stop null bare 5.2 held 0 account 0 asks 2 gaps 0 3.7 {"stuck":0,"wakes":0,"liquidating":false}
+LAG50 mid-day close-out | next 1.9 gone 3.4 stop null bare 3.4 held 0 account 0 asks 2 gaps 0 1.9 {"stuck":0,"wakes":0,"liquidating":false}
+LAG250 mid-day close-out | next 3.7 gone 5.2 stop null bare 5.2 held 0 account 0 asks 2 gaps 0 3.7 {"stuck":0,"wakes":0,"liquidating":false}
+LAG50 regular close-out | next 1.9 gone 3.4 stop null bare 3.4 held 0 account 0 asks 2 gaps 0 1.9 {"stuck":0,"wakes":0,"liquidating":false}
+LAG250 regular close-out | next 3.7 gone 5.2 stop null bare 5.2 held 0 account 0 asks 2 gaps 0 3.7 {"stuck":0,"wakes":0,"liquidating":false}

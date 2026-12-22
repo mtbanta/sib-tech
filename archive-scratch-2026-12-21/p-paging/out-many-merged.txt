@@ -1,0 +1,20 @@
+== refill 200
+all          runs 256 | with 429 1 (7) | under 80 98, under 20 7, lowest 0 | lines at once most 5 | mean end 25.1 s, last 45.8, worst 138.5 | most req a sale 43 | oversell 0 | unsold 0
+start 180    runs 64 | with 429 0 (0) | under 80 16, under 20 0, lowest 28 | lines at once most 5 | mean end 17.8 s, last 35.4, worst 107.3 | most req a sale 43 | oversell 0 | unsold 0
+cancel none  runs 64 | with 429 0 (0) | under 80 21, under 20 2, lowest 0 | lines at once most 4 | mean end 16.3 s, last 29.4, worst 60.5 | most req a sale 21 | oversell 0 | unsold 0
+cancel 200   runs 64 | with 429 0 (0) | under 80 17, under 20 1, lowest 12 | lines at once most 4 | mean end 18.7 s, last 33.5, worst 66.7 | most req a sale 22 | oversell 0 | unsold 0
+cancel 2000  runs 64 | with 429 1 (7) | under 80 28, under 20 4, lowest 0 | lines at once most 4 | mean end 25.2 s, last 46.0, worst 85.7 | most req a sale 31 | oversell 0 | unsold 0
+cancel 7000  runs 64 | with 429 0 (0) | under 80 32, under 20 0, lowest 22 | lines at once most 5 | mean end 40.0 s, last 74.2, worst 138.5 | most req a sale 43 | oversell 0 | unsold 0
+start 150    runs 64 | with 429 0 (0) | under 80 22, under 20 0, lowest 30 | lines at once most 4 | mean end 22.9 s, last 43.4, worst 121.0 | most req a sale 43 | oversell 0 | unsold 0
+start 125    runs 64 | with 429 0 (0) | under 80 28, under 20 1, lowest 15 | lines at once most 3 | mean end 28.3 s, last 50.0, worst 132.6 | most req a sale 43 | oversell 0 | unsold 0
+start 100    runs 64 | with 429 1 (7) | under 80 32, under 20 6, lowest 0 | lines at once most 2 | mean end 31.3 s, last 54.4, worst 138.5 | most req a sale 43 | oversell 0 | unsold 0
+== refill 125
+all          runs 256 | with 429 51 (2064) | under 80 124, under 20 69, lowest 0 | lines at once most 4 | mean end 29.6 s, last 57.7, worst 180.9 | most req a sale 55 | oversell 0 | unsold 0
+start 180    runs 64 | with 429 8 (300) | under 80 23, under 20 10, lowest 0 | lines at once most 4 | mean end 20.9 s, last 44.5, worst 143.0 | most req a sale 55 | oversell 0 | unsold 0
+cancel none  runs 64 | with 429 5 (100) | under 80 30, under 20 9, lowest 0 | lines at once most 3 | mean end 18.1 s, last 34.6, worst 78.8 | most req a sale 33 | oversell 0 | unsold 0
+cancel 200   runs 64 | with 429 4 (89) | under 80 29, under 20 9, lowest 0 | lines at once most 3 | mean end 21.0 s, last 40.2, worst 89.0 | most req a sale 34 | oversell 0 | unsold 0
+cancel 2000  runs 64 | with 429 17 (570) | under 80 33, under 20 22, lowest 0 | lines at once most 4 | mean end 29.3 s, last 57.5, worst 115.0 | most req a sale 40 | oversell 0 | unsold 0
+cancel 7000  runs 64 | with 429 25 (1305) | under 80 32, under 20 29, lowest 0 | lines at once most 4 | mean end 49.8 s, last 98.5, worst 180.9 | most req a sale 55 | oversell 0 | unsold 0
+start 150    runs 64 | with 429 9 (357) | under 80 30, under 20 14, lowest 0 | lines at once most 3 | mean end 27.5 s, last 55.1, worst 159.3 | most req a sale 55 | oversell 0 | unsold 0
+start 125    runs 64 | with 429 13 (502) | under 80 32, under 20 19, lowest 0 | lines at once most 2 | mean end 34.3 s, last 64.0, worst 173.3 | most req a sale 55 | oversell 0 | unsold 0
+start 100    runs 64 | with 429 21 (905) | under 80 39, under 20 26, lowest 0 | lines at once most 1 | mean end 35.6 s, last 67.2, worst 180.9 | most req a sale 55 | oversell 0 | unsold 0

@@ -1,0 +1,530 @@
+diff --git a/stacks/cyrus/src/alpaca-trading.ts b/stacks/cyrus/src/alpaca-trading.ts
+index 4a352dc..38e7a05 100644
+--- a/stacks/cyrus/src/alpaca-trading.ts
++++ b/stacks/cyrus/src/alpaca-trading.ts
+@@ -5,6 +5,10 @@
+ // asks Alpaca whether that id already exists before it sends again.
+ import { assertPaperHost, PAPER_TRADING_BASE_URL, type Settings } from "./config.ts";
+ import { chargeFromScope, retryAllowedInScope } from "./request-scope.ts";
++import { pageOrders, type PagedOrders } from "./order-pages.ts";
++
++// A plain read of the order list (`listOrders`) pages to the end in at most this many pages, or throws (Michael's paging fix of 2026-12-15).
++export const LIST_ORDERS_MAX_PAGES = 5;
+ 
+ // The bulk asset list's own time limit (the shadow watch, piece 1): measured 13.1 s on 2026-12-13.
+ export const ASSETS_TIMEOUT_MS = 30_000;
+@@ -232,6 +236,9 @@ export interface TradingClientOptions {
+   onRiddenStall?: (info: RiddenStall) => void;
+   // The clock RiddenStall's times are read from (milliseconds). Tests set it; the worker uses Date.now. Used for nothing else.
+   nowMs?: () => number;
++  // The clock and waits between pages of the order list (src/order-pages.ts: its time limit and backoff). Tests set it; the worker uses
++  // Date.now and real waits.
++  pageClock?: { now: () => number; sleep: (ms: number) => Promise<void> };
+ }
+ 
+ export class AlpacaTrading {
+@@ -243,6 +250,7 @@ export class AlpacaTrading {
+   private readonly onSend: ((path: string) => void) | undefined;
+   private readonly onRiddenStall: ((info: RiddenStall) => void) | undefined;
+   private readonly nowMs: () => number;
++  private readonly pageClock: { now: () => number; sleep: (ms: number) => Promise<void> };
+ 
+   constructor(settings: Settings, options: TradingClientOptions = {}) {
+     assertPaperHost(PAPER_TRADING_BASE_URL);
+@@ -254,6 +262,7 @@ export class AlpacaTrading {
+     this.onSend = options.onSend;
+     this.onRiddenStall = options.onRiddenStall;
+     this.nowMs = options.nowMs ?? Date.now;
++    this.pageClock = options.pageClock ?? { now: Date.now, sleep: async (ms: number) => { await sleep(ms); } };
+   }
+ 
+   // One HTTP call. No retry here.
+@@ -455,58 +464,58 @@ export class AlpacaTrading {
+     }));
+   }
+ 
+-  async listOrders(status: "open" | "closed" | "all", afterIso?: string): Promise<Order[]> {
++  // Michael's paging fix of 2026-12-15 (his decision, entry 194 of builds/c2-decisions-in-force.md: "Every reader of Alpaca's order list
++  // keeps paging until a page comes back empty, never stopping because a page is under 500. One shared helper, used everywhere."; his
++  // answer of entry 195: the end is a page that brings no order not already read). Measured that day: with nested=true Alpaca counts the
++  // exit legs against the 500, so a page of parents can be short and not the last. Every reader below pages through src/order-pages.ts:
++  // at most 50 pages (fewer where a caller asks), 30 s, the helper's backoff between pages, oldest first, the next page after the page's
++  // latest submitted time.
++
++  // One page of the order list, oldest first. `after` empty: no lower bound (the first page of a read of open orders).
++  private async ordersPage(status: "open" | "closed" | "all", after: string, until?: string): Promise<Order[]> {
+     const query: Record<string, string> = { status, limit: "500", nested: "true", direction: "asc" };
+-    if (afterIso) query.after = afterIso;
++    if (after) query.after = after;
++    if (until) query.until = until;
+     return ((await this.read("/v2/orders", query)) as Json[]).map(parseOrder);
+   }
+ 
+-  // Every order since `afterIso`, page by page (Alpaca returns at most 500 at a time, oldest first). A day with
+-  // thousands of orders needs this: one call would show only the oldest 500 and hide the newest. Stops at
+-  // `maxPages` and says so, rather than looping for ever.
++  private pages(status: "open" | "closed" | "all", afterIso: string, maxPages: number, untilIso?: string): Promise<PagedOrders<Order>> {
++    return pageOrders<Order>({
++      after: afterIso,
++      fetchPage: (after) => this.ordersPage(status, after, untilIso),
++      idOf: (o) => o.id,
++      timeOf: (o) => o.submittedAt ?? o.createdAt,
++      maxPages,
++      now: this.pageClock.now,
++      sleep: this.pageClock.sleep,
++    });
++  }
++
++  // Every order of `status` (since `afterIso`, when given), read to the end of the list: at most LIST_ORDERS_MAX_PAGES pages. A read that
++  // stops before the end throws (an AlpacaError with status 0, as a read that was not answered), so no caller can take part of the list
++  // for the whole of it.
++  async listOrders(status: "open" | "closed" | "all", afterIso?: string): Promise<Order[]> {
++    const r = await this.pages(status, afterIso ?? "", LIST_ORDERS_MAX_PAGES);
++    if (!r.complete) throw new AlpacaError(`Alpaca's order list was not read to its end (${r.stoppedBy}, ${r.pages} pages)`, 0);
++    return r.orders;
++  }
++
++  // Every order since `afterIso`, page by page, to the end of the list (a page that brings no new order). Stops at `maxPages` (at most
++  // 50) or the helper's time limit and says so (`complete` false), rather than looping for ever. `pages` counts every page asked,
++  // the last one (which brings nothing new) included.
+   async listOrdersPaged(status: "open" | "closed" | "all", afterIso: string, maxPages = 20): Promise<{ orders: Order[]; complete: boolean; pages: number }> {
+-    const seen = new Map<string, Order>();
+-    let cursor = afterIso;
+-    let pages = 0;
+-    let complete = false;
+-    while (pages < maxPages) {
+-      const page = await this.listOrders(status, cursor);
+-      pages++;
+-      for (const o of page) seen.set(o.id, o);
+-      if (page.length < 500) {
+-        complete = true;
+-        break;
+-      }
+-      const last = page[page.length - 1]!.createdAt;
+-      if (!last || last === cursor) break; // cannot advance: do not claim completeness
+-      cursor = last;
+-    }
+-    return { orders: [...seen.values()], complete, pages };
++    const r = await this.pages(status, afterIso, maxPages);
++    return { orders: r.orders, complete: r.complete, pages: r.pages };
+   }
+ 
+   // The daily summary only (fix of 2026-11-11): every order submitted inside one bounded window (`after` and `until`, both
+   // exclusive at Alpaca), oldest first, 500 a page. On 2026-11-11 Alpaca took about 28 s to answer an open-ended listing of a day of
+   // about 8,000 orders (past the 10 s limit, so the summary never posted) and then sent back a short page; a 5 minute window
+-  // answered in under a second with full pages. Read only. Stops at `maxPages` and says so.
++  // answered in under a second with full pages. Read only. Pages to the end of the window like every reader; stops at `maxPages` and
++  // says so.
+   async listOrdersWindow(afterIso: string, untilIso: string, maxPages = 10): Promise<{ orders: Order[]; complete: boolean; pages: number }> {
+-    const seen = new Map<string, Order>();
+-    let cursor = afterIso;
+-    let pages = 0;
+-    let complete = false;
+-    while (pages < maxPages) {
+-      const page = ((await this.read("/v2/orders", { status: "all", limit: "500", nested: "true", direction: "asc", after: cursor, until: untilIso })) as Json[]).map(parseOrder);
+-      pages++;
+-      for (const o of page) seen.set(o.id, o);
+-      if (page.length < 500) {
+-        complete = true;
+-        break;
+-      }
+-      const lastOrder = page[page.length - 1]!;
+-      const last = lastOrder.submittedAt ?? lastOrder.createdAt;
+-      if (!last || last === cursor) break; // cannot advance: do not claim completeness
+-      cursor = last;
+-    }
+-    return { orders: [...seen.values()], complete, pages };
++    const r = await this.pages("all", afterIso, maxPages, untilIso);
++    return { orders: r.orders, complete: r.complete, pages: r.pages };
+   }
+ 
+   // B1 of 2026-12-10, records only: `note` (optional) is filled in by `read()` (tries sent, each failed try's answer); see ReadNote.
+diff --git a/stacks/cyrus/src/sells.ts b/stacks/cyrus/src/sells.ts
+index 854334a..df1c264 100644
+--- a/stacks/cyrus/src/sells.ts
++++ b/stacks/cyrus/src/sells.ts
+@@ -145,6 +145,13 @@ export function notCountedSells(orders: Order[], symbol: string, ended: EndedLoo
+   }
+ }
+ 
++// Paging fix part 2, option B (Michael's decision 2 of 2026-12-15): the second half of a sale's wait test when the sale is not one entry's own
++// (Liquidator `run`, `stillHolding`): a position whose free count from Alpaca is below its shares. The wait uses this one function both for its
++// own test and to decide that a poll look may skip the open list, so the two can never differ.
++export function wholeAccountFreeCountHolds(held: Position[]): boolean {
++  return held.some((p) => p.qtyAvailable != null && p.qtyAvailable < p.qty - EPS);
++}
++
+ export function flattenLegs(o: Order): Order[] {
+   return o.legs.flatMap((l) => [l, ...flattenLegs(l)]);
+ }
+@@ -331,11 +338,11 @@ export class SellGate {
+     let v: { positions: Position[]; open: Order[] };
+     try {
+       if (state.gone) return gone;
+-      // Open orders first, then positions, as `read`; one page (a raise is three requests); not kept as the gate's view (a sale may have taken the
+-      // queue meanwhile).
+-      const listed = await this.d.broker.listOrdersPaged("open", FAR_PAST, 1);
++      // Open orders first, then positions, as `read`; at most two pages, the list read to its end (a raise is four requests: Michael's paging
++      // fix and his answer of 2026-12-15, entries 194 and 195); not kept as the gate's view (a sale may have taken the queue meanwhile).
++      const listed = await this.d.broker.listOrdersPaged("open", FAR_PAST, 2);
+       if (state.gone) return gone;
+-      if (!listed.complete) return { status: "dropped", why: "the list of open orders is longer than one page" };
++      if (!listed.complete) return { status: "dropped", why: "the list of open orders did not end within two pages" };
+       const positions = await this.d.broker.listPositions();
+       v = { positions, open: listed.orders };
+     } catch (err) {
+@@ -1036,6 +1043,11 @@ export interface CloseoutLook {
+   positionsMs: number | null;
+   ok: boolean;
+   blind?: true;
++  // Paging fix part 2, option B (Michael's decision 2 of 2026-12-15): a look that did not read Alpaca's open list says so ("open list not
++  // read"; its `openSells`, `openMs` and `heldBy.openList` are null, never an older list). `positionsNotRead`: the skipped look before the
++  // plain half second, which read nothing (its `positions`, `shares`, `notFree` are null too).
++  notRead?: "open list not read";
++  positionsNotRead?: true;
+   positions: number | null;
+   shares: number | null;
+   openSells: Array<{ id: string; symbol: string; type: string; status: string; qty: number; filledQty: number; reported?: EndedEvent }> | null;
+@@ -1512,7 +1524,9 @@ export class Liquidator {
+     const coChecks: CloseoutChecks | null = o.recordCloseoutLooks === true && !o.ownEntryOnly ? { rounds: 0, looks: [], lastLooks: [], looksMore: 0, polls: [], pollsMore: 0 } : null;
+     // What one look showed, from the reads it made (no request): `held` and `open` are null when not read; `syms` are the symbols the
+     // wait tests (the round's positions), so `openSells` and `heldBy.openList` follow the loop's own test (group 2, round 1).
+-    const noteCoLook = (round: number, by: CloseoutLook["by"], at: number, openMs: number | null, positionsMs: number | null, syms: ReadonlySet<string>, held: Position[] | null, open: Order[] | null, holding: boolean | null, blind: boolean, timedOut: boolean | null = null): void => {
++    // Option B (Michael's decision 2 of 2026-12-15): `notRead` marks a look that skipped the open list ("open list not read"; for the skipped
++    // look before the plain half second, the positions too); `ok` is then false only when a read it did make failed.
++    const noteCoLook = (round: number, by: CloseoutLook["by"], at: number, openMs: number | null, positionsMs: number | null, syms: ReadonlySet<string>, held: Position[] | null, open: Order[] | null, holding: boolean | null, blind: boolean, timedOut: boolean | null = null, notRead?: { what: "open list not read"; positionsNotRead?: true; failed?: true }): void => {
+       try {
+         if (!coChecks) return;
+         // The close-out fix (2026-12-03, night): which orders the wait leaves out at this look (reports that arrived by `at`; for a position
+@@ -1535,7 +1549,7 @@ export class Liquidator {
+           freeCount: held ? held.some((p) => p.qtyAvailable != null && p.qtyAvailable < p.qty - EPS) : null,
+         };
+         const N = CLOSEOUT_LOOK_ITEMS_STORED;
+-        const look: CloseoutLook = { round, by, at: iso(at), openMs, positionsMs, ok: held !== null, ...(blind ? { blind: true as const } : {}), positions: held ? held.length : null, shares: held ? held.reduce((t, p) => t + p.qty, 0) : null, openSells: sells ? sells.slice(0, N) : null, openSellsMore: sells ? Math.max(0, sells.length - N) : 0, notFree: notFree ? notFree.slice(0, N) : null, notFreeMore: notFree ? Math.max(0, notFree.length - N) : 0, heldBy, timedOut, holding };
++        const look: CloseoutLook = { round, by, at: iso(at), openMs, positionsMs, ok: notRead ? !notRead.failed : held !== null, ...(blind ? { blind: true as const } : {}), ...(notRead ? { notRead: notRead.what, ...(notRead.positionsNotRead ? { positionsNotRead: true as const } : {}) } : {}), positions: held ? held.length : null, shares: held ? held.reduce((t, p) => t + p.qty, 0) : null, openSells: sells ? sells.slice(0, N) : null, openSellsMore: sells ? Math.max(0, sells.length - N) : 0, notFree: notFree ? notFree.slice(0, N) : null, notFreeMore: notFree ? Math.max(0, notFree.length - N) : 0, heldBy, timedOut, holding };
+         if (coChecks.looks.length < CLOSEOUT_LOOKS_FIRST) coChecks.looks.push(look);
+         else {
+           coChecks.lastLooks.push(look);
+@@ -1597,6 +1611,11 @@ export class Liquidator {
+     const soldBy = new Map<string, number>();
+     // (A copy: Michael's item c of 2026-12-07, the re-check below, may replace the count for its symbol; the caller's object is left as given.)
+     const own = o.ownEntryOnly && only ? { ...o.ownEntryOnly.maxQty } : null;
++    // Paging fix part 2, option B (Michael's decision 2 of 2026-12-15): the sales whose wait skips open-order reads. Every sale that is not one
++    // entry's own (no `ownEntryOnly`; the cheap retry is always one entry's own): the close-outs and their retries, `flatten`, the loss stop's
++    // first sale. One entry's own sales (the fast sale, cleanup sales, stuck and timed-out retries, the cheap retry) are unchanged.
++    const wholeAccount = !o.ownEntryOnly;
++    const freeCountHolds = wholeAccountFreeCountHolds;
+     // Michael's item c of 2026-12-07 (`ownRecheck`): due for the fast sale always, and for any other one-entry sale of one symbol that waited
+     // its turn. Made at most once in this sale (`made`), so at most one request.
+     const rcSym = only && only.size === 1 ? [...only][0]! : null;
+@@ -2631,6 +2650,8 @@ export class Liquidator {
+       let waited = 0;
+       let polls = 0;
+       let blindWaitDone = false;
++      // Option B: true while `openOrders` is not from the wait's latest look (a look that did not read the open list); step 3 then reads it again.
++      let openStale = false;
+       pauseNote = null;
+       for (;;) {
+         if (yieldNow()) return yielded();
+@@ -2676,11 +2697,69 @@ export class Liquidator {
+           }
+           continue;
+         }
++        // Paging fix part 2, option B (Michael's decision 2 of 2026-12-15, about 6:05 PM CT: "option B (A1 plus skipping, in whole-account
++        // sales, the look before the plain half second whose answer is never acted on). This changes close-outs, replacing my 2026-11-24
++        // 'close-outs unchanged' for that look; the look record marks skipped looks honestly as 'open list not read'."). In a sale that is not
++        // one entry's own (`!o.ownEntryOnly`: the close-outs, `flatten`, the loss stop's first sale, close-out retries), the look that was made
++        // just before the plain half second is no longer made: nothing read, the half second as before. The wait never acted on that look.
++        if (wholeAccount && (cancelled || v24Cancelled) && polls === 0 && !blindWaitDone) {
++          blindWaitDone = true;
++          try {
++            if (coChecks) noteCoLook(round, "wait", this.d.now().getTime(), null, null, symbols, null, null, null, true, null, { what: "open list not read", positionsNotRead: true });
++          } catch {
++            // logging only
++          }
++          await this.sleep(500);
++          waited += 500;
++          continue;
++        }
+         let held: Position[] = [];
+         const lookAt = this.d.now().getTime(); // decision 2 of 2026-11-25 (logging only)
++        // Option A1 (the same decision): in such a sale, a poll look (after the first acted look) with time left reads the positions first. When
++        // Alpaca's free count already shows shares held (the second half of the wait's own test below, so the wait goes on whatever the open
++        // list shows), the open orders are not read at this look and the wait goes on: the same verdict, by construction. Any look that could
++        // end the wait (no free count showing shares held, or the time used up) reads the open orders, then the positions again, in today's order.
++        if (wholeAccount && polls > 0 && !(waited >= waitMs)) {
++          let first: Position[];
++          try {
++            first = await heldNow();
++          } catch (err) {
++            result.errors.push(`round ${round}: could not read open orders or positions: ${(err as Error).message.slice(0, 100)}`);
++            readOk = false;
++            try {
++              if (coChecks) noteCoLook(round, "wait", lookAt, null, null, symbols, null, null, null, false, null, { what: "open list not read", failed: true });
++            } catch {
++              // logging only
++            }
++            break;
++          }
++          if (freeCountHolds(first)) {
++            openStale = true;
++            try {
++              if (coChecks) noteCoLook(round, "wait", lookAt, null, Math.max(0, this.d.now().getTime() - lookAt), symbols, first, null, true, false, false, { what: "open list not read" });
++            } catch {
++              // logging only
++            }
++            const pause = [250, 400, 600, 800][Math.min(polls++, 3)]!;
++            const pollAt = this.d.now().getTime();
++            const counted = await pauseFor(symbols, pause);
++            waited += counted;
++            try {
++              if (coChecks) {
++                if (coChecks.polls.length >= CLOSEOUT_POLLS_STORED) coChecks.pollsMore++;
++                else coChecks.polls.push({ round, at: iso(pollAt), askedMs: pause, countedMs: counted, ms: Math.max(0, this.d.now().getTime() - pollAt) });
++              }
++            } catch {
++              // logging only
++            }
++            if (this.d.now().getTime() - t0 > waitMs * 3) break; // a clock that moves much faster than the loop (step 3 then reads the open list again)
++            continue;
++          }
++        }
+         try {
+           openOrders = await openOrdersR();
+           openReadAt = this.d.now().getTime();
++          openStale = false;
+           held = await heldNow();
+         } catch (err) {
+           result.errors.push(`round ${round}: could not read open orders or positions: ${(err as Error).message.slice(0, 100)}`);
+@@ -2726,7 +2805,7 @@ export class Liquidator {
+         // by Michael's item 2 of 2026-12-04, where the position is already gone from this look's positions read).
+         const stillHolding = own
+           ? [...symbols].some((sym) => leftNow(sym) > EPS && freeNow(sym) < leftNow(sym) - EPS)
+-          : [...symbols].some((sym) => openSellQty(openOrders, sym, endedNotCountedForWait(ended, held.find((p) => p.symbol === sym), lookAt, true)) > EPS) || held.some((p) => p.qtyAvailable != null && p.qtyAvailable < p.qty - EPS);
++          : [...symbols].some((sym) => openSellQty(openOrders, sym, endedNotCountedForWait(ended, held.find((p) => p.symbol === sym), lookAt, true)) > EPS) || freeCountHolds(held);
+         // Whether the wait goes on (the same condition as before, written once so the record below and the loop share it).
+         const goesOn = stillHolding && !(waited >= waitMs) && !(own && !cancelledInAttempt);
+         try {
+@@ -2758,6 +2837,19 @@ export class Liquidator {
+         }
+         if (this.d.now().getTime() - t0 > waitMs * 3) break; // a clock that moves much faster than the loop
+       }
++      // Option B: step 3 never acts on an open list older than the wait's last look. If that look did not read the open list (only possible when
++      // the loop ended on the clock check above), the open orders are read again now, before the step's own positions read (open orders first,
++      // then positions, as everywhere). A failed read means no sell this round, as a failed look does.
++      if (readOk && openStale) {
++        try {
++          openOrders = await openOrdersR();
++          openReadAt = this.d.now().getTime();
++          openStale = false;
++        } catch (err) {
++          result.errors.push(`round ${round}: could not read open orders or positions: ${(err as Error).message.slice(0, 100)}`);
++          readOk = false;
++        }
++      }
+ 
+       // 3. Sell each symbol with an explicit quantity, through the sell gate (never more than is free).
+       const hiddenThisRound = new Set<string>();
+diff --git a/stacks/cyrus/src/trail.ts b/stacks/cyrus/src/trail.ts
+index 5156340..fb9149b 100644
+--- a/stacks/cyrus/src/trail.ts
++++ b/stacks/cyrus/src/trail.ts
+@@ -66,8 +66,10 @@ export const RAISES_PER_5S = 3;
+ // Michael's rule (A2 of 2026-11-30, about 8:00 PM CT; the floor stays at 100): "Raises never draw on the stack's safety budget. At Alpaca's shared
+ // 200 a minute they can delay a safety try only on a day already running near that limit."
+ export const RAISE_MIN_REMAINING = 100;
+-// A raise's requests: the gate's open orders and positions, always read afresh, and the replace (fewer only when it is dropped before the replace).
+-export const RAISE_REQUESTS = 3;
++// A raise's requests: the gate's open orders (two pages: the list read to its end, Michael's paging fix of 2026-12-15) and positions, always
++// read afresh, and the replace (fewer only when it is dropped before the replace). Michael's answer of 2026-12-15 (entry 195): "A raise is
++// counted as 4 and the trail's own budget goes from 36 to 48 a minute (12 in 5 s), keeping 12 raises a minute." (3 before.)
++export const RAISE_REQUESTS = 4;
+ export const RAISE_TIMEOUT_MS = 1_000;
+ // How long after its replace was sent a raise counts as in flight (a sale then waits for it, at most RAISE_SALE_WAIT_MS, 1 s, in all: sells.ts).
+ export const RAISE_IN_FLIGHT_MS = 2_000;
+@@ -88,7 +90,7 @@ const CHECK_GOOD_MS = 200;
+ // that sighting (the same take-profit, as open, as much sold). A copy that shows a loss is not asked about (Michael's choice (c) of 2026-12-01, 4:25 PM: it is
+ // protected at once). THE EXCEPTION to the 20 s, where a live update told that one exit ended and the copy still shows the take-profit whole: asked by the
+ // order sync at once, then 9, 18, 36, then up to 60 s apart, and a sighting counts as long (9 s, below the sync's own 10 s). With 20 and 30 hidden positions the
+-// 36 a minute below do not allow the 20 s pace: an ask is then up to 14.5 s late (measured).
++// 36 a minute then in force did not allow the 20 s pace: an ask was then up to 14.5 s late (measured; 48 a minute since 2026-12-15).
+ export const STOP_ASK_FIRST_MS = 20_000;
+ export const STOP_ASK_MAX_MS = 20_000;
+ export const STOP_ASK_SLACK_MS = 10_000;
+@@ -140,9 +142,10 @@ const STOP_LISTED_MS = 15_000;
+ const HIDES_MS = 60_000;
+ const WAIT_ALERT_MS = 5 * 60_000;
+ const WAITS_KEPT = 2_000;
+-// The trail's own requests (raises, their lookups, and these), in all: what the 12 raises a minute and 3 in 5 s may use (36 a minute, 9 in 5 s).
+-export const TRAIL_REQUESTS_PER_MINUTE = 36;
+-export const TRAIL_REQUESTS_PER_5S = 9;
++// The trail's own requests (raises, their lookups, and these), in all: what the 12 raises a minute and 3 in 5 s may use (48 a minute, 12 in 5 s,
++// at 4 requests a raise; 36 and 9 at 3 a raise before Michael's answer of 2026-12-15, entry 195).
++export const TRAIL_REQUESTS_PER_MINUTE = 48;
++export const TRAIL_REQUESTS_PER_5S = 12;
+ export const STOP_ASKS_PER_PASS = 3;
+ // Bounds on the records kept.
+ const EXITS_KEPT = 40;
+@@ -1349,7 +1352,7 @@ export class Trail {
+     this.sends = this.sends.filter((t) => now - t < 60_000);
+     if (this.sends.length >= RAISES_PER_MINUTE) return "12 a minute";
+     if (this.sends.filter((t) => now - t < 5_000).length >= RAISES_PER_5S) return "3 in 5 s";
+-    if (!this.requestRoom(RAISE_REQUESTS)) return "the trail's own 36 requests a minute (9 in 5 s)";
++    if (!this.requestRoom(RAISE_REQUESTS)) return "the trail's own 48 requests a minute (12 in 5 s)";
+     if (!this.leavesAsksRoom()) return "room for the asks of hidden stops";
+     if (!this.d.gate().idle()) return "the sell queue is not empty";
+     if (this.d.remaining() < RAISE_MIN_REMAINING) return "Alpaca's remaining under 100";
+@@ -1369,7 +1372,7 @@ export class Trail {
+     for (let i = 0; i < n; i++) this.raiseRequests.push(this.d.now());
+   }
+   // The asks go first inside the one shared limit (Michael: "raises give up room to them"): from the moment an order list has hidden a raised stop (and
+-  // for HIDES_MS after the last time), a raise starts only if, with the raises' requests of the last minute and its own three, every ask that can come
++  // for HIDES_MS after the last time), a raise starts only if, with the raises' requests of the last minute and its own four, every ask that can come
+   // due in the next minute (its own new stop's too, three) and in the next 5 s still has its room. While the list shows every stop nothing is kept.
+   private leavesAsksRoom(): boolean {
+     const now = this.d.now();
+@@ -1454,7 +1457,7 @@ export class Trail {
+       timeoutMs: RAISE_TIMEOUT_MS,
+       // The last word, with Alpaca's own open orders and positions, right before the replace is sent (no await between this and the send).
+       decide: (v) => {
+-        if (req.used >= RAISE_REQUESTS) return { drop: "its reads took more than their two requests" };
++        if (req.used >= RAISE_REQUESTS) return { drop: "its reads took more than their three requests" };
+         // Alpaca's remaining again, its own reads apart (they were made above 100).
+         if (this.d.remaining() < RAISE_MIN_REMAINING - req.used) return { drop: "Alpaca's remaining fell under 100" };
+         if (p.stopId !== oldId) return { drop: "its stop changed meanwhile" };
+diff --git a/stacks/cyrus/test/helpers.ts b/stacks/cyrus/test/helpers.ts
+index df5178b..ddb5183 100644
+--- a/stacks/cyrus/test/helpers.ts
++++ b/stacks/cyrus/test/helpers.ts
+@@ -60,7 +60,12 @@ export class FakeBroker implements FullBroker {
+   }
+   async getCalendar(start: string, end: string) { this.rec("getCalendar", start, end); return this.calendar.filter((c) => c.date >= start && c.date <= end); }
+   async listPositions() { this.rec("listPositions"); return this.positions; }
++  // A plain read pages to the end like the real client: its page, then the page that brings nothing new (two requests).
+   async listOrders(status: "open" | "closed" | "all", afterIso?: string) {
++    this.rec("listOrdersEndPage", status, afterIso);
++    return this.listOrdersOnePage(status, afterIso);
++  }
++  async listOrdersOnePage(status: "open" | "closed" | "all", afterIso?: string) {
+     this.rec("listOrders", status, afterIso);
+     const open = new Set(["new", "accepted", "pending_new", "partially_filled", "held"]);
+     return this.orders.filter((o) => (status === "all" ? true : status === "open" ? open.has(o.status) : !open.has(o.status)));
+@@ -98,10 +103,12 @@ export class FakeBroker implements FullBroker {
+     });
+     return { orders, complete: true, pages: 1 };
+   }
++  // As the real client pages (Michael's paging fix of 2026-12-15): the orders (fewer than 500 here, one page) and then the page that brings
++  // nothing new: two requests, charged as listOrdersPaged and the listOrders below.
+   async listOrdersPaged(status: "open" | "closed" | "all", afterIso: string, _maxPages = 20) {
+     this.rec("listOrdersPaged", status, afterIso);
+-    const orders = await this.listOrders(status, afterIso);
+-    return { orders, complete: true, pages: 1 };
++    const orders = await this.listOrdersOnePage(status, afterIso);
++    return { orders, complete: true, pages: 2 };
+   }
+   async submitEntry(e: EntryOrder) {
+     this.rec("submitEntry", e);
+diff --git a/stacks/cyrus/test/sim-broker.ts b/stacks/cyrus/test/sim-broker.ts
+index 8f38f75..1425bb5 100644
+--- a/stacks/cyrus/test/sim-broker.ts
++++ b/stacks/cyrus/test/sim-broker.ts
+@@ -7,7 +7,8 @@
+ //   - the order list returns at most 500 orders at a time, oldest first
+ //   - failures can be injected: a bulk cancel that cancels and then fails, sells that are refused
+ // Time here is the simulation's own counter (`simMs`), moved by `sleep()` and `advance()`, not the test's wall clock.
+-import { AlpacaError, type Account, type AccountConfig, type CalendarDay, type Clock, type EntryOrder, type Order, type Position, type ReplaceOrder, type SellOrder } from "../src/alpaca-trading.ts";
++import { pageOrders } from "../src/order-pages.ts";
++import { AlpacaError, LIST_ORDERS_MAX_PAGES, type Account, type AccountConfig, type CalendarDay, type Clock, type EntryOrder, type Order, type Position, type ReplaceOrder, type SellOrder } from "../src/alpaca-trading.ts";
+ import type { FullBroker } from "../src/broker.ts";
+ import { chargeFromScope } from "../src/request-scope.ts";
+ import { noteSafetyCall } from "./tag-audit.ts";
+@@ -492,7 +493,8 @@ export class SimBroker implements FullBroker {
+       return { symbol, qty: p.qty, qtyAvailable: this.reportQtyAvailable ? Math.max(0, p.qty - this.reservedBySells(symbol) - (this.staleHeld.get(symbol) ?? 0)) : undefined, marketValue: p.qty * price, avgEntryPrice: p.avg, unrealizedPl: (price - p.avg) * p.qty };
+     });
+   }
+-  async listOrders(status: "open" | "closed" | "all", afterIso?: string): Promise<Order[]> {
++  // One page of the order list (one request), oldest first, at most 500: as Alpaca, `after` and `until` on the submitted time.
++  private async listPage(status: "open" | "closed" | "all", afterIso?: string, untilIso?: string): Promise<Order[]> {
+     this.spend();
+     const src = this.listed();
+     let rows = src.filter((o) => (status === "all" ? true : status === "open" ? OPEN.has(o.status) || (!this.hideFilledParents && o.legs.some((l) => OPEN.has(l.status))) : !OPEN.has(o.status)));
+@@ -508,56 +510,35 @@ export class SimBroker implements FullBroker {
+       // The exit pair's other possible list shapes (see `pairListShape`).
+       rows = rows.flatMap((o) => (o.side === "sell" && o.orderClass === "oco" && o.type === "limit" ? [{ ...o, legs: [] }, ...(this.pairListShape === "separate" ? o.legs.filter((l) => OPEN.has(l.status)) : [])] : [o]));
+     }
+-    if (afterIso) rows = rows.filter((o) => (o.createdAt ?? "") > afterIso);
++    if (afterIso) rows = rows.filter((o) => (o.submittedAt ?? o.createdAt ?? "") > afterIso);
++    if (untilIso) rows = rows.filter((o) => (o.submittedAt ?? o.createdAt ?? "") < untilIso);
+     rows = rows.filter((o) => !this.hiddenFromListing.has(o.clientOrderId));
+     return rows.slice(0, 500).map((o) => structuredClone(o)); // oldest first, at most 500
+   }
++  private pagesOf(status: "open" | "closed" | "all", afterIso: string, maxPages: number, untilIso?: string) {
++    return pageOrders<Order>({
++      after: afterIso,
++      fetchPage: (after) => this.listPage(status, after, untilIso),
++      idOf: (o) => o.id,
++      timeOf: (o) => o.submittedAt ?? o.createdAt,
++      maxPages,
++      now: () => this.simMs,
++      sleep: this.sleep,
++    });
++  }
++  // As the real client (Michael's paging fix of 2026-12-15): every reader pages until a page brings nothing new.
++  async listOrders(status: "open" | "closed" | "all", afterIso?: string): Promise<Order[]> {
++    const r = await this.pagesOf(status, afterIso ?? "", LIST_ORDERS_MAX_PAGES);
++    if (!r.complete) throw new AlpacaError(`Alpaca's order list was not read to its end (${r.stoppedBy}, ${r.pages} pages)`, 0);
++    return r.orders;
++  }
+   async listOrdersWindow(afterIso: string, untilIso: string, maxPages = 10) {
+-    const seen = new Map<string, Order>();
+-    let cursor = afterIso;
+-    let pages = 0;
+-    let complete = false;
+-    while (pages < maxPages) {
+-      this.spend();
+-      const page = this.orders
+-        .filter((o) => !this.hiddenFromListing.has(o.clientOrderId))
+-        .filter((o) => {
+-          const t = o.submittedAt ?? o.createdAt ?? "";
+-          return t > cursor && t < untilIso;
+-        })
+-        .slice(0, 500)
+-        .map((o) => structuredClone(o));
+-      pages++;
+-      for (const o of page) seen.set(o.id, o);
+-      if (page.length < 500) {
+-        complete = true;
+-        break;
+-      }
+-      const lastOrder = page[page.length - 1]!;
+-      const last = lastOrder.submittedAt ?? lastOrder.createdAt;
+-      if (!last || last === cursor) break;
+-      cursor = last;
+-    }
+-    return { orders: [...seen.values()], complete, pages };
++    const r = await this.pagesOf("all", afterIso, maxPages, untilIso);
++    return { orders: r.orders, complete: r.complete, pages: r.pages };
+   }
+   async listOrdersPaged(status: "open" | "closed" | "all", afterIso: string, maxPages = 20) {
+-    const seen = new Map<string, Order>();
+-    let cursor = afterIso;
+-    let pages = 0;
+-    let complete = false;
+-    while (pages < maxPages) {
+-      const page = await this.listOrders(status, cursor);
+-      pages++;
+-      for (const o of page) seen.set(o.id, o);
+-      if (page.length < 500) {
+-        complete = true;
+-        break;
+-      }
+-      const last = page[page.length - 1]!.createdAt;
+-      if (!last || last === cursor) break;
+-      cursor = last;
+-    }
+-    return { orders: [...seen.values()], complete, pages };
++    const r = await this.pagesOf(status, afterIso, maxPages);
++    return { orders: r.orders, complete: r.complete, pages: r.pages };
+   }
+   async findOrderByClientId(id: string): Promise<Order | null> {
+     this.spend();

@@ -1,0 +1,37 @@
+not ok 2286 - through the worker: a record that throws never breaks the handover; main.ts hands the client's observer to the worker
+  ---
+  duration_ms: 4.33125
+  type: 'test'
+  location: '/private/tmp/claude-501/s/586247586514/scratchpad/wt-guard/stacks/cyrus/test/stall-ridden-2026-12-14.test.ts:288:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /new AlpacaTrading\(settings, \{ onRate: \(info\) => governor\.observe\(info\), onSend: \(path\) => budget\.onSend\(path\), onRiddenStall: \(info\) => onRidden\(info\) \}\);/. Input:
+    
+    "// The worker's entry point. Wires the real pieces together and starts the day loop.\n" +
+      '// Run from stacks/cyrus:  node src/main.ts     (on Fly.io the same command, with secrets as environment settings)\n' +
+      'import { AlpacaData } from "./alpaca-data.ts";\n' +
+      'import { AlpacaTrading, type RiddenStall } from "./alpaca-trading.ts";\n' +
+      'import { clockWords, loadSettings, secretValues } from "./config.ts";\n' +
+      'import { DiscordBot } from "./discord-bot.ts";\n' +
+      'import { ping } from "./heartbeat.ts";\n' +
+      'import { loadLocalEnv } from "./local-env.ts";\n' +
+      'import { describeError, makeLogger } from "./log.ts";\n' +
+      'import { makePool, PgStore } from "./pg-store.ts";\n' +
+      'import { makeRedactor } from "./redact.ts";\n' +
+      'import { DEFAULT_SCREEN, liveListSize, screenLiveList, newestBarDay } from "./screen.ts";\n' +
+      'import { SelfMonitor } from "./self-monitor.ts";\n' +
+      'import { LOAD_SCREEN } from "./load-mode.ts";\n' +
+      'import { TradeStream } from "./stream.ts";\n' +
+      'import { OrderStream } from "./order-stream.ts";\n' +
+      'import { OpenOrdersGuard } from "./open-orders-guard.ts";\n' +
+      'import { fetchUniverseWithNames } from "./universe.ts";\n' +
+      'import { CachingStore } from "./caching-store.ts";\n' +
+      'import { Governor } from "./governor.ts";\n' +
+      'import { RequestBudget } from "./request-budget.ts";\n' +
+# tests 3127
+# pass 3126
+# fail 1
+# cancelled 0
+# skipped 0
+# duration_ms 153657.306334
+

@@ -1,0 +1,20 @@
+missing exit | stale 0 | reread 1.2 to 1.2 (at 29750) | next 1.9 to 1.9 (at 29750) | bare 3.4 to 3.4 (at 29750) | held 0 | stuck 0 | 60 runs 3046 ms
+missing exit | stale 10000 | reread 1.2 to 1.2 (at 29750) | next 10.95 to 10.95 (at 29750) | bare 12.45 to 12.45 (at 29750) | held 0 | stuck 0 | 60 runs 3466 ms
+quick | stale 0 | reread 1.1 to 1.1 (at 29750) | next 2.1 to 14.48 (at 20250) | bare 3.6 to 15.975 (at 20250) | held 0 | stuck 0 | 60 runs 2493 ms
+quick | stale 10000 | reread 1.1 to 1.1 (at 29750) | next 10.23 to 14.48 (at 20250) | bare 11.725 to 15.975 (at 20250) | held 0 | stuck 0 | 60 runs 2771 ms
+stuck retry | stale 0 | reread 3.4 to 3.4 (at 29750) | next 3.5 to 3.5 (at 29750) | bare 5 to 5 (at 29750) | held 0 | stuck 0 | 60 runs 3862 ms
+stuck retry | stale 10000 | reread 3.4 to 3.4 (at 29750) | next 10.55 to 10.55 (at 29750) | bare 12.05 to 12.05 (at 29750) | held 0 | stuck 0 | 60 runs 4282 ms
+fresh stop | stale 0 | reread 0.2 to 0.2 (at 29750) | next 2.1 to 2.1 (at 29750) | bare 2.1 to 2.1 (at 29750) | held 2 | stuck 0 | 60 runs 2870 ms
+fresh stop | stale 10000 | reread 0.2 to 0.2 (at 29750) | next 14.88 to 14.88 (at 29750) | bare 14.875 to 14.875 (at 29750) | held 2 | stuck 0 | 60 runs 4179 ms
+exit pair | stale 0 | reread 0.2 to 0.2 (at 29750) | next 3.43 to 3.43 (at 29750) | bare 4.925 to 4.925 (at 29750) | held 0 | stuck 0 | 60 runs 3116 ms
+exit pair | stale 10000 | reread 0.2 to 0.2 (at 29750) | next 15.18 to 15.18 (at 29750) | bare 15.175 to 15.175 (at 29750) | held 2 | stuck 0 | 60 runs 4249 ms
+loss stop | stale 0 | reread 1.1 to 1.1 (at 29750) | next 3.6 to 3.63 (at 29750) | bare 5.1 to 5.125 (at 29750) | held 0 | stuck 0 | 60 runs 2511 ms
+loss stop | stale 10000 | reread 1.1 to 1.1 (at 29750) | next 13.6 to 13.63 (at 29750) | bare 15.1 to 15.125 (at 29750) | held 0 | stuck 0 | 60 runs 2612 ms
+loss stop re-sell | stale 0 | reread 9.9 to 9.9 (at 29750) | next 10 to 10 (at 29750) | bare 11.5 to 11.5 (at 29750) | held 0 | stuck 0 | 60 runs 2779 ms
+loss stop re-sell | stale 10000 | reread 9.9 to 9.9 (at 29750) | next 25 to 25 (at 29750) | bare 26.5 to 26.5 (at 29750) | held 0 | stuck 0 | 60 runs 2959 ms
+flatten | stale 0 | reread 1.2 to 1.2 (at 29750) | next 1.9 to 1.9 (at 29750) | bare 3.4 to 3.4 (at 29750) | held 0 | stuck 0 | 60 runs 2785 ms
+flatten | stale 10000 | reread 1.2 to 1.2 (at 29750) | next 11.5 to 19.6 (at 15000) | bare 13 to 21.1 (at 15000) | held 0 | stuck 0 | 60 runs 3624 ms
+mid-day close-out | stale 0 | reread 1.2 to 1.2 (at 4750) | next 1.9 to 1.9 (at 4750) | bare 3.4 to 3.4 (at 4750) | held 0 | stuck 0 | 20 runs 859 ms
+mid-day close-out | stale 10000 | reread 1.2 to 1.2 (at 4750) | next 20.13 to 25.08 (at 250) | bare 21.625 to 26.575 (at 250) | held 0 | stuck 0 | 20 runs 1094 ms
+regular close-out | stale 0 | reread 1.2 to 1.2 (at 4750) | next 1.9 to 1.9 (at 4750) | bare 3.4 to 3.4 (at 4750) | held 0 | stuck 0 | 20 runs 890 ms
+regular close-out | stale 10000 | reread 1.2 to 1.2 (at 4750) | next 20.25 to 25.2 (at 250) | bare 21.75 to 26.7 (at 250) | held 0 | stuck 0 | 20 runs 1227 ms

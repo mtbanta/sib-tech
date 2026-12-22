@@ -1,0 +1,11 @@
+caught New York date in the text # fail 1
+caught mark reads side by side # fail 1
+caught mark writes outside the turn # fail 1
+caught rows before marks # fail 1
+caught a stuck row waits without end # fail 2
+caught a late yes does not end the full alert's wait # fail 1
+caught a late yes does not end the early warning's wait # fail 1
+caught left-out rows forgotten after a failed write # fail 1
+caught silent after the clock moved back # fail 1
+caught reads stored during a post dropped # fail 1
+caught an unnamed read on the next line # fail 1

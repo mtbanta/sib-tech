@@ -1,0 +1,13 @@
+== throwaway-paging exit 0
+PROBE refused 90 s, stocks 1 sell tries 14 sold after accept (s) 3.6 overdraft 0 peak minute 60 five 10 429 0
+PROBE refused 90 s, stocks 3 sell tries 21 sold after accept (s) 3.6,8.6,13.6 overdraft 0 peak minute 60 five 10 429 0
+PROBE refused 90 s, stocks 6 sell tries 32 sold after accept (s) 5.6,10.6,15.6,20.6,56.6,61.6 overdraft 0 peak minute 60 five 10 429 0
+PROBE retry cancels 200 ms, stocks 1 protected after (s) 0.5 overdraft 2 peak minute 12 five 12 oversell 0
+PROBE retry cancels 200 ms, stocks 3 protected after (s) 0.5,6.5,12.0 overdraft 12 peak minute 42 five 14 oversell 0
+PROBE retry cancels 200 ms, stocks 6 protected after (s) 0.5,6.5,12.0,17.5,61.0,67.0 overdraft 24 peak minute 56 five 14 oversell 0
+PROBE retry cancels 2000 ms, stocks 1 protected after (s) 2.5 overdraft 14 peak minute 24 five 24 oversell 0
+PROBE retry cancels 2000 ms, stocks 3 protected after (s) 2.5,10.1,62.5 overdraft 48 peak minute 52 five 26 oversell 0
+PROBE retry cancels 2000 ms, stocks 6 protected after (s) 2.5,10.1,62.5,71.5,122.5,131.6 overdraft 96 peak minute 52 five 26 oversell 0
+PROBE retry cancels 4000 ms, stocks 1 protected after (s) 4.2 overdraft 20 peak minute 30 five 30 oversell 0
+PROBE retry cancels 4000 ms, stocks 3 protected after (s) 4.2,13.3,65.3 overdraft 66 peak minute 64 five 32 oversell 0
+PROBE retry cancels 4000 ms, stocks 6 protected after (s) 4.2,13.3,65.3,78.2,126.5,139.3 overdraft 132 peak minute 64 five 32 oversell 0

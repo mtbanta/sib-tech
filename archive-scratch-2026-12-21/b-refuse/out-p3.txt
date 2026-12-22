@@ -1,0 +1,70 @@
+quick 20000 | next 2.1 gone 3.6 stop null bare 3.6 held 0 market5- market2+
+quick 21000 | next 8.35 gone 9.85 stop null bare 9.85 held 0 market5- market2+
+quick 22000 | next 7.35 gone 8.85 stop null bare 8.85 held 0 market5- market2+
+quick 23000 | next 6.35 gone 7.85 stop null bare 7.85 held 0 market5- market2+
+quick 24000 | next 5.35 gone 6.85 stop null bare 6.85 held 0 market5- market2+
+quick 25000 | next 4.35 gone 5.85 stop null bare 5.85 held 0 market5- market2+
+quick 26000 | next 3.6 gone 5.1 stop null bare 5.1 held 0 market5- market2+
+quick 27000 | next 3.6 gone 5.1 stop null bare 5.1 held 0 market5- market2+
+quick 28000 | next 2.1 gone 3.6 stop null bare 3.6 held 0 market5- market2+
+quick 29000 | next 2.1 gone 3.6 stop null bare 3.6 held 0 market5- market2+
+exit pair 20000 | next 3.4 gone 4.9 stop null bare 4.9 held 0 pair5- market2+
+exit pair 21000 | next 3.4 gone 4.9 stop null bare 4.9 held 0 pair5- market2+
+exit pair 22000 | next 3.4 gone 4.9 stop null bare 4.9 held 0 pair5- market2+
+exit pair 23000 | next 3.4 gone 4.9 stop null bare 4.9 held 0 pair5- market2+
+exit pair 24000 | next 3.4 gone 4.9 stop null bare 4.9 held 0 pair5- market2+
+exit pair 25000 | next 3.4 gone 4.9 stop null bare 4.9 held 0 pair5- market2+
+exit pair 26000 | next 3.4 gone 4.9 stop null bare 4.9 held 0 pair5- market2+
+exit pair 27000 | next 3.4 gone 4.9 stop null bare 4.9 held 0 pair5- market2+
+exit pair 28000 | next 3.4 gone 4.9 stop null bare 4.9 held 0 pair5- market2+
+exit pair 29000 | next 3.4 gone 4.9 stop null bare 4.9 held 0 pair5- market2+
+fresh stop 20000 | next 2.1 gone null stop 2.1 bare 2.1 held 2 stop5- stop2+
+fresh stop 21000 | next 2.1 gone null stop 2.1 bare 2.1 held 2 stop5- stop2+
+fresh stop 22000 | next 2.1 gone null stop 2.1 bare 2.1 held 2 stop5- stop2+
+fresh stop 23000 | next 2.1 gone null stop 2.1 bare 2.1 held 2 stop5- stop2+
+fresh stop 24000 | next 2.1 gone null stop 2.1 bare 2.1 held 2 stop5- stop2+
+fresh stop 25000 | next 2.1 gone null stop 2.1 bare 2.1 held 2 stop5- stop2+
+fresh stop 26000 | next 2.1 gone null stop 2.1 bare 2.1 held 2 stop5- stop2+
+fresh stop 27000 | next 2.1 gone null stop 2.1 bare 2.1 held 2 stop5- stop2+
+fresh stop 28000 | next 2.1 gone null stop 2.1 bare 2.1 held 2 stop5- stop2+
+fresh stop 29000 | next 2.1 gone null stop 2.1 bare 2.1 held 2 stop5- stop2+
+missing exit 20000 | next 1.9 gone 3.4 stop null bare 3.4 held 0 market5- market2+
+missing exit 21000 | next 1.9 gone 3.4 stop null bare 3.4 held 0 market5- market2+
+missing exit 22000 | next 1.9 gone 3.4 stop null bare 3.4 held 0 market5- market2+
+missing exit 23000 | next 1.9 gone 3.4 stop null bare 3.4 held 0 market5- market2+
+missing exit 24000 | next 1.9 gone 3.4 stop null bare 3.4 held 0 market5- market2+
+missing exit 25000 | next 1.9 gone 3.4 stop null bare 3.4 held 0 market5- market2+
+missing exit 26000 | next 1.9 gone 3.4 stop null bare 3.4 held 0 market5- market2+
+missing exit 27000 | next 1.9 gone 3.4 stop null bare 3.4 held 0 market5- market2+
+missing exit 28000 | next 1.9 gone 3.4 stop null bare 3.4 held 0 market5- market2+
+missing exit 29000 | next 1.9 gone 3.4 stop null bare 3.4 held 0 market5- market2+
+stuck retry 20000 | next 3.5 gone 5 stop null bare 5 held 0 market5- market2+
+stuck retry 21000 | next 3.5 gone 5 stop null bare 5 held 0 market5- market2+
+stuck retry 22000 | next 3.5 gone 5 stop null bare 5 held 0 market5- market2+
+stuck retry 23000 | next 3.5 gone 5 stop null bare 5 held 0 market5- market2+
+stuck retry 24000 | next 3.5 gone 5 stop null bare 5 held 0 market5- market2+
+stuck retry 25000 | next 3.5 gone 5 stop null bare 5 held 0 market5- market2+
+stuck retry 26000 | next 3.5 gone 5 stop null bare 5 held 0 market5- market2+
+stuck retry 27000 | next 3.5 gone 5 stop null bare 5 held 0 market5- market2+
+stuck retry 28000 | next 3.5 gone 5 stop null bare 5 held 0 market5- market2+
+stuck retry 29000 | next 3.5 gone 5 stop null bare 5 held 0 market5- market2+
+loss stop 20000 | next 3.6 gone 5.1 stop null bare 5.1 held 0 market5- market2+
+loss stop 21000 | next 3.6 gone 5.1 stop null bare 5.1 held 0 market5- market2+
+loss stop 22000 | next 3.6 gone 5.1 stop null bare 5.1 held 0 market5- market2+
+loss stop 23000 | next 3.6 gone 5.1 stop null bare 5.1 held 0 market5- market2+
+loss stop 24000 | next 3.6 gone 5.1 stop null bare 5.1 held 0 market5- market2+
+loss stop 25000 | next 3.6 gone 5.1 stop null bare 5.1 held 0 market5- market2+
+loss stop 26000 | next 3.6 gone 5.1 stop null bare 5.1 held 0 market5- market2+
+loss stop 27000 | next 3.6 gone 5.1 stop null bare 5.1 held 0 market5- market2+
+loss stop 28000 | next 3.6 gone 5.1 stop null bare 5.1 held 0 market5- market2+
+loss stop 29000 | next 3.6 gone 5.1 stop null bare 5.1 held 0 market5- market2+
+loss stop re-sell 20000 | next 10 gone 11.5 stop null bare 11.5 held 0 market5- market2+
+loss stop re-sell 21000 | next 10 gone 11.5 stop null bare 11.5 held 0 market5- market2+
+loss stop re-sell 22000 | next 10 gone 11.5 stop null bare 11.5 held 0 market5- market2+
+loss stop re-sell 23000 | next 10 gone 11.5 stop null bare 11.5 held 0 market5- market2+
+loss stop re-sell 24000 | next 10 gone 11.5 stop null bare 11.5 held 0 market5- market2+
+loss stop re-sell 25000 | next 10 gone 11.5 stop null bare 11.5 held 0 market5- market2+
+loss stop re-sell 26000 | next 10 gone 11.5 stop null bare 11.5 held 0 market5- market2+
+loss stop re-sell 27000 | next 10 gone 11.5 stop null bare 11.5 held 0 market5- market2+
+loss stop re-sell 28000 | next 10 gone 11.5 stop null bare 11.5 held 0 market5- market2+
+loss stop re-sell 29000 | next 10 gone 11.5 stop null bare 11.5 held 0 market5- market2+

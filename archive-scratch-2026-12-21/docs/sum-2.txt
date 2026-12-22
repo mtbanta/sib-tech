@@ -1,0 +1,37 @@
+34|M|Leftover shares whose stop is gone are rechecked at 0.5, 1, 2, then every 2 seconds, for up to 30 seconds (the list-lag looks of the protection loop).
+35|RD|A finding about the build log or a test's label only does not block a deploy: record it and fix it after; a finding about code, behavior or a test that does not test what it claims still blocks.
+36|M|One shared request budget and one protection loop: urgent sales (P1: no confirmed stop, close-out retries, loss-stop re-sells) may go below the reserve of 80 down to 20, rechecks and lookups (P2) stop at 80; at most 15 requests in 5 seconds; first tries are never refused; the end-of-day close-out retry is never refused from 2:58 PM CT. Design in `builds/c2-redesign-2026-11-14.md`.
+37|M|A stuck retry runs one round, the next as soon as the budget has room and at least 2 seconds later; unclear stop lookups are urgent work (floor 20); a remainder whose take-profit our own cleanup cancelled still gets its fresh stop, not a market sale.
+38|M|While a stuck retry waits for room, list-lag rechecks may draw on the request budget only if they leave room for it.
+39|MR|A counter records when the low-priority hold is in force (logging only).
+40|MG|An order check runs right after the live-update connection reconnects; the missing fast-sale outcome is recorded; the morning line's count is fixed.
+41|GD|The bot recognizes "Yes, deploy <commit> now." in `commands` and only acknowledges it; it never acts on it.
+42|M|Load-day entries are priced at the price seen plus 1 cent; the request reserve stays 80, as no lower figure passed.
+43|MRG|The gate's account view keeps its own refresh (about 15 seconds is fine); the builder keeps building without waiting and sends questions together, each with a recommendation, unless one blocks all progress.
+44|M|Plus 1 cent entries apply in every load window, the afternoon one on a normal day included.
+45|MR|Alpaca's own waits in a close-out are accepted and measured daily; the largest-position limit is checked at the price seen.
+46|MR|Whole-account selling stays one sale at a time, no side-by-side sales (single-stock sales changed later, see the change 1 entries); the pass rule for simulations and reviews: no rate-limit answer on a sale, cancel or close-out step or delaying a sale, at most 2 isolated ones on low-priority requests.
+47|MR|A flatten or close-out sends each cancel once, then waits for a live update or one lookup; the close-out time is a setting; the 15-in-5-seconds logging gap is fixed. Protect-first and close-out retries ahead of stuck retries are built but switched off.
+48|MGRDA|Priority for any judgment call: fastest protection of positions without a stop first, then fewest rate-limit answers on sale, cancel or close-out steps, then entries a minute.
+49|MG|The cancel fix's trade-off is accepted (rare small losses, a slower sale after repeated cancel failures); the regular close-out posts NOT FLAT after 3 minutes while it keeps waiting; close-out first tries are not paced.
+50|M|While a stuck sale waits for request room, new entries give way (the governor holds them back).
+51|M|Stuck sales may use 60 requests a minute of a shared budget of 75, urgent work keeping its 15; the 15 second limit's sale counts as a stuck sale; no time cap on holding entries back.
+52|MRD|The cheap stuck retry (admitted at 10 requests, sends 3, gives back 7); the loss stop's re-sells may use the whole shared 75; the stack is frozen except bug fixes and what the paper tests show is needed; the next phase is the strategy.
+53|M|Close-out retries are held to 60 requests a minute inside the shared 75.
+54|M|`load afternoon` may start again the same day after Michael's own `stop` or `flatten` ended the window early, only while flat and before 1:30 PM.
+55|M|Further `load afternoon` restarts are allowed, each needing his own `stop` or `flatten` inside the window, flat, the earlier close-out finished, before 1:30 PM.
+56|MR|Every moved take-profit in live trading is logged: accepted, stop cancelled by Alpaca, time to fill (`take_profit_moved`).
+57|M|The moved take-profit, used first in every whole-account sale and in close-out retries of named symbols: one bracket covering the whole holding, through the sell gate and request budget, no retry, falling back to cancel-and-sell, one stored row a move. Its price, margin and wait were changed later (entries 62 and the 2026-12-08 ones).
+58|M|All whole-account sales, the afternoon window's and the emergency close-outs included, use the moved take-profit; being flat a few seconds later is accepted; load positions qualify by the same rule.
+59|MGR|`load afternoon stop N take M` sets that window's exits (stop 2 to 10 cents, take-profit 1 to 10), that window only, and the reply shows both; the reviews report every moved take-profit's row.
+60|MR|In a whole-account close-out, waits in the stack's own one-at-a-time sale queue do not fail the 5-second rule; they are reported apart with each position's time without a stop.
+61|MR|Store why each position was skipped for the moved take-profit and whether the backup step actually sold.
+62|MR|The moved take-profit's margin is 2 cents above the stop; each close-out's start and its move step's start are recorded; the false "late" record is labelled.
+63|M|The quote-check skip for the moved take-profit stays as worded: skipped when the take-profit is less than the margin plus 1 cent above the stop.
+64|M|Every close-out starts on a timer at its due time, not on the next 5-second pass.
+65|M|Near-term, not built: the carried-position sale gives way to any running close-out, so only one sale path runs at a time.
+66|MDR|Each Alpaca read's time is recorded in the close-out's sale; the deploy-check tool lives in the repo, reviewed, and that version is used for every deploy.
+67|MGD|The exit pair for leftover shares: take-profit at the original price; if refused, a plain stop, then a market sale; if its take-profit fills only partly, the rest is sold at market with no second pair. The off-hours deploy checker refuses from 8:00 AM CT to the open on trading days; rollbacks go through the reviewed checker. `pair on` and `pair off` were extended later (entry 78).
+68|M|At most one exit pair try a position; after a refusal, the plain stop, then the market sale.
+69|MR|Every fresh stop records when the old stop was known gone, when the new one was sent and when Alpaca accepted it; the trial tool waits for the stop's final status and takes the symbols as an option.
+70|MR|The two cancel times stay in the fresh-stop times.

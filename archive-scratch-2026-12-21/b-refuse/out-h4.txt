@@ -1,0 +1,12 @@
+Warning: Detected unsettled top-level await at file:///private/tmp/claude-501/s/586247586514/scratchpad/b-refuse/hang3.mjs:31
+    await scenario("mid-day close-out", { held: 5, left: 2, staleMs: 10_000, passMs: x });
+    ^
+
+
+
+
+pending at run 158 
+  158 Worker.pass()
+  158 Worker.tick()
+  158 Worker.limitsFlow() 
+recent settled seq 98913

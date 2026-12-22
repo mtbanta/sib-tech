@@ -1,0 +1,484 @@
+missing exit {"held":5,"left":2,"cause":"hand"} | read 1.2 next 1.9 gone 3.4 stop null bare 3.4 selling 1.5 held 0 asks market5-@0 market2+@1.9 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **AAA: I could not confirm a live protective stop, so I sold it.**
+Paper trading only.
+missing exit {"held":5,"left":2,"cause":"exit"} | read 1.2 next 1.9 gone 3.4 stop null bare 3.4 selling 1.5 held 0 asks market5-@0 market2+@1.9 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **AAA: I could not confirm a live protective stop, so I sold it.**
+Paper trading only.
+missing exit {"held":5,"left":0,"cause":"hand"} | read 1.2 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 {"stuck":0,"wakes":0,"liquidating":false}
+missing exit {"held":5,"left":0,"cause":"exit"} | read 1.2 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 {"stuck":0,"wakes":0,"liquidating":false}
+missing exit {"held":50,"left":49,"cause":"hand"} | read 1.2 next 1.9 gone 3.4 stop null bare 3.4 selling 1.5 held 0 asks market50-@0 market49+@1.9 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **AAA: I could not confirm a live protective stop, so I sold it.**
+Paper trading only.
+missing exit {"held":50,"left":49,"cause":"exit"} | read 1.2 next 1.9 gone 3.4 stop null bare 3.4 selling 1.5 held 0 asks market50-@0 market49+@1.9 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **AAA: I could not confirm a live protective stop, so I sold it.**
+Paper trading only.
+missing exit {"held":5,"left":2,"cause":"hand","staleMs":500} | read 1.2 next 1.9 gone 3.4 stop null bare 3.4 selling 1.5 held 0 asks market5-@0 market2+@1.9 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **AAA: I could not confirm a live protective stop, so I sold it.**
+Paper trading only.
+missing exit {"held":5,"left":2,"cause":"exit","staleMs":500} | read 1.2 next 1.9 gone 3.4 stop null bare 3.4 selling 1.5 held 0 asks market5-@0 market2+@1.9 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **AAA: I could not confirm a live protective stop, so I sold it.**
+Paper trading only.
+missing exit {"held":5,"left":2,"cause":"hand","staleMs":2000} | read 1.2 next 3.8 gone 5.3 stop null bare 5.3 selling 1.5 held 0 asks market5-@0 market5-@1.9 market2+@3.8 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **AAA: I could not confirm a live protective stop.** I sent a sell for its 2 shares; Alpaca has not filled it yet. I will say when it has.
+Paper trading only.
+   ALERT **AAA: the sale of its 2 shares has filled.**
+Paper trading only.
+missing exit {"held":5,"left":2,"cause":"exit","staleMs":2000} | read 1.2 next 3.8 gone 5.3 stop null bare 5.3 selling 1.5 held 0 asks market5-@0 market5-@1.9 market2+@3.8 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **AAA: I could not confirm a live protective stop.** I sent a sell for its 2 shares; Alpaca has not filled it yet. I will say when it has.
+Paper trading only.
+   ALERT **AAA: the sale of its 2 shares has filled.**
+Paper trading only.
+missing exit {"held":5,"left":2,"cause":"hand","staleMs":10000} | read 1.2 next 10.9 gone 12.4 stop null bare 12.4 selling 1.5 held 0 asks market5-@0 market5-@1.9 market5-@3.8 market5-@7.4 market2+@10.9 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 5 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 3: AAA: insufficient qty available for order (requested: 5, available: 2)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: sold (19 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+missing exit {"held":5,"left":2,"cause":"exit","staleMs":10000} | read 1.2 next 7.4 gone 8.9 stop null bare 8.9 selling 1.5 held 0 asks market5-@0 market5-@1.9 market5-@3.8 market2+@7.4 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 5 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 3: AAA: insufficient qty available for order (requested: 5, available: 2)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: sold (9 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+missing exit {"held":5,"left":0,"cause":"hand","staleMs":10000} | read 1.2 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 market5-@1.9 market5-@3.8 market5-@7.4 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 5 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 3: AAA: insufficient qty available for order (requested: 5, available: 0)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: no longer held (6 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+missing exit {"held":5,"left":0,"cause":"exit","staleMs":10000} | read 1.2 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 market5-@1.9 market5-@3.8 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 5 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 3: AAA: insufficient qty available for order (requested: 5, available: 0)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: no longer held (2 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+quick {"held":5,"left":2,"cause":"hand"} | read 1.1 next 4.65 gone 6.15 stop null bare 6.15 selling 1.5 held 0 asks market5-@0 market2+@4.65 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 2 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 1: AAA: insufficient qty available for order (requested: 5, available: 2)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: sold (18 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+quick {"held":5,"left":2,"cause":"exit"} | read 1.1 next 4.65 gone 6.15 stop null bare 6.15 selling 1.5 held 0 asks market5-@0 market2+@4.65 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 2 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 1: AAA: insufficient qty available for order (requested: 5, available: 2)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: sold (18 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+quick {"held":5,"left":0,"cause":"hand"} | read 1.1 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 {"stuck":0,"wakes":0,"liquidating":false}
+quick {"held":5,"left":0,"cause":"exit"} | read 1.1 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 {"stuck":0,"wakes":0,"liquidating":false}
+quick {"held":50,"left":49,"cause":"hand"} | read 1.1 next 4.65 gone 6.15 stop null bare 6.15 selling 1.5 held 0 asks market50-@0 market49+@4.65 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 49 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 1: AAA: insufficient qty available for order (requested: 50, available: 49)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: sold (18 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+quick {"held":50,"left":49,"cause":"exit"} | read 1.1 next 4.65 gone 6.15 stop null bare 6.15 selling 1.5 held 0 asks market50-@0 market49+@4.65 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 49 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 1: AAA: insufficient qty available for order (requested: 50, available: 49)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: sold (18 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+quick {"held":5,"left":2,"cause":"hand","staleMs":500} | read 1.1 next 4.65 gone 6.15 stop null bare 6.15 selling 1.5 held 0 asks market5-@0 market2+@4.65 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 2 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 1: AAA: insufficient qty available for order (requested: 5, available: 2)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: sold (18 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+quick {"held":5,"left":2,"cause":"exit","staleMs":500} | read 1.1 next 4.65 gone 6.15 stop null bare 6.15 selling 1.5 held 0 asks market5-@0 market2+@4.65 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 2 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 1: AAA: insufficient qty available for order (requested: 5, available: 2)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: sold (18 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+quick {"held":5,"left":2,"cause":"hand","staleMs":2000} | read 1.1 next 4.65 gone 6.15 stop null bare 6.15 selling 1.5 held 0 asks market5-@0 market2+@4.65 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 5 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 1: AAA: insufficient qty available for order (requested: 5, available: 2)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: sold (18 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+quick {"held":5,"left":2,"cause":"exit","staleMs":2000} | read 1.1 next 4.65 gone 6.15 stop null bare 6.15 selling 1.5 held 0 asks market5-@0 market2+@4.65 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 5 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 1: AAA: insufficient qty available for order (requested: 5, available: 2)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: sold (18 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+quick {"held":5,"left":2,"cause":"hand","staleMs":10000} | read 1.1 next 11.65 gone 13.15 stop null bare 13.15 selling 1.5 held 0 asks market5-@0 market5-@4.65 market5-@8.15 market2+@11.65 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 5 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 1: AAA: insufficient qty available for order (requested: 5, available: 2)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: sold (18 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+quick {"held":5,"left":2,"cause":"exit","staleMs":10000} | read 1.1 next 4.65 gone 6.15 stop null bare 6.15 selling 1.5 held 0 asks market5-@0 market2+@4.65 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 5 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 1: AAA: insufficient qty available for order (requested: 5, available: 2)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: sold (18 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+quick {"held":5,"left":0,"cause":"hand","staleMs":10000} | read 1.1 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 market5-@4.65 market5-@8.15 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 5 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 1: AAA: insufficient qty available for order (requested: 5, available: 0)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: no longer held (10 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+quick {"held":5,"left":0,"cause":"exit","staleMs":10000} | read 1.1 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 5 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 1: AAA: insufficient qty available for order (requested: 5, available: 0)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: no longer held (3 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+stuck retry {"held":5,"left":2,"cause":"hand"} | read 1.15 next 3.5 gone 5 stop null bare 5 selling 1.5 held 0 asks market5-@0 market2+@3.5 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 5 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 3: AAA: refused for another reason (test)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: sold (19 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+stuck retry {"held":5,"left":2,"cause":"exit"} | read 1.15 next 3.5 gone 5 stop null bare 5 selling 1.5 held 0 asks market5-@0 market2+@3.5 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 5 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 3: AAA: refused for another reason (test)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: sold (19 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+stuck retry {"held":5,"left":0,"cause":"hand"} | read 1.15 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 5 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 3: AAA: refused for another reason (test)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: no longer held (7 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+stuck retry {"held":5,"left":0,"cause":"exit"} | read 1.15 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 5 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 3: AAA: refused for another reason (test)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: no longer held (7 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+stuck retry {"held":50,"left":49,"cause":"hand"} | read 1.15 next 3.5 gone 5 stop null bare 5 selling 1.5 held 0 asks market50-@0 market49+@3.5 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 50 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 3: AAA: refused for another reason (test)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: sold (19 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+stuck retry {"held":50,"left":49,"cause":"exit"} | read 1.15 next 3.5 gone 5 stop null bare 5 selling 1.5 held 0 asks market50-@0 market49+@3.5 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 50 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 3: AAA: refused for another reason (test)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: sold (19 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+stuck retry {"held":5,"left":2,"cause":"hand","staleMs":500} | read 1.15 next 3.5 gone 5 stop null bare 5 selling 1.5 held 0 asks market5-@0 market2+@3.5 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 5 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 3: AAA: refused for another reason (test)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: sold (19 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+stuck retry {"held":5,"left":2,"cause":"exit","staleMs":500} | read 1.15 next 3.5 gone 5 stop null bare 5 selling 1.5 held 0 asks market5-@0 market2+@3.5 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 5 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 3: AAA: refused for another reason (test)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: sold (19 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+stuck retry {"held":5,"left":2,"cause":"hand","staleMs":2000} | read 1.15 next 3.5 gone 5 stop null bare 5 selling 1.5 held 0 asks market5-@0 market2+@3.5 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 5 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 3: AAA: refused for another reason (test)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: sold (19 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+stuck retry {"held":5,"left":2,"cause":"exit","staleMs":2000} | read 1.15 next 3.5 gone 5 stop null bare 5 selling 1.5 held 0 asks market5-@0 market2+@3.5 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 5 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 3: AAA: refused for another reason (test)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: sold (19 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+stuck retry {"held":5,"left":2,"cause":"hand","staleMs":10000} | read 1.15 next 10.5 gone 12 stop null bare 12 selling 1.5 held 0 asks market5-@0 market5-@3.5 market5-@7 market2+@10.5 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 5 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 3: AAA: refused for another reason (test)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: sold (29 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+stuck retry {"held":5,"left":2,"cause":"exit","staleMs":10000} | read 1.15 next 3.5 gone 5 stop null bare 5 selling 1.5 held 0 asks market5-@0 market2+@3.5 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 5 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 3: AAA: refused for another reason (test)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: sold (19 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+stuck retry {"held":5,"left":0,"cause":"hand","staleMs":10000} | read 1.15 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 market5-@3.5 market5-@7 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 5 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 3: AAA: refused for another reason (test)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: no longer held (16 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+stuck retry {"held":5,"left":0,"cause":"exit","staleMs":10000} | read 1.15 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 5 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 3: AAA: refused for another reason (test)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: no longer held (7 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+fresh stop {"held":5,"left":2,"cause":"hand"} | read 0.2 next 2.1 gone null stop 2.1 bare 2.1 selling 0 held 2 asks stop5-@0 stop2+@2.1 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: refused a sell of 5 AAA (stop cancelled after a partial take-profit): 2 held, 0 already being sold, so 2 can be sold.** A sell larger than the position would be a short sale, and this stack is long only. Nothing was sent.
+Paper trading only.
+fresh stop {"held":5,"left":2,"cause":"exit"} | read 0.2 next 2.1 gone null stop 2.1 bare 2.1 selling 0 held 2 asks stop5-@0 stop2+@2.1 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: refused a sell of 5 AAA (stop cancelled after a partial take-profit): 2 held, 0 already being sold, so 2 can be sold.** A sell larger than the position would be a short sale, and this stack is long only. Nothing was sent.
+Paper trading only.
+fresh stop {"held":5,"left":0,"cause":"hand"} | read 0.2 next null gone 0 stop null bare 0 selling 0 held 0 asks stop5-@0 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: refused a sell of 5 AAA (stop cancelled after a partial take-profit): 0 held, 0 already being sold, so 0 can be sold.** A sell larger than the position would be a short sale, and this stack is long only. Nothing was sent.
+Paper trading only.
+fresh stop {"held":5,"left":0,"cause":"exit"} | read 0.2 next null gone 0 stop null bare 0 selling 0 held 0 asks stop5-@0 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: refused a sell of 5 AAA (stop cancelled after a partial take-profit): 0 held, 0 already being sold, so 0 can be sold.** A sell larger than the position would be a short sale, and this stack is long only. Nothing was sent.
+Paper trading only.
+fresh stop {"held":50,"left":49,"cause":"hand"} | read 0.2 next 2.1 gone null stop 2.1 bare 2.1 selling 0 held 49 asks stop50-@0 stop49+@2.1 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: refused a sell of 50 AAA (stop cancelled after a partial take-profit): 49 held, 0 already being sold, so 49 can be sold.** A sell larger than the position would be a short sale, and this stack is long only. Nothing was sent.
+Paper trading only.
+fresh stop {"held":50,"left":49,"cause":"exit"} | read 0.2 next 2.1 gone null stop 2.1 bare 2.1 selling 0 held 49 asks stop50-@0 stop49+@2.1 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: refused a sell of 50 AAA (stop cancelled after a partial take-profit): 49 held, 0 already being sold, so 49 can be sold.** A sell larger than the position would be a short sale, and this stack is long only. Nothing was sent.
+Paper trading only.
+fresh stop {"held":5,"left":2,"cause":"hand","staleMs":500} | read 0.2 next 2.2 gone null stop 2.2 bare 2.2 selling 0 held 2 asks stop5-@0 market5-@0.3 stop2+@2.2 {"stuck":0,"wakes":0,"liquidating":false}
+fresh stop {"held":5,"left":2,"cause":"exit","staleMs":500} | read 0.2 next 2.2 gone null stop 2.2 bare 2.2 selling 0 held 2 asks stop5-@0 market5-@0.3 stop2+@2.2 {"stuck":0,"wakes":0,"liquidating":false}
+fresh stop {"held":5,"left":2,"cause":"hand","staleMs":2000} | read 0.2 next 5.3 gone 6.8 stop null bare 6.8 selling 1.5 held 0 asks stop5-@0 market5-@0.3 market2+@5.3 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: refused a sell of 5 AAA (stop cancelled after a partial take-profit, as a fresh stop): 2 held, 0 already being sold, so 2 can be sold.** A sell larger than the position would be a short sale, and this stack is long only. Nothing was sent.
+Paper trading only.
+   ALERT **AAA: I could not confirm a live protective stop, so I sold it.**
+Paper trading only.
+fresh stop {"held":5,"left":2,"cause":"exit","staleMs":2000} | read 0.2 next 5.3 gone 6.8 stop null bare 6.8 selling 1.5 held 0 asks stop5-@0 market5-@0.3 market2+@5.3 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: refused a sell of 5 AAA (stop cancelled after a partial take-profit, as a fresh stop): 2 held, 0 already being sold, so 2 can be sold.** A sell larger than the position would be a short sale, and this stack is long only. Nothing was sent.
+Paper trading only.
+   ALERT **AAA: I could not confirm a live protective stop, so I sold it.**
+Paper trading only.
+fresh stop {"held":5,"left":2,"cause":"hand","staleMs":10000} | read 0.2 next 14.85 gone null stop 14.85 bare 14.85 selling 0 held 2 asks stop5-@0 market5-@0.3 stop5-@2.2 market5-@2.5 stop5-@4.4 market5-@4.7 stop5-@8.9 market5-@9.2 stop2+@14.85 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 5 shares (since 9:00 AM CT), and I could not protect or sell them yet** (Alpaca cancelled the stop when the take-profit partly filled; round 3: AAA: insufficient qty available for order (requested: 5, available: 2)). I am checking, and I will protect or sell them if still unconfirmed. I keep trying and will post again when they have a stop, are sold, or are gone.
+Paper trading only.
+   ALERT AAA: it has a fresh protective stop (9 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+fresh stop {"held":5,"left":2,"cause":"exit","staleMs":10000} | read 0.2 next 8.9 gone 10.4 stop null bare 10.4 selling 1.5 held 0 asks stop5-@0 market5-@0.3 stop5-@2.2 market5-@2.5 stop5-@4.4 market5-@4.7 market2+@8.9 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 5 shares (since 9:00 AM CT), and I could not protect or sell them yet** (Alpaca cancelled the stop when the take-profit partly filled; round 3: AAA: insufficient qty available for order (requested: 5, available: 2)). I am checking, and I will protect or sell them if still unconfirmed. I keep trying and will post again when they have a stop, are sold, or are gone.
+Paper trading only.
+   ALERT AAA: sold (4 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+fresh stop {"held":5,"left":0,"cause":"hand","staleMs":10000} | read 0.2 next null gone 0 stop null bare 0 selling 0 held 0 asks stop5-@0 market5-@0.3 stop5-@2.2 market5-@2.5 stop5-@4.4 market5-@4.7 stop5-@8.9 market5-@9.2 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 5 shares (since 9:00 AM CT), and I could not protect or sell them yet** (Alpaca cancelled the stop when the take-profit partly filled; round 3: AAA: insufficient qty available for order (requested: 5, available: 0)). I am checking, and I will protect or sell them if still unconfirmed. I keep trying and will post again when they have a stop, are sold, or are gone.
+Paper trading only.
+   ALERT AAA: its own exit orders sold the shares (5 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+fresh stop {"held":5,"left":0,"cause":"exit","staleMs":10000} | read 0.2 next null gone 0 stop null bare 0 selling 0 held 0 asks stop5-@0 market5-@0.3 stop5-@2.2 market5-@2.5 stop5-@4.4 market5-@4.7 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 5 shares (since 9:00 AM CT), and I could not protect or sell them yet** (Alpaca cancelled the stop when the take-profit partly filled; round 3: AAA: insufficient qty available for order (requested: 5, available: 0)). I am checking, and I will protect or sell them if still unconfirmed. I keep trying and will post again when they have a stop, are sold, or are gone.
+Paper trading only.
+   ALERT AAA: no longer held (2 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+exit pair {"held":5,"left":2,"cause":"hand"} | read 0.2 next 3.4 gone 4.9 stop null bare 4.9 selling 1.5 held 0 asks pair5-@0 market2+@3.4 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: refused a sell of 5 AAA (stop cancelled after a partial take-profit, as a fresh stop): 2 held, 0 already being sold, so 2 can be sold.** A sell larger than the position would be a short sale, and this stack is long only. Nothing was sent.
+Paper trading only.
+   ALERT **AAA: I could not confirm a live protective stop, so I sold it.**
+Paper trading only.
+exit pair {"held":5,"left":2,"cause":"exit"} | read 0.2 next 3.4 gone 4.9 stop null bare 4.9 selling 1.5 held 0 asks pair5-@0 market2+@3.4 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: refused a sell of 5 AAA (stop cancelled after a partial take-profit, as a fresh stop): 2 held, 0 already being sold, so 2 can be sold.** A sell larger than the position would be a short sale, and this stack is long only. Nothing was sent.
+Paper trading only.
+   ALERT **AAA: I could not confirm a live protective stop, so I sold it.**
+Paper trading only.
+exit pair {"held":5,"left":0,"cause":"hand"} | read 0.2 next null gone 0 stop null bare 0 selling 0 held 0 asks pair5-@0 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: refused a sell of 5 AAA (stop cancelled after a partial take-profit, as a fresh stop): 0 held, 0 already being sold, so 0 can be sold.** A sell larger than the position would be a short sale, and this stack is long only. Nothing was sent.
+Paper trading only.
+exit pair {"held":5,"left":0,"cause":"exit"} | read 0.2 next null gone 0 stop null bare 0 selling 0 held 0 asks pair5-@0 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: refused a sell of 5 AAA (stop cancelled after a partial take-profit, as a fresh stop): 0 held, 0 already being sold, so 0 can be sold.** A sell larger than the position would be a short sale, and this stack is long only. Nothing was sent.
+Paper trading only.
+exit pair {"held":50,"left":49,"cause":"hand"} | read 0.2 next 3.4 gone 4.9 stop null bare 4.9 selling 1.5 held 0 asks pair50-@0 market49+@3.4 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: refused a sell of 50 AAA (stop cancelled after a partial take-profit, as a fresh stop): 49 held, 0 already being sold, so 49 can be sold.** A sell larger than the position would be a short sale, and this stack is long only. Nothing was sent.
+Paper trading only.
+   ALERT **AAA: I could not confirm a live protective stop, so I sold it.**
+Paper trading only.
+exit pair {"held":50,"left":49,"cause":"exit"} | read 0.2 next 3.4 gone 4.9 stop null bare 4.9 selling 1.5 held 0 asks pair50-@0 market49+@3.4 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: refused a sell of 50 AAA (stop cancelled after a partial take-profit, as a fresh stop): 49 held, 0 already being sold, so 49 can be sold.** A sell larger than the position would be a short sale, and this stack is long only. Nothing was sent.
+Paper trading only.
+   ALERT **AAA: I could not confirm a live protective stop, so I sold it.**
+Paper trading only.
+exit pair {"held":5,"left":2,"cause":"hand","staleMs":500} | read 0.2 next 2.4 gone null stop 2.4 bare 2.4 selling 0 held 2 asks pair5-@0 stop5-@0.3 stop2+@2.4 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: refused a sell of 5 AAA (stop cancelled after a partial take-profit): 2 held, 0 already being sold, so 2 can be sold.** A sell larger than the position would be a short sale, and this stack is long only. Nothing was sent.
+Paper trading only.
+exit pair {"held":5,"left":2,"cause":"exit","staleMs":500} | read 0.2 next 2.4 gone null stop 2.4 bare 2.4 selling 0 held 2 asks pair5-@0 stop5-@0.3 stop2+@2.4 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: refused a sell of 5 AAA (stop cancelled after a partial take-profit): 2 held, 0 already being sold, so 2 can be sold.** A sell larger than the position would be a short sale, and this stack is long only. Nothing was sent.
+Paper trading only.
+exit pair {"held":5,"left":2,"cause":"hand","staleMs":2000} | read 0.2 next 2.5 gone null stop 2.5 bare 2.5 selling 0 held 2 asks pair5-@0 stop5-@0.3 market5-@0.6 stop2+@2.5 {"stuck":0,"wakes":0,"liquidating":false}
+exit pair {"held":5,"left":2,"cause":"exit","staleMs":2000} | read 0.2 next 2.5 gone null stop 2.5 bare 2.5 selling 0 held 2 asks pair5-@0 stop5-@0.3 market5-@0.6 stop2+@2.5 {"stuck":0,"wakes":0,"liquidating":false}
+exit pair {"held":5,"left":2,"cause":"hand","staleMs":10000} | read 0.2 next 15.15 gone null stop 15.15 bare 15.15 selling 0 held 2 asks pair5-@0 stop5-@0.3 market5-@0.6 stop5-@2.5 market5-@2.8 stop5-@4.7 market5-@5 stop5-@9.2 market5-@9.5 stop2+@15.15 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 5 shares (since 9:00 AM CT), and I could not protect or sell them yet** (Alpaca cancelled the stop when the take-profit partly filled; round 3: AAA: insufficient qty available for order (requested: 5, available: 2)). I am checking, and I will protect or sell them if still unconfirmed. I keep trying and will post again when they have a stop, are sold, or are gone.
+Paper trading only.
+   ALERT AAA: it has a fresh protective stop (9 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+exit pair {"held":5,"left":2,"cause":"exit","staleMs":10000} | read 0.2 next 9.2 gone 10.7 stop null bare 10.7 selling 1.5 held 0 asks pair5-@0 stop5-@0.3 market5-@0.6 stop5-@2.5 market5-@2.8 stop5-@4.7 market5-@5 market2+@9.2 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 5 shares (since 9:00 AM CT), and I could not protect or sell them yet** (Alpaca cancelled the stop when the take-profit partly filled; round 3: AAA: insufficient qty available for order (requested: 5, available: 2)). I am checking, and I will protect or sell them if still unconfirmed. I keep trying and will post again when they have a stop, are sold, or are gone.
+Paper trading only.
+   ALERT AAA: sold (4 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+exit pair {"held":5,"left":0,"cause":"hand","staleMs":10000} | read 0.2 next null gone 0 stop null bare 0 selling 0 held 0 asks pair5-@0 stop5-@0.3 market5-@0.6 stop5-@2.5 market5-@2.8 stop5-@4.7 market5-@5 stop5-@9.2 market5-@9.5 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 5 shares (since 9:00 AM CT), and I could not protect or sell them yet** (Alpaca cancelled the stop when the take-profit partly filled; round 3: AAA: insufficient qty available for order (requested: 5, available: 0)). I am checking, and I will protect or sell them if still unconfirmed. I keep trying and will post again when they have a stop, are sold, or are gone.
+Paper trading only.
+   ALERT AAA: its own exit orders sold the shares (5 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+exit pair {"held":5,"left":0,"cause":"exit","staleMs":10000} | read 0.2 next null gone 0 stop null bare 0 selling 0 held 0 asks pair5-@0 stop5-@0.3 market5-@0.6 stop5-@2.5 market5-@2.8 stop5-@4.7 market5-@5 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: I can't confirm a protective stop for AAA's 5 shares (since 9:00 AM CT), and I could not protect or sell them yet** (Alpaca cancelled the stop when the take-profit partly filled; round 3: AAA: insufficient qty available for order (requested: 5, available: 0)). I am checking, and I will protect or sell them if still unconfirmed. I keep trying and will post again when they have a stop, are sold, or are gone.
+Paper trading only.
+   ALERT AAA: no longer held (2 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+loss stop {"held":5,"left":2,"cause":"hand"} | read 1.1 next 3.5 gone 5 stop null bare 5 selling 1.5 held 0 asks market5-@0 market2+@3.5 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: daily loss stop reached but I could not sell AAA yet.** Check Alpaca now. I retry every 5 seconds.
+Paper trading only.
+loss stop {"held":5,"left":2,"cause":"exit"} | read 1.1 next 3.5 gone 5 stop null bare 5 selling 1.5 held 0 asks market5-@0 market2+@3.5 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: daily loss stop reached but I could not sell AAA yet.** Check Alpaca now. I retry every 5 seconds.
+Paper trading only.
+loss stop {"held":5,"left":0,"cause":"hand"} | read 1.1 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 {"stuck":0,"wakes":0,"liquidating":false}
+loss stop {"held":5,"left":0,"cause":"exit"} | read 1.1 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 {"stuck":0,"wakes":0,"liquidating":false}
+loss stop {"held":50,"left":49,"cause":"hand"} | read 1.1 next 3.5 gone 5 stop null bare 5 selling 1.5 held 0 asks market50-@0 market49+@3.5 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: daily loss stop reached but I could not sell AAA yet.** Check Alpaca now. I retry every 5 seconds.
+Paper trading only.
+loss stop {"held":50,"left":49,"cause":"exit"} | read 1.1 next 3.5 gone 5 stop null bare 5 selling 1.5 held 0 asks market50-@0 market49+@3.5 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: daily loss stop reached but I could not sell AAA yet.** Check Alpaca now. I retry every 5 seconds.
+Paper trading only.
+loss stop {"held":5,"left":2,"cause":"hand","staleMs":500} | read 1.1 next 3.5 gone 5 stop null bare 5 selling 1.5 held 0 asks market5-@0 market2+@3.5 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: daily loss stop reached but I could not sell AAA yet.** Check Alpaca now. I retry every 5 seconds.
+Paper trading only.
+loss stop {"held":5,"left":2,"cause":"exit","staleMs":500} | read 1.1 next 3.5 gone 5 stop null bare 5 selling 1.5 held 0 asks market5-@0 market2+@3.5 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: daily loss stop reached but I could not sell AAA yet.** Check Alpaca now. I retry every 5 seconds.
+Paper trading only.
+loss stop {"held":5,"left":2,"cause":"hand","staleMs":2000} | read 1.1 next 3.5 gone 5 stop null bare 5 selling 1.5 held 0 asks market5-@0 market2+@3.5 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: daily loss stop reached but I could not sell AAA yet.** Check Alpaca now. I retry every 5 seconds.
+Paper trading only.
+loss stop {"held":5,"left":2,"cause":"exit","staleMs":2000} | read 1.1 next 3.5 gone 5 stop null bare 5 selling 1.5 held 0 asks market5-@0 market2+@3.5 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: daily loss stop reached but I could not sell AAA yet.** Check Alpaca now. I retry every 5 seconds.
+Paper trading only.
+loss stop {"held":5,"left":2,"cause":"hand","staleMs":10000} | read 1.1 next 13.5 gone 15 stop null bare 15 selling 1.5 held 0 asks market5-@0 market5-@3.5 market2+@13.5 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: daily loss stop reached but I could not sell AAA yet.** Check Alpaca now. I retry every 5 seconds.
+Paper trading only.
+   ALERT **Michael: daily loss stop: selling is still failing (AAA).** I retry only those every 5 seconds, inside a fixed request budget. Check Alpaca now.
+Paper trading only.
+loss stop {"held":5,"left":2,"cause":"exit","staleMs":10000} | read 1.1 next 13.5 gone 15 stop null bare 15 selling 1.5 held 0 asks market5-@0 market5-@3.5 market2+@13.5 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: daily loss stop reached but I could not sell AAA yet.** Check Alpaca now. I retry every 5 seconds.
+Paper trading only.
+   ALERT **Michael: daily loss stop: selling is still failing (AAA).** I retry only those every 5 seconds, inside a fixed request budget. Check Alpaca now.
+Paper trading only.
+loss stop {"held":5,"left":0,"cause":"hand","staleMs":10000} | read 1.1 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 market5-@3.5 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: daily loss stop reached but I could not sell AAA yet.** Check Alpaca now. I retry every 5 seconds.
+Paper trading only.
+   ALERT **Michael: daily loss stop: selling is still failing (AAA).** I retry only those every 5 seconds, inside a fixed request budget. Check Alpaca now.
+Paper trading only.
+loss stop {"held":5,"left":0,"cause":"exit","staleMs":10000} | read 1.1 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 market5-@3.5 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: daily loss stop reached but I could not sell AAA yet.** Check Alpaca now. I retry every 5 seconds.
+Paper trading only.
+   ALERT **Michael: daily loss stop: selling is still failing (AAA).** I retry only those every 5 seconds, inside a fixed request budget. Check Alpaca now.
+Paper trading only.
+loss stop re-sell {"held":5,"left":2,"cause":"hand"} | read 4.7 next 10 gone 11.5 stop null bare 11.5 selling 1.5 held 0 asks market5-@0 market2+@10 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: daily loss stop reached but I could not sell AAA yet.** Check Alpaca now. I retry every 5 seconds.
+Paper trading only.
+   ALERT **Michael: daily loss stop: selling is still failing (AAA).** I retry only those every 5 seconds, inside a fixed request budget. Check Alpaca now.
+Paper trading only.
+loss stop re-sell {"held":5,"left":2,"cause":"exit"} | read 4.7 next 10 gone 11.5 stop null bare 11.5 selling 1.5 held 0 asks market5-@0 market2+@10 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: daily loss stop reached but I could not sell AAA yet.** Check Alpaca now. I retry every 5 seconds.
+Paper trading only.
+   ALERT **Michael: daily loss stop: selling is still failing (AAA).** I retry only those every 5 seconds, inside a fixed request budget. Check Alpaca now.
+Paper trading only.
+loss stop re-sell {"held":5,"left":0,"cause":"hand"} | read 4.7 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: daily loss stop reached but I could not sell AAA yet.** Check Alpaca now. I retry every 5 seconds.
+Paper trading only.
+   ALERT **Michael: daily loss stop: selling is still failing (AAA).** I retry only those every 5 seconds, inside a fixed request budget. Check Alpaca now.
+Paper trading only.
+loss stop re-sell {"held":5,"left":0,"cause":"exit"} | read 4.7 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: daily loss stop reached but I could not sell AAA yet.** Check Alpaca now. I retry every 5 seconds.
+Paper trading only.
+   ALERT **Michael: daily loss stop: selling is still failing (AAA).** I retry only those every 5 seconds, inside a fixed request budget. Check Alpaca now.
+Paper trading only.
+loss stop re-sell {"held":50,"left":49,"cause":"hand"} | read 4.7 next 10 gone 11.5 stop null bare 11.5 selling 1.5 held 0 asks market50-@0 market49+@10 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: daily loss stop reached but I could not sell AAA yet.** Check Alpaca now. I retry every 5 seconds.
+Paper trading only.
+   ALERT **Michael: daily loss stop: selling is still failing (AAA).** I retry only those every 5 seconds, inside a fixed request budget. Check Alpaca now.
+Paper trading only.
+loss stop re-sell {"held":50,"left":49,"cause":"exit"} | read 4.7 next 10 gone 11.5 stop null bare 11.5 selling 1.5 held 0 asks market50-@0 market49+@10 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: daily loss stop reached but I could not sell AAA yet.** Check Alpaca now. I retry every 5 seconds.
+Paper trading only.
+   ALERT **Michael: daily loss stop: selling is still failing (AAA).** I retry only those every 5 seconds, inside a fixed request budget. Check Alpaca now.
+Paper trading only.
+loss stop re-sell {"held":5,"left":2,"cause":"hand","staleMs":500} | read 4.7 next 10 gone 11.5 stop null bare 11.5 selling 1.5 held 0 asks market5-@0 market2+@10 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: daily loss stop reached but I could not sell AAA yet.** Check Alpaca now. I retry every 5 seconds.
+Paper trading only.
+   ALERT **Michael: daily loss stop: selling is still failing (AAA).** I retry only those every 5 seconds, inside a fixed request budget. Check Alpaca now.
+Paper trading only.
+loss stop re-sell {"held":5,"left":2,"cause":"exit","staleMs":500} | read 4.7 next 10 gone 11.5 stop null bare 11.5 selling 1.5 held 0 asks market5-@0 market2+@10 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: daily loss stop reached but I could not sell AAA yet.** Check Alpaca now. I retry every 5 seconds.
+Paper trading only.
+   ALERT **Michael: daily loss stop: selling is still failing (AAA).** I retry only those every 5 seconds, inside a fixed request budget. Check Alpaca now.
+Paper trading only.
+loss stop re-sell {"held":5,"left":2,"cause":"hand","staleMs":2000} | read 4.7 next 10 gone 11.5 stop null bare 11.5 selling 1.5 held 0 asks market5-@0 market2+@10 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: daily loss stop reached but I could not sell AAA yet.** Check Alpaca now. I retry every 5 seconds.
+Paper trading only.
+   ALERT **Michael: daily loss stop: selling is still failing (AAA).** I retry only those every 5 seconds, inside a fixed request budget. Check Alpaca now.
+Paper trading only.
+loss stop re-sell {"held":5,"left":2,"cause":"exit","staleMs":2000} | read 4.7 next 10 gone 11.5 stop null bare 11.5 selling 1.5 held 0 asks market5-@0 market2+@10 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: daily loss stop reached but I could not sell AAA yet.** Check Alpaca now. I retry every 5 seconds.
+Paper trading only.
+   ALERT **Michael: daily loss stop: selling is still failing (AAA).** I retry only those every 5 seconds, inside a fixed request budget. Check Alpaca now.
+Paper trading only.
+loss stop re-sell {"held":5,"left":2,"cause":"hand","staleMs":10000} | read 4.7 next 25 gone 26.5 stop null bare 26.5 selling 1.5 held 0 asks market5-@0 market5-@10 market2+@25 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: daily loss stop reached but I could not sell AAA yet.** Check Alpaca now. I retry every 5 seconds.
+Paper trading only.
+   ALERT **Michael: daily loss stop: selling is still failing (AAA).** I retry only those every 5 seconds, inside a fixed request budget. Check Alpaca now.
+Paper trading only.
+loss stop re-sell {"held":5,"left":2,"cause":"exit","staleMs":10000} | read 4.7 next 25 gone 26.5 stop null bare 26.5 selling 1.5 held 0 asks market5-@0 market5-@10 market2+@25 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: daily loss stop reached but I could not sell AAA yet.** Check Alpaca now. I retry every 5 seconds.
+Paper trading only.
+   ALERT **Michael: daily loss stop: selling is still failing (AAA).** I retry only those every 5 seconds, inside a fixed request budget. Check Alpaca now.
+Paper trading only.
+loss stop re-sell {"held":5,"left":0,"cause":"hand","staleMs":10000} | read 4.7 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 market5-@10 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: daily loss stop reached but I could not sell AAA yet.** Check Alpaca now. I retry every 5 seconds.
+Paper trading only.
+   ALERT **Michael: daily loss stop: selling is still failing (AAA).** I retry only those every 5 seconds, inside a fixed request budget. Check Alpaca now.
+Paper trading only.
+loss stop re-sell {"held":5,"left":0,"cause":"exit","staleMs":10000} | read 4.7 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 market5-@10 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: daily loss stop reached but I could not sell AAA yet.** Check Alpaca now. I retry every 5 seconds.
+Paper trading only.
+   ALERT **Michael: daily loss stop: selling is still failing (AAA).** I retry only those every 5 seconds, inside a fixed request budget. Check Alpaca now.
+Paper trading only.
+flatten {"held":5,"left":2,"cause":"hand"} | read 1.2 next 1.9 gone 3.4 stop null bare 3.4 selling 1.5 held 0 asks market5-@0 market2+@1.9 {"stuck":0,"wakes":0,"liquidating":false}
+flatten {"held":5,"left":2,"cause":"exit"} | read 1.2 next 1.9 gone 3.4 stop null bare 3.4 selling 1.5 held 0 asks market5-@0 market2+@1.9 {"stuck":0,"wakes":0,"liquidating":false}
+flatten {"held":5,"left":0,"cause":"hand"} | read 1.2 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 {"stuck":0,"wakes":0,"liquidating":false}
+flatten {"held":5,"left":0,"cause":"exit"} | read 1.2 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 {"stuck":0,"wakes":0,"liquidating":false}
+flatten {"held":50,"left":49,"cause":"hand"} | read 1.2 next 1.9 gone 3.4 stop null bare 3.4 selling 1.5 held 0 asks market50-@0 market49+@1.9 {"stuck":0,"wakes":0,"liquidating":false}
+flatten {"held":50,"left":49,"cause":"exit"} | read 1.2 next 1.9 gone 3.4 stop null bare 3.4 selling 1.5 held 0 asks market50-@0 market49+@1.9 {"stuck":0,"wakes":0,"liquidating":false}
+flatten {"held":5,"left":2,"cause":"hand","staleMs":500} | read 1.2 next 1.9 gone 3.4 stop null bare 3.4 selling 1.5 held 0 asks market5-@0 market2+@1.9 {"stuck":0,"wakes":0,"liquidating":false}
+flatten {"held":5,"left":2,"cause":"exit","staleMs":500} | read 1.2 next 1.9 gone 3.4 stop null bare 3.4 selling 1.5 held 0 asks market5-@0 market2+@1.9 {"stuck":0,"wakes":0,"liquidating":false}
+flatten {"held":5,"left":2,"cause":"hand","staleMs":2000} | read 1.2 next 3.8 gone 5.3 stop null bare 5.3 selling 1.5 held 0 asks market5-@0 market5-@1.9 market2+@3.8 {"stuck":0,"wakes":0,"liquidating":false}
+flatten {"held":5,"left":2,"cause":"exit","staleMs":2000} | read 1.2 next 3.8 gone 5.3 stop null bare 5.3 selling 1.5 held 0 asks market5-@0 market5-@1.9 market2+@3.8 {"stuck":0,"wakes":0,"liquidating":false}
+flatten {"held":5,"left":2,"cause":"hand","staleMs":10000} | read 1.2 next 14.4 gone 15.9 stop null bare 15.9 selling 1.5 held 0 asks market5-@0 market5-@1.9 market5-@3.8 market5-@5.7 market2+@14.4 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **AAA: I could not confirm a live protective stop, so I sold it.**
+Paper trading only.
+flatten {"held":5,"left":2,"cause":"exit","staleMs":10000} | read 1.2 next 14.4 gone 15.9 stop null bare 15.9 selling 1.5 held 0 asks market5-@0 market5-@1.9 market5-@3.8 market5-@5.7 market2+@14.4 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **AAA: I could not confirm a live protective stop, so I sold it.**
+Paper trading only.
+flatten {"held":5,"left":0,"cause":"hand","staleMs":10000} | read 1.2 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 market5-@1.9 market5-@3.8 market5-@5.7 {"stuck":0,"wakes":0,"liquidating":false}
+flatten {"held":5,"left":0,"cause":"exit","staleMs":10000} | read 1.2 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 market5-@1.9 market5-@3.8 market5-@5.7 {"stuck":0,"wakes":0,"liquidating":false}
+mid-day close-out {"held":5,"left":2,"cause":"hand"} | read 1.2 next 1.9 gone 3.4 stop null bare 3.4 selling 1.5 held 0 asks market5-@0 market2+@1.9 {"stuck":0,"wakes":0,"liquidating":false}
+mid-day close-out {"held":5,"left":2,"cause":"exit"} | read 1.2 next 1.9 gone 3.4 stop null bare 3.4 selling 1.5 held 0 asks market5-@0 market2+@1.9 {"stuck":0,"wakes":0,"liquidating":false}
+mid-day close-out {"held":5,"left":0,"cause":"hand"} | read 1.2 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 {"stuck":0,"wakes":0,"liquidating":false}
+mid-day close-out {"held":5,"left":0,"cause":"exit"} | read 1.2 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 {"stuck":0,"wakes":0,"liquidating":false}
+mid-day close-out {"held":50,"left":49,"cause":"hand"} | read 1.2 next 1.9 gone 3.4 stop null bare 3.4 selling 1.5 held 0 asks market50-@0 market49+@1.9 {"stuck":0,"wakes":0,"liquidating":false}
+mid-day close-out {"held":50,"left":49,"cause":"exit"} | read 1.2 next 1.9 gone 3.4 stop null bare 3.4 selling 1.5 held 0 asks market50-@0 market49+@1.9 {"stuck":0,"wakes":0,"liquidating":false}
+mid-day close-out {"held":5,"left":2,"cause":"hand","staleMs":500} | read 1.2 next 1.9 gone 3.4 stop null bare 3.4 selling 1.5 held 0 asks market5-@0 market2+@1.9 {"stuck":0,"wakes":0,"liquidating":false}
+mid-day close-out {"held":5,"left":2,"cause":"exit","staleMs":500} | read 1.2 next 1.9 gone 3.4 stop null bare 3.4 selling 1.5 held 0 asks market5-@0 market2+@1.9 {"stuck":0,"wakes":0,"liquidating":false}
+mid-day close-out {"held":5,"left":2,"cause":"hand","staleMs":2000} | read 1.2 next 3.8 gone 5.3 stop null bare 5.3 selling 1.5 held 0 asks market5-@0 market5-@1.9 market2+@3.8 {"stuck":0,"wakes":0,"liquidating":false}
+mid-day close-out {"held":5,"left":2,"cause":"exit","staleMs":2000} | read 1.2 next 3.8 gone 5.3 stop null bare 5.3 selling 1.5 held 0 asks market5-@0 market5-@1.9 market2+@3.8 {"stuck":0,"wakes":0,"liquidating":false}
+mid-day close-out {"held":5,"left":2,"cause":"hand","staleMs":10000} | read 1.2 next 20 gone 21.5 stop null bare 21.5 selling 1.5 held 0 asks market5-@0 market5-@1.9 market5-@3.8 market5-@5.7 market2+@20 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: the mid-day close-out is NOT FLAT yet: AAA.** New entries stay paused. I keep trying (20 seconds apart, longer while nothing sells, at most a minute) within 60 Alpaca requests a minute. No deploy until the account is flat.
+Paper trading only.
+mid-day close-out {"held":5,"left":2,"cause":"exit","staleMs":10000} | read 1.2 next 20 gone 21.5 stop null bare 21.5 selling 1.5 held 0 asks market5-@0 market5-@1.9 market5-@3.8 market5-@5.7 market2+@20 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: the mid-day close-out is NOT FLAT yet: AAA.** New entries stay paused. I keep trying (20 seconds apart, longer while nothing sells, at most a minute) within 60 Alpaca requests a minute. No deploy until the account is flat.
+Paper trading only.
+mid-day close-out {"held":5,"left":0,"cause":"hand","staleMs":10000} | read 1.2 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 market5-@1.9 market5-@3.8 market5-@5.7 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: the mid-day close-out is NOT FLAT yet: AAA.** New entries stay paused. I keep trying (20 seconds apart, longer while nothing sells, at most a minute) within 60 Alpaca requests a minute. No deploy until the account is flat.
+Paper trading only.
+mid-day close-out {"held":5,"left":0,"cause":"exit","staleMs":10000} | read 1.2 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 market5-@1.9 market5-@3.8 market5-@5.7 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: the mid-day close-out is NOT FLAT yet: AAA.** New entries stay paused. I keep trying (20 seconds apart, longer while nothing sells, at most a minute) within 60 Alpaca requests a minute. No deploy until the account is flat.
+Paper trading only.
+regular close-out {"held":5,"left":2,"cause":"hand"} | read 1.2 next 1.9 gone 3.4 stop null bare 3.4 selling 1.5 held 0 asks market5-@0 market2+@1.9 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT Michael: the close-out had trouble but recovered and the account is flat. First problem: round 1: AAA: insufficient qty available for order (requested: 5, available: 2)
+Paper trading only.
+regular close-out {"held":5,"left":2,"cause":"exit"} | read 1.2 next 1.9 gone 3.4 stop null bare 3.4 selling 1.5 held 0 asks market5-@0 market2+@1.9 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT Michael: the close-out had trouble but recovered and the account is flat. First problem: round 1: AAA: insufficient qty available for order (requested: 5, available: 2)
+Paper trading only.
+regular close-out {"held":5,"left":0,"cause":"hand"} | read 1.2 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT Michael: the close-out had trouble but recovered and the account is flat. First problem: round 1: AAA: insufficient qty available for order (requested: 5, available: 0)
+Paper trading only.
+regular close-out {"held":5,"left":0,"cause":"exit"} | read 1.2 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT Michael: the close-out had trouble but recovered and the account is flat. First problem: round 1: AAA: insufficient qty available for order (requested: 5, available: 0)
+Paper trading only.
+regular close-out {"held":50,"left":49,"cause":"hand"} | read 1.2 next 1.9 gone 3.4 stop null bare 3.4 selling 1.5 held 0 asks market50-@0 market49+@1.9 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT Michael: the close-out had trouble but recovered and the account is flat. First problem: round 1: AAA: insufficient qty available for order (requested: 50, available: 49)
+Paper trading only.
+regular close-out {"held":50,"left":49,"cause":"exit"} | read 1.2 next 1.9 gone 3.4 stop null bare 3.4 selling 1.5 held 0 asks market50-@0 market49+@1.9 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT Michael: the close-out had trouble but recovered and the account is flat. First problem: round 1: AAA: insufficient qty available for order (requested: 50, available: 49)
+Paper trading only.
+regular close-out {"held":5,"left":2,"cause":"hand","staleMs":500} | read 1.2 next 1.9 gone 3.4 stop null bare 3.4 selling 1.5 held 0 asks market5-@0 market2+@1.9 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT Michael: the close-out had trouble but recovered and the account is flat. First problem: round 1: AAA: insufficient qty available for order (requested: 5, available: 2)
+Paper trading only.
+regular close-out {"held":5,"left":2,"cause":"exit","staleMs":500} | read 1.2 next 1.9 gone 3.4 stop null bare 3.4 selling 1.5 held 0 asks market5-@0 market2+@1.9 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT Michael: the close-out had trouble but recovered and the account is flat. First problem: round 1: AAA: insufficient qty available for order (requested: 5, available: 2)
+Paper trading only.
+regular close-out {"held":5,"left":2,"cause":"hand","staleMs":2000} | read 1.2 next 3.8 gone 5.3 stop null bare 5.3 selling 1.5 held 0 asks market5-@0 market5-@1.9 market2+@3.8 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT Michael: the close-out had trouble but recovered and the account is flat. First problem: round 1: AAA: insufficient qty available for order (requested: 5, available: 2)
+Paper trading only.
+regular close-out {"held":5,"left":2,"cause":"exit","staleMs":2000} | read 1.2 next 3.8 gone 5.3 stop null bare 5.3 selling 1.5 held 0 asks market5-@0 market5-@1.9 market2+@3.8 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT Michael: the close-out had trouble but recovered and the account is flat. First problem: round 1: AAA: insufficient qty available for order (requested: 5, available: 2)
+Paper trading only.
+regular close-out {"held":5,"left":2,"cause":"hand","staleMs":10000} | read 1.2 next 20.1 gone 21.6 stop null bare 21.6 selling 1.5 held 0 asks market5-@0 market5-@1.9 market5-@3.8 market5-@5.7 market2+@20.1 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: NOT FLAT after the close-out: AAA.** Please check Alpaca now and close by hand. Last problem: round 4: AAA: insufficient qty available for order (requested: 5, available: 2)
+Paper trading only.
+regular close-out {"held":5,"left":2,"cause":"exit","staleMs":10000} | read 1.2 next 20.1 gone 21.6 stop null bare 21.6 selling 1.5 held 0 asks market5-@0 market5-@1.9 market5-@3.8 market5-@5.7 market2+@20.1 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: NOT FLAT after the close-out: AAA.** Please check Alpaca now and close by hand. Last problem: round 4: AAA: insufficient qty available for order (requested: 5, available: 2)
+Paper trading only.
+regular close-out {"held":5,"left":0,"cause":"hand","staleMs":10000} | read 1.2 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 market5-@1.9 market5-@3.8 market5-@5.7 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: NOT FLAT after the close-out: AAA.** Please check Alpaca now and close by hand. Last problem: round 4: AAA: insufficient qty available for order (requested: 5, available: 0)
+Paper trading only.
+regular close-out {"held":5,"left":0,"cause":"exit","staleMs":10000} | read 1.2 next null gone 0 stop null bare 0 selling 0 held 0 asks market5-@0 market5-@1.9 market5-@3.8 market5-@5.7 {"stuck":0,"wakes":0,"liquidating":false}
+   ALERT **Michael: NOT FLAT after the close-out: AAA.** Please check Alpaca now and close by hand. Last problem: round 4: AAA: insufficient qty available for order (requested: 5, available: 0)
+Paper trading only.

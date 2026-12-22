@@ -1,0 +1,1139 @@
+TAP version 13
+# Subtest: differential: every message block stores, calls the broker and logs exactly what v78 did (store writes, broker calls, log rows, worker copies, final days, stop flag)
+not ok 1 - differential: every message block stores, calls the broker and logs exactly what v78 did (store writes, broker calls, log rows, worker copies, final days, stop flag)
+  ---
+  duration_ms: 110.123458
+  type: 'test'
+  location: '/private/tmp/claude-501/s/586247586514/scratchpad/throwaway-paging/stacks/cyrus/test/msg-reply-2026-12-17.test.ts:33:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    commands that set nothing, evening: brokerCalls
+    + actual - expected
+    ... Skipped lines
+    
+      [
+        {
+          args: [],
+          fn: 'getAccount'
+        },
+    ...
+          ],
+    +     fn: 'listOrdersEndPage'
+    +   },
+    +   {
+    +     args: [
+    +       'open',
+    +       null
+    +     ],
+          fn: 'listOrders'
+        },
+        {
+          args: [
+            'open',
+            null
+          ],
+    +     fn: 'listOrdersEndPage'
+    +   },
+    +   {
+    +     args: [
+    +       'open',
+    +       null
+    +     ],
+          fn: 'listOrders'
+        },
+        {
+          args: [],
+          fn: 'getAccount'
+    ...
+          ],
+    +     fn: 'listOrdersEndPage'
+    +   },
+    +   {
+    +     args: [
+    +       'open',
+    +       null
+    +     ],
+          fn: 'listOrders'
+        }
+      ]
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    0:
+      fn: 'getAccount'
+      args:
+    1:
+      fn: 'listPositions'
+      args:
+    2:
+      fn: 'getClock'
+      args:
+    3:
+      fn: 'getCalendar'
+      args:
+        0: '2026-12-17'
+        1: '2026-12-31'
+    4:
+      fn: 'getAccount'
+      args:
+    5:
+      fn: 'listOrders'
+      args:
+        0: 'open'
+        1: ~
+    6:
+      fn: 'listOrders'
+      args:
+        0: 'open'
+        1: ~
+    7:
+      fn: 'getAccount'
+      args:
+    8:
+      fn: 'listPositions'
+      args:
+    9:
+      fn: 'listOrders'
+      args:
+        0: 'open'
+        1: ~
+  actual:
+    0:
+      fn: 'getAccount'
+      args:
+    1:
+      fn: 'listPositions'
+      args:
+    2:
+      fn: 'getClock'
+      args:
+    3:
+      fn: 'getCalendar'
+      args:
+        0: '2026-12-17'
+        1: '2026-12-31'
+    4:
+      fn: 'getAccount'
+      args:
+    5:
+      fn: 'listOrdersEndPage'
+      args:
+        0: 'open'
+        1: ~
+    6:
+      fn: 'listOrders'
+      args:
+        0: 'open'
+        1: ~
+    7:
+      fn: 'listOrdersEndPage'
+      args:
+        0: 'open'
+        1: ~
+    8:
+      fn: 'listOrders'
+      args:
+        0: 'open'
+        1: ~
+    9:
+      fn: 'getAccount'
+      args:
+    10:
+      fn: 'listPositions'
+      args:
+    11:
+      fn: 'listOrdersEndPage'
+      args:
+        0: 'open'
+        1: ~
+    12:
+      fn: 'listOrders'
+      args:
+        0: 'open'
+        1: ~
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///private/tmp/claude-501/s/586247586514/scratchpad/throwaway-paging/stacks/cyrus/test/msg-reply-2026-12-17.test.ts:39:106)
+    async Test.run (node:internal/test_runner/test:1313:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:385:3)
+  ...
+# Subtest: the parser: every command string parses as on v78, except `help <command>` for the topics, which now carries its topic
+ok 2 - the parser: every command string parses as on v78, except `help <command>` for the topics, which now carries its topic
+  ---
+  duration_ms: 0.632666
+  type: 'test'
+  ...
+# Subtest: Michael's tests: tonight's block (approve, bracket, pair on, capped on, trail on uncapped) gets ONE reply in ONE message, well under 2,000 characters, with every limit named
+ok 3 - Michael's tests: tonight's block (approve, bracket, pair on, capped on, trail on uncapped) gets ONE reply in ONE message, well under 2,000 characters, with every limit named
+  ---
+  duration_ms: 0.264334
+  type: 'test'
+  ...
+# Subtest: Michael's tests: every block in the scenarios is one post when it fits in 2,000 characters; each post is at most 2,000
+ok 4 - Michael's tests: every block in the scenarios is one post when it fits in 2,000 characters; each post is at most 2,000
+  ---
+  duration_ms: 19.157584
+  type: 'test'
+  ...
+# Subtest: a single day setting sent alone gets the same summary (here `capped on` after the bracket)
+ok 5 - a single day setting sent alone gets the same summary (here `capped on` after the bracket)
+  ---
+  duration_ms: 0.104417
+  type: 'test'
+  ...
+# Subtest: the summary: an armed day says only lowering is allowed; a load day says what is stored but NOT used; a lapsed day says so; two days touched give two summaries
+ok 6 - the summary: an armed day says only lowering is allowed; a load day says what is stored but NOT used; a lapsed day says so; two days touched give two summaries
+  ---
+  duration_ms: 0.158041
+  type: 'test'
+  ...
+# Subtest: every refusal, line not understood and warning v78 said is in the new reply word for word, on its own line, marked; nothing v78 confirmed is lost (it is in the summary's facts or, word for word, in `help <command>`)
+ok 7 - every refusal, line not understood and warning v78 said is in the new reply word for word, on its own line, marked; nothing v78 confirmed is lost (it is in the summary's facts or, word for word, in `help <command>`)
+  ---
+  duration_ms: 78.245916
+  type: 'test'
+  ...
+# Subtest: the refusals of the refusal block: each marked and whole, in line order under the summary
+ok 8 - the refusals of the refusal block: each marked and whole, in line order under the summary
+  ---
+  duration_ms: 0.467209
+  type: 'test'
+  ...
+# Subtest: `help capped` gives the capped words word for word; plain `help` is exactly as before; `help <topic>` is accepted for every topic
+ok 9 - `help capped` gives the capped words word for word; plain `help` is exactly as before; `help <topic>` is accepted for every topic
+  ---
+  duration_ms: 27.379667
+  type: 'test'
+  ...
+# Subtest: commands that set nothing, sent alone, reply exactly as on v78
+ok 10 - commands that set nothing, sent alone, reply exactly as on v78
+  ---
+  duration_ms: 0.199583
+  type: 'test'
+  ...
+# Subtest: over 2,000 characters: split between whole items into the fewest posts that fit, never inside a refusal; one post whenever it fits
+ok 11 - over 2,000 characters: split between whole items into the fewest posts that fit, never inside a refusal; one post whenever it fits
+  ---
+  duration_ms: 0.2495
+  type: 'test'
+  ...
+# Subtest: a day whose summary cannot be read back: the reply says so (never an empty reply); what was stored is unchanged
+ok 12 - a day whose summary cannot be read back: the reply says so (never an empty reply); what was stored is unchanged
+  ---
+  duration_ms: 1.900666
+  type: 'test'
+  ...
+# Subtest: `help <command>` in a several-line message keeps its own heading, once
+ok 13 - `help <command>` in a several-line message keeps its own heading, once
+  ---
+  duration_ms: 0.099833
+  type: 'test'
+  ...
+# Subtest: fix 1: the new row is stored
+ok 14 - fix 1: the new row is stored
+  ---
+  duration_ms: 1.962916
+  type: 'test'
+  ...
+# Subtest: fix 1: a replace Alpaca holds past the fill wait's end (sent at 500, held 1,800 ms, in force at 2,300) is refused the cancel of every order at 2,000; the first look after it came into force (2,500) sends ONE cancel of R1's order by id, accepted; AAA's leftover and CCC (untouched by R1) are sold at 2,750, against 10,050 and 8,550 before the fix and 2,500 with R1 off; flat, nothing open, nothing oversold
+ok 15 - fix 1: a replace Alpaca holds past the fill wait's end (sent at 500, held 1,800 ms, in force at 2,300) is refused the cancel of every order at 2,000; the first look after it came into force (2,500) sends ONE cancel of R1's order by id, accepted; AAA's leftover and CCC (untouched by R1) are sold at 2,750, against 10,050 and 8,550 before the fix and 2,500 with R1 off; flat, nothing open, nothing oversold
+  ---
+  duration_ms: 39.520917
+  type: 'test'
+  ...
+# Subtest: fix 1: R1's order found as the order that replaced the one R1 changed, when Alpaca did not keep R1's client id and no answer named it: the same one cancel at 2,500 and both leftovers at 2,750
+ok 16 - fix 1: R1's order found as the order that replaced the one R1 changed, when Alpaca did not keep R1's client id and no answer named it: the same one cancel at 2,500 and both leftovers at 2,750
+  ---
+  duration_ms: 6.840166
+  type: 'test'
+  ...
+# Subtest: fix 1, at most one: Alpaca refuses the re-cancel (403, its text kept word for word); later looks still show R1's order working, but the fix sends no second cancel; the sale then goes exactly today's way (AAA 10,050 ms, CCC 8,550: the wait's 6 s bound, then today's own cancel of the order in the next round)
+ok 17 - fix 1, at most one: Alpaca refuses the re-cancel (403, its text kept word for word); later looks still show R1's order working, but the fix sends no second cancel; the sale then goes exactly today's way (AAA 10,050 ms, CCC 8,550: the wait's 6 s bound, then today's own cancel of the order in the next round)
+  ---
+  duration_ms: 9.477583
+  type: 'test'
+  ...
+# Subtest: fix 1: an unclear re-cancel (the request timed out, no answer) is recorded as unclear and sent once only; the sale goes exactly today's way (AAA 10,050 ms, CCC 8,550)
+ok 18 - fix 1: an unclear re-cancel (the request timed out, no answer) is recorded as unclear and sent once only; the sale goes exactly today's way (AAA 10,050 ms, CCC 8,550)
+  ---
+  duration_ms: 23.352125
+  type: 'test'
+  ...
+# Subtest: fix 1: a re-cancel whose answer never comes holds nothing up (not awaited): the leftovers are sold at 2,750 as with an accepted one, the order's cancel having been made at Alpaca; its row is written when the answer comes
+ok 19 - fix 1: a re-cancel whose answer never comes holds nothing up (not awaited): the leftovers are sold at 2,750 as with an accepted one, the order's cancel having been made at Alpaca; its row is written when the answer comes
+  ---
+  duration_ms: 20.339958
+  type: 'test'
+  ...
+# Subtest: fix 1: the re-cancel is one request (the client's own retry is switched off for it), charged to the sale's own request scope; the sale's other requests keep their retry
+ok 20 - fix 1: the re-cancel is one request (the client's own retry is switched off for it), charged to the sale's own request scope; the sale's other requests keep their retry
+  ---
+  duration_ms: 7.525208
+  type: 'test'
+  ...
+# Subtest: fix 1 not met: an R1 answered before the fill wait ends (held 1,000 ms) is reached by the cancel of every order: no re-cancel, no single cancel, AAA and CCC at 2,500 exactly as R1 off
+ok 21 - fix 1 not met: an R1 answered before the fill wait ends (held 1,000 ms) is reached by the cancel of every order: no re-cancel, no single cancel, AAA and CCC at 2,500 exactly as R1 off
+  ---
+  duration_ms: 8.424375
+  type: 'test'
+  ...
+# Subtest: fix 1 not armed: R1's order in force (answered at 1,500) when the cancel of every order goes out, and Alpaca's open list slow to show that cancel (the list frozen from 1,999 ms to 3,000): the looks after the cancel still show R1's order working, but nothing is re-cancelled (the round's read before the cancel showed R1's change finished)
+ok 22 - fix 1 not armed: R1's order in force (answered at 1,500) when the cancel of every order goes out, and Alpaca's open list slow to show that cancel (the list frozen from 1,999 ms to 3,000): the looks after the cancel still show R1's order working, but nothing is re-cancelled (the round's read before the cancel showed R1's change finished)
+  ---
+  duration_ms: 4.465875
+  type: 'test'
+  ...
+# Subtest: fix 1 with R1 off: the held-replace world gives no R1 request, no re-cancel and no single cancel; the sale's moments and request count are those of R1 off in every world tried (pieces at 200 and 800 ms)
+ok 23 - fix 1 with R1 off: the held-replace world gives no R1 request, no re-cancel and no single cancel; the sale's moments and request count are those of R1 off in every world tried (pieces at 200 and 800 ms)
+  ---
+  duration_ms: 18.22725
+  type: 'test'
+  ...
+# Subtest: fix 1: an R1 replace that never settles (Alpaca never finishes the change in the sale) gets no re-cancel: nothing working is ever shown
+ok 24 - fix 1: an R1 replace that never settles (Alpaca never finishes the change in the sale) gets no re-cancel: nothing working is ever shown
+  ---
+  duration_ms: 11.317667
+  type: 'test'
+  ...
+# Subtest: fix 1: R1's new order listed as pending new at the first acted-on look (2,500) and working only from 2,800: the one cancel is not spent early; it is sent once, at 2,800, by id, and the leftovers are sold after it
+not ok 25 - fix 1: R1's new order listed as pending new at the first acted-on look (2,500) and working only from 2,800: the one cancel is not spent early; it is sent once, at 2,800, by id, and the leftovers are sold after it
+  ---
+  duration_ms: 44.165791
+  type: 'test'
+  location: '/private/tmp/claude-501/s/586247586514/scratchpad/throwaway-paging/stacks/cyrus/test/r1-recancel-2026-12-08.test.ts:241:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    one cancel, by the fix, once the order was working
+    + actual - expected
+    
+      [
+        [
+          '00000000-0000-0000-0000-000000000009',
+    +     8200,
+    -     2800,
+          true,
+          false
+        ]
+      ]
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    0:
+      0: '00000000-0000-0000-0000-000000000009'
+      1: 2800
+      2: true
+      3: false
+  actual:
+    0:
+      0: '00000000-0000-0000-0000-000000000009'
+      1: 8200
+      2: true
+      3: false
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///private/tmp/claude-501/s/586247586514/scratchpad/throwaway-paging/stacks/cyrus/test/r1-recancel-2026-12-08.test.ts:267:10)
+    async Test.run (node:internal/test_runner/test:1313:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+  ...
+# Subtest: fix 1 armed by an unanswered R1 alone: the list shows the order R1 changed as new (not pending replace) at the round's read before the cancel of every order, R1's request still unanswered; the re-cancel is armed and sent once at 2,500
+ok 26 - fix 1 armed by an unanswered R1 alone: the list shows the order R1 changed as new (not pending replace) at the round's read before the cancel of every order, R1's request still unanswered; the re-cancel is armed and sent once at 2,500
+  ---
+  duration_ms: 5.071958
+  type: 'test'
+  ...
+# Subtest: fix 1 never extends the wait: a re-cancel sent mid-wait (4,400) that never answers and leaves R1's order working; the wait still ends on its 6 s bound counted from the cancel of every order at 2,000 (last look 8,400; CCC sold at 8,400, AAA at 9,900 after today's own cancel in the next round)
+not ok 27 - fix 1 never extends the wait: a re-cancel sent mid-wait (4,400) that never answers and leaves R1's order working; the wait still ends on its 6 s bound counted from the cancel of every order at 2,000 (last look 8,400; CCC sold at 8,400, AAA at 9,900 after today's own cancel in the next round)
+  ---
+  duration_ms: 4.913334
+  type: 'test'
+  location: '/private/tmp/claude-501/s/586247586514/scratchpad/throwaway-paging/stacks/cyrus/test/r1-recancel-2026-12-08.test.ts:323:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    the fix's one cancel, then today's own in the next round
+    + actual - expected
+    
+      [
+        [
+    +     8400,
+    -     4400,
+          true,
+          false
+        ],
+        [
+          9400,
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    0:
+      0: 4400
+      1: true
+      2: false
+    1:
+      0: 9400
+      1: true
+      2: true
+  actual:
+    0:
+      0: 8400
+      1: true
+      2: false
+    1:
+      0: 9400
+      1: true
+      2: true
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///private/tmp/claude-501/s/586247586514/scratchpad/throwaway-paging/stacks/cyrus/test/r1-recancel-2026-12-08.test.ts:340:10)
+    async Test.run (node:internal/test_runner/test:1313:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+  ...
+# Subtest: item e: R1 waiting 400 ms behind a raise (answered at 900 ms; R1 then skipped for time) no longer adds to the sale's raise-wait total (0, was 400 before the fix); the wait is recorded on R1's own clock with R1's reason; the sale's decisions and moments are unchanged (exactly R1 off's)
+ok 28 - item e: R1 waiting 400 ms behind a raise (answered at 900 ms; R1 then skipped for time) no longer adds to the sale's raise-wait total (0, was 400 before the fix); the wait is recorded on R1's own clock with R1's reason; the sale's decisions and moments are unchanged (exactly R1 off's)
+  ---
+  duration_ms: 15.451542
+  type: 'test'
+  ...
+# Subtest: item e: R1 sent after waiting 150 ms behind a raise (answered at 650 ms): the sale's total stays 0, R1's own record says 150; R1 still goes out at 650 ms (its decision unchanged)
+ok 29 - item e: R1 sent after waiting 150 ms behind a raise (answered at 650 ms): the sale's total stays 0, R1's own record says 150; R1 still goes out at 650 ms (its decision unchanged)
+  ---
+  duration_ms: 3.351791
+  type: 'test'
+  ...
+# Subtest: fix 1 armed by an unclear R1 alone: R1's replace held at Alpaca (sent at 500, in force at 2,300) is answered unclear by the client's own time limit; the lagging list shows the order R1 changed as new (not pending replace) at the round's read before the cancel of every order (2,000); R1's new order shows working at the look at 2,500; exactly one r1_recancel by id, and both leftovers sold at 2,750
+ok 30 - fix 1 armed by an unclear R1 alone: R1's replace held at Alpaca (sent at 500, in force at 2,300) is answered unclear by the client's own time limit; the lagging list shows the order R1 changed as new (not pending replace) at the round's read before the cancel of every order (2,000); R1's new order shows working at the look at 2,500; exactly one r1_recancel by id, and both leftovers sold at 2,750
+  ---
+  duration_ms: 4.516
+  type: 'test'
+  ...
+# Subtest: fix 1 armed by an unclear R1 that never happened at Alpaca (the client timed out, no change made, no new order ever appears): r1Working finds nothing, so no re-cancel and no single cancel is sent
+ok 31 - fix 1 armed by an unclear R1 that never happened at Alpaca (the client timed out, no change made, no new order ever appears): r1Working finds nothing, so no re-cancel and no single cancel is sent
+  ---
+  duration_ms: 3.511667
+  type: 'test'
+  ...
+# Subtest: fix 1, the unclear twin of "not armed": R1's change made at once but answered unclear, the list frozen from 1,999 to 3,000 ms; exactly one extra cancel of R1's order by id (the known cost), the sale still flat with nothing oversold
+ok 32 - fix 1, the unclear twin of "not armed": R1's change made at once but answered unclear, the list frozen from 1,999 to 3,000 ms; exactly one extra cancel of R1's order by id (the known cost), the sale still flat with nothing oversold
+  ---
+  duration_ms: 4.276834
+  type: 'test'
+  ...
+# Subtest: Michael's answer (60 of 75 for stuck retries, decision 2 of 2026-11-17; was 45 of 60): with another position stuck and every sale refused, a timed-out position's try (13) still gets room (it becomes due 40 s after the other got stuck)
+not ok 33 - Michael's answer (60 of 75 for stuck retries, decision 2 of 2026-11-17; was 45 of 60): with another position stuck and every sale refused, a timed-out position's try (13) still gets room (it becomes due 40 s after the other got stuck)
+  ---
+  duration_ms: 168.563291
+  type: 'test'
+  location: '/private/tmp/claude-501/s/586247586514/scratchpad/throwaway-paging/stacks/cyrus/test/rulings-2026-11-14.test.ts:64:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    12 !== 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 12
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///private/tmp/claude-501/s/586247586514/scratchpad/throwaway-paging/stacks/cyrus/test/rulings-2026-11-14.test.ts:88:12)
+    async Test.run (node:internal/test_runner/test:1313:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:385:3)
+  ...
+# Subtest: Michael's answer (60 of 75 for stuck retries, decision 2 of 2026-11-17; was 45 of 60): with another position stuck and every sale refused, a timed-out position's try (13) still gets room (it becomes due 45 s after the other got stuck)
+not ok 34 - Michael's answer (60 of 75 for stuck retries, decision 2 of 2026-11-17; was 45 of 60): with another position stuck and every sale refused, a timed-out position's try (13) still gets room (it becomes due 45 s after the other got stuck)
+  ---
+  duration_ms: 47.706416
+  type: 'test'
+  location: '/private/tmp/claude-501/s/586247586514/scratchpad/throwaway-paging/stacks/cyrus/test/rulings-2026-11-14.test.ts:64:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    12 !== 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 12
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///private/tmp/claude-501/s/586247586514/scratchpad/throwaway-paging/stacks/cyrus/test/rulings-2026-11-14.test.ts:88:12)
+    async Test.run (node:internal/test_runner/test:1313:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+  ...
+# Subtest: Michael's answer (60 of 75 for stuck retries, decision 2 of 2026-11-17; was 45 of 60): with another position stuck and every sale refused, an unclear fresh stop's lookup still gets room; confirmed, nothing of it sold, no 15 second limit
+not ok 35 - Michael's answer (60 of 75 for stuck retries, decision 2 of 2026-11-17; was 45 of 60): with another position stuck and every sale refused, an unclear fresh stop's lookup still gets room; confirmed, nothing of it sold, no 15 second limit
+  ---
+  duration_ms: 80.529917
+  type: 'test'
+  location: '/private/tmp/claude-501/s/586247586514/scratchpad/throwaway-paging/stacks/cyrus/test/rulings-2026-11-14.test.ts:95:1'
+  failureType: 'testCodeFailure'
+  error: "the lookup used the urgent room above the stuck retries' 60: peak 53"
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///private/tmp/claude-501/s/586247586514/scratchpad/throwaway-paging/stacks/cyrus/test/rulings-2026-11-14.test.ts:137:10)
+    async Test.run (node:internal/test_runner/test:1313:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+  ...
+# Subtest: Michael's answer, raised by his decision 2 of 2026-11-17: the cap is 60 of the 75
+ok 36 - Michael's answer, raised by his decision 2 of 2026-11-17: the cap is 60 of the 75
+  ---
+  duration_ms: 0.347042
+  type: 'test'
+  ...
+# Subtest: Michael's answer on ruling 1: a remainder being protected, seen with no exits once its own take-profit cancel landed, gets its fresh stop (logged asRemainder), not a market sale
+ok 37 - Michael's answer on ruling 1: a remainder being protected, seen with no exits once its own take-profit cancel landed, gets its fresh stop (logged asRemainder), not a market sale
+  ---
+  duration_ms: 3.554458
+  type: 'test'
+  ...
+# Subtest: rulings round 1 (group 1, finding 2): after a fresh stop was recorded and later ended, the remainder is sold at market as before, never given a second fresh stop
+ok 38 - rulings round 1 (group 1, finding 2): after a fresh stop was recorded and later ended, the remainder is sold at market as before, never given a second fresh stop
+  ---
+  duration_ms: 4.617
+  type: 'test'
+  ...
+# Subtest: rulings round 1 (group 1, finding 2): a timed-out fresh stop's remainder is sold at market, never given a fresh stop
+ok 39 - rulings round 1 (group 1, finding 2): a timed-out fresh stop's remainder is sold at market, never given a fresh stop
+  ---
+  duration_ms: 5.607916
+  type: 'test'
+  ...
+# Subtest: ruling 1's messaging: a stuck entry whose shares go 60 s after a retry's unfilled sale is reported "sold"
+ok 40 - ruling 1's messaging: a stuck entry whose shares go 60 s after a retry's unfilled sale is reported "sold"
+  ---
+  duration_ms: 0.924458
+  type: 'test'
+  ...
+# Subtest: ruling 1's messaging: a stuck entry whose shares go 150 s after a retry's unfilled sale is reported "no longer held"
+ok 41 - ruling 1's messaging: a stuck entry whose shares go 150 s after a retry's unfilled sale is reported "no longer held"
+  ---
+  duration_ms: 0.615833
+  type: 'test'
+  ...
+# Subtest: Michael's answer (rechecks leave room): while a capped stuck retry waits and P2 is what keeps it out, P2 may draw only up to 5 in the 5 seconds (in the minute its own 40 leave the retry room under 60); the retry gets in once the 5 seconds have room
+ok 42 - Michael's answer (rechecks leave room): while a capped stuck retry waits and P2 is what keeps it out, P2 may draw only up to 5 in the 5 seconds (in the minute its own 40 leave the retry room under 60); the retry gets in once the 5 seconds have room
+  ---
+  duration_ms: 0.358583
+  type: 'test'
+  ...
+# Subtest: Michael's answer (rechecks leave room): P2 keeps its share when holding back would not help (the stuck retries' own use fills their 60), and the hold lapses when the retry stops looking
+ok 43 - Michael's answer (rechecks leave room): P2 keeps its share when holding back would not help (the stuck retries' own use fills their 60), and the hold lapses when the retry stops looking
+  ---
+  duration_ms: 0.21275
+  type: 'test'
+  ...
+# Subtest: group 1, rulings round 2 (finding 2): a timed-out stop's try is not under the stuck retries' 60: it starts with 55 budgeted requests already in the minute
+ok 44 - group 1, rulings round 2 (finding 2): a timed-out stop's try is not under the stuck retries' 60: it starts with 55 budgeted requests already in the minute
+  ---
+  duration_ms: 1.196625
+  type: 'test'
+  ...
+# Subtest: Michael's answer (rechecks leave room): with the order list lagging throughout, a stuck sale is still retried within a minute, and the rechecks still get room
+not ok 45 - Michael's answer (rechecks leave room): with the order list lagging throughout, a stuck sale is still retried within a minute, and the rechecks still get room
+  ---
+  duration_ms: 768.078291
+  type: 'test'
+  location: '/private/tmp/claude-501/s/586247586514/scratchpad/throwaway-paging/stacks/cyrus/test/rulings-2026-11-14.test.ts:401:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    36 !== 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 36
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///private/tmp/claude-501/s/586247586514/scratchpad/throwaway-paging/stacks/cyrus/test/rulings-2026-11-14.test.ts:459:10)
+    async Test.run (node:internal/test_runner/test:1313:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+  ...
+# Subtest: rulings round 3: a refused stuck retry sets the hold to 50 of the minute (above P2's 40) and 5 in the 5 seconds, ending at the later of 2.5 s and its room time plus 0.5 s
+ok 46 - rulings round 3: a refused stuck retry sets the hold to 50 of the minute (above P2's 40) and 5 in the 5 seconds, ending at the later of 2.5 s and its room time plus 0.5 s
+  ---
+  duration_ms: 0.4835
+  type: 'test'
+  ...
+# Subtest: rulings round 3: while the hold is in force, P2 is granted at 34 of the minute and at 4 in the 5 seconds, and refused one above each
+ok 47 - rulings round 3: while the hold is in force, P2 is granted at 34 of the minute and at 4 in the 5 seconds, and refused one above each
+  ---
+  duration_ms: 0.265333
+  type: 'test'
+  ...
+# Subtest: group 1, rulings round 3 (case A): the stuck retry's own last try fills the 5 seconds: no hold, P2 keeps its 15 in the 5 seconds
+ok 48 - group 1, rulings round 3 (case A): the stuck retry's own last try fills the 5 seconds: no hold, P2 keeps its 15 in the 5 seconds
+  ---
+  duration_ms: 0.122625
+  type: 'test'
+  ...
+# Subtest: group 1, rulings round 3 (case B): a P2 burst keeps the retry out on the 5 seconds: P2 held to 5 there until the retry looks again, and the retry gets in
+ok 49 - group 1, rulings round 3 (case B): a P2 burst keeps the retry out on the 5 seconds: P2 held to 5 there until the retry looks again, and the retry gets in
+  ---
+  duration_ms: 0.075125
+  type: 'test'
+  ...
+# Subtest: rulings round 5: a refused look of a waiting stuck retry renews the hold past its first end, so P2 cannot take the room in the gap, and the retry gets in
+ok 50 - rulings round 5: a refused look of a waiting stuck retry renews the hold past its first end, so P2 cannot take the room in the gap, and the retry gets in
+  ---
+  duration_ms: 0.115167
+  type: 'test'
+  ...
+# Subtest: rulings round 6: a later refused look with an earlier room time never shortens the hold; P2 cannot take the room before the first retry's look, and it gets in
+ok 51 - rulings round 6: a later refused look with an earlier room time never shortens the hold; P2 cannot take the room before the first retry's look, and it gets in
+  ---
+  duration_ms: 0.088167
+  type: 'test'
+  ...
+# Subtest: two sales on the same shares asked together: one line, one after the other; the shares are sold once, never oversold
+ok 52 - two sales on the same shares asked together: one line, one after the other; the shares are sold once, never oversold
+  ---
+  duration_ms: 73.2955
+  type: 'test'
+  ...
+# Subtest: different stocks run side by side: each takes what it takes alone, and neither waits for the other
+ok 53 - different stocks run side by side: each takes what it takes alone, and neither waits for the other
+  ---
+  duration_ms: 40.557708
+  type: 'test'
+  ...
+# Subtest: the final check stays single file: at most one sell on its way to Alpaca at any moment, and no other sale's gate reads during it
+ok 54 - the final check stays single file: at most one sell on its way to Alpaca at any moment, and no other sale's gate reads during it
+  ---
+  duration_ms: 45.48375
+  type: 'test'
+  ...
+# Subtest: a close-out asked beside single-stock sales: it runs alone, after those under way; one waiting in a line stands aside, a later one waits for it
+ok 55 - a close-out asked beside single-stock sales: it runs alone, after those under way; one waiting in a line stands aside, a later one waits for it
+  ---
+  duration_ms: 81.258625
+  type: 'test'
+  ...
+# Subtest: a flatten command asked beside single-stock sales: it runs alone, after those under way; one waiting in a line stands aside, a later one waits for it
+ok 56 - a flatten command asked beside single-stock sales: it runs alone, after those under way; one waiting in a line stands aside, a later one waits for it
+  ---
+  duration_ms: 31.910792
+  type: 'test'
+  ...
+# Subtest: a daily loss stop asked beside single-stock sales: it runs alone, after those under way; one waiting in a line stands aside, a later one waits for it
+ok 57 - a daily loss stop asked beside single-stock sales: it runs alone, after those under way; one waiting in a line stands aside, a later one waits for it
+  ---
+  duration_ms: 8.479167
+  type: 'test'
+  ...
+# Subtest: a whole-account sale asked while another runs waits for it (one at a time, as before)
+ok 58 - a whole-account sale asked while another runs waits for it (one at a time, as before)
+  ---
+  duration_ms: 5.813833
+  type: 'test'
+  ...
+# Subtest: a quick sale that finds the exits kept holds up no other stock, with room or without: the others end long before it
+ok 59 - a quick sale that finds the exits kept holds up no other stock, with room or without: the others end long before it
+  ---
+  duration_ms: 22.080125
+  type: 'test'
+  ...
+# Subtest: without Alpaca's room a second line waits, first come first served, and starts when room comes back during the first sale, not only at its end
+ok 60 - without Alpaca's room a second line waits, first come first served, and starts when room comes back during the first sale, not only at its end
+  ---
+  duration_ms: 15.4125
+  type: 'test'
+  ...
+# Subtest: never any room: the sales still go, one at a time; once a whole-account sale is asked, the waiting ones stand aside, sending nothing
+ok 61 - never any room: the sales still go, one at a time; once a whole-account sale is asked, the waiting ones stand aside, sending nothing
+  ---
+  duration_ms: 22.738125
+  type: 'test'
+  ...
+# Subtest: the close-out time comes while sales wait for room: at their turn they stand aside, sending nothing
+ok 62 - the close-out time comes while sales wait for room: at their turn they stand aside, sending nothing
+  ---
+  duration_ms: 6.156
+  type: 'test'
+  ...
+# Subtest: a sale that throws ends its line and gives its place back
+ok 63 - a sale that throws ends its line and gives its place back
+  ---
+  duration_ms: 17.710958
+  type: 'test'
+  ...
+# Subtest: the gate: a read under way when another line's sale clears the view is not kept, so the next sell reads again
+ok 64 - the gate: a read under way when another line's sale clears the view is not kept, so the next sell reads again
+  ---
+  duration_ms: 4.1945
+  type: 'test'
+  ...
+# Subtest: random mixes of single-stock and whole-account sales: never above what is free, whole-account sales always alone, nothing sold twice
+ok 65 - random mixes of single-stock and whole-account sales: never above what is free, whole-account sales always alone, nothing sold twice
+  ---
+  duration_ms: 962.748459
+  type: 'test'
+  ...
+# Subtest: ten or six sales at once, each waiting on its own slow cancel (3, 8 and 11 s): no rate-limit answer, at least 75 left, every share sold or protected
+not ok 66 - ten or six sales at once, each waiting on its own slow cancel (3, 8 and 11 s): no rate-limit answer, at least 75 left, every share sold or protected
+  ---
+  duration_ms: 34.258708
+  type: 'test'
+  location: '/private/tmp/claude-501/s/586247586514/scratchpad/throwaway-paging/stacks/cyrus/test/sale-lines-2026-12-21.test.ts:251:1'
+  failureType: 'testCodeFailure'
+  error: '6 missing, cancels 3000 ms: lowest 70.83333333333385'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///private/tmp/claude-501/s/586247586514/scratchpad/throwaway-paging/stacks/cyrus/test/sale-lines-2026-12-21.test.ts:266:12)
+    async Test.run (node:internal/test_runner/test:1313:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+  ...
+# Subtest: with little room, no sale starts later than it would one at a time
+ok 67 - with little room, no sale starts later than it would one at a time
+  ---
+  duration_ms: 177.433625
+  type: 'test'
+  ...
+# Subtest: with little room, a waiting quick sale is not held back by sales asked after it: sold no later than one at a time
+ok 68 - with little room, a waiting quick sale is not held back by sales asked after it: sold no later than one at a time
+  ---
+  duration_ms: 296.883292
+  type: 'test'
+  ...
+# Subtest: the 9:00 cases replayed: Friday's worst under 10 s (24.0 s on the day), Monday's under 8 s (35.1 s on the day)
+ok 69 - the 9:00 cases replayed: Friday's worst under 10 s (24.0 s on the day), Monday's under 8 s (35.1 s on the day)
+  ---
+  duration_ms: 634.892583
+  type: 'test'
+  ...
+# Subtest: part filled, shown by its copy, the updates down, lookups hanging 10 s: 1, 3, 6 and 12 positions as soon as with trailing off
+ok 70 - part filled, shown by its copy, the updates down, lookups hanging 10 s: 1, 3, 6 and 12 positions as soon as with trailing off
+  ---
+  duration_ms: 1742.084625
+  type: 'test'
+  ...
+# Subtest: part filled, shown by its copy, the updates down, lookups hanging 30.75 s: 1, 3, 6 and 12 positions as soon as with trailing off
+ok 71 - part filled, shown by its copy, the updates down, lookups hanging 30.75 s: 1, 3, 6 and 12 positions as soon as with trailing off
+  ---
+  duration_ms: 2993.12975
+  type: 'test'
+  ...
+# Subtest: part filled, shown by its copy, the updates down, lookups hanging Infinity s: 1, 3, 6 and 12 positions as soon as with trailing off
+ok 72 - part filled, shown by its copy, the updates down, lookups hanging Infinity s: 1, 3, 6 and 12 positions as soon as with trailing off
+  ---
+  duration_ms: 1367.874416
+  type: 'test'
+  ...
+# Subtest: both exits gone, shown by its copy, the updates down, lookups hanging 10 s: 1, 3, 6 and 12 positions as soon as with trailing off
+ok 73 - both exits gone, shown by its copy, the updates down, lookups hanging 10 s: 1, 3, 6 and 12 positions as soon as with trailing off
+  ---
+  duration_ms: 1276.695417
+  type: 'test'
+  ...
+# Subtest: both exits gone, shown by its copy, the updates down, lookups hanging 30.75 s: 1, 3, 6 and 12 positions as soon as with trailing off
+ok 74 - both exits gone, shown by its copy, the updates down, lookups hanging 30.75 s: 1, 3, 6 and 12 positions as soon as with trailing off
+  ---
+  duration_ms: 1290.429125
+  type: 'test'
+  ...
+# Subtest: both exits gone, shown by its copy, the updates down, lookups hanging Infinity s: 1, 3, 6 and 12 positions as soon as with trailing off
+ok 75 - both exits gone, shown by its copy, the updates down, lookups hanging Infinity s: 1, 3, 6 and 12 positions as soon as with trailing off
+  ---
+  duration_ms: 1290.454208
+  type: 'test'
+  ...
+# Subtest: part filled, told by live updates, lookups hanging 10 s: 1, 3, 6 and 12 positions as soon as with trailing off
+ok 76 - part filled, told by live updates, lookups hanging 10 s: 1, 3, 6 and 12 positions as soon as with trailing off
+  ---
+  duration_ms: 1159.546833
+  type: 'test'
+  ...
+# Subtest: part filled, told by live updates, lookups hanging 30.75 s: 1, 3, 6 and 12 positions as soon as with trailing off
+ok 77 - part filled, told by live updates, lookups hanging 30.75 s: 1, 3, 6 and 12 positions as soon as with trailing off
+  ---
+  duration_ms: 1140.171959
+  type: 'test'
+  ...
+# Subtest: part filled, told by live updates, lookups hanging Infinity s: 1, 3, 6 and 12 positions as soon as with trailing off
+ok 78 - part filled, told by live updates, lookups hanging Infinity s: 1, 3, 6 and 12 positions as soon as with trailing off
+  ---
+  duration_ms: 1135.374125
+  type: 'test'
+  ...
+# Subtest: both exits gone, told by live updates, lookups hanging 10 s: 1, 3, 6 and 12 positions as soon as with trailing off
+ok 79 - both exits gone, told by live updates, lookups hanging 10 s: 1, 3, 6 and 12 positions as soon as with trailing off
+  ---
+  duration_ms: 1147.71825
+  type: 'test'
+  ...
+# Subtest: both exits gone, told by live updates, lookups hanging 30.75 s: 1, 3, 6 and 12 positions as soon as with trailing off
+ok 80 - both exits gone, told by live updates, lookups hanging 30.75 s: 1, 3, 6 and 12 positions as soon as with trailing off
+  ---
+  duration_ms: 1188.992666
+  type: 'test'
+  ...
+# Subtest: both exits gone, told by live updates, lookups hanging Infinity s: 1, 3, 6 and 12 positions as soon as with trailing off
+ok 81 - both exits gone, told by live updates, lookups hanging Infinity s: 1, 3, 6 and 12 positions as soon as with trailing off
+  ---
+  duration_ms: 1152.159375
+  type: 'test'
+  ...
+# Subtest: after a restart (not tracked), told or shown, lookups hanging 30.75 s: as soon as with trailing off
+not ok 82 - after a restart (not tracked), told or shown, lookups hanging 30.75 s: as soon as with trailing off
+  ---
+  duration_ms: 1424.191292
+  type: 'test'
+  location: '/private/tmp/claude-501/s/586247586514/scratchpad/throwaway-paging/stacks/cyrus/test/trail-r8-2026-12-01.test.ts:13:75'
+  failureType: 'testCodeFailure'
+  error: 'false both exits gone 6 3000 CCC: 11000,11000,11800,11000,11000,11000 against 11000,11000,11000,11000,11000,11000'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    file:///private/tmp/claude-501/s/586247586514/scratchpad/throwaway-paging/stacks/cyrus/test/trail-r8-2026-12-01.test.ts:106:35
+    Array.forEach (<anonymous>)
+    TestContext.<anonymous> (file:///private/tmp/claude-501/s/586247586514/scratchpad/throwaway-paging/stacks/cyrus/test/trail-r8-2026-12-01.test.ts:106:10)
+    async Test.run (node:internal/test_runner/test:1313:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+  ...
+# Subtest: part filled, told 300 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+ok 83 - part filled, told 300 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+  ---
+  duration_ms: 195.455417
+  type: 'test'
+  ...
+# Subtest: part filled, shown by the next list 300 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+ok 84 - part filled, shown by the next list 300 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+  ---
+  duration_ms: 217.977709
+  type: 'test'
+  ...
+# Subtest: both exits gone, told 300 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+ok 85 - both exits gone, told 300 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+  ---
+  duration_ms: 186.731958
+  type: 'test'
+  ...
+# Subtest: both exits gone, shown by the next list 300 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+ok 86 - both exits gone, shown by the next list 300 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+  ---
+  duration_ms: 208.596416
+  type: 'test'
+  ...
+# Subtest: part filled, told 4000 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+ok 87 - part filled, told 4000 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+  ---
+  duration_ms: 206.290208
+  type: 'test'
+  ...
+# Subtest: part filled, shown by the next list 4000 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+ok 88 - part filled, shown by the next list 4000 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+  ---
+  duration_ms: 208.719916
+  type: 'test'
+  ...
+# Subtest: both exits gone, told 4000 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+ok 89 - both exits gone, told 4000 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+  ---
+  duration_ms: 224.954125
+  type: 'test'
+  ...
+# Subtest: both exits gone, shown by the next list 4000 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+ok 90 - both exits gone, shown by the next list 4000 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+  ---
+  duration_ms: 199.666375
+  type: 'test'
+  ...
+# Subtest: part filled, told 12000 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+ok 91 - part filled, told 12000 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+  ---
+  duration_ms: 260.086875
+  type: 'test'
+  ...
+# Subtest: part filled, shown by the next list 12000 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+ok 92 - part filled, shown by the next list 12000 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+  ---
+  duration_ms: 235.571166
+  type: 'test'
+  ...
+# Subtest: both exits gone, told 12000 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+ok 93 - both exits gone, told 12000 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+  ---
+  duration_ms: 263.334792
+  type: 'test'
+  ...
+# Subtest: both exits gone, shown by the next list 12000 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+ok 94 - both exits gone, shown by the next list 12000 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+  ---
+  duration_ms: 229.822833
+  type: 'test'
+  ...
+# Subtest: part filled, told 21000 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+ok 95 - part filled, told 21000 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+  ---
+  duration_ms: 277.302792
+  type: 'test'
+  ...
+# Subtest: part filled, shown by the next list 21000 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+ok 96 - part filled, shown by the next list 21000 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+  ---
+  duration_ms: 290.312833
+  type: 'test'
+  ...
+# Subtest: both exits gone, told 21000 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+ok 97 - both exits gone, told 21000 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+  ---
+  duration_ms: 292.826417
+  type: 'test'
+  ...
+# Subtest: both exits gone, shown by the next list 21000 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+ok 98 - both exits gone, shown by the next list 21000 ms into a whole copy's hanging lookup: as soon as with trailing off, the other kept
+  ---
+  duration_ms: 262.745542
+  type: 'test'
+  ...
+# Subtest: the raised stop's own end told while a whole copy's lookup hangs (a tracked entry): looked at again at the next sync, not at the hang's end
+ok 99 - the raised stop's own end told while a whole copy's lookup hangs (a tracked entry): looked at again at the next sync, not at the hang's end
+  ---
+  duration_ms: 77.846166
+  type: 'test'
+  ...
+# Subtest: told by a live update while the (frozen) list still shows the take-profit whole, lookups hanging: handled at the first look
+ok 100 - told by a live update while the (frozen) list still shows the take-profit whole, lookups hanging: handled at the first look
+  ---
+  duration_ms: 45.168875
+  type: 'test'
+  ...
+# Subtest: what a left lookup answers later (open, replaced, filled, rejected, no such order, an error) changes nothing: the same sales, stops, rows and alerts as one that never answers, and no rejection is left unhandled
+ok 101 - what a left lookup answers later (open, replaced, filled, rejected, no such order, an error) changes nothing: the same sales, stops, rows and alerts as one that never answers, and no rejection is left unhandled
+  ---
+  duration_ms: 2591.165166
+  type: 'test'
+  ...
+# Subtest: a loss its copy shows, or told: nothing is asked of Alpaca by id, whatever it would answer (an error, no such order, the truth), shown to a tracked entry and to one not tracked
+ok 102 - a loss its copy shows, or told: nothing is asked of Alpaca by id, whatever it would answer (an error, no such order, the truth), shown to a tracked entry and to one not tracked
+  ---
+  duration_ms: 706.517333
+  type: 'test'
+  ...
+# Subtest: an answer on the way that itself shows a loss (the replaced stop had sold part), the next lookup not answered, or not telling: judged in that same try, no wait and no repeat
+ok 103 - an answer on the way that itself shows a loss (the replaced stop had sold part), the next lookup not answered, or not telling: judged in that same try, no wait and no repeat
+  ---
+  duration_ms: 71.41975
+  type: 'test'
+  ...
+# Subtest: a copy that shows the take-profit whole, nothing told: no limit; an answer after 8 s is used and nothing is cancelled or sold
+ok 104 - a copy that shows the take-profit whole, nothing told: no limit; an answer after 8 s is used and nothing is cancelled or sold
+  ---
+  duration_ms: 104.911666
+  type: 'test'
+  ...
+# Subtest: a whole copy's hanging lookup is left alone by the syncs that go on meanwhile: one request in 25 s
+ok 105 - a whole copy's hanging lookup is left alone by the syncs that go on meanwhile: one request in 25 s
+  ---
+  duration_ms: 106.104667
+  type: 'test'
+  ...
+# Subtest: the loss told in the moment the first lookup is answered: no second request of that try
+ok 106 - the loss told in the moment the first lookup is answered: no second request of that try
+  ---
+  duration_ms: 30.443
+  type: 'test'
+  ...
+# Subtest: trailing off: no lookup by id, for losses shown and told
+ok 107 - trailing off: no lookup by id, for losses shown and told
+  ---
+  duration_ms: 94.11525
+  type: 'test'
+  ...
+# COST8 1 positions, 5 minutes: on {"sale":0,"left":0,"most":1,"lookupMinute":1,"allMinute":168,"tries":31,"after":0,"peak":60,"low":154,"r429":0,"over":0} off {"sale":0,"left":0,"most":0,"lookupMinute":0,"allMinute":167,"tries":31,"after":0,"peak":60,"low":155,"r429":0,"over":0}
+# COST8 6 positions, 5 minutes: on {"sale":0,"left":0,"most":1,"lookupMinute":1,"allMinute":285,"tries":36,"after":0,"peak":60,"low":72,"r429":0,"over":0} off {"sale":0,"left":0,"most":0,"lookupMinute":0,"allMinute":284,"tries":36,"after":0,"peak":60,"low":73,"r429":0,"over":0}
+# COST8 12 positions, 5 minutes: on {"sale":0,"left":0,"most":1,"lookupMinute":1,"allMinute":369,"tries":39,"after":0,"peak":60,"low":0,"r429":13,"over":0} off {"sale":0,"left":0,"most":0,"lookupMinute":0,"allMinute":367,"tries":39,"after":0,"peak":60,"low":0,"r429":12,"over":0}
+# Subtest: every sell and stop refused, lookups hanging: no lookup of a sale, as many tries as with trailing off, the budgeted minute the same
+ok 108 - every sell and stop refused, lookups hanging: no lookup of a sale, as many tries as with trailing off, the budgeted minute the same
+  ---
+  duration_ms: 3951.15275
+  type: 'test'
+  ...
+# HEALTHY8 18 outages, 0 replaced
+# Subtest: healthy brackets in outages of 10 to 300 s, lookups failing, empty or hanging (10 s, 30.75 s, for good), updates up and down, 1, 6 and 12 positions, tracked or just restarted: 0 cancelled, replaced or sold
+ok 109 - healthy brackets in outages of 10 to 300 s, lookups failing, empty or hanging (10 s, 30.75 s, for good), updates up and down, 1, 6 and 12 positions, tracked or just restarted: 0 cancelled, replaced or sold
+  ---
+  duration_ms: 2014.805083
+  type: 'test'
+  ...
+# TABLE8 shown | part filled | hang 10 | 1 | moment 2000 | on max 8500 off max 8500 | most later 0 | in the air 1
+# TABLE8 shown | part filled | hang 10 | 1 | moment 5300 | on max 5200 off max 5200 | most later 0 | in the air 1
+# TABLE8 shown | part filled | hang 10 | 1 | moment 8700 | on max 1800 off max 1800 | most later 0 | in the air 1
+# TABLE8 shown | part filled | hang 10 | 3 | moment 2000 | on max 9500 off max 9500 | most later 0 | in the air 1
+# TABLE8 shown | part filled | hang 10 | 3 | moment 5300 | on max 6200 off max 6200 | most later 0 | in the air 1
+# TABLE8 shown | part filled | hang 10 | 3 | moment 8700 | on max 2800 off max 2800 | most later 0 | in the air 1
+# TABLE8 shown | part filled | hang 10 | 6 | moment 5300 | on max 7700 off max 7700 | most later 0 | in the air 1
+# TABLE8 shown | part filled | hang 10 | 12 | moment 5300 | on max 15700 off max 15700 | most later 0 | in the air 1
+# TABLE8 shown | part filled | hang 30.75 | 1 | moment 2000 | on max 8500 off max 8500 | most later 0 | in the air 1
+# TABLE8 shown | part filled | hang 30.75 | 1 | moment 5300 | on max 5200 off max 5200 | most later 0 | in the air 1
+# TABLE8 shown | part filled | hang 30.75 | 1 | moment 8700 | on max 1800 off max 1800 | most later 0 | in the air 1
+# TABLE8 shown | part filled | hang 30.75 | 3 | moment 2000 | on max 9500 off max 9500 | most later 0 | in the air 1
+# TABLE8 shown | part filled | hang 30.75 | 3 | moment 5300 | on max 6200 off max 6200 | most later 0 | in the air 1
+# TABLE8 shown | part filled | hang 30.75 | 3 | moment 8700 | on max 2800 off max 2800 | most later 0 | in the air 1
+# TABLE8 shown | part filled | hang 30.75 | 6 | moment 5300 | on max 7700 off max 7700 | most later 0 | in the air 1
+# TABLE8 shown | part filled | hang 30.75 | 12 | moment 5300 | on max 15700 off max 15700 | most later 0 | in the air 1
+# TABLE8 shown | part filled | hang Infinity | 1 | moment 2000 | on max 8500 off max 8500 | most later 0 | in the air 1
+# TABLE8 shown | part filled | hang Infinity | 1 | moment 5300 | on max 5200 off max 5200 | most later 0 | in the air 1
+# TABLE8 shown | part filled | hang Infinity | 1 | moment 8700 | on max 1800 off max 1800 | most later 0 | in the air 1
+# TABLE8 shown | part filled | hang Infinity | 3 | moment 2000 | on max 9500 off max 9500 | most later 0 | in the air 1
+# TABLE8 shown | part filled | hang Infinity | 3 | moment 5300 | on max 6200 off max 6200 | most later 0 | in the air 1
+# TABLE8 shown | part filled | hang Infinity | 3 | moment 8700 | on max 2800 off max 2800 | most later 0 | in the air 1
+# TABLE8 shown | part filled | hang Infinity | 6 | moment 5300 | on max 7700 off max 7700 | most later 0 | in the air 1
+# TABLE8 shown | part filled | hang Infinity | 12 | moment 5300 | on max 15700 off max 15700 | most later 0 | in the air 1
+# TABLE8 shown | both exits gone | hang 10 | 1 | moment 2000 | on max 8000 off max 8000 | most later 0 | in the air 1
+# TABLE8 shown | both exits gone | hang 10 | 1 | moment 5300 | on max 4700 off max 4700 | most later 0 | in the air 1
+# TABLE8 shown | both exits gone | hang 10 | 1 | moment 8700 | on max 1300 off max 1300 | most later 0 | in the air 1
+# TABLE8 shown | both exits gone | hang 10 | 3 | moment 2000 | on max 10000 off max 10000 | most later 0 | in the air 1
+# TABLE8 shown | both exits gone | hang 10 | 3 | moment 5300 | on max 6700 off max 6700 | most later 0 | in the air 1
+# TABLE8 shown | both exits gone | hang 10 | 3 | moment 8700 | on max 3300 off max 3300 | most later 0 | in the air 1
+# TABLE8 shown | both exits gone | hang 10 | 6 | moment 5300 | on max 11700 off max 11700 | most later 0 | in the air 2
+# TABLE8 shown | both exits gone | hang 10 | 12 | moment 5300 | on max 25700 off max 25700 | most later 0 | in the air 1
+# TABLE8 shown | both exits gone | hang 30.75 | 1 | moment 2000 | on max 8000 off max 8000 | most later 0 | in the air 1
+# TABLE8 shown | both exits gone | hang 30.75 | 1 | moment 5300 | on max 4700 off max 4700 | most later 0 | in the air 1
+# TABLE8 shown | both exits gone | hang 30.75 | 1 | moment 8700 | on max 1300 off max 1300 | most later 0 | in the air 1
+# TABLE8 shown | both exits gone | hang 30.75 | 3 | moment 2000 | on max 10000 off max 10000 | most later 0 | in the air 1
+# TABLE8 shown | both exits gone | hang 30.75 | 3 | moment 5300 | on max 6700 off max 6700 | most later 0 | in the air 1
+# TABLE8 shown | both exits gone | hang 30.75 | 3 | moment 8700 | on max 3300 off max 3300 | most later 0 | in the air 1
+# TABLE8 shown | both exits gone | hang 30.75 | 6 | moment 5300 | on max 11700 off max 11700 | most later 0 | in the air 2
+# TABLE8 shown | both exits gone | hang 30.75 | 12 | moment 5300 | on max 25700 off max 25700 | most later 0 | in the air 1
+# TABLE8 shown | both exits gone | hang Infinity | 1 | moment 2000 | on max 8000 off max 8000 | most later 0 | in the air 1
+# TABLE8 shown | both exits gone | hang Infinity | 1 | moment 5300 | on max 4700 off max 4700 | most later 0 | in the air 1
+# TABLE8 shown | both exits gone | hang Infinity | 1 | moment 8700 | on max 1300 off max 1300 | most later 0 | in the air 1
+# TABLE8 shown | both exits gone | hang Infinity | 3 | moment 2000 | on max 10000 off max 10000 | most later 0 | in the air 1
+# TABLE8 shown | both exits gone | hang Infinity | 3 | moment 5300 | on max 6700 off max 6700 | most later 0 | in the air 1
+# TABLE8 shown | both exits gone | hang Infinity | 3 | moment 8700 | on max 3300 off max 3300 | most later 0 | in the air 1
+# TABLE8 shown | both exits gone | hang Infinity | 6 | moment 5300 | on max 11700 off max 11700 | most later 0 | in the air 2
+# TABLE8 shown | both exits gone | hang Infinity | 12 | moment 5300 | on max 25700 off max 25700 | most later 0 | in the air 1
+# TABLE8 told | part filled | hang 10 | 1 | moment 2000 | on max 600 off max 600 | most later 0 | in the air 0
+# TABLE8 told | part filled | hang 10 | 1 | moment 5300 | on max 600 off max 600 | most later 0 | in the air 0
+# TABLE8 told | part filled | hang 10 | 1 | moment 8700 | on max 600 off max 600 | most later 0 | in the air 1
+# TABLE8 told | part filled | hang 10 | 3 | moment 2000 | on max 1600 off max 1600 | most later 0 | in the air 0
+# TABLE8 told | part filled | hang 10 | 3 | moment 5300 | on max 1600 off max 1600 | most later 0 | in the air 0
+# TABLE8 told | part filled | hang 10 | 3 | moment 8700 | on max 1600 off max 1600 | most later 0 | in the air 1
+# TABLE8 told | part filled | hang 10 | 6 | moment 5300 | on max 3100 off max 3100 | most later 0 | in the air 1
+# TABLE8 told | part filled | hang 10 | 12 | moment 5300 | on max 6100 off max 6100 | most later 0 | in the air 1
+# TABLE8 told | part filled | hang 30.75 | 1 | moment 2000 | on max 600 off max 600 | most later 0 | in the air 0
+# TABLE8 told | part filled | hang 30.75 | 1 | moment 5300 | on max 600 off max 600 | most later 0 | in the air 0
+# TABLE8 told | part filled | hang 30.75 | 1 | moment 8700 | on max 600 off max 600 | most later 0 | in the air 1
+# TABLE8 told | part filled | hang 30.75 | 3 | moment 2000 | on max 1600 off max 1600 | most later 0 | in the air 0
+# TABLE8 told | part filled | hang 30.75 | 3 | moment 5300 | on max 1600 off max 1600 | most later 0 | in the air 0
+# TABLE8 told | part filled | hang 30.75 | 3 | moment 8700 | on max 1600 off max 1600 | most later 0 | in the air 1
+# TABLE8 told | part filled | hang 30.75 | 6 | moment 5300 | on max 3100 off max 3100 | most later 0 | in the air 1
+# TABLE8 told | part filled | hang 30.75 | 12 | moment 5300 | on max 6100 off max 6100 | most later 0 | in the air 1
+# TABLE8 told | part filled | hang Infinity | 1 | moment 2000 | on max 600 off max 600 | most later 0 | in the air 0
+# TABLE8 told | part filled | hang Infinity | 1 | moment 5300 | on max 600 off max 600 | most later 0 | in the air 0
+# TABLE8 told | part filled | hang Infinity | 1 | moment 8700 | on max 600 off max 600 | most later 0 | in the air 1
+# TABLE8 told | part filled | hang Infinity | 3 | moment 2000 | on max 1600 off max 1600 | most later 0 | in the air 0
+# TABLE8 told | part filled | hang Infinity | 3 | moment 5300 | on max 1600 off max 1600 | most later 0 | in the air 0
+# TABLE8 told | part filled | hang Infinity | 3 | moment 8700 | on max 1600 off max 1600 | most later 0 | in the air 1
+# TABLE8 told | part filled | hang Infinity | 6 | moment 5300 | on max 3100 off max 3100 | most later 0 | in the air 1
+# TABLE8 told | part filled | hang Infinity | 12 | moment 5300 | on max 6100 off max 6100 | most later 0 | in the air 1
+# TABLE8 told | both exits gone | hang 10 | 1 | moment 2000 | on max 100 off max 100 | most later 0 | in the air 0
+# TABLE8 told | both exits gone | hang 10 | 1 | moment 5300 | on max 100 off max 100 | most later 0 | in the air 1
+# TABLE8 told | both exits gone | hang 10 | 1 | moment 8700 | on max 100 off max 100 | most later 0 | in the air 1
+# TABLE8 told | both exits gone | hang 10 | 3 | moment 2000 | on max 2100 off max 2100 | most later 0 | in the air 1
+# TABLE8 told | both exits gone | hang 10 | 3 | moment 5300 | on max 2100 off max 2100 | most later 0 | in the air 1
+# TABLE8 told | both exits gone | hang 10 | 3 | moment 8700 | on max 2100 off max 2100 | most later 0 | in the air 1
+# TABLE8 told | both exits gone | hang 10 | 6 | moment 5300 | on max 7100 off max 7100 | most later 0 | in the air 1
+# TABLE8 told | both exits gone | hang 10 | 12 | moment 5300 | on max 16100 off max 16100 | most later 0 | in the air 1
+# TABLE8 told | both exits gone | hang 30.75 | 1 | moment 2000 | on max 100 off max 100 | most later 0 | in the air 0
+# TABLE8 told | both exits gone | hang 30.75 | 1 | moment 5300 | on max 100 off max 100 | most later 0 | in the air 1
+# TABLE8 told | both exits gone | hang 30.75 | 1 | moment 8700 | on max 100 off max 100 | most later 0 | in the air 1
+# TABLE8 told | both exits gone | hang 30.75 | 3 | moment 2000 | on max 2100 off max 2100 | most later 0 | in the air 1
+# TABLE8 told | both exits gone | hang 30.75 | 3 | moment 5300 | on max 2100 off max 2100 | most later 0 | in the air 1
+# TABLE8 told | both exits gone | hang 30.75 | 3 | moment 8700 | on max 2100 off max 2100 | most later 0 | in the air 1
+# TABLE8 told | both exits gone | hang 30.75 | 6 | moment 5300 | on max 7100 off max 7100 | most later 0 | in the air 1
+# TABLE8 told | both exits gone | hang 30.75 | 12 | moment 5300 | on max 16100 off max 16100 | most later 0 | in the air 1
+# TABLE8 told | both exits gone | hang Infinity | 1 | moment 2000 | on max 100 off max 100 | most later 0 | in the air 0
+# TABLE8 told | both exits gone | hang Infinity | 1 | moment 5300 | on max 100 off max 100 | most later 0 | in the air 1
+# TABLE8 told | both exits gone | hang Infinity | 1 | moment 8700 | on max 100 off max 100 | most later 0 | in the air 1
+# TABLE8 told | both exits gone | hang Infinity | 3 | moment 2000 | on max 2100 off max 2100 | most later 0 | in the air 1
+# TABLE8 told | both exits gone | hang Infinity | 3 | moment 5300 | on max 2100 off max 2100 | most later 0 | in the air 1
+# TABLE8 told | both exits gone | hang Infinity | 3 | moment 8700 | on max 2100 off max 2100 | most later 0 | in the air 1
+# TABLE8 told | both exits gone | hang Infinity | 6 | moment 5300 | on max 7100 off max 7100 | most later 0 | in the air 1
+# TABLE8 told | both exits gone | hang Infinity | 12 | moment 5300 | on max 16100 off max 16100 | most later 0 | in the air 1
+# TABLE8 restart shown | part filled | hang 30.75 | 1 | moment 3000 | on max 11500 off max 11500 | most later 0
+# TABLE8 restart shown | part filled | hang 30.75 | 1 | moment 24000 | on max 7800 off max 10500 | most later -2700
+# TABLE8 restart shown | part filled | hang 30.75 | 6 | moment 3000 | on max 11500 off max 11500 | most later 0
+# TABLE8 restart shown | part filled | hang 30.75 | 6 | moment 24000 | on max 10500 off max 10500 | most later 0
+# TABLE8 restart shown | both exits gone | hang 30.75 | 1 | moment 3000 | on max 11000 off max 11000 | most later 0
+# TABLE8 restart shown | both exits gone | hang 30.75 | 1 | moment 24000 | on max 7300 off max 10000 | most later -2700
+# TABLE8 mid-hang told | part filled | 300 ms in | on 600 off 600
+# TABLE8 mid-hang shown | part filled | 300 ms in | on 14200 off 14200
+# TABLE8 mid-hang told | both exits gone | 300 ms in | on 100 off 100
+# TABLE8 mid-hang shown | both exits gone | 300 ms in | on 13700 off 13700
+# TABLE8 mid-hang told | part filled | 4000 ms in | on 600 off 600
+# TABLE8 mid-hang shown | part filled | 4000 ms in | on 10500 off 10500
+# TABLE8 mid-hang told | both exits gone | 4000 ms in | on 100 off 100
+# TABLE8 mid-hang shown | both exits gone | 4000 ms in | on 10000 off 10000
+# TABLE8 mid-hang told | part filled | 12000 ms in | on 600 off 600
+# TABLE8 mid-hang shown | part filled | 12000 ms in | on 2500 off 2500
+# TABLE8 mid-hang told | both exits gone | 12000 ms in | on 100 off 100
+# TABLE8 mid-hang shown | both exits gone | 12000 ms in | on 2000 off 2000
+# TABLE8 mid-hang told | part filled | 21000 ms in | on 600 off 600
+# TABLE8 mid-hang shown | part filled | 21000 ms in | on 3500 off 3500
+# TABLE8 mid-hang told | both exits gone | 21000 ms in | on 100 off 100
+# TABLE8 mid-hang shown | both exits gone | 21000 ms in | on 3000 off 3000
+# TABLE8 mixed shown | part filled | 1 others 0 ms after | X on 5200 off 5200 | later 0
+# TABLE8 mixed shown | part filled | 5 others 0 ms after | X on 5200 off 5200 | later 0
+# TABLE8 mixed shown | both exits gone | 1 others 0 ms after | X on 4700 off 4700 | later 0
+# TABLE8 mixed shown | both exits gone | 5 others 0 ms after | X on 4700 off 4700 | later 0
+# TABLE8 mixed told | part filled | 1 others 0 ms after | X on 300 off 300 | later 0
+# TABLE8 mixed told | part filled | 1 others 500 ms after | X on 300 off 300 | later 0
+# TABLE8 mixed told | part filled | 5 others 0 ms after | X on 300 off 300 | later 0
+# TABLE8 mixed told | part filled | 5 others 500 ms after | X on 300 off 300 | later 0
+# TABLE8 mixed told | both exits gone | 1 others 0 ms after | X on 100 off 100 | later 0
+# TABLE8 mixed told | both exits gone | 1 others 500 ms after | X on 100 off 100 | later 0
+# TABLE8 mixed told | both exits gone | 5 others 0 ms after | X on 100 off 100 | later 0
+# TABLE8 mixed told | both exits gone | 5 others 500 ms after | X on 100 off 100 | later 0
+# TABLE8 mixed restart shown | part filled | 1 others 0 ms after | X on 5200 off 10200 | later -5000
+# TABLE8 mixed restart shown | part filled | 5 others 0 ms after | X on 5200 off 10200 | later -5000
+# TABLE8 mixed restart shown | both exits gone | 1 others 0 ms after | X on 4700 off 9700 | later -5000
+# TABLE8 mixed restart shown | both exits gone | 5 others 0 ms after | X on 4700 off 9700 | later -5000
+# TABLE8 mixed restart told | part filled | 1 others 0 ms after | X on 300 off 300 | later 0
+# TABLE8 mixed restart told | part filled | 1 others 500 ms after | X on 400 off 300 | later 100
+# TABLE8 mixed restart told | part filled | 5 others 0 ms after | X on 300 off 300 | later 0
+# TABLE8 mixed restart told | part filled | 5 others 500 ms after | X on 400 off 300 | later 100
+# TABLE8 mixed restart told | both exits gone | 1 others 0 ms after | X on 100 off 100 | later 0
+# TABLE8 mixed restart told | both exits gone | 1 others 500 ms after | X on 200 off 100 | later 100
+# TABLE8 mixed restart told | both exits gone | 5 others 0 ms after | X on 100 off 100 | later 0
+# TABLE8 mixed restart told | both exits gone | 5 others 500 ms after | X on 200 off 100 | later 100
+# Subtest: X's lookup hanging, 1, 3, 5 and 8 others that need no lookup lost with it, at the same moment or 0.1 to 0.9 s after: X and the others as with trailing off (the figures)
+ok 110 - X's lookup hanging, 1, 3, 5 and 8 others that need no lookup lost with it, at the same moment or 0.1 to 0.9 s after: X and the others as with trailing off (the figures)
+  ---
+  duration_ms: 2682.927417
+  type: 'test'
+  ...
+# Subtest: the table (round 9, choice (c))
+ok 111 - the table (round 9, choice (c))
+  ---
+  duration_ms: 0.68125
+  type: 'test'
+  ...
+1..111
+# tests 111
+# suites 0
+# pass 102
+# fail 9
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 34987.712417
+
+--stderr--

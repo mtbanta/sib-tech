@@ -1,0 +1,6 @@
+Documents trim, group 2 round 1 fixes: P20 stays live, the unconfirmed fractional-share fact and option A carried in Open Issues, reasons corrected, the decisions index never cut; paper only
+
+P20 is back in PROJECT_STATE.md word for word (29 passages moved now). Reasons of P3, P19, P24 and P28 corrected against their sources. The index gives each note whole, and the proposal says why and what is dropped if Michael refuses. Both review briefs point to the log index. The proof's header says what it cannot catch.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_011XB1uexwm4FU4YD3gQywFN

@@ -1,0 +1,210 @@
+TAP version 13
+# Subtest: a full day: at 10:30 CT the pause goes on and the mid-day close-out sells everything (slow cancels) without touching the cap or the 2:55 close-out; the 1:30 note once; the 2:55 close-out and the summary still run
+ok 1 - a full day: at 10:30 CT the pause goes on and the mid-day close-out sells everything (slow cancels) without touching the cap or the 2:55 close-out; the 1:30 note once; the 2:55 close-out and the summary still run
+  ---
+  duration_ms: 43.560958
+  type: 'test'
+  ...
+# Subtest: the mid-day close-out keeps trying until flat (a retry is one round: it sends the sale, a later retry sees it filled), with one alert to Michael, and entries stay paused
+ok 2 - the mid-day close-out keeps trying until flat (a retry is one round: it sends the sale, a later retry sees it filled), with one alert to Michael, and entries stay paused
+  ---
+  duration_ms: 12.686583
+  type: 'test'
+  ...
+# Subtest: a half day (close 12:00 PM CT) runs the cycle at 10:30; its texts use the real last entry (11:00 AM CT), the automatic resume ends then, and no 1:30 note
+ok 3 - a half day (close 12:00 PM CT) runs the cycle at 10:30; its texts use the real last entry (11:00 AM CT), the automatic resume ends then, and no 1:30 note
+  ---
+  duration_ms: 11.860417
+  type: 'test'
+  ...
+# Subtest: a half day: a deploy after the last entry stays paused and says no entries are left
+ok 4 - a half day: a deploy after the last entry stays paused and says no entries are left
+  ---
+  duration_ms: 7.107667
+  type: 'test'
+  ...
+# Subtest: a deploy while flat and paused, before 1:30: nothing is sold at start-up, and trading resumes on its own with the same limits
+ok 5 - a deploy while flat and paused, before 1:30: nothing is sold at start-up, and trading resumes on its own with the same limits
+  ---
+  duration_ms: 12.1035
+  type: 'test'
+  ...
+# Subtest: a plain restart while flat and paused stays paused and says so
+ok 6 - a plain restart while flat and paused stays paused and says so
+  ---
+  duration_ms: 8.748709
+  type: 'test'
+  ...
+# Subtest: a deploy after 1:30, or with `hold` set, stays paused; `hold` sent while the worker was down counts
+ok 7 - a deploy after 1:30, or with `hold` set, stays paused; `hold` sent while the worker was down counts
+  ---
+  duration_ms: 54.230667
+  type: 'test'
+  ...
+# Subtest: the loss stop counts from the open after a restart: the morning's loss plus the afternoon's crosses the limit and the stop goes on
+ok 8 - the loss stop counts from the open after a restart: the morning's loss plus the afternoon's crosses the limit and the stop goes on
+  ---
+  duration_ms: 15.238916
+  type: 'test'
+  ...
+# Subtest: a deploy while the daily loss stop is in force does not end the pause
+ok 9 - a deploy while the daily loss stop is in force does not end the pause
+  ---
+  duration_ms: 8.969375
+  type: 'test'
+  ...
+# Subtest: `go` and `hold`: parsed as one word only; every refusal of `go`; `go` resumes once flat; `hold` after a resume changes nothing
+ok 10 - `go` and `hold`: parsed as one word only; every refusal of `go`; `go` resumes once flat; `hold` after a resume changes nothing
+  ---
+  duration_ms: 13.1075
+  type: 'test'
+  ...
+# Subtest: `go` refusals as a rule: no cycle today, not flat yet, the daily loss stop
+ok 11 - `go` refusals as a rule: no cycle today, not flat yet, the daily loss stop
+  ---
+  duration_ms: 0.204333
+  type: 'test'
+  ...
+# Subtest: the redesign of 2026-11-14: a close-out retry reserves its estimate against the shared budget's minute only, down to 20 remaining
+ok 12 - the redesign of 2026-11-14: a close-out retry reserves its estimate against the shared budget's minute only, down to 20 remaining
+  ---
+  duration_ms: 0.400875
+  type: 'test'
+  ...
+# Subtest: the gate refuses every entry while paused, before any broker request; and sends again once the pause is off
+ok 13 - the gate refuses every entry while paused, before any broker request; and sends again once the pause is off
+  ---
+  duration_ms: 3.997166
+  type: 'test'
+  ...
+# Subtest: the gate looks at the pause again just before sending: a pause set in between cancels the entry
+ok 14 - the gate looks at the pause again just before sending: a pause set in between cancels the entry
+  ---
+  duration_ms: 0.656833
+  type: 'test'
+  ...
+# Subtest: the caching store serves the pause like the stop flag: a write is seen at once
+ok 15 - the caching store serves the pause like the stop flag: a write is seen at once
+  ---
+  duration_ms: 0.203708
+  type: 'test'
+  ...
+# Subtest: the start note tells a deploy (a new release) from a plain restart
+ok 16 - the start note tells a deploy (a new release) from a plain restart
+  ---
+  duration_ms: 0.324916
+  type: 'test'
+  ...
+# Subtest: the deploy check refuses unless flat, paused, no positions or open orders, in the window, and on the reviewed commit
+ok 17 - the deploy check refuses unless flat, paused, no positions or open orders, in the window, and on the reviewed commit
+  ---
+  duration_ms: 1.222958
+  type: 'test'
+  ...
+# Subtest: the mid-day close-out's retries are 20 seconds apart, and none starts once the regular close-out time has come
+ok 18 - the mid-day close-out's retries are 20 seconds apart, and none starts once the regular close-out time has come
+  ---
+  duration_ms: 10.396667
+  type: 'test'
+  ...
+# Subtest: during the mid-day close-out's wait for its own sells, an order sync sells nothing more (no double sale)
+ok 19 - during the mid-day close-out's wait for its own sells, an order sync sells nothing more (no double sale)
+  ---
+  duration_ms: 8.9395
+  type: 'test'
+  ...
+# Subtest: a deploy right after a morning loss past the limit: the loss stop's first check after the start comes first, so the pause stays
+ok 20 - a deploy right after a morning loss past the limit: the loss stop's first check after the start comes first, so the pause stays
+  ---
+  duration_ms: 51.56675
+  type: 'test'
+  ...
+# Subtest: the start-up decision waits for this start's first read of commands, so a `hold` sent while the worker was down is never missed
+ok 21 - the start-up decision waits for this start's first read of commands, so a `hold` sent while the worker was down is never missed
+  ---
+  duration_ms: 8.605542
+  type: 'test'
+  ...
+# Subtest: closeOut on the mid-day path never touches the cap or posts 'Close-out done', even on its market-closed branch
+ok 22 - closeOut on the mid-day path never touches the cap or posts 'Close-out done', even on its market-closed branch
+  ---
+  duration_ms: 0.17525
+  type: 'test'
+  ...
+# Subtest: a retry takes at most 10 positions, in turn; and a retry over some positions counts as flat only when the whole account is flat
+ok 23 - a retry takes at most 10 positions, in turn; and a retry over some positions counts as flat only when the whole account is flat
+  ---
+  duration_ms: 0.929959
+  type: 'test'
+  ...
+# Subtest: Michael's ruling on a mid-day close-out that cannot get flat: 40 positions with every sale refused; after the unlimited first try, mid-day requests stay within 60 a minute, no rate-limit answers after the first try's minute, one alert and one 5 minute alert, and the positions are sold once Alpaca accepts
+ok 24 - Michael's ruling on a mid-day close-out that cannot get flat: 40 positions with every sale refused; after the unlimited first try, mid-day requests stay within 60 a minute, no rate-limit answers after the first try's minute, one alert and one 5 minute alert, and the positions are sold once Alpaca accepts
+  ---
+  duration_ms: 352.636292
+  type: 'test'
+  ...
+# Subtest: the loss stop on: the morning line and the 1:30 note say trading stays paused for the rest of the day unless `resume` and then `go`
+ok 25 - the loss stop on: the morning line and the 1:30 note say trading stays paused for the rest of the day unless `resume` and then `go`
+  ---
+  duration_ms: 6.707542
+  type: 'test'
+  ...
+# Subtest: `hold` lives in its own key: sent before 10:30 it survives the pause's own writes, and its reply does not offer `go` to trade
+ok 26 - `hold` lives in its own key: sent before 10:30 it survives the pause's own writes, and its reply does not offer `go` to trade
+  ---
+  duration_ms: 7.126292
+  type: 'test'
+  ...
+# Subtest: a process that started before the pause (an earlier deploy) does not count as a mid-day deploy, even if its start-up decision comes late
+ok 27 - a process that started before the pause (an earlier deploy) does not count as a mid-day deploy, even if its start-up decision comes late
+  ---
+  duration_ms: 8.360875
+  type: 'test'
+  ...
+# Subtest: `hold` with the stop flag on says what will really happen
+ok 28 - `hold` with the stop flag on says what will really happen
+  ---
+  duration_ms: 5.755584
+  type: 'test'
+  ...
+# Subtest: a retry does not wait for its own sale to fill (the next retry looks again), so it stays a short burst
+ok 29 - a retry does not wait for its own sale to fill (the next retry looks again), so it stays a short burst
+  ---
+  duration_ms: 7.134208
+  type: 'test'
+  ...
+# Subtest: after a daily loss stop with the loss still past the limit: the morning line says no more trading today, and the plain-restart alert does not mention Michael
+ok 30 - after a daily loss stop with the loss still past the limit: the morning line says no more trading today, and the plain-restart alert does not mention Michael
+  ---
+  duration_ms: 13.474916
+  type: 'test'
+  ...
+# Subtest: Michael's decision 'Mid-day owns it': a position stuck from 10:27 across the mid-day close-out gets the stuck alert and the mid-day close-out's alerts, but no stuck-entry 5 minute alert while the mid-day close-out is selling
+ok 31 - Michael's decision 'Mid-day owns it': a position stuck from 10:27 across the mid-day close-out gets the stuck alert and the mid-day close-out's alerts, but no stuck-entry 5 minute alert while the mid-day close-out is selling
+  ---
+  duration_ms: 19.0925
+  type: 'test'
+  ...
+# Subtest: item 4 of 2026-11-16: the morning line counts entries Alpaca filled that the store still shows as working, and says how many it could not confirm
+ok 32 - item 4 of 2026-11-16: the morning line counts entries Alpaca filled that the store still shows as working, and says how many it could not confirm
+  ---
+  duration_ms: 4.523458
+  type: 'test'
+  ...
+# Subtest: item 4 of 2026-11-16: at most 20 lookups, and a stalled lookup is cut off after 3 s in all; the rest count as not yet confirmed
+ok 33 - item 4 of 2026-11-16: at most 20 lookups, and a stalled lookup is cut off after 3 s in all; the rest count as not yet confirmed
+  ---
+  duration_ms: 3009.771625
+  type: 'test'
+  ...
+1..33
+# tests 33
+# suites 0
+# pass 33
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3928.8295
+
+--stderr--

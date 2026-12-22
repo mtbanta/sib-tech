@@ -1,0 +1,8 @@
+Open-orders page guard: a row for every open-orders page of 400 or more counted legs, one alert a day; records and alert only; paper only
+
+Michael's decisions of 2026-12-21, night (paging part 2 shelved; the guard instead, at 400 counted legs). Counted in the Alpaca client
+where the page comes back; the request, the answer and every decision are unchanged. Each open-orders read carries its own name. The older
+structure test that pins main.ts's client construction line names the new option.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_011XB1uexwm4FU4YD3gQywFN

@@ -1,0 +1,80 @@
+exit pair 0 20000 | next 1.45 gone 2.95 stop null bare 2.95 held 0 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- market2+
+exit pair 0 20500 | next 3.4 gone 4.9 stop null bare 4.9 held 0 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- market2+
+exit pair 0 21000 | next 3.4 gone 4.9 stop null bare 4.9 held 0 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- market2+
+exit pair 0 21500 | next 3.4 gone 4.9 stop null bare 4.9 held 0 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- market2+
+exit pair 0 22000 | next 3.4 gone 4.9 stop null bare 4.9 held 0 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- market2+
+exit pair 0 22500 | next 3.4 gone 4.9 stop null bare 4.9 held 0 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- market2+
+exit pair 0 23000 | next 3.4 gone 4.9 stop null bare 4.9 held 0 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- market2+
+exit pair 0 23500 | next 3.4 gone 4.9 stop null bare 4.9 held 0 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- market2+
+exit pair 0 24000 | next 3.4 gone 4.9 stop null bare 4.9 held 0 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- market2+
+exit pair 0 24500 | next 3.4 gone 4.9 stop null bare 4.9 held 0 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- market2+
+exit pair 0 25000 | next 3.4 gone 4.9 stop null bare 4.9 held 0 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- market2+
+exit pair 0 25500 | next 3.4 gone 4.9 stop null bare 4.9 held 0 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- market2+
+exit pair 0 26000 | next 3.4 gone 4.9 stop null bare 4.9 held 0 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- market2+
+exit pair 0 26500 | next 3.3 gone 4.8 stop null bare 4.8 held 0 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- market2+
+exit pair 0 27000 | next 2.8 gone 4.3 stop null bare 4.3 held 0 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- market2+
+exit pair 0 27500 | next 2.3 gone 3.8 stop null bare 3.8 held 0 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- market2+
+exit pair 0 28000 | next 1.8 gone 3.3 stop null bare 3.3 held 0 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- market2+
+exit pair 0 28500 | next 3.4 gone 4.9 stop null bare 4.9 held 0 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- market2+
+exit pair 0 29000 | next 3.4 gone 4.9 stop null bare 4.9 held 0 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- market2+
+exit pair 0 29500 | next 3.4 gone 4.9 stop null bare 4.9 held 0 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- market2+
+exit pair 10000 20000 | next 15.15 gone null stop 15.15 bare 15.15 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+exit pair 10000 20500 | next 15.15 gone null stop 15.15 bare 15.15 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+exit pair 10000 21000 | next 15.15 gone null stop 15.15 bare 15.15 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+exit pair 10000 21500 | next 15.15 gone null stop 15.15 bare 15.15 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+exit pair 10000 22000 | next 15.15 gone null stop 15.15 bare 15.15 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+exit pair 10000 22500 | next 15.15 gone null stop 15.15 bare 15.15 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+exit pair 10000 23000 | next 15.15 gone null stop 15.15 bare 15.15 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+exit pair 10000 23500 | next 15.15 gone null stop 15.15 bare 15.15 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+exit pair 10000 24000 | next 15.15 gone null stop 15.15 bare 15.15 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+exit pair 10000 24500 | next 15.15 gone null stop 15.15 bare 15.15 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+exit pair 10000 25000 | next 15.15 gone null stop 15.15 bare 15.15 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+exit pair 10000 25500 | next 15.15 gone null stop 15.15 bare 15.15 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+exit pair 10000 26000 | next 15.15 gone null stop 15.15 bare 15.15 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+exit pair 10000 26500 | next 15.15 gone null stop 15.15 bare 15.15 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+exit pair 10000 27000 | next 15.15 gone null stop 15.15 bare 15.15 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+exit pair 10000 27500 | next 15.15 gone null stop 15.15 bare 15.15 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+exit pair 10000 28000 | next 15.15 gone null stop 15.15 bare 15.15 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+exit pair 10000 28500 | next 15.15 gone null stop 15.15 bare 15.15 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+exit pair 10000 29000 | next 15.15 gone null stop 15.15 bare 15.15 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+exit pair 10000 29500 | next 15.15 gone null stop 15.15 bare 15.15 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing pair5- stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+fresh stop 0 20000 | next 2.1 gone null stop 2.1 bare 2.1 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- stop2+
+fresh stop 0 20500 | next 2.1 gone null stop 2.1 bare 2.1 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- stop2+
+fresh stop 0 21000 | next 2.1 gone null stop 2.1 bare 2.1 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- stop2+
+fresh stop 0 21500 | next 2.1 gone null stop 2.1 bare 2.1 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- stop2+
+fresh stop 0 22000 | next 2.1 gone null stop 2.1 bare 2.1 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- stop2+
+fresh stop 0 22500 | next 2.1 gone null stop 2.1 bare 2.1 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- stop2+
+fresh stop 0 23000 | next 2.1 gone null stop 2.1 bare 2.1 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- stop2+
+fresh stop 0 23500 | next 2.1 gone null stop 2.1 bare 2.1 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- stop2+
+fresh stop 0 24000 | next 2.1 gone null stop 2.1 bare 2.1 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- stop2+
+fresh stop 0 24500 | next 2.1 gone null stop 2.1 bare 2.1 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- stop2+
+fresh stop 0 25000 | next 2.1 gone null stop 2.1 bare 2.1 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- stop2+
+fresh stop 0 25500 | next 2.1 gone null stop 2.1 bare 2.1 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- stop2+
+fresh stop 0 26000 | next 2.1 gone null stop 2.1 bare 2.1 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- stop2+
+fresh stop 0 26500 | next 2.1 gone null stop 2.1 bare 2.1 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- stop2+
+fresh stop 0 27000 | next 2.1 gone null stop 2.1 bare 2.1 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- stop2+
+fresh stop 0 27500 | next 2.1 gone null stop 2.1 bare 2.1 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- stop2+
+fresh stop 0 28000 | next 2.1 gone null stop 2.1 bare 2.1 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- stop2+
+fresh stop 0 28500 | next 2.1 gone null stop 2.1 bare 2.1 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- stop2+
+fresh stop 0 29000 | next 2.1 gone null stop 2.1 bare 2.1 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- stop2+
+fresh stop 0 29500 | next 2.1 gone null stop 2.1 bare 2.1 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- stop2+
+fresh stop 10000 20000 | next 14.85 gone null stop 14.85 bare 14.85 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+fresh stop 10000 20500 | next 14.85 gone null stop 14.85 bare 14.85 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+fresh stop 10000 21000 | next 14.85 gone null stop 14.85 bare 14.85 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+fresh stop 10000 21500 | next 14.85 gone null stop 14.85 bare 14.85 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+fresh stop 10000 22000 | next 14.85 gone null stop 14.85 bare 14.85 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+fresh stop 10000 22500 | next 14.85 gone null stop 14.85 bare 14.85 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+fresh stop 10000 23000 | next 14.85 gone null stop 14.85 bare 14.85 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+fresh stop 10000 23500 | next 14.85 gone null stop 14.85 bare 14.85 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+fresh stop 10000 24000 | next 14.85 gone null stop 14.85 bare 14.85 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+fresh stop 10000 24500 | next 14.85 gone null stop 14.85 bare 14.85 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+fresh stop 10000 25000 | next 14.85 gone null stop 14.85 bare 14.85 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+fresh stop 10000 25500 | next 14.85 gone null stop 14.85 bare 14.85 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+fresh stop 10000 26000 | next 14.85 gone null stop 14.85 bare 14.85 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+fresh stop 10000 26500 | next 14.85 gone null stop 14.85 bare 14.85 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+fresh stop 10000 27000 | next 14.85 gone null stop 14.85 bare 14.85 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+fresh stop 10000 27500 | next 14.85 gone null stop 14.85 bare 14.85 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+fresh stop 10000 28000 | next 14.85 gone null stop 14.85 bare 14.85 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+fresh stop 10000 28500 | next 14.85 gone null stop 14.85 bare 14.85 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+fresh stop 10000 29000 | next 14.85 gone null stop 14.85 bare 14.85 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+
+fresh stop 10000 29500 | next 14.85 gone null stop 14.85 bare 14.85 held 2 over false {"stuck":0,"wakes":0,"liquidating":false} listing stop5- market5- stop5- market5- stop5- market5- stop5- market5- stop2+

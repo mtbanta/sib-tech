@@ -1,0 +1,7 @@
+Tests only: a sell Alpaca refuses as too large recovers on every sell path (entry 222); paper only
+
+The whole worker on the simulated Alpaca, 10 paths: shares leave as the sell arrives (5 to 2, 5 to 0, 50 to 49), refused with 403 and 422,
+the positions answer old for 0.5, 2 and 10 s, and never true. No file under src is changed.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_011XB1uexwm4FU4YD3gQywFN

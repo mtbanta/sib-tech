@@ -1,0 +1,6 @@
+Tests only: the close-out's wait when a long turns short, and the worker's wiring of the short-position watch (two group 1 gaps); a faster refusal rig; paper only
+
+The refusal rig gave the same 173 outcomes, byte for byte, before and after the speed-up. No file under src is changed.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_011XB1uexwm4FU4YD3gQywFN

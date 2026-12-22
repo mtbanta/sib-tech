@@ -1,0 +1,44 @@
+quick {"held":5,"left":2,"cause":"hand","staleMs":0} | read 1.1 next 4.65 gone 6.15 stop null bare 6.15 selling 1.5 held 0 asks market5-@0 market2+@4.65 {"stuck":0,"wakes":0,"liquidating":false}
+   row -1.05 info lost_exit_fast_start {"symbol":"AAA","msFromFill":50}
+   row 0.05 info sell_failed {"symbol":"AAA","qty":5,"reason":"protective stop not confirmed","error":"insufficient qty available for order (requested: 5, available: 2)","status":403}
+   row 1.15 info sale_recheck {"symbol":"AAA","entry":"cyrus-20261102-AAA-1","reason":"protective stop not confirmed","why":"quick sale","queued":false,"queueWaitMs":0,"earlier":5,"reread":5,"used":5,"outcome":"same as before","readAt":"2026-11-02T15:00:00.750Z","readMs":100,"sold":0,"freshStopQty":0}
+   row 1.15 info liquidation_result {"reason":"protective stop not confirmed","flat":false,"remaining":["AAA"],"sold":0,"errors":["round 1: AAA: insufficient qty available for order (requested: 5, available: 2)"]}
+   row 4.3 info startup_protection_check {"positions":1,"storedTimedOut":0,"unconfirmed":0}
+   row 4.3 info unprotected_position {"symbol":"AAA","clientOrderId":"cyrus-20261102-AAA-1","foundBy":"listing","listAgeMs":100}
+   row 5.7 info liquidation_result {"reason":"protective stop not confirmed","flat":false,"remaining":["AAA"],"sold":1,"errors":[]}
+   row 5.7 info remainder_recount {"symbol":"AAA","clientOrderId":"cyrus-20261102-AAA-1","kind":"missing","counted":5,"recounted":2,"sold":2}
+   ev info governor_stats {"requestsLastMinute":0,"lowestBudget":null,"peakTradesPerMinute":0,"refusedByGovernor":0,"rateLimitAnswers":0,"reserveNow":80,"lowestAboveReserve":null,"tradesLastMinute":0,"orderStream":{"status":"live","events":0,"freed":0,"closedRecords":0,"cancelledEntrie
+   ev info governor_stats {"requestsLastMinute":0,"lowestBudget":null,"peakTradesPerMinute":0,"refusedByGovernor":0,"rateLimitAnswers":0,"reserveNow":80,"lowestAboveReserve":null,"tradesLastMinute":0,"orderStream":{"status":"live","events":0,"freed":0,"closedRecords":0,"cancelledEntrie
+   ALERT **Michael: I can't confirm a protective stop for AAA's 2 shares (since 9:00 AM CT), and I could not sell them yet** (its exits are gone; round 1: AAA: insufficient qty available for order (requested: 5, available: 2)). I am checking, and I will sell them if still unconfirmed. I keep trying and will post again when they are sold or gone.
+Paper trading only.
+   ALERT AAA: sold (18 seconds after I reported that I could not confirm its protective stop).
+Paper trading only.
+fresh stop {"held":5,"left":2,"cause":"hand","staleMs":0} | read 0.2 next 2.1 gone null stop 2.1 bare 2.1 selling 0 held 2 asks stop5-@0 stop2+@2.1 {"stuck":0,"wakes":0,"liquidating":false}
+   row -1.55 info startup_protection_check {"positions":1,"storedTimedOut":0,"unconfirmed":0}
+   row -1.55 info bare_remainder {"symbol":"AAA","clientOrderId":"cyrus-20261102-AAA-1","shares":5,"stopCancelledAt":"2026-11-02T15:00:00.000Z","foundBy":"listing","listAgeMs":100}
+   row 0.05 info fresh_stop_refused {"symbol":"AAA","stopClientOrderId":"cyrus-p-20261102-AAA-mvzdy564-s1","qty":5,"stopPrice":45,"reason":"insufficient qty available for order (requested: 5, available: 2)","httpStatus":403,"times":{"stopGoneAt":"2026-11-02T15:00:00.000Z","learnedAt":"2026-11-02T15:00:05.200Z","learnedBy":"order sync","saleStartedAt":"2026-11-02T1
+   row 0.25 info sell_refused {"symbol":"AAA","qty":5,"held":2,"open":0,"unseen":0,"reason":"stop cancelled after a partial take-profit"}
+   row 2.25 info liquidation_result {"reason":"stop cancelled after a partial take-profit","flat":false,"remaining":["AAA"],"sold":0,"errors":["round 1: AAA: refused a sell of 5 AAA (stop cancelled after a partial take-profit): 2 held, 0 already being sold, so 2 can be sold"]}
+   row 2.25 info fresh_stop {"symbol":"AAA","clientOrderId":"cyrus-20261102-AAA-1","stopClientOrderId":"cyrus-p-20261102-AAA-mvzdy6sg-s2","qty":2,"stopPrice":45,"msFromStopCancel":9200,"msToConfirm":300,"confirmedBy":"answer","times":{"stopGoneAt":"2026-11-02T15:00:00.000Z","learnedAt":"2026-11-02T15:00:05.200Z","learnedBy":"order sync","saleStartedAt":"20
+   ev info governor_stats {"requestsLastMinute":0,"lowestBudget":null,"peakTradesPerMinute":0,"refusedByGovernor":0,"rateLimitAnswers":0,"reserveNow":80,"lowestAboveReserve":null,"tradesLastMinute":0,"orderStream":{"status":"live","events":0,"freed":0,"closedRecords":0,"cancelledEntrie
+   ev info governor_stats {"requestsLastMinute":0,"lowestBudget":null,"peakTradesPerMinute":0,"refusedByGovernor":0,"rateLimitAnswers":0,"reserveNow":80,"lowestAboveReserve":null,"tradesLastMinute":0,"orderStream":{"status":"live","events":0,"freed":0,"closedRecords":0,"cancelledEntrie
+   ALERT **Michael: refused a sell of 5 AAA (stop cancelled after a partial take-profit): 2 held, 0 already being sold, so 2 can be sold.** A sell larger than the position would be a short sale, and this stack is long only. Nothing was sent.
+Paper trading only.
+exit pair {"held":5,"left":2,"cause":"hand","staleMs":0} | read 0.2 next 3.4 gone 4.9 stop null bare 4.9 selling 1.5 held 0 asks pair5-@0 market2+@3.4 {"stuck":0,"wakes":0,"liquidating":false}
+   row -1.55 info startup_protection_check {"positions":1,"storedTimedOut":0,"unconfirmed":0}
+   row -1.55 info bare_remainder {"symbol":"AAA","clientOrderId":"cyrus-20261102-AAA-1","shares":5,"stopCancelledAt":"2026-11-02T15:00:00.000Z","foundBy":"listing","listAgeMs":100}
+   row 0.05 info exit_pair_refused {"symbol":"AAA","pairClientOrderId":"cyrus-p-20261102-AAA-mvzdy564-s1","qty":5,"stopPrice":45,"takeProfitPrice":55,"reason":"insufficient qty available for order (requested: 5, available: 2)","httpStatus":403}
+   row 0.25 info sell_refused {"symbol":"AAA","qty":5,"held":2,"open":0,"unseen":0,"reason":"stop cancelled after a partial take-profit, as a fresh stop"}
+   row 0.25 info fresh_stop_unclear {"symbol":"AAA","stopClientOrderId":"cyrus-p-20261102-AAA-mvzdy5eg-s1b","qty":5,"stopPrice":45,"reason":"refused a sell of 5 AAA (stop cancelled after a partial take-profit, as a fresh stop): 2 held, 0 already being sold, so 2 can be sold","sentToAlpaca":false,"times":{"stopGoneAt":"2026-11-02T15:00:00.000Z","learnedAt":"2026-11
+   row 0.25 info liquidation_result {"reason":"stop cancelled after a partial take-profit","flat":false,"remaining":["AAA"],"sold":0,"errors":["round 1: AAA: fresh stop not confirmed: refused a sell of 5 AAA (stop cancelled after a partial take-profit, as a fresh stop): 2 held, 0 already being sold, so 2 can be sold"]}
+   row 2.45 info fresh_stop_confirmed {"symbol":"AAA","clientOrderId":"cyrus-20261102-AAA-1","stopClientOrderId":"cyrus-p-20261102-AAA-mvzdy5eg-s1b","status":"unknown_at_alpaca","by":"lookup","found":false,"msToConfirm":2200,"afterLimit":false}
+   row 2.45 info fresh_stop_gone {"symbol":"AAA","clientOrderId":"cyrus-20261102-AAA-1","stopClientOrderId":"cyrus-p-20261102-AAA-mvzdy5eg-s1b","status":"unknown_at_alpaca","msFromSent":2200,"listAgeMs":100}
+   row 2.45 info unprotected_position {"symbol":"AAA","clientOrderId":"cyrus-20261102-AAA-1","foundBy":"listing","listAgeMs":100}
+   row 6.25 info liquidation_result {"reason":"protective stop not confirmed","flat":true,"remaining":[],"sold":1,"errors":[]}
+   row 6.25 info remainder_recount {"symbol":"AAA","clientOrderId":"cyrus-20261102-AAA-1","kind":"missing","counted":5,"recounted":2,"sold":2}
+   ev info governor_stats {"requestsLastMinute":0,"lowestBudget":null,"peakTradesPerMinute":0,"refusedByGovernor":0,"rateLimitAnswers":0,"reserveNow":80,"lowestAboveReserve":null,"tradesLastMinute":0,"orderStream":{"status":"live","events":0,"freed":0,"closedRecords":0,"cancelledEntrie
+   ev info governor_stats {"requestsLastMinute":0,"lowestBudget":null,"peakTradesPerMinute":0,"refusedByGovernor":0,"rateLimitAnswers":0,"reserveNow":80,"lowestAboveReserve":null,"tradesLastMinute":0,"orderStream":{"status":"live","events":0,"freed":0,"closedRecords":0,"cancelledEntrie
+   ALERT **Michael: refused a sell of 5 AAA (stop cancelled after a partial take-profit, as a fresh stop): 2 held, 0 already being sold, so 2 can be sold.** A sell larger than the position would be a short sale, and this stack is long only. Nothing was sent.
+Paper trading only.
+   ALERT **AAA: I could not confirm a live protective stop, so I sold it.**
+Paper trading only.

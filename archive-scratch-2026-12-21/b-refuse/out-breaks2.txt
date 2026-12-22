@@ -1,0 +1,6 @@
+BREAK 2b neither the sell gate nor the sale clears the old view after a refusal: CAUGHT (3 failing)
+    not ok 4 - fresh stop: a sell Alpaca refuses as too large is followed by a new read and ex
+    not ok 5 - exit pair: a sell Alpaca refuses as too large is followed by a new read and exa
+    not ok 15 - exit pair: the positions answer still shows the old count for 0.5, 2 and 10 s 
+    error: |- fresh stop, held 5, 2 left (sold by hand): one refusal, then the true count
+    restored: true

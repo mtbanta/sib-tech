@@ -1,0 +1,6 @@
+Merge main 5469d44 into the documents trim and make the trim again from it (approved by Michael, entry 220); paper only
+
+The same 29 passages move as at f8e1285; the backlog paragraph stays live. Round 2's notes taken (P19's reason, the 75 dollar cap in the option A line). The decisions index and its script are left out: Michael approved that with his own rules (entry 221), as a piece of its own. Proof: node builds/session-tools/check-docs-trim.mjs.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_011XB1uexwm4FU4YD3gQywFN

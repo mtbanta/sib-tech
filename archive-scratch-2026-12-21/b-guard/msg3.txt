@@ -1,0 +1,8 @@
+Open-orders page guard: the group 2 reviewer's notes; records and alerts only; paper only
+
+Alert texts use the Central date with the Central clock. Two read names are plainer (label text only in sells.ts and risk.ts). Everything
+the guard asks of the database goes one at a time, day marks before waiting rows. A late yes from Discord ends the wait for a retry. Tests
+for reads stored during a post, left-out rows after a failed write, the clock moved back, and unnamed reads written in other ways.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_011XB1uexwm4FU4YD3gQywFN

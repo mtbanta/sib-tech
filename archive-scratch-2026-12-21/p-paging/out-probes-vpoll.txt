@@ -1,0 +1,55 @@
+== probe-night exit 0
+PROBE lag 2000 bounds 1500 3500 spread 2000 rechecks 3 cost 3 syncs 0,500,1500,3500
+PROBE lag 11000 bounds 9500 11500 spread 2000 rechecks 7 cost 3 syncs 0,500,1500,3500,5500,7500,9500,11500
+PROBE lag 15000 bounds 13500 15500 spread 2000 rechecks 9 cost 3 syncs 0,500,1500,3500,5500,7500,9500,11500,13500,15500
+PROBE lag 20000 bounds 19500 21500 spread 2000 rechecks 12 cost 3 syncs 0,500,1500,3500,5500,7500,9500,11500,13500,15500,17500,19500,21500
+PROBE lag 23000 bounds 21500 23500 spread 2000 rechecks 13 cost 3 syncs 0,500,1500,3500,5500,7500,9500,11500,13500,15500,17500,19500,21500,23500
+PROBE lag 25000 bounds 23500 33500 spread 10000 rechecks 13 cost 3 syncs 0,500,1500,3500,5500,7500,9500,11500,13500,15500,17500,19500,21500,23500,33500
+PROBE lag 27000 bounds 23500 33500 spread 10000 rechecks 13 cost 3 syncs 0,500,1500,3500,5500,7500,9500,11500,13500,15500,17500,19500,21500,23500,33500
+PROBE lag 29000 bounds 23500 33500 spread 10000 rechecks 13 cost 3 syncs 0,500,1500,3500,5500,7500,9500,11500,13500,15500,17500,19500,21500,23500,33500
+PROBE window early 14 p2 13 0,500,1500,3500,5500,7500,9500,11500,13500,15500,17500,19500,21500,23500,33500,43500,53500,63500,73500,83500
+✔ PROBE (42.513584ms)
+== probe-r8 exit 0
+PROBE shown part filled 1 3000 on 11500 off 11500 most later 0
+PROBE shown part filled 1 24000 on 7800 off 10500 most later -2700
+PROBE shown part filled 6 3000 on 11500,11500,11500,11500,11500,11500 off 11500,11500,11500,11500,11500,11500 most later 0
+PROBE shown part filled 6 24000 on 7800,7800,7800,10500,10500,10500 off 10500,10500,10500,10500,10500,10500 most later 0
+PROBE shown both exits gone 1 3000 on 11000 off 11000 most later 0
+PROBE shown both exits gone 1 24000 on 7300 off 10000 most later -2700
+PROBE shown both exits gone 6 3000 on 11000,11000,11800,11000,11000,11000 off 11000,11000,11000,11000,11000,11000 most later 800
+PROBE shown both exits gone 6 24000 on 7300,7300,7300,10000,10000,10800 off 10000,10000,10000,10000,10000,10000 most later 800
+PROBE told part filled 1 3000 on 300 off 300 most later 0
+PROBE told part filled 1 24000 on 300 off 300 most later 0
+PROBE told part filled 6 3000 on 300,300,300,300,300,300 off 300,300,300,300,300,300 most later 0
+PROBE told part filled 6 24000 on 300,300,300,300,300,300 off 300,300,300,300,300,300 most later 0
+PROBE told both exits gone 1 3000 on 100 off 100 most later 0
+PROBE told both exits gone 1 24000 on 100 off 100 most later 0
+PROBE told both exits gone 6 3000 on 100,100,100,100,100,100 off 100,100,100,100,100,100 most later 0
+PROBE told both exits gone 6 24000 on 100,100,100,100,100,100 off 100,100,100,100,100,100 most later 0
+✔ PROBE (3402.828ms)
+== probe-lines exit 0
+PROBE missing 200 6 429 0 lowest 106 end 15000
+PROBE missing 200 10 429 0 lowest 78 end 33000
+PROBE missing 2000 6 429 0 lowest 98 end 23300
+PROBE missing 2000 10 429 0 lowest 69 end 48300
+PROBE missing 3000 6 429 0 lowest 98 end 25100
+PROBE missing 3000 10 429 0 lowest 77 end 53700
+PROBE missing 7000 6 429 0 lowest 107 end 37600
+PROBE missing 7000 10 429 0 lowest 107 end 77400
+PROBE missing 8000 6 429 0 lowest 99 end 46900
+PROBE missing 8000 10 429 0 lowest 99 end 91900
+PROBE missing 11000 6 429 0 lowest 79 end 53950
+PROBE missing 11000 10 429 0 lowest 79 end 115150
+PROBE pair 200 6 429 0 lowest 124 end 5000
+PROBE pair 200 10 429 0 lowest 91 end 11800
+PROBE pair 2000 6 429 0 lowest 106 end 10350
+PROBE pair 2000 10 429 0 lowest 72 end 24150
+PROBE pair 3000 6 429 0 lowest 106 end 13150
+PROBE pair 3000 10 429 0 lowest 80 end 30550
+PROBE pair 7000 6 429 0 lowest 114 end 24850
+PROBE pair 7000 10 429 0 lowest 114 end 57050
+PROBE pair 8000 6 429 0 lowest 107 end 34500
+PROBE pair 8000 10 429 0 lowest 105 end 72700
+PROBE pair 11000 6 429 0 lowest 98 end 46150
+PROBE pair 11000 10 429 0 lowest 98 end 93800
+✔ PROBE (872.269708ms)

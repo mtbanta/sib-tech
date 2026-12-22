@@ -1,0 +1,42 @@
+tsc exit 0 
+vopt secs 201
+# tests 3124
+# pass 3107
+# fail 17
+# cancelled 0
+# skipped 0
+FAILS 17
+ - cheap-retry-2026-11-17.test.ts:69:1 | with the live updates connected, an ordinary stuck retry sends 3 requests (open orders, positions, the sell) and keeps nothing reserved after it
+      error: |- Expected values to be strictly equal:  13 !== 10  code: 'ERR_ASSERTION' name: 'AssertionError'
+ - midday.test.ts:662:1 | Michael's ruling on a mid-day close-out that cannot get flat: 40 positions with every sale refused; after the unlimited first try, mid-day requests stay within 60 a minute, no rate-limit answers after the first try's minute, one alert and one 5 minute alert, and the positions are sold once Alpaca accepts
+      error: 'flat 295 s after Alpaca accepted sales again (v21: about 105 s)' code: 'ERR_ASSERTION' name: 'AssertionError' expected: true actual: false operator: '==' stack: |-
+ - msg-reply-2026-12-17.test.ts:33:1 | differential: every message block stores, calls the broker and logs exactly what v78 did (store writes, broker calls, log rows, worker copies, final days, stop flag)
+      error: |- commands that set nothing, evening: brokerCalls + actual - expected ... Skipped lines  [ {
+ - paging-b-2026-12-15.test.ts:166:1 | the loss stop's re-sell, measured: its real most is 20 requests a check (its own count stops at 15 counting one page per open-orders read; each of its up to 5 open-orders reads costs one more page), above its reservation of 15, which cannot exceed the 15 in 5 seconds
+      error: |- the worst check sends 20 (measured 13)  13 !== 20  code: 'ERR_ASSERTION' name: 'AssertionError'
+ - r1-recancel-2026-12-08.test.ts:241:1 | fix 1: R1's new order listed as pending new at the first acted-on look (2,500) and working only from 2,800: the one cancel is not spent early; it is sent once, at 2,800, by id, and the leftovers are sold after it
+      error: |- one cancel, by the fix, once the order was working + actual - expected  [ [ '00000000-0000-0000-0000-000000000009',
+ - r1-recancel-2026-12-08.test.ts:323:1 | fix 1 never extends the wait: a re-cancel sent mid-wait (4,400) that never answers and leaves R1's order working; the wait still ends on its 6 s bound counted from the cancel of every order at 2,000 (last look 8,400; CCC sold at 8,400, AAA at 9,900 after today's own cancel in the next round)
+      error: |- the fix's one cancel, then today's own in the next round + actual - expected  [ [ +     8400,
+ - redesign-part2.test.ts:1213:1 | Michael's ruling 1 of 2026-11-14: in the worker, a stuck sale retries within a few seconds while the budget has room, one round each, with no overdraft
+      error: 'retried while there was room: 5 retries in about 60 s' code: 'ERR_ASSERTION' name: 'AssertionError' expected: true actual: false operator: '==' stack: |-
+ - release-2026-11-12-night.test.ts:1483:1 | group 2, round 5 of the weekend build: the list-clearing event comes once per entry, and the list's real lag lies between its two bounds
+      error: 'lag 29000: bounds 23500 to 33500 within one recheck (at most 2 s apart)' code: 'ERR_ASSERTION' name: 'AssertionError' expected: true actual: false operator: '==' stack: |-
+ - release-2026-11-12-night.test.ts:1511:1 | group 1, round 5 of the weekend build: no sync asks for a quick recheck from 30 s after the live report; every one before that asks within 2 s
+      error: 'quick rechecks inside the window: 14' code: 'ERR_ASSERTION' name: 'AssertionError' expected: true actual: false operator: '==' stack: |-
+ - release-2026-11-12-night.test.ts:2468:1 | rulings round 2 (B3 shape): with a stuck symbol's retries at the most of the minute they may take, another symbol's unclear fresh stop is confirmed; no 15 second limit, nothing sold
+      error: 'the stuck retries reached their most' code: 'ERR_ASSERTION' name: 'AssertionError' expected: true actual: false operator: '==' stack: |-
+ - release-r1.test.ts:256:1 | the redesign of 2026-11-14: the shared budget is 75 a minute and 15 in any 5 seconds; a stuck retry reserves 10; the next room is computed from what was sent
+      error: |- Expected values to be strictly deep-equal: + actual - expected  [ 75, 15,
+ - rulings-2026-11-14.test.ts:95:1 | Michael's answer (60 of 75 for stuck retries, decision 2 of 2026-11-17; was 45 of 60): with another position stuck and every sale refused, an unclear fresh stop's lookup still gets room; confirmed, nothing of it sold, no 15 second limit
+      error: "the lookup used the urgent room above the stuck retries' 60: peak 53" code: 'ERR_ASSERTION' name: 'AssertionError' expected: true actual: false operator: '==' stack: |-
+ - rulings-2026-11-14.test.ts:210:1 | rulings round 1 (group 1, finding 2): after a fresh stop was recorded and later ended, the remainder is sold at market as before, never given a second fresh stop
+      error: |- The expression evaluated to a falsy value:  assert.ok(w.events.filter((e) => e.event === "unprotected_position").every((e) => !e.data.asRemainder))  code: 'ERR_ASSERTION' name: 'AssertionError'
+ - rulings-2026-11-14.test.ts:245:1 | rulings round 1 (group 1, finding 2): a timed-out fresh stop's remainder is sold at market, never given a fresh stop
+      error: |- The expression evaluated to a falsy value:  assert.ok(other instanceof Reservation)  code: 'ERR_ASSERTION' name: 'AssertionError'
+ - sale-lines-2026-12-21.test.ts:251:1 | ten or six sales at once, each waiting on its own slow cancel (3, 8 and 11 s): no rate-limit answer, at least 75 left, every share sold or protected
+      error: '6 missing, cancels 3000 ms: lowest 70.83333333333385' code: 'ERR_ASSERTION' name: 'AssertionError' expected: true actual: false operator: '==' stack: |-
+ - trail-r8-2026-12-01.test.ts:13:75 | after a restart (not tracked), told or shown, lookups hanging 30.75 s: as soon as with trailing off
+      error: 'false both exits gone 6 3000 CCC: 11000,11000,11800,11000,11000,11000 against 11000,11000,11000,11000,11000,11000' code: 'ERR_ASSERTION' name: 'AssertionError' expected: true actual: false operator: '==' stack: |-
+ - trail-settle-2026-11-30.test.ts:10:75 | the loss stop's retry: only that symbol's stop, not while a sell of ours is open on it, and inside the check's own requests
+      error: '26 in one check of at most 15 requests' code: 'ERR_ASSERTION' name: 'AssertionError' expected: true actual: false operator: '==' stack: |-

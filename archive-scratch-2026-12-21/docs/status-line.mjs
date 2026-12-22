@@ -1,0 +1,10 @@
+import { readFileSync, writeFileSync } from "node:fs";
+const f = "/private/tmp/claude-501/s/586247586514/scratchpad/wt-docs/builds/c2-proposal-startup-decisions-2026-12-21.md";
+const s = readFileSync(f, "utf8");
+const lines = s.split("\n");
+const at = lines.findIndex((l) => l.startsWith("**Status: waiting for Michael's yes or no.**"));
+if (at < 0) throw new Error("no status line");
+lines[at] = "**Status: decided by Michael on 2026-12-21, night: yes, with his own rules (entry 221 of `builds/c2-decisions-in-force.md`), which replace this proposal wherever they differ.** The index is a piece of its own, not yet built; until it is built, reviewed and merged, every session reads `builds/c2-decisions-in-force.md` whole, as now. Everything below is the builder's wording from before his decision.";
+writeFileSync(f, lines.join("\n"));
+const m = "/private/tmp/claude-501/s/586247586514/scratchpad/docs/msg3.txt";
+writeFileSync(m, readFileSync(m, "utf8").replaceAll("0739bc8", "5469d44").replace("that proposal still waits for Michael's yes or no", "Michael approved that with his own rules (entry 221), as a piece of its own"));

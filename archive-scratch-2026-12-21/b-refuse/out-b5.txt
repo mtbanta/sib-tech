@@ -1,0 +1,144 @@
+BREAK 1 no new read of the holding inside a sale after the refusal: CAUGHT (26 failing)
+    not ok 1 - missing exit: a sell Alpaca refuses as too large is followed by a new read and 
+    not ok 4 - fresh stop: a sell Alpaca refuses as too large is followed by a new read and ex
+    not ok 5 - exit pair: a sell Alpaca refuses as too large is followed by a new read and exa
+    not ok 6 - loss stop: a sell Alpaca refuses as too large is followed by a new read and exa
+    not ok 7 - loss stop re-sell: a sell Alpaca refuses as too large is followed by a new read
+    not ok 8 - flatten: a sell Alpaca refuses as too large is followed by a new read and exact
+    not ok 9 - mid-day close-out: a sell Alpaca refuses as too large is followed by a new read
+    not ok 10 - regular close-out: a sell Alpaca refuses as too large is followed by a new rea
+    not ok 11 - missing exit: the positions answer still shows the old count for 0.5, 2 and 10
+    not ok 14 - fresh stop: the positions answer still shows the old count for 0.5, 2 and 10 s
+    not ok 15 - exit pair: the positions answer still shows the old count for 0.5, 2 and 10 s 
+    not ok 16 - loss stop: the positions answer still shows the old count for 0.5, 2 and 10 s 
+    not ok 17 - loss stop re-sell: the positions answer still shows the old count for 0.5, 2 a
+    not ok 18 - flatten: the positions answer still shows the old count for 0.5, 2 and 10 s af
+    not ok 19 - mid-day close-out: the positions answer still shows the old count for 0.5, 2 a
+    not ok 20 - regular close-out: the positions answer still shows the old count for 0.5, 2 a
+    not ok 21 - refused with 422 instead of 403: every path does the same
+    not ok 22 - a whole-account sale with three other positions: every position is sold, the r
+    not ok 23 - the quick sale: refused at any moment of the order sync's real 15 s cycle, the
+    not ok 24 - positions 10 s old, refused at any moment of the pass and the order sync: flat
+    not ok 25 - the positions answer stays wrong: the tries have a limit and a wait between th
+    not ok 26 - the alerts are truthful: a recovery is said once, and a count Alpaca still sho
+    not ok 27 - NOT FLAT, then flat at the retry: the all-clear of the regular and the mid-day
+    not ok 28 - known gap, awaiting Michael: flatten that was not flat at first posts the late
+    not ok 29 - after a refused fresh stop or exit pair, our own check's refusal of the same 5
+    not ok 31 - known gap, awaiting Michael: the emergency close-out has no second try the sam
+    error: 'missing exit, held 5, 2 left (sold by hand): the next order Alpaca takes is sent 6.53 s after the refusal, at most 2.5' code: 'ERR_ASSERTION'
+    restored: true
+BREAK 2 the sell gate keeps its old view after a refusal: CAUGHT (1 failing)
+    not ok 30 - the sell gate: after Alpaca refuses a sell as too large, the next sell inside 
+    error: |- our own check refuses it: the holding was read again
+    restored: true
+BREAK 3 the sale is sized from the old count, not what is held: CAUGHT (7 failing)
+    not ok 4 - fresh stop: a sell Alpaca refuses as too large is followed by a new read and ex
+    not ok 14 - fresh stop: the positions answer still shows the old count for 0.5, 2 and 10 s
+    not ok 15 - exit pair: the positions answer still shows the old count for 0.5, 2 and 10 s 
+    not ok 21 - refused with 422 instead of 403: every path does the same
+    not ok 26 - the alerts are truthful: a recovery is said once, and a count Alpaca still sho
+    not ok 28 - known gap, awaiting Michael: flatten that was not flat at first posts the late
+    not ok 29 - after a refused fresh stop or exit pair, our own check's refusal of the same 5
+    error: |- fresh stop, held 5, 2 left (sold by hand): no stuck record is left
+    restored: true
+BREAK 4 the stuck sale is never tried again: CAUGHT (11 failing)
+    not ok 2 - quick: a sell Alpaca refuses as too large is followed by a new read and exactly
+    not ok 3 - stuck retry: a sell Alpaca refuses as too large is followed by a new read and e
+    not ok 11 - missing exit: the positions answer still shows the old count for 0.5, 2 and 10
+    not ok 12 - quick: the positions answer still shows the old count for 0.5, 2 and 10 s afte
+    not ok 13 - stuck retry: the positions answer still shows the old count for 0.5, 2 and 10 
+    not ok 14 - fresh stop: the positions answer still shows the old count for 0.5, 2 and 10 s
+    not ok 15 - exit pair: the positions answer still shows the old count for 0.5, 2 and 10 s 
+    not ok 21 - refused with 422 instead of 403: every path does the same
+    not ok 23 - the quick sale: refused at any moment of the order sync's real 15 s cycle, the
+    not ok 25 - the positions answer stays wrong: the tries have a limit and a wait between th
+    not ok 26 - the alerts are truthful: a recovery is said once, and a count Alpaca still sho
+    error: |- quick, held 5, 2 left (sold by hand): no stuck record is left
+    restored: true
+BREAK 5 the loss stop never sells again: CAUGHT (7 failing)
+    not ok 6 - loss stop: a sell Alpaca refuses as too large is followed by a new read and exa
+    not ok 7 - loss stop re-sell: a sell Alpaca refuses as too large is followed by a new read
+    not ok 16 - loss stop: the positions answer still shows the old count for 0.5, 2 and 10 s 
+    not ok 17 - loss stop re-sell: the positions answer still shows the old count for 0.5, 2 a
+    not ok 21 - refused with 422 instead of 403: every path does the same
+    not ok 22 - a whole-account sale with three other positions: every position is sold, the r
+    not ok 25 - the positions answer stays wrong: the tries have a limit and a wait between th
+    error: "loss stop, held 5, 2 left (sold by hand): only a take-profit's remainder is kept" code: 'ERR_ASSERTION'
+    restored: true
+BREAK 6 the loss stop's refused re-sells have no backoff: CAUGHT (1 failing)
+    not ok 25 - the positions answer stays wrong: the tries have a limit and a wait between th
+    error: 'loss stop, never true: 19 tries in 3 minutes' code: 'ERR_ASSERTION'
+    restored: true
+BREAK 7 a refusal leaves no sell_failed row: CAUGHT (24 failing)
+    not ok 1 - missing exit: a sell Alpaca refuses as too large is followed by a new read and 
+    not ok 2 - quick: a sell Alpaca refuses as too large is followed by a new read and exactly
+    not ok 3 - stuck retry: a sell Alpaca refuses as too large is followed by a new read and e
+    not ok 6 - loss stop: a sell Alpaca refuses as too large is followed by a new read and exa
+    not ok 7 - loss stop re-sell: a sell Alpaca refuses as too large is followed by a new read
+    not ok 8 - flatten: a sell Alpaca refuses as too large is followed by a new read and exact
+    not ok 9 - mid-day close-out: a sell Alpaca refuses as too large is followed by a new read
+    not ok 10 - regular close-out: a sell Alpaca refuses as too large is followed by a new rea
+    not ok 11 - missing exit: the positions answer still shows the old count for 0.5, 2 and 10
+    not ok 12 - quick: the positions answer still shows the old count for 0.5, 2 and 10 s afte
+    not ok 13 - stuck retry: the positions answer still shows the old count for 0.5, 2 and 10 
+    not ok 14 - fresh stop: the positions answer still shows the old count for 0.5, 2 and 10 s
+    not ok 15 - exit pair: the positions answer still shows the old count for 0.5, 2 and 10 s 
+    not ok 16 - loss stop: the positions answer still shows the old count for 0.5, 2 and 10 s 
+    not ok 17 - loss stop re-sell: the positions answer still shows the old count for 0.5, 2 a
+    not ok 18 - flatten: the positions answer still shows the old count for 0.5, 2 and 10 s af
+    not ok 19 - mid-day close-out: the positions answer still shows the old count for 0.5, 2 a
+    not ok 20 - regular close-out: the positions answer still shows the old count for 0.5, 2 a
+    not ok 21 - refused with 422 instead of 403: every path does the same
+    not ok 22 - a whole-account sale with three other positions: every position is sold, the r
+    not ok 23 - the quick sale: refused at any moment of the order sync's real 15 s cycle, the
+    not ok 24 - positions 10 s old, refused at any moment of the pass and the order sync: flat
+    not ok 25 - the positions answer stays wrong: the tries have a limit and a wait between th
+    not ok 31 - known gap, awaiting Michael: the emergency close-out has no second try the sam
+    error: |- missing exit, held 5, 2 left (sold by hand): one sell_failed row a refusal
+    restored: true
+BREAK 8 slower: the order sync is due after 15 s, not 10 (one pass later in practice): CAUGHT (4 failing)
+    not ok 18 - flatten: the positions answer still shows the old count for 0.5, 2 and 10 s af
+    not ok 22 - a whole-account sale with three other positions: every position is sold, the r
+    not ok 23 - the quick sale: refused at any moment of the order sync's real 15 s cycle, the
+    not ok 24 - positions 10 s old, refused at any moment of the pass and the order sync: flat
+    error: 'flatten, held 5, 2 left (sold by hand), positions answer old for 10 s: the next order Alpaca takes is sent 19.5 s after the refusal, at most 15' code: 'ERR_ASSERTION'
+    restored: true
+BREAK 9 slower: the close-out's retry after 25 s, not 20: CAUGHT (3 failing)
+    not ok 20 - regular close-out: the positions answer still shows the old count for 0.5, 2 a
+    not ok 22 - a whole-account sale with three other positions: every position is sold, the r
+    not ok 24 - positions 10 s old, refused at any moment of the pass and the order sync: flat
+    error: 'regular close-out, held 5, 2 left (sold by hand), positions answer old for 10 s: the next order Alpaca takes is sent 25.45 s after the refusal, at most 20.5' code: 'ERR_ASSERTION'
+    restored: true
+BREAK 10 slower: the mid-day retry after 25 s, not 20: CAUGHT (3 failing)
+    not ok 19 - mid-day close-out: the positions answer still shows the old count for 0.5, 2 a
+    not ok 22 - a whole-account sale with three other positions: every position is sold, the r
+    not ok 24 - positions 10 s old, refused at any moment of the pass and the order sync: flat
+    error: 'mid-day close-out, held 5, 2 left (sold by hand), positions answer old for 10 s: the next order Alpaca takes is sent 25.33 s after the refusal, at most 20.5' code: 'ERR_ASSERTION'
+    restored: true
+BREAK 11 slower: the liquidator's wait between rounds 2 s, not 1: CAUGHT (16 failing)
+    not ok 1 - missing exit: a sell Alpaca refuses as too large is followed by a new read and 
+    not ok 3 - stuck retry: a sell Alpaca refuses as too large is followed by a new read and e
+    not ok 4 - fresh stop: a sell Alpaca refuses as too large is followed by a new read and ex
+    not ok 8 - flatten: a sell Alpaca refuses as too large is followed by a new read and exact
+    not ok 9 - mid-day close-out: a sell Alpaca refuses as too large is followed by a new read
+    not ok 10 - regular close-out: a sell Alpaca refuses as too large is followed by a new rea
+    not ok 11 - missing exit: the positions answer still shows the old count for 0.5, 2 and 10
+    not ok 12 - quick: the positions answer still shows the old count for 0.5, 2 and 10 s afte
+    not ok 13 - stuck retry: the positions answer still shows the old count for 0.5, 2 and 10 
+    not ok 14 - fresh stop: the positions answer still shows the old count for 0.5, 2 and 10 s
+    not ok 15 - exit pair: the positions answer still shows the old count for 0.5, 2 and 10 s 
+    not ok 18 - flatten: the positions answer still shows the old count for 0.5, 2 and 10 s af
+    not ok 19 - mid-day close-out: the positions answer still shows the old count for 0.5, 2 a
+    not ok 20 - regular close-out: the positions answer still shows the old count for 0.5, 2 a
+    not ok 24 - positions 10 s old, refused at any moment of the pass and the order sync: flat
+    not ok 31 - known gap, awaiting Michael: the emergency close-out has no second try the sam
+    error: 'missing exit, held 5, 2 left (sold by hand): the next order Alpaca takes is sent 2.9 s after the refusal, at most 2.5' code: 'ERR_ASSERTION'
+    restored: true
+BREAK 12 the emergency close-out may try again the same day (the known gap closed): CAUGHT (1 failing)
+    not ok 31 - known gap, awaiting Michael: the emergency close-out has no second try the sam
+    error: |- pass stuck: four rounds, then no try
+    restored: true
+BREAK 13 the emergency close-out never runs: CAUGHT (1 failing)
+    not ok 31 - known gap, awaiting Michael: the emergency close-out has no second try the sam
+    error: 'regular close-out: its sell reached Alpaca' code: 'ERR_ASSERTION'
+    restored: true
