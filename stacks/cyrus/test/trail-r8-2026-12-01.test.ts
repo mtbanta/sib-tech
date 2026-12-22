@@ -7,6 +7,7 @@ import { test as nodeTest } from "node:test";
 import assert from "node:assert/strict";
 import { trailRig, type TrailRig } from "./trail-rig.ts";
 import { settle } from "./rig.ts";
+import { SimBroker } from "./sim-broker.ts";
 import { hangLookups, overlapPauses } from "./hang.ts";
 
 const test = (name: string, fn: () => void | Promise<void>): void => void nodeTest(name, { timeout: 300_000 }, fn);
@@ -56,6 +57,9 @@ function lose(w: TrailRig, sym: string, kind: Kind, tell: boolean) {
   else end(w, take(w, sym), tell);
   end(w, stop, tell);
 }
+// Change 1 of 2026-12-21: sales of different stocks run side by side while Alpaca has room. These tests compare the trailing stop's lookups only, so
+// the room is always there (a lookup takes room too; the room rule has its own tests, sale-lines-2026-12-21.test.ts) and pauses overlap.
+const roomAlways = (w: TrailRig): void => void ((w.r.worker as any).liquidator.d.lineRoom = () => true);
 const TABLE: string[] = [];
 
 // The losses at the same moments with trailing on and off; each position at most 1 s later. `moment`: how long the outage has lasted at the loss.
@@ -69,6 +73,7 @@ async function losses(o: { n: number; kind: Kind; hangMs: number; live: boolean;
       overlapPauses(w.sim); // change 1 of 2026-12-21: the six sales run side by side, so their pauses overlap
       w = await trailRig({ store: w.store, sim: w.sim, start: new Date(w.sim.simMs + 1_000).toISOString(), midday: false, trail: on });
     }
+    roomAlways(w);
     if (!o.live) await w.setLive(false);
     if (!o.restart) h = hangLookups(w.sim, o.hangMs);
     await w.go(o.moment, STEP);
@@ -412,7 +417,9 @@ test("healthy brackets in outages of 10 to 300 s, lookups failing, empty or hang
 test("X's lookup hanging, 1, 3, 5 and 8 others that need no lookup lost with it, at the same moment or 0.1 to 0.9 s after: X and the others as with trailing off (the figures)", async () => {
   for (const restart of [false, true]) for (const live of [false, true]) for (const kind of ["part filled", "both exits gone"] as const) for (const others of WIDE ? [1, 3, 5, 8] : [1, 5]) for (const after of live ? (WIDE ? [0, 100, 500, 900] : [0, 500]) : [0]) {
     const run = async (on: boolean) => {
-      let w = await trailRig({ midday: false, trail: on });
+      const sim = new SimBroker(Date.UTC(2026, 10, 1, 22, 0));
+      overlapPauses(sim);
+      let w = await trailRig({ sim, midday: false, trail: on });
       const OTHERS = NAMES.slice(1, others + 1);
       for (const s of [NAMES[0]!, ...OTHERS]) await w.hold(s, 10, 100);
       await w.go(11_000, 1_000);
@@ -422,6 +429,7 @@ test("X's lookup hanging, 1, 3, 5 and 8 others that need no lookup lost with it,
       if (restart) (w.r.worker as any).stop();
       const h = hangLookups(w.sim, 30_750);
       if (restart) w = await trailRig({ store: w.store, sim: w.sim, start: new Date(w.sim.simMs + 1_000).toISOString(), midday: false, trail: on });
+      roomAlways(w);
       await w.go(10_000 - (w.sim.simMs % 10_000), STEP);
       if (!live) await w.setLive(false);
       await w.go(5_300, STEP);

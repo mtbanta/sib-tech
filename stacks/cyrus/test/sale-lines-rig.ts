@@ -63,13 +63,14 @@ export function lineWorld(o: { tokens?: number; room?: (left: number, n: number)
     throw new Error("too many steps");
   };
   // A position of `qty` shares bought by its own bracket; `exits` "gone" (Alpaca cancelled both) or "live".
-  const hold = async (sym: string, qty: number, exits: "gone" | "live") => {
+  const hold = async (sym: string, qty: number, exits: "gone" | "live" | "left") => {
     const id = `cyrus-20261102-${sym}-1`;
     const on = sim.bucketOn;
     sim.bucketOn = false;
-    await sim.submitEntry({ symbol: sym, qty, stopPrice: 99, takeProfitPrice: 120, referencePrice: 100, clientOrderId: id });
+    await sim.submitEntry({ symbol: sym, qty: exits === "left" ? qty + 1 : qty, stopPrice: 99, takeProfitPrice: 120, referencePrice: 100, clientOrderId: id });
     sim.fillEntry(id, 100);
     if (exits === "gone") sim.cancelExitsAtFill(id);
+    if (exits === "left") sim.partialTakeProfit(id, 1, 120); // one share taken: the rest of its take-profit is still open, to be cancelled
     sim.bucketOn = on;
     return id;
   };

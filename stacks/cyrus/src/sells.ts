@@ -15,6 +15,7 @@ import type { Order, Position } from "./alpaca-trading.ts";
 import { AlpacaError } from "./alpaca-trading.ts";
 import type { SellBroker } from "./broker.ts";
 import { MAX_EARLY_WAKES } from "./early-wake.ts";
+import { FIRST_TRY_MOST } from "./request-budget.ts";
 import { requestScope, type Scope } from "./request-scope.ts";
 import type { PauseEnd } from "./cancel-seen.ts";
 import { MOVED_TAKE_PROFIT, MOVE_ALPACA_TEXT_MAX, MOVE_CLIENT_ID_PREFIX, MOVE_FILL_WAIT_MS, MOVE_MAX_PER_SALE, MOVE_PARALLEL, type MovePlan, MOVE_SEND_WINDOW_MS, MOVE_SETS_CLIENT_ID, type MoveRow, type MoveWatch, MOVE_REPLACE_TIMEOUT_MS, MOVE_STOPS_TIMEOUT_MS, MOVE_VIEW_MAX_AGE_MS, moveFloor, moveWaitCap, pricedMoves, type QuoteIn, R1_CLOSEOUTS_KEPT, R1_CLIENT_TIMEOUT_FLOOR_MS, R1_GRACE_MS, R1_MIN_LEFT_MS, type R1LateWatch, type R1Row, type R1State, R1_VIEW_MAX_AGE_MS, type Skip, stopVerdict, structuralCandidates, withStops } from "./moved-take-profit.ts";
@@ -377,7 +378,7 @@ export class SellGate {
     try {
       v = given && this.nowMs() - given.atMs < Math.min(given.maxAgeMs ?? VIEW_MAX_AGE_MS, 10_000) ? given : await this.read(time);
     } catch (err) {
-      this.view = null;
+      this.invalidate();
       return { status: "error", reason: `could not read the position to check the replace: ${(err as Error).message.slice(0, 120)}`, unclear: false, notSent: true };
     }
     const held = v.positions.find((p) => p.symbol === req.symbol)?.qty ?? 0;
@@ -393,20 +394,20 @@ export class SellGate {
       const reason = `refused a replace for ${req.symbol} (${reasonShown(req.reason)}): the quantity is not a valid number (${invalidShown(raw)}), so it cannot be checked`;
       const alerted = this.alertInvalidFreeCount(req.symbol, `**Michael: ${reason}.** Nothing was sent. This points to a fault in the shares the order change named; check the order at Alpaca.`);
       this.d.log?.("replace_refused", { symbol: req.symbol, orderId: req.orderId, qty: null, held, reason: req.reason, invalidQty: raw, alerted });
-      this.view = null;
+      this.invalidate();
       return { status: "refused", reason };
     }
     const why = replaceWhyNot(v, req);
     if (why) {
       this.d.log?.("replace_refused", { symbol: req.symbol, orderId: req.orderId, qty: req.qty, held, reason: req.reason, why });
-      this.view = null;
+      this.invalidate();
       return { status: "refused", reason: `refused a replace for ${req.symbol} (${reasonShown(req.reason)}): ${why}` };
     }
     try {
       const order = await this.d.broker.replaceOrder(req.orderId, { ...(req.limitPrice !== undefined ? { limitPrice: req.limitPrice } : {}), ...(req.stopPrice !== undefined ? { stopPrice: req.stopPrice } : {}), ...(req.clientOrderId !== undefined ? { clientOrderId: req.clientOrderId } : {}) }, req.timeoutMs);
       return { status: "sent", order };
     } catch (err) {
-      this.view = null;
+      this.invalidate();
       return this.replaceFailed(err);
     }
   }
@@ -636,7 +637,7 @@ export class SellGate {
     try {
       v = await this.read(time);
     } catch (err) {
-      this.view = null;
+      this.invalidate();
       return { status: "error", reason: `could not read the position to check the sell: ${(err as Error).message.slice(0, 120)}`, notSent: true };
     }
     const pos = v.positions.find((p) => p.symbol === req.symbol);
@@ -653,7 +654,7 @@ export class SellGate {
       // No `open` or `unseen` in this row: the refusal comes before any count. `qty` is null (JSON has no NaN); `invalidQty` keeps it as text.
       const alerted = this.alertInvalidFreeCount(req.symbol, `**Michael: ${reason}.** Nothing was sent. This points to a fault in how the sale was sized; check the position at Alpaca.`);
       this.d.log?.("sell_refused", { symbol: req.symbol, qty: null, held, reason: req.reason, invalidQty: raw, alerted });
-      this.view = null; // look again next time
+      this.invalidate(); // look again next time
       return { status: "refused", reason };
     }
     // Michael's item 3 of 2026-12-04 (about 7:20 AM CT): "the sell gate refuses any sell when Alpaca's free count is not a valid number (no
@@ -666,7 +667,7 @@ export class SellGate {
       // No `open` or `unseen` in this row: the refusal comes before any count.
       const alerted = this.alertInvalidFreeCount(req.symbol, `**Michael: ${reason}.** Every sell of ${req.symbol} is refused until Alpaca reports a valid free count. Nothing was sent.`);
       this.d.log?.("sell_refused", { symbol: req.symbol, qty: req.qty, held, reason: req.reason, invalidFreeCount: raw, alerted });
-      this.view = null; // look again next time
+      this.invalidate(); // look again next time
       return { status: "refused", reason };
     }
     // The close-out fix (2026-12-03, night): a whole-account market sell leaves out orders reported ended before this read began.
@@ -697,7 +698,7 @@ export class SellGate {
       const leftNote = !leftOutAny ? "" : left.length > 0 ? ` (${left.length} more order${left.length === 1 ? "" : "s"} Alpaca still listed, reported cancelled or filled, not counted)` : " (orders Alpaca still listed, reported cancelled or filled, not counted)";
       const reason = `refused a sell of ${req.qty} ${req.symbol} (${reasonShown(req.reason)}): ${held} held, ${open + unseen} already being sold${leftNote}, so ${Math.max(0, free)} can be sold`;
       this.d.log?.("sell_refused", { symbol: req.symbol, qty: req.qty, held, open: listed, unseen, reason: req.reason, ...(leftOutAny ? { openCounted: openListed, qtyAvailable: pos?.qtyAvailable ?? null, notCounted: left.slice(0, 5), notCountedMore: Math.max(0, left.length - 5) } : {}), ...(laneOpen > 0 ? { laneOpen } : {}) });
-      this.view = null; // look again next time
+      this.invalidate(); // look again next time
       // Not awaited: Discord's own rate limit must never hold up the next sell, close-out sells included.
       void this.d.say("alerts", `**Michael: ${reason}.** A sell larger than the position would be a short sale, and this stack is long only. Nothing was sent.`, { mentionOwner: true }).catch(() => undefined);
       return { status: "refused", reason };
@@ -708,7 +709,7 @@ export class SellGate {
       return { status: "sent", order };
     } catch (err) {
       const msg = (err as Error).message.slice(0, 200);
-      this.view = null;
+      this.invalidate();
       // Michael's item 2 of 2026-11-13 (afternoon): a fresh stop the order refused is logged once, by the sale (`fresh_stop_refused` or
       // `fresh_stop_unclear`), not also as a failed sale.
       if (req.stopPrice === undefined) this.d.log?.("sell_failed", { symbol: req.symbol, qty: req.qty, reason: req.reason, error: msg, status: err instanceof AlpacaError ? err.status : null });
@@ -1259,11 +1260,13 @@ export const CANCEL_LOOKUP_FAILS_MAX = 3;
 export const CANCEL_THROWS_MAX = 3;
 export const CANCEL_THROWS_MEMORY_MS = 10 * 60_000;
 // Change 1 of 2026-12-21 (one sale line per stock): what a one-entry sale is taken to send, for the room asked of Alpaca before one more
-// starts beside those running: about one whole round (a one-round try is at most about 13 requests). A running sale counts only for what is
-// left of that, since Alpaca's remaining already shows what it sent; a sale stuck into further rounds sends about 8 a round, 8 s and more
-// apart, less than the refill (30 stuck sales at once stay at or above 80 in the simulator, test/redesign-part2.test.ts). A budgeted retry
-// counts nothing here: its room is already held in the shared budget.
-export const SALE_LINE_REQUESTS = 13;
+// starts beside those running: the shared budget's own measured figure for a one-entry sale's 3 rounds (FIRST_TRY_MOST, 25). A running
+// sale counts only for what is left of that, since Alpaca's remaining already shows what it sent. A sale waiting on a slow cancel can send more
+// (up to 42 measured with cancels of 11 s: each look is 2 requests), spread over many seconds of refill. With 13 (group 1 round 1's finding B1 of
+// 2026-12-21) six or more sales with slow cancels could use Alpaca's requests up; with 25, 96 such cases in the simulator had no rate-limit
+// answer (3 went below 80, the lowest 67). A budgeted retry counts nothing here: its room is already held in the shared budget. Quick sales are not
+// counted when another kind starts (below), so many of both at once can go under 80 too (28 at the lowest with 13; no rate-limit answer).
+export const SALE_LINE_REQUESTS = FIRST_TRY_MOST;
 interface SaleLine {
   quick: boolean;
   toSend: () => number;
@@ -1400,14 +1403,15 @@ export class Liquidator {
     const held = requestScope.getStore()?.reservation;
     const from = held?.used ?? 0;
     const line: SaleLine = { quick: o.waitForAlpacaCancel === true, toSend: () => (held?.budgeted ? 0 : Math.max(0, SALE_LINE_REQUESTS - ((held?.used ?? 0) - from))) };
+    let waitedFrom: number | null = null;
     if (this.lineMayStart(line)) this.linesRunning.add(line);
     else {
-      const at = this.d.now().getTime();
+      waitedFrom = this.d.now().getTime();
       queue.queued = true; // it waited its turn (item c of 2026-12-07: its shares are read again before it sells)
       await new Promise<void>((go) => this.waitingForRoom.push({ line, start: go }));
-      this.d.log?.("sale_line_waited", { symbol, reason: o.reason, waitedMs: Math.max(0, this.d.now().getTime() - at) });
     }
     try {
+      if (waitedFrom !== null) this.d.log?.("sale_line_waited", { symbol, reason: o.reason, waitedMs: Math.max(0, this.d.now().getTime() - waitedFrom) });
       return await this.run(o, queue);
     } finally {
       this.linesRunning.delete(line);

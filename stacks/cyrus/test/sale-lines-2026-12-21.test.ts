@@ -246,6 +246,48 @@ test("random mixes of single-stock and whole-account sales: never above what is 
   }
 });
 
+// Group 1 round 1, B1: sales that must cancel their own exits first, with Alpaca slow to cancel, send far more requests each (every look while they
+// wait is 2). Side by side they must not use Alpaca's room up: no rate-limit answer, and about the reserve of 80 kept from 180 (78 at the lowest here).
+test("ten or six sales at once, each waiting on its own slow cancel (3, 8 and 11 s): no rate-limit answer, at least 75 left, every share sold or protected", async () => {
+  for (const kind of ["missing", "pair"] as const) for (const cancelMs of [3_000, 8_000, 11_000]) for (const k of [6, 10]) {
+    const w = lineWorld({ tokens: 180 });
+    w.sim.cancelMs = cancelMs;
+    const syms = Array.from({ length: k }, (_, i) => String.fromCharCode(65 + i).repeat(3));
+    for (const s of syms) await w.hold(s, 3, "left");
+    let n = 0;
+    for (const s of syms) {
+      const cancelIds = w.sim.orders.find((o) => o.symbol === s)!.legs.filter((l) => ["new", "accepted", "held", "partially_filled", "pending_cancel"].includes(l.status)).map((l) => l.id);
+      assert.ok(cancelIds.length > 0, "an exit is still open");
+      void w.own(s, 3, kind, 100, { cancelIds }).then(() => n++);
+    }
+    await w.run(() => n === k, 900_000);
+    const name = `${k} ${kind}, cancels ${cancelMs} ms`;
+    assert.equal(w.sim.rejected429, 0, name);
+    assert.ok(w.sim.lowestTokens >= 75, `${name}: lowest ${w.sim.lowestTokens}`);
+    assert.equal(w.sim.oversellAttempts, 0, name);
+    for (const s of syms) assert.ok(w.sim.heldQty(s) === 0 || w.sim.pairLog.some((x) => x.symbol === s), `${name}: ${s}`);
+  }
+});
+
+// The room rule never makes a sale later than one at a time (the code before change 1), whatever the room.
+test("with little room, no sale starts later than it would one at a time", async () => {
+  const starts = async (tokens: number, room?: () => boolean) => {
+    const w = lineWorld({ tokens, ...(room ? { room } : {}) });
+    const syms = Array.from({ length: 10 }, (_, i) => String.fromCharCode(65 + i).repeat(3));
+    for (const s of syms) await w.hold(s, 3, "gone");
+    let n = 0;
+    for (const s of syms) void w.own(s, 3, "missing", 350).then(() => n++);
+    await w.run(() => n === 10, 900_000);
+    assert.equal(w.sim.rejected429, 0);
+    return syms.map((s) => span(of(w, s)).from);
+  };
+  for (const tokens of [100, 120, 150, 200]) {
+    const now = await starts(tokens);
+    const oneByOne = await starts(tokens, () => false);
+    now.forEach((t, i) => assert.ok(t <= oneByOne[i]!, `${tokens}: sale ${i + 1} at ${t}, one at a time at ${oneByOne[i]}`));
+  }
+});
+
 // The replay (each case alone takes what it took on the day after its turn; the request times are fitted). On the code before change 1 the
 // same replay gives Friday 8.41, 11.80, 16.15 and 22.90 s and Monday 7.46, 20.35, 32.53, 34.25 and 35.79 s, within 6 percent of the days' own.
 test("the 9:00 cases replayed: Friday's worst under 10 s (24.0 s on the day), Monday's under 8 s (35.1 s on the day)", async () => {
