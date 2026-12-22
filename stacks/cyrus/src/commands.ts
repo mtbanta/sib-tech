@@ -1907,7 +1907,7 @@ export class CommandProcessor {
   private pauseSettingsLine(day: DayRecord | null): string {
     const t = middayPauseTimes();
     const pauses = t.second === null ? `pause ${clockWords(t.first)} (no second pause)` : `pauses ${clockWords(t.first).replace(/ CT$/, "")} and ${clockWords(t.second)}`;
-    const closeout = day?.isTradingDay && day.closeAt ? `; close-out ${centralClock(addMinutes(day.closeAt, -this.d.settings.closeoutMinutesBeforeClose))} today` : "";
+    const closeout = day?.isTradingDay && day.closeAt ? `; close-out ${centralClock(addMinutes(day.closeAt, -this.d.settings.closeoutMinutesBeforeClose))}` : "";
     return `Settings: ${pauses}${closeout}; list size ${this.d.settings.liveListSize} (load day 30)`;
   }
 
@@ -1930,7 +1930,7 @@ export class CommandProcessor {
       `Stop flag: ${flag?.on ? `ON (${flag.reason})` : "off"}`,
       `Market: ${clock.isOpen ? "open" : "closed"} by Alpaca's clock; ${phaseText}${disagree}`,
       // Michael's yes of 2026-12-03 (about 7:15 AM, item 4): an exit pair switch stored for the next session (an evening `pair on`) shows here.
-      next && nextIsToday ? `Next session: today, opens ${centralClock(next.openAt)}` : next ? `Next session: ${dayWord(next.date)}, opens ${centralClock(next.openAt)}${nextDay ? `, limits ${nextDay.status}` : ", limits request not posted yet"}${nextDay && exitPairOn(nextDay) ? ", exit pairs on" : ""}${nextDay && cappedWillApply(nextDay) !== null ? `, capped entries on (cushion ${pctWords(cappedWillApply(nextDay)!)})` : ""}${nextDay && storedTrail(nextDay) ? `, trail on (${storedTrail(nextDay)!.uncapped ? "uncapped" : "capped"}${isLoadDay(nextDay) ? ", NOT used: a load day" : ""})` : ""}` : "",
+      next && nextIsToday ? `Next session: ${dayWord(next.date)}, opens ${centralClock(next.openAt)}` : next ? `Next session: ${dayWord(next.date)}, opens ${centralClock(next.openAt)}${nextDay ? `, limits ${nextDay.status}` : ", limits request not posted yet"}${nextDay && exitPairOn(nextDay) ? ", exit pairs on" : ""}${nextDay && cappedWillApply(nextDay) !== null ? `, capped entries on (cushion ${pctWords(cappedWillApply(nextDay)!)})` : ""}${nextDay && storedTrail(nextDay) ? `, trail on (${storedTrail(nextDay)!.uncapped ? "uncapped" : "capped"}${isLoadDay(nextDay) ? ", NOT used: a load day" : ""})` : ""}` : "",
       day ? `Today (${day.tradeDate}): ${day.status}${day.isTradingDay ? `, limits: ${day.status === "pending" ? pendingLimitsShort(day) : describeLimits(day.limits)}` : ""}` : "Today: not set up yet",
       day && day.isTradingDay ? loadLine(day).replace(/^5\. mode: /, "Mode today: ") : "",
       // Piece 3 fix (b): while the "list pending" hold refuses entries (or will from Armed), the line says so and names no entry time.

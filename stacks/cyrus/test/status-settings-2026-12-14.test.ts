@@ -241,13 +241,20 @@ async function statusAt(o: { at: string; close?: string; closeoutMinutes?: numbe
 }
 const lineOf = (text: string, start: string) => text.split("\n").find((l) => l.startsWith(start));
 
-test("next session, before the open: it is today, the line names only its open, and nothing says the limits request is not posted", async () => {
+test("next session, before the open: the line gives its date and open only, and nothing says the limits request is not posted", async () => {
   for (const approved of [true, false]) {
     const st = await statusAt({ at: `${SD}T12:00:00Z`, approved });
-    assert.equal(lineOf(st, "Next session: "), "Next session: today, opens 8:30 AM CT");
+    assert.equal(lineOf(st, "Next session: "), "Next session: Monday 2026-11-02, opens 8:30 AM CT");
     assert.ok(lineOf(st, "Today (2026-11-02): ")!.startsWith(`Today (2026-11-02): ${approved ? "approved" : "pending"}, limits: `), st);
     assert.ok(!st.includes("not posted yet"), st);
   }
+});
+
+// Group 2, round 1 of 2026-12-22: from 11:00 PM CT the stack's "today" (the New York date) is tomorrow for Michael, so neither line says "today".
+test("at 11:15 PM CT the evening before, the next session line gives the date, not \"today\", and the close-out part has no \"today\"", async () => {
+  const st = await statusAt({ at: `${SD}T05:15:00Z` });
+  assert.equal(lineOf(st, "Next session: "), "Next session: Monday 2026-11-02, opens 8:30 AM CT");
+  assert.ok(lineOf(st, "Settings: ")!.includes("; close-out 2:45 PM CT; "), st);
 });
 
 test("next session, no record yet: the line still says the limits request is not posted, for today and for a later day", async () => {
@@ -268,7 +275,7 @@ test("today's close-out time: from the setting and today's own close, a half day
     [{ at, close: "13:00" }, "11:45 AM CT"],
     [{ at, close: "13:00", closeoutMinutes: 30 }, "11:30 AM CT"],
   ];
-  for (const [o, want] of cases) assert.equal(lineOf(await statusAt(o), "Settings: "), `Settings: pauses 10:30 AM and 12:30 PM CT; close-out ${want} today; list size ${settings.liveListSize} (load day 30)`);
+  for (const [o, want] of cases) assert.equal(lineOf(await statusAt(o), "Settings: "), `Settings: pauses 10:30 AM and 12:30 PM CT; close-out ${want}; list size ${settings.liveListSize} (load day 30)`);
   const sunday = "2026-11-01T18:00:00Z";
   assert.equal(lineOf(await statusAt({ at: sunday, todayRecord: false }), "Settings: "), `Settings: pauses 10:30 AM and 12:30 PM CT; list size ${settings.liveListSize} (load day 30)`);
 });

@@ -305,7 +305,7 @@ test("a full day with two pauses: the second close-out sells to flat, records it
   await r.at("18:42:05");
   const status = r.said("commands").find((t) => t.includes("Second mid-day pause: resumed at"))!;
   assert.ok(status, r.said("commands").slice(-2).join(" | "));
-  assert.ok(status.includes("Settings: pauses 10:30 AM and 12:30 PM CT; close-out 2:55 PM CT today; list size 25 (load day 30)"));
+  assert.ok(status.includes("Settings: pauses 10:30 AM and 12:30 PM CT; close-out 2:55 PM CT; list size 25 (load day 30)"));
   // no 1:30 note after the resume
   await r.at("19:30:05");
   assert.ok(!r.said("commands").some((t) => t.startsWith("1:30 PM CT")));
