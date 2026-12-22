@@ -2427,6 +2427,14 @@ In this order:
 Tuesday: set Tuesday's three waits from the handoff before 10:25 AM CT (close-out at 2:30). Builds and reviews may continue during market hours, but no deploys and no Alpaca reads beyond the reviews' own.
 <!-- copy ends -->
 
+### 218. 2026-12-21 night about 9:15 PM CT, live log: "Michael's answer on paging part 2: R1, S2, C1 and the two tests, with a stop condition (Monday 2026-12-21, night; received about 9:15 PM CT by `date` 22:15 Eastern), saved verbatim"
+
+Builder's note (not Michael's words): In force: R1, S2 and C1 of `builds/c2-proposal-paging-reservations-2026-12-15.md` are approved, and so is rewriting its two tests ("B3 shape" and "unclear fresh stop's lookup") if they keep the same scenarios and are not loosened; after paging part 2 is deployed, the reviews report the measured delays of stuck sales (S2) and close-out retries (C1) against the builder's estimates (guesses: S2 about 1.5 to 3 s later; C1, a cancel over 6 s, 20 s later). His last sentence is a stop, and its condition is met: the per-stock sale lines change the design, as measured in `builds/c2-proposal-paging-on-main-2026-12-21.md`, so nothing is built until he answers on that. It gives the choice entry 217's note says was missing.
+
+<!-- copy begins: Michael's words -->
+Yes to R1, S2 and C1 for paging part 2, and yes to rewriting the two tests for the new retry size, provided they still test the same scenarios and are not loosened to pass. Record this word for word in the log and the decisions file. After paging part 2 is deployed, the reviews report the measured delays for stuck sales (S2) and close-out retries (C1) against your estimates. If the per-stock sale lines change the design, bring that to me before building further.
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).

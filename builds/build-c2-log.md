@@ -80,3 +80,13 @@ Wrap-up: per piece, its review result, test counts and whether it's merged; anyt
 - **The measurements and the eight decisions, each with a recommendation:** `builds/c2-proposal-paging-on-main-2026-12-21.md`. In short: with paging, side-by-side sales use up Alpaca's room; merged as it stands, rate-limit answers appear in 51 of 256 cases at a refill of 125 a minute (main: 4), and six stuck stocks take 132 s instead of 82 s (simulator).
 - **The builder's correction:** the question sent to him shortly before 8:48 PM recommended R1, S2 and C1 from the design of 2026-12-15. The measurements show S2 as written is slower on today's main, and C1 is right for the regular close-out only. That question is withdrawn and replaced by the ones in the document.
 - **Guard refusals (1),** the analyst's, a sed pattern read as a path (rule e; the same scratch file was changed with the edit tool). **Slips:** compound commands before it had read the rules; one oversized output saved by the harness, not opened.
+
+## Michael's answer on paging part 2: R1, S2, C1 and the two tests, with a stop condition (Monday 2026-12-21, night; received about 9:15 PM CT by `date` 22:15 Eastern), saved verbatim
+
+In the session, after the builder's 9:10 PM CT measurements. His message, word for word:
+
+```
+Yes to R1, S2 and C1 for paging part 2, and yes to rewriting the two tests for the new retry size, provided they still test the same scenarios and are not loosened to pass. Record this word for word in the log and the decisions file. After paging part 2 is deployed, the reviews report the measured delays for stuck sales (S2) and close-out retries (C1) against your estimates. If the per-stock sale lines change the design, bring that to me before building further.
+```
+
+**Done with it (the builder's record):** entry 218 of `builds/c2-decisions-in-force.md`. His stop condition is already met: the per-stock sale lines do change the design (the entry above and `builds/c2-proposal-paging-on-main-2026-12-21.md`), so nothing is built on paging until he answers on the measurements. The builder's estimates for the reviews to compare against, all guesses: S2, a stuck sale about 1.5 to 3 s later; C1, a stock whose cancel takes over 6 s sells at the next retry, 20 s later.
