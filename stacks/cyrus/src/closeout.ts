@@ -43,13 +43,13 @@ export interface CloseoutOptions {
   // Which path asked (release A, fix 5): written to the run log with the result.
   path?: CloseoutPath;
   // Release A, fix 2: while every share still held is covered by a sell this close-out sent, wait for the fills (gently) up to
-  // 2 minutes before the close instead of reporting NOT FLAT. On for the close-out, its retry and the emergency close-out; the
+  // 2 minutes before the close instead of reporting NOT FLAT. On for the close-out, its retry and the emergency close-out's first try; the
   // carried-position sale keeps its old behaviour.
   waitForOwnSells?: boolean;
-  // Rounds of the liquidator (its default is 4). Only the mid-day close-out's retries use it: one round each, the way the loss stop's
+  // Rounds of the liquidator (its default is 4). Only the mid-day close-outs' and the emergency close-out's retries use it: one round each, the way the loss stop's
   // first sale is one round, so a retry is a bounded burst that fits inside 60 requests a minute (Michael's ruling of 2026-11-09).
   maxRounds?: number;
-  // Only these symbols (the mid-day close-out's retries: at most a few positions a retry, like the loss stop's retry, so a retry stays
+  // Only these symbols (the same retries: at most a few positions a retry, like the loss stop's retry, so a retry stays
   // inside 60 requests a minute even with many positions). The account counts as flat only when Alpaca shows no position at all, so
   // the result is read from the whole account afterwards (one request).
   onlySymbols?: string[];
