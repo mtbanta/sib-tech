@@ -1265,7 +1265,9 @@ export const CANCEL_THROWS_MEMORY_MS = 10 * 60_000;
 // (up to 42 measured with cancels of 11 s: each look is 2 requests), spread over many seconds of refill. With 13 (group 1 round 1's finding B1 of
 // 2026-12-21) six or more sales with slow cancels could use Alpaca's requests up; with 25, 96 such cases in the simulator had no rate-limit
 // answer (3 went below 80, the lowest 67). A budgeted retry counts nothing here: its room is already held in the shared budget. Quick sales are not
-// counted when another kind starts (below), so many of both at once can go under 80 too (28 at the lowest with 13; no rate-limit answer).
+// counted when another kind starts (below), and the oldest sale starts whatever the room, so with little room already two or more can run at once and use
+// Alpaca's requests up: in the whole worker's simulated trials (280, half of them starting at 125 or less) 17 had rate-limit answers, 1 before change 1; in those
+// 17 no position was without its exits more than 0.1 s longer than before change 1, and the mean time halved.
 export const SALE_LINE_REQUESTS = FIRST_TRY_MOST;
 interface SaleLine {
   quick: boolean;
@@ -1349,7 +1351,7 @@ export class Liquidator {
   // finds nothing left to do). Each sell still goes through the one sell gate, one at a time.
   // How many lines run at once is bounded by Alpaca's room (`lineRoom`, no request): the first always starts; one more starts only while the
   // remaining requests stay at or above the reserve of 80 after what it and the lines running can still send (SALE_LINE_REQUESTS). Without that room it waits
-  // for a line to end, so with little room the sales go one at a time, as before change 1. The quick sale for lost exits (`waitForAlpacaCancel`),
+  // for a line to end; the oldest sale not ended always starts, so none starts later than in the single queue before change 1. The quick sale for lost exits (`waitForAlpacaCancel`),
   // which often finds the exits kept and sells nothing, is never counted against another kind of sale, so it takes no place from it; only a
   // further quick sale counts those running (so many at once cannot all start on the same room). The wait sends nothing and has no timer or
   // retry of its own: it is looked at again at each order-list read of a running sale and when a sale ends (one always runs while another waits). Once a
@@ -1368,7 +1370,10 @@ export class Liquidator {
     if (other) this.d.onWholeAccountAsk?.();
     if (o.priority) this.priorityPending++;
     const turn: Promise<unknown> = ahead.length === 0 ? Promise.resolve() : ahead.length === 1 ? ahead[0]! : Promise.all(ahead); // (none ever rejects)
-    const run = line === null ? turn.then(() => this.run(o, queue)) : turn.then(() => this.runLine(o, queue, line));
+    const held = requestScope.getStore()?.reservation;
+    const place: SaleLine = { quick: o.waitForAlpacaCancel === true, toSend: () => (held?.budgeted ? 0 : Math.max(0, SALE_LINE_REQUESTS - (held?.used ?? 0))) };
+    if (line !== null) this.linesAsked.add(place);
+    const run = line === null ? turn.then(() => this.run(o, queue)) : turn.then(() => this.runLine(o, queue, line, place));
     const end = run.catch(() => undefined);
     if (line === null) this.alone = end;
     else this.lines.set(line, end);
@@ -1382,13 +1387,18 @@ export class Liquidator {
     });
   }
 
-  // Change 1: the one-entry sales running now, and those whose turn came without Alpaca's room for one more line (in the order they came).
+  // Change 1: every one-entry sale asked for and not ended, oldest first; those running now; and those whose turn came without Alpaca's room for
+  // one more line (in the order they came).
+  private readonly linesAsked = new Set<SaleLine>();
   private readonly linesRunning = new Set<SaleLine>();
   private readonly waitingForRoom: Array<{ line: SaleLine; start: () => void }> = [];
   private lineMayStart(line: SaleLine): boolean {
     if (this.runningOthers > 0 || this.d.ownSalesMayRun?.() === false) return true; // it stands aside at once, sending nothing (run)
     const beside = [...this.linesRunning].filter((x) => line.quick || !x.quick);
     if (beside.length === 0) return true;
+    // Group 1 round 2's finding (2026-12-21): the oldest sale not ended always starts, whatever the room and whoever runs beside it. So no sale starts
+    // later than after every one-entry sale asked before it, as in the single queue before change 1, and none asked later can hold it back.
+    if (this.linesAsked.values().next().value === line) return true;
     return this.d.lineRoom?.(beside.reduce((n, x) => n + x.toSend(), line.toSend())) ?? true;
   }
   private startWaitingLines(): void {
@@ -1399,10 +1409,7 @@ export class Liquidator {
       w.start();
     }
   }
-  private async runLine(o: LiquidateOptions, queue: { queued: boolean; askedAtMs: number }, symbol: string): Promise<LiquidateResult> {
-    const held = requestScope.getStore()?.reservation;
-    const from = held?.used ?? 0;
-    const line: SaleLine = { quick: o.waitForAlpacaCancel === true, toSend: () => (held?.budgeted ? 0 : Math.max(0, SALE_LINE_REQUESTS - ((held?.used ?? 0) - from))) };
+  private async runLine(o: LiquidateOptions, queue: { queued: boolean; askedAtMs: number }, symbol: string, line: SaleLine): Promise<LiquidateResult> {
     let waitedFrom: number | null = null;
     if (this.lineMayStart(line)) this.linesRunning.add(line);
     else {
@@ -1415,6 +1422,7 @@ export class Liquidator {
       return await this.run(o, queue);
     } finally {
       this.linesRunning.delete(line);
+      this.linesAsked.delete(line);
       this.startWaitingLines();
     }
   }

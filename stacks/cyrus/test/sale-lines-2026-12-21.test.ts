@@ -288,6 +288,35 @@ test("with little room, no sale starts later than it would one at a time", async
   }
 });
 
+// Group 1 round 2's finding: a real quick sale waiting beside a no-op one was overtaken by other kinds asked after it, and then waited for them too.
+test("with little room, a waiting quick sale is not held back by sales asked after it: sold no later than one at a time", async () => {
+  const soldAt = async (tokens: number, others: number, oneByOne: boolean) => {
+    const w = lineWorld({ tokens });
+    const later = Array.from({ length: others }, (_, i) => String.fromCharCode(67 + i).repeat(3));
+    await w.hold("AAA", 3, "live"); // the no-op: its exits are kept
+    await w.hold("BBB", 3, "gone");
+    for (const s of later) await w.hold(s, 3, "gone");
+    const plan = [["AAA", "quick"], ["BBB", "quick"], ...later.map((s) => [s, "missing"] as const)] as ReadonlyArray<readonly [string, "quick" | "missing"]>;
+    let n = 0;
+    let before: Promise<unknown> = Promise.resolve();
+    plan.forEach(([s, kind], i) => {
+      const asked = w.after(100 * (i + 1));
+      const turn = oneByOne ? Promise.all([asked, before]) : asked;
+      before = turn.then(() => w.own(s, 3, kind, 350)).then(() => n++);
+    });
+    await w.run(() => n === plan.length, 900_000);
+    assert.equal(w.sim.oversellAttempts, 0);
+    assert.equal(soldOf(w, "AAA"), 0);
+    assert.equal(soldOf(w, "BBB"), 3);
+    return w.sim.sellLog.find((x) => x.symbol === "BBB")!.at;
+  };
+  for (const tokens of [100, 110, 120, 130]) for (const others of [1, 3, 6]) {
+    const now = await soldAt(tokens, others, false);
+    const single = await soldAt(tokens, others, true);
+    assert.ok(now <= single, `${tokens}, ${others} asked after it: sold ${now - single} ms later than one at a time`);
+  }
+});
+
 // The replay (each case alone takes what it took on the day after its turn; the request times are fitted). On the code before change 1 the
 // same replay gives Friday 8.41, 11.80, 16.15 and 22.90 s and Monday 7.46, 20.35, 32.53, 34.25 and 35.79 s, within 6 percent of the days' own.
 test("the 9:00 cases replayed: Friday's worst under 10 s (24.0 s on the day), Monday's under 8 s (35.1 s on the day)", async () => {
