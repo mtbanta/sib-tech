@@ -60,7 +60,7 @@ import { addMinutes, centralClock, dayWord, etDate, etInstant, sessionPhase } fr
 import { PAPER_ONLY } from "./discord.ts";
 import { CLOSEOUT_RETRY_MOST, MIDDAY_NOT_FLAT_ALERT_AFTER_MS, MIDDAY_NOTE_PHASE, MIDDAY_PHASE, MIDDAY_RETRY_MS, blockedNext, lossPast, middayFlat, middayTimes, readHold, readPause, resumedByText, retrySymbols, startupAction, updatePause, type StartupAction } from "./midday.ts";
 import { MIDDAY2_PHASE, MIDDAY2_SKIPPED_PHASE, closeoutName, configureMiddayPauses, currentPause, lateResumeLine, midday2Flat, pauseFlat, pauseName, readPause2, secondPauseAt, secondPauseSkipWhy, twoPauses, type PauseNo } from "./midday.ts";
-import { Reservation, RequestBudget, withReservation } from "./request-budget.ts";
+import { P1_FLOOR, P2_FLOOR, Reservation, RequestBudget, SALE_LINE_ROUTINE_MARGIN, withReservation } from "./request-budget.ts";
 import { ProtectFirst } from "./protect-first.ts";
 import { inRequestScope, outsideScope, type ScopeReservation } from "./request-scope.ts";
 import { ProtectionLoop, type WakeKind } from "./protection.ts";
@@ -532,6 +532,9 @@ export class Worker {
       onWholeAccountAsk: () => this.budget.wakeFirstWaiters(),
       // Item 1 of the night build (round 1 follow-up): a cancel's result is looked up only with room above the urgent floor.
       lookupRoom: () => this.budget.urgentRoom(1),
+      // Change 1 of 2026-12-21: one more sale line starts only while Alpaca's remaining stays at or above the reserve of 80 (urgentRoom's
+      // floor is 20, so the 60 between the two is asked for as well), with SALE_LINE_ROUTINE_MARGIN left for the worker's own routine reads.
+      lineRoom: (n) => this.budget.urgentRoom(n + P2_FLOOR - P1_FLOOR + SALE_LINE_ROUTINE_MARGIN),
     });
     // The load window's 5 second cancels are part of entering (tagged as entries for the shared request budget's statistics).
     this.entryExpiry = new EntryExpiry({ cancelOrder: (id) => inRequestScope({ tag: "entry" }, () => deps.broker.cancelOrder(id)), wasFilled: (id) => this.orderHandler?.wasFilled(id) ?? false, fillState: (id) => this.orderHandler?.entryFill(id) ?? null, readOrder: (id) => inRequestScope({ tag: "entry", reservation: READ_ONCE }, () => deps.broker.getOrderById(id)), partialPath: { stopFlagOn: async () => (await deps.store.getControl<StopFlag>(CONTROL_STOP))?.on === true, onCancelSent: (x) => this.cappedPartialLook(x.clientOrderId, x.symbol, "a capped entry partly filled at its 5 second limit, its rest cancelled") }, log: (e, data) => deps.log?.("info", e, data), nowMs: () => deps.now().getTime(), ...(deps.setTimer ? { setTimer: deps.setTimer } : {}) });
@@ -1128,7 +1131,7 @@ export class Worker {
   // May the order sync sell a position whose exits are gone? Not while any liquidation runs or waits (close-out, flatten, loss
   // stop, carried, emergency), and not from the close-out time on: the close-out alone flattens the account. Since the redesign of
   // 2026-11-14 (part 2) one position's own cleanup sale (the loop's, or the fast sale) does not stop the others: they wait their turn in the
-  // one-at-a-time sale queue (`isLiquidatingOthers`).
+  // sale lines (`isLiquidatingOthers`; one line per stock since change 1 of 2026-12-21).
   protectNow(closeAt: Date): boolean {
     return !this.closingOut && !this.liquidator.isLiquidatingOthers() && !this.inflight.has("closeout") && !this.inflight.has("carried") && !this.inflight.has("midday") && !this.middayOwnsSelling && this.d.now() < this.closeoutAt(closeAt);
   }
@@ -3459,7 +3462,7 @@ export class Worker {
   // A5 of 2026-11-12: the fast sale of an entry that filled as its cancel reached Alpaca. Not while a close-out, the mid-day close-out or
   // a carried-position sale runs, nor from the close-out time on, nor while the daily loss stop is in force (they sell it themselves);
   // only the newest open entry of its symbol (the order sync's rule). Another one-entry sale running does not stop it: it waits its turn in
-  // the one-at-a-time sell path, and stands aside at its turn if a sale of the whole account was asked for, a close-out step owns selling
+  // the one checked sell path, and stands aside at its turn if a sale of the whole account was asked for, a close-out step owns selling
   // or the close-out time has come (part 2 of the redesign, `Liquidator.run`). Never throws.
   private async fastLostExit(clientOrderId: string, symbol: string, fillAtMs: number): Promise<void> {
     try {

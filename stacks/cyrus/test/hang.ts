@@ -14,6 +14,21 @@ export interface Hang {
   attempts: number[]; // when each request was sent
   ended: number[];
 }
+// Change 1 of 2026-12-21 (sales of different stocks run side by side): the simulator's own `sleep` moves the one shared clock itself, so the pauses
+// of two sales at once would add up. With this, a pause waits for the clock and does not move it, so pauses overlap as they do live. Call it
+// before the rig that is to use it is built (the rig keeps the `sleep` it was given).
+export function overlapPauses(sim: SimBroker): void {
+  const due: Array<{ at: number; go: () => void }> = [];
+  const advance = (sim as any).advance.bind(sim);
+  (sim as any).advance = (ms: number) => {
+    advance(ms);
+    for (const x of due.filter((y) => y.at <= sim.simMs)) {
+      due.splice(due.indexOf(x), 1);
+      x.go();
+    }
+  };
+  sim.sleep = (ms: number) => new Promise<void>((go) => void due.push({ at: sim.simMs + ms, go }));
+}
 export function hangLookups(sim: SimBroker, hangMs: number, o: { when?: (id: string) => boolean; late?: (id: string) => Promise<Order | null>; attemptMs?: number } = {}): Hang {
   const h: Hang = { asked: [], inAir: 0, mostInAir: 0, attempts: [], ended: [] };
   const due: Array<{ at: number; run: () => void }> = [];

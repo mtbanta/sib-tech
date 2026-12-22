@@ -791,6 +791,7 @@ for (const reason of ["close-out", "flatten command"]) {
     sim.advance(15_000);
     wk.lastSync = sim.simMs; // no regular sync during the test
     const liq: any = wk.liquidator;
+    liq.d.lineRoom = () => false; // change 1 of 2026-12-21: no room at Alpaca for a second sale line, so the sales go one at a time
     let current: any = null;
     const realRun = liq.run.bind(liq);
     liq.run = async (o: any) => {
@@ -918,6 +919,7 @@ for (const when of ["2:55", "mid-day pause", "mid-day step", "carried step", "st
     const stuckD = { symbol: "QXD", since: sim.simMs - 120_000, nextAt: 0, delayMs: 10_000, alerted: true, escalated: false, lastTriedAt: sim.simMs - 30_000, why: "x" };
     wk.syncMemory.stuck.set(ids[3], { ...stuckD });
     const liq: any = wk.liquidator;
+    liq.d.lineRoom = () => false; // change 1 of 2026-12-21: no room at Alpaca for a second sale line, so the sales go one at a time
     let current: any = null;
     const realRun = liq.run.bind(liq);
     liq.run = async (o: any) => {
@@ -1035,6 +1037,9 @@ test("part 2 (group 1, round 4, B1): 30 stuck sales held 8 s at Alpaca for 12 mi
     }
     lastTok = k;
     lastTokAt = now;
+    // As the real client does (main.ts): every answer's remaining count reaches the governor, which change 1 of 2026-12-21 asks for room
+    // before a second sale line starts.
+    wk.d.governor.observe({ path: "/v2/sim", status: 200, limit: 200, remaining: k, reset: null });
     prev?.(k);
   };
   const r429 = sim.rejected429;
