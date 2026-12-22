@@ -91,9 +91,9 @@ test("fix 1 and fix 4: the pause ended by something other than a command during 
   await until(() => h.reached());
   await updatePause(r.store, D, { on: false, resumedAt: z("16:40:06").toISOString(), resumedBy: "deploy" });
   h.release();
-  await until(() => r.said("commands").some((t) => t.startsWith("Afternoon load window not started")));
-  const line = r.said("commands").find((t) => t.startsWith("Afternoon load window not started"))!;
-  assert.equal(line, "Afternoon load window not started: trading is no longer paused for the mid-day cycle, so the live list was not changed. Trading has already resumed.");
+  await until(() => r.said("commands").some((t) => t.startsWith("**Refused** `load afternoon`: Afternoon load window not started")));
+  const line = r.said("commands").find((t) => t.startsWith("**Refused** `load afternoon`: Afternoon load window not started"))!;
+  assert.equal(line, "**Refused** `load afternoon`: Afternoon load window not started: trading is no longer paused for the mid-day cycle, so the live list was not changed. Trading has already resumed.");
   assert.deepEqual((await r.store.getDay(D))!.liveList, ["AAA", "BBB"]);
   assert.ok(!r.said("trading").some((t) => t.startsWith("Live list switched")));
 });
@@ -110,7 +110,7 @@ test("fix 2: `load afternoon` sent while a cancelled screen is still finishing a
   const screens = r.counts().screens;
   r.ownerSays("load afternoon", "16:40:30");
   await r.at("16:40:35");
-  assert.ok(r.said("commands").includes(SCREEN_STILL_FINISHING), r.said("commands").join(" | "));
+  assert.ok(r.said("commands").includes(`**Refused** \`load afternoon\`: ${SCREEN_STILL_FINISHING}`), r.said("commands").join(" | "));
   assert.equal(SCREEN_STILL_FINISHING, "The earlier screen is still finishing. Send `load afternoon` again in a minute or two.");
   assert.ok(!r.said("commands").some((t) => t === "Not started yet: the cheap-symbol screen for the afternoon load window is already running."));
   assert.equal(r.counts().screens, screens, "no second screen");
@@ -183,9 +183,9 @@ test("fix 4: the daily loss stop set while the screen runs: the line says there 
   await r.at("16:40:05");
   await r.store.setControl(CONTROL_STOP, { on: true, at: z("16:40:06").toISOString(), reason: "daily loss stop reached (510.00 dollars)" });
   h.release({ symbols: ["CHP1"], names: {} });
-  await until(() => r.said("commands").some((t) => t.startsWith("Afternoon load window not started")));
-  const line = r.said("commands").find((t) => t.startsWith("Afternoon load window not started"))!;
-  assert.equal(line, "Afternoon load window not started: the stop flag is on, so the live list was not changed. The daily loss stop is in force, so there is no more trading today.");
+  await until(() => r.said("commands").some((t) => t.startsWith("**Refused** `load afternoon`: Afternoon load window not started")));
+  const line = r.said("commands").find((t) => t.startsWith("**Refused** `load afternoon`: Afternoon load window not started"))!;
+  assert.equal(line, "**Refused** `load afternoon`: Afternoon load window not started: the stop flag is on, so the live list was not changed. The daily loss stop is in force, so there is no more trading today.");
   assert.ok(!line.includes("`resume`"));
 });
 
@@ -196,9 +196,9 @@ test("fix 4: a plain stop flag (not the loss stop) set while the screen runs: th
   await r.at("16:40:05");
   await r.store.setControl(CONTROL_STOP, { on: true, at: z("16:40:06").toISOString(), reason: "owner command (stop)" });
   h.release({ symbols: ["CHP1"], names: {} });
-  await until(() => r.said("commands").some((t) => t.startsWith("Afternoon load window not started")));
-  const line = r.said("commands").find((t) => t.startsWith("Afternoon load window not started"))!;
-  assert.equal(line, "Afternoon load window not started: the stop flag is on, so the live list was not changed. Send `resume`, then `go`, for a normal afternoon.");
+  await until(() => r.said("commands").some((t) => t.startsWith("**Refused** `load afternoon`: Afternoon load window not started")));
+  const line = r.said("commands").find((t) => t.startsWith("**Refused** `load afternoon`: Afternoon load window not started"))!;
+  assert.equal(line, "**Refused** `load afternoon`: Afternoon load window not started: the stop flag is on, so the live list was not changed. Send `resume`, then `go`, for a normal afternoon.");
   assert.equal(line.split("stop flag is on").length, 2, "said once");
 });
 
@@ -211,8 +211,8 @@ test("fix 4: the daily loss stop set after the screen finished: the decision's r
   await until(() => r.said("trading").some((t) => t.startsWith("Live list switched")));
   await r.store.setControl(CONTROL_STOP, { on: true, at: z("16:40:07").toISOString(), reason: "daily loss stop reached (510.00 dollars)" });
   await r.at("16:40:10");
-  const line = r.said("commands").find((t) => t.startsWith("Afternoon load window not started"))!;
-  assert.equal(line, "Afternoon load window not started: the daily loss stop is in force. The live list was switched to the cheap names while paused. There is no more trading today.");
+  const line = r.said("commands").find((t) => t.startsWith("**Refused** `load afternoon`: Afternoon load window not started"))!;
+  assert.equal(line, "**Refused** `load afternoon`: Afternoon load window not started: the daily loss stop is in force. The live list was switched to the cheap names while paused. There is no more trading today.");
 });
 
 test("group 2 round 1: the refusal does not say 'trading has already resumed' twice", async () => {
@@ -224,8 +224,8 @@ test("group 2 round 1: the refusal does not say 'trading has already resumed' tw
   await until(() => r.said("trading").some((t) => t.startsWith("Live list switched")));
   await updatePause(r.store, D, { on: false, resumedAt: z("16:40:07").toISOString(), resumedBy: "deploy" });
   await r.at("16:40:10");
-  const line = r.said("commands").find((t) => t.startsWith("Afternoon load window not started"))!;
-  assert.equal(line, "Afternoon load window not started: trading has already resumed today. The live list was switched to the cheap names while paused; any trading on them uses today's normal limits (not the window's).");
+  const line = r.said("commands").find((t) => t.startsWith("**Refused** `load afternoon`: Afternoon load window not started"))!;
+  assert.equal(line, "**Refused** `load afternoon`: Afternoon load window not started: trading has already resumed today. The live list was switched to the cheap names while paused; any trading on them uses today's normal limits (not the window's).");
 });
 
 test("group 2 rounds 1 and 2: every branch of the cancel line's next step, chosen by the command and its result", async () => {
@@ -304,9 +304,9 @@ test("group 2 round 2: a screen that fails after the last entry says no entries 
   await r.at("19:25:05");
   r.setNow("20:01:00");
   fail(new Error("the screen failed (test)"));
-  await until(() => r.said("commands").some((t) => t.startsWith("Afternoon load window not started")));
-  const line = r.said("commands").find((t) => t.startsWith("Afternoon load window not started"))!;
-  assert.equal(line, "Afternoon load window not started: the screen failed (test). No entries are left today.");
+  await until(() => r.said("commands").some((t) => t.startsWith("**Refused** `load afternoon`: Afternoon load window not started")));
+  const line = r.said("commands").find((t) => t.startsWith("**Refused** `load afternoon`: Afternoon load window not started"))!;
+  assert.equal(line, "**Refused** `load afternoon`: Afternoon load window not started: the screen failed (test). No entries are left today.");
 });
 
 test("group 2 round 1: `help` no longer says the window is cancelled 'for good'", async () => {
@@ -389,9 +389,9 @@ test("group 2 round 1, finding 3: the pause ended during the writes and the writ
   await until(() => h.reached());
   await updatePause(r.store, D, { on: false, resumedAt: z("16:40:06").toISOString(), resumedBy: "deploy" });
   h.release();
-  await until(() => r.said("commands").some((t) => t.startsWith("Afternoon load window not started")));
-  const line = r.said("commands").find((t) => t.startsWith("Afternoon load window not started"))!;
-  assert.equal(line, "Afternoon load window not started: trading is no longer paused for the mid-day cycle; the names trading are unchanged, but the stored live list could not be put back (see the alert in alerts). Trading has already resumed.");
+  await until(() => r.said("commands").some((t) => t.startsWith("**Refused** `load afternoon`: Afternoon load window not started")));
+  const line = r.said("commands").find((t) => t.startsWith("**Refused** `load afternoon`: Afternoon load window not started"))!;
+  assert.equal(line, "**Refused** `load afternoon`: Afternoon load window not started: trading is no longer paused for the mid-day cycle; the names trading are unchanged, but the stored live list could not be put back (see the alert in alerts). Trading has already resumed.");
   assert.ok(!line.includes("so the live list was not changed"));
   const alert = r.said("alerts").find((t) => t.includes(RESTORE_ALERT))!;
   assert.ok(alert && alert.includes("The names trading now are unchanged, but the stored live list may still be the cheap names, and a restart would trade them."), r.said("alerts").join(" | "));
@@ -488,7 +488,7 @@ test("group 1 round 1 (wording): a resend while a failed screen is still posting
   const realPost = bot.post.bind(bot);
   let holdPost: () => void = () => undefined;
   bot.post = async (ch: string, text: string, o?: unknown) => {
-    if (text.startsWith("Afternoon load window not started")) await new Promise<void>((res) => (holdPost = res));
+    if (text.startsWith("**Refused** `load afternoon`: Afternoon load window not started")) await new Promise<void>((res) => (holdPost = res));
     return realPost(ch, text, o);
   };
   r.ownerSays("load afternoon", "16:40:00");
@@ -497,7 +497,7 @@ test("group 1 round 1 (wording): a resend while a failed screen is still posting
   await settle();
   r.ownerSays("load afternoon", "16:40:10");
   await r.at("16:40:15");
-  assert.ok(r.said("commands").includes(SCREEN_STILL_FINISHING), r.said("commands").join(" | "));
+  assert.ok(r.said("commands").includes(`**Refused** \`load afternoon\`: ${SCREEN_STILL_FINISHING}`), r.said("commands").join(" | "));
   holdPost();
   await settle();
 });

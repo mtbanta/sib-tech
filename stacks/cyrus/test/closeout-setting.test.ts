@@ -287,9 +287,9 @@ test("with 15 and the afternoon close-out still pending: `go` at 2:44:59 PM CT s
     return replies()[0]!;
   };
   await pending("2:44 PM CT");
-  assert.equal(await ask("go", "20:44:59", "Not resumed"), "Not resumed: the close-out after the afternoon load window has not finished flat yet.");
+  assert.equal(await ask("go", "20:44:59", "**Refused** `go`: Not resumed"), "**Refused** `go`: Not resumed: the close-out after the afternoon load window has not finished flat yet.");
   await pending("2:44:59 PM CT");
-  assert.equal(await ask("go", "20:45:00", "Not resumed"), "Not resumed: the close-out after the afternoon load window did not finish flat (the regular close-out has taken over).");
+  assert.equal(await ask("go", "20:45:00", "**Refused** `go`: Not resumed"), "**Refused** `go`: Not resumed: the close-out after the afternoon load window did not finish flat (the regular close-out has taken over).");
   await pending("2:45:00 PM CT");
   const st = await ask("status", "20:45:00", "**Status**");
   assert.ok(st.startsWith("**Status**"), st);

@@ -241,7 +241,7 @@ test("a value out of range starts nothing and changes nothing; the reply says wh
   const { r, sent } = await flatAtMidday({ load: true });
   r.ownerSays("load afternoon stop 12 take 3", "16:40:00");
   await r.at("16:40:05");
-  assert.ok(r.said("commands").includes("Not started: the stop must be a whole number of cents from 2 to 10 (got `12`). Nothing changed."), r.said("commands").join(" | "));
+  assert.ok(r.said("commands").includes("**Refused** `load afternoon stop 12 take 3`: Not started: the stop must be a whole number of cents from 2 to 10 (got `12`). Nothing changed."), r.said("commands").join(" | "));
   const day = (await r.store.getDay(D))!;
   assert.equal(day.phases[LOAD_AFTERNOON_PHASE], undefined);
   assert.equal(day.phases[LOAD_AFTERNOON_EXITS_PHASE], undefined);
@@ -399,10 +399,10 @@ test("a line with values sent while a cancelled screen is still finishing: the r
   assert.ok(!cancelled!.includes(" `stop N take M`"), "never a fragment that reads as the `stop` command");
   r.ownerSays("load afternoon stop 5 take 3", "16:41:00");
   await r.at("16:41:05");
-  assert.ok(r.said("commands").includes("The earlier screen is still finishing. Send `load afternoon` again in a minute or two. The stop and take-profit in this line were not kept; include them again (`load afternoon stop 5 take 3`)."), r.said("commands").join(" | "));
+  assert.ok(r.said("commands").includes("**Refused** `load afternoon stop 5 take 3`: The earlier screen is still finishing. Send `load afternoon` again in a minute or two. The stop and take-profit in this line were not kept; include them again (`load afternoon stop 5 take 3`)."), r.said("commands").join(" | "));
   r.ownerSays("load afternoon", "16:42:00");
   await r.at("16:42:05");
-  assert.ok(r.said("commands").at(-1) === "The earlier screen is still finishing. Send `load afternoon` again in a minute or two.", "no note when the line carried no values");
+  assert.ok(r.said("commands").at(-1) === "**Refused** `load afternoon`: The earlier screen is still finishing. Send `load afternoon` again in a minute or two.", "no note when the line carried no values");
 });
 
 test("the summary's window settings line and the after-window status line give the window's own values", async () => {

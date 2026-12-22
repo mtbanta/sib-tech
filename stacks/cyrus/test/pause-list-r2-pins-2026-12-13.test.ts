@@ -97,7 +97,7 @@ test("B2 (group 2): a `go` refused after an empty 10:30 list names `load afterno
   await steps(r, PAUSE);
   const n = r.bot.posts.length;
   await cmd(r, "go", "17:00:00", "17:00:05");
-  assert.deepEqual(said(r, n, "commands"), [`Not resumed: no names qualified for this session's live list, so there is no list and nothing can be entered. The pause stays on. A new list is tried at 12:30 PM CT from the minutes before it and posted in trading; send \`go\` once it is posted. ${AFTERNOON_WAY}`]);
+  assert.deepEqual(said(r, n, "commands"), [`**Refused** \`go\`: Not resumed: no names qualified for this session's live list, so there is no list and nothing can be entered. The pause stays on. A new list is tried at 12:30 PM CT from the minutes before it and posted in trading; send \`go\` once it is posted. ${AFTERNOON_WAY}`]);
 });
 
 test("B2 (group 2): with the second pause off, the refusal still names `load afternoon`", async () => {
@@ -105,7 +105,7 @@ test("B2 (group 2): with the second pause off, the refusal still names `load aft
   await steps(r, PAUSE);
   const n = r.bot.posts.length;
   await cmd(r, "go", "17:00:00", "17:00:05");
-  assert.deepEqual(said(r, n, "commands"), [`Not resumed: no names qualified for this session's live list, so there is no list and nothing can be entered. The pause stays on. ${AFTERNOON_WAY}`]);
+  assert.deepEqual(said(r, n, "commands"), [`**Refused** \`go\`: Not resumed: no names qualified for this session's live list, so there is no list and nothing can be entered. The pause stays on. ${AFTERNOON_WAY}`]);
 });
 
 test("B3 (group 2): a plain restart after an empty 10:30 list never offers `go`; it says why a `go` would be refused", async () => {

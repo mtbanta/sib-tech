@@ -169,7 +169,7 @@ test("G1-1 (the reviewer's P-C2 and P-C3): own stop, the second close-out not fl
   sim.refuseSellIf = null;
   r.ownerSays("load afternoon", "18:30:05");
   await r.at("18:30:06");
-  assert.ok(r.said("commands").includes("Not started: the second mid-day close-out has not finished flat yet."), r.said("commands").slice(-1).join(""));
+  assert.ok(r.said("commands").includes("**Refused** `load afternoon`: Not started: the second mid-day close-out has not finished flat yet."), r.said("commands").slice(-1).join(""));
   assert.equal(await phase(w, LOAD_AFTERNOON_PHASE), undefined);
   // the next try finds the account flat
   for (let k = 0; k < 10 && !(await phase(w, MIDDAY2_PHASE)); k++) {
