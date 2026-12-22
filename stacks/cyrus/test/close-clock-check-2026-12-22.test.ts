@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { AlpacaTrading } from "../src/alpaca-trading.ts";
 import { CLOSE_CHECK_WITHIN_MS, UNREAD_POSITIONS, closeCheckFor, closeOut, type CloseoutOptions } from "../src/closeout.ts";
 import { clientOrderIdFor } from "../src/gate.ts";
-import { CLOSE_CHECK_TIMEOUT_MS, Liquidator, SellGate } from "../src/sells.ts";
+import { CLOSE_CHECKS_TOTAL_MS, CLOSE_CHECK_TIMEOUT_MS, Liquidator, SellGate } from "../src/sells.ts";
 import { MemoryStore } from "../src/store.ts";
 import { FakeBroker, settings } from "./helpers.ts";
 import { D, rig, settle, z } from "./rig.ts";
@@ -17,7 +17,7 @@ const CLOSE = Date.UTC(2026, 10, 2, 21, 0);
 const NAMES = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map((c) => `A${c}A`);
 type ClockFault = "none" | "throws" | "hangs";
 
-async function world(o: { beforeCloseMs: number; symbols?: number; lag?: number; closeMs?: number; clockLateFault?: ClockFault }) {
+async function world(o: { beforeCloseMs: number; symbols?: number; lag?: number; closeMs?: number; clockLateFault?: ClockFault; checkMs?: number }) {
   const close = o.closeMs ?? CLOSE;
   const start = close - o.beforeCloseMs;
   const sim = new SimBroker(start - 60_000);
@@ -38,11 +38,18 @@ async function world(o: { beforeCloseMs: number; symbols?: number; lag?: number;
         sim.advance(o.clockLateFault === "hangs" ? a[0] : lag); // the client gives up at its time limit
         throw new Error("no answer (test)");
       }
-      sim.advance(lag / 2);
+      // `checkMs`: how long the checks right before the sells take to answer (the other requests keep `lag`).
+      const mine = name === "getClock" && a[0] !== undefined ? (o.checkMs ?? lag) : lag;
+      if (mine > (name === "getClock" ? (a[0] ?? Infinity) : Infinity)) {
+        calls.push({ name, at: sim.simMs, oneTryMs: a[0] });
+        sim.advance(a[0]);
+        throw new Error("no answer in time (test)");
+      }
+      sim.advance(mine / 2);
       calls.push({ name, at: sim.simMs, ...(name === "getClock" && a[0] !== undefined ? { oneTryMs: a[0] } : {}) });
       const open = sim.simMs < close;
       const v = name === "getClock" ? { isOpen: open, timestamp: new Date(sim.simMs).toISOString(), nextOpen: "", nextClose: new Date(open ? close : close + 24 * 3_600_000).toISOString() } : await f(...a);
-      sim.advance(lag / 2);
+      sim.advance(mine / 2);
       return v;
     };
   }
@@ -169,6 +176,42 @@ test("a clock that stays silent costs one time limit a sale, not one a sell: 20 
   assert.deepEqual([w.sells().length, w.checks().length, r.remaining.length], [20, 1, 0]);
   const last = w.sells().at(-1)!.at - (CLOSE - 8_000);
   assert.ok(last <= 6_000, `the last sell ${last} ms after the start`); // the reviewer's 4.05 s without any check, plus the one limit
+});
+
+// Michael's cap (entry 230). Without it 16 of these 20 were still held at the close (group 1, round 2, note 1).
+test("a clock that answers slowly: a sale spends at most 2 s in total on its checks, then the worker's own clock decides; 20 names started 8 s before the close are all sold", async () => {
+  assert.equal(CLOSE_CHECKS_TOTAL_MS, 2_000);
+  const w = await world({ beforeCloseMs: 8_000, symbols: 20, checkMs: 900 });
+  const r = await w.run({ path: "retry" });
+  assert.deepEqual([w.sells().length, r.remaining.length], [20, 0]);
+  assert.deepEqual(w.checks().map((c) => c.oneTryMs), [1_000, 1_000, 200], "0.9 s, 0.9 s, then the 0.2 s left");
+  // The next sale starts with its own 2 s.
+  const again = await world({ beforeCloseMs: 60_000, symbols: 3, checkMs: 900 });
+  await again.run({ path: "retry" });
+  const id = clientOrderIdFor(D, "AZA", 1);
+  await again.sim.submitEntry({ symbol: "AZA", qty: 5, stopPrice: 45, takeProfitPrice: 55, referencePrice: 50, clientOrderId: id });
+  again.sim.fillEntry(id, 50);
+  const before = again.checks().length;
+  await again.run({ path: "retry" });
+  assert.equal(again.checks()[before]!.oneTryMs, 1_000);
+});
+
+test("after the 2 s are spent, nothing is sent from the close on by the worker's own clock", async () => {
+  const w = await world({ beforeCloseMs: 5_000, symbols: 20, checkMs: 900 });
+  const r = await w.run({ path: "retry" });
+  assert.equal(w.checks().length, 3);
+  assert.ok(w.sells().length > 0 && w.sells().length < 20, String(w.sells().length));
+  for (const s of w.sells()) assert.ok(s.at < CLOSE + 100, `a sell reached Alpaca ${s.at - CLOSE} ms after the close`);
+  assert.equal(r.flat, false);
+  assert.match(w.said.find((s) => s.channel === "alerts")!.text, /the close has passed, so this sell was not sent/);
+});
+
+test("the 2 s with a clock at its normal speed (0.1 s): 20 sells are all checked, from the 21st the worker's own clock decides", async () => {
+  for (const [symbols, checks] of [[19, 19], [20, 20], [26, 20]] as const) {
+    const w = await world({ beforeCloseMs: 60_000, symbols });
+    await w.run({ path: "close-out" });
+    assert.deepEqual([w.sells().length, w.checks().length], [symbols, checks]);
+  }
 });
 
 // Finding B2: what is still held is read again where the check ends the sale.

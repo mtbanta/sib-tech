@@ -77,7 +77,8 @@ export type CloseoutPath = "close-out" | "retry" | "carried" | "emergency" | "mi
 // Michael's answer 1 of 2026-12-22 (entry 226), word for word: "Clock check before close-out sales: yes, but only for tries that start within
 // the last 5 minutes before the close, so regular close-outs aren't slowed." A try of the regular close-out, its retry or the emergency
 // close-out that starts this close to the close (by this close-out's own clock read, else the close its caller knows) has Alpaca's clock read
-// again right before each of its sells (sells.ts, LiquidateOptions.closeCheck), so none is sent once the clock says closed; a sell sent just
+// again right before each of its sells (sells.ts, LiquidateOptions.closeCheck: until a check gets no answer or the sale's checks have taken 2 s
+// in total; the worker's own clock decides from then on), so none is sent once the clock says closed; a sell sent just
 // before the close can still reach Alpaca one request's travel time after it.
 export const CLOSE_CHECK_WITHIN_MS = 5 * 60_000;
 export function closeCheckFor(path: CloseoutPath, startedAtMs: number, nextClose: string | undefined, known: Date | undefined): { closeAtMs: number } | null {

@@ -809,6 +809,9 @@ export async function waitForRaise(d: RaiseWaits, symbols: ReadonlySet<string> |
 
 // The clock read right before a sell of a late close-out try (LiquidateOptions.closeCheck): its time limit. A normal answer takes about 0.1 s.
 export const CLOSE_CHECK_TIMEOUT_MS = 1_000;
+// Michael's yes of 2026-12-22 (entry 230), word for word: "Once a sale has spent 2 seconds in total on clock checks, it uses the worker's own
+// clock." The last check's own limit is cut to what is left of it, so one sale never waits longer than this on its checks.
+export const CLOSE_CHECKS_TOTAL_MS = 2_000;
 
 export interface LiquidateOptions {
   reason: string;
@@ -892,7 +895,8 @@ export interface LiquidateOptions {
   // more right before each market sell, in the sell gate, after the gate's own reads: one try, at most CLOSE_CHECK_TIMEOUT_MS, no retry. When it
   // says the market is closed, that sell is not sent and the whole sale ends there (no other sell, no further round). When it does not answer,
   // the worker's own clock decides against `closeAtMs`, for that sell and the rest of the sale, without asking again (so a silent clock costs one
-  // time limit a sale, not one a sell): from the close on nothing is sent, before it the sell goes out. The moved
+  // time limit a sale, not one a sell): from the close on nothing is sent, before it the sell goes out. The same once the sale has spent
+  // CLOSE_CHECKS_TOTAL_MS in total on these checks (entry 230: a clock that answers, but slowly). The moved
   // take-profits and the cancels are not checked again (each round reads the clock before them, as before).
   closeCheck?: { closeAtMs: number };
   // Michael's item c of 2026-12-07 ("The quick sale re-checks the held count right before it sells, for every single-position sale that
@@ -1592,9 +1596,13 @@ export class Liquidator {
     };
     const closeCheck = o.closeCheck;
     let clockSilent = false; // a check of this sale got no answer: it is not asked again (group 1, round 1)
+    let clockSpentMs = 0; // what this sale has waited on its checks so far (CLOSE_CHECKS_TOTAL_MS)
     const lastCheck = closeCheck
       ? async (): Promise<string | null> => {
-          const c = clockSilent ? null : await timedRead("clock", () => this.d.broker.getClock(CLOSE_CHECK_TIMEOUT_MS), undefined, "gate").catch(() => null);
+          const left = CLOSE_CHECKS_TOTAL_MS - clockSpentMs;
+          const t0 = this.d.now().getTime();
+          const c = clockSilent || left <= 0 ? null : await timedRead("clock", () => this.d.broker.getClock(Math.min(CLOSE_CHECK_TIMEOUT_MS, left)), undefined, "gate").catch(() => null);
+          clockSpentMs += Math.max(0, this.d.now().getTime() - t0);
           clockSilent = c === null;
           if (c ? c.isOpen : this.d.now().getTime() < closeCheck.closeAtMs) return null;
           return c ? "the market closed before this sell went out, so it was not sent" : "the market clock did not answer and the close has passed, so this sell was not sent";
