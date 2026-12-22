@@ -278,38 +278,42 @@ test("the sell gate: after Alpaca refuses a sell as too large, the next sell ins
 });
 
 // ---- The emergency close-out ----
-// KNOWN GAP, awaiting Michael (this is what happens, not what is wanted): the emergency close-out (worker.ts emergencyCloseoutIfNeeded) runs once a day. Its
-// four rounds end about 8 s after the first refusal; a positions answer that is old for longer leaves the shares without their stops, and nothing tries
-// again until the pass works. After the simulated close no sale is judged here (the simulator, unlike Alpaca, would still fill one).
-test("known gap, awaiting Michael: the emergency close-out has no second try the same day; the shares left stay unsold and without a stop until the worker's pass works again", async () => {
+// Closed by Michael's answer 1 of 2026-12-21, night (entry 225): the emergency close-out (worker.ts emergencyCloseoutIfNeeded) used to run once a day,
+// and its four rounds end about 8 s after the first refusal. It is tried again now, 20 s after the last try ended, then 40 s, then 60 s, until the close
+// (its rules one by one: emergency-closeout-tries-2026-12-22.test.ts).
+test("the emergency close-out is tried again while the worker's trouble lasts, and sells what is held once Alpaca's positions are true", async () => {
   for (const trouble of ["pass stuck", "database down, no copy of the day"] as const) {
-    // The positions true at once: its rounds recover.
+    // The positions true at once: its own rounds recover.
     const good = await scenario("regular close-out", { held: 5, left: 2, trouble });
     recovered(good, trouble);
     assert.ok(good.bareS <= 4, `${trouble}: ${good.bareS} s without a stop`);
 
-    // Old for 10 s, and the trouble lasts: true again 2 s after the last round, yet nothing sells, from 5 minutes before the close to 15 after it.
+    // Old for 10 s, and the trouble lasts: sold by the second try.
     const f: Fault = { held: 5, left: 2, trouble, staleMs: 10_000 };
-    const o = await scenario("regular close-out", f, 1_200_000);
-    safe(o, trouble);
-    assert.equal(o.asks.length, 4, `${trouble}: four rounds, then no try`);
-    assert.ok((o.asks[3]!.at - o.asks[0]!.at) / 1_000 < 8, "all inside 8 s");
-    assert.equal(o.held, 2, `${trouble}: still held`);
-    assert.equal(o.stopS, null, `${trouble}: without a stop all that time`);
-    assert.ok(o.bareS >= 1_200);
+    const o = await scenario("regular close-out", f, 180_000);
+    recovered(o, trouble);
+    assert.equal(o.asks.length, 5, `${trouble}: the first try's four rounds, then one`);
+    assert.ok(o.nextOrderS! <= 31, `${trouble}: sold ${o.nextOrderS} s after the refusal`);
     const cause = trouble === "pass stuck" ? "My main loop is stuck near the close" : "The database is unreachable near the close";
-    assert.deepEqual(o.posts.slice(-3), [
+    assert.deepEqual(o.posts.slice(-4), [
       `alerts: ${cause}, so I am closing everything from the broker's clock alone.${FOOTER}`,
       `alerts: **Michael: NOT FLAT after the close-out: AAA.** Please check Alpaca now and close by hand. Last problem: round 4: AAA: ${TOO_LARGE}${FOOTER}`,
       "commands: **Michael: NOT FLAT after the close-out: AAA.**",
-    ], `${trouble}: told once, word for word, and nothing after it`);
-    assert.deepEqual([...new Set(o.pings.slice(-10))], ["fail"], `${trouble}: the heartbeat keeps saying fail`);
+      "trading: Close-out done: the account is flat.",
+    ], `${trouble}: each told once`);
 
-    // The trouble ends a minute later: the regular close-out's own try sells them.
+    // The trouble ends a minute later: whichever close-out comes first sells them, once.
     const back = await scenario("regular close-out", { ...f, troubleMs: 60_000 }, 120_000);
     recovered(back, `${trouble}, over after a minute`);
-    assert.ok(back.nextOrderS! <= 60 + 6, `${trouble}: sold ${back.nextOrderS} s after the refusal`);
   }
+  // Old for as long as it runs (to 15 minutes after the close): a try a minute until the close and none after it; the one alert is not repeated.
+  const o = await scenario("regular close-out", { held: 5, left: 2, trouble: "database down, no copy of the day", staleMs: 10_000_000 }, 1_200_000);
+  safe(o, "never true");
+  assert.equal(o.held, 2);
+  assert.equal(o.asks.length, 9, "four rounds, then five tries of one");
+  assert.ok(new Date(o.asks.at(-1)!.at).toISOString() < "2026-11-02T21:00", "none from the close on");
+  assert.equal(o.posts.filter((p) => p.startsWith("alerts: **Michael: NOT FLAT")).length, 1);
+  assert.deepEqual([...new Set(o.pings.slice(-10))], ["fail"], "the heartbeat keeps saying fail");
   // The database down but today's record still in memory: the regular close-out goes on by itself, so there are more tries.
   const kept = await scenario("regular close-out", { held: 5, left: 2, trouble: "database down", staleMs: 10_000 });
   recovered(kept, "database down");

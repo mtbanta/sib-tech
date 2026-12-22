@@ -183,6 +183,10 @@ const CLOSEOUT_RETRY_MS = 20_000;
 // Michael's change B of 2026-11-14: from this long before the close (2:58 PM Central on a normal day) the regular close-out's retry (at
 // the set time, 2:55 by default) is counted but never refused by the shared request budget, so the account always gets flat before the close.
 export const CLOSEOUT_NEVER_REFUSED_MS = 2 * 60_000;
+// The emergency close-out's most tries in a day, the first included (Michael's answer 1 of 2026-12-21, night, entry 225: "More tries with
+// growing waits, up to a fixed number and ending at the close"; the number is the builder's). The waits are the regular close-out's, 20 s, then
+// 40 s, then 60 s each, so 31 tries reach the close even when they start at the setting's longest, 30 minutes before it.
+export const EMERGENCY_CLOSEOUT_TRIES = 31;
 // Item 3 of 2026-11-13: the wait before the next try after `attempts` tries: `firstMs` after the first, doubling, at most `maxMs`.
 export function retryGapMs(firstMs: number, attempts: number, maxMs = 3 * firstMs): number {
   return attempts <= 1 ? firstMs : Math.min(firstMs * 2 ** (attempts - 1), maxMs);
@@ -280,7 +284,8 @@ export class Worker {
   private lastCarriedScan = 0;
   private lastScanAlert = 0;
   private notFlatAlertDate: string | null = null;
-  private emergencyDate: string | null = null;
+  // The emergency close-out's tries today (in memory only: a restart starts them again). See emergencyCloseoutIfNeeded.
+  private emergency: { date: string; closeAt: Date; tries: number; running: boolean; endedAt: number; threw: boolean; remaining: string[]; lastCost: number } | null = null;
   private lastCloseoutAttempt = 0;
   // Item 3 of 2026-11-13 (Michael's retry rule: a maximum number of tries or a maximum rate, always with a backoff): one backoff for each
   // older retry that had none. Each wait starts small and doubles to its cap; a success resets it.
@@ -1396,7 +1401,7 @@ export class Worker {
         // heartbeat must still say the worker is unwell, and the broker-only close-out still stands by near the close.
         ok = false;
         this.failedTicks++;
-        await this.emergencyCloseoutIfNeeded("The database is unreachable near the close").catch(() => undefined);
+        await this.emergencyCloseoutIfNeeded("The database is unreachable near the close", true).catch(() => undefined);
       } else {
         this.lastTickError = null;
         this.failedTicks = 0;
@@ -1574,22 +1579,58 @@ export class Worker {
   }
 
   // Needs no database: reads the market clock from the broker and sells everything near the close.
-  private async emergencyCloseoutIfNeeded(why: string): Promise<void> {
+  //
+  // Tried again since Michael's answer 1 of 2026-12-21, night (entry 225), while the last try threw or left positions. What bounds it: at most
+  // EMERGENCY_CLOSEOUT_TRIES a day, waits of 20 s, 40 s, then 60 s from the end of one try to the next (a refused reservation is not a try; the
+  // next pass asks again, locally), and none from the close on (the close the first try read; no clock is read between tries).
+  //  - `passFinished`: a pass that ran to its end on the day record in memory started the regular close-out's own tries, so there is no
+  //    further emergency try then, only the first as before. A pass that threw or is stuck did not.
+  //  - A further try is a mid-day close-out's retry: one round without the wait for its own sells (the next try looks again), at most ten
+  //    positions in turn, class P1 of the shared request budget, never refused in the last 2 minutes. So it never holds a pass for long.
+  //  - It posts no second "closing everything" line and no second NOT FLAT alert; when it gets flat, closeOut says so in `trading`.
+  private async emergencyCloseoutIfNeeded(why: string, passFinished = false): Promise<void> {
     const now = this.d.now();
     const date = etDate(now);
-    if (this.emergencyDate === date || this.closingOut || this.inflight.has("closeout")) return;
+    if (this.closingOut || this.inflight.has("closeout")) return;
+    const e = this.emergency;
+    if (e?.date === date) {
+      if (passFinished || e.running || e.tries >= EMERGENCY_CLOSEOUT_TRIES || !(now < e.closeAt) || !(e.threw || this.notFlat)) return;
+      if (now.getTime() - Math.max(e.endedAt, this.lastCloseoutAttempt) < retryGapMs(CLOSEOUT_RETRY_MS, e.tries, 60_000)) return;
+      const force = now.getTime() >= e.closeAt.getTime() - CLOSEOUT_NEVER_REFUSED_MS;
+      const res = this.budget.tryReserve("P1", Math.min(CLOSEOUT_RETRY_MOST, e.lastCost), { fiveSec: false, force, closeOut: true, label: "emergency close-out retry" });
+      if (res instanceof Reservation) await this.emergencyTry(e, res);
+      return;
+    }
     const clock = await this.d.broker.getClock();
-    const minutesToClose = (new Date(clock.nextClose).getTime() - now.getTime()) / 60_000;
+    const closeAt = new Date(clock.nextClose);
+    const minutesToClose = (closeAt.getTime() - now.getTime()) / 60_000;
     if (!clock.isOpen || minutesToClose > this.d.settings.closeoutMinutesBeforeClose) return;
-    this.emergencyDate = date;
-    await this.say("alerts", `${why}, so I am closing everything from the broker's clock alone.`);
+    if (this.emergency?.date === date) return; // started by the other caller (a pass, the watchdog) during the clock read
+    const first = (this.emergency = { date, closeAt, tries: 0, running: true, endedAt: 0, threw: true, remaining: [], lastCost: CLOSEOUT_RETRY_MOST });
+    await this.say("alerts", `${why}, so I am closing everything from the broker's clock alone.`).catch(() => false); // a post that fails never stops the sale
+    // A first try of safety work (the redesign of 2026-11-14): counted, never refused.
+    await this.emergencyTry(first, this.budget.first("emergency close-out"));
+  }
+
+  private async emergencyTry(e: NonNullable<Worker["emergency"]>, res: Reservation): Promise<void> {
+    const { date } = e;
+    const again = e.tries > 0;
+    const only = again ? retrySymbols(e.remaining, e.tries - 1) : null;
+    e.tries++;
+    e.running = true;
+    e.threw = true; // until this try has its result
     this.closingOut = true;
     try {
-      // A first try of safety work (the redesign of 2026-11-14): counted, never refused.
-      const result = await inRequestScope({ tag: "first" }, () => closeOut(this.closeoutDeps(), date, { path: "emergency" }));
+      const result = await withReservation(res, () => closeOut(this.closeoutDeps(), date, { path: "emergency", ...(again ? { alert: this.notFlatAlertDate !== date, closeAt: e.closeAt, maxRounds: 1, waitForOwnSells: false, ...(only ? { onlySymbols: only } : {}) } : {}) }), again ? undefined : "first");
+      e.threw = false;
+      e.remaining = result.remaining;
       await this.setNotFlat(!result.flat, result.remaining, date);
     } finally {
       this.closingOut = false;
+      e.running = false;
+      e.endedAt = this.d.now().getTime();
+      e.lastCost = res.used;
+      this.d.log?.("info", "emergency_closeout", { date, try: e.tries, most: EMERGENCY_CLOSEOUT_TRIES, flat: !e.threw && !this.notFlat, remaining: e.remaining.length, requests: res.used });
     }
   }
 
