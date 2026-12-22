@@ -60,6 +60,9 @@ export interface CloseoutOptions {
   // 2026-11-20 (the close-out timer): `triggeredBy` says what started it: "timer" (the timer set for its due time) or "pass" (the worker's
   // pass every 5 s: every retry, and a first try whose timer did not start it).
   timing?: { dueAt: string | null; triggeredAt: string; triggeredBy?: "timer" | "pass" };
+  // The close, for the clock check before a late try's sells only (CLOSE_CHECK_WITHIN_MS), when this close-out's own clock read fails. The
+  // emergency close-out's first try has no `closeAt`, and giving it one would change its waits.
+  closeForCheck?: Date;
   // R1 (Michael's item b of 2026-12-07, night, r1.ts): given only by the worker, for the regular close-out and its retries, the first mid-day
   // close-out and the afternoon window's close-out (with their retries; never the second mid-day close-out), when that day's switch is on as the close-out starts; `key` names
   // the close-out, so each position gets at most one R1 replace in it, retries included. Passed to the sale as it is.
@@ -70,6 +73,18 @@ export interface CloseoutOptions {
 // flat and paused until the afternoon resumes under the same day's limits) and posts nothing itself: the worker posts the mid-day
 // messages.
 export type CloseoutPath = "close-out" | "retry" | "carried" | "emergency" | "midday";
+
+// Michael's answer 1 of 2026-12-22 (entry 226), word for word: "Clock check before close-out sales: yes, but only for tries that start within
+// the last 5 minutes before the close, so regular close-outs aren't slowed." A try of the regular close-out, its retry or the emergency
+// close-out that starts this close to the close (by this close-out's own clock read, else the close its caller knows) has Alpaca's clock read
+// again right before each of its sells (sells.ts, LiquidateOptions.closeCheck), so none goes out after the close.
+export const CLOSE_CHECK_WITHIN_MS = 5 * 60_000;
+export function closeCheckFor(path: CloseoutPath, startedAtMs: number, nextClose: string | undefined, known: Date | undefined): { closeAtMs: number } | null {
+  if (path !== "close-out" && path !== "retry" && path !== "emergency") return null;
+  const read = nextClose ? Date.parse(nextClose) : NaN;
+  const closeAtMs = Number.isFinite(read) ? read : (known?.getTime() ?? NaN);
+  return closeAtMs - startedAtMs <= CLOSE_CHECK_WITHIN_MS ? { closeAtMs } : null; // false for an unknown close (NaN)
+}
 
 // How long before the close the close-out stops waiting for its own sells and reports what is still held.
 export const OWN_SELLS_DEADLINE_BEFORE_CLOSE_MS = 2 * 60_000;
@@ -150,8 +165,9 @@ export async function closeOut(d: CloseoutDeps, tradeDate: string, options: Clos
 
   const path: CloseoutPath = options.path ?? "close-out";
   const waitForOwn = options.waitForOwnSells ?? path !== "carried";
+  const closeCheck = closeCheckFor(path, startedAt, clock?.nextClose, options.closeAt ?? options.closeForCheck);
   // recordCloseoutLooks: Michael's decision 2 of 2026-12-03 (logging only): the sale keeps what each look of its wait saw (CloseoutChecks in sells.ts).
-  const res = await d.liquidator.flatten({ reason: path === "midday" ? "mid-day close-out" : "close-out", tradeDate, recordCloseoutLooks: true, ...(waitForOwn ? { returnWhenOnlyOwnSells: true } : {}), ...(options.maxRounds !== undefined ? { maxRounds: options.maxRounds } : {}), ...(options.onlySymbols ? { only: options.onlySymbols } : {}), ...(options.r1 ? { r1: options.r1 } : {}) });
+  const res = await d.liquidator.flatten({ reason: path === "midday" ? "mid-day close-out" : "close-out", tradeDate, recordCloseoutLooks: true, ...(waitForOwn ? { returnWhenOnlyOwnSells: true } : {}), ...(options.maxRounds !== undefined ? { maxRounds: options.maxRounds } : {}), ...(options.onlySymbols ? { only: options.onlySymbols } : {}), ...(options.r1 ? { r1: options.r1 } : {}), ...(closeCheck ? { closeCheck } : {}) });
   let flat = res.flat;
   let remaining = res.remaining;
   // Fix 2 of the short-position check: the shorts the latest positions read showed (the sale's, then this close-out's own), for the wording.

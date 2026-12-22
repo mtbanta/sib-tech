@@ -1,0 +1,218 @@
+// Michael's answer 1 of 2026-12-22 (entry 226 of builds/c2-decisions-in-force.md), word for word: "Clock check before close-out sales: yes, but only
+// for tries that start within the last 5 minutes before the close, so regular close-outs aren't slowed." The close-out (closeout.ts, sells.ts)
+// against the simulated Alpaca: every request takes `lag` ms (reaching Alpaca halfway) and the market closes at 21:00:00 UTC on the simulator's
+// clock. The lags are chosen to cross the close, not measured. Paper trading only.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { AlpacaTrading } from "../src/alpaca-trading.ts";
+import { CLOSE_CHECK_WITHIN_MS, closeCheckFor, closeOut, type CloseoutOptions } from "../src/closeout.ts";
+import { clientOrderIdFor } from "../src/gate.ts";
+import { CLOSE_CHECK_TIMEOUT_MS, Liquidator, SellGate } from "../src/sells.ts";
+import { MemoryStore } from "../src/store.ts";
+import { FakeBroker, settings } from "./helpers.ts";
+import { D, rig, settle, z } from "./rig.ts";
+import { SimBroker } from "./sim-broker.ts";
+
+const CLOSE = Date.UTC(2026, 10, 2, 21, 0);
+const NAMES = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map((c) => `A${c}A`);
+type ClockFault = "none" | "throws" | "hangs";
+
+async function world(o: { beforeCloseMs: number; symbols?: number; lag?: number; closeMs?: number; clockLateFault?: ClockFault }) {
+  const close = o.closeMs ?? CLOSE;
+  const start = close - o.beforeCloseMs;
+  const sim = new SimBroker(start - 60_000);
+  sim.cancelMs = 200;
+  for (const s of NAMES.slice(0, o.symbols ?? 1)) {
+    const id = clientOrderIdFor(D, s, 1);
+    await sim.submitEntry({ symbol: s, qty: 5, stopPrice: 45, takeProfitPrice: 55, referencePrice: 50, clientOrderId: id });
+    sim.fillEntry(id, 50);
+  }
+  sim.advanceTo(start);
+  const lag = o.lag ?? 100;
+  const calls: Array<{ name: string; at: number; oneTryMs?: number }> = [];
+  for (const name of ["listOrdersPaged", "listPositions", "getClock", "getOrderById", "cancelOrder", "cancelAllOrders", "submitSell", "setAccountConfig"]) {
+    const f = (sim as any)[name].bind(sim);
+    (sim as any)[name] = async (...a: any[]) => {
+      if (name === "getClock" && a[0] !== undefined && (o.clockLateFault ?? "none") !== "none") {
+        calls.push({ name, at: sim.simMs, oneTryMs: a[0] });
+        sim.advance(o.clockLateFault === "hangs" ? a[0] : lag); // the client gives up at its time limit
+        throw new Error("no answer (test)");
+      }
+      sim.advance(lag / 2);
+      calls.push({ name, at: sim.simMs, ...(name === "getClock" && a[0] !== undefined ? { oneTryMs: a[0] } : {}) });
+      const open = sim.simMs < close;
+      const v = name === "getClock" ? { isOpen: open, timestamp: new Date(sim.simMs).toISOString(), nextOpen: "", nextClose: new Date(open ? close : close + 24 * 3_600_000).toISOString() } : await f(...a);
+      sim.advance(lag / 2);
+      return v;
+    };
+  }
+  const logs: Array<{ event: string; data: any }> = [];
+  const log = (event: string, data?: Record<string, unknown>) => void logs.push({ event, data });
+  const said: Array<{ channel: string; text: string }> = [];
+  const say = async (channel: string, text: string) => (said.push({ channel, text }), true);
+  const now = () => new Date(sim.simMs);
+  const gate = new SellGate({ broker: sim, say, nowMs: () => sim.simMs, log });
+  const liquidator = new Liquidator({ broker: sim, gate, now, sleep: sim.sleep, log });
+  const store = new MemoryStore();
+  const run = (opts: CloseoutOptions = {}) => closeOut({ broker: sim, liquidator, store, now, say, sleep: sim.sleep, log }, D, { closeAt: new Date(close), ...opts });
+  const sells = () => calls.filter((c) => c.name === "submitSell");
+  const checks = () => calls.filter((c) => c.oneTryMs !== undefined);
+  return { sim, calls, sells, checks, logs, said, store, run, close };
+}
+
+test("which tries are checked: the close-out, its retry and the emergency one, from 5 minutes before the close; by the clock's own close, else the known one", () => {
+  const at = (ms: number) => new Date(CLOSE - ms).getTime();
+  const iso = new Date(CLOSE).toISOString();
+  for (const path of ["close-out", "retry", "emergency"] as const) {
+    assert.deepEqual(closeCheckFor(path, at(CLOSE_CHECK_WITHIN_MS), iso, undefined), { closeAtMs: CLOSE });
+    assert.equal(closeCheckFor(path, at(CLOSE_CHECK_WITHIN_MS + 1), iso, undefined), null, "one ms earlier: not checked");
+    assert.deepEqual(closeCheckFor(path, at(2_000), "", new Date(CLOSE)), { closeAtMs: CLOSE });
+    assert.deepEqual(closeCheckFor(path, at(2_000), undefined, new Date(CLOSE)), { closeAtMs: CLOSE });
+    assert.equal(closeCheckFor(path, at(2_000), "not a time", undefined), null);
+    assert.equal(closeCheckFor(path, at(2_000), undefined, undefined), null);
+    // The clock's own close wins (a half day the caller does not know of).
+    assert.deepEqual(closeCheckFor(path, at(3 * 3_600_000 + 60_000), new Date(CLOSE - 3 * 3_600_000).toISOString(), new Date(CLOSE)), { closeAtMs: CLOSE - 3 * 3_600_000 });
+  }
+  for (const path of ["midday", "carried"] as const) assert.equal(closeCheckFor(path, at(2_000), iso, new Date(CLOSE)), null);
+});
+
+test("a try that starts seconds before the close: no sell goes out after a check that says closed; what is left is one request's own travel time", async () => {
+  let stopped = 0;
+  for (const path of ["close-out", "retry", "emergency"] as const) {
+    for (const symbols of [1, 5]) {
+      for (const lag of [100, 200, 300, 400, 600, 900]) {
+        for (const beforeCloseMs of [1_000, 2_000, 4_000, 7_000]) {
+          const w = await world({ beforeCloseMs, symbols, lag });
+          const r = await w.run({ path });
+          const name = `${path}, ${symbols}, lag ${lag}, ${beforeCloseMs} ms before`;
+          // A sell takes half its lag to reach Alpaca, and the check's own answer the other half before it: the only time left.
+          for (const s of w.sells()) assert.ok(s.at < CLOSE + lag, `${name}: a sell reached Alpaca ${s.at - CLOSE} ms after the close`);
+          if (w.logs.some((l) => l.event === "sell_not_sent_market_closed")) {
+            stopped++;
+            assert.equal(r.flat, false, name);
+            assert.equal(w.calls.filter((c) => c.name === "submitSell" && c.at > CLOSE + lag).length, 0, name);
+          }
+        }
+      }
+    }
+  }
+  assert.ok(stopped >= 10, `the check ended ${stopped} of these sales`);
+});
+
+test("the case the reviewer saw (2026-12-21): the sell that went out about 3 s after the close is not sent, the sale ends, Michael is told NOT FLAT once with the true reason", async () => {
+  // As the reviewer's probe: started 2 s before the close, the shares only free after it.
+  const w = await world({ beforeCloseMs: 2_000, symbols: 3, lag: 200 });
+  w.sim.cancelMs = 4_000;
+  const r = await w.run({ path: "retry" });
+  assert.equal(w.sells().length, 0);
+  assert.deepEqual([r.flat, r.remaining.length], [false, 3]);
+  assert.equal(w.logs.filter((l) => l.event === "sell_not_sent_market_closed").length, 1, "the first sell's check ends the whole sale");
+  const alerts = w.said.filter((s) => s.channel === "alerts");
+  assert.equal(alerts.length, 1, alerts.map((a) => a.text).join(" | "));
+  assert.match(alerts[0]!.text, /NOT FLAT after the close-out: AAA, ABA, ACA\..*the market closed before this sell went out, so it was not sent/);
+  const row = w.store.events.find((e) => e.event === "closeout_result")!;
+  assert.equal((row.data as any).flat, false);
+  assert.ok((row.data as any).timing.reads.some((x: any) => x.what === "clock" && x.by === "gate"), "the check is in the stored reads");
+});
+
+test("the control: the same sale without the check (a path that has none) sends its sells after the close", async () => {
+  const w = await world({ beforeCloseMs: 2_000, symbols: 3, lag: 200 });
+  w.sim.cancelMs = 4_000;
+  await w.run({ path: "midday" });
+  assert.ok(w.sells().length > 0 && w.sells().every((c) => c.at > CLOSE + 1_000), JSON.stringify(w.sells()));
+});
+
+test("a try that starts just before the last 5 minutes sends exactly what it sent before; one that starts within them reads the clock once more before each sell and nothing else", async () => {
+  for (const symbols of [1, 5, 20]) {
+    const names = async (beforeCloseMs: number) => {
+      const w = await world({ beforeCloseMs, symbols, lag: 20 });
+      const r = await w.run({ path: "close-out" });
+      assert.equal(r.flat, true);
+      return w;
+    };
+    const early = await names(CLOSE_CHECK_WITHIN_MS + 1);
+    const late = await names(CLOSE_CHECK_WITHIN_MS);
+    assert.equal(early.checks().length, 0);
+    assert.equal(late.checks().length, symbols, "one a sell");
+    assert.equal(late.sells().length, symbols);
+    for (const [i, c] of late.calls.entries()) {
+      if (c.name === "submitSell") assert.equal(late.calls[i - 1]!.oneTryMs, CLOSE_CHECK_TIMEOUT_MS, "the check is the last thing before the sell");
+    }
+    assert.deepEqual(late.sells().length, early.sells().length);
+    if (symbols === 1) assert.deepEqual(late.calls.filter((c) => c.oneTryMs === undefined).map((c) => c.name), early.calls.map((c) => c.name));
+  }
+});
+
+test("the clock does not answer at the check: before the close the sell goes out, from the close on nothing is sent", async () => {
+  for (const clockLateFault of ["throws", "hangs"] as const) {
+    const before = await world({ beforeCloseMs: 4 * 60_000, symbols: 3, clockLateFault });
+    const r = await before.run({ path: "retry" });
+    assert.equal(r.flat, true, clockLateFault);
+    assert.equal(before.sells().length, 3);
+    assert.equal(before.checks().length, 3, "one try each, no retry");
+    const after = await world({ beforeCloseMs: 2_000, symbols: 3, lag: 200, clockLateFault });
+    after.sim.cancelMs = 4_000;
+    const r2 = await after.run({ path: "retry" });
+    assert.equal(after.sells().length, 0, clockLateFault);
+    assert.equal(r2.flat, false);
+    assert.equal(after.checks().length, 1);
+    assert.match(after.said.find((s) => s.channel === "alerts")!.text, /the market clock did not answer and the close has passed, so this sell was not sent/);
+  }
+});
+
+test("a half day: the check follows Alpaca's own close (12:00 PM CT)", async () => {
+  const closeMs = Date.UTC(2026, 10, 2, 18, 0);
+  const w = await world({ beforeCloseMs: 2_000, symbols: 2, lag: 200, closeMs });
+  w.sim.cancelMs = 4_000;
+  await w.run({ path: "close-out", closeAt: new Date(CLOSE) }); // a caller that still has the full day's close
+  assert.equal(w.sells().length, 0);
+  const ok = await world({ beforeCloseMs: 4 * 60_000, symbols: 2, closeMs });
+  await ok.run({ path: "close-out" });
+  assert.equal(ok.checks().length, 2);
+});
+
+test("the mid-day close-out is never checked, however late (`flatten` and the loss stop's sale do not go through closeOut)", async () => {
+  const mid = await world({ beforeCloseMs: 60_000, symbols: 3 });
+  await mid.run({ path: "midday" });
+  assert.deepEqual([mid.sells().length, mid.checks().length], [3, 0]);
+});
+
+test("the emergency close-out's first try, whose own clock read fails, is checked against the close it knows, and its waits are not changed", async () => {
+  const broker = new FakeBroker();
+  broker.calendar = [{ date: D, open: "09:30", close: "16:00" }];
+  broker.clock = { isOpen: true, timestamp: "", nextOpen: "", nextClose: z("21:00:00").toISOString() };
+  const r = rig({ broker, closeoutMinutes: 15, midday: false });
+  await r.at("2026-11-01T22:10:00Z");
+  await r.at("14:15:00");
+  broker.positions = [{ symbol: "AAA", qty: 5, marketValue: 500, avgEntryPrice: 100, unrealizedPl: 0 }];
+  const w = r.worker as any;
+  w.pass = async () => { throw new Error("the database is unreachable (test)"); };
+  const seen: any[] = [];
+  const flatten = w.liquidator.flatten.bind(w.liquidator);
+  w.liquidator.flatten = (o: any) => (seen.push(o), flatten(o));
+  const clock = broker.getClock.bind(broker);
+  let n = 0;
+  (broker as any).getClock = async (ms?: number) => { if (++n > 1) throw new Error("no answer (test)"); return clock(); }; // only the emergency path's own read works
+  await r.at("20:57:00");
+  await settle();
+  assert.equal(seen.length, 1);
+  assert.deepEqual(seen[0].closeCheck, { closeAtMs: z("21:00:00").getTime() });
+});
+
+test("the client: a clock read with a time limit is one try, given up at that limit; without one it is the read it always was", async () => {
+  let tries = 0;
+  const hang = new AlpacaTrading(settings, { retryDelayMs: 0, fetchImpl: ((_u: any, init: any) => { tries++; return new Promise((_ok, no) => init.signal.addEventListener("abort", () => no(init.signal.reason))); }) as any });
+  const keep = setTimeout(() => undefined, 5_000);
+  const t0 = Date.now();
+  await assert.rejects(hang.getClock(50));
+  clearTimeout(keep);
+  assert.equal(tries, 1);
+  assert.ok(Date.now() - t0 < 1_500);
+  tries = 0;
+  const bad = new AlpacaTrading(settings, { retryDelayMs: 0, fetchImpl: (async () => (tries++, new Response("{}", { status: 500 }))) as any });
+  await assert.rejects(bad.getClock());
+  assert.equal(tries, 3);
+  tries = 0;
+  await assert.rejects(bad.getClock(500));
+  assert.equal(tries, 1);
+});

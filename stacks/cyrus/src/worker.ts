@@ -1622,7 +1622,7 @@ export class Worker {
     e.threw = true; // until this try has its result
     this.closingOut = true;
     try {
-      const result = await withReservation(res, () => closeOut(this.closeoutDeps(), date, { path: "emergency", ...(again ? { alert: this.notFlatAlertDate !== date, closeAt: e.closeAt, maxRounds: 1, waitForOwnSells: false, ...(only ? { onlySymbols: only } : {}) } : {}) }), again ? undefined : "first");
+      const result = await withReservation(res, () => closeOut(this.closeoutDeps(), date, { path: "emergency", closeForCheck: e.closeAt, ...(again ? { alert: this.notFlatAlertDate !== date, closeAt: e.closeAt, maxRounds: 1, waitForOwnSells: false, ...(only ? { onlySymbols: only } : {}) } : {}) }), again ? undefined : "first");
       e.threw = false;
       e.remaining = result.remaining;
       await this.setNotFlat(!result.flat, result.remaining, date);

@@ -180,7 +180,8 @@ export interface RaiseRequest {
   // Asked with the gate's own reads of Alpaca's open orders and positions right before the replace is sent: the new stop price, or why not.
   decide: (view: { positions: Position[]; open: Order[] }) => { stopPrice: number } | { drop: string };
 }
-export type SellResult = { status: "sent"; order: Order } | { status: "refused"; reason: string } | { status: "error"; reason: string; httpStatus?: number; notSent?: true };
+// `marketClosed`: the caller's `lastCheck` found the market closed, so the sell was not sent (no alert is posted for it here).
+export type SellResult = { status: "sent"; order: Order } | { status: "refused"; reason: string; marketClosed?: true } | { status: "error"; reason: string; httpStatus?: number; notSent?: true };
 
 export interface SellGateDeps {
   broker: SellBroker;
@@ -252,7 +253,10 @@ export class SellGate {
   // through `noteInvalidFreeCount`. Other callers that ask are refused here. A sell quantity that is not a finite number is refused here too,
   // with `invalidQty` in the row and an alert of the same kind under the same limit (Michael's item 4 of 2026-12-04, about 8:50 AM CT;
   // "not a valid number" means not finite, NaN or infinity, as Michael confirmed on 2026-12-04, about 3:35 PM CT).
-  sell(req: { symbol: string; qty: number; clientOrderId: string; reason: string; stopPrice?: number; takeProfitPrice?: number; raiseSale?: RaiseSale; ended?: EndedLookup }, time?: GateReadTimer): Promise<SellResult> {
+  // `lastCheck` (Michael's answer 1 of 2026-12-22, entry 226): given only by a close-out try that started within the last 5 minutes before the
+  // close; asked last, after every read and check above and right before the order goes out. It answers why the sell must not go out (then
+  // nothing is sent), or null. Without it the path to the order is as before.
+  sell(req: { symbol: string; qty: number; clientOrderId: string; reason: string; stopPrice?: number; takeProfitPrice?: number; raiseSale?: RaiseSale; ended?: EndedLookup; lastCheck?: () => Promise<string | null> }, time?: GateReadTimer): Promise<SellResult> {
     const behind = this.behindRaise(req.reason, req.symbol, req.raiseSale);
     const run = this.chain.then(() => (behind?.(), this.run(req, time)));
     this.chain = run.catch(() => undefined);
@@ -633,7 +637,7 @@ export class SellGate {
     return true;
   }
 
-  private async run(req: { symbol: string; qty: number; clientOrderId: string; reason: string; stopPrice?: number; takeProfitPrice?: number; ended?: EndedLookup }, time?: GateReadTimer): Promise<SellResult> {
+  private async run(req: { symbol: string; qty: number; clientOrderId: string; reason: string; stopPrice?: number; takeProfitPrice?: number; ended?: EndedLookup; lastCheck?: () => Promise<string | null> }, time?: GateReadTimer): Promise<SellResult> {
     let v: { positions: Position[]; open: Order[]; at: number };
     try {
       v = await this.read(time);
@@ -703,6 +707,13 @@ export class SellGate {
       // Not awaited: Discord's own rate limit must never hold up the next sell, close-out sells included.
       void this.d.say("alerts", `**Michael: ${reason}.** A sell larger than the position would be a short sale, and this stack is long only. Nothing was sent.`, { mentionOwner: true }).catch(() => undefined);
       return { status: "refused", reason };
+    }
+    if (req.lastCheck) {
+      const why = await req.lastCheck();
+      if (why !== null) {
+        this.d.log?.("sell_not_sent_market_closed", { symbol: req.symbol, qty: req.qty, reason: req.reason, why });
+        return { status: "refused", reason: why, marketClosed: true };
+      }
     }
     try {
       const order = await this.d.broker.submitSell({ symbol: req.symbol, qty: req.qty, clientOrderId: req.clientOrderId, ...(req.stopPrice !== undefined ? { stopPrice: req.stopPrice } : {}), ...(req.stopPrice !== undefined && req.takeProfitPrice !== undefined ? { takeProfitPrice: req.takeProfitPrice } : {}) });
@@ -796,6 +807,9 @@ export async function waitForRaise(d: RaiseWaits, symbols: ReadonlySet<string> |
   }
 }
 
+// The clock read right before a sell of a late close-out try (LiquidateOptions.closeCheck): its time limit. A normal answer takes about 0.1 s.
+export const CLOSE_CHECK_TIMEOUT_MS = 1_000;
+
 export interface LiquidateOptions {
   reason: string;
   tradeDate: string;
@@ -873,6 +887,13 @@ export interface LiquidateOptions {
   // move phase's fill wait, a move partly filled with no further piece for R1_GRACE_MS has its limit replaced once at the floor (the stop plus
   // 2 cents); `key` names the close-out, so each position gets at most one R1 replace in it. Unset: the move phase exactly as before.
   r1?: { key: string };
+  // Michael's answer 1 of 2026-12-22 (entry 226): "Clock check before close-out sales: yes, but only for tries that start within the last 5
+  // minutes before the close, so regular close-outs aren't slowed." Set only by closeout.ts, for such a try. Alpaca's clock is then read once
+  // more right before each market sell, in the sell gate, after the gate's own reads: one try, at most CLOSE_CHECK_TIMEOUT_MS, no retry. When it
+  // says the market is closed, that sell is not sent and the whole sale ends there (no other sell, no further round). When it does not answer,
+  // the worker's own clock decides against `closeAtMs`: from the close on nothing is sent, before it the sell goes out. The moved
+  // take-profits and the cancels are not checked again (each round reads the clock before them, as before).
+  closeCheck?: { closeAtMs: number };
   // Michael's item c of 2026-12-07 ("The quick sale re-checks the held count right before it sells, for every single-position sale that
   // waited its turn"), with `ownEntryOnly` and one symbol in `only`: the entry's own shares are read again by its own id (`read`, one request:
   // the entry's filled quantity less what its exits sold, as the caller counted them for `maxQty`), once in the sale, at the selling step,
@@ -1568,6 +1589,14 @@ export class Liquidator {
         return undefined;
       }
     };
+    const closeCheck = o.closeCheck;
+    const lastCheck = closeCheck
+      ? async (): Promise<string | null> => {
+          const c = await timedRead("clock", () => this.d.broker.getClock(CLOSE_CHECK_TIMEOUT_MS), undefined, "gate").catch(() => null);
+          if (c ? c.isOpen : this.d.now().getTime() < closeCheck.closeAtMs) return null;
+          return c ? "the market closed before this sell went out, so it was not sent" : "the market clock did not answer and the close has passed, so this sell was not sent";
+        }
+      : null;
     const cancelIds = [...new Set(o.cancelIds ?? [])];
     const pairRefusedIn = new Set<string>(); // the exit pair: symbols whose pair was refused in this sale (one try per position)
     // Group 1, round 1 (2026-11-17): honoured only for the one caller's shape (one symbol, one round, its own entry's shares, nothing to
@@ -3019,7 +3048,7 @@ export class Liquidator {
           }
           const id = `cyrus-x-${o.tradeDate.replaceAll("-", "")}-${p.symbol}-${this.d.now().getTime().toString(36)}-${round}`;
           const saleAskedAt = this.d.now().getTime(); // decision 2 of 2026-11-25 (logging only)
-          const r = await this.d.gate.sell({ symbol: p.symbol, qty: free, clientOrderId: id, reason: o.reason, raiseSale, ...(ended ? { ended } : {}) }, gateTimer);
+          const r = await this.d.gate.sell({ symbol: p.symbol, qty: free, clientOrderId: id, reason: o.reason, raiseSale, ...(ended ? { ended } : {}), ...(lastCheck ? { lastCheck } : {}) }, gateTimer);
           try {
             if (checks && checks.sales.length < SALE_SALES_STORED) checks.sales.push({ round, qty: free, askedAt: iso(saleAskedAt), answeredAt: iso(this.d.now().getTime()), status: r.status });
           } catch {
@@ -3038,6 +3067,16 @@ export class Liquidator {
               /* a measurement must never break a sale */
             }
           } else result.errors.push(`round ${round}: ${p.symbol}: ${r.reason}`);
+          if (r.status === "refused" && r.marketClosed) {
+            // The market is closed: the sale ends here, with what is still held read once more (as when a round's own clock read says closed).
+            try {
+              result.remaining = (await heldNow()).map((x) => x.symbol);
+            } catch {
+              result.remaining = ["(could not read positions)"];
+            }
+            result.flat = result.remaining.length === 0;
+            return done();
+          }
         }
       }
 
