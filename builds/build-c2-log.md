@@ -160,3 +160,15 @@ Instead:
 ```
 
 **Done with it (the builder's record):** entry 222 of `builds/c2-decisions-in-force.md`; item 4 of `builds/live-test-checklist.md`; the test is written on its own branch, `oversize-refusal-test-2026-12-21`, tests only. Options A, B and C of the piece 2 entry are not built. The paper account's setting was read on 2026-12-17: `no_shorting` true, `shorting_enabled` false (archive 30, "The short-position check, part 3: the account's shorting and margin settings (written 3:11 PM CT Thursday 2026-12-17, by `date` 15:10)").
+
+## Michael's two adjustments to the guard: a group 1 review of the merged close-out lines, and every read of 500 or more alerts (Monday 2026-12-21, night; received about 9:33 PM CT by `date` 22:33 Eastern), saved verbatim
+
+In the session. His message, word for word:
+
+```
+Two adjustments to the guard:
+1. The merged close-out lines (where the guard met the short-position fixes) get a group 1 review; the rest of the guard stays group 2.
+2. Alerts: at most one early warning a day at 400 to 499, but any read of 500 or more always posts its own alert, even after that day's warning. Record this in the decisions file.
+```
+
+**Done with it (the builder's record):** entry 223 of `builds/c2-decisions-in-force.md`; entry 219 marked replaced in part (its one alert a day). The guard's builder makes the alert change on `full-page-guard-2026-12-21`; then two reviews of the same commit, group 1 for the merged close-out lines and group 2 for the rest.
