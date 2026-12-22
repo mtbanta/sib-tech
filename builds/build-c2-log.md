@@ -143,3 +143,25 @@ My answers:
 2. Loss stop retries after stop or flatten: run the simulator test first and report what actually happens. Then I'll decide. No code change yet.
 Record both in the decisions file. Keep the waits and reviews running today.
 
+
+## The daily loss stop's unsold positions after `stop` or `flatten`: the simulator's answer (written 7:31 AM CT Tuesday 2026-12-22, by `date` 08:29 Eastern just before)
+
+Michael's answer 2 (entry 226): a test only, no code changed. The whole worker on the simulated Alpaca, `main`'s code; probe: `builds/session-tools/loss-stop-after-command-probe.mjs`, 18 cases. In each, the loss stop fires, every sell is refused, about 8 s after the first round of refusals he sends nothing, `stop` or `flatten`, and the refusals end later. The refusals are the simulator's; how long real ones last is not known.
+
+- **Confirmed:** both commands end the loss stop's own retries.
+- **But the unsold positions are not left.** Their exits are gone (the loss stop cancelled them), so the missing-exit check finds them, about 6 s after `stop`, or after `flatten`'s own four rounds, and goes on until they are sold. It alerted in every such case.
+- **Seconds from the end of the refusals to flat:**
+
+| Refusals go on for, after the command | Positions | Nothing sent | `stop` | `flatten` |
+|---|---|---|---|---|
+| 10 s | 1 | 12.0 | 5.2 | 12.9 |
+| 60 s | 1 | 22.0 | 4.5 | 2.0 |
+| 180 s | 1 | 7.0 | 4.1 | 1.6 |
+| 60 s | 5 | 21.2 | 26.7 | 34.7 |
+
+  The loss stop's own waits grow to about 35 s in practice; the missing-exit check asks about every 3.5 s for one position, and with five it shares the request budget, so the last one waits longer.
+- **The one real difference, after `stop` only:** a position that still HAS its exits when `stop` arrives (in the probe, an entry that filled just then) is kept with its stop and take-profit, and by the code stays until one of them fills or the close-out. Without the command the loss stop sold it (2 of 2 cases); after `flatten` it was sold too (2 of 2).
+- **A wording that is untrue then:** the reply to `stop` says "Open positions keep their protective stops", while the loss stop's unsold positions have none. The missing-exit alert follows and says so.
+- **The builder's recommendation changes:** last night's "yes, the retries should go on" was from reading the code. Now: leave the selling as it is; make the `stop` reply true in that case (group 2, messages only), if he agrees. Not tried: a restart between, rate-limit refusals, more than five positions.
+
+**Waiting for Michael now (replaces the "Waiting for Michael" line of the handoff above):** this result (leave the selling as it is or not; the `stop` reply), and items 7(b) and 7(c). **To build after the switch-back:** the clock check of entry 226, item 1 (group 1, its own branch).
