@@ -7,6 +7,15 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 
 ## Current Stage
 
+**Resume note, 2026-12-22 (Tuesday, 3:18 PM CT, from the clock).** Read the C2 log's "Handoff for the next session (written 3:18 PM CT Tuesday 2026-12-22, from the clock)" first; it replaces the notes below for what it covers.
+- **First: Wednesday 2026-12-23's three waits are NOT set.** Start them before 10:25 AM CT; the commands are in the handoff.
+- **Must not be missed: the switch-back to 15** (deploy `main`) after Thursday 2026-12-24's 12:00 PM CT close and before 8:00 AM CT Monday 2026-12-28. No deploy before it.
+- **Live:** v80 (`6bad7a2`), close-out at 2:30 PM CT, to Thursday. Never a rollback target; rollback goes to `rollback-v79`.
+- **Passed, on their branches, merged only after the switch-back is deployed and verified:** `close-clock-check-2026-12-22` (`96824a1`), `loss-stop-stays-2026-12-22` (`6ba95cf`), `sale-records-2026-12-22` (`1a43931`).
+- **Waiting for Michael:** which items of the evening list (entry 232) to build. Three wording fixes are recommended, nothing in money code. Build none before the answer.
+- **Tuesday's reviews are all logged:** 70 entries, minus 18.10 dollars before fees, flat overnight; the pass rule fails on one case, BP at 9:00 (7.56 s without a stop).
+- Paper trading only; research input for a human decision, never an instruction to act.
+
 **Resume note, 2026-12-21 (Monday, 11:58 PM CT, by `date` 00:56 Eastern, Tuesday).** Read the C2 log's "Handoff for the next session (written 11:58 PM CT Monday 2026-12-21, by `date` 00:56 Eastern, Tuesday)" first, then the 10:50 PM one above it; it replaces the notes below for what it covers.
 - **Merged tonight, reviewed, not deployed (both ride the switch-back):** the emergency close-out's further tries (group 1) and the three alert wordings (group 2). Suite 3,232 of 3,232.
 - **Tuesday 2026-12-22's three waits were started again at 7:50 AM CT in the session of that morning** (the night session was cleared; none of its waits was left running). After another restart they must be started again (the commands are in the 10:50 PM handoff).
