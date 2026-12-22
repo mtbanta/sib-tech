@@ -2581,7 +2581,7 @@ Builder's note (not Michael's words): In force: his answer to the evening list o
 
 ### 235. 2026-12-22 evening about 4:33 PM CT, live log: "Michael's three more pieces for tonight: P1 at the 8:55 list, a 2:30 comparison script, builds/live-readiness.md (Tuesday 2026-12-22, evening; received about 4:33 PM CT by `date` 17:33 Eastern), saved verbatim"
 
-Builder's note (not Michael's words): In force: three pieces, each on its own branch, none merged until the switch-back of Thursday 2026-12-24 is deployed and verified. (1) P1 (the pause list from the last good price read, at most 20 s old) also for the after-open list read at 8:55 AM CT, group 1. It answers item 7(b) of the 10:50 PM handoff of 2026-12-21 (archive 35): a last read that could not start because a sale was running meant no list. That is settled for the 8:55 list only: at the 10:30 and 12:30 pauses P1 covers a read that failed, not one that never started, which still means no list there and waits for Michael's answer. Item 7(c), whether dips seen only in a cut-short read count under the "conservative" preset, is deferred until Michael switches presets. (2) A script that compares the close-outs of the 2:30 days with those of the 2:45 days, 2026-12-16 to 2026-12-24; it only reads, and is run on Thursday after the close. (3) `builds/live-readiness.md`, a document for planning only; it moves nothing toward real money, and the hard stop on that stands.
+Builder's note (not Michael's words): In force: three pieces, each on its own branch, none merged until the switch-back of Thursday 2026-12-24 is deployed and verified. (1) P1 (the pause list from the last good price read, at most 20 s old) also for the after-open list read at 8:55 AM CT, group 1. It answers item 7(b) of the 10:50 PM handoff of 2026-12-21 (archive 35): a last read that could not start because a sale was running meant no list. That is settled for the 8:55 list only: at the 10:30 and 12:30 pauses P1 covers a read that failed, not one that never started, which Michael decided in entry 236. Item 7(c), whether dips seen only in a cut-short read count under the "conservative" preset, is deferred until Michael switches presets. (2) A script that compares the close-outs of the 2:30 days with those of the 2:45 days, 2026-12-16 to 2026-12-24; it only reads, and is run on Thursday after the close. (3) `builds/live-readiness.md`, a document for planning only; it moves nothing toward real money, and the hard stop on that stands.
 
 <!-- copy begins: Michael's words -->
 Three more pieces tonight, each on its own branch, unmerged until after Thursday's switch-back:
@@ -2589,6 +2589,14 @@ Three more pieces tonight, each on its own branch, unmerged until after Thursday
 2. A comparison script for the 2:30 trial (reviews only, no trading code): for each close-out from Dec 16 to Dec 24, time to last sale, time to confirmed flat, worst time without a stop, leftovers, market sales, and the session's result, with 2:30 days against 2:45 days. Ready to run Thursday after the close.
 3. builds/live-readiness.md (document only): every item that must be done before any live trade, each with its status and where it is recorded, including builds/live-test-checklist.md and Alpaca's open questions. This is planning only; no move toward real money.
 Record all of this in the decisions file. Wednesday's waits and reviews come first.
+<!-- copy ends -->
+
+### 236. 2026-12-22 evening about 5:36 PM CT, live log: "Michael's yes: at the pauses, a last price read that never starts is handled like one that fails (Tuesday 2026-12-22, evening; received about 5:36 PM CT by `date` 18:36 Eastern), saved verbatim"
+
+Builder's note (not Michael's words): In force: P1 at the 10:30 and 12:30 pauses also covers a last read that never started (the worker was busy, or its pass came too late), with the same limit of 20 seconds before the list time, no retry and no extra request. Until this is live, such a read still means no list at a pause. Group 1, on its own branch (`pause-never-started-2026-12-22`, built on `list-last-good-2026-12-22` of entry 235, so merged after it), and merged only once the switch-back of Thursday 2026-12-24 is deployed and verified.
+
+<!-- copy begins: Michael's words -->
+Yes: at the 10:30 and 12:30 pauses, a last price read that never starts is handled like one that fails: use the last good read if it is at most 20 seconds old. Group 1, on its own branch, unmerged until after Thursday's switch-back. Record it in the decisions file.
 <!-- copy ends -->
 
 ## Superseded

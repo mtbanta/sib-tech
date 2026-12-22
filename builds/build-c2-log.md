@@ -195,3 +195,9 @@ Items 1 to 4 change the worker and ship in the next release after the switch-bac
 **7. Slips since the 3:49 PM handoff.** Builder: several outputs were too long and the harness saved them outside the project; none was opened. Reviewers: a few chained commands, some runs without the time-limit script, and long outputs saved by the harness, none opened. One reviewer's wait script checked for a line that never comes; the reviewer stopped it.
 
 **8. Disk and processes:** 74 GB free. All worktrees and review folders are deleted, and every branch is on GitHub. Only Wednesday's three waits are running, and each ends on its own.
+
+## Michael's yes: at the pauses, a last price read that never starts is handled like one that fails (Tuesday 2026-12-22, evening; received about 5:36 PM CT by `date` 18:36 Eastern), saved verbatim
+
+Yes: at the 10:30 and 12:30 pauses, a last price read that never starts is handled like one that fails: use the last good read if it is at most 20 seconds old. Group 1, on its own branch, unmerged until after Thursday's switch-back. Record it in the decisions file.
+
+(End of Michael's message. In the decisions file: entry 236. It answers item 5 of the 5:19 PM handoff above.)
