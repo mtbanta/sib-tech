@@ -821,7 +821,7 @@ export class CommandProcessor {
         })();
         this.pending.add(task);
         void task.finally(() => this.pending.delete(task));
-        await this.mark(saved ? "plain" : "error", saved ? "Stopped. Selling every position and cancelling every open order now; I will say when the account is flat." : "**The stop flag could not be saved.** Selling every position now anyway; I will say when it is done.");
+        await this.mark(saved ? "plain" : "error", saved ? "Stopped. Selling every position and cancelling every open order now; I will post the result here." : "**The stop flag could not be saved.** Selling every position now anyway; I will post the result here.");
         if (screenCancelled) await this.mark("warning", screenCancelledLine(screenCancelled, "stop", { lossStop: (await this.lossStillPast(now)) !== null, tooLate: await this.afternoonTooLate(now) }));
         return;
       }

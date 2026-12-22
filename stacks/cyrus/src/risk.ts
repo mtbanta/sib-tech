@@ -2759,7 +2759,9 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
   const gone = r.ownGone?.includes(s.symbol) === true;
   if (soldQty === 0 && gone) {
     d.log?.("remainder_recount", { symbol: s.symbol, clientOrderId: s.clientOrderId, kind, counted: ownShares, recounted: 0, sold: 0 });
-    await resolveStuck(d, mem, s.clientOrderId, "its own exit orders sold the shares");
+    // Wording (Michael's answer 3 of 2026-12-21, night, entry 225): only the holding was seen to go, not who sold it
+    // (its exits, an earlier sale of ours, or a sale by hand).
+    await resolveStuck(d, mem, s.clientOrderId, "no longer held");
     return { attempted: true, stuck: false };
   }
   // Michael's item c of 2026-12-07: the count the sale was sized from after its re-check (the same as `ownShares` unless the re-read changed it).
@@ -2917,6 +2919,8 @@ const RETRY_BACKOFF_FIRST_MS = 10_000;
 const RETRY_BACKOFF_MAX_MS = 60_000;
 const LOSS_REFUSED_BACKOFF_FIRST_MS = 5_000;
 const LOSS_REFUSED_BACKOFF_MAX_MS = 30_000;
+// The waits above in words, for the loss stop's messages (Michael's answer 3 of 2026-12-21, night, entry 225): each wait ends at the next check, up to 5 s on.
+const LOSS_RETRY_WORDS = "about 5 seconds apart at first, longer while Alpaca keeps refusing, at most about a minute";
 const is429 = (err: unknown) => err instanceof AlpacaError && err.status === 429;
 
 export interface LossStopOptions {
@@ -3004,9 +3008,9 @@ export async function enforceDailyLoss(d: RiskDeps, day: DayRecord, opts: LossSt
   const shorts = (r.shorts ?? []).filter((x) => all.includes(x.symbol));
   const unsold = all.filter((sym) => !shorts.some((x) => x.symbol === sym));
   if (mem && !r.flat) mem.awaitingFlat = true;
-  const outcome = r.flat ? (r.sold.length > 0 ? "sold everything" : "nothing was held, so nothing needed selling") : shorts.length > 0 && unsold.length === 0 ? (r.sold.length > 0 ? "sent a sell for every long position (I will say when the account is flat)" : "had nothing it could sell") : unsold.length === 0 ? "sent a sell for every position (I will say when the account is flat)" : `sent sells, but could not sell ${unsold.join(", ")} yet (I retry only those, every 5 seconds)`;
+  const outcome = r.flat ? (r.sold.length > 0 ? "sold everything" : "nothing was held, so nothing needed selling") : shorts.length > 0 && unsold.length === 0 ? (r.sold.length > 0 ? "sent a sell for every long position (I will say when the account is flat)" : "had nothing it could sell") : unsold.length === 0 ? "sent a sell for every position (I will say when the account is flat)" : `sent sells, but could not sell ${unsold.join(", ")} yet (I retry only those, ${LOSS_RETRY_WORDS})`;
   void d.say("commands", `**Daily loss stop reached** (down ${loss.toFixed(2)} of the ${limit} dollar limit${earlier !== null ? ", seen in today's equity history after a restart" : ""}). Stopped for the day and ${outcome}.${shorts.length > 0 ? ` ${shortSentence(shorts)}` : ""}`).catch(() => undefined);
-  if (unsold.length > 0) void d.say("alerts", `**Michael: daily loss stop reached but I could not sell ${unsold.join(", ")} yet.** Check Alpaca now. I retry every 5 seconds.`, { mentionOwner: true }).catch(() => undefined);
+  if (unsold.length > 0) void d.say("alerts", `**Michael: daily loss stop reached but I could not sell ${unsold.join(", ")} yet.** Check Alpaca now. I retry ${LOSS_RETRY_WORDS}.`, { mentionOwner: true }).catch(() => undefined);
   if (shorts.length > 0) void d.say("alerts", `**Michael: daily loss stop reached, and I cannot close ${shorts.map((x) => x.symbol).join(", ")}.** ${shortSentence(shorts)}`, { mentionOwner: true }).catch(() => undefined);
   return true;
 }
@@ -3146,7 +3150,7 @@ async function retryLossStopCheck(d: RiskDeps, day: DayRecord, mem: LossStopMemo
   // At most one nudge every 5 minutes, not one on every check.
   if (failed.length > 0 && d.now().getTime() - mem.lastRetryAlert >= 5 * 60_000) {
     mem.lastRetryAlert = d.now().getTime();
-    void d.say("alerts", `**Michael: daily loss stop: selling is still failing (${failed.slice(0, 10).join(", ")}${failed.length > 10 ? ", ..." : ""}).** I retry only those every 5 seconds, inside a fixed request budget. Check Alpaca now.`, { mentionOwner: true }).catch(() => undefined);
+    void d.say("alerts", `**Michael: daily loss stop: selling is still failing (${failed.slice(0, 10).join(", ")}${failed.length > 10 ? ", ..." : ""}).** I retry only those, ${LOSS_RETRY_WORDS}, inside a fixed request budget. Check Alpaca now.`, { mentionOwner: true }).catch(() => undefined);
   }
 }
 const fallbackMemory = new LossStopMemory();
