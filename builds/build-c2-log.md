@@ -146,3 +146,17 @@ The decisions-file index: yes, with these rules. The index lists every entry in 
 - **Tokens of the start-up reading (an estimate, characters divided by 2.69):** CLAUDE.md 17,509 to 14,629; PROJECT_STATE.md 20,488 to 7,487; the live log 8,431 and the decisions file 144,686 unchanged; in all 191,114 to 175,233, **about 15,900 saved a session**.
 - **At the next split:** the new archive's line goes into `builds/build-c2-log-index.md`, not CLAUDE.md; the count of files and the split number in CLAUDE.md still change; the live log's header should point to that index.
 - **Next:** the decisions-file index (entry 221), on `decisions-index-2026-12-21`, group 2.
+
+## Michael's decision: no per-sale fresh check; a live check and a test of the refusal path instead (Monday 2026-12-21, night; received about 9:30 PM CT by `date` 22:30 Eastern), saved verbatim
+
+In the session, on the builder's question about the gate's copy of the account (option A in the entry on piece 2 above). His message, word for word:
+
+```
+No to the per-sale fresh check: the gap predates change 1, shorting is off on this account and will be off live, the short-position fixes catch any negative count, and the repair adds requests where they are already tight. Record this in the decisions file.
+
+Instead:
+1. Add to builds/live-test-checklist.md: confirm Alpaca refuses a sell larger than the holding on a no-shorting account.
+2. Test only, no new behavior: confirm that when Alpaca refuses a sale as too large, the stack's existing path recovers correctly (re-reads the holding and sells what is actually held, or leaves it protected). If it doesn't, report it as a proposal; don't build.
+```
+
+**Done with it (the builder's record):** entry 222 of `builds/c2-decisions-in-force.md`; item 4 of `builds/live-test-checklist.md`; the test is written on its own branch, `oversize-refusal-test-2026-12-21`, tests only. Options A, B and C of the piece 2 entry are not built. The paper account's setting was read on 2026-12-17: `no_shorting` true, `shorting_enabled` false (archive 30, "The short-position check, part 3: the account's shorting and margin settings (written 3:11 PM CT Thursday 2026-12-17, by `date` 15:10)").

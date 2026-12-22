@@ -2456,6 +2456,18 @@ Builder's note (not Michael's words): In force: an index of this file, one line 
 The decisions-file index: yes, with these rules. The index lists every entry in force with a one-line summary and its area (money code, messaging, reviews, deploys, accounts). At start-up a session reads the index only. Before any build, review or deploy, it reads every full entry for the areas that work touches. Reviewers in group 1 always read the full money-code entries. A script check proves the index lists every entry in force, and the decisions file's own check fails if they ever differ. Record this in the decisions file.
 <!-- copy ends -->
 
+### 222. 2026-12-21 night about 9:30 PM CT, live log: "Michael's decision: no per-sale fresh check; a live check and a test of the refusal path instead (Monday 2026-12-21, night; received about 9:30 PM CT by `date` 22:30 Eastern), saved verbatim"
+
+Builder's note (not Michael's words): In force: a one-stock sale does not get its own fresh check of the account before its sell (the gate may go on using another sale's copy, by the code up to just under 1 s old); before live trading, confirm that Alpaca refuses a sell larger than the holding on a no-shorting account (live test checklist item 4); a test only, with no new behavior, of how the stack recovers when Alpaca refuses a sale as too large, and if it does not recover correctly, a proposal to him and nothing built.
+
+<!-- copy begins: Michael's words -->
+No to the per-sale fresh check: the gap predates change 1, shorting is off on this account and will be off live, the short-position fixes catch any negative count, and the repair adds requests where they are already tight. Record this in the decisions file.
+
+Instead:
+1. Add to builds/live-test-checklist.md: confirm Alpaca refuses a sell larger than the holding on a no-shorting account.
+2. Test only, no new behavior: confirm that when Alpaca refuses a sale as too large, the stack's existing path recovers correctly (re-reads the holding and sells what is actually held, or leaves it protected). If it doesn't, report it as a proposal; don't build.
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).
