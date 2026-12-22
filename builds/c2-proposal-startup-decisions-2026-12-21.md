@@ -1,14 +1,14 @@
-# PROPOSAL, NOT IN FORCE: how a session reads the decisions file at the start (2026-12-21)
+# REPLACED BY ENTRY 221, NOT IN FORCE: how a session reads the decisions file at the start (2026-12-21)
 
-**Status: decided by Michael on 2026-12-21, night: yes, with his own rules (entry 221 of `builds/c2-decisions-in-force.md`), which replace this proposal wherever they differ.** The index is a piece of its own, not yet built; until it is built, reviewed and merged, every session reads `builds/c2-decisions-in-force.md` whole, as now. Everything below is the builder's wording from before his decision.
+**Status: decided by Michael on 2026-12-21, night: yes, with his own rules (entry 221 of `builds/c2-decisions-in-force.md`), which replace this proposal.** What was built from his rules is `builds/c2-decisions-index.md`, with the reading rules in its opening text and in CLAUDE.md. Everything below is the builder's wording from before his decision, kept as the record; none of it is a rule.
 
-**Where the parts are:** the index (`builds/c2-decisions-index.md`), its script (`builds/session-tools/decisions-index.mjs`) and the lines of `builds/session-tools/startup-size.mjs` that measure the index are not on `main`. They are on the branch `docs-trim-2026-12-21` at `f8e1285`, and come in only with his yes; the index is then made again from the decisions file of that day. His approval of the documents trim (2026-12-21, about 9:21 PM CT; entry 220) does not cover this proposal.
+**Where the parts were (replaced by entry 221; the parts named here were not used):** the index (`builds/c2-decisions-index.md`), its script (`builds/session-tools/decisions-index.mjs`) and the lines of `builds/session-tools/startup-size.mjs` that measure the index are not on `main`. They are on the branch `docs-trim-2026-12-21` at `f8e1285`, and stay there: they held an index made of whole notes, which his rules replaced. His approval of the documents trim (2026-12-21, about 9:21 PM CT; entry 220) did not cover this proposal.
 
 ## The question
 
 `builds/c2-decisions-in-force.md` is by far the largest part of the start-up reading: about 141,000 tokens (an estimate, see below), against about 26,000 for the other three files after the trim. May a session read an index of it at the start, and then only the entries its work touches?
 
-## The rule, if approved (it would go into CLAUDE.md under "Start-of-session rule")
+## The rule as proposed (never in force; replaced by entry 221)
 
 > At the start of a session, read the opening text of `builds/c2-decisions-in-force.md` (down to "In force") and the whole index, `builds/c2-decisions-index.md`. Before planning, building, reviewing or deploying anything, read in full every entry the index shows as touching it, and search the decisions file for the names involved (the setting, the command, the file, the function). When unsure whether an entry touches the work, read it. Never act on, quote or tell a subagent an index line: only the entry. After every change to the decisions file, run `node builds/session-tools/decisions-index.mjs`; `--check` must pass before the commit.
 
