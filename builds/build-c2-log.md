@@ -156,7 +156,7 @@ Record all of this in the decisions file. Wednesday's waits and reviews come fir
 
 ## Handoff for the next session (written 5:19 PM CT Tuesday 2026-12-22, by `date` 18:18 Eastern)
 
-It replaces the 3:49 PM handoff above. Paper trading only.
+It replaces the 3:49 PM handoff above. Paper trading only. (Updated 5:48 PM CT, by `date` 18:48 Eastern: item 4 has seven branches now, item 5 is answered, item 8's disk figure.)
 
 **1. WEDNESDAY 2026-12-23'S THREE WAITS ARE RUNNING in Tuesday evening's session. A restart ends them.** If the session was restarted, start them again before 10:25 AM CT Wednesday: copy `builds/session-tools/phase-wait.mjs` into the session's own scratch folder, then start each as its own background command, no trailing `&`, with that folder's full path in place of SCRATCH (times are UTC):
 - `node SCRATCH/phase-wait.mjs wed-midday 2026-12-23 midday 2026-12-23T16:30:30Z 30 300 2026-12-23T19:30:00Z 2026-12-23T19:32:00Z` (then `builds/midday-review-brief.md`);
@@ -183,21 +183,31 @@ After Thursday's 10:30 pause, entries need `go` or an approved deploy before 11:
 2. The loss stop with its wording fixes: `loss-stop-stays-2026-12-22`, `e9fa441` (group 1 PASS at `6ba95cf`, group 2 PASS at `e9fa441`).
 3. The record-only additions: `sale-records-2026-12-22`, `1a43931` (group 2 PASS).
 4. P1 at the 8:55 list: `list-last-good-2026-12-22`, `6749a94` (group 1 PASS).
-5. The comparison script: `closeout-compare-2026-12-22`, `e8bed5e` (group 2 PASS).
-6. `builds/live-readiness.md`: `live-readiness-2026-12-22`, `53f7624` (group 2 PASS). Update its rows 1 to 3 and 5 when their code goes live.
+5. The pauses' never-started read (entry 236): `pause-never-started-2026-12-22`, `5fde96d` (group 1 PASS). It is built on item 4's branch, so it must come after it.
+6. The comparison script: `closeout-compare-2026-12-22`, `e8bed5e` (group 2 PASS).
+7. `builds/live-readiness.md`: `live-readiness-2026-12-22`, `53f7624` (group 2 PASS). Update its rows 1 to 3 and 5 when their code goes live.
 
-Items 1 to 4 change the worker and ship in the next release after the switch-back. Items 1 to 3 change some of the same sale code or its records, so read each merge by eye.
+Items 1 to 5 change the worker and ship in the next release after the switch-back. Items 1 to 3 change some of the same sale code or its records, so read each merge by eye.
 
-**5. Waiting for Michael, not urgent:** at the pauses, should a last price read that never starts also fall back to the good read before it, as the 8:55 list now will? Today it means no list. (The question on cut-short reads under the "conservative" preset is deferred until he switches presets, entry 235.)
+**5. Waiting for Michael: nothing.** The pauses' never-started read is answered (entry 236) and built. (The question on cut-short reads under the "conservative" preset is deferred until he switches presets, entry 235.)
 
 **6. Guard refusals this session: three.** The builder's one is in the 3:49 PM handoff. The live-readiness reviewer had two, both searches whose pattern looked like a path, each rerun from a script file as the rules allow; word for word: "folder-guard: refused by rule e (the settings files and the guard are changed by Michael by hand): /Users/mtbanta/Projects/sib-tech/^(PROJECT_STATE\.md|builds/build-c2-log(-archive-35)?\.md)" and "folder-guard: refused by rule e (the settings files and the guard are changed by Michael by hand): /Users/mtbanta/Projects/sib-tech/^(PROJECT_STATE\.md|builds|runs/run-(3|5)-deliverable)".
 
 **7. Slips since the 3:49 PM handoff.** Builder: several outputs were too long and the harness saved them outside the project; none was opened. Reviewers: a few chained commands, some runs without the time-limit script, and long outputs saved by the harness, none opened. One reviewer's wait script checked for a line that never comes; the reviewer stopped it.
 
-**8. Disk and processes:** 74 GB free. All worktrees and review folders are deleted, and every branch is on GitHub. Only Wednesday's three waits are running, and each ends on its own.
+**8. Disk and processes:** 76 GB free. All worktrees and review folders are deleted, and every branch is on GitHub. Only Wednesday's three waits are running, and each ends on its own.
 
 ## Michael's yes: at the pauses, a last price read that never starts is handled like one that fails (Tuesday 2026-12-22, evening; received about 5:36 PM CT by `date` 18:36 Eastern), saved verbatim
 
 Yes: at the 10:30 and 12:30 pauses, a last price read that never starts is handled like one that fails: use the last good read if it is at most 20 seconds old. Group 1, on its own branch, unmerged until after Thursday's switch-back. Record it in the decisions file.
 
 (End of Michael's message. In the decisions file: entry 236. It answers item 5 of the 5:19 PM handoff above.)
+
+## The pauses' never-started read (entry 236): built, group 1 PASS in round 1, not merged (written 5:48 PM CT Tuesday 2026-12-22, by `date` 18:48 Eastern)
+
+Branch `pause-never-started-2026-12-22`, `5fde96d`, built on `list-last-good-2026-12-22`.
+- At the 10:30 and 12:30 pauses, when the last price read never starts, the list is built from the good read before it, if that read started at most 20 seconds before the list time (30 seconds before the pause). No retry, no extra request. Every other check is unchanged. The `trading` post says the last read could not start; `pause_list_built` marks `neverStarted`. Until this is live, such a read still means no list.
+- Tests: four new, one structure test changed on purpose; full suite 3,254 of 3,254, by the builder and by the reviewer. The reviewer compared old and new over 20,000 made-up windows, with only the intended difference, and made 8 deliberate breaks, all caught.
+- **All seven branches** merged in the handoff's order in a throwaway copy, never pushed: no conflict, type check clean, 3,320 of 3,320, tested once, all together.
+- Reviewer's notes, nothing changed for them: (a) the new tests run the first pause only; the second pause shares the code but has no test of its own for this case; (b) no test pins the margin that keeps a pause list from waiting on a read still due (if it ever waited, the step would try again 30 s later); (c) the briefs' "late" can also mean, at the second pause, that the first pause's record could not be read; (d) an old comment on `PauseWindow.listAtMs` is out of date. To take up when those files are next edited.
+- Guard refusals: none. Reviewer's slips: two chained commands, some large reads outside the time-limit script, one output saved by the harness and not opened, and one use of the harness's advisor tool, which its instructions did not mention.
