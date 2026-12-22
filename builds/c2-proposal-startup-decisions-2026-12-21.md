@@ -2,9 +2,11 @@
 
 **Status: waiting for Michael's yes or no.** It stands apart from the rest of the documents trim: he can approve the trim and refuse this, or the other way round. Everything here is the builder's wording. Until he approves it, every session reads `builds/c2-decisions-in-force.md` whole, as now.
 
+**If he refuses:** the index (`builds/c2-decisions-index.md`), its script (`builds/session-tools/decisions-index.mjs`) and the last two statements of `builds/session-tools/startup-size.mjs`, which measure the index, are dropped at the merge. They are kept only if he approves.
+
 ## The question
 
-`builds/c2-decisions-in-force.md` is by far the largest part of the start-up reading: about 141,000 tokens of about 183,000 (an estimate, see below). May a session read an index of it at the start, and then only the entries its work touches?
+`builds/c2-decisions-in-force.md` is by far the largest part of the start-up reading: about 141,000 tokens (an estimate, see below), against about 26,000 for the other three files after the trim. May a session read an index of it at the start, and then only the entries its work touches?
 
 ## The rule, if approved (it would go into CLAUDE.md under "Start-of-session rule")
 
@@ -13,12 +15,13 @@
 ## What it saves (an estimate)
 
 - Now: about 140,900 tokens each session.
-- With the rule: about 2,100 (opening text) plus about 15,500 (index), so about 123,300 fewer, less the entries read (about 650 each on average; 30 entries would be about 20,000).
+- With the rule: about 2,100 (opening text) plus about 46,900 (index), so about 91,900 fewer, less the entries read (about 650 each on average; 30 entries would be about 20,000).
 - Method: characters divided by 2.69, the ratio in Michael's /context reading of CLAUDE.md (62,968 characters, 23.4k tokens). `node builds/session-tools/startup-size.mjs <commit>` prints the figures. A /context reading after a restart would make them a measurement.
 
 ## The risk
 
-A session could miss an entry whose index line does not show that it matters, because each line is only the first 160 characters or so of the builder's note. What limits it: CLAUDE.md, always read whole, holds the standing rules on safety, money code, deploys and reviews; the search by name; and the reviewers, who can be told to read the decisions file whole for money-touching pieces.
+- **Cut lines mislead, so none is cut.** The first version of the index kept about 160 characters of each note (about 15,500 tokens). Its line for entry 202 said item 1 was in force; the part cut off says that item is not built. Its line for entry 14 stopped before the open request to propose raising the loss stop retry's per-check cap. Each line now gives the builder's note whole, which costs about 31,400 tokens more.
+- **A note is still the builder's summary, not the decision.** It can leave out a detail or be wrong, and a session could then miss an entry that matters. What limits it: CLAUDE.md, always read whole, holds the standing rules on safety, money code, deploys and reviews; the search by name; and the reviewers, who can be told to read the decisions file whole for money-touching pieces.
 
 **Builder's recommendation:** approve it, with group 1 reviewers still reading the whole decisions file.
 

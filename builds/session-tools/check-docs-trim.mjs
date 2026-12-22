@@ -1,7 +1,9 @@
 // Proof of the documents trim (2026-12-21). Shares no code with docs-trim.mjs: it starts from the ARCHIVES, not from that script's rules.
 // Usage: node builds/session-tools/check-docs-trim.mjs            the files on disk
 //        node builds/session-tools/check-docs-trim.mjs <commit>   the files as committed there (use this once the live files have moved on)
-// The old files are read at the base commit the manifest names. What it cannot prove: that a reason in the manifest is right (that is for review).
+// The old files are read at the base commit the manifest names. What it cannot prove, so review must read them:
+// that a reason in the manifest is true, that a passage it calls done or superseded is, or that the words inside a labelled pointer or added
+// line are true. A false reason or a false pointer passes every check here (the first review round found a false reason that did).
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";

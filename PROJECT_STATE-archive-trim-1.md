@@ -24,7 +24,6 @@ Word for word from PROJECT_STATE.md as committed at `6e4defe`. These passages ar
 - P17. Decisions: run 3's scoring of item 6
 - P18. The Runs table
 - P19. Next Steps of 2026-12-15, and pointer lines to archives 17 to 19
-- P20. Next Steps of 2026-12-02, 9:30 PM
 - P21. Next Steps: the 2:30 close-out of 2026-11-23
 - P22. Next Steps: the OCO proposal
 - P23. Next Steps: v11 runs
@@ -127,7 +126,7 @@ Older "Current Stage" entries (2026-12-02, 6:25 PM, back to the start, 2026-10-0
 
 ## P3. The Completed list
 
-Why it moved (the builder's words): History: work finished between 2026-10-08 and 2026-11-21, each entry pointing to its own record.
+Why it moved (the builder's words): History: work finished between 2026-10-08 and 2026-11-21, nearly every entry naming its own record (the two git set-up entries of October name none).
 
 <!-- passage P3 begins -->
 - **2026-11-21. Strategy run 3, bull market winners revised with 1 minute detail and time of day (research, separate from the stacks).** Read `strategy/runs/strategy-run-3-deliverable.md` (source of record), its page `strategy/runs/strategy-run-3-deliverable.html` and `strategy/runs/strategy-run-3-trajectory.md`. Research input, not financial advice.
@@ -308,7 +307,7 @@ The full record of each run lives in `runs/`. This table is the index you read f
 
 ## P19. Next Steps of 2026-12-15, and pointer lines to archives 17 to 19
 
-Why it moved (the builder's words): Superseded: v80 has replaced v73; the five decisions it names are entry 202 of the decisions file, and the paging work is carried in the live C2 log ("Paging part 2") and Michael's item 3 of 2026-12-21, night; the rest are pointers.
+Why it moved (the builder's words): Superseded: v80 has replaced v73; the five decisions it names are entry 202 of the decisions file (partly replaced by entries 204 and 205), and the paging work is carried in the live C2 log ("Paging part 2") and Michael's item 3 of 2026-12-21, night; the rest are pointers.
 
 <!-- passage P19 begins -->
 **As of 2026-12-15 (4:20 PM CT, stop before a restart):** see the C2 log's "Handoff for the next session (written 4:20 PM CT Tuesday 2026-12-15, by `date` 16:15): stop before a restart": v73 is live; part 2 of the paging fix is paused on its branch; tonight's work is Michael's five decisions of the evening (entry 202) and the paging designs, each design to him before anything is built.
@@ -320,14 +319,6 @@ The Next Steps line of 2026-12-14 (9:32 PM CT) is in `PROJECT_STATE-archive-18.m
 The Next Steps lines of 2026-12-14 (7:25 PM and 5:35 PM CT) are in `PROJECT_STATE-archive-17.md`, word for word (split 17, 2026-12-14, about 9:32 PM CT, at the session's stop before a restart).
 
 <!-- passage P19 ends -->
-
-## P20. Next Steps of 2026-12-02, 9:30 PM
-
-Why it moved (the builder's words): Its dates have passed; piece a and `pair on` stored for the next session shipped in v49 and v50 (Open Issues, the builder's note of 2026-12-03, which stays); parked items were answered on 2026-12-02 (decisions file, entry 112).
-
-<!-- passage P20 begins -->
-**As of 2026-12-02 (9:30 PM CT, handoff):** (1) set the two waits for Thursday 2026-12-03 and run the mid-day and end-of-day reviews when they fire, with the extra items (C2 log, "Handoff before Michael's restart (Wednesday 2026-12-02, about 9:30 PM CT)"; the script's source is in archive 4's 4:15 PM handoff); watch the first 8:40 AM entries and the first screen with the price ceiling. (2) Piece a, rounds 4 and 5 (Michael's yes of 9:05 PM), then the `pair on` after the close stored for the next session (group 2); deploy only what passes both groups, outside market hours, through the checker from a clean clone. (3) Parked items in that handoff. The 4:15 PM paragraph below is superseded by this one.
-<!-- passage P20 ends -->
 
 ## P21. Next Steps: the 2:30 close-out of 2026-11-23
 
@@ -355,7 +346,7 @@ As of 2026-11-06 (11:45 PM Central): v11 runs.
 
 ## P24. Next Steps of 2026-11-09, and a pointer line to archive 3
 
-Why it moved (the builder's words): The review is done; the two proposals it names are kept as open backlog in the decisions file, entry 14, in Michael's request; the rest is a pointer.
+Why it moved (the builder's words): The review is done. Of the proposals it names, the lighter polling and the loss stop retry's per-check cap of 15 are kept as open backlog in entry 14 of the decisions file, and raising its budget above 60 a minute was superseded ("Free to 75", the same entry's note). The rest is a pointer.
 
 <!-- passage P24 begins -->
 000000. **Monday 2026-11-09 and after:** Monday's review at 3:15 PM (`builds/monday-review-brief.md`; release v12; Michael's pass rule with his dip ruling). Then a proposal (no code until approved) for lighter polling in the flatten command and a larger loss-stop retry budget after the stop fires (see the C2 log, "Michael's decisions after the scaled reserve's round 4"). The scaled reserve is dropped (reserve fixed at 80).
@@ -392,7 +383,7 @@ Why it moved (the builder's words): Done: live order updates first, with the ord
 
 ## P28. Next Steps of 2026-11-03, items 3 and 4 (wording; a load day), and a pointer line to archive 2
 
-Why it moved (the builder's words): Done: the wording went into the speed release (decisions file, entry 10 item 6) and the load day was approved, built and run (entry 6). The one open item of that list, item 2, stays (also entry 5).
+Why it moved (the builder's words): Done: the wording went into the speed release (decisions file, entry 10 item 6), and the load day was approved (entry 6) and built. What it still carries, the unconfirmed fact about fractional shares and Michael's option A, is in a line added to Open Issues. Item 2 of the same list is still open and stays live.
 
 <!-- passage P28 begins -->
 3. **Wording, from Michael's 10:31 AM note.** A `resume` sent while the day's loss is over the limit should reply that the stop stays on until the next trading day, not "Stop cleared". When the account is already flat, the loss stop message should not say "sold everything".
