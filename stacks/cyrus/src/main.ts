@@ -51,8 +51,9 @@ const bot = new DiscordBot(settings, redact);
 // Which log lines also go into the database's run log (already redacted). See run-log.ts for why.
 const logAndStore: LogAndStore = makeLogAndStore(log, store, redact);
 
-// The open-orders page guard (Michael's decision of 2026-12-21, night; records and alerts only): it writes its own rows, one at a time,
-// redacted like every stored row, so they never take more than one of the pool's connections (open-orders-guard.ts).
+// The open-orders page guard (Michael's decision of 2026-12-21, night; records and alerts only): it writes its own rows,
+// redacted like every stored row. Everything it asks of the database (rows, day marks) goes one at a time, so it never takes more than one of the
+// pool's connections (open-orders-guard.ts).
 const openOrdersGuard = new OpenOrdersGuard({
   log,
   storeRow: (event, fields) => store.addEvent("warn", event, JSON.parse(redact(JSON.stringify(fields)))),

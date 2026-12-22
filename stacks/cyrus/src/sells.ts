@@ -565,7 +565,7 @@ export class SellGate {
     // Open orders FIRST, then positions: a sell that fills between the two reads then shows up in both (the shares gone
     // from the position AND the sell still counted as open), so the gate errs toward refusing, never toward overselling.
     // Item 1 of 2026-11-21 (logging only): a sale's timer, when given, times each of the two reads; it changes nothing they return or throw.
-    const readOpen = () => this.d.broker.listOrdersPaged("open", FAR_PAST, 5, "the sale gate's check");
+    const readOpen = () => this.d.broker.listOrdersPaged("open", FAR_PAST, 5, "the safety check before each sale");
     const readPositions = () => this.d.broker.listPositions();
     const listed = time ? await time("openOrders", readOpen, (l) => l.pages) : await readOpen();
     if (!listed.complete) throw new Error("the list of open orders is longer than I can read, so I cannot count the sells already open");
