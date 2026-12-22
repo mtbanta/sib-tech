@@ -235,3 +235,63 @@ Change it: a read of 500 or more posts at most one alert per kind of read every 
 - **Measured by the reviewer:** with a dead database a 500 alert posts after 10 s (30 s for the 11th kind at once; the changed test expectation, 10 s for 5 s, is justified); if Discord hangs too, up to 517 s behind 11 posts.
 - **Known limits, not fixed:** (1) after a worker restart, a kind can alert again inside its 5 minutes when the database is slow (restart 60 s after 11 kinds alerted: 0 repeats at 0.2 s a call, 4 at 0.6 s, 9 at 1.5 s); (2) the list of waiting marks has no cap, grows only with a dead database, 121 after 2 hours of 11 kinds; (3) no test guards the wait between the early warning's mark retries (the code is right); (4) two early warnings around 11 PM CT can show the same Central date.
 - **Guard refusals:** none. **Slips:** two scripts with backticks in a heredoc; outputs without the time-limit script.
+
+## The too-large refusal tests: group 2 PASS in round 2, merged into main; three proposals for Michael (written 10:50 PM CT Monday 2026-12-21, by `date` 23:50 Eastern)
+
+**Merged** at `a4ec7a1`: branch `oversize-refusal-test-2026-12-21` (`5d6d070`, `2dcd8ef`, `e60af5c`; reviewed at its tip `1b614e1`), tests only. Full suite 3,214 of 3,214 (the reviewer's run, on the same files `main` now holds). **This entry's figures replace those of the 10:08 PM entry.**
+
+**The stack recovers on all ten paths:** it sells or protects exactly what is held (both rounds' reviewers, in the simulator). That Alpaca refuses such a sell is still a guess (live checklist, item 4). Held 5, 2 left; Alpaca and Discord 100 ms, database 25 ms (guesses); worst seconds to the next accepted order / without a stop, confirmed by the reviewer within 0.1 s:
+
+| Path | Positions right at once | Positions old for 10 s |
+|---|---|---|
+| Missing exit | 1.9 / 3.4 | 11.0 / 12.5 |
+| Quick sale | 14.5 / 16.0 | 14.5 / 16.0 |
+| Stuck retry | 3.5 / 5.0 | 10.6 / 12.1 |
+| Fresh stop | 2.1 / 2.1 | 14.9 / 14.9 |
+| Exit pair | 3.4 / 4.9 | 15.2 / 15.2 |
+| Loss stop | 3.6 / 5.1 | 13.6 / 15.1 |
+| Loss stop's re-sell | 10.0 / 11.5 | 25.0 / 26.5 |
+| `flatten` | 1.9 / 3.4 | 19.6 / 21.1 |
+| Mid-day close-out | 1.9 / 3.4 | 25.3 / 26.8 |
+| Regular close-out | 1.9 / 3.4 | 25.4 / 26.9 |
+
+**Proposals to Michael, nothing built:**
+1. **The emergency close-out stops after one set of four tries (money code, group 1).** Measured in the simulator: when Alpaca's positions stay old for 6 s or more (5 s recovers), its four tries end in under 8 s and it does not try again that day. It matters only when the normal close-out cannot run: the main loop hung before the close-out timer is set, or the database down with no copy of today (in practice just after a restart). The shares then stay unsold and without a stop while the trouble lasts (the test ran to 15 minutes past the close); one NOT FLAT alert is posted and the heartbeat keeps failing. Read, not run: it can begin as long before the close as the close-out itself (30 minutes on v80, 15 on `main`). The normal close-out sells once the trouble ends (within 6 s in the test). Proposed: more tries with growing waits, up to a fixed number, ending at the close. **Recommended: yes, before any live trading.**
+2. **The quick sale's wait (money code, group 1).** After a too-large refusal its retry waits for the next order sync (10 to 15 s apart when live, 15 s when quiet): up to 14.5 s to the next order and 16.0 s without a stop. It could be woken after 2 s with the same requests per try. **Recommended: leave it for now** and count such refusals in this week's reviews.
+3. **Three alert wordings (messages only, group 2).** Shares sold by hand reported as "its own exit orders sold the shares" (fresh stop, exit pair); the loss stop's "every 5 seconds" while its waits grow to 35 s; `flatten` promises "I will say when the account is flat" and never does. **Recommended: yes.** The regular and mid-day close-outs do post their flat line, in `trading`.
+
+**Notes, not fixed:** two test comments are inexact ("six paths do not depend on the moment"; "old for longer" than about 8 s, the real limit is between 5 and 6 s); the tests that pin today's alert wording should be labelled "current wording, not a requirement" when proposal 3 is built; a refused fresh stop or exit pair also posts "refused a sell of 5 ...", which is true.
+
+**Guard refusals:** none in the last two runs of this piece. The coordinating session's (1), word for word: "folder-guard: refused by rule d (claude temporary folders: only this project's; task outputs only this session's own, never from a subagent): /private/tmp/claude-501/-Users-mtbanta-Projects-sib-tech/ccd82ed2-e36a-4f54-b24d-3578512aae6c/tasks/b6anvt663.output" (its own waits' output, which Michael's rule of 2026-12-03 allows; not read, the result files were enough). **Slips:** large reads without the time-limit script; the round 2 reviewer read one of the 14 money-code parts; a process listing was too large and was saved by the harness, not opened.
+
+**Michael's instruction on Tuesday's waits (Monday 2026-12-21, night; received about 10:30 PM CT), word for word:** "When tonight's work is done and before you send "safe to restart": stop Tuesday's waits only if it's still before 10:25 AM CT and they haven't fired, and put their exact commands at the top of the handoff so the next session starts them. If the waits are already past 10:25 or have fired, leave them running and say so in the handoff." Done: none had fired; all three stopped at 10:50 PM CT.
+
+## Handoff for the next session (written 10:50 PM CT Monday 2026-12-21, by `date` 23:50 Eastern)
+
+This replaces the 7:38 PM handoff (copied from archive 33 above) for everything it covers. Research input for a human decision, never an instruction to act. Paper trading only.
+
+**1. TUESDAY 2026-12-22'S THREE WAITS: NOT SET. Start them before 10:25 AM CT Tuesday.** Copy `builds/session-tools/phase-wait.mjs` into the session's own scratch folder, then start each as its own background command, no trailing `&`, with that folder's full path in place of SCRATCH (times are UTC):
+- `node SCRATCH/phase-wait.mjs tue-midday 2026-12-22 midday 2026-12-22T16:30:30Z 30 300 2026-12-22T19:30:00Z 2026-12-22T19:32:00Z` (then `builds/midday-review-brief.md`);
+- `node SCRATCH/phase-wait.mjs tue-midday2 2026-12-22 midday2 2026-12-22T18:30:30Z 30 300 2026-12-22T20:30:00Z 2026-12-22T20:32:00Z` (the same brief);
+- `node SCRATCH/phase-wait.mjs tue-eod 2026-12-22 summary 2026-12-22T21:05:30Z 30 300 2026-12-23T03:00:00Z 2026-12-23T03:02:00Z` (then `builds/daily-review-brief.md`).
+
+Check `SCRATCH/<name>.result` after any compaction and at least every 30 minutes. The reviews expect the close-out at 2:30 PM CT.
+
+**2. THE SWITCH-BACK TO 15 (must not be missed).** After Thursday 2026-12-24's 12:00 PM CT close and the 12:05 summary, and before 8:00 AM CT Monday 2026-12-28, deploy `main` (close-out at 15) through `offhours-deploy.mjs` from a clean clone, after a push and a full suite.
+- **What `main` now holds beyond `07b4672` in the worker** (the old "diff is empty" check no longer applies), each reviewed: short-position fixes 1 and 2 (`4dfd76c`, group 1); the messaging cleanups (`d1776a1`, group 2); the open-orders guard (`455e169`, groups 1 and 2) and its notes (`d1e3ec0`, group 2); tests only (`a4ec7a1`, group 2). First: `git diff a4ec7a1 main -- stacks/cyrus scripts .githooks` must be empty, or hold only changes reviewed later. `fly.toml` is as at `07b4672`.
+- **`worker_started` must show** `closeoutMinutesBeforeClose` 15, no `setting_invalid`, and still `firstEntriesGapSeconds` 3, `liveListTime` 25, `firstEntryMinutesAfterOpen` 30, `liveListSize` 30, `maxOpenPositions` 20, `listCheck` on, `trendPreset` aggressive and `shadowWatch` on (Michael, entry 215). The release gets a rollback marker once it has run well.
+- No deploy of any kind before it (Michael, this session).
+
+**3. Live:** Fly **v80** = `closeout-230-2026-12-22` `6bad7a2`, close-out at 2:30 PM CT (11:30 AM on Thursday's half day), Tuesday 2026-12-22 to Thursday 2026-12-24. **Never a rollback target.** A rollback goes to `rollback-v79` (`0b89767`; none of the new pieces, close-out at 2:45), then `rollback-v78`, `rollback-v77`, `rollback-v74`, through the checker; in market hours any deploy needs Michael's written yes.
+
+**4. Start-up reading changed (Michael, entry 221):** read `builds/c2-decisions-index.md`, not the whole decisions file. Before any build, review or deploy, read every full entry of the areas it touches (`node builds/session-tools/decisions-index.mjs --area "money code"` lists the parts). A new decision gets its index line in the same commit. `node builds/session-tools/check-docs-trim.mjs 1a7e4b0` is the trim's proof.
+
+**5. This week's reviews also report** (entry 215; in both briefs): 429s and the lowest remaining requests, with the time; for each close-out, any wait for a sale already under way and what it added; each option Q case's time without a stop at 9:00 against Friday's and Monday's. **And measure:** 9:00 entries at least 3 s apart, and how many; time without exits at 9:00 against 5 s; whether Alpaca answers as fast with sales side by side; `sale_line_waited` rows; the 10:30 and 12:30 close-outs against Monday's 7.016 / 8.236 and 7.627 / 10.392 s; whether P1 was used (`lastReadFailed` in `pause_list_built`); the 2:30 close-out.
+
+**6. Thursday's half day:** Part B of `builds/plan-friday-and-230-week-2026-12.md`: after the 10:30 pause, entries need `go` or an approved deploy before 11:00 AM CT; the shadow watch's 10:30 outcome should carry no prices.
+
+**7. Waiting for Michael:** (a) the three proposals of the entry above; (b) a last list read that never started because a sale was running still means no list; (c) before any switch to the "conservative" preset, whether dips seen only in a cut-short read count (against his decision 2 of 2026-12-14); (d) the open list quoted in "Split 33 of this log ..." above, less what is settled: the short-position fixes are merged, and the paging proposals (R1, S2, C1) are refused and shelved.
+
+**8. Backlog and small notes:** paging part 2 (PROJECT_STATE.md, Open Issues); the guard's four known limits ("The guard's review notes" above); the refusal tests' notes (the entry above). At the next log split, the new archive's line goes into `builds/build-c2-log-index.md`, the split's name and the file count in CLAUDE.md change, and the live log's header points to that index.
+
+**9. Disk and processes:** this session's review clones, worktrees and scratch copies are deleted, their work is on GitHub. No process and no wait is running. Free space: 74 GB before that cleaning.

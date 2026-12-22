@@ -7,6 +7,15 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 
 ## Current Stage
 
+**Resume note, 2026-12-21 (Monday, 10:50 PM CT, by `date` 23:50 Eastern).** Read the C2 log's "Handoff for the next session (written 10:50 PM CT Monday 2026-12-21, by `date` 23:50 Eastern)" first; it replaces the notes below for everything it covers.
+- **First: Tuesday 2026-12-22's three waits are NOT set.** Start them before 10:25 AM CT; the commands are at the top of the handoff.
+- **Must not be missed: the switch-back to 15** (deploy `main`) after Thursday 2026-12-24's 12:00 PM CT close and before 8:00 AM CT Monday 2026-12-28. No deploy before it.
+- **Live:** v80 (`6bad7a2`), close-out at 2:30 PM CT, Tuesday to Thursday. Rollback: `rollback-v79`, `rollback-v78`, `rollback-v77`, `rollback-v74`. Never v80.
+- **Merged into `main` tonight, reviewed, not deployed (it rides the switch-back):** short-position fixes 1 and 2, the messaging cleanups, the open-orders guard and its notes. Also merged: the documents trim, the decisions index, the refusal tests (suite 3,214 of 3,214).
+- **Start-up reading:** `builds/c2-decisions-index.md` instead of the whole decisions file; full entries of an area before any build, review or deploy in it (Michael, entry 221).
+- **Waiting for Michael:** three proposals (the emergency close-out's tries, the quick sale's wait, three alert wordings), in the log entry just before the handoff.
+- Paper trading only; research input for a human decision, never an instruction to act.
+
 **Resume note, 2026-12-21 (Monday, 7:38 PM CT, by `date` 20:38 Eastern).** Read the C2 log's "Handoff for the next session (written 7:38 PM CT Monday 2026-12-21, brought up to date about 8:25 PM CT)" first; it replaces the notes below for everything it covers.
 - **Live:** v80 = `closeout-230-2026-12-22` `6bad7a2`: `main` `07b4672` (change 1, the 9:00 split, P1; all group 1 PASS) with the close-out at 30 (2:30 PM CT) for Tuesday 2026-12-22 to Thursday 2026-12-24.
 - **Must not be missed: the switch-back to 15** (deploy `main`) after Thursday 2026-12-24's 12:00 PM CT close and before 8:00 AM CT Monday 2026-12-28. It changes only the close-out: the after-open settings, the 9:00 split and P1 stay on (Michael, entry 215).
@@ -24,7 +33,7 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 
 ## Open Issues
 
-**Backlog: paging part 2, shelved (Michael, 2026-12-21, night; entry 219 of the decisions file).** His words: "Shelve paging part 2: the position cap of 20 keeps open orders far below a 500-leg page, so its risk no longer justifies its cost." Builder's note: unreviewed on `paging-worker-2026-12-15` (`bfda0bd`), left as it is; tonight's measurements on `main` with the per-stock sale lines are in `builds/c2-proposal-paging-on-main-2026-12-21.md`. To reopen it: the full-page guard's alert (branch `full-page-guard-2026-12-21`), or open orders growing toward 500 legs. The position cap applies on normal days only; a load day's open orders were not measured.
+**Backlog: paging part 2, shelved (Michael, 2026-12-21, night; entry 219 of the decisions file).** His words: "Shelve paging part 2: the position cap of 20 keeps open orders far below a 500-leg page, so its risk no longer justifies its cost." Builder's note: unreviewed on `paging-worker-2026-12-15` (`bfda0bd`), left as it is; tonight's measurements on `main` with the per-stock sale lines are in `builds/c2-proposal-paging-on-main-2026-12-21.md`. To reopen it: the open-orders guard's alert (merged into `main` on 2026-12-21, live from the switch-back), or open orders growing toward 500 legs. The position cap applies on normal days only; a load day's open orders were not measured.
 
 **Known limit, accepted (Michael, 2026-12-08, about 7:28 AM CT; no fix):** piece c (the quick sale re-checks the held count, live since `b780bf7`): a stuck retry's full path or a timed-out stop's try may overdraw its reserved share of the request budget by one request (counted as `budget_overdraft`). His words: "Piece c: one request over the reserved share is accepted. Record it as a known limit; no fix."
 
