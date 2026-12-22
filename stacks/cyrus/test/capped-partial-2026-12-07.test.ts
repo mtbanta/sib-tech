@@ -171,6 +171,9 @@ test("case (ii) without any live update (the fills seen only by the order sync):
   await s.fill(4, false);
   await s.runOn(5_100, 60);
   keptWithProtection(s, 4, false);
+  const kept = s.ev("protective_sale_checks"); // entry 233 of 2026-12-22: its reads are stored, under its own name
+  assert.deepEqual(kept.map((x) => [x.data.sale, x.data.symbol, x.data.sold]), [["capped partial", "AAA", 0]]);
+  assert.ok(kept[0]!.data.reads.length > 0);
 });
 
 test("the exits left held after the entry is cancelled: no second protection; after the settle wait today's held-exits sale sells exactly the 4", async () => {

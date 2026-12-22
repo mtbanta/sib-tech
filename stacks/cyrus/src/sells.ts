@@ -1381,7 +1381,7 @@ export class Liquidator {
     const place: SaleLine = { quick: o.waitForAlpacaCancel === true, toSend: () => (held?.budgeted ? 0 : Math.max(0, SALE_LINE_REQUESTS - (held?.used ?? 0))) };
     if (line !== null) this.linesAsked.add(place);
     // Records only (Michael, 2026-12-22, entry 233: "each wait between sales"): what it waited behind, as it stood when it asked.
-    const behind = ahead.length > 0 ? { wholeAccount: this.alone !== null, symbols: line === null ? [...this.lines.keys()].slice(0, 10) : this.lines.has(line) ? [line] : [] } : null;
+    const behind = ahead.length > 0 ? { wholeAccount: this.alone !== null, symbols: line === null ? [...this.lines.keys()].slice(0, 10) : this.lines.has(line) ? [line] : [], ...(line === null && this.lines.size > 10 ? { more: this.lines.size - 10 } : {}) } : null;
     const turned = (): void => {
       if (behind) this.noteWait("sale_turn_waited", { symbol: line ?? (o.only?.length === 1 ? o.only[0]! : null), reason: o.reason, behind }, queue.askedAtMs);
     };
@@ -2762,7 +2762,7 @@ export class Liquidator {
         const goesOn = stillHolding && !(waited >= waitMs) && !(own && !cancelledInAttempt);
         try {
           // Decision 2 of 2026-11-25 (logging only): what this look showed, and whether the wait goes on. The cheap retry's look reuses the
-          // sell gate's one read (made, untimed, before the wait), so its read times are null, not 0.
+          // sell gate's one read (made before the wait; its times are in the stored reads), so its read times are null, not 0.
           if (checks) for (const sym of symbols) noteLook(lookOf(round, "wait", lookAt, cheapOk ? null : openReadAt - lookAt, cheapOk ? null : this.d.now().getTime() - openReadAt, sym, held, openOrders, freeNow(sym), leftNow(sym), goesOn));
           if (coChecks) noteCoLook(round, "wait", lookAt, openReadAt - lookAt, this.d.now().getTime() - openReadAt, symbols, held, openOrders, goesOn, false, waited >= waitMs); // decision 2 of 2026-12-03
         } catch {

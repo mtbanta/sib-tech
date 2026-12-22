@@ -57,6 +57,20 @@ test("each wait between sales has its row: behind the stock's own sale, behind a
   assert.equal(rows(b, "sale_turn_waited").length, 0);
 });
 
+test("a close-out behind 12 stocks names 10 and counts the rest; a whole-account kind of sale of one named stock carries its symbol", async () => {
+  const w = lineWorld();
+  const syms = [..."ABCDEFGHIJKL"].map((c) => c.repeat(3));
+  for (const s of syms) await w.hold(s, 5, "gone");
+  let n = 0;
+  for (const s of syms) void w.own(s, 5, "missing", 200).then(() => n++);
+  void w.whole("close-out", 100).then(() => n++);
+  void w.whole("carried position", 100, { only: ["AAA"] }).then(() => n++);
+  await w.run(() => n === 14);
+  const [all, one] = rows(w, "sale_turn_waited").filter((r) => r.reason === "close-out" || r.reason === "carried position");
+  assert.deepEqual([all.symbol, all.behind], [null, { wholeAccount: false, symbols: syms.slice(0, 10), more: 2 }]);
+  assert.deepEqual([one.symbol, one.behind.wholeAccount], ["AAA", true]);
+});
+
 test("the wait for Alpaca's room: its row, with when it began; a log that throws does not stop the sale", async () => {
   const go = async (broken: boolean) => {
     const w = lineWorld({ room: () => false });
