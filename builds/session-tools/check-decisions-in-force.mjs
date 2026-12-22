@@ -24,7 +24,7 @@
 // 10. Every quoted string outside the copy blocks (header, notes, lists) is text the C2 log, its archives or CLAUDE.md hold.
 // 11. The index, builds/c2-decisions-index.md, and this file agree (Michael's decision of 2026-12-21, night; entry 221): every entry in
 //     force has exactly one index line, in order, with the entry's date, one or more known areas, a summary, and the hash of the entry's
-//     text as it reads now (so a changed entry forces a fresh look at its line); an entry replaced in part says so in its summary.
+//     text and of its "Superseded in part" lines as they read now (so a changed entry, or a later replacement, forces a fresh look); an entry replaced in part says so in its summary.
 // Not checked by script (left to review): whether a block holds the whole of an item, whether each judgment is right, and whether an
 // index summary is true or its areas complete.
 //

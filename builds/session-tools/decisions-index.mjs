@@ -36,7 +36,7 @@ const show = (list) => { for (const e of list) console.log(`${e.text}\n`); };
 
 if (need) {
   const list = entries.filter((e) => !rows.some((r) => r.n === e.n && r.hash === e.hash));
-  for (const e of list) console.log(`- ${e.n} | ${e.date} | AREAS | ${e.hash} | SUMMARY\n\n${e.text}\n`);
+  for (const e of list) console.log(`- ${e.n} | ${e.date} | AREAS | ${e.hash} | SUMMARY\n\n${[e.text, ...e.partLines].join("\n\n")}\n`);
   console.log(`${list.length} of ${entries.length} entries need a line`);
 } else if (wanted) {
   for (const n of wanted) if (!entries.some((e) => e.n === n)) stop(`no entry ${n} in force`);
