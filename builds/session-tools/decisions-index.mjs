@@ -3,9 +3,10 @@
 //   node builds/session-tools/decisions-index.mjs --area "money code" [--area reviews ...]            the parts and the entries in each
 //   node builds/session-tools/decisions-index.mjs --area "money code" [--area reviews ...] --part 1   part 1: those entries, each whole
 //   node builds/session-tools/decisions-index.mjs --entry 34,57                                       those entries, each whole
-//   node builds/session-tools/decisions-index.mjs --need      each entry with no line, or whose text changed since its line was written:
+//   node builds/session-tools/decisions-index.mjs --need      each entry with no line, or whose text or list lines changed since its line was written:
 //                                                             the start of its line (number, date, areas to choose, hash), then the entry
 //
+// Every print of an entry ends with its lines in the decisions file's "Superseded in part" list, if it has any.
 // An area is one of: money code, messaging, reviews, deploys, accounts. Several areas give each entry once. A part holds whole entries, up
 // to 27,000 characters (one longer entry is a part by itself), so a part fits in one command's output: read every part, 1 to the last.
 // --area refuses while the index and the decisions file differ, because an entry could then be left out: put the index right first
@@ -32,11 +33,13 @@ if ((areas.length > 0) + (wanted !== null) + need !== 1) stop("give one of --are
 if (part !== null && areas.length === 0) stop("--part goes with --area");
 
 const { entries, rows, problems } = compareIndex(readFileSync(path.join(builds, "c2-decisions-in-force.md"), "utf8"), readFileSync(path.join(builds, "c2-decisions-index.md"), "utf8"));
-const show = (list) => { for (const e of list) console.log(`${e.text}\n`); };
+// An entry as printed: its whole text, then its lines in the decisions file's "Superseded in part" list.
+const whole = (e) => [e.text, ...e.partLines].join("\n\n");
+const show = (list) => { for (const e of list) console.log(`${whole(e)}\n`); };
 
 if (need) {
   const list = entries.filter((e) => !rows.some((r) => r.n === e.n && r.hash === e.hash));
-  for (const e of list) console.log(`- ${e.n} | ${e.date} | AREAS | ${e.hash} | SUMMARY\n\n${[e.text, ...e.partLines].join("\n\n")}\n`);
+  for (const e of list) console.log(`- ${e.n} | ${e.date} | AREAS | ${e.hash} | SUMMARY\n\n${whole(e)}\n`);
   console.log(`${list.length} of ${entries.length} entries need a line`);
 } else if (wanted) {
   for (const n of wanted) if (!entries.some((e) => e.n === n)) stop(`no entry ${n} in force`);
@@ -47,9 +50,9 @@ if (need) {
   const parts = [];
   let size = Infinity;
   for (const e of entries.filter((x) => inArea.has(x.n))) {
-    if (size + e.text.length + 2 > PART) { parts.push([]); size = 0; }
+    if (size + whole(e).length + 2 > PART) { parts.push([]); size = 0; }
     parts.at(-1).push(e);
-    size += e.text.length + 2;
+    size += whole(e).length + 2;
   }
   if (part === null) {
     console.log(`${areas.join(" + ")}: ${inArea.size} of ${entries.length} entries, ${parts.length} parts; read every part with --part 1 to --part ${parts.length}`);
