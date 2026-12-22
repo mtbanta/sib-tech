@@ -266,3 +266,14 @@ Pieces 2 and 3 stay on their branches after passing. Merge them only after Thurs
 Yes: add the 2-second cap to piece 2. Once a sale has spent 2 seconds in total on clock checks, it uses the worker's own clock. Review the cap under group 1 before piece 2 is merged, and record it in the decisions file.
 
 (End of Michael's message. In the decisions file: entry 230. It answers the open question in "Piece 2, the clock check before late close-out sales" above.)
+
+## The 2-second cap on the clock checks: group 1 PASS in round 3, on piece 2's branch (written 10:07 AM CT Tuesday 2026-12-22, by `date` 11:06 Eastern just before)
+
+- **Piece 2 is now complete at `96824a1`** (branch `close-clock-check-2026-12-22`, pushed), entry 230 included. NOT merged: only after the switch-back is deployed and verified (entry 229).
+- **What the cap does:** the time one sale waits on its clock checks is added up over all its rounds. Each check may take at most 1 s or what is left of the 2 s, whichever is smaller. At 2 s the sale asks no more and the worker's own clock decides the rest. The next sale starts with its own 2 s. No retry; the 2 s is what bounds it.
+- **Measured in the simulator:** with a clock answering in 0.9 s, 20 stocks started 8 s before the close are all sold (16 were held before the cap). At 0.1 s a check the 2 s last for 20 sells, at 0.13 s for about 15; after that the worker's own clock decides.
+- **Round 1 (`37b9c0e`): CHANGES REQUIRED.** (B1) With the 2 s used up, the alert said the market clock did not answer although it had; it now says the 2 seconds were used up. (B2) Two breaks (the cap afresh each round; a clock stepping back giving time back) failed no test; tests added.
+- **Round 2 (`e44de14`): CHANGES REQUIRED, tests only:** the 10 ms of grace behind that wording was held by no test; added.
+- **Round 3 (`96824a1`): PASS.** Full suite 3,253 of 3,253 (the builder's and the reviewer's runs); 4,000 random late sales, none over 2 s and no untrue text; a try starting just over 5 minutes before the close is the same as `fe3b860`. 24 of 25 breaks caught; the other (the grace at 300 ms instead of 10) can change only which of two "not sent" texts is shown.
+- **Not blocking, left as they are:** the comment on `CLOSE_CHECKS_TOTAL_MS` says "never waits longer than this", but if the worker's clock steps back during a check, that check counts as 0 (it still has its 1 s limit); after many refused sells the stored result rows can leave out the reason a sale ended (the alert and the log row carry it; older than this piece).
+- **Slips:** `37b9c0e` was pushed without a `git fetch` right before it (the last was minutes earlier; only this session pushes that branch; scan clean). Reviewers: one tried to read a harness output file and the guard refused it correctly (rule d), nothing read; one ran its probes while the suite was still running, and it passed in full; some probes ran without the time-limit script and ended on their own.
