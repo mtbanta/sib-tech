@@ -227,3 +227,11 @@ Change it: a read of 500 or more posts at most one alert per kind of read every 
 - **The other two alert claims are confirmed:** a sale by hand reported as "its own exit orders sold the shares" (fresh stop and exit pair), and "every 5 seconds" while the loss stop's waits grow to 35 s.
 - **New, read in the code and not yet run:** `emergencyCloseoutIfNeeded` runs once a day, so positions that stay old past its four rounds would get no second emergency try. A test of it as it is comes next; nothing in the code is changed.
 - **Being fixed (tests and words only)** on `oversize-refusal-test-2026-12-21`. **In review (group 2, round 1):** the guard's notes, `guard-notes-2026-12-21` at `6df8d7a`, the builder's suite 3,179 of 3,179.
+
+## The guard's review notes: group 2 PASS in round 1, merged into main (written 10:22 PM CT Monday 2026-12-21, by `date` 23:22 Eastern)
+
+- **Merged** at `d1e3ec0`: branch `guard-notes-2026-12-21`, reviewed at `6df8d7a`, full suite 3,179 of 3,179 (the builder's and the reviewer's runs). The worker code, scripts and hooks on `main` equal the reviewed branch, so no new run. Not deployed: it rides Thursday's switch-back.
+- **Changed:** alert texts use the Central date; two read names in plainer words (label text only in `sells.ts` and `risk.ts`); rows and day marks use one database connection at a time; a late yes from Discord ends the retry wait; more tests.
+- **Measured by the reviewer:** with a dead database a 500 alert posts after 10 s (30 s for the 11th kind at once; the changed test expectation, 10 s for 5 s, is justified); if Discord hangs too, up to 517 s behind 11 posts.
+- **Known limits, not fixed:** (1) after a worker restart, a kind can alert again inside its 5 minutes when the database is slow (restart 60 s after 11 kinds alerted: 0 repeats at 0.2 s a call, 4 at 0.6 s, 9 at 1.5 s); (2) the list of waiting marks has no cap, grows only with a dead database, 121 after 2 hours of 11 kinds; (3) no test guards the wait between the early warning's mark retries (the code is right); (4) two early warnings around 11 PM CT can show the same Central date.
+- **Guard refusals:** none. **Slips:** two scripts with backticks in a heredoc; outputs without the time-limit script.
