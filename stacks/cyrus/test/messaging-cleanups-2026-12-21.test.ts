@@ -11,8 +11,9 @@ import { summaryHeading, type LineOutcomes } from "../src/day-summary.ts";
 import { replyLine } from "../src/commands.ts";
 import { CLEANUPS, runCleanup, type CleanupResult } from "./messaging-cleanups-scenarios.ts";
 import { SCENARIOS, runScenario } from "./msg-reply-scenarios.ts";
+import { withFlattenWords } from "./flatten-words.ts";
 
-const main = JSON.parse(readFileSync(new URL("./fixtures/messaging-cleanups-main.json", import.meta.url), "utf8")) as Record<string, CleanupResult>;
+const main = JSON.parse(withFlattenWords(readFileSync(new URL("./fixtures/messaging-cleanups-main.json", import.meta.url), "utf8"))) as Record<string, CleanupResult>;
 const results = new Map<string, CleanupResult>();
 async function result(name: string): Promise<CleanupResult> {
   if (!results.has(name)) results.set(name, await runCleanup(CLEANUPS.find((s) => s.name === name)!));

@@ -232,13 +232,13 @@ test("NOT FLAT, then flat at the retry: the all-clear of the regular and the mid
   assert.equal(midday.posts.length, 4);
 });
 
-// KNOWN GAP, awaiting Michael (not intended behaviour): `flatten` says "I will say when the account is flat"; when its own rounds leave a position that
-// is sold later, only that position's sale is alerted, and nothing says the account is flat. If this fails because an all-clear is posted, the gap is closed.
-test("known gap, awaiting Michael: flatten that was not flat at first posts the later sale, never that the account is flat", async () => {
+// Michael's answer 3 of 2026-12-21, night (entry 225): `flatten` used to promise "I will say when the account is flat" and, when its own rounds left a
+// position sold later, never did. It promises only its own result now, which it posts. (The words pinned here are the current wording, not a requirement.)
+test("flatten promises its result and posts it; not flat at first, the later sale is alerted by itself", async () => {
   const o = await scenario("flatten", { held: 5, left: 2, staleMs: 10_000 }, 180_000);
   assert.equal(o.account, 0);
   assert.deepEqual(o.posts, [
-    "commands: Stopped. Selling every position and cancelling every open order now; I will say when the account is flat.",
+    "commands: Stopped. Selling every position and cancelling every open order now; I will post the result here.",
     "commands: Stop flag is set, but **the account is not flat yet (AAA)**. I keep the stop on; check Alpaca's dashboard and close positions by hand if it stays that way.",
     `alerts: **AAA: I could not confirm a live protective stop, so I sold it.**${FOOTER}`,
   ]);
@@ -252,6 +252,16 @@ test("after a refused fresh stop or exit pair, our own check's refusal of the sa
   const pair = await scenario("exit pair", { held: 5, left: 2 });
   recovered(pair, "exit pair");
   assert.deepEqual(pair.posts, [words(", as a fresh stop"), `alerts: **AAA: I could not confirm a live protective stop, so I sold it.**${FOOTER}`]);
+});
+
+// Current wording, not a requirement; what matters is that no message names who sold the shares when the stack only saw them gone.
+test("shares sold by hand while a fresh stop or an exit pair is refused are reported as no longer held, not as sold by the stock's own exits", async () => {
+  for (const kind of ["fresh stop", "exit pair"] as const) {
+    const o = await scenario(kind, { held: 5, left: 0, cause: "hand", staleMs: 10_000 }, 60_000);
+    assert.equal(o.account, 0);
+    assert.match(o.alerts.at(-1)!, /^AAA: no longer held \(\d+ seconds after I reported that I could not confirm its protective stop\)\./, kind);
+    assert.ok(!o.posts.some((p) => p.includes("its own exit orders")), kind);
+  }
 });
 
 // ---- The sell gate alone ----

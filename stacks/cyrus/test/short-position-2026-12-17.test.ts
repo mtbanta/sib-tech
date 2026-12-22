@@ -326,9 +326,9 @@ test("fix 2: the daily loss stop with a short says it cannot close it, not 'coul
 
 test("positive holdings unchanged: the loss stop's 'could not sell' alert for a long position, byte for byte", async () => {
   const { said } = await lossStop([{ symbol: "AAA", qty: 5, marketValue: 50, avgEntryPrice: 10, unrealizedPl: 0 }], true);
-  assert.deepEqual(said.filter((m) => m.ch === "alerts").map((m) => m.text), ["**Michael: daily loss stop reached but I could not sell AAA yet.** Check Alpaca now. I retry every 5 seconds."]);
+  assert.deepEqual(said.filter((m) => m.ch === "alerts").map((m) => m.text), ["**Michael: daily loss stop reached but I could not sell AAA yet.** Check Alpaca now. I retry about 5 seconds apart at first, longer while Alpaca keeps refusing, at most about a minute."]);
   const cmd = said.find((m) => m.ch === "commands" && m.text.includes("Daily loss stop reached"))!.text;
-  assert.ok(cmd.endsWith("Stopped for the day and sent sells, but could not sell AAA yet (I retry only those, every 5 seconds)."), cmd);
+  assert.ok(cmd.endsWith("Stopped for the day and sent sells, but could not sell AAA yet (I retry only those, about 5 seconds apart at first, longer while Alpaca keeps refusing, at most about a minute)."), cmd);
 });
 
 test("fix 2: the morning checklist names a short as one the stack cannot close; a long position's line is as before", async () => {
