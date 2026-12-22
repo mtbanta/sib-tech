@@ -168,6 +168,17 @@ test("the last read cannot start (the worker is busy): the same list, no request
   assert.match(m.live()[0]!, /\nBuilt from price reads up to 8:44:45 AM CT: the last read, due at 8:45:00 AM CT, could not start\.\n/);
 });
 
+test("reads off the 15 s grid (group 1 round 1, B1): the hold rule's slots end at the last good read's own slot, so 17 good of 21 is enough", async () => {
+  // Passes 2.3 s after each 5 s mark; four of the hold time's reads and the last one are held back.
+  const passes: number[] = [];
+  for (let t = O + 2_300; t <= L + 40_000; t += 5_000) passes.push(t);
+  const m = await day({ passes, busy: (n) => n >= L || [240_000, 180_000, 120_000, 60_000].some((b) => n >= L - b && n < L - b + 5_000) });
+  const b = m.built[0]!;
+  assert.notEqual((Date.parse(b.windowEnd) - O) % 15_000, 0, "the last good read is off the grid");
+  assert.deepEqual([b.holdSlots, b.holdSlotsGood, b.holdSlotsNeeded, b.lastReadFailed.neverStarted], [21, 17, 17, true]);
+  assert.deepEqual(m.d.liveList, ["WAB"]);
+});
+
 test("the last read cannot start (the pass comes 7 s late): the same", async () => {
   const passes: number[] = [];
   for (let t = O; t <= L - 5_000; t += 5_000) passes.push(t);

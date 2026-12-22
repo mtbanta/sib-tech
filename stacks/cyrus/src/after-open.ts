@@ -133,7 +133,8 @@ export class OpenWatch {
     if (this.set.length === 0) return { state: "failed", why: "the watch set is empty", rounds: [], final: true };
     if (this.running || now < this.listMs) return { state: "pending" };
     // No usable watch data at the list time means no list (section 3.2): the latest round must be good and must have started at or after the
-    // list time (the list-time round, or a retry's fresh round). A good round before it is not enough.
+    // list time (the list-time round, or a retry's fresh round). A good round before it is not enough, except as
+    // the options above allow (P1).
     const last = this.rounds[this.rounds.length - 1];
     if (this.stopped) return { state: "failed", why: `the price reads stopped after ${WATCH_MAX_FAILED_ROUNDS} failed in a row`, rounds: this.rounds, final: true };
     if (!last) return { state: "failed", why: "no price read ran", rounds: this.rounds };
