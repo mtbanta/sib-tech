@@ -1,6 +1,6 @@
 # PROJECT_STATE archive, trim 1 (moved out of PROJECT_STATE.md on 2026-12-21 by Michael's item 1 of 2026-12-21, night)
 
-Word for word from PROJECT_STATE.md as committed at `6e4defe`. These passages are history: finished, resolved, superseded, or pointers to older archives. Michael's decisions in them still stand unless a later entry, the C2 log or CLAUDE.md changes them. Proof: `node builds/session-tools/check-docs-trim.mjs`.
+Word for word from PROJECT_STATE.md as committed at `0739bc8`. These passages are history: finished, resolved, superseded, or pointers to older archives. Michael's decisions in them still stand unless a later entry, the C2 log or CLAUDE.md changes them. Proof: `node builds/session-tools/check-docs-trim.mjs`.
 
 ## Index
 
@@ -307,7 +307,7 @@ The full record of each run lives in `runs/`. This table is the index you read f
 
 ## P19. Next Steps of 2026-12-15, and pointer lines to archives 17 to 19
 
-Why it moved (the builder's words): Superseded: v80 has replaced v73; the five decisions it names are entry 202 of the decisions file (partly replaced by entries 204 and 205), and the paging work is carried in the live C2 log ("Paging part 2") and Michael's item 3 of 2026-12-21, night; the rest are pointers.
+Why it moved (the builder's words): Superseded: v80 has replaced v73; the five decisions it names are entry 202 of the decisions file (partly replaced by entry 204), and the paging work was shelved to the backlog on 2026-12-21 (entry 219; the backlog paragraph in Open Issues, which stays); the rest are pointers.
 
 <!-- passage P19 begins -->
 **As of 2026-12-15 (4:20 PM CT, stop before a restart):** see the C2 log's "Handoff for the next session (written 4:20 PM CT Tuesday 2026-12-15, by `date` 16:15): stop before a restart": v73 is live; part 2 of the paging fix is paused on its branch; tonight's work is Michael's five decisions of the evening (entry 202) and the paging designs, each design to him before anything is built.

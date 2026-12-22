@@ -24,6 +24,8 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 
 ## Open Issues
 
+**Backlog: paging part 2, shelved (Michael, 2026-12-21, night; entry 219 of the decisions file).** His words: "Shelve paging part 2: the position cap of 20 keeps open orders far below a 500-leg page, so its risk no longer justifies its cost." Builder's note: unreviewed on `paging-worker-2026-12-15` (`bfda0bd`), left as it is; tonight's measurements on `main` with the per-stock sale lines are in `builds/c2-proposal-paging-on-main-2026-12-21.md`. To reopen it: the full-page guard's alert (branch `full-page-guard-2026-12-21`), or open orders growing toward 500 legs. The position cap applies on normal days only; a load day's open orders were not measured.
+
 **Known limit, accepted (Michael, 2026-12-08, about 7:28 AM CT; no fix):** piece c (the quick sale re-checks the held count, live since `b780bf7`): a stuck retry's full path or a timed-out stop's try may overdraw its reserved share of the request budget by one request (counted as `budget_overdraft`). His words: "Piece c: one request over the reserved share is accepted. Record it as a known limit; no fix."
 
 **Known limit, accepted (Michael, 2026-12-08, about 9:45 AM CT):** R1 fix 1 (in `078b1d7`): its one re-cancel request can push a close-out retry's reservation one over its size. His words: "Yes: my piece c acceptance also covers R1's one extra cancel request. Record it as a known limit."
@@ -41,7 +43,7 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 
 Raised by build C on 2026-10-30 (owner's design point, to revisit before any real money): when a carried position is found, the stack sells everything, including today's own positions, and cancels their stops; the owner may want only the unexpected position sold. See `builds/build-c-log.md`, "Michael's decisions after review round 3".
 
-(Builder's pointer, not Michael's words.) Still not confirmed by a test order (note of 2026-11-03): whether Alpaca accepts fractional shares with our entry order (a bracket order); its documentation and forum suggest it does not. One paper test, with Michael's approval, would settle it. Until then, whole shares only; for load days Michael chose option A on 2026-11-03: a live list of 30 symbols priced well under 75 dollars, positions at most 75 dollars. The note is in `PROJECT_STATE-archive-trim-1.md`, passage P28; the sources are in `builds/build-c2-log-archive-1.md`, "Load day: whole shares".
+(Builder's pointer, not Michael's words.) Still not confirmed by a test order (note of 2026-11-03): whether Alpaca accepts fractional shares with our entry order (a bracket order); its documentation and forum suggest it does not. One paper test, with Michael's approval, would settle it. Until then, whole shares only; for load days Michael chose option A on 2026-11-03: a live list of 30 symbols priced well under 75 dollars, positions at most 75 dollars (that cap now holds only while a load window is on; see CLAUDE.md, "Hard stop added"). The note is in `PROJECT_STATE-archive-trim-1.md`, passage P28; the sources are in `builds/build-c2-log-archive-1.md`, "Load day: whole shares".
 
 Raised by run 1 on 2026-10-08. Each is quoted and sourced in the run 1 deliverable. None is resolved.
 

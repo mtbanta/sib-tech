@@ -2,7 +2,7 @@
 
 **Status: waiting for Michael's yes or no.** It stands apart from the rest of the documents trim: he can approve the trim and refuse this, or the other way round. Everything here is the builder's wording. Until he approves it, every session reads `builds/c2-decisions-in-force.md` whole, as now.
 
-**If he refuses:** the index (`builds/c2-decisions-index.md`), its script (`builds/session-tools/decisions-index.mjs`) and the last two statements of `builds/session-tools/startup-size.mjs`, which measure the index, are dropped at the merge. They are kept only if he approves.
+**Where the parts are:** the index (`builds/c2-decisions-index.md`), its script (`builds/session-tools/decisions-index.mjs`) and the lines of `builds/session-tools/startup-size.mjs` that measure the index are not on `main`. They are on the branch `docs-trim-2026-12-21` at `f8e1285`, and come in only with his yes; the index is then made again from the decisions file of that day. His approval of the documents trim (2026-12-21, about 9:21 PM CT; entry 220) does not cover this proposal.
 
 ## The question
 
@@ -16,7 +16,7 @@
 
 - Now: about 140,900 tokens each session.
 - With the rule: about 2,100 (opening text) plus about 46,900 (index), so about 91,900 fewer, less the entries read (about 650 each on average; 30 entries would be about 20,000).
-- Method: characters divided by 2.69, the ratio in Michael's /context reading of CLAUDE.md (62,968 characters, 23.4k tokens). `node builds/session-tools/startup-size.mjs <commit>` prints the figures. A /context reading after a restart would make them a measurement.
+- Method: characters divided by 2.69, the ratio in Michael's /context reading of CLAUDE.md (62,968 characters, 23.4k tokens). The figures are those of `f8e1285`, printed there by `node builds/session-tools/startup-size.mjs 6e4defe`; the decisions file has grown a little since. A /context reading after a restart would make them a measurement.
 
 ## The risk
 

@@ -63,3 +63,58 @@ Wrap-up: per piece, its review result, test counts and whether it's merged; anyt
 - **Tuesday 2026-12-22's three waits are set** (`tue-midday`, `tue-midday2`, `tue-eod`, with the handoff's own times; result files in this session's scratch folder; each ends by itself).
 - **Paging part 2: a decision is missing, so no build.** Entry 205 holds his answers of 2026-12-15 (design first; part of the design; add the re-cancel guard; review the wake limits). The design document written after them (`builds/c2-proposal-paging-reservations-2026-12-15.md`) was still waiting for him in every handoff since. "keep both wake limits" settles K1.
 - **Guard refusals (1),** word for word: "PreToolUse:Bash hook error: [command hook]: folder-guard: refused by rule e (the settings files and the guard are changed by Michael by hand): /Users/mtbanta/Projects/sib-tech/.claude/hooks" (a directory listing; dropped). Slips: the first four commands of the session were compound (`cd ...;` chains, one with a loop variable).
+
+## Piece 1, the documents trim: group 2 PASS in round 2; waits on its branch for Michael (written 9:07 PM CT Monday 2026-12-21, by `date` 22:06 Eastern)
+
+- **Branch `docs-trim-2026-12-21`, `3d54799` and `f8e1285`,** base `6e4defe`, pushed by name (push scan clean). Not merged: it stays there until Michael approves it from the wrap-up.
+- **What moves:** from CLAUDE.md only the list of the log's archives (to `builds/build-c2-log-index.md`); from PROJECT_STATE.md 28 passages of history (to `PROJECT_STATE-archive-trim-1.md`). Proof: `node builds/session-tools/check-docs-trim.mjs`. It proves nothing was lost or altered; that nothing in force was moved rests on the reviewers' reading of each passage.
+- **Round 1 on `3d54799`: CHANGES REQUIRED,** two findings, both on PROJECT_STATE passages: one moved with a false reason (back live), and the unconfirmed fractional-share fact carried by no start-up file (now in Open Issues).
+- **Round 2 on `f8e1285`: PASS,** no blocking finding; the reviewer's full suite 3,116 of 3,116.
+- **Saving (an estimate, characters divided by 2.69):** about 15,900 tokens a session. The separate proposal on the same branch, not in force (`builds/c2-proposal-startup-decisions-2026-12-21.md`: read an index of the decisions file and the entries the work touches), would save about 91,900 more, less about 650 for each entry read.
+- **Notes to apply when it is merged:** P19's reason should name entry 204 only; option A's line in Open Issues should say the 75 dollar cap now holds only while a load window is on; the live log's header should point to the index; the trim script is run again on the `main` of that day, then the proof and a check of the manifest.
+- **Refusals:** none. **Slips (reviewers):** a `cd` chain; a shell variable with chained commands; four large outputs saved by the harness, not opened.
+
+## Piece 3, paging part 2: stopped, main alters the design; measurements and questions for Michael (written 9:10 PM CT Monday 2026-12-21, by `date` 22:09 Eastern)
+
+- **Nothing built, the branch untouched** (`paging-worker-2026-12-15`, `bfda0bd`). Both of his stop conditions apply: a decision was missing, and change 1 alters the design.
+- **The measurements and the eight decisions, each with a recommendation:** `builds/c2-proposal-paging-on-main-2026-12-21.md`. In short: with paging, side-by-side sales use up Alpaca's room; merged as it stands, rate-limit answers appear in 51 of 256 cases at a refill of 125 a minute (main: 4), and six stuck stocks take 132 s instead of 82 s (simulator).
+- **The builder's correction:** the question sent to him shortly before 8:48 PM recommended R1, S2 and C1 from the design of 2026-12-15. The measurements show S2 as written is slower on today's main, and C1 is right for the regular close-out only. That question is withdrawn and replaced by the ones in the document.
+- **Guard refusals (1),** the analyst's, a sed pattern read as a path (rule e; the same scratch file was changed with the edit tool). **Slips:** compound commands before it had read the rules; one oversized output saved by the harness, not opened.
+
+## Michael's answer on paging part 2: R1, S2, C1 and the two tests, with a stop condition (Monday 2026-12-21, night; received about 9:15 PM CT by `date` 22:15 Eastern), saved verbatim
+
+In the session, after the builder's 9:10 PM CT measurements. His message, word for word:
+
+```
+Yes to R1, S2 and C1 for paging part 2, and yes to rewriting the two tests for the new retry size, provided they still test the same scenarios and are not loosened to pass. Record this word for word in the log and the decisions file. After paging part 2 is deployed, the reviews report the measured delays for stuck sales (S2) and close-out retries (C1) against your estimates. If the per-stock sale lines change the design, bring that to me before building further.
+```
+
+**Done with it (the builder's record):** entry 218 of `builds/c2-decisions-in-force.md`. His stop condition is already met: the per-stock sale lines do change the design (the entry above and `builds/c2-proposal-paging-on-main-2026-12-21.md`), so nothing is built on paging until he answers on the measurements. The builder's estimates for the reviews to compare against, all guesses: S2, a stuck sale about 1.5 to 3 s later; C1, a stock whose cancel takes over 6 s sells at the next retry, 20 s later.
+
+## Michael's decision: paging part 2 shelved to the backlog, a full-page guard instead (Monday 2026-12-21, night; received about 9:18 PM CT by `date` 22:18 Eastern), saved verbatim
+
+In the session, after the builder's question on X, R1, S2 and C1. His message, word for word:
+
+```
+No to X, R1, S2 and C1. Shelve paging part 2: the position cap of 20 keeps open orders far below a 500-leg page, so its risk no longer justifies its cost. Record this word for word in the log and the decisions file, and move paging part 2 to the backlog with tonight's measurements. Leave its branch as it is.
+
+Instead, build a guard (group 2, records and alert only, no change to any sell decision): whenever any open-orders read returns a full page (500 legs), store a row and post one alert per day naming the read and the count. Merge it after review so it rides Thursday's switch-back.
+
+Continue with the trim and the short-position fixes as planned, then the messaging cleanups if time allows.
+```
+
+**Done with it (the builder's record):** entry 219 of `builds/c2-decisions-in-force.md`; entry 218 moved to that file's superseded list, and entries 194, 195, 198, 200, 201, 204, 205 and 217 marked replaced in part. Paging part 2 is in PROJECT_STATE.md's Open Issues as backlog, with tonight's measurements (`builds/c2-proposal-paging-on-main-2026-12-21.md`); its branch `paging-worker-2026-12-15` stays at `bfda0bd`. The guard is built on `full-page-guard-2026-12-21`.
+
+**Two facts for the backlog note (the builder's):** the position cap applies on normal days only (`openCapApplies` in `src/gate.ts`: not on load days, not in the afternoon load window). The most orders open at once, held legs counted, was 50 or 51 on each of 2026-12-09, 10, 11, 14 and 15 (archive 25, "The paging finding"); a load day's count was not measured.
+
+## Michael's two decisions: the guard alerts at 400 counted legs, and the documents trim is approved (Monday 2026-12-21, night; received about 9:21 PM CT by `date` 22:21 Eastern), saved verbatim
+
+In the session. His message, word for word:
+
+```
+Two things:
+1. The guard alerts at 400 counted legs (parents plus the exits returned with them), not 500, to leave room for exits Alpaca may count but not return. Store the count on every alert. Record this in the decisions file.
+2. The documents trim: approved. Merge it once the proof that every standing rule is kept word for word passes on main, and report how many tokens a new session's start-up reading saves.
+```
+
+**Done with it (the builder's record):** entry 220 of `builds/c2-decisions-in-force.md`; entry 219 marked replaced in part (its 500); the guard's builder told at 9:21 PM CT. The trim is run again on today's `main` and merged after its proof passes there. His approval names the trim only, so the separate start-up proposal for the decisions file (its index and script) is not merged and still waits for his yes or no.

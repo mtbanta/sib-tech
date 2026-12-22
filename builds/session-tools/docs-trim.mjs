@@ -54,7 +54,7 @@ const adds = [{
 }, {
   file: PS,
   before: "Raised by run 1 on 2026-10-08. Each is quoted and sourced in the run 1 deliverable. None is resolved.",
-  text: "(Builder's pointer, not Michael's words.) Still not confirmed by a test order (note of 2026-11-03): whether Alpaca accepts fractional shares with our entry order (a bracket order); its documentation and forum suggest it does not. One paper test, with Michael's approval, would settle it. Until then, whole shares only; for load days Michael chose option A on 2026-11-03: a live list of 30 symbols priced well under 75 dollars, positions at most 75 dollars. The note is in `PROJECT_STATE-archive-trim-1.md`, passage P28; the sources are in `builds/build-c2-log-archive-1.md`, \"Load day: whole shares\".\n\n",
+  text: "(Builder's pointer, not Michael's words.) Still not confirmed by a test order (note of 2026-11-03): whether Alpaca accepts fractional shares with our entry order (a bracket order); its documentation and forum suggest it does not. One paper test, with Michael's approval, would settle it. Until then, whole shares only; for load days Michael chose option A on 2026-11-03: a live list of 30 symbols priced well under 75 dollars, positions at most 75 dollars (that cap now holds only while a load window is on; see CLAUDE.md, \"Hard stop added\"). The note is in `PROJECT_STATE-archive-trim-1.md`, passage P28; the sources are in `builds/build-c2-log-archive-1.md`, \"Load day: whole shares\".\n\n",
 }];
 for (const x of adds) x.at = find(x.file, `\n${x.before}\n`) + 1;
 
@@ -99,7 +99,7 @@ move("P18", PS, PS_ARCHIVE, find(PS, "\n## Runs\n") + "\n## Runs\n\n".length, fi
   "History: the five finished research runs of October 2026 and what each found.",
   "(Builder's pointer.) The index of the research runs (runs 1 to 5, 2026-10-08 to 2026-10-28) is in `PROJECT_STATE-archive-trim-1.md`, passage P18; the runs themselves are in `runs/`.\n\n");
 range("P19", "**As of 2026-12-15 (4:20 PM CT, stop before a restart):**", "**As of 2026-12-04 (3:55 PM CT, weekend handoff):**", "Next Steps of 2026-12-15, and pointer lines to archives 17 to 19",
-  "Superseded: v80 has replaced v73; the five decisions it names are entry 202 of the decisions file (partly replaced by entries 204 and 205), and the paging work is carried in the live C2 log (\"Paging part 2\") and Michael's item 3 of 2026-12-21, night; the rest are pointers.",
+  "Superseded: v80 has replaced v73; the five decisions it names are entry 202 of the decisions file (partly replaced by entry 204), and the paging work was shelved to the backlog on 2026-12-21 (entry 219; the backlog paragraph in Open Issues, which stays); the rest are pointers.",
   "(Builder's pointer.) The next steps are in the resume note above and the C2 log's last handoff. Below are only older lines that hold something not recorded as done; the rest are in `PROJECT_STATE-archive-trim-1.md`, passages P19 and P21 to P28.\n\n");
 line("P21", "- C: **live in v35", "Next Steps: the 2:30 close-out of 2026-11-23", "Spent: it was for Monday 2026-11-23 only; the close-out time was then settled at 2:45 PM (decisions file, entry 71 item 3).");
 line("P22", "- The OCO replacement protection for remainders", "Next Steps: the OCO proposal", "Answered: it became the exit pair, approved 2026-11-21 (decisions file, entries 61 and 67).");
