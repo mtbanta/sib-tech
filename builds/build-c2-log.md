@@ -68,3 +68,56 @@ When you stop: log, update the handoff and PROJECT_STATE.md, push (fetch first),
 
 - **Splits:** this log at `6894095` is in archive 35, PROJECT_STATE.md's two Monday night resume notes are in its archive 29. Both proofs pass (`check-split35.mjs 6894095`, `check-ps-split29.mjs 6894095`). The decisions file's labels for entries 225 to 233 now name archive 35.
 - **Wednesday 2026-12-23's three waits run in this session** (started about 3:34 PM CT Tuesday, the commands of the 3:18 PM handoff). A restart ends them; the commands stay in the handoff.
+
+## Tonight's build (entry 234): the three wording fixes, group 2 PASS in round 1, unmerged; the trail count in both briefs, group 2 PASS in round 2, merged (written 3:49 PM CT Tuesday 2026-12-22, by `date` 16:49 Eastern)
+
+**Wording fixes 1 to 3** are on `loss-stop-stays-2026-12-22`, commit `e9fa441` on top of `6ba95cf` (group 1 PASS in round 4). Pushed, **not merged**, not live.
+- (1) The `stop` line of `help` now reads: "no new entries, unfilled ones cancelled; positions keep their stops to the close-out, unless the daily loss stop fired". Help is 1,983 characters alone and 1,993 in a several-line message, the most over every valid pause setting (Discord's limit is 2,000).
+- (2) The limits post says "suggested from your approval for <date>" (it said "on").
+- (3) The 5-minute count in `trading` shows seconds at both ends, for example "8:55:48 AM CT to 9:00:48 AM CT".
+- **Tests:** full suite 3,260 of 3,260, by the builder and again by the reviewer, type check clean. New file `test/wording-2026-12-22.test.ts`. The recorded fixtures are unchanged.
+- **The reviewer's finding on scope:** wording only, so the group 1 PASS of `6ba95cf` still stands. The reviewer also merged it with `main` in a clone: no conflict, type check clean, 118 of 118 in the seven related test files.
+- **Notes, none blocking, nothing changed after the pass:** a longer word after `help` in a several-line message (`help flatten`, 2,001 characters) splits the help in two, both parts delivered, and the code comment understates this; "to the close-out" reads a little less plainly than "until"; after `resume` and a recovered loss the new `stop` line is on the safe side (the `stop` reply is exact); the limits post keeps "suggested from ..." on a limit Michael has since changed (older than this change); one sample label in `c2.test.ts` is in the old style.
+
+**Item 8, the count in the review briefs:** `builds/midday-review-brief.md` and `builds/daily-review-brief.md` (merged into `main`, `a8a0d21`; branch tip `11f491c`). The count is `stopRaises.heldBack["the trail's own 36 requests a minute (9 in 5 s)"]`, summed over each session's per-minute rows. Round 1 asked for two corrections: the first row stored after a close-out is flat belongs to the session that just ended, and what one count means. Measured for Tuesday: 0, 0 and 28. The trail is not changed. The same commit adds the "Copies for tests" rule to `builds/session-tools/common-rules.txt`, which subagents read and which lacked it. Documents only, so no full suite was run on the merge.
+
+**The merge order checked:** a trial merge, in memory only, of the clock check, then the loss stop with its wording fixes, then the record-only additions, has no conflict. No tests were run on it; each real merge gets the full suite. `git branch -r --no-merged main` shows nothing else owed from this week: `short-fixes-2026-12-17` is the old copy of what was merged as `4dfd76c`, `closeout-230-2026-12-22` is the live release and is never merged, and the `archive/` branch is never merged.
+
+## Handoff for the next session (written 3:49 PM CT Tuesday 2026-12-22, by `date` 16:49 Eastern)
+
+It replaces the 3:18 PM handoff copied above. Paper trading only.
+
+**1. WEDNESDAY 2026-12-23'S THREE WAITS ARE RUNNING in the session of Tuesday evening. A restart ends them.** If the session was restarted, start them again before 10:25 AM CT Wednesday: copy `builds/session-tools/phase-wait.mjs` into the session's own scratch folder, then start each as its own background command, no trailing `&`, with that folder's full path in place of SCRATCH (times are UTC):
+- `node SCRATCH/phase-wait.mjs wed-midday 2026-12-23 midday 2026-12-23T16:30:30Z 30 300 2026-12-23T19:30:00Z 2026-12-23T19:32:00Z` (then `builds/midday-review-brief.md`);
+- `node SCRATCH/phase-wait.mjs wed-midday2 2026-12-23 midday2 2026-12-23T18:30:30Z 30 300 2026-12-23T20:30:00Z 2026-12-23T20:32:00Z` (the same brief);
+- `node SCRATCH/phase-wait.mjs wed-eod 2026-12-23 summary 2026-12-23T21:05:30Z 30 300 2026-12-24T03:00:00Z 2026-12-24T03:02:00Z` (then `builds/daily-review-brief.md`).
+
+Check `SCRATCH/<name>.result` after any compaction and at least every 30 minutes. Wednesday's close-out is at 2:30 PM CT. The reviews use the briefs as they stand on `main`, with the new trail count.
+
+**Thursday 2026-12-24 is a half day** (close 12:00 PM CT, close-out 11:30 AM CT, last entry 11:00 AM CT, no 12:30 pause), so it has two waits, started before 10:25 AM CT Thursday:
+- `node SCRATCH/phase-wait.mjs thu-midday 2026-12-24 midday 2026-12-24T16:30:30Z 30 300 2026-12-24T17:50:00Z 2026-12-24T17:52:00Z`;
+- `node SCRATCH/phase-wait.mjs thu-eod 2026-12-24 summary 2026-12-24T18:05:30Z 30 300 2026-12-25T00:00:00Z 2026-12-25T00:02:00Z`.
+
+After Thursday's 10:30 pause, entries need `go` or an approved deploy before 11:00 AM CT.
+
+**2. FIRST OF THE RELEASE WORK, THE SWITCH-BACK TO 15 (must not be missed).** After Thursday 2026-12-24's 12:00 PM CT close and the 12:05 summary, and before 8:00 AM CT Monday 2026-12-28, deploy `main` (close-out at 15) through `offhours-deploy.mjs` from a clean clone. No deploy of any kind before it, and none of item 3 is merged before it.
+- Before: push; a full suite on `main`; `git diff 33d4afa main -- stacks/cyrus scripts .githooks` must be empty (it is tonight), or hold only changes reviewed later.
+- After: `worker_started` must show `closeoutMinutesBeforeClose` 15, no `setting_invalid`, and still `firstEntriesGapSeconds` 3, `liveListTime` 25, `firstEntryMinutesAfterOpen` 30, `liveListSize` 30, `maxOpenPositions` 20, `listCheck` on, `trendPreset` aggressive and `shadowWatch` on (entry 215). The release gets a rollback marker once it has run well.
+- **Live until then:** v80 = `closeout-230-2026-12-22` `6bad7a2`, never a rollback target. Rollback order: `rollback-v79` (`0b89767`; none of v80's new pieces), `rollback-v78`, `rollback-v77`, `rollback-v74`. In market hours any deploy needs Michael's written yes.
+
+**3. THEN, only once the switch-back is deployed and verified, merge in this order, with the full suite after each merge:**
+1. The clock check, with the 2-second cap: `close-clock-check-2026-12-22`, `96824a1` (group 1 PASS).
+2. The loss stop with its wording fixes: `loss-stop-stays-2026-12-22`, `e9fa441` (group 1 PASS at `6ba95cf`, group 2 PASS at `e9fa441`).
+3. The record-only additions: `sale-records-2026-12-22`, `1a43931` (group 2 PASS).
+
+They change some of the same sale code or its records, so read each merge by eye. They ship in the next release after the switch-back.
+
+**4. The evening list (entries 232 and 234):** items 1 to 3 built (above); items 4 to 7 are watched; item 8 is the count in the briefs; item 9 stays as it is.
+
+**5. Waiting for Michael, not urgent** (carried from the 10:50 PM handoff of 2026-12-21, archive 35): (b) a last list read that never started because a sale was running still means no list; (c) before any switch to the "conservative" preset, whether dips seen only in a cut-short read count, against decision 2 of 2026-12-14.
+
+**6. Guard refusals this session: one,** word for word: "folder-guard: refused by rule b (a word that starts with a variable or command output the guard cannot know): *". It was a `git show` with a shell variable for the commit; not retried. The two reviewers had none.
+
+**7. Slips.** Builder: several commands were chains or used shell variables, against the one-plain-command rule; the trial merge wrote loose, unreferenced objects to the project's `.git` (no branch or file). Reviewers: a few chained commands and short scripts run without the time-limit script; three outputs were too long and the harness saved them outside the project, none was opened.
+
+**8. Disk and processes:** 76 GB free. Both worktrees and both review folders are deleted; all branches are on GitHub. Only Wednesday's three waits are running, and each ends on its own.
