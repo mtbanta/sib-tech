@@ -155,7 +155,7 @@ test("on a normal morning, `load afternoon` while flat and paused runs the cheap
   assert.ok(r.said("trading").some((t) => t.startsWith("Live list switched to 2 cheap, heavily traded names for the afternoon load window.")));
   r.ownerSays("load afternoon", "16:41:00");
   await r.at("16:41:05");
-  assert.ok(r.said("commands").some((t) => t === "Not started: the afternoon load window was already started today, and only your `stop` or `flatten` during it lets it start again."));
+  assert.ok(r.said("commands").some((t) => t === "**Refused** `load afternoon`: Not started: the afternoon load window was already started today, and only your `stop` or `flatten` during it lets it start again."));
   assert.equal(r.screenOpts.filter((o) => o?.load).length, 1, "no second screen");
 });
 
@@ -200,7 +200,7 @@ test("on a load day `load afternoon` keeps the cheap list (no second screen, no 
   const late = await flatAtMidday();
   late.r.ownerSays("load afternoon", "19:30:00");
   await late.r.at("19:30:05");
-  assert.ok(late.r.said("commands").some((t) => t.startsWith("Not started: it is 1:30 PM CT or later")));
+  assert.ok(late.r.said("commands").some((t) => t.startsWith("**Refused** `load afternoon`: Not started: it is 1:30 PM CT or later")));
   assert.equal((await readPause(late.r.store, D))!.on, true, "still paused");
 
   const held = await flatAtMidday();
@@ -208,7 +208,7 @@ test("on a load day `load afternoon` keeps the cheap list (no second screen, no 
   held.sim.fillEntry("manual-zzz", 10);
   held.r.ownerSays("load afternoon", "16:40:00");
   await held.r.at("16:40:05");
-  assert.ok(held.r.said("commands").some((t) => t === "Not started: Alpaca shows 1 position(s)."), held.r.said("commands").join(" | "));
+  assert.ok(held.r.said("commands").some((t) => t === "**Refused** `load afternoon`: Not started: Alpaca shows 1 position(s)."), held.r.said("commands").join(" | "));
   assert.equal((await held.r.store.getDay(D))!.phases[LOAD_AFTERNOON_PHASE], undefined);
 
   const normalStop = await flatAtMidday();
@@ -236,7 +236,7 @@ test("a failed cheap-symbol screen does not start the window or resume trading",
   r.ownerSays("load afternoon", "16:40:00");
   await r.at("16:40:05");
   await r.at("16:40:10");
-  assert.ok(r.said("commands").some((t) => t.startsWith("Afternoon load window not started: the cheap-symbol screen found no names. Still paused")), r.said("commands").join(" | "));
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Refused** `load afternoon`: Afternoon load window not started: the cheap-symbol screen found no names. Still paused")), r.said("commands").join(" | "));
   assert.equal((await readPause(r.store, D))!.on, true);
   assert.equal((await r.store.getDay(D))!.phases[LOAD_AFTERNOON_PHASE], undefined);
 });
@@ -544,7 +544,7 @@ test("group 1, round 1: a `stop` sent while the cheap-symbol screen runs wins; t
   assert.deepEqual((await w.r.store.getDay(D))!.liveList, ["AAA", "BBB"], "group 2 round 2: the list is not switched under trading resumed by `go`");
   assert.deepEqual(w.r.counts(), streamsBefore, "the price feed was not switched");
   assert.ok(!w.r.said("trading").some((t) => t.startsWith("Live list switched")), "no post about a switch");
-  assert.ok(!w.r.said("commands").some((t) => t.startsWith("Afternoon load window not started")), "no second line after the cancel");
+  assert.ok(!w.r.said("commands").some((t) => t.includes("Afternoon load window not started")), "no second line after the cancel");
 });
 
 test("group 1, round 1: the window is decided only in a pass that read commands after the screen finished, with Alpaca read again (a position opened meanwhile refuses it; unreadable refuses it)", async () => {
@@ -558,7 +558,7 @@ test("group 1, round 1: the window is decided only in a pass that read commands 
   release({ symbols: ["CHP1"], names: {} });
   await settle();
   await r.at("16:40:20");
-  assert.ok(r.said("commands").some((t) => t.startsWith("Afternoon load window not started: Alpaca shows 1 position(s)")), r.said("commands").join(" | "));
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Refused** `load afternoon`: Afternoon load window not started: Alpaca shows 1 position(s)")), r.said("commands").join(" | "));
   assert.equal((await readPause(r.store, D))!.on, true);
 
   const w = await flatAtMidday();
@@ -571,7 +571,7 @@ test("group 1, round 1: the window is decided only in a pass that read commands 
   rel2({ symbols: ["CHP1"], names: {} });
   await settle();
   await w.r.at("16:40:20");
-  assert.ok(w.r.said("commands").some((t) => t.startsWith("Afternoon load window not started: I could not read Alpaca's positions and open orders")));
+  assert.ok(w.r.said("commands").some((t) => t.startsWith("**Refused** `load afternoon`: Afternoon load window not started: I could not read Alpaca's positions and open orders")));
   w.sim.listPositions = realPositions;
 });
 
@@ -689,7 +689,7 @@ test("round 3: a screen that finishes after 1:30 PM CT does not start the window
   h.release({ symbols: ["CHP1"], names: {} });
   await settle();
   await r.at("19:30:10");
-  assert.ok(r.said("commands").some((t) => t.startsWith("Afternoon load window not started: it is 1:30 PM CT or later")), r.said("commands").join(" | "));
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Refused** `load afternoon`: Afternoon load window not started: it is 1:30 PM CT or later")), r.said("commands").join(" | "));
   assert.equal((await readPause(r.store, D))!.on, true);
 
   const w = await flatAtMidday();
@@ -733,7 +733,7 @@ test("option B: in this release `load afternoon` is switched off unless the work
   r.ownerSays("load afternoon", "16:40:00");
   await r.at("16:40:05");
   await r.at("16:40:10");
-  assert.ok(r.said("commands").some((t) => t === LOAD_AFTERNOON_OFF), r.said("commands").join(" | "));
+  assert.ok(r.said("commands").some((t) => t === `**Refused** \`load afternoon\`: ${LOAD_AFTERNOON_OFF}`), r.said("commands").join(" | "));
   assert.equal((await r.store.getDay(D))!.phases[LOAD_AFTERNOON_PHASE], undefined);
   assert.equal((await readPause(r.store, D))!.on, true, "still paused");
   assert.equal(r.screenOpts.length, screens, "no screen");

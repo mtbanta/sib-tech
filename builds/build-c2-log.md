@@ -160,3 +160,33 @@ Instead:
 ```
 
 **Done with it (the builder's record):** entry 222 of `builds/c2-decisions-in-force.md`; item 4 of `builds/live-test-checklist.md`; the test is written on its own branch, `oversize-refusal-test-2026-12-21`, tests only. Options A, B and C of the piece 2 entry are not built. The paper account's setting was read on 2026-12-17: `no_shorting` true, `shorting_enabled` false (archive 30, "The short-position check, part 3: the account's shorting and margin settings (written 3:11 PM CT Thursday 2026-12-17, by `date` 15:10)").
+
+## Michael's two adjustments to the guard: a group 1 review of the merged close-out lines, and every read of 500 or more alerts (Monday 2026-12-21, night; received about 9:33 PM CT by `date` 22:33 Eastern), saved verbatim
+
+In the session. His message, word for word:
+
+```
+Two adjustments to the guard:
+1. The merged close-out lines (where the guard met the short-position fixes) get a group 1 review; the rest of the guard stays group 2.
+2. Alerts: at most one early warning a day at 400 to 499, but any read of 500 or more always posts its own alert, even after that day's warning. Record this in the decisions file.
+```
+
+**Done with it (the builder's record):** entry 223 of `builds/c2-decisions-in-force.md`; entry 219 marked replaced in part (its one alert a day). The guard's builder makes the alert change on `full-page-guard-2026-12-21`; then two reviews of the same commit, group 1 for the merged close-out lines and group 2 for the rest.
+
+## Michael's change to the guard's alerts at 500 or more: at most one per kind of read every 5 minutes (Monday 2026-12-21, night; received about 9:34 PM CT by `date` 22:34 Eastern), saved verbatim
+
+In the session, on the builder's note that an alert for every read of 500 or more could be dozens a minute. His message, word for word:
+
+```
+Change it: a read of 500 or more posts at most one alert per kind of read every 5 minutes, naming the count and how many reads of 500 or more were stored since the last alert. Every read is still stored. The once-a-day early warning at 400 to 499 stays as it is. Record this in the decisions file.
+```
+
+**Done with it (the builder's record):** entry 224 of `builds/c2-decisions-in-force.md`; entry 223 marked replaced in part (its alert for every read of 500 or more). Built on `full-page-guard-2026-12-21` before the two reviews start.
+
+## Piece 4, the messaging cleanups: group 2 PASS in round 2, merged into main (written 10:02 PM CT Monday 2026-12-21, by `date` 23:02 Eastern)
+
+- **Branch `messaging-cleanups-2026-12-21`:** `9860c93` and `e3e3781`, merged at `d1776a1`; the merged worker code is the same as the reviewed branch's. Wording only. Not deployed: it rides Thursday's switch-back.
+- **What changes:** the heading over a day's settings is true when lines were refused ("none of these settings changed, every line refused"; "set in part, 2 lines refused"; "set, 1 line refused" when only another command was refused; "not fully done" beside an error); all accepted is unchanged. Every refusal of `go`, `hold` and `load afternoon` carries the Refused label, its reason word for word; also a `hold` that changes nothing, and the later "window not started" post.
+- **Round 1: CHANGES REQUIRED,** one finding: "nothing changed" stood over messages in which `stop`, `flatten` or another command had acted. **Round 2: PASS.** Full suite 3,155 of 3,155, by the builder and by the reviewer; 79 recorded scenarios give the same store writes, broker calls and log rows as `main` before it.
+- **Notes, not built:** when a refused and a failed line stand together, the heading's one count covers both; in a reply for two days, a refused line that names no day counts under both.
+- **Refusals:** none. **Slips:** oversized outputs saved by the harness, not opened; a search pattern with backticks.

@@ -12,7 +12,7 @@
 // "fail" after a tick that did not, so Healthchecks hears when the worker is unwell, not only when it is dead.
 import type { FullBroker } from "./broker.ts";
 import { BrokerView } from "./broker-view.ts";
-import { CommandProcessor, afternoonFailureTail, plainStop, type CommandBot } from "./commands.ts";
+import { CommandProcessor, afternoonFailureTail, plainStop, replyLine, type CommandBot } from "./commands.ts";
 import { dayOrderIndex } from "./order-index.ts";
 import { COMMAND_READ_LIMIT } from "./discord-bot.ts";
 import { DIGEST_PERIOD_MS, TradeDigest } from "./digest.ts";
@@ -2747,7 +2747,8 @@ export class Worker {
         const dayNow = await this.d.store.getDay(date).catch(() => null);
         const timesNow = dayNow ? middayTimes(dayNow) : null;
         const tail = afternoonFailureTail(stopNow, pauseNow, why, timesNow !== null && this.d.now() >= timesNow.lastEntryAt);
-        await this.say("commands", `Afternoon load window not started: ${why}.${tail ? ` ${tail}` : ""}`);
+        // Labelled as finishAfternoonLoad's line is (Michael's messaging cleanup of 2026-12-21).
+        await this.say("commands", replyLine({ kind: "refused", text: `Afternoon load window not started: ${why}.${tail ? ` ${tail}` : ""}` }, "load afternoon", false));
       }
     });
     return true;

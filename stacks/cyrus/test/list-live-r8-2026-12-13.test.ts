@@ -81,7 +81,7 @@ test("finding 1 (Q6g): after the window ended early by `stop`, its close-out, `r
   n = r.said("commands").length;
   r.ownerSays("load afternoon", "17:17:00");
   for (const t of ["17:17:05", "17:17:10"]) { await r.at(t); await settle(); }
-  assert.ok(r.said("commands").slice(n).some((t) => /^Not started: trading has already resumed today/.test(t)), JSON.stringify(r.said("commands").slice(n)));
+  assert.ok(r.said("commands").slice(n).some((t) => /^\*\*Refused\*\* `load afternoon`: Not started: trading has already resumed today/.test(t)), JSON.stringify(r.said("commands").slice(n)));
   // The route the words name: a fresh `stop`, then `load afternoon` again, accepted; its list clears the hold.
   r.ownerSays("stop", "17:18:00");
   await r.at("17:18:05");
@@ -89,7 +89,7 @@ test("finding 1 (Q6g): after the window ended early by `stop`, its close-out, `r
   n = r.said("commands").length;
   r.ownerSays("load afternoon", "17:19:00");
   for (const t of ["17:19:05", "17:19:10", "17:19:20", "17:20:00"]) { await r.at(t); await settle(); }
-  assert.ok(!r.said("commands").slice(n).some((t) => t.startsWith("Not started")), JSON.stringify(r.said("commands").slice(n)));
+  assert.ok(!r.said("commands").slice(n).some((t) => t.includes("Not started")), JSON.stringify(r.said("commands").slice(n)));
   assert.equal(listHoldOn(await store.getDay(D)), false);
 });
 

@@ -135,7 +135,7 @@ test("no names qualify in the window: the hold stays, the stream ends and the da
   await m.r.at("16:32:05");
   await settle();
   // Michael's answer 4 of 2026-12-13 (evening): the 12:30 pause builds its own list; the go refusal says so.
-  assert.ok(m.r.said("commands").some((t) => t === "Not resumed: no names qualified for this session's live list, so there is no list and nothing can be entered. The pause stays on. A new list is tried at 12:30 PM CT from the minutes before it and posted in trading; send `go` once it is posted."), JSON.stringify(m.r.said("commands").slice(-2)));
+  assert.ok(m.r.said("commands").some((t) => t === "**Refused** `go`: Not resumed: no names qualified for this session's live list, so there is no list and nothing can be entered. The pause stays on. A new list is tried at 12:30 PM CT from the minutes before it and posted in trading; send `go` once it is posted."), JSON.stringify(m.r.said("commands").slice(-2)));
   assert.equal((await readPause(m.r.store, D))?.on, true);
 });
 
@@ -150,7 +150,7 @@ test("the window's reads stopped: no list at once (no retry can change them), on
   m.r.ownerSays("go", "16:32:00");
   await m.r.at("16:32:05");
   await settle();
-  assert.ok(m.r.said("commands").some((t) => t === "Not resumed: this session's live list could not be built (the price reads stopped after 3 failed in a row), so there is no list and nothing can be entered. The pause stays on. A new list is tried at 12:30 PM CT from the minutes before it and posted in trading; send `go` once it is posted."), JSON.stringify(m.r.said("commands").slice(-2)));
+  assert.ok(m.r.said("commands").some((t) => t === "**Refused** `go`: Not resumed: this session's live list could not be built (the price reads stopped after 3 failed in a row), so there is no list and nothing can be entered. The pause stays on. A new list is tried at 12:30 PM CT from the minutes before it and posted in trading; send `go` once it is posted."), JSON.stringify(m.r.said("commands").slice(-2)));
 });
 
 test("a restart inside the window (reads from 10:20 only): no start prices, so no list (fails closed), never 'none'", async () => {
@@ -454,7 +454,7 @@ test("(b), answer 4: a `go` before the pause list is written is refused with a l
   m.r.ownerSays("go", "16:30:25");
   await m.r.at("16:30:30");
   await settle();
-  assert.ok(m.r.said("commands").some((x) => x === "Not resumed: the live list for after the mid-day pause isn't ready yet (it is built from the minutes before the pause once the close-out is flat, and posted in trading). The pause stays on; send `go` once the list is posted."), JSON.stringify(m.r.said("commands").slice(-2)));
+  assert.ok(m.r.said("commands").some((x) => x === "**Refused** `go`: Not resumed: the live list for after the mid-day pause isn't ready yet (it is built from the minutes before the pause once the close-out is flat, and posted in trading). The pause stays on; send `go` once the list is posted."), JSON.stringify(m.r.said("commands").slice(-2)));
   assert.equal((await readPause(m.r.store, D))?.on, true, "the pause stays on");
   assert.ok(listHoldOn(await m.get()), "the hold stays");
   assert.ok(!m.r.said("commands").some((x) => /^Resumed:/.test(x)));
@@ -592,14 +592,14 @@ test("answer 4: a `go` at 12:30 before the 12:30 list is written is refused with
   m.r.ownerSays("go", "17:00:00");
   await m.r.at("17:00:05");
   await settle();
-  assert.ok(m.r.said("commands").some((t) => t === "Not resumed: no names qualified for this session's live list, so there is no list and nothing can be entered. The pause stays on. A new list is tried at 12:30 PM CT from the minutes before it and posted in trading; send `go` once it is posted."));
+  assert.ok(m.r.said("commands").some((t) => t === "**Refused** `go`: Not resumed: no names qualified for this session's live list, so there is no list and nothing can be entered. The pause stays on. A new list is tried at 12:30 PM CT from the minutes before it and posted in trading; send `go` once it is posted."));
   await m.r.at("18:30:00");
   await settle();
   const n = m.r.said("commands").length;
   m.r.ownerSays("go", "18:30:02");
   await m.r.at("18:30:03");
   await settle();
-  assert.ok(m.r.said("commands").slice(n).some((t) => t === "Not resumed: the live list built at the second pause's time isn't ready yet (it is built from the minutes before that time, and posted in trading). The pause stays on; send `go` once the list is posted."), JSON.stringify(m.r.said("commands").slice(n)));
+  assert.ok(m.r.said("commands").slice(n).some((t) => t === "**Refused** `go`: Not resumed: the live list built at the second pause's time isn't ready yet (it is built from the minutes before that time, and posted in trading). The pause stays on; send `go` once the list is posted."), JSON.stringify(m.r.said("commands").slice(n)));
   assert.equal((await readPause(m.r.store, D))?.on, true);
   ready = true;
   for (const t of ["18:30:35", "18:31:35", "18:32:00"]) { await m.r.at(t); await settle(); }
@@ -619,7 +619,7 @@ test("answer 4: an empty 12:30 list too: no entries for the rest of the day; `go
   m.r.ownerSays("go", "18:35:00");
   await m.r.at("18:35:05");
   await settle();
-  assert.ok(m.r.said("commands").slice(n).some((t) => t === "Not resumed: no names qualified for this session's live list, so there is no list and nothing can be entered. The pause stays on."), JSON.stringify(m.r.said("commands").slice(n)));
+  assert.ok(m.r.said("commands").slice(n).some((t) => t === "**Refused** `go`: Not resumed: no names qualified for this session's live list, so there is no list and nothing can be entered. The pause stays on."), JSON.stringify(m.r.said("commands").slice(n)));
   m.r.ownerSays("status", "18:36:00");
   await m.r.at("18:36:05");
   assert.match(m.r.said("commands").at(-1) ?? "", /List hold: on, entries refused: no names qualified for the live list at the second pause's time \(for the rest of today\)/);
