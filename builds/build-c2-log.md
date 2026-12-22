@@ -165,3 +165,20 @@ Michael's answer 2 (entry 226): a test only, no code changed. The whole worker o
 - **The builder's recommendation changes:** last night's "yes, the retries should go on" was from reading the code. Now: leave the selling as it is; make the `stop` reply true in that case (group 2, messages only), if he agrees. Not tried: a restart between, rate-limit refusals, more than five positions.
 
 **Waiting for Michael now (replaces the "Waiting for Michael" line of the handoff above):** this result (leave the selling as it is or not; the `stop` reply), and items 7(b) and 7(c). **To build after the switch-back:** the clock check of entry 226, item 1 (group 1, its own branch).
+
+## Correction to the entry above: with 15 and 26 positions, and a changed recommendation (written 7:32 AM CT Tuesday 2026-12-22, by `date` 08:31 Eastern just before)
+
+The recommendation above ("leave the selling as it is") rested mostly on one-position cases. Nine more cases with the committed probe (27 in all), seconds from the end of the refusals to flat:
+
+| Refusals go on for, after the command | Positions | Nothing sent | `stop` | `flatten` |
+|---|---|---|---|---|
+| 10 s | 15 | 23.2 | 47.9 | 5.6 |
+| 60 s | 15 | 33.2 | 45.5 | 38.5 |
+| 60 s | 26 | 45.0 | 76.5 | 82.1 |
+
+- **Why:** the loss stop's retry waits longer, then sells up to about 10 positions in one check, every 5 to 10 s. The missing-exit check starts sooner but sells about one every 2 to 4 s. (`flatten` with 10 s: its own rounds were still running when the refusals ended.)
+- **So it is mixed:** after the commands the last position is out later with many positions, sooner with one. The average position is about the same: for 60 s and `stop`, 20 s against 25 s (15 positions), 38 s against 32 s (26). Each figure is one run and depends on where a wait stood; a few seconds mean nothing.
+- **Confirmed by reading the posts:** in the five-position cases every position got its missing-stop alert. With 15 and 26 positions only the number of alerts was looked at.
+- **Also seen:** when the missing-exit check finishes the sale, each stock is reported sold but no post says the account is flat; with one position, nothing was tried for about 14 s after `flatten`'s fourth round.
+- **The recommendation now (a proposal, nothing built):** the loss stop stays in force for the day after a later `stop` or `flatten`, until `resume`, so its own retries go on. The main reason is the difference named above, not speed: after the daily loss limit, `stop` should not keep a position the loss stop was selling. The price: with one or a few positions the sale can come later (up to about 18 s in these runs). It would be group 1, its own branch, after the switch-back; the `stop` reply is made true with it. Its design must check what else reads the stop's stored reason (`load afternoon`, `go`, the mid-day lines).
+- **Slip:** copying `stacks/cyrus` to the scratch folder also copied `.env.local`; it was deleted at once by the next command, never opened or printed. No `.env` file is left there. The probe's usage line now says to leave it out.
