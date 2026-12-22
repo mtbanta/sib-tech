@@ -168,6 +168,11 @@ export const STORED_INFO_EVENTS = new Set([
   "remainder_recount",
   // Michael's decision 2 of 2026-11-25 (logging only): the missing-exit sale's checks (its looks, pauses, polls and market sale).
   "missing_exit_sale_checks",
+  // Michael's yes of 2026-12-22 (entry 233; records only): the same checks for every other one-position protective sale, and each wait between
+  // sales: behind another sale (`sale_turn_waited`) or for Alpaca's room (`sale_line_waited`, before this in Fly's log only).
+  "protective_sale_checks",
+  "sale_turn_waited",
+  "sale_line_waited",
   // Michael's item c of 2026-12-07 (logging): a one-position sale's re-check of its entry's shares right before it sells (the fast sale
   // always, any other when it waited its turn in the sale queue): the counts before and after, the queue wait, the re-read's time, what it sold.
   "sale_recheck",
