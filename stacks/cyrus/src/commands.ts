@@ -14,7 +14,7 @@ import { TRAIL_CAPPED, TRAIL_PHASE, TRAIL_UNCAPPED_PHASE, UNCAPPED_TAKE_PCT, for
 import { BRACKET_PHASE, DEFAULT_BRACKET_IN_WORDS, bracketInWords, bracketLine, decideBracket, decideBracketDefault, storedBracket } from "./bracket.ts";
 import { CAPPED_DEFAULT_PCT, CAPPED_PHASE, cappedNextReply, cappedNotStoredReply, cappedOnRefusal, cappedReply, cappedStatusLine, cappedSwitchedOffWords, cappedTakeRoom, cappedWillApply, formatCapped, pctWords, storedCapped } from "./capped.ts";
 import { R1_PHASE, r1NextReply, r1NotStoredReply, r1On, r1Reply, r1StatusLine, r1StatusReply } from "./r1.ts";
-import { CONTROL_COMMAND_CURSOR, CONTROL_NOT_FLAT, CONTROL_STOP, clearPhases, setPhase, type DayRecord, type NotFlatState, type OrderRecord, type StopFlag, type Store } from "./store.ts";
+import { CONTROL_COMMAND_CURSOR, CONTROL_NOT_FLAT, CONTROL_STOP, isLossStop, ownerStopOver, clearPhases, setPhase, type DayRecord, type NotFlatState, type OrderRecord, type StopFlag, type Store } from "./store.ts";
 import { MAX_TRADES_PER_MINUTE, MAX_TRADES_PER_MINUTE_LOAD_DAY, MIN_MINUTES_BEFORE_CLOSE, describeLimits, type LimitName } from "./limits.ts";
 import { firstEntryAt, firstEntryMinutes, laterListWritten } from "./first-entry.ts";
 import { holdPhase, listHoldOn, listHoldState, writtenPhase, type ListChances } from "./list-hold.ts";
@@ -752,7 +752,8 @@ export class CommandProcessor {
         // Fix of 2026-11-12 (group 2, round 3): the pending afternoon window is cancelled before the stop is saved, so a screen finishing
         // during the save is already cancelled (it says nothing) and this reply keeps its cancel line.
         const screenCancelled = this.d.cancelAfternoonScreen?.(etDate(now)) ?? false;
-        const saved = await this.trySetStop(true, "owner command (stop)", now);
+        const stop = await this.tryOwnerStop("owner command (stop)", now);
+        const saved = stop !== null;
         let n = 0;
         let cancelFailed = false;
         const seen = { partlyFilled: 0 };
@@ -773,9 +774,11 @@ export class CommandProcessor {
           // example after a mid-day `capped off`.
           const cappedToday = await this.d.store.getDay(etDate(now)).then((d) => cappedWillApply(d), () => null);
           const cappedClause = cappedToday !== null || seen.partlyFilled > 0 ? " (a capped entry already partly filled keeps working until it fills completely or the close-out, and its shares have no active stop until it fills completely)" : "";
-          await this.say(`Stopped. No new entries. Cancelled ${n} unfilled entr${n === 1 ? "y" : "ies"}. Open positions keep their protective stops${cappedClause} and will be closed at the end of the day (or type \`flatten\`).`);
+          // The daily loss stop fired today and stays in charge (entry 227, with "correct the stop reply"): what it has not sold yet has no stop.
+          if (isLossStop(stop)) await this.say(`Stopped. No new entries. Cancelled ${n} unfilled entr${n === 1 ? "y" : "ies"}. The daily loss stop fired today and stays in charge until \`resume\`: it keeps selling any position still held (the close-out sells what is left), and a position not sold yet may have no protective stop.`);
+          else await this.say(`Stopped. No new entries. Cancelled ${n} unfilled entr${n === 1 ? "y" : "ies"}. Open positions keep their protective stops${cappedClause} and will be closed at the end of the day (or type \`flatten\`).`);
         }
-        if (screenCancelled) await this.mark("warning", screenCancelledLine(screenCancelled, "stop", { lossStop: (await this.lossStillPast(now)) !== null, tooLate: await this.afternoonTooLate(now) }));
+        if (screenCancelled) await this.mark("warning", screenCancelledLine(screenCancelled, "stop", { lossStop: isLossStop(stop) || (await this.lossStillPast(now)) !== null, tooLate: await this.afternoonTooLate(now) }));
         // The stop hint (Michael, 2026-11-30): words after `stop` change nothing above; the reply only asks whether the bracket was meant.
         if (cmd.extra) await this.mark("warning", `Did you mean \`bracket stop ${cmd.extra}\`?`);
         return;
@@ -793,7 +796,8 @@ export class CommandProcessor {
       }
       case "flatten": {
         const screenCancelled = this.d.cancelAfternoonScreen?.(etDate(now)) ?? false; // before the stop's save, as for `stop`
-        const saved = await this.trySetStop(true, "owner command (flatten)", now);
+        const stop = await this.tryOwnerStop("owner command (flatten)", now);
+        const saved = stop !== null;
         // Not awaited, so the sale starts at once (group 1, round 1); if it lands after a quick `load afternoon`, that start is refused (the safe side).
         if (saved) void this.markAfternoonEndedEarly(now, "flatten");
         // The sale can take a while (it waits for cancels). It runs in the background so the next command, the heartbeat
@@ -822,7 +826,7 @@ export class CommandProcessor {
         this.pending.add(task);
         void task.finally(() => this.pending.delete(task));
         await this.mark(saved ? "plain" : "error", saved ? "Stopped. Selling every position and cancelling every open order now; I will post the result here." : "**The stop flag could not be saved.** Selling every position now anyway; I will post the result here.");
-        if (screenCancelled) await this.mark("warning", screenCancelledLine(screenCancelled, "stop", { lossStop: (await this.lossStillPast(now)) !== null, tooLate: await this.afternoonTooLate(now) }));
+        if (screenCancelled) await this.mark("warning", screenCancelledLine(screenCancelled, "stop", { lossStop: isLossStop(stop) || (await this.lossStillPast(now)) !== null, tooLate: await this.afternoonTooLate(now) }));
         return;
       }
       case "limits": {
@@ -1339,12 +1343,17 @@ export class CommandProcessor {
   }
 
   // The stop flag is the first thing a stop does; if it cannot be saved the broker side still gets its turn.
-  private async trySetStop(on: boolean, reason: string, now: Date): Promise<boolean> {
+  // Answers the flag then in force, null when it could not be saved. Today's daily loss stop stays in charge over it (ownerStopOver).
+  private async tryOwnerStop(reason: string, now: Date): Promise<StopFlag | null> {
+    const own: StopFlag = { on: true, at: now.toISOString(), reason };
+    const decide = (current: StopFlag | null) => ownerStopOver(current, own);
     try {
-      await this.setStop(on, reason, now);
-      return true;
+      if (this.d.store.setOwnerStop) return await this.d.store.setOwnerStop(own, decide);
+      const flag = decide(await this.d.store.getControl<StopFlag>(CONTROL_STOP));
+      await this.d.store.setControl(CONTROL_STOP, flag);
+      return flag;
     } catch {
-      return false;
+      return null;
     }
   }
 
