@@ -208,7 +208,7 @@ test("every refusal, line not understood and warning v78 said is in the new repl
     }
   }
   assert.ok(kept > 40 && toHelp > 40 && listLines > 40, `kept ${kept}, in help ${toHelp}, list lines ${listLines}`);
-  for (const mark of ["(decided)", "(waiting for you)", "[new suggestion: no earlier approved value]", "[suggested from your approval on <date>]", "where 1 means no borrowing", "no daily total"]) assert.ok(HELP_ALL.includes(mark), mark);
+  for (const mark of ["(decided)", "(waiting for you)", "[new suggestion: no earlier approved value]", "[suggested from your approval for <date>]", "where 1 means no borrowing", "no daily total"]) assert.ok(HELP_ALL.includes(mark), mark);
 });
 
 test("the refusals of the refusal block: each marked and whole, in line order under the summary", async () => {

@@ -51,7 +51,7 @@ export class TradeDigest {
   }
 
   // Takes what is waiting, as messages that each fit Discord's limit (one line, plus any "other" lines). Empty when there is
-  // nothing. `label` names the period, for example "9:05 to 9:10 AM".
+  // nothing. `label` names the period, for example "9:05:48 AM CT to 9:10:48 AM CT".
   take(label = "", maxChars = 1800): string[] {
     if (this.pending() === 0) return [];
     const parts = ORDER.filter(([k]) => (this.counts.get(k) ?? 0) > 0).map(([k, f]) => f(this.counts.get(k)!));

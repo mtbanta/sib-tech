@@ -293,21 +293,22 @@ export function helpText(): string {
   return [
   "**Commands** (only you, only here)",
   "`status` what the stack is doing",
-  "`stop` no new entries; unfilled entries are cancelled; positions keep their stops until the close-out",
+  // Entry 234 (2026-12-22): not once the daily loss stop has fired, which stays in charge and keeps selling (entry 227); the `stop` reply says it in full.
+  "`stop` no new entries, unfilled ones cancelled; positions keep their stops to the close-out, unless the daily loss stop fired",
   "`resume` clears the stop (approved limits are still needed)",
   "`flatten` stop, then sell everything now",
   "`limits` today's limits",
   "`approve` or `approve cap` accept the next trading day's limits; `position 1500`, `loss 150`, `trades 20`, `cap 2` change one (`trades` is orders a minute, 1 to 100, or up to 150 on a load day: send `load on` first, or in the same message). Until the `Armed` message 5 minutes before the open you can change any limit; after it only tighten (lower) a limit, until the evening post.",
   // Capped entries (Michael's answers of 2026-12-03): named on the day switches' line; the room was made by dropping ", with or without a
   // deploy" from the `go` line. With the afternoon window on, help is 1,987 characters alone and 1,997 at most inside a several-line message
-  // (measured in round 3; Discord's limit is 2,000), so the `stop` line is left as it is.
+  // (measured in round 3; Discord's limit is 2,000).
   // Michael's request A of 2026-12-06: the pause times come from the settings (one or two pauses); this line is shorter than the one it
   // replaced, so help stays under Discord's 2,000 characters: with the afternoon window on, 1,941 characters alone and 1,951 inside a
   // several-line message, the most over every valid pause setting (measured in round 2 of 2026-12-06; the figures above are older).
   `\`go\` end a mid-day pause (at ${pauses}) once its close-out is flat. \`hold\` no automatic resume after a deploy in the current or next pause (that resume ends at 1:30 PM CT, or the last entry if earlier).`,
   // R1 (Michael's item b of 2026-12-07, night): named on the day switches' line (18 characters more). With the
   // afternoon window on, help is then 1,959 characters alone and 1,969 inside a several-line message (measured by builder b on the merged
-  // release, default pauses), so the `stop` and `approve` lines are left as they are. Extra words after `help` add nothing in a one-line
+  // release, default pauses); with the `stop` line of 2026-12-22, 1,983 and 1,993, so the `approve` line is left as it is. Extra words after `help` add nothing in a one-line
   // message; in a several-line message the line is echoed, so very long extra words can split the help in two (both parts are delivered).
   "`pair on`/`pair off` exit pairs, `trail on uncapped`/`trail off`, `capped on`/`capped off` entries, `r1 on`/`r1 off`: one day.",
   "`bracket stop 1% take 2%`/`bracket default` exits, before `Armed`.",

@@ -129,7 +129,7 @@ test("the trade digest counts fills and exits from the live updates, one line pe
   await r.at("14:34:00");
   assert.ok(!r.said("trading").some((t) => t.includes("filled")), "not before the 5 minutes");
   await r.at("14:35:00");
-  assert.ok(r.said("trading").includes("8:30 AM CT to 8:35 AM CT: 1 filled, 1 unfilled and cancelled, 1 take-profit."), r.said("trading").slice(-2).join(" | "));
+  assert.ok(r.said("trading").includes("8:30:00 AM CT to 8:35:00 AM CT: 1 filled, 1 unfilled and cancelled, 1 take-profit."), r.said("trading").slice(-2).join(" | "));
 });
 
 test("resume while today's loss is past the limit: the flag is still cleared, and the reply says the loss stop puts it back and it stays until the next trading day", async () => {

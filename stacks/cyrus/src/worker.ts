@@ -56,7 +56,7 @@ import type { Trade } from "./stream.ts";
 import { CONTROL_NOT_FLAT, CONTROL_STOP, setPhase, type DayRecord, type NotFlatState, type StopFlag, type Store } from "./store.ts";
 import { computeDay, formatSummary, isSentEntry, knownOrderIds, sellFillIds, type StopGapDay } from "./summary.ts";
 import { listDaySliced, summaryWindows } from "./summary-listing.ts";
-import { addMinutes, centralClock, dayWord, etDate, etInstant, sessionPhase } from "./time.ts";
+import { addMinutes, centralClock, centralTime, dayWord, etDate, etInstant, sessionPhase } from "./time.ts";
 import { noteShorts, shortSentence, shortsOf, ShortWatch, type ShortWhere } from "./short-watch.ts";
 import { PAPER_ONLY } from "./discord.ts";
 import { CLOSEOUT_RETRY_MOST, MIDDAY_NOT_FLAT_ALERT_AFTER_MS, MIDDAY_NOTE_PHASE, MIDDAY_PHASE, MIDDAY_RETRY_MS, blockedNext, lossPast, middayFlat, middayTimes, readHold, readPause, resumedByText, retrySymbols, startupAction, updatePause, type StartupAction } from "./midday.ts";
@@ -1123,9 +1123,11 @@ export class Worker {
   private async flushDigest(force = false): Promise<void> {
     const t = this.d.now().getTime();
     if (force || t - this.lastDigest >= DIGEST_PERIOD_MS) {
-      const from = this.lastDigest > 0 ? centralClock(new Date(this.lastDigest)) : null;
+      // With seconds (entry 234, 2026-12-22): without them, entries of 9:00:00 to 9:00:48 stood under "8:55 AM CT to 9:00 AM CT".
+      const clock = (ms: number) => `${centralTime(new Date(ms))} CT`;
+      const from = this.lastDigest > 0 ? clock(this.lastDigest) : null;
       this.lastDigest = t;
-      for (const m of this.digest.take(from ? `${from} to ${centralClock(new Date(t))}` : `To ${centralClock(new Date(t))}`)) await this.say("trading", m);
+      for (const m of this.digest.take(from ? `${from} to ${clock(t)}` : `To ${clock(t)}`)) await this.say("trading", m);
     }
     if (this.remainderSales.length > 0 && (force || t - this.lastRemainderAlert >= REMAINDER_ALERT_EVERY_MS)) {
       this.lastRemainderAlert = t;
