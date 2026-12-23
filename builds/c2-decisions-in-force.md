@@ -2630,6 +2630,23 @@ Also: the 5-minute trading lines stay short and add up to entries sent (say "sti
 Today's reviews come first when a wait fires. Record all of this in the decisions file.
 <!-- copy ends -->
 
+### 238. 2026-12-23 afternoon about 4:25 PM CT, live log: "Michael's picks from the ranked list, the message look approved, and the plan after Thursday's close (Wednesday 2026-12-23, afternoon; received about 4:25 PM CT by `date` 17:25 Eastern), saved verbatim"
+
+Builder's note (not Michael's words): In force: his four picks from the ranked list (pick 1 group 1, its own branch, unmerged until after the switch-back of Thursday 2026-12-24; pick 2 a script under group 1 that is not run, each run needing his own yes; picks 3 and 4 documents under group 2, the questions sent by him); the list's items 5 to 10 stay as they are; the message look of entry 237 is approved, so its branch may merge after the switch-back. The plan after Thursday's close: the switch-back deployed and its start row verified first, then the waiting branches merged one at a time with the full suite after each and deployed as the next release through the off-hours checker before 8:00 AM CT Monday 2026-12-28, its rollback marker pointing to the switch-back release.
+
+<!-- copy begins: Michael's words -->
+Item 2 picks: build 1 to 4.
+1. Keep watching an older leftover's unprotected shares after a newer entry opens in the same stock (row 8): group 1, on its own branch, unmerged until after Thursday's switch-back.
+2. The two paper tests at Alpaca (linked exits after a change; a sale larger than the holding is refused): write the script and review it under group 1, but don't run it. Propose when and how to run it safely (market open, flat account, worker paused or stopped so it never treats the test orders as its own or as a carried position), and I'll give a yes for each run.
+3. Written steps for when the worker, Fly or the database fails with positions open: group 2, document only.
+4. Drafts of the open questions to Alpaca and Anthropic: group 2, document only; I'll send them.
+Items 5 to 10 stay as they are.
+
+The message look: approved.
+
+After Thursday's close: deploy the switch-back and verify its start row first. Then merge the waiting branches one at a time with the full suite after each, and deploy them as the next release through the off-hours checker before 8:00 AM CT Monday 2026-12-28. Its rollback marker points to the switch-back release. Put this plan at the top of the handoff. Record all of this in the decisions file.
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).

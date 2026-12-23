@@ -916,6 +916,11 @@ Proposals only. **Nothing from today needs a money-code build.** Group 1 reviews
 
 It replaces the 5:19 PM handoff of Tuesday. Paper trading only. Items 2 to 4 are copied from it word for word, with the message look added to item 4.
 
+**0. THE PLAN AFTER THURSDAY'S CLOSE (Michael, Wednesday 2026-12-23, about 4:25 PM CT, entry 238; added to this handoff that afternoon).** In this order:
+1. Deploy the switch-back (`main`, close-out at 15; item 2 below) after the 12:00 PM CT close and the 12:05 summary, and verify its `worker_started` row first.
+2. Then merge the waiting branches one at a time, in item 4's order, the full suite after each. The message look is approved, so item 4's number 8 merges too; any branch from his four picks that has passed its review by then comes last.
+3. Deploy them as the next release through the off-hours checker, before 8:00 AM CT Monday 2026-12-28. Its rollback marker points to the switch-back release.
+
 **1. THURSDAY 2026-12-24'S TWO WAITS ARE RUNNING in this session. A restart ends them.** Thursday is a half day (close 12:00 PM CT, close-out 11:30 AM CT, last entry 11:00 AM CT, no 12:30 pause). If the session was restarted, start them again before 10:25 AM CT Thursday: copy `builds/session-tools/phase-wait.mjs` into the session's own scratch folder, then start each as its own background command, no trailing `&`, with that folder's full path in place of SCRATCH (times are UTC):
 - `node SCRATCH/phase-wait.mjs thu-midday 2026-12-24 midday 2026-12-24T16:30:30Z 30 300 2026-12-24T17:50:00Z 2026-12-24T17:52:00Z` (then `builds/midday-review-brief.md`);
 - `node SCRATCH/phase-wait.mjs thu-eod 2026-12-24 summary 2026-12-24T18:05:30Z 30 300 2026-12-25T00:00:00Z 2026-12-25T00:02:00Z` (then `builds/daily-review-brief.md`).
@@ -941,10 +946,27 @@ Check `SCRATCH/<name>.result` after any compaction and at least every 30 minutes
 
 Items 1 to 5 and 8 change the worker and ship in the next release after the switch-back. Items 1 to 3 change some of the same sale code or its records, so read each merge by eye.
 
-**5. Waiting for Michael: three things.** (a) The yes to the message look (`builds/message-look-2026-12-23.md` on its branch; sent to them at 2:37 PM CT). (b) Their pick from the ranked list of what can be built now on paper (given in the session at about 2:20 PM CT; from `builds/live-readiness.md`, most valuable first: row 8, the leftover's unwatched shares; rows 11, 13, 15 and 16, two paper tests at Alpaca; S5, written steps for a failure with positions open; rows 14 to 23 and 30, drafts of the questions; row 7; row 6; row 29; rows 27 and 28; row 4; row 24). (c) Thursday's limits, on Discord: all four were waiting at 3:10 PM CT.
+**5. Answered (entry 238):** the message look is approved, and picks 1 to 4 of the ranked list are his; rows 7, 6, 29, 27 and 28, 4 and 24 stay as they are. Waiting for him: Thursday's limits, on Discord (all four were waiting at 3:10 PM CT).
 
 **6. Dropped by Michael (entry 237):** the worker's own close-out report. Do not build it.
 
 **7. Guard refusals since the last handoff: none.** Slips: outputs too long for the screen, saved by the harness outside the project, none opened (the builder's and the subagents').
 
 **8. Disk and processes:** 75 GB free. One worktree is kept, `look` (the message look, pushed), in case Michael wants changes; delete it at the restart. Only Thursday's two waits are running, and each ends on its own.
+
+## Michael's picks from the ranked list, the message look approved, and the plan after Thursday's close (Wednesday 2026-12-23, afternoon; received about 4:25 PM CT by `date` 17:25 Eastern), saved verbatim
+
+```
+Item 2 picks: build 1 to 4.
+1. Keep watching an older leftover's unprotected shares after a newer entry opens in the same stock (row 8): group 1, on its own branch, unmerged until after Thursday's switch-back.
+2. The two paper tests at Alpaca (linked exits after a change; a sale larger than the holding is refused): write the script and review it under group 1, but don't run it. Propose when and how to run it safely (market open, flat account, worker paused or stopped so it never treats the test orders as its own or as a carried position), and I'll give a yes for each run.
+3. Written steps for when the worker, Fly or the database fails with positions open: group 2, document only.
+4. Drafts of the open questions to Alpaca and Anthropic: group 2, document only; I'll send them.
+Items 5 to 10 stay as they are.
+
+The message look: approved.
+
+After Thursday's close: deploy the switch-back and verify its start row first. Then merge the waiting branches one at a time with the full suite after each, and deploy them as the next release through the off-hours checker before 8:00 AM CT Monday 2026-12-28. Its rollback marker points to the switch-back release. Put this plan at the top of the handoff. Record all of this in the decisions file.
+```
+
+**Builder's reading (not Michael's words):** the plan is item 0 of the handoff above. The paper-test script is written and reviewed only; every run needs its own yes. The two documents may go into `main` once they pass (no worker code). **A correction to what Michael was told:** pick 1 was described to them as a known gap. `builds/live-readiness.md` row 8 and PROJECT_STATE.md's open item were out of date: the narrower rule was approved on 2026-12-15 (entry 192) and has been live since v73 (`5b0891e`). What gap is left is checked first, against today's code, before anything is built; entries 73 and 190 (the watch-by-entry-id change stays dropped) are in force too.
