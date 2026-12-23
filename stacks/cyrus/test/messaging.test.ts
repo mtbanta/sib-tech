@@ -132,6 +132,21 @@ test("the trade digest counts fills and exits from the live updates, one line pe
   assert.ok(r.said("trading").includes("**8:30:00 AM CT to 8:35:00 AM CT**\n- 2 entries sent: 1 filled, 1 unfilled and cancelled\n- Exits: 1 take-profit"), r.said("trading").slice(-2).join(" | "));
 });
 
+test("an entry created just before a 5-minute post, whose fill arrives after it and before the gate's answer, counts as sent; one from before the worker started does not", async () => {
+  const r = rig<FakeBroker, MemoryStore>({ orderStream: true });
+  await r.at("2026-11-01T22:10:00Z");
+  r.ownerSays("approve", "2026-11-01T22:20:00Z");
+  await r.at("2026-11-01T22:20:10Z");
+  await r.at("14:25:00");
+  await r.at("14:30:00");
+  await r.at("14:35:00");
+  const fill = (symbol: string, createdAt: string) => r.orderUpdate({ event: "fill", order: { ...order({ clientOrderId: `cyrus-20261102-${symbol}-1`, symbol, side: "buy", status: "filled", qty: 2, filledQty: 2, filledAvgPrice: 10, groupId: symbol }), createdAt }, positionQty: 2, atMs: z("14:35:01").getTime() });
+  await fill("AAA", z("14:34:59").toISOString());
+  await fill("BBB", "2026-11-01T22:00:00.000Z");
+  await r.at("14:40:00");
+  assert.ok(r.said("trading").at(-1)!.endsWith("**\n- 1 entry sent: 1 filled\n- Sent earlier: 1 filled"), r.said("trading").at(-1)!);
+});
+
 test("resume while today's loss is past the limit: the flag is still cleared, and the reply says the loss stop puts it back and it stays until the next trading day", async () => {
   const r = rig<FakeBroker, MemoryStore>();
   await r.at("2026-11-01T22:10:00Z");

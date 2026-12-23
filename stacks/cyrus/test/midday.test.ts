@@ -210,6 +210,17 @@ test("a deploy while flat and paused, before 1:30: nothing is sold at start-up, 
   assert.ok(summary.includes("Restarted at") && summary.includes("the request figures, the live-update figures and the entry-expiry counts cover only the time since"), summary.slice(-500));
 });
 
+test("a restart in the morning: session 1's summary says since when Alpaca's rate-limit answers are counted", async () => {
+  const w = await armedDay();
+  await w.r.at("15:00:00");
+  const r2 = restart(w, { deploy: false, release: "SAMEREL1" });
+  await r2.at("15:10:00");
+  await r2.at("16:30:00");
+  await until(async () => Boolean((await r2.store.getDay(D))!.phases[MIDDAY_PHASE]));
+  const line = r2.said("commands").find((t) => t.startsWith("**Session 1 done ("))!;
+  assert.ok(line.includes(" · 429s since the worker started at 9:10 AM CT: 0\n"), line);
+});
+
 test("a plain restart while flat and paused stays paused and says so", async () => {
   const w = await armedDay();
   await middayFlat(w);
