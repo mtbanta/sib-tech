@@ -183,7 +183,7 @@ After Thursday's 10:30 pause, entries need `go` or an approved deploy before 11:
 2. The loss stop with its wording fixes: `loss-stop-stays-2026-12-22`, `e9fa441` (group 1 PASS at `6ba95cf`, group 2 PASS at `e9fa441`).
 3. The record-only additions: `sale-records-2026-12-22`, `1a43931` (group 2 PASS).
 4. P1 at the 8:55 list: `list-last-good-2026-12-22`, `6749a94` (group 1 PASS).
-5. The pauses' never-started read (entry 236): `pause-never-started-2026-12-22`, `5fde96d` (group 1 PASS). It is built on item 4's branch, so it must come after it.
+5. The pauses' never-started read (entry 236): `pause-never-started-2026-12-22`, `915a5c9` (group 1 PASS at `5fde96d`; the 12:30 pause's test added at `915a5c9`, group 1 PASS). It is built on item 4's branch, so it must come after it.
 6. The comparison script: `closeout-compare-2026-12-22`, `e8bed5e` (group 2 PASS).
 7. `builds/live-readiness.md`: `live-readiness-2026-12-22`, `53f7624` (group 2 PASS). Update its rows 1 to 3 and 5 when their code goes live.
 
@@ -211,3 +211,11 @@ Branch `pause-never-started-2026-12-22`, `5fde96d`, built on `list-last-good-202
 - **All seven branches** merged in the handoff's order in a throwaway copy, never pushed: no conflict, type check clean, 3,320 of 3,320, tested once, all together.
 - Reviewer's notes, nothing changed for them: (a) the new tests run the first pause only; the second pause shares the code but has no test of its own for this case; (b) no test pins the margin that keeps a pause list from waiting on a read still due (if it ever waited, the step would try again 30 s later); (c) the briefs' "late" can also mean, at the second pause, that the first pause's record could not be read; (d) an old comment on `PauseWindow.listAtMs` is out of date. To take up when those files are next edited.
 - Guard refusals: none. Reviewer's slips: two chained commands, some large reads outside the time-limit script, one output saved by the harness and not opened, and one use of the harness's advisor tool, which its instructions did not mention.
+
+## Michael: add the 12:30 pause test (Tuesday 2026-12-22, evening; received about 7:31 PM CT by `date` 20:31 Eastern), saved verbatim
+
+Add the 12:30 pause test for a last read that never starts now, on the same branch (pause-never-started-2026-12-22), with the full suite. No other change. Group 1 confirms the test only.
+
+(End of Michael's message. One-time work under entry 236, done below; it sets no new rule, so it has no entry of its own.)
+
+**Done (7:35 PM CT, by `date` 20:35 Eastern): `915a5c9`, test only, group 1 PASS in round 1.** One test file changed. The new test takes the worker through the 12:30 pause with a last read held back by a sale: session 3's list is built from the reads up to 12:29:19, with no extra request, and `go` works. It fails when the behaviour is switched off for the second pause only; the reviewer saw the list, the stored outcome, the post and `go` each catch that alone. Full suite 3,255 of 3,255 (the builder's run). The seven-branch throwaway merge above (3,320) was before this test and was not run again. This closes note (a) above. Still without a test for a read that never starts: the list built at 12:30 while the first pause is still on (not asked for; it uses the same code). No guard refusals.
