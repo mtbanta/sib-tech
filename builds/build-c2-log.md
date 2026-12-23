@@ -970,3 +970,11 @@ After Thursday's close: deploy the switch-back and verify its start row first. T
 ```
 
 **Builder's reading (not Michael's words):** the plan is item 0 of the handoff above. The paper-test script is written and reviewed only; every run needs its own yes. The two documents may go into `main` once they pass (no worker code). **A correction to what Michael was told:** pick 1 was described to them as a known gap. `builds/live-readiness.md` row 8 and PROJECT_STATE.md's open item were out of date: the narrower rule was approved on 2026-12-15 (entry 192) and has been live since v73 (`5b0891e`). What gap is left is checked first, against today's code, before anything is built; entries 73 and 190 (the watch-by-entry-id change stays dropped) are in force too.
+
+## Michael: check every row of builds/live-readiness.md (Wednesday 2026-12-23, afternoon; received just after entry 238), saved verbatim
+
+```
+Since row 8 of builds/live-readiness.md was out of date, check every row against the decisions file and the code, correct any that are stale, and say which ones changed. Group 2, document only.
+```
+
+**Builder's reading (not Michael's words):** one-time work, so it is kept here and not as an entry in the decisions file. The corrections go on the document's own branch, `live-readiness-2026-12-22`, which merges after the switch-back as planned (item 4 of the handoff, number 7; its commit changes). PROJECT_STATE.md's open item on the leftover, stale in the same way, gets a note now.
