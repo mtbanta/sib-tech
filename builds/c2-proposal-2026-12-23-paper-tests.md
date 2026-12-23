@@ -113,7 +113,7 @@ If the script does not say "The account is flat", **leave the worker stopped and
 |---|---|
 | The account ends **short** | The script says so loudly and does not buy back: closing a short is yours by entry 212. The worker cannot close one either |
 | A sell for 2 gets **no answer**, and Alpaca does not know it | It could still arrive later. The script looks again after 5, 10 and 20 more seconds. If it is still unknown, it never says all clear: it names the order and asks you to look at Orders and Positions again before the worker is started |
-| The **clean-up's own sale** gets no answer | If Alpaca does not know it for 6 seconds, a second sale is sent, so that the share is not left without a stop. If the first then lands late after all and Alpaca takes it, the account ends **short**: the script says so loudly and exits with code 3, and you close it by hand |
+| The **clean-up's own sale** gets no answer | If Alpaca does not know it for 6 seconds, another sale is sent (at most 3 in all), so that the share is not left without a stop. If the first then lands late after all and Alpaca takes it, the account ends **short**: the script says so loudly and exits with code 3, and you close it by hand |
 | Trading in the stock is **halted** | The sale of the 1 share stays open at Alpaca, and the script says "not shown flat" |
 | The Mac sleeps, loses its connection or the script is killed | One share may stay, with no stop. Close it by hand |
 | Ctrl-C, an error or a time-out | The clean-up still runs. It sells at most what Alpaca says is held |
@@ -121,7 +121,7 @@ If the script does not say "The account is flat", **leave the worker stopped and
 
 ## The yes needed
 
-One for each run, and **one run of each test a day**: a second run that day is refused, however the yes is worded.
+One for each run, and **one run of each test a day**: once a run's buy has reached Alpaca, a second run that day is refused, however the yes is worded. After a try that never bought, the same yes would still work that day; the builder asks you again first.
 
 The script looks for one exact sentence. It must end with a full stop right after the last word shown, and "yes, run" may stand only once in your message. Capitals and line breaks do not matter. A "no" or "not" before the sentence makes the script refuse.
 
@@ -133,7 +133,7 @@ The script looks for one exact sentence. It must end with a full stop right afte
 
     Yes, run oversize-sell once on 2026-12-29 and include the market sell for 2. I know it leaves the account short at once if Alpaca takes it, and I close that by hand. You may stop and start the worker during market hours for it with flyctl, as a one-time exception. The script may read the Fly token to check that the worker is stopped. I know its orders do not go through the stack's gate and that it does not check my stop, the loss stop or the approved limits; the builder checks the day's record first.
 
-The command and the yes must match: the script refuses `--with-market-sell` without the second sentence, and refuses the second sentence without `--with-market-sell`. For another day, change the date. The script checks only that sentence; the builder checks that the rest is there.
+The command and the yes must match: the script refuses `--with-market-sell` without the second sentence, and refuses the second sentence without `--with-market-sell`. For another day, change the date. The script checks only that sentence; the builder checks that the rest is there, and does not run it if anything else in that message, or any later message, limits the yes or takes it back.
 
 ## Questions for you
 
