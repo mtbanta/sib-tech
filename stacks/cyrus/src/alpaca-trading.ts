@@ -395,8 +395,9 @@ export class AlpacaTrading {
     };
   }
 
-  async getClock(): Promise<Clock> {
-    const c = (await this.read("/v2/clock")) as Json;
+  // `oneTryMs` (the check before a late close-out's sells, sells.ts closeCheck): one try with that time limit and no retry.
+  async getClock(oneTryMs?: number): Promise<Clock> {
+    const c = (oneTryMs === undefined ? await this.read("/v2/clock") : await this.once("GET", "/v2/clock", undefined, undefined, oneTryMs)) as Json;
     return { isOpen: c.is_open === true, timestamp: String(c.timestamp), nextOpen: String(c.next_open), nextClose: String(c.next_close) };
   }
 

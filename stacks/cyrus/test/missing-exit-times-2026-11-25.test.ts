@@ -328,15 +328,16 @@ test("decision 2: a look whose read failed is stored as not ok, with the read th
   assert.deepEqual(r.sales.map((x: any) => [x.round, x.qty, x.status]), [[2, 1, "sent"]]);
 });
 
-test("decision 2: a cheap stuck retry stores its one look and its sale (its reads go through the sell gate and are not timed)", async () => {
+test("decision 2: a cheap stuck retry stores its one look and its sale (its reads go through the sell gate, and are timed since entry 233 of 2026-12-22)", async () => {
   const { w } = await cheapRetry();
   const rows = checks(w);
   const r = rows[rows.length - 1];
   assert.deepEqual(r.looks.filter((l: any) => l.by === "wait").map((l: any) => [l.held, l.free, l.holding]), [[4, 4, false]]);
   assert.deepEqual(r.sales.map((x: any) => [x.qty, x.status]), [[4, "sent"]]);
   assert.equal(r.rounds, 1);
-  assert.ok(r.looks.every((l: any) => l.openMs === null && l.positionsMs === null), "read times null: the look reused the sell gate's one read, made untimed before the wait");
-  assert.deepEqual(r.reads.map((x: any) => x.what), ["clock"], "the only timed read of a cheap retry is the clock");
+  assert.ok(r.looks.every((l: any) => l.openMs === null && l.positionsMs === null), "the look's own read times null: it reused the sell gate's one read, made before the wait (in `reads`)");
+  assert.deepEqual(r.reads.map((x: any) => x.what), ["clock", "openOrders", "positions"], "the clock and its one look, each timed");
+  assert.deepEqual(r.reads.map((x: any) => x.ms), [READ_MS, READ_MS, READ_MS]);
 });
 
 test("decision 2: the row's size (logging only; for the reader of the run log): one ordinary sale, and a sale at the caps", async () => {

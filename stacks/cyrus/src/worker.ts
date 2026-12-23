@@ -56,7 +56,7 @@ import type { Trade } from "./stream.ts";
 import { CONTROL_NOT_FLAT, CONTROL_STOP, setPhase, type DayRecord, type NotFlatState, type StopFlag, type Store } from "./store.ts";
 import { computeDay, formatSummary, isSentEntry, knownOrderIds, sellFillIds, type StopGapDay } from "./summary.ts";
 import { listDaySliced, summaryWindows } from "./summary-listing.ts";
-import { addMinutes, centralClock, dayWord, etDate, etInstant, sessionPhase } from "./time.ts";
+import { addMinutes, centralClock, centralTime, dayWord, etDate, etInstant, sessionPhase } from "./time.ts";
 import { noteShorts, shortSentence, shortsOf, ShortWatch, type ShortWhere } from "./short-watch.ts";
 import { PAPER_ONLY } from "./discord.ts";
 import { CLOSEOUT_RETRY_MOST, MIDDAY_NOT_FLAT_ALERT_AFTER_MS, MIDDAY_NOTE_PHASE, MIDDAY_PHASE, MIDDAY_RETRY_MS, blockedNext, lossPast, middayFlat, middayTimes, readHold, readPause, resumedByText, retrySymbols, startupAction, updatePause, type StartupAction } from "./midday.ts";
@@ -1133,9 +1133,11 @@ export class Worker {
   private async flushDigest(force = false): Promise<void> {
     const t = this.d.now().getTime();
     if (force || t - this.lastDigest >= DIGEST_PERIOD_MS) {
-      const from = this.lastDigest > 0 ? centralClock(new Date(this.lastDigest)) : null;
+      // With seconds (entry 234, 2026-12-22): without them, entries of 9:00:00 to 9:00:48 stood under "8:55 AM CT to 9:00 AM CT".
+      const clock = (ms: number) => `${centralTime(new Date(ms))} CT`;
+      const from = this.lastDigest > 0 ? clock(this.lastDigest) : null;
       this.lastDigest = t;
-      for (const m of this.digest.take(from ? `${from} to ${centralClock(new Date(t))}` : `To ${centralClock(new Date(t))}`)) await this.say("trading", m);
+      for (const m of this.digest.take(from ? `${from} to ${clock(t)}` : `To ${clock(t)}`)) await this.say("trading", m);
     }
     if (this.remainderSales.length > 0 && (force || t - this.lastRemainderAlert >= REMAINDER_ALERT_EVERY_MS)) {
       this.lastRemainderAlert = t;
@@ -1593,7 +1595,7 @@ export class Worker {
   // Tried again since Michael's answer 1 of 2026-12-21, night (entry 225), while the last try threw or left positions. What bounds it: at most
   // EMERGENCY_CLOSEOUT_TRIES a day, waits of 20 s, 40 s, then 60 s from the end of one try to the next (a refused reservation is not a try; the
   // next pass asks again, locally), and none starts from the close on (the close the first try read; no clock is
-  // read between tries). As in every close-out, a try started seconds before the close can still send its sell just after it.
+  // read between tries). A try that starts in the last 5 minutes checks the time against the close before each sell (closeCheckFor in closeout.ts).
   //  - `passFinished`: a pass that ran to its end on the day record in memory started the regular close-out's own tries, so there is no
   //    further emergency try then, only the first as before. A pass that threw or is stuck did not.
   //  - A further try is a mid-day close-out's retry: one round without the wait for its own sells (the next try looks again), at most ten
@@ -1632,7 +1634,7 @@ export class Worker {
     e.threw = true; // until this try has its result
     this.closingOut = true;
     try {
-      const result = await withReservation(res, () => closeOut(this.closeoutDeps(), date, { path: "emergency", ...(again ? { alert: this.notFlatAlertDate !== date, closeAt: e.closeAt, maxRounds: 1, waitForOwnSells: false, ...(only ? { onlySymbols: only } : {}) } : {}) }), again ? undefined : "first");
+      const result = await withReservation(res, () => closeOut(this.closeoutDeps(), date, { path: "emergency", closeForCheck: e.closeAt, ...(again ? { alert: this.notFlatAlertDate !== date, closeAt: e.closeAt, maxRounds: 1, waitForOwnSells: false, ...(only ? { onlySymbols: only } : {}) } : {}) }), again ? undefined : "first");
       e.threw = false;
       e.remaining = result.remaining;
       await this.setNotFlat(!result.flat, result.remaining, date);

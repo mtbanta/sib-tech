@@ -4,6 +4,7 @@
 // There are two implementations: PgStore (src/pg-store.ts, the real database) and MemoryStore (below, for
 // tests). The worker never falls back to memory if the database is down: it fails closed and does not trade.
 import { normalizeLimits, type Limits, type LimitName } from "./limits.ts";
+import { etDate } from "./time.ts";
 
 export type DayStatus = "pending" | "approved" | "lapsed" | "not_trading_day";
 
@@ -69,6 +70,9 @@ export interface RefusalRecord {
 export interface Store {
   getControl<T = unknown>(key: string): Promise<T | null>;
   setControl(key: string, value: unknown): Promise<void>;
+  // Michael's own `stop` or `flatten` (caching-store.ts): stores `decide(the stop flag in force)`; believed at once, as a stop is. Returns
+  // the flag then in force. Optional: a store without it is read, then written.
+  setOwnerStop?(own: StopFlag, decide: (current: StopFlag | null) => StopFlag): Promise<StopFlag>;
 
   getDay(tradeDate: string): Promise<DayRecord | null>;
   // Inserts the day if it does not exist yet; returns the stored row either way.
@@ -147,6 +151,15 @@ export interface StopFlag {
   on: boolean;
   at: string;
   reason: string;
+}
+
+// Michael's yes of 2026-12-22 (entry 227), word for word: "build the loss stop change (it stays in charge for the rest of the day after stop or
+// flatten, until resume)". So his `stop` or `flatten` keeps today's daily loss stop flag as it is, and everything that reads its reason goes on
+// as after the loss stop alone: its own retries, the missing-exit check standing aside, `go`, `load afternoon`, the deploy check's own-stop
+// route. "The rest of the day" is the ET date the loss stop fired: one left on from an earlier day is replaced by his own stop, as before.
+export const isLossStop = (flag: StopFlag | null | undefined): boolean => Boolean(flag?.on && flag.reason.startsWith("daily loss stop"));
+export function ownerStopOver(current: StopFlag | null, own: StopFlag): StopFlag {
+  return current && isLossStop(current) && etDate(new Date(current.at)) === etDate(new Date(own.at)) ? current : own;
 }
 
 // In-memory store for tests. Behaves like the real one, including "do not overwrite an existing order".

@@ -7,6 +7,15 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 
 ## Current Stage
 
+**Resume note, 2026-12-22 (Tuesday, 5:19 PM CT, from the clock).** Read the C2 log's "Handoff for the next session (written 5:19 PM CT Tuesday 2026-12-22 ...)" first; it replaces the notes below for what it covers.
+- **Wednesday 2026-12-23's three waits run in Tuesday evening's session; a restart ends them.** If restarted, start them again before 10:25 AM CT. The commands, and Thursday's half-day ones, are in the handoff.
+- **Must not be missed: the switch-back to 15** (deploy `main`) after Thursday 2026-12-24's 12:00 PM CT close and before 8:00 AM CT Monday 2026-12-28. No deploy before it.
+- **Live:** v80 (`6bad7a2`), close-out at 2:30 PM CT, to Thursday. Never a rollback target; rollback goes to `rollback-v79`.
+- **Michael's three more pieces (entry 235) have all passed review, unmerged:** P1 at the 8:55 list (`list-last-good-2026-12-22`, `6749a94`), the 2:30 comparison script (`closeout-compare-2026-12-22`, `e8bed5e`; run it Thursday after the close) and `builds/live-readiness.md` (`live-readiness-2026-12-22`, `53f7624`).
+- **Added at 5:48 PM CT (entry 236): the pauses' never-started read**, `pause-never-started-2026-12-22`, `915a5c9` (with the 12:30 pause's test), group 1 PASS, unmerged; it merges right after P1 at the 8:55 list.
+- **Once the switch-back is deployed and verified, seven branches merge in the handoff's order, full suite after each.** A throwaway merge of all seven had no conflict and passed 3,320 of 3,320 tests.
+- Paper trading only; research input for a human decision, never an instruction to act.
+
 **Resume note, 2026-12-22 (Tuesday, 3:49 PM CT, from the clock).** Read the C2 log's "Handoff for the next session (written 3:49 PM CT Tuesday 2026-12-22 ...)" first; it replaces the notes below for what it covers.
 - **Wednesday 2026-12-23's three waits run in Tuesday evening's session; a restart ends them.** If restarted, start them again before 10:25 AM CT. The commands, and Thursday's half-day ones, are in the handoff.
 - **Must not be missed: the switch-back to 15** (deploy `main`) after Thursday 2026-12-24's 12:00 PM CT close and before 8:00 AM CT Monday 2026-12-28. No deploy before it.

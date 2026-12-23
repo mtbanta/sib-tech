@@ -8,7 +8,7 @@
 // each key has a write counter, and a read may fill the memory only if the counter did not move while it waited. A
 // database that is down fails closed anyway: the gate writes each entry down before sending it.
 import { RetryBackoff } from "./retry-backoff.ts";
-import type { DayRecord, OrderRecord, RefusalRecord, Store } from "./store.ts";
+import type { DayRecord, OrderRecord, RefusalRecord, StopFlag, Store } from "./store.ts";
 import { CONTROL_NOT_FLAT, CONTROL_STOP } from "./store.ts";
 import { isMiddayKey } from "./midday.ts";
 import { DayOrders, type DayOrderIndex } from "./order-index.ts";
@@ -29,6 +29,9 @@ export class CachingStore implements Store {
   // A stop that could not be saved to the database stays believed here, with no expiry, until a later write to that key succeeds
   // (Michael's own `resume` is such a write). An unsaved stop must not fade after a moment and let entries through.
   private unsavedStop: unknown = null;
+  // Set with `unsavedStop` while that is Michael's own stop, asked before this program had read the flag even once (just after a start): what
+  // the database holds then decides what is stored (setOwnerStop).
+  private unsavedDecide: ((current: StopFlag | null) => StopFlag) | null = null;
   private days = new Map<string, { value: DayRecord | null; at: number }>();
   // Each day's orders, indexed by client id, symbol and "still working" (Michael's approval C of 2026-11-12).
   private orders = new Map<string, DayOrders>();
@@ -75,10 +78,17 @@ export class CachingStore implements Store {
     if (isStopOn) {
       this.controls.set(key, { value: structuredClone(value), at: this.now() });
       this.unsavedStop = structuredClone(value);
+      this.unsavedDecide = null;
     }
+    const asked = this.unsavedStop; // this stop; for an "off", the unsaved stop it clears
     const write = async () => {
       await this.inner.setControl(key, value); // a failed write leaves memory as it was (a stop that was set stays set)
-      if (key === CONTROL_STOP) this.unsavedStop = null; // saved (on or off): the database is the truth again
+      if (key === CONTROL_STOP) {
+        // A newer stop asked for while this write waited (the loss stop's) stays in force and unsaved; its own write follows (entry 227: the
+        // loss stop stays in charge; group 1, round 2).
+        if (this.unsavedStop !== null && this.unsavedStop !== asked) return;
+        this.unsavedStop = this.unsavedDecide = null; // saved (on or off): the database is the truth again
+      }
       if (isFastKey(key)) this.controls.set(key, { value: structuredClone(value), at: this.now() });
       this.bump(k);
     };
@@ -86,10 +96,49 @@ export class CachingStore implements Store {
     return this.queueStopWrite(write);
   }
 
+  // Michael's own `stop` or `flatten` (entry 227). `decide` gets the flag in force and answers the one to store (ownerStopOver). The flag in
+  // force is the one in this memory, whatever its age: every write of this program goes through it, so nothing is read and the stop is
+  // believed before the first wait, as in setControl. Only when the flag was never read here (a command just after a start) is `own` believed
+  // at once and the database read inside the queue, before the write.
+  async setOwnerStop(own: StopFlag, decide: (current: StopFlag | null) => StopFlag): Promise<StopFlag> {
+    const held = this.controls.get(CONTROL_STOP);
+    if (this.unsavedDecide === null && (this.unsavedStop !== null || held)) {
+      const flag = decide((this.unsavedStop ?? held!.value) as StopFlag | null);
+      await this.setControl(CONTROL_STOP, flag);
+      return this.unsavedStop === null ? flag : (structuredClone(this.unsavedStop) as StopFlag); // a newer stop came meanwhile: that one is in force
+    }
+    this.bump(`c:${CONTROL_STOP}`);
+    const pending = structuredClone(own);
+    this.controls.set(CONTROL_STOP, { value: structuredClone(own), at: this.now() });
+    this.unsavedStop = pending;
+    this.unsavedDecide = decide;
+    return this.queueStopWrite(() => this.storeDecided(pending, decide));
+  }
+  // Runs inside the queue. It answers only after a write of its own has completed; a write that fails rejects (group 1, round 1).
+  private async storeDecided(own: unknown, decide: (current: StopFlag | null) => StopFlag): Promise<StopFlag> {
+    if (this.unsavedStop === null) {
+      // A safety net: since round 3's fix below, no known order of writes clears his stop's mark before this. If one did, his stop is in force again.
+      this.unsavedStop = own;
+      this.unsavedDecide = decide;
+      this.controls.set(CONTROL_STOP, { value: structuredClone(own), at: this.now() });
+    }
+    const current = await this.inner.getControl<StopFlag>(CONTROL_STOP);
+    // The stop to store: his, or a newer one (the loss stop's) asked for during the read. The newer one's own write follows in the queue.
+    const stop = this.unsavedStop ?? own;
+    const flag = this.unsavedDecide ? this.unsavedDecide(current) : (structuredClone(stop) as StopFlag);
+    await this.inner.setControl(CONTROL_STOP, flag);
+    if (this.unsavedStop !== null && this.unsavedStop !== own) return structuredClone(this.unsavedStop) as StopFlag; // a newer one came during the read or the write: it stays in force and unsaved until its own write lands, so an earlier `resume` still queued cannot turn it off (group 1, round 3)
+    this.unsavedStop = null;
+    this.unsavedDecide = null;
+    this.controls.set(CONTROL_STOP, { value: structuredClone(flag), at: this.now() });
+    this.bump(`c:${CONTROL_STOP}`);
+    return flag;
+  }
+
   // Writes to the stop flag reach the database one at a time, in the order they were asked for, so a retry of an unsaved stop and
   // Michael's `resume` can never land in the wrong order.
   private stopChain: Promise<unknown> = Promise.resolve();
-  private queueStopWrite(write: () => Promise<void>): Promise<void> {
+  private queueStopWrite<T>(write: () => Promise<T>): Promise<T> {
     const p = this.stopChain.then(write, write);
     this.stopChain = p.catch(() => undefined);
     return p;
@@ -109,6 +158,11 @@ export class CachingStore implements Store {
     let saved = false;
     await this.queueStopWrite(async () => {
       if (this.unsavedStop !== pending) return;
+      if (this.unsavedDecide) {
+        await this.storeDecided(pending, this.unsavedDecide);
+        saved = this.unsavedStop === null;
+        return;
+      }
       await this.inner.setControl(CONTROL_STOP, pending);
       if (this.unsavedStop !== pending) return;
       this.unsavedStop = null;

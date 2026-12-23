@@ -182,7 +182,7 @@ function etHhmm(d: Date): string {
 export function limitLines(day: DayRecord): string {
   const l = day.limits;
   const mark = (n: LimitName) => (day.decided[n] ? "decided" : "waiting for you");
-  const from = (n: LimitName) => (day.carried?.[n] ? ` [suggested from your approval on ${day.carried[n]}]` : " [new suggestion: no earlier approved value]");
+  const from = (n: LimitName) => (day.carried?.[n] ? ` [suggested from your approval for ${day.carried[n]}]` : " [new suggestion: no earlier approved value]");
   return [
     `1. position: largest single position ${l.maxPositionUsd} dollars (${mark("position")})${from("position")}`,
     `2. loss: daily loss stop ${l.dailyLossStopUsd} dollars (${mark("loss")})${from("loss")}`,
