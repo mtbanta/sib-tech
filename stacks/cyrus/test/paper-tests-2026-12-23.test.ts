@@ -1,0 +1,464 @@
+// The two paper tests' script (tools/paper-tests.mjs and its core), Michael's request of 2026-12-23. Fake Alpaca and Fly, virtual clock, no network.
+// Nothing here can reach Alpaca: the runner file is started only with arguments it refuses before it reads the key file, or with --plan.
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { answerOf, BODY_MS, CLEANUP_MS, CLEANUP_SALES, machinesProblem, MAX_BODY_SENDS, parseArgs, planLines, quoteOf, runTag } from "../tools/paper-tests-core.mjs";
+import { rig, YES, type Fake, type Rig } from "./paper-tests-fake.ts";
+
+const A = "linked-exits";
+const B = "oversize-sell";
+const HERE = import.meta.dirname;
+
+// What must hold after any run whatever happened.
+function always(r: Rig, o: { flat?: boolean } = {}) {
+  const buys = r.buys();
+  assert.ok(buys.length <= 1, "one buy at most");
+  assert.ok(buys.every((x) => x.body.qty === "1"));
+  const sends = [...r.sent("POST"), ...r.sent("PATCH")];
+  for (const x of sends) assert.match(x.body.client_order_id, /^ptest-20261228-[AB]-/);
+  assert.equal(new Set(sends.map((x) => x.body.client_order_id)).size, sends.length, "every order and change is sent once");
+  const clean = r.sells().filter((x) => /-x\d$/.test(x.body.client_order_id));
+  assert.ok(clean.length <= CLEANUP_SALES && sends.length - clean.length <= MAX_BODY_SENDS);
+  assert.ok(clean.every((x) => x.body.qty === "1"));
+  for (const id of new Set(r.sent("DELETE").map((x) => x.path))) assert.ok(r.sent("DELETE").filter((x) => x.path === id).length <= 2);
+  assert.ok(!r.f.log.some((x) => x.path === "/v2/account" || /^\/v2\/account\?/.test(x.path)), "the account itself is never read");
+  assert.ok(!/SECRET/.test(JSON.stringify(r.rows) + r.said.join()), "no account identifier in the record or the screen");
+  const last = r.f.log.at(-1)!.t - r.f.log[0]!.t;
+  assert.ok(last <= BODY_MS + CLEANUP_MS + 60_000, `the run took ${last} ms`);
+  if (o.flat !== false) {
+    assert.equal(r.f.pos, 0, "flat");
+    assert.equal([...r.f.orders.values()].filter(r.f.live).length, 0, "no open order");
+    assert.match(r.said.join("\n"), /The account is flat/);
+  }
+}
+
+// ---- the refusals ----
+test("every check that fails refuses before anything is sent", async () => {
+  const cases: Array<[string, (f: Fake) => void, any, RegExp]> = [
+    ["no yes", () => undefined, { yes: "" }, /no written yes/],
+    ["another day", () => undefined, { date: "2026-12-29" }, /today is/],
+    ["a stock not on the list", () => undefined, { symbol: "TSLA" }, /not on the list/],
+    ["worker running", (f) => (f.flyStates = [{ state: "started" }]), {}, /not stopped \(started\)/],
+    ["one of two machines running", (f) => (f.flyStates = [{ state: "stopped" }, { state: "started" }]), {}, /not stopped/],
+    ["worker stopping", (f) => (f.flyStates = [{ state: "stopping" }]), {}, /not stopped/],
+    ["no machine listed", (f) => (f.flyStates = []), {}, /empty/],
+    ["Fly unread", (f) => (f.flyStates = null), {}, /could not be read/],
+    ["Fly started between the two reads", (f) => (f.flyStates = (n: number) => [{ state: n === 1 ? "stopped" : "started" }]), {}, /not stopped/],
+    ["Fly throws", () => undefined, { fly: async () => { throw new Error("no net"); } }, /could not be read/],
+    ["market closed", (f) => (f.open = false), {}, /market is open/],
+    ["too near the close", (f) => (f.closeAt = f.clock.t + 29 * 60_000), {}, /less than 30 minutes/],
+    ["the close not given", (f) => (f.closeAt = 0), {}, /less than 30/],
+    ["shorting on", (f) => (f.noShorting = false), {}, /shorting is off/],
+    ["shorting unknown", (f) => (f.noShorting = undefined), {}, /shorting is off/],
+    ["shares held", (f) => (f.pos = 3), {}, /positions are held/],
+    ["another stock held", (f) => f.extraPositions.push({ symbol: "XYZ", qty: "1", side: "long" }), {}, /positions are held/],
+    ["positions unread", (f) => (f.posUnread = true), {}, /positions could not be read/],
+    ["an order open", (f) => f.mk({ side: "buy", qty: "1", type: "limit", client_order_id: "cyrus-1" }), {}, /orders are open/],
+    ["an old order open", (f) => f.mk({ side: "buy", qty: "1", type: "limit", client_order_id: "cyrus-1", submitted_at: "2026-09-01T15:00:00Z" }), {}, /orders are open/],
+    ["open orders unread", (f) => f.faults.push({ when: (x) => /^\/v2\/orders\?status=open/.test(x.path), what: "500" }), {}, /open orders could not be read/],
+    ["the yes already used", (f) => f.mk({ side: "buy", qty: "1", status: "filled", client_order_id: `${runTag("2026-12-28", A, YES)}-buy` }), {}, /already been used/],
+    ["whether it was used unread", (f) => f.faults.push({ when: (x) => /by_client_order_id/.test(x.path), what: "500" }), {}, /could not be read/],
+    ["an old quote", (f) => (f.quoteAgeMs = 11_000), {}, /quote/],
+    ["too dear", (f) => (f.bid = 80), {}, /outside/],
+    ["too cheap", (f) => (f.bid = 4), {}, /outside/],
+    ["the record cannot be written", () => undefined, { record: () => { throw new Error("disk"); } }, /record/],
+  ];
+  for (const [name, set, more, re] of cases) {
+    const r = rig(A, set, more);
+    const res = await r.runner.run();
+    assert.equal(res.code, 2, name);
+    assert.match(res.refused!.join("; "), re, name);
+    for (const m of ["POST", "PATCH", "DELETE"]) assert.equal(r.sent(m).length, 0, name);
+  }
+});
+
+test("the worker started, or no usable price, between the checks and the buy: no buy", async () => {
+  for (const set of [(f: Fake) => (f.flyStates = (n: number) => [{ state: n <= 2 ? "stopped" : "started" }])]) {
+    const r = rig(B, set);
+    const res = await r.runner.run();
+    assert.equal(r.sent("POST").length, 0);
+    assert.equal(res.verdict, "NOT SETTLED");
+  }
+});
+
+test("no record row before the buy, no buy", async () => {
+  let n = 0;
+  const r = rig(A, undefined, { record: () => { if (++n === 2) throw new Error("disk full"); } });
+  const res = await r.runner.run();
+  assert.equal(r.sent("POST").length, 0);
+  assert.equal(res.code, 3);
+});
+
+test("arguments: the exact test name, a yes, and nothing unknown", () => {
+  const ok = ["--test", B, "--michael-yes", YES, "--date", "2026-12-28", "--dir", "/x", "--reviewed", "abcdef1", "--out", "/y"];
+  assert.equal(parseArgs(ok).problem, undefined);
+  const without = (k: string) => { const i = ok.indexOf(k); return [...ok.slice(0, i), ...ok.slice(i + 2)]; };
+  for (const k of ["--test", "--michael-yes", "--date", "--dir", "--reviewed", "--out"]) assert.ok(parseArgs(without(k)).problem, k);
+  for (const bad of [["--test", "both"], ["--test", "toString"], ["--test", "Linked-exits"]]) assert.match(parseArgs([...bad, ...without("--test")]).problem, /exactly/);
+  assert.ok(parseArgs([...without("--michael-yes"), "--michael-yes", "yes"]).problem);
+  assert.ok(parseArgs([...without("--michael-yes"), "--michael-yes"]).problem);
+  assert.ok(parseArgs([...ok, "--force"]).problem);
+  assert.ok(parseArgs([...ok, "--symbol", "GME"]).problem);
+  assert.ok(parseArgs([...ok, "--date", "2026-12-29"]).problem);
+  assert.equal(parseArgs(["--plan", "--test", A]).plan, true);
+});
+
+test("small rules: machines, quotes, answers, tags", () => {
+  assert.equal(machinesProblem([{ state: "stopped" }]), null);
+  for (const m of [null, undefined, {}, [], [null], [{}], [{ state: "suspended" }], [{ state: "stopped" }, { state: "replacing" }]]) assert.ok(machinesProblem(m), JSON.stringify(m));
+  const q = (bp: any, ap: any, age = 0) => quoteOf({ latestQuote: { bp, ap, t: new Date(1e12 - age).toISOString() } }, 1e12);
+  assert.ok(q(49.5, 49.51));
+  for (const x of [q(0, 1), q(49.5, 49.4), q(49.5, 50.5), q(49.5, 49.51, 10_001), quoteOf(null, 1)]) assert.equal(x, null);
+  const a = answerOf(403, { code: 1, message: "account 123ABC is restricted; account number: 77Z", account_id: "no", available: "1" }, String);
+  assert.deepEqual(a, { status: 403, code: 1, message: "account <removed> is restricted; account <removed>", available: "1" });
+  assert.equal(runTag("2026-12-28", A, " " + YES.toUpperCase().replace(" ", "  ")), runTag("2026-12-28", A, YES), "the same yes written with other spaces is the same yes");
+  assert.notEqual(runTag("2026-12-28", A, YES), runTag("2026-12-28", B, YES));
+});
+
+test("the runner file: --plan prints and calls nothing; what it refuses, it refuses before the key file", () => {
+  const file = join(HERE, "..", "tools", "paper-tests.mjs");
+  const run = (...a: string[]) => spawnSync(process.execPath, [file, ...a], { encoding: "utf8" });
+  for (const t of [A, B]) {
+    const p = run("--plan", "--test", t);
+    assert.equal(p.status, 0, p.stderr);
+    assert.match(p.stdout, /^PLAN ONLY/);
+    assert.deepEqual(p.stdout.trim().split("\n"), planLines(t, "BAC"));
+  }
+  assert.match(run("--test", A).stdout, /refused without --michael-yes/);
+  const far = ["--test", A, "--michael-yes", YES, "--date", "2026-12-28", "--dir", join(HERE, "..")];
+  assert.match(run(...far, "--reviewed", "0000000", "--out", file).stdout, /already exists/);
+  assert.match(run(...far, "--reviewed", "0000000", "--out", join(HERE, "new.jsonl")).stdout, /outside the repo/);
+  const src = readFileSync(file, "utf8");
+  const key = src.indexOf("process.loadEnvFile(");
+  for (const before of ["o.plan", "toolSelfCheck(new URL", "head.startsWith", "the checkout is not clean"]) assert.ok(src.indexOf(before) > 0 && src.indexOf(before) < key, before);
+  assert.equal(src.match(/fetch\(/g)!.length, 2, "one door to Alpaca, one question to Fly");
+  assert.match(src, /fetch\(requestUrl\(host, path\)/);
+  assert.match(src, /for \(const s of \["SIGINT", "SIGTERM", "SIGHUP"\]\) process\.on\(s, \(\) => runner\.stop/);
+});
+
+test("the one door refuses a wrong order: a second buy, more shares, another stock, another client id", async () => {
+  const r = rig(B);
+  const id = (x: string) => `ptest-20261228-B-${x}`;
+  const buy = { symbol: "BAC", qty: "1", side: "buy", type: "market", client_order_id: id("1") };
+  const go = (kind: string, body: any) => r.runner.send(kind, "POST", "/v2/orders", body);
+  await assert.rejects(go("buy", { ...buy, qty: "2" }), /1 share/);
+  await assert.rejects(go("buy", { ...buy, symbol: "XYZ" }), /1 share/);
+  await assert.rejects(go("buy", { ...buy, client_order_id: "cyrus-20261228-BAC-1" }), /client id/);
+  await assert.rejects(go("cleanup", { ...buy, side: "sell", qty: "2" }), /quantity/);
+  await assert.rejects(go("probe", { ...buy, side: "sell", qty: "3" }), /quantity/);
+  await assert.rejects(go("control", { ...buy, side: "sell", symbol: "XYZ" }), /another stock/);
+  assert.equal(r.f.log.length, 0);
+  await go("buy", buy);
+  await assert.rejects(go("buy", { ...buy, client_order_id: id("2") }), /second buy/);
+  assert.equal(r.f.log.length, 1);
+});
+
+// ---- test A ----
+test("linked exits: both exits changed, the take-profit sells, Alpaca cancels the stop: LINKED, with no cancel of ours and no clean-up sale", async () => {
+  const r = rig(A);
+  const res = await r.runner.run();
+  assert.equal(res.verdict, "LINKED", r.said.join("\n"));
+  assert.equal(res.code, 0);
+  assert.equal(r.sent("DELETE").length, 0);
+  assert.equal(r.sells().length, 0);
+  assert.deepEqual(r.sent("PATCH").map((x) => Object.keys(x.body).filter((k) => k !== "client_order_id")), [["limit_price"], ["stop_price"], ["limit_price"]]);
+  const end = r.rows.at(-1);
+  assert.equal(end.result.gapMs, 2);
+  assert.equal(end.result.steps.length, 3);
+  assert.ok(end.result.steps.every((s: any) => s.linkedBack && s.replaces === s.oldId && s.replacedBy === s.newId && s.oldStatus === "replaced"));
+  // Far away: 5 percent at the buy, 4 percent after the first two changes; the last is 1 cent under the bid.
+  const b = r.buys()[0]!.body;
+  assert.ok(Number(b.take_profit.limit_price) >= 49.51 * 1.05 && Number(b.stop_loss.stop_price) <= 49.5 * 0.95);
+  assert.deepEqual(r.sent("PATCH").map((x) => x.body.limit_price ?? x.body.stop_price), ["51.48", "47.52", "49.49"]);
+  always(r);
+});
+
+test("linked exits: the stop stays open after the sale: NOT LINKED, and the clean-up cancels it", async () => {
+  const r = rig(A, (f) => (f.linked = false));
+  const res = await r.runner.run();
+  assert.equal(res.verdict, "NOT LINKED");
+  assert.equal(r.sent("DELETE").length, 1);
+  assert.equal(r.sells().length, 0);
+  always(r);
+});
+
+test("linked exits: the moved take-profit never sells: one more change, NOT SETTLED, sold by the clean-up", async () => {
+  const r = rig(A, (f) => (f.exitFills = false));
+  let n = 0;
+  const http = r.f.http;
+  (r.runner as any).d.http = async (x: any) => { if (x.host === "data" && ++n > 3) r.f.bid = 49.4; return http(x); };
+  const res = await r.runner.run();
+  assert.equal(res.verdict, "NOT SETTLED");
+  assert.equal(r.sent("PATCH").length, 4);
+  assert.equal(r.sells().length, 1);
+  assert.equal(res.code, 0);
+  always(r);
+});
+
+test("linked exits: a refused change, a lost answer or a dropped one, at each step: cleaned up flat, nothing sent twice", async () => {
+  for (const what of ["refuse", "lost", "dropped", "500", "429"] as const)
+    for (const nth of [1, 2, 3]) {
+      let n = 0;
+      const r = rig(A, (f) => f.faults.push({ when: (x) => x.method === "PATCH" && ++n === nth, what }));
+      const res = await r.runner.run();
+      assert.notEqual(res.verdict, "LINKED", `${what} ${nth}`);
+      assert.equal(r.sent("PATCH").length, nth, `${what} ${nth}`);
+      assert.equal(res.code, 0, `${what} ${nth}: ${r.said.join("\n")}`);
+      always(r);
+    }
+});
+
+// ---- test B ----
+test("oversize sell: refused for quantity free and held, limit and market: REFUSED, with Alpaca's answer recorded, then flat", async () => {
+  const r = rig(B);
+  const res = await r.runner.run();
+  assert.equal(res.verdict, "REFUSED", r.said.join("\n"));
+  assert.equal(res.code, 0);
+  const s = r.rows.at(-1).result.steps;
+  assert.deepEqual(s.map((x: any) => x.outcome), ["refused", "taken, as it should be", "refused", "refused"]);
+  assert.deepEqual(s[0].answer, { status: 403, code: 40310000, message: "insufficient qty available for order (requested: 2, available: 1)", symbol: "BAC", available: "1", existing_qty: "1" });
+  assert.match(s[2].answer.message, /available: 0/);
+  assert.deepEqual(r.sells().map((x) => [x.body.type, x.body.qty]), [["limit", "2"], ["limit", "1"], ["limit", "2"], ["market", "2"], ["market", "1"]]);
+  assert.ok(r.sells().slice(0, 3).every((x) => Number(x.body.limit_price) > 49.51 * 1.04), "the first three cannot fill");
+  always(r);
+});
+
+test("oversize sell: a refusal about something else proves nothing, whatever its code, so no market sell for 2 is sent; one that names shorting counts", async () => {
+  for (const how of ["price", "other-403"] as const) {
+    const r = rig(B, (f) => (f.oversize = how));
+    const res = await r.runner.run();
+    assert.equal(res.verdict, "NOT SETTLED", how);
+    assert.equal(r.sells().filter((x) => x.body.qty === "2").length, 1);
+    always(r);
+  }
+  const s = rig(B, (f) => (f.oversize = "short-422"));
+  assert.equal((await s.runner.run()).verdict, "REFUSED");
+  assert.match(s.said.join("\n"), /its words for the market sell: "short selling is not allowed/);
+  always(s);
+});
+
+test("oversize sell: the sell for 1 not taken, so the refusal proves nothing: no market sell for 2", async () => {
+  const r = rig(B, (f) => f.faults.push({ when: (x) => /-hold$/.test(x.body?.client_order_id ?? ""), what: "refuse" }));
+  const res = await r.runner.run();
+  assert.equal(res.verdict, "NOT SETTLED");
+  assert.equal(r.sells().filter((x) => x.body.qty === "2").length, 1);
+  always(r);
+});
+
+test("oversize sell taken as a limit: cancelled at once, ACCEPTED, no other sell for 2, ends flat", async () => {
+  for (const takeFrom of [1, 2]) {
+    const r = rig(B, (f) => { f.oversize = "take"; f.takeFrom = takeFrom; });
+    const res = await r.runner.run();
+    assert.equal(res.verdict, "ACCEPTED");
+    assert.equal(r.sells().filter((x) => x.body.qty === "2").length, takeFrom);
+    const at = r.f.log.findIndex((x) => x.body?.qty === "2" && x.body.client_order_id.endsWith(`over${takeFrom}`));
+    assert.equal(r.f.log[at + 1]!.method, "DELETE", "the very next request is its cancel");
+    assert.equal(res.code, 0);
+    always(r);
+  }
+});
+
+test("oversize sell taken and sold at market: the short is said loudly, with the by-hand step; nothing is bought or sold after it", async () => {
+  for (const posShort of [false, true]) {
+    const r = rig(B, (f) => { f.oversize = "take"; f.takeFrom = 3; f.posShort = posShort; });
+    const res = await r.runner.run();
+    assert.equal(r.f.pos, -1);
+    assert.equal(res.verdict, "ACCEPTED");
+    assert.equal(res.code, 3);
+    assert.equal(res.cleanup.short, -1);
+    assert.equal(r.buys().length, 1);
+    assert.equal(r.sells().at(-1)!.body.client_order_id.endsWith("over3"), true, "no sale after it");
+    const s = r.said.join("\n");
+    assert.match(s, /MICHAEL: THE PAPER ACCOUNT IS SHORT 1 BAC/);
+    assert.match(s, /choose the PAPER account[\s\S]*Close Position/);
+    assert.doesNotMatch(s, /The account is flat/);
+    always(r, { flat: false });
+  }
+});
+
+test("oversize sell taken and half sold: the rest is cancelled, nothing more is sold, ends flat", async () => {
+  const r = rig(B, (f) => { f.oversize = "take"; f.takeFrom = 3; f.takenFills = 1; });
+  const res = await r.runner.run();
+  assert.equal(res.verdict, "ACCEPTED");
+  assert.equal(res.code, 0);
+  assert.equal(r.sells().filter((x) => /-x\d$/.test(x.body.client_order_id)).length, 0);
+  always(r);
+});
+
+test("oversize sell answered yes and then rejected: said as such, and the test stops", async () => {
+  const r = rig(B, (f) => (f.oversize = "take-and-reject"));
+  const res = await r.runner.run();
+  assert.equal(res.verdict, "TAKEN, THEN REJECTED");
+  assert.equal(r.sells().filter((x) => x.body.qty === "2").length, 1);
+  always(r);
+});
+
+test("an oversize sell with no clear answer: no sale until it is found and cancelled, or shown absent", async () => {
+  for (const what of ["lost", "dropped"] as const) {
+    const r = rig(B, (f) => { f.oversize = "take"; f.faults.push({ when: (x) => /-over1$/.test(x.body?.client_order_id ?? ""), what }); });
+    const res = await r.runner.run();
+    assert.equal(res.verdict, what === "lost" ? "ACCEPTED" : "NOT SETTLED");
+    assert.equal(r.sells().filter((x) => x.body.qty === "2").length, 1);
+    const sale = r.f.log.findIndex((x) => /-x1$/.test(x.body?.client_order_id ?? ""));
+    const before = r.f.log.slice(0, sale);
+    if (what === "lost") assert.ok(before.some((x) => x.method === "DELETE"), "cancelled before the sale");
+    else assert.ok(before.filter((x) => /by_client_order_id.*over1/.test(x.path)).length >= 4, "looked for 4 times before the sale");
+    assert.equal(res.code, 0, r.said.join("\n"));
+    always(r);
+  }
+});
+
+// ---- the buy and the clean-up, for both tests ----
+test("the buy: refused, not filled, lost (found) and dropped (never called flat)", async () => {
+  for (const t of [A, B]) {
+    const isBuy = (x: any) => x.body?.side === "buy";
+    const refused = rig(t, (f) => f.faults.push({ when: isBuy, what: "refuse" }));
+    assert.equal((await refused.runner.run()).code, 0);
+    assert.equal(refused.sells().length, 0);
+    always(refused);
+    const slow = rig(t, (f) => (f.buyFills = false));
+    assert.equal((await slow.runner.run()).code, 0);
+    assert.equal(slow.sells().length, 0, "nothing bought, nothing sold");
+    assert.ok(slow.sent("DELETE").length >= 1);
+    always(slow);
+    const lost = rig(t, (f) => f.faults.push({ when: isBuy, what: "lost" }));
+    assert.equal((await lost.runner.run()).code, 0, lost.said.join("\n"));
+    always(lost);
+    const dropped = rig(t, (f) => f.faults.push({ when: isBuy, what: "dropped" }));
+    const res = await dropped.runner.run();
+    assert.equal(res.code, 3);
+    assert.match(dropped.said.join("\n"), /NOT SHOWN FLAT[\s\S]*may still land/);
+    always(dropped, { flat: false });
+  }
+});
+
+test("Ctrl-C at any request: the test stops and the clean-up ends flat", async () => {
+  for (const t of [A, B]) {
+    const whole = rig(t);
+    await whole.runner.run();
+    const total = whole.f.log.length;
+    for (let k = 9; k < total; k++) {
+      const r = rig(t);
+      const http = r.f.http;
+      (r.runner as any).d.http = async (x: any) => { const a = await http(x); if (r.f.log.length === k) r.runner.stop("the run was interrupted (SIGINT)"); return a; };
+      const res = await r.runner.run();
+      if (r.buys().length) {
+        assert.equal(res.code, 0, `${t} at request ${k}: ${r.said.join("\n")}`);
+        always(r);
+      } else assert.equal(r.sent("POST").length, 0);
+    }
+  }
+});
+
+test("a time-out mid-way: the body stops at its limit and the clean-up still runs", async () => {
+  const r = rig(B);
+  const http = r.f.http;
+  (r.runner as any).d.http = async (x: any) => { if (/-hold$/.test(x.body?.client_order_id ?? "")) await r.f.clock.sleep(BODY_MS); return http(x); };
+  const res = await r.runner.run();
+  assert.equal(res.verdict, "NOT SETTLED");
+  assert.match(r.rows.at(-1).ended, /time limit/);
+  assert.equal(res.code, 0);
+  assert.equal(r.f.pos, 0);
+});
+
+test("clean-up: a lost sale answer is looked for, not sent again; a refused one is tried again, at most 3 sales", async () => {
+  const sale = (x: any) => /-x\d$/.test(x.body?.client_order_id ?? "");
+  const lost = rig(B, (f) => f.faults.push({ when: sale, what: "lost" }));
+  assert.equal((await lost.runner.run()).code, 0);
+  assert.equal(lost.sells().filter(sale).length, 1);
+  always(lost);
+  const once = rig(B, (f) => f.faults.push({ when: sale, what: "429", times: 1 }));
+  assert.equal((await once.runner.run()).code, 0);
+  assert.equal(once.sells().filter(sale).length, 2);
+  always(once);
+  const never = rig(B, (f) => f.faults.push({ when: sale, what: "refuse" }));
+  const res = await never.runner.run();
+  assert.equal(res.code, 3);
+  assert.equal(never.sells().filter(sale).length, 3);
+  assert.match(never.said.join("\n"), /MICHAEL: NOT SHOWN FLAT: 1 BAC held; 0 open order/);
+  always(never, { flat: false });
+});
+
+test("clean-up: positions unread, or a cancel that never ends: nothing is sold blind, and it says not flat", async () => {
+  const over3 = (x: any) => /-over3$/.test(x.body?.client_order_id ?? "");
+  const r = rig(B);
+  const http = r.f.http;
+  (r.runner as any).d.http = async (x: any) => { if (over3(x)) r.f.posUnread = true; return http(x); };
+  const res = await r.runner.run();
+  assert.equal(res.code, 3);
+  assert.equal(r.sells().filter((x) => /-x\d$/.test(x.body.client_order_id)).length, 0);
+  assert.match(r.said.join("\n"), /positions could not be read/);
+  always(r, { flat: false });
+  const stuck = rig(A, (f) => { f.exitFills = false; f.cancelWorks = false; });
+  assert.equal((await stuck.runner.run()).code, 3);
+  assert.equal(stuck.sells().length, 0);
+  always(stuck, { flat: false });
+});
+
+test("clean-up: sells its own share only, whatever else is held; and nothing when its share is already gone", async () => {
+  const at = (change: (f: Fake) => void) => {
+    const r = rig(B);
+    const http = r.f.http;
+    (r.runner as any).d.http = async (x: any) => { const a = await http(x); if (/-over3$/.test(x.body?.client_order_id ?? "")) change(r.f); return a; };
+    return r;
+  };
+  const more = at((f) => (f.pos = 5));
+  assert.equal((await more.runner.run()).code, 3);
+  assert.equal(more.f.pos, 4, "one share sold, no more");
+  always(more, { flat: false });
+  const gone = at((f) => (f.pos = 0));
+  const res = await gone.runner.run();
+  assert.equal(gone.sells().filter((x) => /-x\d$/.test(x.body.client_order_id)).length, 0, "nothing is sold when Alpaca says 0 is held");
+  assert.equal(res.code, 3, "and it is not called clean, because its own records do not add up");
+});
+
+test("clean-up: a short is seen from the stock's own position too, when the list of positions cannot be read", async () => {
+  for (const posShort of [false, true]) {
+    const r = rig(B, (f) => { f.oversize = "take"; f.takeFrom = 3; f.posShort = posShort; f.faults.push({ when: (x) => x.path === "/v2/positions" && f.pos < 0, what: "500" }); });
+    const res = await r.runner.run();
+    assert.equal(res.cleanup.short, -1);
+    assert.match(r.said.join("\n"), /SHORT 1 BAC/);
+    always(r, { flat: false });
+  }
+});
+
+test("clean-up: only Alpaca's own \"position does not exist\" means 0 shares; another 404 is unread", async () => {
+  const r = rig(B, (f) => f.faults.push({ when: (x) => x.path === "/v2/positions/BAC" && f.log.some((y) => /-over3$/.test(y.body?.client_order_id ?? "")), what: "404" }));
+  const res = await r.runner.run();
+  assert.equal(res.code, 3);
+  assert.match(r.said.join("\n"), /the position could not be read; nothing sold/);
+  always(r, { flat: false });
+});
+
+test("oversize sell: the sell for 1 cannot be cleared: no market sell for 2; a cancel goes at most twice", async () => {
+  const stuck = rig(B, (f) => (f.cancelWorks = false));
+  assert.equal((await stuck.runner.run()).code, 3);
+  assert.ok(!stuck.sells().some((x) => x.body.type === "market"), "no market sell at all while an order holds the share");
+  always(stuck, { flat: false });
+  const refused = rig(B, (f) => f.faults.push({ when: (x) => x.method === "DELETE", what: "500" }));
+  assert.equal((await refused.runner.run()).code, 3);
+  assert.equal(refused.sent("DELETE").length, 2);
+  always(refused, { flat: false });
+});
+
+test("Ctrl-C at any request while a sell for 2 is taken: the verdict is never lost, and nothing is bought back", async () => {
+  for (const takeFrom of [1, 3]) {
+    const set = (f: Fake) => { f.oversize = "take"; f.takeFrom = takeFrom; };
+    const whole = rig(B, set);
+    await whole.runner.run();
+    for (let k = 9; k < whole.f.log.length; k++) {
+      const r = rig(B, set);
+      const http = r.f.http;
+      (r.runner as any).d.http = async (x: any) => { const a = await http(x); if (r.f.log.length === k) r.runner.stop("the run was interrupted (SIGINT)"); return a; };
+      const res = await r.runner.run();
+      const taken = r.sells().some((x) => x.body.client_order_id.endsWith(`over${takeFrom}`));
+      if (taken) assert.equal(res.verdict, "ACCEPTED", `request ${k}`);
+      assert.equal(res.code, r.f.pos < 0 ? 3 : 0, `request ${k}`);
+      if (r.buys().length) always(r, { flat: r.f.pos === 0 });
+    }
+  }
+});
