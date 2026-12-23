@@ -183,12 +183,12 @@ test("the row is stored in the run log (not only Fly's log)", async () => {
 // ---------- the live list post ----------
 test("the live list post: one short line before the footer only when names were skipped; byte for byte unchanged otherwise", async () => {
   const none = await morning("position 250\napprove");
-  assert.equal(none.r.said("trading").find((t) => t.startsWith("Today's live list")), "Today's live list (2):\n1. BBB\n2. CCC\nPaper trading only.");
+  assert.equal(none.r.said("trading").find((t) => t.startsWith("**Today's list")), "**Today's list: 2 names**\nBBB  CCC\n`help list` explains the rule and the skips.\nPaper trading only.");
   const two = await morning("position 250\napprove", { screenSkips: [{ symbol: "DEAR1", lastClose: 266 }, { symbol: "DEAR2", lastClose: 301 }] });
-  assert.equal(two.r.said("trading").find((t) => t.startsWith("Today's live list")), "Today's live list (2):\n1. BBB\n2. CCC\nSkipped for price (above the 250 dollar largest position): 2 names.\nPaper trading only.");
+  assert.equal(two.r.said("trading").find((t) => t.startsWith("**Today's list")), "**Today's list: 2 names**\nBBB  CCC\nSkipped for price (above the 250 dollar largest position): 2 names.\n`help list` explains the rule and the skips.\nPaper trading only.");
   assert.deepEqual(two.rows()[0]!.data!.skipped, [{ symbol: "DEAR1", lastClose: 266 }, { symbol: "DEAR2", lastClose: 301 }], "the row names them");
   const one = await morning("position 250\napprove", { screenSkips: [{ symbol: "DEAR1", lastClose: 266 }] });
-  assert.match(one.r.said("trading").find((t) => t.startsWith("Today's live list"))!, /: 1 name\.\nPaper trading only\.$/);
+  assert.match(one.r.said("trading").find((t) => t.startsWith("**Today's list"))!, /: 1 name\.\n`help list` explains the rule and the skips\.\nPaper trading only\.$/);
   assert.equal(priceSkipLine(0, 250), "");
   assert.equal(priceSkipLine(3, null), "", "no ceiling: no line");
 });

@@ -325,7 +325,7 @@ test("fix 4: the daily summary includes an entry Alpaca's listing left out, so i
   sim.hiddenFromListing.add(clientOrderIdFor(D, "RIVN", 7));
   await (r.worker as unknown as { summaryPhase(d: string): Promise<void> }).summaryPhase(D);
   const text = r.said("trading").join("\n");
-  assert.match(text, /2 entry orders sent \(2 filled\)/);
+  assert.match(text, /2 entries sent \(2 filled\)/);
 });
 
 // ---------------- Fix 5: logging ----------------

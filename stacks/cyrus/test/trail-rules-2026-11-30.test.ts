@@ -205,8 +205,8 @@ test("the posts: line 7 of the limits list, the Armed line and the morning line,
   assert.equal(limitLines(day(B)).includes("trail"), false);
   assert.equal(trailLine(on), "7. trail: on, uncapped (take-profit 20%), distance 1% (the bracket's stop), start 0.5%, step 0.25%; that day only, not in a load window. Entries sent while it is on get that take-profit instead of the bracket's 2%");
   assert.ok(limitLines(on).split("\n").at(-1)!.startsWith("7. trail: on"));
-  assert.ok(armedLine(on, 1, 20000).includes("; bracket: stop 1%, take-profit 2%; trail: uncapped (take-profit 20%), distance 1% (the bracket's stop), start 0.5%, step 0.25%."));
-  assert.ok(formatMorningLine(on).includes("; trail: uncapped"));
+  assert.ok(armedLine(on, 1, 20000).endsWith("\n- Bracket: stop 1%, take-profit 2%\n- Trail: uncapped (take-profit 20%), distance 1% (the bracket's stop), start 0.5%, step 0.25%"));
+  assert.ok(/\n- Trail: [^\n]*uncapped/.test(formatMorningLine(on)));
   assert.equal(trailSuffix(day({ ...B, [TRAIL_PHASE]: "off" })), "");
   assert.match(trailLine(day({ ...B, [TRAIL_PHASE]: formatTrail(DEF), [LOAD_PHASE]: "on" }))!, /NOT used/);
 });

@@ -20,6 +20,10 @@ async function result(name: string): Promise<CleanupResult> {
   return results.get(name)!;
 }
 
+// A text's words in order, without the layout (bold marks, line starts, line ends, full stops, colons and semicolons, capitals).
+const words = (t: string): string => t.replace(/^- /gm, "").replace(/\*\*/g, "").replace(/[.;:](?=\s|$)/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+const WINDOW_STARTS = ["load afternoon: a load day starts at once", "load afternoon: starts later"];
+
 // The scenarios whose every reply is a refusal of the command sent alone.
 const HOLD_REFUSED = ["hold: no mid-day cycle", "hold: already resumed", "hold: already resumed after the second"];
 const GO_ACCEPTED = ["go: resumed", "go: second resumed", "go: resumed, a pending window cancelled", "go: over, no entries left"];
@@ -56,7 +60,9 @@ test("a confirmation or information of the three commands is main's reply exactl
   for (const name of names) {
     const now = await result(name);
     assert.ok(now.posts.length > 0, name);
-    assert.deepEqual(now.posts, main[name]!.posts, name);
+    // The window-start reply was laid out in lines on 2026-12-23: the same words in the same order.
+    if (WINDOW_STARTS.includes(name)) assert.deepEqual(now.posts.map((p) => ({ ...p, text: words(p.text) })), main[name]!.posts.map((p) => ({ ...p, text: words(p.text) })), name);
+    else assert.deepEqual(now.posts, main[name]!.posts, name);
     for (const p of now.posts) assert.doesNotMatch(p.text, /\*\*Refused\*\*/, name);
   }
 });
@@ -118,7 +124,8 @@ test("the headings: never \"set\" when every line was refused; true of the whole
       for (const h of lines.filter(isHeading)) assert.doesNotMatch(h, NEVER, name);
       assert.doesNotMatch(p.text, /[\u2013\u2014]/);
       const rest = (t: string) => t.split("\n").filter((l) => !isHeading(l)).map((l) => l.replace("**No change** `hold`", "**Refused** `hold`"));
-      assert.deepEqual(rest(p.text), rest(was.posts[i]!.text), `${name}, message ${i}: only the heading changed`);
+      if (name.endsWith("the window starts")) assert.equal(words(rest(p.text).join("\n")), words(rest(was.posts[i]!.text).join("\n")), `${name}, message ${i}: only the heading and the layout changed`);
+      else assert.deepEqual(rest(p.text), rest(was.posts[i]!.text), `${name}, message ${i}: only the heading changed`);
     }
   }
 });

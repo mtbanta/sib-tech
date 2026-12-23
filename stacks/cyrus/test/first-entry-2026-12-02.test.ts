@@ -109,13 +109,13 @@ test("firstEntryClock: counted from Alpaca's open (a late open moves it); nothin
 
 test("the morning line and Armed name the first entry on a normal day, not on a load day", () => {
   const m = formatMorningLine(day(), [], 10);
-  assert.ok(m.includes("Armed at 8:25 AM CT, market opens 8:30 AM CT, first entry 8:40 AM CT. Change a limit"), m);
-  assert.ok(!formatMorningLine(day({ phases: { load: "on" } }), [], 10).includes("first entry"));
-  assert.ok(!formatMorningLine(day(), []).includes("first entry"), "without the setting: as before");
-  assert.equal(armedLine(day(), 1, 20000, 10), "Armed for Monday 2026-11-02: cap 1, long only, the day starts at 20000.00 dollars; first entry 8:40 AM CT.");
+  assert.ok(m.includes("\n- Armed at 8:25 AM CT, market opens 8:30 AM CT\n- First entry 8:40 AM CT\nChange a limit"), m);
+  assert.ok(!/first entry/i.test(formatMorningLine(day({ phases: { load: "on" } }), [], 10)));
+  assert.ok(!/first entry/i.test(formatMorningLine(day(), [])), "without the setting: as before");
+  assert.equal(armedLine(day(), 1, 20000, 10), "**Armed for Monday 2026-11-02**\n- Borrowing cap 1, long only\n- The day starts at $20,000.00\n- First entry 8:40 AM CT");
   assert.ok(!armedLine(day({ phases: { load: "on" } }), 1, 20000, 10).includes("first entry"));
   assert.ok(!armedLine(day({ phases: { load: "ended" } }), 1, 20000, 10).includes("first entry"));
-  assert.equal(armedLine(day(), 1, 20000), "Armed for Monday 2026-11-02: cap 1, long only, the day starts at 20000.00 dollars.");
+  assert.equal(armedLine(day(), 1, 20000), "**Armed for Monday 2026-11-02**\n- Borrowing cap 1, long only\n- The day starts at $20,000.00");
 });
 
 test("status names the first entry on a normal day, not on a load day", () => {
@@ -142,8 +142,8 @@ async function armedDay(opts: { firstEntryMinutes?: number } = {}) {
 
 test("worker, default setting: the morning and Armed lines say 8:40; an 8:36 signal is refused; an 8:41 signal is sent; status says it", async () => {
   const r = await armedDay();
-  assert.ok(r.said("commands").some((t) => t.startsWith("**Good morning") && t.includes(", first entry 8:40 AM CT.")), r.said("commands").join(" | "));
-  assert.ok(r.said("commands").some((t) => t.startsWith("Armed for Monday 2026-11-02") && t.includes("; first entry 8:40 AM CT.")));
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Good morning") && t.includes("\n- First entry 8:40 AM CT\n")), r.said("commands").join(" | "));
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Armed for Monday 2026-11-02") && t.includes("\n- First entry 8:40 AM CT")));
   await r.at("14:35:55");
   await r.ramp("AAA", [...Array(12).fill(100), 101], "14:36:00");
   await settle();
@@ -170,7 +170,7 @@ test("worker, a load day: unchanged (the load window at 8:45; no first-entry lin
   await r.at("13:30:00");
   await r.at("14:15:00");
   await r.at("14:25:00");
-  assert.ok(r.said("commands").some((t) => t.startsWith("Armed for Monday 2026-11-02") && t.includes("Load day")));
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Armed for Monday 2026-11-02") && t.includes("Load day")));
   assert.ok(!r.said("commands").some((t) => t.includes("first entry 8:40")));
   r.broker.clock = { ...r.broker.clock, isOpen: true };
   r.ownerSays("status", "14:26:00");

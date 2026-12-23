@@ -130,12 +130,12 @@ test("worker: set with the limits the evening before; shown in the list and the 
   const reply = r.said("commands").join("\n");
   // Messaging fix of 2026-12-17: the reply is the day's summary (its Bracket line); the old words are in `help bracket` and `help approve`.
   assert.ok(reply.includes("**Monday 2026-11-02: set (approved)**") && reply.includes("\n- Bracket: stop 1%, take-profit 2%\n"), reply.slice(-900));
-  assert.ok(helpTopic("bracket").includes("stop 1%, take-profit 2%, for normal entries that day only") && helpTopic("approve").includes("6. bracket: stop 1%, take-profit 2%"));
+  assert.ok(helpTopic("bracket").includes("stop 1%, take-profit 2%, for normal entries that day only") && helpTopic("limits").includes("6. bracket: stop 1%, take-profit 2%"));
   await r.at("13:30:00");
   await r.at("14:15:00");
   await r.at("14:25:00");
-  assert.ok(r.said("commands").some((t) => t.startsWith("**Good morning") && t.includes("bracket: stop 1%, take-profit 2%")));
-  assert.ok(r.said("commands").some((t) => t.startsWith("Armed for") && t.includes("bracket: stop 1%, take-profit 2%")));
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Good morning") && t.includes("\n- Bracket: stop 1%, take-profit 2%\n")));
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Armed for") && t.includes("\n- Bracket: stop 1%, take-profit 2%")));
   await r.at("14:40:00");
   await r.ramp("AAA", RAMP, "14:40:01");
   await settle();

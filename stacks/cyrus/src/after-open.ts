@@ -232,6 +232,26 @@ const SKIP_WORDS: Readonly<Record<string, string>> = {
 // At a pause the hold rule's reference is the window's first price, not the opening price (Michael's item 4 of 2026-12-14, after the 12:30
 // review: the held note that "dipped below the opening price" was untrue there).
 const PAUSE_SKIP_WORDS: Readonly<Record<string, string>> = { "not held above the reference": "dipped below the window's first price in the hold time" };
+// Short words for the list posts (Michael, 2026-12-23): "skipped: 260 not up enough, 6 no trade". The full words are in `help list`.
+const SKIP_SHORT: Readonly<Record<string, string>> = {
+  "no read": "no price",
+  "no trade since the open": "no trade",
+  "no opening price": "no opening price",
+  "not up enough": "not up enough",
+  "no minute bar": "no recent prices",
+  "not held above the reference": "dipped",
+  "too few reads in the hold time": "too few reads",
+  "no decided ceiling": "no ceiling decided",
+  "above the ceiling": "over the price ceiling",
+  "no volume": "no volume",
+  "no usable watch data at the list time": "no usable reads",
+};
+export function listSkipsShort(skips: Record<string, number>): string {
+  const parts = Object.entries(skips).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([why, n]) => `${n} ${SKIP_SHORT[why] ?? why}`);
+  return parts.length ? `skipped: ${parts.join(", ")}` : "";
+}
+// `help list`: each short word with the full words.
+export const skipWordsExplained = (): string[] => Object.entries(SKIP_SHORT).map(([why, s]) => `"${s}": ${SKIP_WORDS[why]}${PAUSE_SKIP_WORDS[why] ? ` (at a pause: ${PAUSE_SKIP_WORDS[why]})` : ""}`);
 export function listSkipsLine(skips: Record<string, number>, kind: "open" | "pause" = "open"): string {
   const words = (why: string) => (kind === "pause" ? PAUSE_SKIP_WORDS[why] : undefined) ?? SKIP_WORDS[why] ?? why;
   const parts = Object.entries(skips).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([why, n]) => `${words(why)} ${n}`);

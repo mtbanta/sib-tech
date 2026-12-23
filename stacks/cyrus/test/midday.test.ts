@@ -94,11 +94,11 @@ test("a full day: at 10:30 CT the pause goes on and the mid-day close-out sells 
   assert.equal(sim.config.maxMarginMultiplier, 2, "the cap is left alone at mid-day");
   assert.ok(r.said("trading").includes("Mid-day close-out done: the account is flat. Paused for the mid-day cycle."));
   assert.ok(!r.said("trading").some((t) => t.startsWith("Close-out done")), "not the 2:55 message");
-  const morning = r.said("commands").find((t) => t.startsWith("Morning (open to"))!;
-  assert.ok(morning.startsWith("Morning (open to 10:30 AM CT): "), morning);
-  assert.ok(morning.includes(", 1 refused by Alpaca;"), morning);
-  assert.ok(morning.includes("before 1:30 PM CT") && morning.includes("(last entry 2:00 PM CT)"), morning);
-  assert.ok(morning && morning.includes("2 entries sent (2 filled)") && morning.includes("rate-limit answers from Alpaca: 0") && morning.includes("unless you send `hold`"), morning);
+  const morning = r.said("commands").find((t) => t.startsWith("**Session 1 done ("))!;
+  assert.ok(morning.startsWith("**Session 1 done (8:30 AM to 10:30 AM CT)**"), morning);
+  assert.ok(morning.includes(" · 1 refused by Alpaca · 429s: 0\n"), morning);
+  assert.ok(morning.includes("\n- Next: send `go` to resume; last entry 2:00 PM CT\n`help pause` explains"), morning);
+  assert.ok(morning && morning.includes("\n- 2 entries, 2 filled · 1 refused") && morning.includes("\n- Day P and L: "), morning);
   const co = r.store.events.find((e) => e.event === "closeout_result")!;
   assert.equal(co.data!.path, "midday", "recorded as the mid-day close-out");
   assert.equal(co.data!.flat, true);
@@ -154,10 +154,10 @@ test("a half day (close 12:00 PM CT) runs the cycle at 10:30; its texts use the 
   await hold(w.sim, w.r.store, "AAA", 10, 50);
   await middayFlat(w);
   assert.equal((await w.sim.listPositions()).length, 0, "the cycle runs at 10:30 on a half day");
-  const morning = w.r.said("commands").find((t) => t.startsWith("Morning (open to"))!;
-  assert.ok(morning.includes("before 11:00 AM CT") && morning.includes("(last entry 11:00 AM CT)") && !morning.includes("2:00 PM") && !morning.includes("1:30 PM"), morning);
-  assert.ok(morning.includes("Without a deploy, send `go` to resume (last entry 11:00 AM CT).") && !morning.includes("I stay paused unless"), "no `go` offered after the resume window, which ends at the last entry");
-  assert.ok(morning.includes(": 1 entry sent (1 filled);"), "singular");
+  const morning = w.r.said("commands").find((t) => t.startsWith("**Session 1 done ("))!;
+  assert.ok(morning.includes("; last entry 11:00 AM CT\n") && !morning.includes("2:00 PM") && !morning.includes("1:30 PM"), morning);
+  assert.ok(morning.includes("- Next: send `go` to resume; last entry 11:00 AM CT\n") && !morning.includes("I stay paused unless"), "no `go` offered after the resume window, which ends at the last entry");
+  assert.ok(morning.includes("\n- 1 entry, 1 filled · "), "singular");
   // a plain restart after the last entry: the alert says no entries are left, without mentioning Michael
   const r2 = restart(w, { deploy: false, release: "SAMEREL9" });
   await r2.at("17:05:00");
@@ -720,8 +720,8 @@ test("the loss stop on: the morning line and the 1:30 note say trading stays pau
   await r.store.setControl(CONTROL_STOP, { on: true, at: z("16:00:00").toISOString(), reason: "daily loss stop reached (test)" });
   await middayFlat(w);
   const text = "The daily loss stop is in force, so trading stays paused for the rest of the day unless you send `resume` and then `go`.";
-  const morning = r.said("commands").find((t) => t.startsWith("Morning (open to 10:30 AM CT):"))!;
-  assert.ok(morning.endsWith(text) && !morning.includes("unless you send `hold`"), morning);
+  const morning = r.said("commands").find((t) => t.startsWith("**Session 1 done (8:30 AM to 10:30 AM CT)**"))!;
+  assert.ok(morning.includes(`\n- Next: ${text}\n`) && !morning.includes("unless you send `hold`"), morning);
   await r.at("19:30:00");
   await r.at("19:30:05");
   assert.ok(r.said("commands").includes(`1:30 PM CT: nothing was deployed, so I stay paused. ${text}`), r.said("commands").slice(-2).join(" | "));
@@ -736,7 +736,7 @@ test("`hold` lives in its own key: sent before 10:30 it survives the pause's own
   assert.ok((await r.store.getControl(middayHoldKey(D))) !== null);
   await middayFlat(w);
   assert.equal(await readHold(r.store, D), true, "the pause's write did not overwrite it");
-  assert.ok(r.said("commands").find((t) => t.startsWith("Morning (open to"))!.includes("`hold` is set"));
+  assert.ok(r.said("commands").find((t) => t.startsWith("**Session 1 done ("))!.includes("\n- Next: `hold` is set"));
   w.r.ownerSays("status", "16:36:00");
   await r.at("16:36:05");
   assert.ok(r.said("commands").some((t) => t.includes("Mid-day cycle: entries paused since 10:30 AM CT (flat); `hold` is set")));
@@ -802,8 +802,8 @@ test("after a daily loss stop with the loss still past the limit: the morning li
   await r.at("16:00:10");
   await until(async () => Boolean((await r.store.getControl<{ on: boolean; reason: string }>(CONTROL_STOP))?.on));
   await middayFlat(w);
-  const morning = r.said("commands").find((t) => t.startsWith("Morning (open to 10:30 AM CT):"))!;
-  assert.ok(morning.endsWith("No more trading today (the daily loss stop is in force)."), morning);
+  const morning = r.said("commands").find((t) => t.startsWith("**Session 1 done (8:30 AM to 10:30 AM CT)**"))!;
+  assert.ok(morning.includes("\n- Next: No more trading today (the daily loss stop is in force).\n"), morning);
   const r2 = restart(w, { deploy: false, release: "SAMEREL2" });
   await r2.at("16:40:00");
   await r2.at("16:40:05");
@@ -848,12 +848,12 @@ test("item 4 of 2026-11-16: the morning line counts entries Alpaca filled that t
   const wk: any = r.worker;
   const dd = (await r.store.getDay(D))!;
   const line: string = await wk.middayMorningLine(D, dd, z("16:30:00"));
-  assert.ok(line.includes("2 entries sent (2 filled)"), line);
+  assert.ok(line.includes("\n- 2 entries, 2 filled · "), line);
   // A lookup that fails: the stored status stands and the line says so.
   const orig = sim.findOrderByClientId.bind(sim);
   (sim as any).findOrderByClientId = async () => { throw new Error("lookup failed (test)"); };
   const line2: string = await wk.middayMorningLine(D, dd, z("16:30:00"));
-  assert.ok(line2.includes("2 entries sent (1 filled, 1 not yet confirmed)"), line2);
+  assert.ok(line2.includes("\n- 2 entries, 1 filled, 1 not yet confirmed · "), line2);
   (sim as any).findOrderByClientId = orig;
   // Group 1, round 1: an order Alpaca shows but not filled (here cancelled) is not counted as filled.
   const ccc = clientOrderIdFor(D, "CCC", 1);
@@ -862,7 +862,7 @@ test("item 4 of 2026-11-16: the morning line counts entries Alpaca filled that t
   const realFind = sim.findOrderByClientId.bind(sim);
   (sim as any).findOrderByClientId = async (id: string) => (id === ccc ? { ...(await realFind(id))!, status: "canceled" } : realFind(id));
   const line3: string = await wk.middayMorningLine(D, dd, z("16:30:00"));
-  assert.ok(line3.includes("3 entries sent (2 filled)"), line3);
+  assert.ok(line3.includes("\n- 3 entries, 2 filled · "), line3);
   (sim as any).findOrderByClientId = orig;
 });
 
@@ -885,7 +885,7 @@ test("item 4 of 2026-11-16: at most 20 lookups, and a stalled lookup is cut off 
   (sim as any).findOrderByClientId = (id: string) => (lookups++, orig(id));
   const line: string = await wk.middayMorningLine(D, dd, z("16:30:00"));
   assert.equal(lookups, 20, "at most 20 lookups");
-  assert.ok(line.includes("22 entries sent (20 filled, 2 not yet confirmed)"), line);
+  assert.ok(line.includes("\n- 22 entries, 20 filled, 2 not yet confirmed · "), line);
   // A lookup that never answers: cut off at 3 s in all; nothing after it is looked up.
   lookups = 0;
   (sim as any).findOrderByClientId = () => (lookups++, new Promise(() => undefined));
@@ -894,6 +894,6 @@ test("item 4 of 2026-11-16: at most 20 lookups, and a stalled lookup is cut off 
   const took = Date.now() - t0;
   assert.ok(took >= 2_900 && took < 4_500, `cut off after about 3 s (${took} ms)`);
   assert.equal(lookups, 1, "the first lookup used the whole time; no more were started");
-  assert.ok(line2.includes("22 entries sent (0 filled, 22 not yet confirmed)"), line2);
+  assert.ok(line2.includes("\n- 22 entries, 0 filled, 22 not yet confirmed · "), line2);
   (sim as any).findOrderByClientId = orig;
 });

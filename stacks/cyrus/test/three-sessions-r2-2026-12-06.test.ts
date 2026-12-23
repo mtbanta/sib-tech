@@ -418,14 +418,14 @@ test("G2-5: `rescreen_done` carries the names skipped for price; the post says h
   await firstPauseThenGo(w);
   const row = rowsOf(w).find((e) => e.event === "rescreen_done")!;
   assert.deepEqual(row.data.skipped, [{ symbol: "PRC", lastClose: 412.5 }]);
-  const post1 = r.said("trading").find((t) => t.startsWith("Live list for session 2"))!;
-  assert.ok(post1.includes("\n2 in, 1 out.\n"), post1);
+  const post1 = r.said("trading").find((t) => t.startsWith("**Session 2 list"))!;
+  assert.ok(post1.includes("\n2 in, 1 out\n"), post1);
   await r.at("18:30:00");
   await until(async () => Boolean(await phase(w, MIDDAY2_PHASE)));
   await r.at("18:30:05");
   await until(async () => Boolean(await phase(w, "rescreen2")));
-  const post2 = r.said("trading").find((t) => t.startsWith("Live list for session 3"))!;
-  assert.ok(post2.includes("\nThe same names as before.\n") && post2.endsWith("Paper trading only."), post2);
+  const post2 = r.said("trading").find((t) => t.startsWith("**Session 3 list"))!;
+  assert.ok(post2.includes("\nsame names as before\n") && post2.endsWith("Paper trading only."), post2);
   assert.deepEqual(rowsOf(w).filter((e) => e.event === "rescreen_done")[1]!.data.skipped, []);
 });
 
@@ -450,11 +450,11 @@ test("G2-3: the session 2 line's figures say what they cover; written late, it s
     await r.at(new Date(Math.max(z("19:31:00").getTime(), sim.simMs) + 20_000 * k).toISOString());
     await until(() => !r.worker["inflight"].has("midday"));
   }
-  const line = r.said("commands").find((t) => t.startsWith("Session 2 ("))!;
+  const line = r.said("commands").find((t) => t.startsWith("**Session 2 done ("))!;
   // Round 3 (G2-3a): a worker that started before the open has no qualifier, as the morning line.
-  assert.ok(line.includes("; rate-limit answers from Alpaca: 0. ") && !line.includes("since the worker started"), line);
-  assert.ok(line.includes(" at day start, "), line);
-  assert.ok(line.endsWith(lateResumeLine("1:30 PM CT", "2:00 PM CT")), line);
+  assert.ok(line.includes(" · 429s: 0\n") && !line.includes("since the worker started"), line);
+  assert.ok(line.includes("\n- Day P and L: "), line);
+  assert.ok(line.includes(`\n- Next: ${lateResumeLine("1:30 PM CT", "2:00 PM CT")}\n`), line);
   assert.equal(lateResumeLine("1:30 PM CT", "2:00 PM CT"), "It is 1:30 PM CT or later, so a deploy no longer resumes trading on its own: send `go` to trade until 2:00 PM CT (the last entry).");
   assert.ok(await phase(w, MIDDAY_NOTE_PHASE), "the late line stands for the 1:30 note");
   await r.at("19:40:00");
@@ -474,8 +474,8 @@ test("G2-3: the session 2 line's figures say what they cover; written late, it s
     await m.r.at(new Date(Math.max(z("19:31:00").getTime(), m.sim.simMs) + 20_000 * k).toISOString());
     await until(() => !m.r.worker["inflight"].has("midday"));
   }
-  const morning = m.r.said("commands").find((t) => t.startsWith("Morning (open to"))!;
-  assert.ok(morning.endsWith(lateResumeLine("1:30 PM CT", "2:00 PM CT")), morning);
+  const morning = m.r.said("commands").find((t) => t.startsWith("**Session 1 done ("))!;
+  assert.ok(morning.includes(`\n- Next: ${lateResumeLine("1:30 PM CT", "2:00 PM CT")}\n`), morning);
   await m.r.at("19:40:00");
   await m.r.at("19:40:05");
   assert.ok(!m.r.said("commands").some((t) => t.startsWith("1:30 PM CT")));
@@ -658,9 +658,9 @@ test("G2-3a: the session 2 line names the worker's start time when it started af
   await r2.at("18:30:00");
   await until(async () => Boolean(await phase(w, MIDDAY2_PHASE)));
   await r2.at("18:30:05");
-  const line = r2.said("commands").find((t) => t.startsWith("Session 2 ("))!;
+  const line = r2.said("commands").find((t) => t.startsWith("**Session 2 done ("))!;
   assert.ok(line, r2.said("commands").slice(-2).join(" | "));
-  assert.ok(line.includes("; rate-limit answers from Alpaca since the worker started at 11:00 AM CT: 0. "), line);
+  assert.ok(line.includes(" · 429s since the worker started at 11:00 AM CT: 0\n"), line);
 });
 
 test("`hold` during the first pause on a two-pause day says it is for the first pause only", async () => {
@@ -703,9 +703,9 @@ test("G2-3a (round 3): a worker running since before the previous day's summary:
   await r.at("2026-11-03T18:30:00Z");
   await until(async () => Boolean(await day2(MIDDAY2_PHASE)));
   await r.at("2026-11-03T18:30:05Z");
-  const line = r.said("commands").find((t) => t.startsWith("Session 2 ("))!;
+  const line = r.said("commands").find((t) => t.startsWith("**Session 2 done ("))!;
   assert.ok(line, r.said("commands").slice(-3).join(" | "));
-  assert.ok(line.includes("; rate-limit answers from Alpaca: 0. "), line);
+  assert.ok(line.includes(" · 429s: 0\n"), line);
   assert.ok(!line.includes("since the worker started"), line);
 });
 

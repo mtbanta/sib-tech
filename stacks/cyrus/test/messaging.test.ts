@@ -34,11 +34,11 @@ test("one consolidated reply per message: one short line per command, then the l
   const replies = r.said("commands").slice(before);
   assert.equal(replies.length, 1, "one reply for the message");
   const t = replies[0]!;
-  // Michael's messaging fix of 2026-12-17: the day's summary once, one line a setting; the old one-liners are in `help approve` / `help load`.
+  // Michael's messaging fix of 2026-12-17: the day's summary once, one line a setting; the old one-liners are in `help limits` / `help load`.
   assert.ok(t.startsWith("**Monday 2026-11-02: set (approved)**\n- Limits: position $400, loss stop $300, 20 orders a minute, borrowing cap 1 (no borrowing)\n"), t);
   assert.equal(t.split("**Monday 2026-11-02: set").length - 1, 1, "the summary once");
   assert.ok(t.includes("\n- Mode: load day (cheap list,") && t.includes("Change any of these until Armed (8:25 AM CT).") && !t.includes("Not all decided yet"), t);
-  assert.ok(helpTopic("approve").includes("`approve`: approve: all four limits accepted.") && helpTopic("approve").includes("position 1500: noted."), helpTopic("approve"));
+  assert.ok(helpTopic("limits").includes("`approve`: approve: all four limits accepted.") && helpTopic("limits").includes("position 1500: noted."), helpTopic("limits"));
   assert.ok(helpTopic("load").includes("`load on` before all four limits are decided: <day> will be a **load day** (once all four limits are decided)."), helpTopic("load"));
   assert.ok(!t.includes("Paper trading only."), "a command reply carries no footer");
   const d = (await r.store.getDay(D))!;
@@ -56,20 +56,20 @@ test("a single limit command gets a short line naming it, plus the list", async 
   assert.ok(helpTopic("trades").includes("`position 1500` (or `loss 150`, `trades 20`, `cap 2`): position 1500: noted."), helpTopic("trades"));
 });
 
-test("the morning review is one line when all four limits are decided; a warning from the checklist follows it", () => {
+test("the morning review is short, one fact a line, when all four limits are decided; a warning from the checklist follows it", () => {
   const line = formatMorningLine(day({ phases: { load: "on" } }), ["- Stop flag: off.", "- Account: flat, no open positions.", "- Borrowing cap at Alpaca right now: 1, long only. The approved cap is set at Alpaca 5 minutes before the open, not before.", "- Price feed: iex (one exchange only)."]);
-  assert.ok(!line.includes("\n"), line);
-  assert.ok(line.includes("all four limits decided (largest position 500 dollars") && line.includes("mode: **LOAD DAY**") && line.includes("Armed at 8:25 AM CT, market opens 8:30 AM CT"), line);
+  assert.ok(line.startsWith("**Good morning: Monday 2026-11-02, all four limits decided**\n") && !line.includes("Checklist"), line);
+  assert.ok(line.includes("\n- Limits: position $500, ") && line.includes("\n- Mode: load day (") && line.includes("\n- Armed at 8:25 AM CT, market opens 8:30 AM CT"), line);
   const warned = formatMorningLine(day(), ["- Stop flag is ON (owner command (stop)). Type `resume` or there will be no entries."]);
-  assert.deepEqual(warned.split("\n").slice(1), ["- Stop flag is ON (owner command (stop)). Type `resume` or there will be no entries."]);
+  assert.deepEqual(warned.split("\n").slice(-2, -1), ["- Stop flag is ON (owner command (stop)). Type `resume` or there will be no entries."]);
 });
 
-test("Armed is one line; on a load day it describes the window, and after a load off it says the window is off (wording backlog)", () => {
+test("Armed is one fact a line; on a load day it describes the window, and after a load off it says the window is off (wording backlog)", () => {
   const on = armedLine(day({ phases: { load: "on" } }), 1, 19067.76);
-  assert.ok(!on.includes("\n") && on.startsWith("Armed for Monday 2026-11-02: cap 1, long only, the day starts at 19067.76 dollars.") && on.includes(loadWindowRules()) && on.includes("8:45 AM CT to 10:30 AM CT") && on.includes("after the mid-day pause, a normal day"), on); // Michael's decision of 2026-11-10: the window runs to the mid-day pause
+  assert.ok(on.startsWith("**Armed for Monday 2026-11-02**\n- Borrowing cap 1, long only\n- The day starts at $19,067.76\n- **Load day:** ") && on.includes(loadWindowRules()) && on.includes("8:45 AM CT to 10:30 AM CT") && on.includes("after the mid-day pause, a normal day"), on); // Michael's decision of 2026-11-10: the window runs to the mid-day pause
   const ended = armedLine(day({ phases: { load: "ended" } }), 1, 19067.76);
   assert.ok(ended.includes("Load window switched off") && !ended.includes(loadWindowRules()) && !ended.includes("in the load window"), ended);
-  assert.equal(armedLine(day(), 1, 20000), "Armed for Monday 2026-11-02: cap 1, long only, the day starts at 20000.00 dollars.");
+  assert.equal(armedLine(day(), 1, 20000), "**Armed for Monday 2026-11-02**\n- Borrowing cap 1, long only\n- The day starts at $20,000.00");
 });
 
 test("remainder sales: the order sync hands a successful sale to the batch instead of posting it; the worker posts one alert a minute, full and with the footer (A4 fallback: Alpaca refuses the fresh stop, so the remainder is sold at market as before)", async () => {
@@ -129,7 +129,7 @@ test("the trade digest counts fills and exits from the live updates, one line pe
   await r.at("14:34:00");
   assert.ok(!r.said("trading").some((t) => t.includes("filled")), "not before the 5 minutes");
   await r.at("14:35:00");
-  assert.ok(r.said("trading").includes("8:30:00 AM CT to 8:35:00 AM CT: 1 filled, 1 unfilled and cancelled, 1 take-profit."), r.said("trading").slice(-2).join(" | "));
+  assert.ok(r.said("trading").includes("**8:30:00 AM CT to 8:35:00 AM CT**\n- 2 entries sent: 1 filled, 1 unfilled and cancelled\n- Exits: 1 take-profit"), r.said("trading").slice(-2).join(" | "));
 });
 
 test("resume while today's loss is past the limit: the flag is still cleared, and the reply says the loss stop puts it back and it stays until the next trading day", async () => {
@@ -200,7 +200,7 @@ test("the summary says how many entries Alpaca refused and counts break-even tra
   const row = (id: string, status: OrderRecord["status"]): OrderRecord => ({ clientOrderId: id, tradeDate: D, symbol: "BBB", qty: 1, referencePrice: 50, stopPrice: 49.98, status, alpacaOrderId: status === "failed" ? null : id, filledQty: 1, filledAvgPrice: 50, note: null, createdAt: z("15:00:00").toISOString(), acceptMs: 100 });
   const trade = (id: string, exit: number) => order({ id, clientOrderId: id, symbol: "BBB", qty: 1, filledQty: 1, filledAvgPrice: 50, status: "filled", filledAt: z("15:00:01").toISOString(), legs: [order({ id: `${id}-x`, clientOrderId: `${id}-x`, side: "sell", type: "limit", qty: 1, filledQty: 1, filledAvgPrice: exit, status: "filled", symbol: "BBB", filledAt: z("15:00:02").toISOString() })] });
   const text = formatSummary({ day: day(), stored: [row("a", "filled"), row("b", "filled"), row("c", "failed")], refusals: [], alpacaOrders: [trade("a", 50.01), trade("b", 50)], account: { equity: 20000.01 } as never, peak: null, stop: null, flat: true });
-  assert.ok(text.includes("Trades: 2 entry orders sent (2 filled); Alpaca refused 1 more, 2 sells filled. Closed trades: 1 won, 0 lost, 1 broke even."), text);
+  assert.ok(text.includes("\n- 2 entries sent (2 filled); Alpaca refused 1 more, 2 sells filled\n- Closed trades: 1 won, 0 lost, 1 broke even\n"), text);
   assert.ok(!text.includes("60 second"), "no time-limit line");
   assert.ok(text.endsWith("Research input for a human decision, never an instruction to act."));
 });

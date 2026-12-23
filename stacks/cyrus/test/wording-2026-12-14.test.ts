@@ -107,8 +107,8 @@ test("item B: the flat-mark sentence, with pause lists off word for word today's
 test("item B: the morning line at the first pause in pause-list mode no longer says a deploy resumes whatever the list", async () => {
   const r = await morning({ p1: PENDING });
   await steps(r, ["16:30:00", "16:30:30"]);
-  const line = said(r, 0, "commands").find((t) => t.startsWith("Morning (open to 10:30 AM CT)")) ?? "";
-  assert.match(line, /Next: this pause's own live list is built from the minutes before it; once it is posted in trading, send `go` to resume/, line);
+  const line = said(r, 0, "commands").find((t) => t.startsWith("**Session 1 done (8:30 AM to 10:30 AM CT)**")) ?? "";
+  assert.match(line, /\n- Next: send `go` once the list posts; last entry 2:00 PM CT\n/, line);
   assert.doesNotMatch(line, /I resume on my own under today's limits/, line);
 });
 
@@ -256,7 +256,7 @@ test("item B (group 1 round 1, w5 and w6): the second pause's flat-mark line in 
   await steps(r, ["18:30:00", "18:30:30", "18:31:05"]);
   const lines = said(r, n, "commands").filter((t) => /Next:/.test(t));
   assert.equal(lines.length, 1, JSON.stringify(said(r, n, "commands")));
-  assert.match(lines[0]!, /Next: this pause's own live list is built from the minutes before it; once it is posted in trading, send `go` to resume; from 1:30 PM CT I stay paused unless you send `go` \(last entry 2:00 PM CT\)\. A deploy before 1:30 PM CT ends the pause on its own, unless you send `hold` or the list ends empty or cannot be built/, lines[0]!);
+  assert.match(lines[0]!, /\n- Next: send `go` once the list posts; last entry 2:00 PM CT\n`help pause` explains holds and deploys during the pause\.$/, lines[0]!);
   assert.doesNotMatch(lines[0]!, /I resume on my own under today's limits/);
 });
 

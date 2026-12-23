@@ -28,14 +28,14 @@ test("a full day: request, approval, screen, live list, entry with a stop, a ref
   await r.at("12:00:00"); // 7:00 New York: before the review
   assert.equal(r.said("commands").length, before);
   await r.at("13:30:00"); // 8:30 New York, an hour before the open: the review
-  assert.ok(r.said("commands").at(-1)!.includes("Good morning") && r.said("commands").at(-1)!.includes("all four limits decided") && !r.said("commands").at(-1)!.includes("\n"), "one line when all four are decided");
+  assert.ok(r.said("commands").at(-1)!.includes("Good morning") && r.said("commands").at(-1)!.includes("all four limits decided**\n- Limits: ") && !r.said("commands").at(-1)!.includes("Checklist"), "the short review when all four are decided");
   await r.at("13:31:00");
   assert.equal(r.said("commands").filter((t) => t.includes("Good morning")).length, 1, "the review is posted once");
 
   await r.at("14:15:00"); // 9:15 New York (8:15 Central): the screen starts in the background
   assert.equal(r.counts().screens, 1);
   assert.deepEqual((await r.store.getDay(D))!.liveList, ["AAA", "BBB"]);
-  assert.ok(r.said("trading").some((t) => t.includes("live list") && t.includes("1. Alpha Corp (AAA)") && t.includes("2. Beta (BBB)")), "numbered, name and ticker, one per line");
+  assert.ok(r.said("trading").some((t) => t.startsWith("**Today's list: 2 names**\nAAA  BBB\n") && t.endsWith("\nPaper trading only.")), "the tickers in a compact row, no company names (Michael, 2026-12-23)");
   await r.at("13:46:00");
   assert.equal(r.counts().screens, 1, "the screen runs once");
 
@@ -43,7 +43,7 @@ test("a full day: request, approval, screen, live list, entry with a stop, a ref
   assert.equal(r.counts().streamStarts, 1);
   assert.deepEqual(r.broker.calls.filter((c) => c.fn === "setAccountConfig").map((c) => c.args[0]), [{ maxMarginMultiplier: 1, noShorting: true }]);
   assert.ok((await r.store.getDay(D))!.phases.armed);
-  assert.ok(r.said("commands").at(-1)!.startsWith("Armed for Monday 2026-11-02"));
+  assert.ok(r.said("commands").at(-1)!.startsWith("**Armed for Monday 2026-11-02"));
 
   r.broker.clock = { ...r.broker.clock, isOpen: true };
   // In production a pass (with its read of commands) runs every 5 seconds; this test jumps ahead, so one pass first, or the
@@ -74,7 +74,7 @@ test("a full day: request, approval, screen, live list, entry with a stop, a ref
   assert.equal(r.broker.calls.filter((c) => c.fn === "submitEntry").length, 1);
   assert.equal((await r.store.listRefusals(D)).at(-1)!.reason, "stop flag is set");
   await r.at("14:41:00");
-  assert.ok(r.said("trading").some((t) => /^8:35:\d\d AM CT to 8:41:00 AM CT: 1 entry sent\.$/.test(t)), `trade news arrives as one digest line: ${r.said("trading").slice(-2).join(" | ")}`);
+  assert.ok(r.said("trading").some((t) => /^\*\*8:35:\d\d AM CT to 8:41:00 AM CT\*\*\n- 1 entry sent: 1 still working$/.test(t)), `trade news arrives as one digest post (no live update came for the fill here, only the sync): ${r.said("trading").slice(-2).join(" | ")}`);
 
   await r.at("20:54:00"); // 3:54 PM New York: not yet
   assert.equal(r.broker.count("submitSell"), 0);
@@ -89,7 +89,7 @@ test("a full day: request, approval, screen, live list, entry with a stop, a ref
   r.broker.account = { ...r.broker.account, equity: 20012 };
   await r.at("21:05:00");
   const summary = r.said("trading").find((t) => t.includes("Daily summary"))!;
-  for (const w of ["AAA", "Trades: 1 entry orders sent", "Refused entries: 1", "stop flag is set", "Borrowing used", "flat", "Speed", "Estimated regulatory fees", "Running total", "broke even"]) assert.ok(summary.includes(w), w);
+  for (const w of ["AAA", "- 1 entry sent", "Refused entries: 1", "stop flag is set", "- Borrowing: ", "flat", "Speed", "- Fees (estimate): ", "Running total", "broke even"]) assert.ok(summary.includes(w), w);
   assert.ok(summary.endsWith("Research input for a human decision, never an instruction to act."), "the summary is research input (the footer rule)");
   await r.at("21:10:00");
   assert.equal(r.said("trading").filter((t) => t.includes("Daily summary")).length, 1, "the summary is posted once");

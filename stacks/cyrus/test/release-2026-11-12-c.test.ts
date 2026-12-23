@@ -76,7 +76,7 @@ for (const cmd of ["go", "stop"] as const) {
     assert.deepEqual(h.writes, [["CHP1", "CHP2"], ["AAA", "BBB"]], "the new list, then the old one again");
     assert.equal((r.worker as any).strategy, strategyBefore, "the strategy was not switched");
     assert.deepEqual({ ...r.counts(), screens: before.screens }, before, "the price feed was not switched");
-    assert.ok(!r.said("trading").some((t) => t.startsWith("Live list switched")), "no switch post");
+    assert.ok(!r.said("trading").some((t) => t.startsWith("**Afternoon load window list")), "no switch post");
     assert.equal((await r.store.getDay(D))!.phases[LOAD_AFTERNOON_PHASE], undefined, "no window");
     assert.ok(!r.said("commands").some((t) => t.startsWith("Afternoon load window")), "nothing more is said after the cancel");
   });
@@ -95,7 +95,7 @@ test("fix 1 and fix 4: the pause ended by something other than a command during 
   const line = r.said("commands").find((t) => t.startsWith("**Refused** `load afternoon`: Afternoon load window not started"))!;
   assert.equal(line, "**Refused** `load afternoon`: Afternoon load window not started: trading is no longer paused for the mid-day cycle, so the live list was not changed. Trading has already resumed.");
   assert.deepEqual((await r.store.getDay(D))!.liveList, ["AAA", "BBB"]);
-  assert.ok(!r.said("trading").some((t) => t.startsWith("Live list switched")));
+  assert.ok(!r.said("trading").some((t) => t.startsWith("**Afternoon load window list")));
 });
 
 test("fix 2: `load afternoon` sent while a cancelled screen is still finishing asks Michael to send it again, and starts nothing", async () => {
@@ -208,7 +208,7 @@ test("fix 4: the daily loss stop set after the screen finished: the decision's r
   r.ownerSays("load afternoon", "16:40:00");
   await r.at("16:40:05");
   h.release({ symbols: ["CHP1"], names: {} });
-  await until(() => r.said("trading").some((t) => t.startsWith("Live list switched")));
+  await until(() => r.said("trading").some((t) => t.startsWith("**Afternoon load window list")));
   await r.store.setControl(CONTROL_STOP, { on: true, at: z("16:40:07").toISOString(), reason: "daily loss stop reached (510.00 dollars)" });
   await r.at("16:40:10");
   const line = r.said("commands").find((t) => t.startsWith("**Refused** `load afternoon`: Afternoon load window not started"))!;
@@ -221,7 +221,7 @@ test("group 2 round 1: the refusal does not say 'trading has already resumed' tw
   r.ownerSays("load afternoon", "16:40:00");
   await r.at("16:40:05");
   h.release({ symbols: ["CHP1"], names: {} });
-  await until(() => r.said("trading").some((t) => t.startsWith("Live list switched")));
+  await until(() => r.said("trading").some((t) => t.startsWith("**Afternoon load window list")));
   await updatePause(r.store, D, { on: false, resumedAt: z("16:40:07").toISOString(), resumedBy: "deploy" });
   await r.at("16:40:10");
   const line = r.said("commands").find((t) => t.startsWith("**Refused** `load afternoon`: Afternoon load window not started"))!;
@@ -313,7 +313,11 @@ test("group 2 round 1: `help` no longer says the window is cancelled 'for good'"
   const { r } = await flatAtMidday();
   r.ownerSays("help", "16:41:00");
   await r.at("16:41:05");
-  const text = r.said("commands").find((t) => t.startsWith("**Commands**"))!;
+  const plain = r.said("commands").find((t) => t.startsWith("**Commands**"))!;
+  assert.ok(!plain.includes("for good"));
+  r.ownerSays("help afternoon", "16:41:30"); // the words are there since 2026-12-23
+  await r.at("16:41:35");
+  const text = r.said("commands").find((t) => t.startsWith("**help afternoon**"))!;
   assert.ok(!text.includes("for good"));
   assert.ok(text.includes("after `stop` or `flatten` send `load afternoon` again, after a `go` first `stop` or `flatten`"));
 });
@@ -325,7 +329,7 @@ test("fix 5: a command read that returns Discord's maximum of 50 messages does n
   r.ownerSays("load afternoon", "16:40:00");
   await r.at("16:40:05");
   h.release({ symbols: ["CHP1"], names: {} });
-  await until(() => r.said("trading").some((t) => t.startsWith("Live list switched")));
+  await until(() => r.said("trading").some((t) => t.startsWith("**Afternoon load window list")));
   // 50 messages from someone else arrive (they are not commands, but the read is full, so more may be waiting).
   for (let i = 0; i < 50; i++) r.bot.say(`chatter ${i}`, z("16:40:06"), { authorId: "someone-else" });
   await r.at("16:40:10");
@@ -350,9 +354,9 @@ test("fix 6: finishAfternoonLoad changes nothing and says nothing unless `load a
 
 test("switched on: `help` shows the real `load afternoon` line, not the switched-off one", async () => {
   const { r } = await flatAtMidday();
-  r.ownerSays("help", "16:41:00");
+  r.ownerSays("help afternoon", "16:41:00");
   await r.at("16:41:05");
-  const help = r.said("commands").find((t) => t.startsWith("**Commands**"))!;
+  const help = r.said("commands").find((t) => t.startsWith("**help afternoon**"))!;
   assert.ok(help.includes("up to 150 orders a minute even above today's approved limit"));
   assert.ok(!help.includes("switched off in this release"));
 });
@@ -415,7 +419,7 @@ test("group 1 round 1, scenario A: `go` during the list write, then the write-ba
   assert.ok(alert.startsWith("Afternoon load window: I could not put the live list back after the window did not start (cancelled by a command)."), alert);
   assert.ok(events.some((x) => x.e === "load_afternoon_restore_failed"));
   assert.equal((r.worker as any).strategy, strategyBefore, "memory still trades the morning list");
-  assert.ok(!r.said("trading").some((t) => t.startsWith("Live list switched")));
+  assert.ok(!r.said("trading").some((t) => t.startsWith("**Afternoon load window list")));
 });
 
 test("group 1 round 1, scenario B: a read failing after the list write: the old list is written back; if the write-back fails too, the alert", async () => {
@@ -437,7 +441,7 @@ test("group 1 round 1, scenario B: a read failing after the list write: the old 
   assert.deepEqual((await r.store.getDay(D))!.liveList, ["AAA", "BBB"], "the old list was written back");
   assert.ok(events.some((x) => x.e === "load_afternoon_write_failed"));
   assert.ok(!r.said("alerts").some((t) => t.includes(RESTORE_ALERT)), "no alert when the write-back worked");
-  assert.ok(!r.said("trading").some((t) => t.startsWith("Live list switched")));
+  assert.ok(!r.said("trading").some((t) => t.startsWith("**Afternoon load window list")));
 
   // B2: the pause read after the write fails, and the write-back fails too: the alert.
   const w = await flatAtMidday();
@@ -467,9 +471,9 @@ test("group 1 round 1 (wording): a `go` after the screen switched the list but b
   r.ownerSays("load afternoon", "16:40:00");
   await r.at("16:40:05");
   h.release({ symbols: ["CHP1"], names: {} });
-  await until(() => r.said("trading").some((t) => t.startsWith("Live list switched")));
-  const post = r.said("trading").find((t) => t.startsWith("Live list switched"))!;
-  assert.ok(post.includes("a `stop`, `flatten` or `go` before then cancels it, and these names stay live under today's normal limits"), post);
+  await until(() => r.said("trading").some((t) => t.startsWith("**Afternoon load window list")));
+  const post = r.said("trading").find((t) => t.startsWith("**Afternoon load window list"))!;
+  assert.ok(post.includes("A `stop`, `flatten` or `go` before then cancels it, and these names stay live under today's normal limits"), post);
   r.ownerSays("go", "16:40:06");
   await r.at("16:40:07");
   assert.ok(r.said("commands").some((t) => t.includes(SCREEN_CANCELLED_SWITCHED)), r.said("commands").join(" | "));

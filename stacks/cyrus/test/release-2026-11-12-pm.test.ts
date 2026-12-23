@@ -120,7 +120,7 @@ test("after 30 minutes the window ends: entries pause, the close-out sells to fl
   }
   assert.ok((await r.store.getDay(D))!.phases[AFTERNOON_FLAT_PHASE], "flat: its own phase");
   assert.equal((await sim.listPositions()).length, 0);
-  assert.ok(r.said("commands").some((t) => t.startsWith("Afternoon load window over: entries paused and the account is flat.") && t.includes("`go` resumes a normal afternoon until 2:00 PM CT")), r.said("commands").join(" | "));
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Afternoon load window over**\n- Entries paused and the account is flat\n") && t.includes("`go` resumes a normal afternoon until 2:00 PM CT")), r.said("commands").join(" | "));
   // Group 2, round 1: `status` after the window is true: flat, paused, and the pause named as the window's end.
   r.ownerSays("status", "17:13:00");
   await r.at("17:13:05");
@@ -153,7 +153,7 @@ test("after `go`, then `flatten`, `load afternoon` on a load day clears the stop
   assert.equal((await r.store.getControl<StopFlag>(CONTROL_STOP))!.on, true);
   r.ownerSays("load afternoon", "16:40:00");
   await r.at("16:40:05");
-  assert.ok(r.said("commands").some((t) => t.startsWith("Afternoon load window on until 11:10 AM CT") && t.includes("Stop cleared: trading resumed.")), r.said("commands").join(" | "));
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Afternoon load window on until 11:10 AM CT") && t.includes("Stop cleared: trading resumed.")), r.said("commands").join(" | "));
   const stop = (await r.store.getControl<StopFlag>(CONTROL_STOP))!;
   assert.equal(stop.on, false);
   assert.equal(stop.reason, "owner command (load afternoon)");
@@ -232,7 +232,7 @@ test("group 2, round 1: with the stop on when the afternoon close-out finishes f
   await r.at("17:00:05");
   await r.at("17:10:06");
   await until(async () => Boolean((await r.store.getDay(D))!.phases[AFTERNOON_FLAT_PHASE]) && !r.worker["inflight"].has("midday"));
-  const line = r.said("commands").find((t) => t.startsWith("Afternoon load window over:"));
+  const line = r.said("commands").find((t) => t.startsWith("**Afternoon load window over**"));
   assert.ok(line, r.said("commands").join(" | "));
   assert.ok(!line!.includes("`go` resumes"), line);
   assert.match(line!, /The stop flag is on/);
@@ -252,7 +252,7 @@ test("ruling E: on a normal morning after `go`, then `flatten`, `load afternoon`
   assert.equal((await r.store.getControl<StopFlag>(CONTROL_STOP))!.on, true, "the stop holds while the screen runs");
   await r.at("16:40:10");
   assert.equal(r.screenOpts.filter((o: any) => o?.load).length, screensBefore + 1, "the cheap-symbol screen ran");
-  const line = r.said("commands").find((t) => t.startsWith("Afternoon load window on until"));
+  const line = r.said("commands").find((t) => t.startsWith("**Afternoon load window on until"));
   assert.ok(line, r.said("commands").join(" | "));
   assert.match(line!, /The live list is now \d+ cheap names/);
   assert.match(line!, /Stop cleared: trading resumed\./);

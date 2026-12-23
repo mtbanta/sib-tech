@@ -175,7 +175,7 @@ test("decision 2: the summary looks up every entry the listing left out (no cap 
   sim.hiddenFromListing.add("cyrus-x-20261102-CIFR-abc-1");
   await (r.worker as unknown as { summaryPhase(d: string): Promise<void> }).summaryPhase(D);
   const text = r.said("trading").join("\n");
-  assert.match(text, /61 entry orders sent \(61 filled\)/, text.slice(0, 600));
+  assert.match(text, /61 entries sent \(61 filled\)/, text.slice(0, 600));
   assert.match(text, /62 sells filled/);
   assert.match(text, /\+6\.50 from closed trades/, "60 x 0.10 + 1 x 0.10 + 2 x 0.20");
   assert.ok(!text.includes("Note:"), "nothing unmatched, so no note");
@@ -203,7 +203,7 @@ test("decision 2: on a big day the summary's few hundred reads are paced and nev
   await (r.worker as unknown as { summaryPhase(d: string): Promise<void> }).summaryPhase(D);
   assert.equal(sim.rejected429, 0, `no rate-limit answer (lowest left ${Math.floor(sim.lowestTokens)})`);
   const text = r.said("trading").join("\n");
-  assert.match(text, /300 entry orders sent \(300 filled\)/);
+  assert.match(text, /300 entries sent \(300 filled\)/);
   assert.match(text, new RegExp(`about ${before} in the minute before this summary`), "the session's figures, taken before the summary's own reads");
 });
 

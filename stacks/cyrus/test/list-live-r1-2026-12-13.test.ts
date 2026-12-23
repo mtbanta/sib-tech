@@ -95,7 +95,7 @@ test("an empty watch set ends the list step at once ('none'): no second message 
   assert.match((await m.day())!.phases[LIST_TIME_PHASE]!, /\|none\|the watch set is empty$/);
   await run(m.r, "2026-11-02T14:25:00Z", "2026-11-02T14:47:00Z");
   assert.equal(m.r.said("alerts").filter((t) => /live list/.test(t)).length, 0);
-  assert.equal(m.r.said("trading").filter((t) => /watch set is empty.*no live list at 8:45 AM/.test(t)).length, 1);
+  assert.equal(m.r.said("trading").filter((t) => /watch set is empty.*no live list at 8:45 AM/s.test(t)).length, 1);
 });
 
 test("the list write fails twice, then works: built once (never rebuilt, no fresh read), tried 30 s then 60 s later, then written, the hold cleared", async () => {
@@ -234,7 +234,7 @@ test("the first entry with the list on: the Armed line and status name the list 
   const m = await morning({});
   await m.r.at("14:25:00");
   await settle();
-  assert.ok(m.r.said("commands").some((t) => /^Armed for .*first entry 8:45 AM CT, after the live list\./.test(t)), m.r.said("commands").filter((t) => t.startsWith("Armed")).join(" | "));
+  assert.ok(m.r.said("commands").some((t) => /^\*\*Armed for .*\n- First entry 8:45 AM CT, after the live list$/s.test(t)), m.r.said("commands").filter((t) => t.startsWith("**Armed")).join(" | "));
   m.r.ownerSays("status", "14:26:00");
   await m.r.at("14:26:10");
   await settle();
@@ -320,7 +320,7 @@ test("round 2 (group 2 notes 2 and 3): the outcome write fails: the list is post
   store.failPhase = LIST_TIME_PHASE;
   const m = await morning({ store, result: () => ({ state: "ready", rounds: rounds({ WAA: 50 }) }) });
   await run(m.r, "2026-11-02T14:25:00Z", "2026-11-02T14:48:00Z");
-  assert.equal(m.r.said("trading").filter((x) => /Today's live list \(1\)/.test(x)).length, 1);
+  assert.equal(m.r.said("trading").filter((x) => /^\*\*Session 1 list \(8:45 AM CT\): 1 name\*\*/.test(x)).length, 1);
   assert.equal(m.r.said("alerts").filter((x) => /in force \(posted in trading\), but I could not record/.test(x)).length, 1);
   const s2 = new FailPhase();
   s2.failPhase = "listWritten";

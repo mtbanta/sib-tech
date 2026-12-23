@@ -168,7 +168,7 @@ function norm(t: string): string {
 }
 // A list line: which limits are decided, where a suggestion came from, and whether the trail distance is the bracket's stop are values too.
 const listNorm = (l: string) => norm(l).replace(/\((decided|waiting for you)\)/g, "(D)").replace(/ \[[^\]]*\]$/, "").replace(" (the bracket's stop)", "");
-const HELP_ALL = (["approve", "bracket", "pair", "capped", "trail", "r1", "load"] as const).map((t) => helpTopic(t)).join("\n");
+const HELP_ALL = (["approve", "limits", "bracket", "pair", "capped", "trail", "r1", "load", "afternoon", "pause"] as const).map((t) => helpTopic(t, { loadAfternoon: true })).join("\n");
 
 test("every refusal, line not understood and warning v78 said is in the new reply word for word, on its own line, marked; nothing v78 confirmed is lost (it is in the summary's facts or, word for word, in `help <command>`)", async () => {
   const helpNorm = norm(HELP_ALL);
@@ -189,6 +189,11 @@ test("every refusal, line not understood and warning v78 said is in the new repl
       for (const item of items) {
         // `help capped` gave the plain help on v78; it now gives its topic (plain `help` is unchanged, tested below).
         if (item.startsWith("**Commands**") && /help \w/i.test(message)) continue;
+        // `limits` lists the day's settings since 2026-12-23 (tested below); the old list's lines are in `help limits` and `help load`.
+        if (message === "limits") {
+          for (const l of item.split("\n").filter((x) => /^\d\. /.test(x))) assert.ok(helpListNorm.includes(listNorm(l)) || helpNorm.includes(norm(l)), `limits: ${l}`);
+          continue;
+        }
         if (after.includes(item)) {
           kept++;
           continue;
@@ -230,7 +235,7 @@ test("the refusals of the refusal block: each marked and whole, in line order un
   }
 });
 
-test("`help capped` gives the capped words word for word; plain `help` is exactly as before; `help <topic>` is accepted for every topic", async () => {
+test("`help capped` gives the capped words word for word; plain `help` names every topic (its long lines moved there on 2026-12-23); `help <topic>` is accepted for every topic", async () => {
   const h = helpTopic("capped");
   assert.ok(h.startsWith("**help capped**: "));
   assert.ok(h.includes("from now on each new entry is a limit buy priced 0.2% above its signal price (the cushion rounded up to the cent, at least 1 cent; the limit price rounded down to the cent, never more than 1% above the signal price), cancelled if nothing has filled 5 seconds after Alpaca accepts it."));
@@ -238,21 +243,25 @@ test("`help capped` gives the capped words word for word; plain `help` is exactl
   for (const t of HELP_TOPICS) assert.ok(helpTopic(t).startsWith("**help "), t);
   for (const t of HELP_TOPICS) assert.doesNotMatch(helpTopic(t), /[\u2013\u2014]|2026-01-0[56]|Tuesday|Monday/, t);
   const r = await result("commands that set nothing, evening");
-  assert.equal(replyOf(r, 1)[0], [helpText(), LOAD_AFTERNOON_HELP].join("\n"), "plain help as before");
-  assert.equal(replyOf(r, 1)[0], fixture.scenarios["commands that set nothing, evening"]!.posts.find((p) => p.message === 1)!.text);
+  assert.equal(replyOf(r, 1)[0], helpText());
   const hr = await result("help with words after it");
   assert.ok(replyOf(hr, 0)[0]!.startsWith("**help capped**: "), "`help capped` gives the capped words");
   assert.ok(replyOf(hr, 2).join("\n").includes("**help bracket**"), "`help bracket` in a several-line message");
-  assert.equal(replyOf(hr, 1)[0], fixture.scenarios["help with words after it"]!.posts.find((p) => p.message === 1)!.text, "`help` alone as before");
+  assert.equal(replyOf(hr, 1)[0], helpText(), "`help` alone");
 });
 
-test("commands that set nothing, sent alone, reply exactly as on v78, except the Refused label on `go` and `load afternoon` refused (Michael, 2026-12-21)", async () => {
+test("commands that set nothing, sent alone, reply exactly as on v78, except the Refused label on `go` and `load afternoon` refused (Michael, 2026-12-21) and the shorter `help` and `limits` (Michael, 2026-12-23)", async () => {
   const r = await result("commands that set nothing, evening");
   const v78 = fixture.scenarios["commands that set nothing, evening"]!;
   const messages = SCENARIOS.find((s) => s.name === "commands that set nothing, evening")!.messages;
   const labelled = v78.posts.map((p) => (["go", "load afternoon"].includes(messages[p.message]!) ? { ...p, text: `**Refused** \`${messages[p.message]}\`: ${p.text}` } : p));
   assert.equal(labelled.filter((p, i) => p.text !== v78.posts[i]!.text).length, 2);
-  assert.deepEqual(r.posts, labelled);
+  const settings = (mark: string) => [`- Limits: position $250${mark}, loss stop $500${mark}, 100 orders a minute${mark}, borrowing cap 1 (no borrowing)${mark}`, "- Bracket: default (stop 0.4%, take-profit 0.25%)", "- Exit pairs: off", "- Capped entries: off", "- Trail: off", "- Mode: normal"].join("\n");
+  const now: Record<string, string> = {
+    help: helpText(),
+    limits: `**Today, Thursday 2026-12-17 (approved)**\n${settings("")}\n\n**Friday 2026-12-18 (pending)**\n${settings(" (waiting)")}\n\`help approve\` explains the limits.`,
+  };
+  assert.deepEqual(r.posts, labelled.map((p) => (now[messages[p.message]!] ? { ...p, text: now[messages[p.message]!]! } : p)));
 });
 
 // ---------------------------------------------------------------- (6) the over-2,000 policy ----------------------------------------------------------------

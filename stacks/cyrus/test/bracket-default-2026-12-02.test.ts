@@ -138,7 +138,7 @@ test("structure: the row is stored in the run log; the command reads trailing fr
   assert.ok(readFileSync(new URL("../src/run-log.ts", import.meta.url), "utf8").includes('"bracket_default"'));
   const c = readFileSync(new URL("../src/commands.ts", import.meta.url), "utf8");
   assert.ok(c.includes("decideBracketDefault(latest, this.d.now(), m.at, target.mode, storedTrail(latest) !== null)"));
-  assert.ok(c.includes("\"`bracket stop 1% take 2%`/`bracket default` exits, before `Armed`.\""));
+  assert.ok(c.includes("\"`bracket stop 1% take 2%`/`bracket default` exits, before `Armed`\""));
   const b = readFileSync(new URL("../src/bracket.ts", import.meta.url), "utf8");
   for (const text of [c, b]) assert.ok(!/[\u2013\u2014]/.test(text));
 });
@@ -181,7 +181,7 @@ test("worker: set the evening before (a non-trading Sunday), then `bracket defau
   assert.deepEqual(logs.filter((l) => l.event === "bracket_default").map((l) => l.data), [{ date: RD, was: "stop 1%, take-profit 2%" }]);
   await r.at("14:15:00");
   await r.at("14:25:00");
-  assert.ok(r.said("commands").some((t) => t.startsWith("Armed for") && !t.includes("bracket:")));
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Armed for") && !/bracket:/i.test(t)));
   r.ownerSays("status", "14:26:00");
   await r.at("14:26:10");
   assert.ok(!last(r).includes("Bracket today"), last(r));
@@ -391,6 +391,6 @@ test("`help` sent inside a multi-line message (with its line prefix) is still on
     assert.ok(help[0]!.startsWith("**help**: **Commands**"), help[0]!.slice(0, 60));
     assert.ok(help[0]!.length < 2000, String(help[0]!.length));
     assert.ok(!help[0]!.includes("(continued in the next message)") && !help[0]!.includes("(cut short)"));
-    assert.ok(help[0]!.includes("`bracket stop 1% take 2%`/`bracket default` exits, before `Armed`."));
+    assert.ok(help[0]!.includes("\n`bracket stop 1% take 2%`/`bracket default` exits, before `Armed`\n"));
   }
 });

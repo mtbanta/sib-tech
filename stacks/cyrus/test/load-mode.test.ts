@@ -45,13 +45,13 @@ test("load on: the day becomes a load day, the reply and the morning review show
   // Messaging fix of 2026-12-17: the reply is the day's summary (its Mode line); the old words are in `help load`.
   assert.ok(r.said("commands").some((t) => t.startsWith("**Monday 2026-11-02: set (approved)**\n") && t.includes("\n- Mode: load day (cheap list, 1 share churn, at most $75 a position until the mid-day pause, then a normal day)")));
   assert.ok(helpTopic("load").includes("<day> will be a **load day**"));
-  assert.ok(r.said("commands").some((t) => t.includes("Good morning") && t.includes("mode: **LOAD DAY**")), "the morning review shows it");
-  assert.ok(r.said("commands").some((t) => t.startsWith("Armed for") && t.includes("**Load day:**")));
+  assert.ok(r.said("commands").some((t) => t.includes("Good morning") && t.includes("\n- Mode: load day (")), "the morning review shows it");
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Armed for") && t.includes("**Load day:**")));
 });
 
 test("the evening request shows line 5 as normal by default, and a load day is never carried to the next day", async () => {
   const r = await day(true);
-  assert.ok(r.said("commands").some((t) => t.includes("Suggested limits") && t.includes("5. mode: normal (`load on` makes it a load day)")));
+  assert.ok(r.said("commands").some((t) => t.includes("Suggested limits") && t.includes("\n- Mode: normal\n")));
   await r.at("21:10:30"); // after Monday's close: Tuesday's request
   const tue = (await r.store.getDay("2026-11-03"))!;
   assert.equal(isLoadDay(tue), false, "Tuesday starts normal");
@@ -94,7 +94,7 @@ test("a day whose request was posted before load mode existed gets no separate n
   assert.ok((await r.store.getDay(D))!.phases[LOAD_NOTE_PHASE], "marked as shown");
   r.ownerSays("limits", "2026-11-01T22:16:00Z");
   await r.at("2026-11-01T22:16:05Z");
-  assert.ok(r.bot.last().includes("5. mode: normal"), "the mode is in the list");
+  assert.ok(r.bot.last().includes("\n- Mode: normal"), "the mode is in the list");
 });
 
 // ---------- the screen ----------

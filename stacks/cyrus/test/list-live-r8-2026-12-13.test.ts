@@ -32,7 +32,7 @@ class WrittenFails extends MemoryStore {
     return super.updateDay(date, patch);
   }
 }
-const armedAll = (r: { said(c: string): string[] }) => ["alerts", "trading", "commands"].flatMap((c) => r.said(c).filter((t) => t.startsWith("Armed for")));
+const armedAll = (r: { said(c: string): string[] }) => ["alerts", "trading", "commands"].flatMap((c) => r.said(c).filter((t) => t.startsWith("**Armed for")));
 const holdLine = (s: string) => s.split("\n").find((l) => l.startsWith("List hold")) ?? "";
 
 test("finding 1 (Q6g): after the window ended early by `stop`, its close-out, `resume` and `go`: the words give `load afternoon` again only as conditions, and it is refused until a fresh `stop`", async () => {

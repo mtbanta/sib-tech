@@ -47,11 +47,11 @@ test("the traced case (EQH, 2026-12-08): three sell orders filled, as Alpaca cou
 test("the summary line says 3 sells filled with the day's fills; every money line is exactly as before", () => {
   const before = formatSummary(input);
   const after = formatSummary({ ...input, sellFillOrderIds: sellFillIds(fills) });
-  assert.ok(before.includes(", 2 sells filled."), before);
-  assert.ok(after.includes(", 3 sells filled."), after);
-  assert.equal(after.replace(", 3 sells filled.", ", 2 sells filled."), before, "nothing else in the summary changes");
+  assert.ok(before.includes(", 2 sells filled\n"), before);
+  assert.ok(after.includes(", 3 sells filled\n"), after);
+  assert.equal(after.replace(", 3 sells filled\n", ", 2 sells filled\n"), before, "nothing else in the summary changes");
   assert.ok(after.includes("+0.48 from closed trades"), "4 shares bought at 52.00, sold at 52.12: the money is unchanged");
-  assert.ok(after.includes("- EQH: bought 4, sold 4, +0.48"), after);
+  assert.ok(after.includes("\n- Largest results: EQH +0.48\n"), after);
 });
 
 // The worker passes the fills' sell orders to the summary (a worker day on the simulated broker, as release-11's summary test).
@@ -77,6 +77,6 @@ test("the worker: the summary's sells count includes a sell order only Alpaca's 
   };
   await (r.worker as unknown as { summaryPhase(d: string): Promise<void> }).summaryPhase(D);
   const text = r.said("trading").join("\n");
-  assert.match(text, /1 entry orders sent \(1 filled\), 2 sells filled\./, text.slice(0, 600));
+  assert.match(text, /\n- 1 entry sent \(1 filled\), 2 sells filled\n/, text.slice(0, 600));
   assert.match(text, /\+0\.20 from closed trades/, "the money from the listing, unchanged");
 });

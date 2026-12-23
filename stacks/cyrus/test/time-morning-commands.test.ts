@@ -46,7 +46,8 @@ test("a weekend is recorded as not a trading day", async () => {
 test("the request message names every limit and says what silence means", async () => {
   const day = await ensureDay({ store: new MemoryStore(), broker: new FakeBroker() }, D);
   const text = formatLimitsRequest(day);
-  for (const w of ["position", "loss", "trades", "cap", "8:30 AM CT", "Monday 2026-11-02", "will not trade that day", "Until the `Armed` message", "orders a minute", "several commands in one message", "never an instruction to act"]) assert.ok(text.includes(w), w);
+  for (const w of ["position", "loss", "trades", "cap", "8:30 AM CT", "Monday 2026-11-02", "will not trade that day", "Orders a minute", "`help approve` explains", "never an instruction to act"]) assert.ok(text.includes(w), w);
+  for (const w of ["Until the `Armed` message", "several commands in one message", "Loosening is locked", "there is no daily total"]) assert.ok(helpTopic("approve").includes(w), `${w} (in \`help approve\` since 2026-12-23)`);
   assert.ok(!text.includes("Good morning"), "an evening request is not a good morning");
   assert.ok(formatLimitsRequest(day, "morning").includes("Good morning"));
 });
@@ -147,7 +148,7 @@ test("approve, with an overrule, before the open: approved only when all four ar
   // Michael's messaging fix of 2026-12-17: the reply is the day's summary (approved, nothing waiting); the old words are in `help approve`.
   assert.match(s.bot.last(), /^\*\*Monday 2026-11-02: set \(approved\)\*\*\n- Limits: position \$\d+, loss stop \$150, 5 orders a minute, borrowing cap 1 \(no borrowing\)\n/);
   assert.ok(!s.bot.last().includes("(waiting)") && !s.bot.last().includes("Not all decided yet"), s.bot.last());
-  assert.ok(helpTopic("approve").includes("approve cap: accepted.") && helpTopic("approve").includes("All four decided: trading is allowed within these"), helpTopic("approve"));
+  assert.ok(helpTopic("limits").includes("approve cap: accepted.") && helpTopic("limits").includes("All four decided: trading is allowed within these"), helpTopic("limits"));
   assert.equal(s.broker.count("setAccountConfig"), 0, "approving never touches Alpaca; the cap is set when the day is armed");
 });
 

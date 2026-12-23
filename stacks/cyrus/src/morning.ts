@@ -12,7 +12,9 @@ import { CONTROL_NOT_FLAT, CONTROL_STOP, setPhase, type DayRecord, type NotFlatS
 import { NOT_ADVICE, PAPER_ONLY } from "./discord.ts";
 import { LOAD_MAX_POSITION_USD, LOAD_NOTE_PHASE, LOAD_PHASE, LOAD_SWITCH_DEADLINE_MIN, isLoadDay, loadLine, loadState, loadWindow, loadWindowRules, parseLoadExits, type LoadExits } from "./load-mode.ts";
 import type { Say } from "./sells.ts";
-import { parseTrail, trailLine, trailSuffix, type TrailSettings } from "./trail.ts";
+import { parseTrail, storedTrail, trailLine, trailSuffix, type TrailSettings } from "./trail.ts";
+import { bracketShort, modeShort, settingLines, trailShort } from "./day-summary.ts";
+import { grouped } from "./message-look.ts";
 import { bracketLine, parseBracket, storedBracket, bracketInWords, type Bracket } from "./bracket.ts";
 import { cappedSuffix, parseCapped } from "./capped.ts";
 import { addMinutes, centralClock, dayWord, etDate, etInstant, sessionPhase } from "./time.ts";
@@ -228,31 +230,57 @@ export async function buildChecklist(deps: { store: Store; broker: Broker; feed:
 
 export type RequestKind = "evening" | "morning" | "reminder";
 
+// The words of the limits post that moved to `help approve` on 2026-12-23 (Michael: "details moved to `help <topic>`"), word for word.
+export const LIMITS_HELP: readonly string[] = [
+  "Reply here: `approve` accepts every limit as shown, `approve cap` accepts one, or change one with `position 1500`, `loss 150`, `trades 20`, `cap 2` (that also counts as your decision). You can send several commands in one message, one per line.",
+  "Until the `Armed` message 5 minutes before the open you can change any limit. After it, a limit can only be lowered (tightened), until the next evening post. Loosening is locked.",
+  "`trades` is the most orders I will send in any 60 seconds to open positions; there is no daily total. The loss stop is the main safety net.",
+];
+
+// Where the suggested values come from, on one line: the day he last approved each, or a new suggestion.
+export function suggestedFrom(day: Pick<DayRecord, "carried">): string {
+  const by = new Map<string, LimitName[]>();
+  for (const n of LIMIT_NAMES) {
+    const k = day.carried?.[n] ?? "";
+    by.set(k, [...(by.get(k) ?? []), n]);
+  }
+  const words = (k: string) => (k ? `from your approval for ${k}` : "new suggestion (no earlier approved value)");
+  return [...by].map(([k, names]) => (by.size === 1 ? words(k) : `${names.join(", ")} ${words(k)}`)).join("; ");
+}
+
+// The limits post (evening, morning while undecided, reminder) in the style of the approval reply (Michael, 2026-12-23): one limit a line.
 export function formatLimitsRequest(day: DayRecord, kind: RequestKind = "evening", checklist: string[] = [], calendar: string | null = null): string {
   const open = day.openAt ? centralClock(day.openAt) : "?";
+  const l = day.limits;
+  const mark = (n: LimitName) => (day.decided[n] ? "decided" : "waiting");
   const head =
     kind === "reminder"
-      ? `**Reminder: limits for ${dayWord(day.tradeDate)} are not all decided.** The market opens at ${open}.`
+      ? `**Reminder: limits for ${dayWord(day.tradeDate)} are not all decided** (opens ${open})`
       : kind === "morning"
-        ? `**Good morning. Limits for today, ${dayWord(day.tradeDate)} (market opens at ${open}): ${day.status === "approved" ? "all four are decided" : "NOT all decided yet"}.**`
-        : `**Suggested limits for ${dayWord(day.tradeDate)} (market opens at ${open}).** Nothing is approved until you reply.`;
+        ? `**Good morning. Limits for today, ${dayWord(day.tradeDate)}: ${day.status === "approved" ? "all four are decided" : "NOT all decided yet"}** (opens ${open})`
+        : `**Suggested limits for ${dayWord(day.tradeDate)}** (opens ${open})\nNothing is approved until you reply.`;
   return [
     head,
-    limitLines(day),
+    `- Position: at most $${l.maxPositionUsd} (${mark("position")})`,
+    `- Loss stop: $${l.dailyLossStopUsd} (${mark("loss")})`,
+    `- Orders a minute: ${l.maxTradesPerMinute} (${mark("trades")})`,
+    `- Borrowing cap: ${l.borrowingCap}${l.borrowingCap === 1 ? ", no borrowing" : ""} (${mark("cap")})`,
+    `- Suggested: ${suggestedFrom(day)}`,
+    `- Mode: ${modeShort(day)}`,
+    ...(storedBracket(day) ? [`- Bracket: ${bracketShort(day)}`] : []),
+    ...(storedTrail(day) ? [`- Trail: ${trailShort(day)}`] : []),
     // Michael's request of 2026-12-02: an upcoming holiday or early close (calendarNote), when the caller gives one.
-    ...(calendar ? ["", calendar] : []),
-    ...(checklist.length > 0 ? ["", "**Checklist**", ...checklist] : []),
-    "",
-    "Reply here: `approve` accepts every limit as shown, `approve cap` accepts one, or change one with `position 1500`, `loss 150`, `trades 20`, `cap 2` (that also counts as your decision). You can send several commands in one message, one per line.",
-    "Until the `Armed` message 5 minutes before the open you can change any limit. After it, a limit can only be lowered (tightened), until the next evening post. Loosening is locked.",
-    "`trades` is the most orders I will send in any 60 seconds to open positions; there is no daily total. The loss stop is the main safety net.",
-    `**If any limit is still undecided at the open, I will not trade that day.**`,
+    ...(calendar ? [`- ${calendar}`] : []),
+    ...(checklist.length > 0 ? ["**Checklist**", ...checklist] : []),
+    "Reply `approve` for all, or change one: `position 1500`, `loss 150`, `trades 20`, `cap 2`.",
+    "**If any limit is still undecided at the open, I will not trade that day.**",
+    "`help approve` explains the limits and when they can change.",
     // The footer rule (discord.ts): the evening post is research input; the full morning review and the reminder are not.
     kind === "evening" ? NOT_ADVICE : PAPER_ONLY,
   ].join("\n");
 }
 
-// The Armed message, one line (the speed release, decision 6). On a day whose load window Michael switched off (`ended`), it says
+// The Armed message, one fact a line (Michael, 2026-12-23; one line before). On a day whose load window Michael switched off (`ended`), it says
 // the window is off and the 75 dollar cap stays until the mid-day pause, rather than describing a window that will not run.
 // Michael's decision of 2026-12-02: on a normal day it names the first entry time (first-entry.ts); not on a load day, whose own rules apply.
 export function armedLine(day: DayRecord, cap: number, start: number, firstEntryMinutes?: number, listMinutes?: number): string {
@@ -261,13 +289,17 @@ export function armedLine(day: DayRecord, cap: number, start: number, firstEntry
   const span = w ? `${centralClock(w.start)} to ${centralClock(w.end)}` : "the load window";
   const load =
     s === "on"
-      ? ` **Load day:** in the load window, ${span} (no entries before it), ${loadWindowRules()}, at most ${LOAD_MAX_POSITION_USD} dollars a position and up to ${MAX_TRADES_PER_MINUTE_LOAD_DAY} orders a minute; after the mid-day pause, a normal day (your approved largest position, at most ${MAX_TRADES_PER_MINUTE} orders a minute).`
+      ? `**Load day:** in the load window, ${span} (no entries before it), ${loadWindowRules()}, at most ${LOAD_MAX_POSITION_USD} dollars a position and up to ${MAX_TRADES_PER_MINUTE_LOAD_DAY} orders a minute; after the mid-day pause, a normal day (your approved largest position, at most ${MAX_TRADES_PER_MINUTE} orders a minute).`
       : s === "ended"
-        ? ` Load window switched off: the normal placeholder, still at most ${LOAD_MAX_POSITION_USD} dollars a position until the mid-day pause, then a normal day.`
+        ? `Load window switched off: the normal placeholder, still at most ${LOAD_MAX_POSITION_USD} dollars a position until the mid-day pause, then a normal day.`
         : "";
   const first = firstEntryClause(day, firstEntryMinutes, listMinutes);
-  return `Armed for ${dayWord(day.tradeDate)}: cap ${cap}, long only, the day starts at ${start.toFixed(2)} dollars${bracketSuffix(day)}${trailSuffix(day)}${cappedSuffix(day)}${first ? `; ${first}` : ""}.${load}`;
+  // Each suffix ("; bracket: ...") is a fact of its own here.
+  const facts = [bracketSuffix(day), trailSuffix(day), cappedSuffix(day)].filter(Boolean).map((s) => s.replace(/^; /, ""));
+  return [`**Armed for ${dayWord(day.tradeDate)}**`, `- Borrowing cap ${cap}, long only`, `- The day starts at $${grouped(start)}`, ...[...facts, first, load].filter(Boolean).map((s) => `- ${upperFirst(s!)}`)].join("\n");
 }
+
+const upperFirst = (s: string): string => `${s.slice(0, 1).toUpperCase()}${s.slice(1)}`;
 
 // A checklist line that needs no attention (stop flag off, account flat, long only at Alpaca, the feed). The others are warnings.
 const routineCheck = (l: string) => l.startsWith("- Stop flag: off") || l.startsWith("- Account: flat") || (l.startsWith("- Borrowing cap at Alpaca right now:") && l.includes(", long only.")) || l.startsWith("- Price feed:");
@@ -278,20 +310,21 @@ const bracketSuffix = (day: DayRecord): string => {
   return b && !isLoadDay(day) ? `; bracket: ${bracketInWords(b)}` : "";
 };
 
-// The speed release (decision 6, "one limits post"): the morning review of a day whose four limits are all decided is ONE line,
-// with the values, the mode and the Armed time. Any checklist line that needs attention (the stop flag on, positions held,
+// The speed release (decision 6, "one limits post"): the morning review of a day whose four limits are all decided is short, the settings
+// and the Armed time, one fact a line since Michael's request of 2026-12-23. Any checklist line that needs attention (the stop flag on, positions held,
 // shorting on, something unreadable) follows it, one line each. A day with anything undecided still gets the full post.
 export function formatMorningLine(day: DayRecord, checklist: string[] = [], firstEntryMinutes?: number, listMinutes?: number): string {
   const open = day.openAt ? centralClock(day.openAt) : "?";
   const first = firstEntryClause(day, firstEntryMinutes, listMinutes);
   const armedAt = day.openAt ? centralClock(addMinutes(day.openAt, -5)) : "?";
   const warnings = checklist.filter((l) => !routineCheck(l));
-  return [`**Good morning: ${dayWord(day.tradeDate)}**, all four limits decided (${describeLimits(day.limits)}); ${loadLine(day).replace(/^5\. mode: /, "mode: ")}${bracketSuffix(day)}${trailSuffix(day)}${cappedSuffix(day)}. Armed at ${armedAt}, market opens ${open}${first ? `, ${first}` : ""}. Change a limit before Armed, or type \`limits\` for the list.`, ...warnings].join("\n");
+  return [`**Good morning: ${dayWord(day.tradeDate)}, all four limits decided**`, ...settingLines(day), `- Armed at ${armedAt}, market opens ${open}`, ...(first ? [`- ${upperFirst(first)}`] : []), ...warnings, "Change a limit before Armed. `help approve` explains them."].join("\n");
 }
 
 // The commands `help <command>` explains (Michael's messaging fix of 2026-12-17): the day settings, whose replies are now the day's summary.
-// `limits`, `position`, `loss`, `trades` and `cap` give the same words as `approve`.
-export const HELP_TOPICS = ["approve", "limits", "position", "loss", "trades", "cap", "bracket", "pair", "capped", "trail", "r1", "load"] as const;
+// `position`, `loss`, `trades` and `cap` give the same words as `limits`. Since Michael's request of 2026-12-23 also `afternoon` (the
+// afternoon load window), `pause`, `list` and `summary`: the words that left the routine messages.
+export const HELP_TOPICS = ["approve", "limits", "position", "loss", "trades", "cap", "bracket", "pair", "capped", "trail", "r1", "load", "afternoon", "pause", "list", "summary"] as const;
 export type HelpTopic = (typeof HELP_TOPICS)[number];
 
 export type Command =

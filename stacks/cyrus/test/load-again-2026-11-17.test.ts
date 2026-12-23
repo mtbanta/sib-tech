@@ -63,7 +63,7 @@ test("a load day: flatten during the window, then `load afternoon` again: a fres
   assert.ok(events.some((e) => e.e === "load_afternoon_ended_early" && e.d.by === "flatten"));
   r.ownerSays("load afternoon", "16:55:00");
   await r.at("16:55:05");
-  const line = r.said("commands").find((t) => t.startsWith("Afternoon load window on again"));
+  const line = r.said("commands").find((t) => t.startsWith("**Afternoon load window on again"));
   assert.ok(line, r.said("commands").join(" | "));
   assert.match(line!, /until 11:25 AM CT/);
   assert.match(line!, /Stop cleared/);
@@ -119,7 +119,7 @@ test("a normal morning: flatten during the window, then `load afternoon` again r
   r.ownerSays("load afternoon", "16:40:00");
   await r.at("16:40:05");
   await r.at("16:40:10");
-  assert.ok(r.said("commands").some((t) => t.startsWith("Afternoon load window on until")), r.said("commands").join(" | "));
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Afternoon load window on until")), r.said("commands").join(" | "));
   const first = (await r.store.getDay(D))!.phases[LOAD_AFTERNOON_PHASE]!;
   r.ownerSays("flatten", "16:50:00");
   await r.at("16:50:05");
@@ -129,7 +129,7 @@ test("a normal morning: flatten during the window, then `load afternoon` again r
   await r.at("16:55:05");
   await r.at("16:55:10");
   assert.equal(r.screenOpts.filter((o: any) => o?.load).length, screens + 1, "the screen ran again");
-  assert.ok(r.said("commands").some((t) => t.startsWith("Afternoon load window on again")), r.said("commands").join(" | "));
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Afternoon load window on again")), r.said("commands").join(" | "));
   const day = (await r.store.getDay(D))!;
   assert.notEqual(day.phases[LOAD_AFTERNOON_PHASE], first);
   assert.equal(day.phases[LOAD_AFTERNOON_PREVIOUS_PHASE], first);
@@ -148,7 +148,7 @@ test("a stop during the window, its close-out at the window's end, then `load af
   r.ownerSays("load afternoon", "17:15:00");
   await r.at("17:15:05");
   await r.at("17:15:30");
-  assert.ok(r.said("commands").some((t) => t.startsWith("Afternoon load window on again")), r.said("commands").slice(-3).join(" | "));
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Afternoon load window on again")), r.said("commands").slice(-3).join(" | "));
   assert.equal((await r.store.getDay(D))!.phases[AFTERNOON_FLAT_PHASE], "", "the earlier window's flat mark cleared");
   assert.equal((await readPause(r.store, D))!.on, false, "trading resumed in the new window");
   await r.at("17:45:06");

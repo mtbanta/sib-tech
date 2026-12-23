@@ -512,8 +512,8 @@ test("shown in status, the morning line and the Armed line, the way trail is; no
   assert.ok(offAgain.length < 2000, `the status reply fits one Discord message: ${offAgain.length}`);
   await w.send("capped on");
   const day = (await w.store.getDay(D))!;
-  assert.match(formatMorningLine(day), /; bracket: stop 1%, take-profit 2%; capped entries: cushion 0\.2%\. Armed at/);
-  assert.match(armedLine(day, 1, 20000), /; bracket: stop 1%, take-profit 2%; capped entries: cushion 0\.2%\./);
+  assert.match(formatMorningLine(day), /\n- Bracket: stop 1%, take-profit 2%\n[\s\S]*\n- Capped entries: [^\n]*0\.2%[^\n]*\n[\s\S]*\n- Armed at/);
+  assert.match(armedLine(day, 1, 20000), /\n- Bracket: stop 1%, take-profit 2%\n- Capped entries: cushion 0\.2%$/);
   // Off, a load day, or no bracket: no suffix; status says why it is not used.
   const plain = { ...day, phases: { ...day.phases, [CAPPED_PHASE]: "off" } } as DayRecord;
   assert.equal(cappedSuffix(plain), "");

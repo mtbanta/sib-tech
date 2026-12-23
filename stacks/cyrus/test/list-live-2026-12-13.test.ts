@@ -149,7 +149,7 @@ test("on: 8:15 builds the watch set (no daily-bar list), stores it with the name
   const day = await m.day();
   assert.ok(day!.phases.screen);
   assert.deepEqual(day!.liveList ?? [], []);
-  assert.ok(m.r.said("trading").some((t) => /Today's watch set: 40 names.*built at 8:45 AM/.test(t)));
+  assert.ok(m.r.said("trading").some((t) => /^\*\*Today's watch set: 40 names\*\*\n.*\n- The live list is built from them at 8:45 AM/.test(t)));
 });
 
 test("on: at Armed the hold is written before the stream starts, and the stream carries only the top 30 of the watch set", async () => {
@@ -198,7 +198,7 @@ test("the list step: the open watch runs from the open; at the list time the lis
   assert.match(day!.phases[LIST_TIME_PHASE]!, /\|done\|2$/);
   assert.match(day!.phases[LIST_WRITTEN_PHASE]!, /\|list_time\|2$/);
   assert.deepEqual(m.r.streamSymbols.at(-1), ["WAB", "WAA"]);
-  assert.ok(m.r.said("trading").some((t) => /Today's live list \(2\), built at 8:45 AM/.test(t)));
+  assert.ok(m.r.said("trading").some((t) => /^\*\*Session 1 list \(8:45 AM CT\): 2 names\*\*\nWAB \+[\d.]+  WAA \+[\d.]+\n/.test(t)));
   m.r.broker.clock = { isOpen: true, timestamp: "", nextOpen: "", nextClose: "2026-11-02T21:00:00Z" };
   await m.r.ramp("WAA", [51, 51.01, 51.02, 51.03, 51.04, 51.05, 51.06, 51.07, 51.08, 51.09, 51.1, 51.11, 51.12, 51.13], "14:46:00");
   assert.ok(m.r.broker.count("submitEntry") > 0, "an entry once the list is written");

@@ -25,7 +25,7 @@ async function approvedDay(loadDay: boolean) {
   await r.at("13:30:00");
   await r.at("14:15:00");
   await r.at("14:25:00");
-  assert.ok(r.said("commands").some((t) => t.startsWith("Armed for Monday 2026-11-02")), r.said("commands").join(" | "));
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Armed for Monday 2026-11-02")), r.said("commands").join(" | "));
   r.broker.clock = { ...r.broker.clock, isOpen: true };
   return r;
 }

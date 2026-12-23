@@ -179,6 +179,11 @@ export function flatNextLine(o: { until: string; last: string; sameEnd: boolean;
   return `Next: this pause's own live list is built from the minutes before it; once it is posted in trading, send \`go\` to resume${tail}. A deploy before ${o.until} ends the pause on its own, unless you send \`hold\` or the list ends empty or cannot be built (then \`go\` is refused and a deploy keeps the pause on); a deploy before the list is in force ends the pause with no list for this session.`;
 }
 
+// The same, short, for the pause summary (Michael, 2026-12-23): the full sentence above, with what a deploy does, is in `help pause`.
+export function flatNextShort(o: { last: string; pauseLists: boolean }): string {
+  return `send \`go\` ${o.pauseLists ? "once the list posts" : "to resume"}; last entry ${o.last}`;
+}
+
 // Answer 4: the list built at the second pause's time while the first pause is still on never ends the pause by itself.
 // Michael's decision 1 of 2026-12-14 (wording only; group 2 round 4 note of piece 5): a mid-day deploy before the automatic-resume time also
 // ends the pause on this list (the start-up's "resume", unless `hold` is set), so the line names it while that time is still ahead (`until`,
