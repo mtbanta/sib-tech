@@ -1,4 +1,4 @@
-# Proposal: the two paper tests at Alpaca (written 2026-12-23, changed after group 1's round 1)
+# Proposal: the two paper tests at Alpaca (written 2026-12-23, changed after group 1's rounds 1 and 2)
 
 For Michael to decide. The builder's words. The script is written and has **not been run**; it is tested only against a made-up Alpaca. Paper only. Research input for a human decision, never an instruction to act.
 
@@ -45,7 +45,7 @@ Alpaca's answers are recorded word for word. If a sell for 2 is taken, it is can
 `--with-market-sell` adds one step: a **market** sell for 2.
 
 - **What it adds:** it is the kind of order the stack itself sends.
-- **What it risks:** if Alpaca took it, it would **fill at once and leave the account short 1 share. The cancel would come too late to prevent it.** You would have to close the short by hand.
+- **What it risks:** if Alpaca took it, it would **fill at once and leave the account short 1 share. The cancel would come too late to prevent it.** You would have to close the short by hand. If its answer is lost and it lands only after the clean-up has sold the 1 share, the short is **2 shares**.
 - **Recommendation:** leave it out. The two limit sells already ask whether Alpaca checks the number of shares. That it checks a market sell the same way is then likely, but still a guess.
 
 ## Paused or stopped
@@ -113,6 +113,7 @@ If the script does not say "The account is flat", **leave the worker stopped and
 |---|---|
 | The account ends **short** | The script says so loudly and does not buy back: closing a short is yours by entry 212. The worker cannot close one either |
 | A sell for 2 gets **no answer**, and Alpaca does not know it | It could still arrive later. The script looks again after 5, 10 and 20 more seconds. If it is still unknown, it never says all clear: it names the order and asks you to look at Orders and Positions again before the worker is started |
+| The **clean-up's own sale** gets no answer | If Alpaca does not know it for 6 seconds, a second sale is sent, so that the share is not left without a stop. If the first then lands late after all and Alpaca takes it, the account ends **short**: the script says so loudly and exits with code 3, and you close it by hand |
 | Trading in the stock is **halted** | The sale of the 1 share stays open at Alpaca, and the script says "not shown flat" |
 | The Mac sleeps, loses its connection or the script is killed | One share may stay, with no stop. Close it by hand |
 | Ctrl-C, an error or a time-out | The clean-up still runs. It sells at most what Alpaca says is held |
@@ -120,11 +121,19 @@ If the script does not say "The account is flat", **leave the worker stopped and
 
 ## The yes needed
 
-One for each run. The script refuses a yes that does not hold the run's date (as 2026-12-29) and the test's name, or that names both tests, and it uses one yes only once. For Test B, for example:
+One for each run, and **one run of each test a day**: a second run that day is refused, however the yes is worded.
 
-> Yes, run oversize-sell once on 2026-12-29 in the 12:30 pause. As a one-time exception you may stop and start the worker during market hours with flyctl, and the script may read the Fly token to check that the worker is stopped. I know its orders do not go through the stack's gate and that it does not check my stop, the loss stop or the approved limits; you check the day's record first. If it ends short, I close it by hand.
+The script looks for one exact sentence. It must end with a full stop right after the last word shown, and "yes, run" may stand only once in your message. Capitals and line breaks do not matter. A "no" or "not" before the sentence makes the script refuse.
 
-To include the market sell, the yes must also name it (the script looks for the words "market sell"), for example: "Include the market sell for 2; I know it would leave a short if Alpaca took it."
+**Without the market sell (recommended).** To copy, all on one line:
+
+    Yes, run oversize-sell once on 2026-12-29. You may stop and start the worker during market hours for it with flyctl, as a one-time exception. The script may read the Fly token to check that the worker is stopped. I know its orders do not go through the stack's gate and that it does not check my stop, the loss stop or the approved limits; the builder checks the day's record first. If it ends short, I close it by hand.
+
+**With the market sell.** To copy, all on one line:
+
+    Yes, run oversize-sell once on 2026-12-29 and include the market sell for 2. I know it leaves the account short at once if Alpaca takes it, and I close that by hand. You may stop and start the worker during market hours for it with flyctl, as a one-time exception. The script may read the Fly token to check that the worker is stopped. I know its orders do not go through the stack's gate and that it does not check my stop, the loss stop or the approved limits; the builder checks the day's record first.
+
+The command and the yes must match: the script refuses `--with-market-sell` without the second sentence, and refuses the second sentence without `--with-market-sell`. For another day, change the date. The script checks only that sentence; the builder checks that the rest is there.
 
 ## Questions for you
 

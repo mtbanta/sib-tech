@@ -8,7 +8,7 @@ import { VirtualClock } from "./trail-trials-fake.ts";
 const FINAL = new Set(["filled", "canceled", "expired", "rejected", "replaced"]);
 const START = Date.parse("2026-12-28T18:35:00Z"); // Monday, 12:35 PM Central
 const CLOSE = Date.parse("2026-12-28T21:00:00Z");
-export const yesFor = (test: string, market = false) => `Discord commands, 12:20 PM CT: yes, run ${test} once on 2026-12-28${market ? ", with the market sell" : ""}`;
+export const yesFor = (test: string, market = false) => `Discord commands, 12:20 PM CT on 2026-12-27: Yes, run ${test} once on 2026-12-28${market ? " and include the market sell for 2" : ""}.`;
 
 export interface Fault {
   when: (r: any) => boolean;

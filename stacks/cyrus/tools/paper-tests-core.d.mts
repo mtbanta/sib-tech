@@ -14,7 +14,8 @@ export function yesProblem(yes: any, date: string, test: string, market: boolean
 export function machinesProblem(machines: any): string | null;
 export function quoteOf(snap: any, nowMs: number): { bid: number; ask: number; ageMs: number } | null;
 export function quantityRefusal(r: { refused: boolean; status: number; json: any }): boolean;
-export function runTag(date: string, test: string, yes: string): string;
+export function runTag(date: string, test: string): string;
+export function yesSentence(date: string, test: string, market: boolean): string;
 export interface PaperTestDeps {
   http: (r: { host: "trade" | "data"; method: string; path: string; body: any; timeoutMs: number }) => Promise<{ status: number; json: any }>;
   fly: () => Promise<any>;

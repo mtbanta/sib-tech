@@ -6,7 +6,8 @@
 //   node <clone>/stacks/cyrus/tools/paper-tests.mjs --test <linked-exits|oversize-sell> --michael-yes "<where and when he wrote it, and its words>"
 //        --date YYYY-MM-DD --dir <clone>/stacks/cyrus --reviewed <commit> --out <new file outside the repo> [--symbol BAC]
 //        [--with-market-sell]   oversize-sell only: also a MARKET sell for 2, which would leave a short if Alpaca took it
-// The yes must hold the run's date and the test's name, and the words "market sell" when that is asked for.
+// The yes must hold one exact sentence (yesSentence in the core): "Yes, run oversize-sell once on 2026-12-29." or, with --with-market-sell,
+// "Yes, run oversize-sell once on 2026-12-29 and include the market sell for 2." One run of each test a day.
 //
 // Run it only from a clean clone of the reviewed commit, with the worker stopped (it refuses otherwise). It never stops or starts the worker.
 // Exit codes: 0 done and flat, 2 refused, 3 not shown flat, a short, an error or an incomplete record. Ctrl-C ends the test and cleans up.

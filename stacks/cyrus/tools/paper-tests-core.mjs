@@ -9,12 +9,14 @@
 //   - At most MAX_BODY_SENDS orders and changes in a test, and CLEANUP_SALES sales in its clean-up, which are counted apart so they always have room.
 //   - Every order and change is sent once, never again. A cancel of one order goes at most twice. Every wait has a limit and growing gaps.
 //   - The market sell for 2 goes only when asked for (`--with-market-sell`): if Alpaca took it, it would fill at once and leave a short.
-//   - Client ids start with `ptest-`, never with the worker's `cyrus-`, and are made from the date, the test and the yes, so one yes runs once a day.
+//   - Client ids start with `ptest-`, never with the worker's `cyrus-`, and are made from the date and the test alone, so each test
+//     runs at most once a day, whatever the yes says (a run counts once its buy has reached Alpaca).
 //   - The clean-up runs after anything was sent, however the test ended. It sells at most the least of: the run's own shares, the shares Alpaca says are
 //     held, and those Alpaca says are free. It never sells while an order of the run is still open or an answer is still unclear.
 //   - An order that got no answer and that Alpaca then did not know is never forgotten: with one left the run is never called flat (exit code 3).
+//   - KNOWN AND NOT PREVENTED: if the first clean-up sale gets no answer and Alpaca does not know it for 6 seconds, a second one is sent. If the first
+//     then lands late after all and Alpaca takes it, the account ends short: exit code 3 and a loud message, for Michael to close by hand.
 //   - The account itself (/v2/account) is never read, and records hold only the named fields below.
-import { createHash } from "node:crypto";
 import { pageOrders } from "../src/order-pages.ts";
 import { entryBody, replaceBody, sellBody } from "./trail-trials-core.mjs";
 
@@ -60,14 +62,24 @@ export function answerOf(status, json, scrub) {
   return out;
 }
 
-// Why this yes does not fit this run, or null. It must name the run's date and its test (and not the other test), and the market sell when that is asked for.
+// The one sentence a yes must hold, whatever else it says (where and when he wrote it, what else he allows).
+export const yesSentence = (date, test, market) => `Yes, run ${test} once on ${date}${market ? " and include the market sell for 2" : ""}.`;
+// Why this yes does not fit this run, or null. Capitals, repeated spaces and line breaks do not matter. The sentence must be there whole and end there (a
+// full stop, or the end of the text), so nothing like "without" or "but not" can follow it; "yes, run" may stand in the text only once, so one text never
+// serves two dates or two tests; and the market sell must be in the yes exactly when it is in the command. A "no" or "not" before the sentence, or a
+// "do not run" (send, include, start) after it, refuses too.
 export function yesProblem(yes, date, test, market) {
-  const y = String(yes ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+  const y = String(yes ?? "").toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, " ").trim();
   if (y.length < 12) return 'no written yes from Michael: refused without --michael-yes "<where and when he wrote it, and its words>"; one written yes for each run';
-  if (!y.includes(date)) return `the yes does not name the run's date (${date})`;
-  if (!y.includes(test)) return `the yes does not name the test (${test})`;
-  if (Object.keys(TESTS).some((t) => t !== test && y.includes(t))) return "the yes names both tests; each run needs its own";
-  if (market && !y.includes("market sell")) return 'the yes does not name the "market sell", which --with-market-sell needs';
+  const needs = `the yes must hold this exact sentence: "${yesSentence(date, test, market)}"`;
+  if (y.split("yes, run").length !== 2) return `${needs}, and "yes, run" only once`;
+  if (!market && y.includes("include the market sell for 2")) return "the yes speaks of the market sell for 2 and the command does not (--with-market-sell); they must match";
+  const sentence = yesSentence(date, test, market).toLowerCase().slice(0, -1);
+  const at = y.indexOf(sentence);
+  if (at < 0) return needs;
+  if (!/^(?:\.(?!\w)|$)/.test(y.slice(at + sentence.length))) return `${needs}, ending there`;
+  if (/\b(?:no|not|never|nor|neither|without|unless|cannot|\w+n't)\b/.test(y.slice(0, at))) return `${needs}, with no "no" or "not" before it`;
+  if (/\b(?:not|never|cannot|\w+n't) (?:run|send|include|start)\b/.test(y.slice(at + sentence.length))) return "the yes takes itself back further on";
   return null;
 }
 
@@ -105,7 +117,7 @@ export function parseArgs(argv) {
 }
 
 export function planLines(test, symbol, market = false) {
-  const start = ["PLAN ONLY: nothing is read, sent or called.", `Test ${test} on 1 share of ${symbol}, Alpaca paper only.`, "First, all of these or it refuses: Michael's yes; today's date; the yes not used yet; Fly shows every worker machine stopped, twice; the market open with 30 minutes or more left; no positions; no open orders; shorting off; a fresh price from 5 to 75 dollars. The machines are read once more just before the buy."];
+  const start = ["PLAN ONLY: nothing is read, sent or called.", `Test ${test} on 1 share of ${symbol}, Alpaca paper only.`, "First, all of these or it refuses: Michael's yes; today's date; this test not run yet today; Fly shows every worker machine stopped, twice; the market open with 30 minutes or more left; no positions; no open orders; shorting off; a fresh price from 5 to 75 dollars. The machines are read once more just before the buy."];
   const body =
     test === "linked-exits"
       ? ["1. Buy 1 share at market with a take-profit 5 percent above and a stop 5 percent below.", "2. Change the take-profit to 4 percent above; read both exits.", "3. Change the stop to 4 percent below; read both exits.", "4. Change the take-profit to 1 cent under the bid, as the close-out does, so it sells (one more change at a fresh price if it does not).", "5. Send no cancel, and look for up to 10 seconds whether Alpaca cancels the stop on its own."]
@@ -130,14 +142,14 @@ export function quoteOf(snap, nowMs) {
   return { bid, ask, ageMs: age };
 }
 
-export const runTag = (date, test, yes) => `${PREFIX}${date.replaceAll("-", "")}-${TESTS[test]}-${createHash("sha256").update(yes.trim().toLowerCase().replace(/\s+/g, " ")).digest("hex").slice(0, 10)}`;
+export const runTag = (date, test) => `${PREFIX}${date.replaceAll("-", "")}-${TESTS[test]}`;
 
 class End extends Error {}
 
 export class PaperTestRunner {
   constructor(d) {
     this.d = d;
-    this.tag = runTag(d.date, d.test, d.yes);
+    this.tag = runTag(d.date, d.test);
     this.known = new Map(); // order id -> its last read
     this.unclear = new Map(); // client id -> { kind, n, first, last }
     this.dropped = new Map(); // client id -> kind: no answer came, and Alpaca did not know it later; it may still land
@@ -336,8 +348,8 @@ export class PaperTestRunner {
     if (a.open === null) out.push("the open orders could not be read");
     else if (a.open.length) out.push(`orders are open (${a.open.length})`);
     const used = await this.read(`/v2/orders:by_client_order_id?client_order_id=${this.tag}-buy`);
-    if (used.ok) out.push("this yes has already been used for a run today; each run needs its own");
-    else if (used.status !== 404) out.push("whether this yes was already used could not be read");
+    if (used.ok) out.push("this test has already been run today; one run of each test a day");
+    else if (used.status !== 404) out.push("whether this test was already run today could not be read");
     const p = await this.price();
     if (!p) out.push(`no fresh, narrow quote for ${d.symbol}`);
     else if (!(p.bid >= MIN_PRICE && p.ask <= MAX_PRICE)) out.push(`the price is outside ${MIN_PRICE} to ${MAX_PRICE} dollars`);

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { answerOf, BODY_MS, CLEANUP_MS, CLEANUP_SALES, machinesProblem, MAX_BODY_SENDS, parseArgs, planLines, quoteOf, runTag } from "../tools/paper-tests-core.mjs";
+import { answerOf, BODY_MS, CLEANUP_MS, CLEANUP_SALES, machinesProblem, MAX_BODY_SENDS, parseArgs, planLines, quoteOf, runTag, yesProblem, yesSentence } from "../tools/paper-tests-core.mjs";
 import { rig, yesFor, type Fake, type Rig } from "./paper-tests-fake.ts";
 
 const A = "linked-exits";
@@ -42,8 +42,8 @@ function always(r: Rig, o: { flat?: boolean } = {}) {
 test("every check that fails refuses before anything is sent", async () => {
   const cases: Array<[string, (f: Fake) => void, any, RegExp]> = [
     ["no yes", () => undefined, { yes: "" }, /no written yes/],
-    ["another test's yes", () => undefined, { yes: yesFor(B) }, /does not name the test/],
-    ["another day's yes", () => undefined, { yes: yesFor(A).replace("-28", "-27") }, /does not name the run's date/],
+    ["another test's yes", () => undefined, { yes: yesFor(B) }, /exact sentence: "Yes, run linked-exits once on 2026-12-28\."/],
+    ["another day's yes", () => undefined, { yes: yesFor(A).replace("-28", "-27") }, /exact sentence/],
     ["the market sell with linked exits", () => undefined, M, /goes only with oversize-sell/],
     ["this Mac's clock 31 s off", (f) => (f.clockOffMs = 31_000), {}, /more than 30 seconds/],
     ["this Mac's clock 31 s off the other way", (f) => (f.clockOffMs = -31_000), {}, /more than 30 seconds/],
@@ -67,7 +67,7 @@ test("every check that fails refuses before anything is sent", async () => {
     ["an order open", (f) => f.mk({ side: "buy", qty: "1", type: "limit", client_order_id: "cyrus-1" }), {}, /orders are open/],
     ["an old order open", (f) => f.mk({ side: "buy", qty: "1", type: "limit", client_order_id: "cyrus-1", submitted_at: "2026-09-01T15:00:00Z" }), {}, /orders are open/],
     ["open orders unread", (f) => f.faults.push({ when: (x) => /^\/v2\/orders\?status=open/.test(x.path), what: "500" }), {}, /open orders could not be read/],
-    ["the yes already used", (f) => f.mk({ side: "buy", qty: "1", status: "filled", client_order_id: `${runTag("2026-12-28", A, yesFor(A))}-buy` }), {}, /already been used/],
+    ["the test already run today", (f) => f.mk({ side: "buy", qty: "1", status: "filled", client_order_id: `${runTag("2026-12-28", A)}-buy` }), {}, /already been run today/],
     ["whether it was used unread", (f) => f.faults.push({ when: (x) => /by_client_order_id/.test(x.path), what: "500" }), {}, /could not be read/],
     ["an old quote", (f) => (f.quoteAgeMs = 11_000), {}, /quote/],
     ["too dear", (f) => (f.bid = 80), {}, /outside/],
@@ -114,10 +114,9 @@ test("arguments: the exact test name, a yes, and nothing unknown", () => {
   assert.equal(parseArgs(["--plan", "--test", A]).plan, true);
   assert.equal(parseArgs(ok).market, false);
   const yes = (y: string, ...more: string[]) => parseArgs([...without("--michael-yes"), "--michael-yes", y, ...more]).problem;
-  assert.match(yes("Discord commands, 12:20 PM CT: yes, run oversize-sell"), /does not name the run's date/);
-  assert.match(yes("Discord commands: yes, run the test on 2026-12-28"), /does not name the test/);
-  assert.match(yes("run oversize-sell and linked-exits on 2026-12-28"), /names both/);
-  assert.match(yes(YES, "--with-market-sell"), /does not name the "market sell"/);
+  assert.match(yes("Discord commands, 12:20 PM CT: yes, run oversize-sell"), /exact sentence/);
+  assert.match(yes(YES, "--with-market-sell"), /exact sentence: "Yes, run oversize-sell once on 2026-12-28 and include the market sell for 2\."/);
+  assert.match(yes(yesFor(B, true)), /they must match/);
   assert.equal(yes(yesFor(B, true), "--with-market-sell"), undefined);
   assert.match(parseArgs(["--plan", "--test", A, "--with-market-sell"]).problem, /only with oversize-sell/);
 });
@@ -130,8 +129,7 @@ test("small rules: machines, quotes, answers, tags", () => {
   for (const x of [q(0, 1), q(49.5, 49.4), q(49.5, 50.5), q(49.5, 49.51, 10_001), quoteOf(null, 1)]) assert.equal(x, null);
   const a = answerOf(403, { code: 1, message: "account 123ABC is restricted; account number: 77Z", account_id: "no", available: "1" }, String);
   assert.deepEqual(a, { status: 403, code: 1, message: "account <removed> is restricted; account <removed>", available: "1" });
-  assert.equal(runTag("2026-12-28", A, " " + YES.toUpperCase().replace(" ", "  ")), runTag("2026-12-28", A, YES), "the same yes written with other spaces is the same yes");
-  assert.notEqual(runTag("2026-12-28", A, YES), runTag("2026-12-28", B, YES));
+  assert.equal(new Set([runTag("2026-12-28", A), runTag("2026-12-28", B), runTag("2026-12-29", A), runTag("2026-12-29", B)]).size, 4);
 });
 
 test("the runner file: --plan prints and calls nothing; what it refuses, it refuses before the key file", () => {
@@ -660,5 +658,145 @@ test("an order read as finished never goes back to an earlier state by a slower 
   for (const [status, want] of [["new", "new"], ["canceled", "canceled"], ["new", "canceled"], ["pending_cancel", "canceled"], ["filled", "filled"]]) {
     (r.runner as any).track({ ...o, status });
     assert.equal(known(), want);
+  }
+});
+
+// ---- added after group 1's round 2 ----
+test("the yes: one exact sentence, once, not taken back, and the market sell in it exactly when it is in the command", () => {
+  const D = "2026-12-29";
+  const plain = "Yes, run oversize-sell once on 2026-12-29.";
+  const risky = "Yes, run oversize-sell once on 2026-12-29 and include the market sell for 2.";
+  assert.equal(yesSentence(D, B, false), plain);
+  assert.equal(yesSentence(D, B, true), risky);
+  const ok = (y: string, market: boolean) => assert.equal(yesProblem(y, D, B, market), null, y);
+  const no = (y: string, market: boolean) => assert.equal(typeof yesProblem(y, D, B, market), "string", `${market}: ${y}`);
+  for (const [y, market] of [[plain, false], [risky, true]] as const) {
+    ok(y, market);
+    no(y, !market);
+    ok(y.slice(0, -1), market); // the end of the text ends the sentence too
+    ok(y.toUpperCase(), market);
+    ok(y.replaceAll(" ", "  "), market);
+    ok(y.replaceAll(" ", "\n"), market);
+    ok(y.replace("oversize-sell once", "oversize-sell\r\n\t once"), market);
+    ok(`Discord commands, 9:10 PM CT on 2026-12-28: "${y}" The orders do not go through the stack's gate, and it does not check my stop.`, market);
+    for (const before of ["No, ", "Do not: ", "Don't. ", "Don\u2019t: ", "Never: ", "I did not write: ", "No.\n"]) no(before + y, market);
+    for (const end of [" without the market sell.", ", but not today.", ", without the market sell.", " or 2026-12-30.", "5.", " if it is quiet.", ".5"]) no(y.slice(0, -1) + end, market);
+    for (const after of [" Do not send the market sell.", " Do not run it.", " Please don't include it.", " On second thought, never run this."]) no(y + after, market);
+    no(`${y} ${y}`, market);
+    no(`${y} Yes, run oversize-sell once on 2026-12-30.`, market);
+    no(`Yes, run oversize-sell once on 2026-12-30. ${y}`, market);
+    no(`${y} Yes, run linked-exits once on 2026-12-29.`, market);
+    no(y.replace("oversize-sell", "linked-exits"), market);
+    no(y.replace("2026-12-29", "2026-12-28"), market);
+    no(y.replace("once ", ""), market);
+    no(y.replace("Yes, run", "Yes run"), market);
+  }
+  // The reviewer's texts.
+  no("Yes, run oversize-sell once on 2026-12-29, without the market sell.", true);
+  no("Yes, run oversize-sell once on 2026-12-29. Do not send the market sell.", true);
+  no("No, do not run oversize-sell on 2026-12-29", false);
+  // Anything between the date and "and include".
+  for (const x of [",", " in the 12:30 pause", " do not"]) no(risky.replace(" and include", `${x} and include`), true);
+  no(plain + " And include the market sell for 2.", true);
+  no(plain + " Do not include the market sell for 2.", false);
+  for (const y of ["", null, undefined, "yes", 7]) no(y as any, false);
+});
+
+test("a second run of a test on the same day is refused, however the yes is worded, with or without the market sell", async () => {
+  const first = rig(B);
+  assert.equal((await first.runner.run()).code, 0);
+  const buy = first.buys()[0]!.body.client_order_id;
+  assert.equal(buy, "ptest-20261228-B-buy");
+  for (const more of [{ yes: "In the session, a new message: Yes, run oversize-sell once on 2026-12-28. Thanks." }, M]) {
+    const again = rig(B, (f) => f.mk({ side: "buy", qty: "1", status: "filled", client_order_id: buy }), more);
+    const res = await again.runner.run();
+    assert.equal(res.code, 2);
+    assert.match(res.refused!.join(), /already been run today/);
+    assert.equal(again.sent("POST").length, 0);
+  }
+  const other = rig(A, (f) => f.mk({ side: "buy", qty: "1", status: "filled", client_order_id: buy }));
+  assert.equal((await other.runner.run()).code, 0, "the other test may still run");
+});
+
+// The last looks: what a request for an order's name brings, once the clean-up's last sale is out.
+const asks = (x: any, which: RegExp) => /by_client_order_id/.test(x.path) && which.test(x.path);
+
+test("last looks: done once a run; an order found is no longer named, one still unknown is", async () => {
+  const r = rig(B, (f) => { f.oversize = "take"; f.faults.push({ when: (x) => /-x1$/.test(idOf(x)), what: "dropped" }); });
+  const http = r.f.http;
+  let late: any = null;
+  let sold = 0;
+  (r.runner as any).d.http = async (x: any) => {
+    if (/-over1$/.test(idOf(x))) { late = x; await r.f.clock.sleep(5_000); throw new Error("timeout"); }
+    if (late && r.f.pos === 0 && sold && asks(x, /-over1$/)) { const l = late; late = null; await http(l); }
+    if (/-x2$/.test(idOf(x))) sold = r.f.log.length + 1;
+    return http(x);
+  };
+  const res = await r.runner.run();
+  assert.equal(late, null, "the first sell for 2 landed at the last look");
+  assert.equal(res.verdict, "ACCEPTED");
+  assert.equal(res.code, 3);
+  assert.deepEqual(res.cleanup.unclear, ["ptest-20261228-B-x1"]);
+  assert.match(r.said.join("\n"), /about ptest-20261228-B-x1: it MAY STILL LAND/);
+  assert.equal(r.f.log.slice(sold).filter((x) => asks(x, /-x1$/)).length, 1, "no second set of last looks");
+  assert.equal([...r.f.orders.values()].filter(r.f.live).length, 0, "the one that landed was cancelled");
+});
+
+test("a short whose other order is still unknown: the message names that order too", async () => {
+  const r = rig(B, (f) => f.faults.push({ when: (x) => /-over3$/.test(idOf(x)), what: "dropped" }), M);
+  const http = r.f.http;
+  let late: any = null;
+  (r.runner as any).d.http = async (x: any) => {
+    if (/-x1$/.test(idOf(x))) { late = x; await r.f.clock.sleep(5_000); throw new Error("timeout"); }
+    if (late && r.f.log.some((y) => /-x2$/.test(idOf(y))) && r.f.pos === 0 && asks(x, /-x1$/)) { const l = late; late = null; r.f.oversize = "take"; r.f.takenFills = 1; await http(l); }
+    return http(x);
+  };
+  const res = await r.runner.run();
+  assert.equal(r.f.pos, -1);
+  assert.equal(res.code, 3);
+  assert.match(r.said.join("\n"), /SHORT 1 BAC[\s\S]*about ptest-20261228-B-over3: it MAY STILL LAND/);
+  assert.equal(r.buys().length, 1);
+});
+
+test("an order found at the last look gets more rounds and more time, and ends flat", async () => {
+  for (const how of ["the rounds are used up", "the time is used up"]) {
+    const rounds = how.startsWith("the rounds");
+    const r = rig(B, (f) => {
+      f.oversize = "take";
+      if (rounds) f.faults.push({ when: (x) => /-x[12]$/.test(idOf(x)), what: "refuse" });
+    });
+    const http = r.f.http;
+    let late: any = null;
+    let sold = false;
+    let round1 = 0;
+    (r.runner as any).d.http = async (x: any) => {
+      if (/-over1$/.test(idOf(x))) { late = x; await r.f.clock.sleep(5_000); throw new Error("timeout"); }
+      if (rounds && late && x.path === "/v2/positions/BAC") {
+        // The first round cannot read the position, so the third sale is in the fourth round.
+        round1 ||= r.f.clock.now();
+        if (r.f.clock.now() - round1 < 5_000) return { status: 500, json: null };
+      }
+      if (late && sold && r.f.pos === 0 && asks(x, /-over1$/)) { const l = late; late = null; if (!rounds) await r.f.clock.sleep(CLEANUP_MS); await http(l); }
+      if (/-x[123]$/.test(idOf(x)) && (!rounds || /-x3$/.test(idOf(x)))) sold = true;
+      return http(x);
+    };
+    const res = await r.runner.run();
+    assert.equal(late, null, how);
+    assert.equal(res.verdict, "ACCEPTED", how);
+    assert.equal(res.code, 0, `${how}: ${r.said.join("\n")}`);
+    if (rounds) assert.equal(res.cleanup.rounds, 5);
+    always(r);
+  }
+});
+
+test("last looks that find no order still read the account: not flat means the clean-up goes on", async () => {
+  for (const pos of [0, -1, 1]) {
+    const r = rig(B);
+    const run = r.runner as any;
+    run.dropped.set("ptest-20261228-B-over1", "probe");
+    r.f.pos = pos;
+    assert.equal(await run.lastLook(), pos !== 0, String(pos));
+    assert.equal(run.dropped.size, 1, "still unknown");
+    assert.equal(r.sent("POST").length, 0);
   }
 });
