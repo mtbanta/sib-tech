@@ -186,8 +186,9 @@ After Thursday's 10:30 pause, entries need `go` or an approved deploy before 11:
 5. The pauses' never-started read (entry 236): `pause-never-started-2026-12-22`, `915a5c9` (group 1 PASS at `5fde96d`; the 12:30 pause's test added at `915a5c9`, group 1 PASS). It is built on item 4's branch, so it must come after it.
 6. The comparison script: `closeout-compare-2026-12-22`, `e8bed5e` (group 2 PASS).
 7. `builds/live-readiness.md`: `live-readiness-2026-12-22`, `53f7624` (group 2 PASS). Update its rows 1 to 3 and 5 when their code goes live.
+8. (Added Wednesday 2026-12-23, 2:37 PM CT.) The message look (entry 237): `message-look-2026-12-23`, `6b26971` (group 2 PASS at `7f4070f`). ONLY once Michael has approved the look. It is built on items 1 to 5, so it comes after them.
 
-Items 1 to 5 change the worker and ship in the next release after the switch-back. Items 1 to 3 change some of the same sale code or its records, so read each merge by eye.
+Items 1 to 5 and 8 change the worker and ship in the next release after the switch-back. Items 1 to 3 change some of the same sale code or its records, so read each merge by eye.
 
 **5. Waiting for Michael: nothing.** The pauses' never-started read is answered (entry 236) and built. (The question on cut-short reads under the "conservative" preset is deferred until he switches presets, entry 235.)
 
@@ -615,3 +616,15 @@ Also: the 5-minute trading lines stay short and add up to entries sent (say "sti
 Today's reviews come first when a wait fires. Record all of this in the decisions file.
 
 (End of Michael's message. In the decisions file: entry 237.)
+
+## The message look (entry 237, item 3): built, group 2 PASS in round 2, not merged (written 2:37 PM CT Wednesday 2026-12-23, by `date` 15:36 Eastern)
+
+- **Branch `message-look-2026-12-23`, `6b26971`,** on GitHub, built on the merge list's items 1 to 5. Messaging only: `message-look.ts` (new), the messages in `worker.ts`, `morning.ts`, `summary.ts`, `commands.ts`, `digest.ts` and the list files, and two notes in the review briefs. No order, sale, limit, hold, gate, store write or log row changed. **It waits for Michael's yes to the look, and for Thursday's switch-back.**
+- **Before and after of every message type,** made by the old and the new code from the same made-up day: `builds/message-look-2026-12-23.md` on the branch.
+- **What it does:** a bold headline, one fact a line, details in `help <topic>` (new or reworked topics: approve, limits, pause, list, summary, afternoon). The 5-minute post follows each entry by its id, so its outcomes add up to the entries sent ("still working" and "Sent earlier" where needed). Alerts, refusals, `status` and the short replies are unchanged.
+- **Round 1 (`e586900`): CHANGES REQUIRED.** At least eight checks that a message is never sent still searched for replaced wording, so they could no longer fail. Fixed, with five notes (whole-day facts before the load day's part of the summary; `load afternoon` named in `help`; an entry filled around a 5-minute post counted as sent; session 1's 429 count says since when after a restart; wording).
+- **Round 2 (`7f4070f`): PASS.** After it, at `6b26971`: its one note (the summary's two "may be incomplete" warnings moved last again, the reviewer's own suggested fix, "does not need another round") and the two tests it recommended.
+- **Tests:** full suite 3,321 of 3,321 at rounds 1 and 2 (the builder's and the reviewer's runs), 3,323 of 3,323 at `6b26971`, type check clean.
+- **Differences from Michael's sample, to tell them:** "(by 1:30 PM CT)" is left out of the `go` line, because `go` works until the last entry (2:00 PM CT); 1:30 is when a deploy stops resuming trading on its own (in `help pause`). Facts dropped: company names (as asked), the daily summary's shares bought and sold per symbol, and the load window's hours in the evening post and morning message (the Armed message keeps them).
+- **Slips:** several outputs too long for the screen were saved by the harness outside the project (the builder's and three of the reviewer's); none was opened. Guard refusals: none.
+- **Item 2 (the ranked list of what can be built now on paper)** was given to Michael in the session at about 2:20 PM CT; nothing on it is built; they pick.
