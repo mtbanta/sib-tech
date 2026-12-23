@@ -22,7 +22,7 @@ Before any sale by hand, look for an open **market** sale on that stock. If ther
 | "The worker has started N times in the last hour" | It keeps crashing | Section 1 |
 | "I cannot read today's record from the database" | Database down, worker alive | Section 3 |
 | "I have not been able to read your commands for 2 minutes" (posted once) | Alive, but not reading you; no new buying | Section 3 |
-| "I could not check the daily loss stop", or Alpaca will not load | Alpaca trouble. The worker may be alive but slow to answer | Do not type `stop`. Section 4 |
+| "I could not check the daily loss stop", or Alpaca will not load | Alpaca trouble. The worker may be alive but slow to answer | Do not type `stop`. Section 4. If Healthchecks is also "down" and no worker alert has come for 15 minutes, treat it as dead: step 4 |
 | Discord will not load, or is silent in market hours | Discord or the worker is down | Section 5 |
 | "the mid-day close-out is NOT FLAT yet" (or "the second mid-day close-out") | The worker is still selling and keeps trying | Wait and watch Alpaca |
 | "NOT FLAT N minutes into the close-out" | Its sales are sent, not filled yet | Wait and watch Alpaca |
@@ -56,7 +56,7 @@ Use this when the worker is dead, or for shares it left behind. How Alpaca's but
 
 1. **Is a market sale already open for it?** Leave it, cancel nothing, wait 20 seconds and refresh. Go on only if it is gone and shares remain.
 2. Cancel all the stock's other open orders, buys included. Cancelling one of a take-profit and stop pair normally cancels the other.
-3. Refresh until none is open: usually under a second, sometimes 5 to 7. If a new market sale appears, go back to 1. If a new stop appears **for all the shares you hold**, the worker has protected them: leave them, or repeat step 2 if you still want out. If it covers fewer, treat the position as unprotected and repeat step 2.
+3. Refresh until none is open: usually under a second, sometimes 5 to 7. If a new market sale appears, go back to 1. If a new stop or take-profit appears **for all the shares you hold**, the worker has protected them: leave them, or repeat step 2 if you still want out. If it covers fewer, treat the position as unprotected and repeat step 2.
 4. Sell the full number of shares shown now, at **market**.
 5. Refresh until the position is gone. Near the close this can take 10 to 20 seconds. Never send a second sale while one is open.
 6. Next stock. Unprotected ones first, then the biggest.
