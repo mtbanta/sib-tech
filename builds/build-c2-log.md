@@ -992,3 +992,24 @@ Paper only. No trading code changed. Nothing was sent to Alpaca or Anthropic.
 - **A possible gap, being tested (no code changed):** a database outage across 10:30 or 12:30 CT may keep the mid-day sale from starting and leave the missing-stop check off until the database returns or the regular close-out. Found by reading, in the failure steps' round 1.
 - **Wording proposals for later (group 2, not built):** two alerts after the close invite a sale by hand, which would wait for the next open and could collide with the worker's own sale; the database alert says the missing-exit check keeps running, which promises too much.
 - **Slips:** some subagents used `cd` chains, ran reads without the time-limit script, and had large outputs saved by the harness outside the project (none opened); the builder and one subagent used small `sed -i` edits. **Guard refusals: 3**, all from subagents: two of rule g (brackets in a search pattern; an unquoted format), one of rule e (a `sed` text that looked like a path). None was a real breach.
+
+## The database outage gap: confirmed in the simulator; a proposal, not built (Wednesday 2026-12-23, evening)
+
+Paper only. No code changed. Measured in the simulator with the real caching store, on the next release's code (`6b26971`); the same code is in v80 and `main` (compared, not run). Follows "Entry 238's picks so far, and the row check" above. "Bare" means held shares with no stop and no sale working. No sale above the holding was tried in any run.
+
+- **(a) Database down across 10:30 or 12:30 CT: confirmed.** `middayPhase` and `middayPhase2` read and save the pause before they sell, so a failed call means no mid-day sale; and until that sale is done `protectNow` is false, so a lost stop is not replaced. A stop lost just after 10:30, database down 10:28 to 10:31: bare 72 s; to 10:33: 192 s; all day: until the regular close-out (4 h 15 min at 2:45, 4 h at 2:30). At 12:30 the same: 72 s, 192 s, 2 h 15 min. Stocks whose stops are intact keep them but are held past the pause. The daily loss stop still sells everything. The afternoon window's close-out has the same shape (read, not run). On Thursday 2026-12-24 the 11:30 close-out caps it at about 60 minutes.
+- **(b) Database down at any other time: confirmed, but narrower.** `syncOrders` saves a changed record before it protects the stock, and nothing catches a failed save. A stock whose own record must change stays bare for the whole outage (305 s in a 5 minute outage). Stocks with nothing to save are protected in 0 to 6 s.
+- **(c) Found on the way:** when the database returns after a missed pause, new entries can go out for up to about a minute until the pause is saved (three were sent in the run), because the gate knows the pause only from the database.
+- **The alert is partly untrue:** it says the missing-exit check keeps running; in (a) and for the stock in (b) it does not. Nothing names a stock without a stop or says the mid-day sale did not happen.
+- **How likely:** no database outage in market hours was found in the records (a keyword search, weak evidence). Lost stops are common (about 5 to 15 a close-out lately). A guess: rare, but likely to matter if an outage crosses a pause.
+
+**Proposal (new money behavior, group 1, needs Michael's yes; own branch, unmerged until after Thursday's switch-back):**
+1. At a pause, if the pause cannot be read or saved, sell anyway, and hold new entries in memory until it is saved. The same for the second pause and the afternoon window. This also closes (c).
+2. In `syncOrders`, a failed save no longer stops the protection of that stock or the ones after it.
+3. The alert says what is true and names any stock without a stop.
+
+A rough trial of parts 1 and 2 in a scratch copy (not reviewed, no full suite): (a) sold at 10:30:00 with no bare time, (b) 0 to 6 s, (c) all refused; slower where database calls hang (14.5 s and 20 to 41 s). Risks for the review: selling after a `go` that could not be read, the second pause selling when it should be skipped, a restart during the outage losing the memory block, and two sales on one stock. Size, a guess: 60 to 100 lines and about 15 tests. The test files and the trial fix are in this session's scratch folder, `b-dbgap` (keep until this is decided).
+
+**Pick 2:** the script, its tests and the proposal are on `paper-tests-2026-12-23`, `6939fed` (not run; group 1 round 1 under way).
+
+**Guard refusals: one more** (rule e, a subagent's inline edit of its own test file; an inline-code slip as well).
