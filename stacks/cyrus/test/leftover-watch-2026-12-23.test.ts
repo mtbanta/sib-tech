@@ -1,0 +1,311 @@
+// Michael's pick of 2026-12-23 (builds/c2-decisions-in-force.md, entry 238): "Keep watching an older leftover's unprotected shares after a newer
+// entry opens in the same stock (row 8)". The known route was closed on 2026-12-15 (entry 192). These tests pin what is left TODAY, before any
+// money code is written. Tests only; no running code changes.
+//
+// For a second entry on a stock BOTH locks must open: A, the gate's view shows no shares of it; B, no open record of it.
+//   OPEN ROUTE: a test that pins current behaviour in which older shares end up unwatched. Each needs something to be wrong or to behave in a way
+//   not seen on paper; the test's name says what. These are reported to Michael, not requirements: a fix should turn them round.
+//   CLOSED: a requirement.
+// Already pinned elsewhere, not repeated: test/leftover-new-entry-2026-12-15.test.ts (a take-profit's part fill, A and B each alone, carried
+// shares, and the control in which Alpaca's positions list lacks the stock and a second entry goes out), test/leftover-open-route-2026-12-15.test.ts
+// (the narrowing), test/release-b.test.ts (a late update never closes the newer record), test/release-r1.test.ts part B and
+// test/release-2026-11-10.test.ts fix A (the older record's own shares ARE sold beside newer shares while the older record is the newest open one
+// this look knows), test/gate.test.ts (an unclear or duplicate-id submission keeps its record working; a restarted gate still refuses) and
+// test/speed-release.test.ts item 1 (a close not yet written reads as open from the database).
+// Paper trading only.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { OrderGate } from "../src/gate.ts";
+import type { Order } from "../src/alpaca-trading.ts";
+import type { Signal } from "../src/strategy.ts";
+import type { OrderRecord } from "../src/store.ts";
+import { syncOrders } from "../src/risk.ts";
+import { ensureDay } from "../src/morning.ts";
+import { MemoryStore } from "../src/store.ts";
+import { BrokerView } from "../src/broker-view.ts";
+import { Governor } from "../src/governor.ts";
+import { Liquidator, SellGate } from "../src/sells.ts";
+import { OrderUpdateHandler, type TradeUpdate } from "../src/order-stream.ts";
+import { FakeBroker, order } from "./helpers.ts";
+
+const D = "2026-11-02";
+const T0 = Date.parse("2026-11-02T15:30:00Z");
+const HELD = "already holding this symbol"; // A
+const WORKING = "an entry for this symbol is still working"; // B
+
+async function setup() {
+  const store = new MemoryStore();
+  const broker = new FakeBroker();
+  broker.sellsStick = true; // a sale is accepted and the shares stay: the tests count what is sent
+  const clock = { ms: T0 };
+  const say = async () => true;
+  const governor = new Governor(() => clock.ms);
+  const view = new BrokerView(broker, () => clock.ms);
+  const liquidator = new Liquidator({ broker, gate: new SellGate({ broker, say: say as any }), now: () => new Date(clock.ms), sleep: async () => undefined });
+  const deps = { broker, store, now: () => new Date(clock.ms), say: say as any, liquidator };
+  await ensureDay(deps, D);
+  await store.updateDay(D, { status: "approved", decided: { position: true, loss: true, trades: true, cap: true }, phases: { request: "2026-11-01T22:10:00.000Z", armed: "2026-11-02T14:25:00.000Z" } });
+  const gate = new OrderGate({ broker, store, view, governor, now: () => new Date(clock.ms), say: say as any, note: () => undefined });
+  const handler = new OrderUpdateHandler({
+    getOrder: (id) => store.getOrder(id),
+    closeOrder: (id, p) => store.updateOrder(id, p),
+    dropPosition: (sym) => view.dropPosition(sym),
+    setPosition: (sym, qty, price) => view.setPositionFromUpdate(sym, qty, price),
+    now: () => clock.ms,
+  });
+  const enter = async (): Promise<string> => {
+    const signal: Signal = { symbol: "AAA", price: 50, tradeTime: new Date(clock.ms - 5_000), stopPrice: 49.25, takeProfitPrice: 50.13 };
+    const r = await gate.enter(signal);
+    await gate.settled();
+    return r.status === "refused" ? (r as { reason: string }).reason : r.status;
+  };
+  assert.equal(await enter(), "sent");
+  const e1 = (await store.listOrders(D))[0]!;
+  assert.equal(e1.qty, 20);
+  // The gate reads Alpaca afresh.
+  const freshView = () => view.invalidate();
+  // The gate's view as it stands when Alpaca holds `qty` AAA.
+  const holds = async (qty: number) => {
+    broker.positions = qty > 0 ? [{ symbol: "AAA", qty, marketValue: qty * 50, avgEntryPrice: 50, unrealizedPl: 0 }] : [];
+    clock.ms += 1_000;
+    view.invalidate();
+    await view.refreshFast();
+  };
+  const sync = async (protect: boolean) => syncOrders({ ...deps }, (await store.getDay(D))!, { protect });
+  const closed = async (id = e1.clientOrderId) => Boolean((await store.getOrder(id))!.closedAt);
+  const sells = () => broker.calls.filter((c) => c.fn === "submitSell").map((c) => (c.args[0] as { qty: number }).qty);
+  const entries = () => broker.count("submitEntry");
+  return { store, broker, clock, view, handler, enter, e1, freshView, holds, sync, closed, sells, entries };
+}
+type S = Awaited<ReturnType<typeof setup>>;
+
+const tp = (over: Partial<Order> = {}): Order => order({ id: "e1-tp", clientOrderId: "e1-tp-uuid", symbol: "AAA", side: "sell", type: "limit", limitPrice: 50.13, qty: 20, status: "new", groupId: "g1", ...over });
+const stop = (over: Partial<Order> = {}): Order => order({ id: "e1-stop", clientOrderId: "e1-stop-uuid", symbol: "AAA", side: "sell", type: "stop", stopPrice: 49.25, qty: 20, status: "held", groupId: "g1", ...over });
+// An entry as Alpaca lists it, filled `agoMs` before now.
+const entryAt = (s: S, row: Pick<OrderRecord, "clientOrderId" | "alpacaOrderId">, legs: Order[], over: Partial<Order> = {}, agoMs = 60_000): Order =>
+  order({ id: row.alpacaOrderId!, clientOrderId: row.clientOrderId, symbol: "AAA", status: "filled", qty: 20, filledQty: 20, filledAvgPrice: 50, filledAt: new Date(s.clock.ms - agoMs).toISOString(), groupId: "g1", legs, ...over });
+const upd = (s: S, event: string, o: Order, positionQty: number | null): TradeUpdate => ({ event, order: o, positionQty, atMs: s.clock.ms });
+const bought = (s: S, over: Partial<Order> = {}, positionQty = 20) => upd(s, "fill", order({ id: s.e1.alpacaOrderId!, clientOrderId: s.e1.clientOrderId, symbol: "AAA", status: "filled", qty: 20, filledQty: 20, filledAvgPrice: 50, groupId: "g1", ...over }), positionQty);
+// The older 12 with both exits ended: what the sync sells when it watches the record.
+const lostExits = () => [tp({ filledQty: 8, status: "canceled" }), stop({ status: "canceled" })];
+
+// ---------------------------------------------------------------- open routes ----------------------------------------------------------------
+
+test("OPEN ROUTE 1 (needs ONE wrong live figure: position_qty 0 on a take-profit's part fill, 12 shares still held): both locks open at once, a second entry goes out, and the older 12 without exits are then not sold; a fresh view refuses a third", async () => {
+  const s = await setup();
+  await s.holds(20);
+  await s.handler.handle(bought(s));
+  await s.handler.handle(upd(s, "partial_fill", tp({ filledQty: 8, status: "partially_filled" }), 0)); // Alpaca's true count would be 12
+  assert.equal(await s.closed(), true, "E1's record is closed though its exits sold 8 of 20");
+  assert.equal(await s.enter(), "sent", "the view is under 15 s old and was not read again");
+  assert.equal(s.entries(), 2);
+  const e2 = (await s.store.listOrders(D)).find((x) => x.clientOrderId !== s.e1.clientOrderId)!;
+  await s.holds(32);
+  assert.equal(await s.enter(), HELD);
+  s.clock.ms += 60_000;
+  s.broker.orders = [entryAt(s, s.e1, lostExits(), {}, 90_000), entryAt(s, e2, [tp({ id: "e2-tp", groupId: "g2" }), stop({ id: "e2-stop", groupId: "g2" })], { groupId: "g2" }, 50_000)];
+  await s.sync(true);
+  assert.deepEqual(s.sells(), [], "E1's 12 shares have no exit and nothing acts on them");
+});
+
+test("OPEN ROUTE 2 (needs TWO gaps in the live updates: no position_qty, and a raised stop whose update does not name the order it replaced): the exit count adds one sale twice and a second entry goes out; with the replaced order named it is refused", async () => {
+  for (const named of [false, true]) {
+    const s = await setup();
+    await s.holds(20);
+    await s.handler.handle(bought(s));
+    await s.handler.handle(upd(s, "partial_fill", stop({ filledQty: 10, status: "partially_filled" }), null));
+    // The replacement's count includes the 10 the old order sold.
+    await s.handler.handle(upd(s, "partial_fill", stop({ id: "e1-stop-2", filledQty: 11, status: "partially_filled", ...(named ? { replaces: "e1-stop" } : {}) }), null));
+    assert.equal(await s.closed(), !named);
+    assert.equal(await s.enter(), named ? HELD : "sent", named ? "named: counted once, 9 still held" : "not named: 10 and 11 read as 21 of 20, though 9 are held");
+  }
+});
+
+test("OPEN ROUTE 3 (every figure right; needs an exit that sells while its entry is still filling, seen strongly against once and never for on paper): 8 of 20 bought, all 8 sold, the sync closes the record, a second entry goes out, and the first one's later 12 are never watched", async () => {
+  const s = await setup();
+  await s.holds(0); // Alpaca's true count: 8 bought, 8 sold
+  s.broker.orders = [entryAt(s, s.e1, [tp({ status: "held" }), stop({ filledQty: 8, status: "partially_filled" })], { status: "partially_filled", filledQty: 8, filledAt: null })];
+  await s.sync(true);
+  assert.equal(await s.closed(), true, "the record closes though the entry can still buy 12");
+  assert.equal(await s.enter(), "sent");
+  assert.equal(s.entries(), 2);
+  // The first entry then fills its last 12 and its exits end. (The second has not filled.)
+  await s.holds(12);
+  s.clock.ms += 60_000;
+  s.broker.orders = [entryAt(s, s.e1, [tp({ status: "canceled" }), stop({ filledQty: 8, status: "canceled" })])];
+  await s.sync(true);
+  assert.deepEqual(s.sells(), [], "nothing acts on its 12 shares");
+});
+
+test("OPEN ROUTE 4 (needs this worker's clock 10 s or more ahead of Alpaca's): positions read just before the fill, orders just after, so the fill looks 11 s old; the record closes with every share held, and a view from before the fill lets a second entry out", async () => {
+  for (const aheadMs of [11_000, 9_000]) {
+    const s = await setup();
+    await s.holds(0); // read before the fill: right at that moment
+    // Alpaca's fill time, on Alpaca's clock, is now; this worker's clock reads `aheadMs` more.
+    s.broker.orders = [entryAt(s, s.e1, [tp(), stop()], {}, aheadMs)];
+    await s.sync(true);
+    assert.equal(await s.closed(), aheadMs === 11_000);
+    assert.equal(await s.enter(), aheadMs === 11_000 ? "sent" : WORKING);
+  }
+});
+
+// ------------------------------------------- unwatched shares, though no second entry can go out -------------------------------------------
+
+// What the sync does with the older 12 (exits ended, 12 held) once its record is no longer open.
+async function unwatched(s: S): Promise<void> {
+  await s.holds(12);
+  s.clock.ms += 60_000;
+  s.broker.orders = [entryAt(s, s.e1, lostExits(), {}, 90_000)];
+  const before = s.sells().length;
+  await s.sync(true);
+  assert.equal(s.sells().length, before, "the 12 shares have no exit and nothing acts on them");
+  s.freshView();
+  assert.equal(await s.enter(), HELD, "and only the view (A) keeps a second entry out");
+  assert.equal(s.entries(), 1);
+}
+
+test("control for the unwatched cases: with the record open, the same 12 shares are sold in the first sync", async () => {
+  const s = await setup();
+  await s.holds(12);
+  s.clock.ms += 60_000;
+  s.broker.orders = [entryAt(s, s.e1, lostExits(), {}, 90_000)];
+  await s.sync(true);
+  assert.deepEqual(s.sells(), [12]);
+});
+
+test("OPEN ROUTE 5, unwatched only (needs Alpaca's order to list a replaced exit AND its replacement, each with the same sale): the exits read as 20 sold of 20 with 10 held; the record closes and is not opened again", async () => {
+  const s = await setup();
+  await s.holds(10);
+  s.broker.orders = [entryAt(s, s.e1, [tp(), stop({ filledQty: 10, status: "replaced" }), stop({ id: "e1-stop-2", replaces: "e1-stop", filledQty: 10, status: "partially_filled" })])];
+  await s.sync(true);
+  assert.equal(await s.closed(), true);
+  await unwatched(s);
+});
+
+test("OPEN ROUTE 6, unwatched only (needs one positions read that wrongly lacks a stock held for 10 s or more): the record closes, and it stays closed when the next read shows the stock again", async () => {
+  const s = await setup();
+  s.clock.ms += 60_000;
+  await s.holds(0);
+  s.broker.orders = [entryAt(s, s.e1, [tp(), stop()])];
+  await s.sync(true);
+  assert.equal(await s.closed(), true);
+  await unwatched(s);
+});
+
+test("OPEN ROUTE 7, unwatched only (needs Alpaca to show an entry cancelled with 0 bought, or to refuse it, and then fill it): a record marked canceled or failed is never looked at again", async () => {
+  for (const how of ["canceled", "failed"] as const) {
+    const s = await setup();
+    if (how === "canceled") {
+      s.broker.orders = [entryAt(s, s.e1, [], { status: "canceled", filledQty: 0, filledAt: null })];
+      await s.sync(true);
+    } else await s.store.updateOrder(s.e1.clientOrderId, { status: "failed" }); // as the gate writes a definite refusal
+    assert.equal((await s.store.getOrder(s.e1.clientOrderId))!.status, how);
+    await unwatched(s);
+  }
+});
+
+test("OPEN ROUTE 8, unwatched only (needs a buy by hand in a stock traded today): the entry's own exits sold all 20, its record closes rightly, and the 12 bought by hand have no stop and no watcher", async () => {
+  const s = await setup();
+  await s.holds(12);
+  s.broker.orders = [entryAt(s, s.e1, [tp({ filledQty: 20, status: "filled" }), stop({ status: "canceled" })])];
+  await s.sync(true);
+  assert.equal(await s.closed(), true);
+  await unwatched(s);
+});
+
+// ----------------------------------------------------------- two open records ---------------------------------------------------------------
+
+test("two open records on one stock (the gate cannot make them; put in the store here): the older one's 12 shares without exits are not sold while the newer record is open, and are sold at the first sync after the newer one closes", async () => {
+  const s = await setup();
+  const e2: OrderRecord = { ...s.e1, clientOrderId: "cyrus-20261102-AAA-2", alpacaOrderId: "e2", createdAt: new Date(T0 + 30_000).toISOString() };
+  assert.equal(await s.store.insertOrder(e2), true);
+  await s.holds(32);
+  s.clock.ms += 90_000;
+  const older = entryAt(s, s.e1, lostExits(), {}, 90_000);
+  s.broker.orders = [older, entryAt(s, e2, [tp({ id: "e2-tp", groupId: "g2" }), stop({ id: "e2-stop", groupId: "g2" })], { groupId: "g2" })];
+  await s.sync(true);
+  assert.deepEqual(s.sells(), [], "only the newest open record on a stock is protected");
+  assert.equal(await s.closed(), false, "the older record stays open");
+  // The newer one's take-profit sells its 20: its record closes, and the older one is the newest again.
+  await s.holds(12);
+  s.broker.orders = [older, entryAt(s, e2, [tp({ id: "e2-tp", groupId: "g2", filledQty: 20, status: "filled" }), stop({ id: "e2-stop", groupId: "g2", status: "canceled" })], { groupId: "g2" })];
+  await s.sync(true);
+  assert.equal(await s.closed(e2.clientOrderId), true);
+  s.clock.ms += 10_000;
+  await s.sync(true);
+  assert.deepEqual(s.sells(), [12]);
+});
+
+// --------------------------------------------------------------- closed routes ---------------------------------------------------------------
+
+test("CLOSED: a capped entry partly bought and then cancelled keeps its record open through the live updates (even one with position_qty 0 on its exit) and through the sync, so a second entry is refused by the open record", async () => {
+  const s = await setup();
+  await s.holds(8);
+  await s.handler.handle(bought(s, { status: "partially_filled", filledQty: 8 }, 8));
+  await s.handler.handle(upd(s, "canceled", order({ id: s.e1.alpacaOrderId!, clientOrderId: s.e1.clientOrderId, symbol: "AAA", status: "canceled", qty: 20, filledQty: 8, groupId: "g1" }), null));
+  assert.equal(await s.closed(), false, "the live cancel of a partly bought entry does not close it");
+  await s.handler.handle(upd(s, "partial_fill", stop({ filledQty: 3, status: "partially_filled" }), 0)); // a wrong 0: 5 are held
+  assert.equal(await s.closed(), false, "an entry that did not fill completely is left to the sync");
+  assert.equal(await s.enter(), WORKING);
+  s.clock.ms += 60_000;
+  s.broker.positions = [{ symbol: "AAA", qty: 5, marketValue: 250, avgEntryPrice: 50, unrealizedPl: 0 }];
+  s.broker.orders = [entryAt(s, s.e1, [tp({ status: "canceled" }), stop({ filledQty: 3, status: "canceled" })], { status: "canceled", filledQty: 8 })];
+  await s.sync(false);
+  assert.equal(await s.closed(), false, "5 of its 8 are still held");
+  s.freshView();
+  assert.equal(await s.enter(), HELD);
+  assert.equal(s.entries(), 1);
+});
+
+for (const [what, id] of [["fresh stop or exit pair", "cyrus-p-AAA-1"], ["quick or market sale", "cyrus-x-AAA-1"]] as const) {
+  test(`CLOSED: the stack's own ${what} that sold part of the 12 (5, so 7 are held) never closes the older record, not even with a wrong position_qty 0`, async () => {
+    const s = await setup();
+    await s.holds(12);
+    await s.handler.handle(bought(s));
+    await s.handler.handle(upd(s, "partial_fill", tp({ filledQty: 8, status: "partially_filled" }), 12));
+    const sale = order({ id: "own-1", clientOrderId: id, symbol: "AAA", side: "sell", type: id.startsWith("cyrus-p-") ? "stop" : "market", qty: 12, filledQty: 5, status: "partially_filled" });
+    await s.handler.handle(upd(s, "partial_fill", sale, 7));
+    assert.equal(await s.enter(), HELD);
+    await s.handler.handle(upd(s, "partial_fill", sale, 0));
+    assert.equal(await s.closed(), false);
+    assert.equal(await s.enter(), WORKING);
+    s.clock.ms += 60_000;
+    await s.holds(7);
+    s.broker.orders = [entryAt(s, s.e1, lostExits()), sale];
+    await s.sync(false);
+    assert.equal(await s.closed(), false);
+    assert.equal(s.entries(), 1);
+  });
+}
+
+test("CLOSED: a late position_qty 0 of the first entry's exit, after a second entry rightly opened, clears the view but not the second record, so the gate refuses a third entry", async () => {
+  const s = await setup();
+  await s.holds(20);
+  await s.handler.handle(bought(s));
+  const soldAll = upd(s, "fill", tp({ filledQty: 20, status: "filled" }), 0);
+  await s.handler.handle(soldAll);
+  assert.equal(await s.closed(), true, "all 20 sold: closed rightly");
+  assert.equal(await s.enter(), "sent");
+  const e2 = (await s.store.listOrders(D)).find((x) => x.clientOrderId !== s.e1.clientOrderId)!;
+  await s.handler.handle(upd(s, "fill", order({ id: e2.alpacaOrderId!, clientOrderId: e2.clientOrderId, symbol: "AAA", status: "filled", qty: 20, filledQty: 20, filledAvgPrice: 50, groupId: "g2" }), 20));
+  await s.handler.handle(soldAll);
+  assert.equal(s.view.cachedPositions()!.some((p) => p.symbol === "AAA"), false, "the view lost the second entry's shares");
+  assert.equal(await s.closed(e2.clientOrderId), false);
+  assert.equal(await s.enter(), WORKING);
+  assert.equal(s.entries(), 2);
+});
+
+test("CLOSED: the stack's own sale takes the holding to a true 0 while a capped entry (8 of 20 bought) can still fill: the view frees the stock, but neither that update nor the sync closes the record, so a second entry is refused", async () => {
+  const s = await setup();
+  await s.holds(8);
+  await s.handler.handle(bought(s, { status: "partially_filled", filledQty: 8 }, 8));
+  await s.handler.handle(upd(s, "fill", order({ id: "own-1", clientOrderId: "cyrus-x-AAA-1", symbol: "AAA", side: "sell", type: "market", qty: 8, filledQty: 8, status: "filled" }), 0));
+  assert.equal(await s.enter(), WORKING);
+  s.clock.ms += 90_000;
+  await s.holds(0);
+  s.broker.orders = [entryAt(s, s.e1, [tp({ status: "held" }), stop()], { status: "partially_filled", filledQty: 8, filledAt: null })];
+  await s.sync(true);
+  assert.equal(await s.closed(), false, "an entry still working is never closed as gone");
+  assert.equal(await s.enter(), WORKING);
+  assert.equal(s.entries(), 1);
+});
