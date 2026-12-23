@@ -7,6 +7,14 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 
 ## Current Stage
 
+**Resume note, 2026-12-23 (Wednesday, 3:14 PM CT, from the clock).** Read the C2 log's "Handoff for the next session (written 3:14 PM CT Wednesday 2026-12-23 ...)" first; it replaces the notes below for what it covers.
+- **Thursday 2026-12-24 (half day): two waits run in Wednesday's session; a restart ends them.** If restarted, start them again before 10:25 AM CT; the commands are in the handoff.
+- **Must not be missed: the switch-back to 15** (deploy `main`) after Thursday's 12:00 PM CT close and the 12:05 summary, and before 8:00 AM CT Monday 2026-12-28. No deploy before it. The 2:30 comparison script runs Thursday after the close.
+- **Live:** v80 (`6bad7a2`), close-out at 2:30 PM CT, to Thursday. Never a rollback target; rollback goes to `rollback-v79`.
+- **Wednesday's reviews are all logged:** 82 entries, minus 8.50 dollars before fees, flat overnight; the pass rule holds for the day (no position needed a protection sale).
+- **The message look (entry 237)** passed group 2, on `message-look-2026-12-23`, `6b26971`; it is the eighth in the handoff's merge order and waits for Michael's yes to the look.
+- Paper trading only; research input for a human decision, never an instruction to act.
+
 **Resume note, 2026-12-22 (Tuesday, 5:19 PM CT, from the clock).** Read the C2 log's "Handoff for the next session (written 5:19 PM CT Tuesday 2026-12-22 ...)" first; it replaces the notes below for what it covers.
 - **Wednesday 2026-12-23's three waits run in Tuesday evening's session; a restart ends them.** If restarted, start them again before 10:25 AM CT. The commands, and Thursday's half-day ones, are in the handoff.
 - **Must not be missed: the switch-back to 15** (deploy `main`) after Thursday 2026-12-24's 12:00 PM CT close and before 8:00 AM CT Monday 2026-12-28. No deploy before it.
