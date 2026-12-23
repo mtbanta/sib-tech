@@ -1013,3 +1013,13 @@ A rough trial of parts 1 and 2 in a scratch copy (not reviewed, no full suite): 
 **Pick 2:** the script, its tests and the proposal are on `paper-tests-2026-12-23`, `6939fed` (not run; group 1 round 1 under way).
 
 **Guard refusals: one more** (rule e, a subagent's inline edit of its own test file; an inline-code slip as well).
+
+## Pick 2, the paper-test script: group 1 PASS in round 3; written, not run (Wednesday 2026-12-23, evening)
+
+Paper only. **Nothing was sent to Alpaca, and nothing runs without Michael's yes for that run.** Branch `paper-tests-2026-12-23` (from `main` `a013f42`), not merged: `stacks/cyrus/tools/paper-tests.mjs`, `paper-tests-core.mjs`, their tests, and the proposal `builds/c2-proposal-2026-12-23-paper-tests.md`.
+
+- **Group 1:** round 1 (`6939fed`) CHANGES REQUIRED, three findings: a false "The account is flat" after an order with no answer; the market sell for 2 not said plainly to be the step that can leave a short; the stack's own limits, stop flag and loss stop not checked and not said. Round 2 (`3da2fce`) CHANGES REQUIRED, one finding: a yes "without the market sell" passed as a yes for it. **Round 3 (`ad05968`) PASS.** The commit after it changes only the proposal's wording (the reviewer's three notes). Suite 3,285 of 3,285 at `ad05968`, in the main session and in the review; one timing test in `test/midday.test.ts` failed once under load in the author's run and passed on every rerun.
+- **What it recommends:** do not run the linked-exits test (already shown on paper many times); run the oversized-sale test once, without the market sell, on Tuesday 2026-12-29 in the 12:30 PM CT pause, with the worker stopped. A paused worker is not enough: it sells everything when it finds shares it did not enter that day. Stopping the worker in market hours would be a new, one-time exception, and needs Michael's words for it; the exact yes is in the proposal.
+- **Builder's choices for Michael to know:** the market sell for 2 is off unless the yes names it; one exact sentence is required; one run of each test a day.
+- **Waits:** the loops are bounded (reads 3 tries, each cancel at most twice, clean-up at most 3 sales, last looks at 5, 10 and 20 s).
+- **Slips:** a few `cd` chains, a shell variable and runs without the time-limit script; the author started the real script once in run mode from a scratch clone to see it refuse, and it refused before the key file and called nothing. Guard refusals: none in this piece.
