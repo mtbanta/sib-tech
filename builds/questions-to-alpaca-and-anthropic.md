@@ -97,7 +97,7 @@ What Claude does, stated in full:
 - I am not a programmer. The code is reviewed by separate Claude agents. [Please confirm or correct: no human programmer has reviewed it.]
 - My training or experience in investing: [describe, or "none"]. Securities license: [yes, which one / no].
 
-The terms I am asking about, as Claude Code collected them for me on October 13, 2026 [please confirm you have since read them yourself, or delete this]:
+The terms I am asking about, as Claude Code collected them for me on October 13, 2026 [if you have since read them yourself, say so here; otherwise delete this bracket]:
 - Consumer Terms, section 3, among the ways a user may not use the services: "To rely upon the Services, the Materials, or the Actions to buy or sell securities or to provide or receive advice about securities, commodities, derivatives, or other financial products or services, as Anthropic is not a broker-dealer or a registered investment adviser under the securities laws of the United States or any other jurisdiction."
 - The same list: "Except when you are accessing our Services via an Anthropic API Key or where we otherwise explicitly permit it, to access the Services through automated or non-human means, whether through a bot, script, or otherwise."
 - Claude Code legal page: "Advertised usage limits for Pro and Max plans assume ordinary, individual usage of Claude Code and the Agent SDK."
@@ -168,8 +168,8 @@ MESSAGE ENDS
 
 | Question | Why it matters | If yes | If no | If no answer |
 |---|---|---|---|---|
-| 1. Allowed while simulated | Covers all of today's work | The Consumer Terms are settled for paper; 4 to 9 and 12 still cover the Usage Policy | Stop and decide with you what must change | Today's position, unsettled |
-| 2. Allowed with real money | Must be settled before any live trade | The Consumer Terms stop being the obstacle; 4 to 9 and the hard stops remain | No live trading built this way | No live trading on an assumption |
+| 1. Allowed while simulated | Covers all of today's work | The securities passage is settled for paper; 11 covers how you use the plan, and 4 to 9 and 12 cover the rest | Stop and decide with you what must change | Today's position, unsettled |
+| 2. Allowed with real money | Must be settled before any live trade | The securities passage stops being the obstacle; 4 to 9, 11, 12 and the hard stops remain | No live trading built this way | No live trading on an assumption |
 | 3. Research and proposed settings | The daily reviews and proposals | Carry on | Stop those; decide what replaces them | Unsettled |
 | 4. Fixed-rule exclusion | Decides whether orders need a qualified reviewer at all | 6 to 8 matter less for orders | 6 to 8 decide it, for paper too | Unsettled for today's paper work; for live, assume review is needed |
 | 5. Research exclusion | The same, for notes and settings | No formal reviewer needed for them | 6 and 7 decide it, for paper too | Unsettled for today's paper work; for live, assume review is needed |
