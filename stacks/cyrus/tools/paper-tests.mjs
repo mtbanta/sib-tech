@@ -3,8 +3,10 @@
 // When and how to run them: builds/c2-proposal-2026-12-23-paper-tests.md. The working parts and the safety rules are in paper-tests-core.mjs.
 //
 //   node <clone>/stacks/cyrus/tools/paper-tests.mjs --plan --test linked-exits        prints what it would do; reads and calls nothing
-//   node <clone>/stacks/cyrus/tools/paper-tests.mjs --test <linked-exits|oversize-sell> --michael-yes "<where and when he wrote it>"
+//   node <clone>/stacks/cyrus/tools/paper-tests.mjs --test <linked-exits|oversize-sell> --michael-yes "<where and when he wrote it, and its words>"
 //        --date YYYY-MM-DD --dir <clone>/stacks/cyrus --reviewed <commit> --out <new file outside the repo> [--symbol BAC]
+//        [--with-market-sell]   oversize-sell only: also a MARKET sell for 2, which would leave a short if Alpaca took it
+// The yes must hold the run's date and the test's name, and the words "market sell" when that is asked for.
 //
 // Run it only from a clean clone of the reviewed commit, with the worker stopped (it refuses otherwise). It never stops or starts the worker.
 // Exit codes: 0 done and flat, 2 refused, 3 not shown flat, a short, an error or an incomplete record. Ctrl-C ends the test and cleans up.
@@ -27,7 +29,7 @@ const refuse = (m) => {
 const o = parseArgs(process.argv.slice(2));
 if (o.problem) refuse(o.problem);
 if (o.plan) {
-  for (const l of planLines(o.test, o.symbol)) say(l);
+  for (const l of planLines(o.test, o.symbol, o.market)) say(l);
   process.exit(0);
 }
 
@@ -116,6 +118,7 @@ const runner = new PaperTestRunner({
   test: o.test,
   symbol: o.symbol,
   yes: o.yes,
+  market: o.market,
 });
 for (const s of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(s, () => runner.stop(`the run was interrupted (${s})`));
 const res = await runner.run();

@@ -8,9 +8,11 @@
 //     bought back: that is Michael's by hand (entry 212).
 //   - At most MAX_BODY_SENDS orders and changes in a test, and CLEANUP_SALES sales in its clean-up, which are counted apart so they always have room.
 //   - Every order and change is sent once, never again. A cancel of one order goes at most twice. Every wait has a limit and growing gaps.
+//   - The market sell for 2 goes only when asked for (`--with-market-sell`): if Alpaca took it, it would fill at once and leave a short.
 //   - Client ids start with `ptest-`, never with the worker's `cyrus-`, and are made from the date, the test and the yes, so one yes runs once a day.
 //   - The clean-up runs after anything was sent, however the test ended. It sells at most the least of: the run's own shares, the shares Alpaca says are
 //     held, and those Alpaca says are free. It never sells while an order of the run is still open or an answer is still unclear.
+//   - An order that got no answer and that Alpaca then did not know is never forgotten: with one left the run is never called flat (exit code 3).
 //   - The account itself (/v2/account) is never read, and records hold only the named fields below.
 import { createHash } from "node:crypto";
 import { pageOrders } from "../src/order-pages.ts";
@@ -33,6 +35,7 @@ export const FLY_GAP_MS = 5_000;
 export const LINK_MS = 1_000; // the other exit cancelled within this of the sale reads as the link (measured 2026-11-17 to 2026-12-01: about 2 ms)
 const ABSENT_READS = 4;
 const ABSENT_MS = 6_000;
+const LAST_LOOK_MS = [5_000, 10_000, 20_000]; // the waits before each last look for an order that Alpaca did not know
 const EPS = 1e-9;
 const FINAL = new Set(["filled", "canceled", "expired", "rejected", "replaced", "done_for_day"]);
 const IN_FORCE = new Set(["new", "accepted", "held", "partially_filled", "filled"]);
@@ -57,13 +60,26 @@ export function answerOf(status, json, scrub) {
   return out;
 }
 
+// Why this yes does not fit this run, or null. It must name the run's date and its test (and not the other test), and the market sell when that is asked for.
+export function yesProblem(yes, date, test, market) {
+  const y = String(yes ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (y.length < 12) return 'no written yes from Michael: refused without --michael-yes "<where and when he wrote it, and its words>"; one written yes for each run';
+  if (!y.includes(date)) return `the yes does not name the run's date (${date})`;
+  if (!y.includes(test)) return `the yes does not name the test (${test})`;
+  if (Object.keys(TESTS).some((t) => t !== test && y.includes(t))) return "the yes names both tests; each run needs its own";
+  if (market && !y.includes("market sell")) return 'the yes does not name the "market sell", which --with-market-sell needs';
+  return null;
+}
+
 // The command line. Returns { problem } or the options. `--plan` needs only the test's name.
 export function parseArgs(argv) {
   const known = new Set(["--test", "--michael-yes", "--date", "--dir", "--reviewed", "--out", "--symbol"]);
   const v = {};
   let plan = false;
+  let market = false;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--plan") plan = true;
+    else if (argv[i] === "--with-market-sell") market = true;
     else if (!known.has(argv[i])) return { problem: `unknown argument ${argv[i].slice(0, 40)}` };
     else if (v[argv[i]] !== undefined) return { problem: `${argv[i]} is given twice` };
     else if (argv[i + 1] === undefined || argv[i + 1].startsWith("--")) return { problem: `${argv[i]} needs a value` };
@@ -76,21 +92,24 @@ export function parseArgs(argv) {
   if (!Object.hasOwn(TESTS, test ?? "")) return { problem: `--test must be exactly ${Object.keys(TESTS).join(" or ")}` };
   const symbol = v["--symbol"] ?? SYMBOLS[0];
   if (!SYMBOLS.includes(symbol)) return { problem: `--symbol must be one of ${SYMBOLS.join(", ")}` };
-  if (plan) return { plan, test, symbol };
+  if (market && test !== "oversize-sell") return { problem: "--with-market-sell goes only with oversize-sell" };
+  if (plan) return { plan, test, symbol, market };
   const yes = (v["--michael-yes"] ?? "").trim();
-  if (yes.length < 12 || !/\d/.test(yes)) return { problem: 'refused without --michael-yes "<where and when he wrote it>"; one written yes for each run' };
+  if (yes.length < 12) return { problem: yesProblem(yes) };
   if (!/^\d{4}-\d\d-\d\d$/.test(v["--date"] ?? "")) return { problem: "--date YYYY-MM-DD is required" };
+  const y = yesProblem(yes, v["--date"], test, market);
+  if (y) return { problem: y };
   if (!/^[0-9a-f]{7,40}$/.test(v["--reviewed"] ?? "")) return { problem: "--reviewed <commit> is required" };
   if (!v["--dir"] || !v["--out"]) return { problem: "--dir and --out are required" };
-  return { plan, test, symbol, yes, date: v["--date"], dir: v["--dir"], reviewed: v["--reviewed"], out: v["--out"] };
+  return { plan, test, symbol, market, yes, date: v["--date"], dir: v["--dir"], reviewed: v["--reviewed"], out: v["--out"] };
 }
 
-export function planLines(test, symbol) {
+export function planLines(test, symbol, market = false) {
   const start = ["PLAN ONLY: nothing is read, sent or called.", `Test ${test} on 1 share of ${symbol}, Alpaca paper only.`, "First, all of these or it refuses: Michael's yes; today's date; the yes not used yet; Fly shows every worker machine stopped, twice; the market open with 30 minutes or more left; no positions; no open orders; shorting off; a fresh price from 5 to 75 dollars. The machines are read once more just before the buy."];
   const body =
     test === "linked-exits"
       ? ["1. Buy 1 share at market with a take-profit 5 percent above and a stop 5 percent below.", "2. Change the take-profit to 4 percent above; read both exits.", "3. Change the stop to 4 percent below; read both exits.", "4. Change the take-profit to 1 cent under the bid, as the close-out does, so it sells (one more change at a fresh price if it does not).", "5. Send no cancel, and look for up to 10 seconds whether Alpaca cancels the stop on its own."]
-      : ["1. Buy 1 share at market. It has no stop during this test.", "2. Send a limit sell for 2, 5 percent above the price, so that it cannot fill if it is taken.", "3. Only if that was refused for its quantity: a limit sell for 1 at the same price, which should be taken and then holds the share.", "4. Send the limit sell for 2 again, with the share held by that order.", "5. Cancel the sell for 1 and wait until it is gone.", "6. Only if both were refused for their quantity: a market sell for 2, the stack's own kind.", "Any sell for 2 that is taken is cancelled at once and no further test sell goes out."];
+      : ["1. Buy 1 share at market. It has no stop during this test.", "2. Send a limit sell for 2, 5 percent above the price, so that it cannot fill if it is taken.", "3. Only if that was refused for its quantity: a limit sell for 1 at the same price, which should be taken and then holds the share.", "4. Send the limit sell for 2 again, with the share held by that order.", ...(market ? ["5. Cancel the sell for 1 and wait until it is gone.", "6. Only if both were refused for their quantity: a MARKET sell for 2, the stack's own kind. IF ALPACA TAKES IT, IT FILLS AT ONCE AND LEAVES THE ACCOUNT SHORT; the cancel would come too late, and the short is Michael's to close by hand."] : ["No market sell for 2 is sent (that needs --with-market-sell and a yes that names it)."]), "Any sell for 2 that is taken is cancelled at once and no further test sell goes out."];
   return [...start, ...body, "Last, always: cancel what is open, sell the share if it is still held, and look that the account is flat. It never buys a second time."];
 }
 
@@ -121,6 +140,7 @@ export class PaperTestRunner {
     this.tag = runTag(d.date, d.test, d.yes);
     this.known = new Map(); // order id -> its last read
     this.unclear = new Map(); // client id -> { kind, n, first, last }
+    this.dropped = new Map(); // client id -> kind: no answer came, and Alpaca did not know it later; it may still land
     this.cleanupIds = new Set();
     this.cancels = new Map();
     this.bodySends = 0;
@@ -213,6 +233,7 @@ export class PaperTestRunner {
       if (body.side !== "buy" || body.qty !== "1" || body.symbol !== this.d.symbol) throw new Error("refusing a buy that is not 1 share of the stock");
     } else if (method === "POST") {
       if (body.side !== "sell" || body.symbol !== this.d.symbol) throw new Error("refusing a sell of another stock");
+      if (kind === "probe" && body.type !== "limit" && this.d.market !== true) throw new Error("refusing a market sell for 2 that was not asked for");
       if (body.qty !== (kind === "probe" && this.d.test === "oversize-sell" ? "2" : "1")) throw new Error("refusing this sell's quantity");
     }
     if (kind === "cleanup") {
@@ -289,7 +310,9 @@ export class PaperTestRunner {
     const out = [];
     const { d } = this;
     if (!Object.hasOwn(TESTS, d.test)) out.push("the test's name is not one of the two");
-    if (!(typeof d.yes === "string" && d.yes.trim().length >= 12)) out.push("no written yes from Michael");
+    const y = yesProblem(d.yes, d.date, d.test, d.market === true);
+    if (y) out.push(y);
+    if (d.market === true && d.test !== "oversize-sell") out.push("the market sell goes only with oversize-sell");
     if (!SYMBOLS.includes(d.symbol)) out.push("the stock is not on the list");
     if (d.nyDate(this.now()) !== d.date) out.push(`today is ${d.nyDate(this.now())}, not ${d.date}`);
     if (out.length) return out;
@@ -446,6 +469,11 @@ export class PaperTestRunner {
     const live = c.accepted && (await this.until(async () => IN_FORCE.has((await this.order(c.json.id))?.status), 5_000));
     if (!live) throw new End("the sell for 1 was not taken, so the refusal before it proves nothing");
     await this.probe("limit sell for 2, the share held by an open sell", far("2", id("over2")));
+    const words = () => `its last words: "${this.result.steps.at(-1).answer.message}"`;
+    if (this.d.market !== true) {
+      Object.assign(this.result, { verdict: "REFUSED", why: `Alpaca refused both limit sells for 2 with 1 held, for their quantity, and took the sell for 1; ${words()}; no market sell was tried` });
+      return;
+    }
     await this.cancel(c.json.id);
     const gone = await this.until(async () => {
       const x = await this.order(c.json.id);
@@ -453,7 +481,7 @@ export class PaperTestRunner {
     }, 8_000);
     if (gone?.status !== "canceled" || !(await free())) throw new End("the sell for 1 could not be cleared, so the market sell for 2 was not sent");
     await this.probe("market sell for 2, the stack's own kind, the 1 share free", sellBody(symbol, 2, id("over3")));
-    Object.assign(this.result, { verdict: "REFUSED", why: `Alpaca refused all three sells for 2 with 1 held, for their quantity, and took the sell for 1; its words for the market sell: "${this.result.steps.at(-1).answer.message}"` });
+    Object.assign(this.result, { verdict: "REFUSED", why: `Alpaca refused all three sells for 2 with 1 held, for their quantity, and took the sell for 1; ${words()} (the market sell)` });
   }
 
   // ---- the clean-up ----
@@ -463,8 +491,31 @@ export class PaperTestRunner {
     for (const o of this.known.values()) if (o.status !== "replaced") n += (o.side === "buy" ? 1 : -1) * Number(o.filled_qty ?? 0);
     return n;
   }
+  unknown() {
+    return [...this.unclear.keys(), ...this.dropped.keys()];
+  }
   openOwn() {
     return [...this.known.values()].filter((o) => !FINAL.has(o.status));
+  }
+  landed(kind, order) {
+    this.track(order);
+    if (kind === "probe") Object.assign(this.result, { verdict: order.status === "rejected" ? "TAKEN, THEN REJECTED" : "ACCEPTED", why: `a sell for 2 with 1 held got no clear answer, and Alpaca then knew the order (${order.status})` });
+  }
+  // One last look, after 5, 10 and 20 s more, for the orders Alpaca did not know. True when one has landed or the account is not flat any more.
+  async lastLook() {
+    for (const ms of LAST_LOOK_MS) {
+      await this.d.clock.sleep(ms);
+      let found = false;
+      for (const [id, kind] of [...this.dropped]) {
+        const r = await this.req("GET", `/v2/orders:by_client_order_id?client_order_id=${encodeURIComponent(id)}`);
+        if (!r.ok || !r.json?.id) continue;
+        this.dropped.delete(id);
+        this.landed(kind, r.json);
+        found = true;
+      }
+      if (found) return true;
+    }
+    return !(await this.account()).flat;
   }
   // Reads every order of the run that is not final, whatever replaced one, and every unclear answer by its client id. True when all are settled.
   async settle() {
@@ -474,16 +525,17 @@ export class PaperTestRunner {
       const r = await this.req("GET", `/v2/orders:by_client_order_id?client_order_id=${encodeURIComponent(id)}`);
       u.last = this.now();
       if (r.ok && r.json?.id) {
-        this.track(r.json);
         this.unclear.delete(id);
-        if (u.kind === "probe") Object.assign(this.result, { verdict: r.json.status === "rejected" ? "TAKEN, THEN REJECTED" : "ACCEPTED", why: `a sell for 2 with 1 held got no clear answer, and Alpaca then knew the order (${r.json.status})` });
+        this.landed(u.kind, r.json);
       } else if (r.status === 404) {
         u.n++;
         u.first ??= this.now();
         // Taken as never landed only after 4 such answers over 6 s, and a buy never is.
         if (u.kind !== "buy" && u.n >= ABSENT_READS && this.now() - u.first >= ABSENT_MS) {
           this.unclear.delete(id);
-          this.notes.push(`${id}: Alpaca does not know it after ${u.n} reads, taken as never landed`);
+          // A change of an exit cannot land once that exit is over, and it is over before the account is called flat. Anything else might land later.
+          if (u.kind !== "replace") this.dropped.set(id, u.kind);
+          this.notes.push(`${id}: Alpaca does not know it after ${u.n} reads`);
         }
       }
     }
@@ -500,7 +552,9 @@ export class PaperTestRunner {
     this.cleaning = true;
     this.deadline = this.now() + CLEANUP_MS;
     let short = null;
-    for (let round = 1; round <= CLEANUP_ROUNDS && this.now() < this.deadline; round++) {
+    let looked = false;
+    let rounds = CLEANUP_ROUNDS;
+    for (let round = 1; round <= rounds && this.now() < this.deadline; round++) {
       if (round > 1) await this.d.clock.sleep(1_000 * 2 ** (round - 2));
       await this.settle();
       for (const o of this.openOwn()) if (!this.cleanupIds.has(o.client_order_id) && o.status !== "pending_cancel" && o.status !== "pending_replace") await this.cancel(o.id);
@@ -538,21 +592,30 @@ export class PaperTestRunner {
         if (s) short = s.qty;
         return a.flat;
       }, 6_000, 500);
+      if (flat && this.dropped.size > 0) {
+        if (looked || !(await this.lastLook())) break;
+        // It landed: two more rounds at the least, and 60 s for them, once a run.
+        looked = true;
+        rounds = Math.max(rounds, round + 2);
+        this.deadline = Math.max(this.deadline, this.now() + 60_000);
+        continue;
+      }
       if (flat && this.net() === 0) return { flat: true, short: null, rounds: round };
       if (flat) this.notes.push(`round ${round}: the account is flat, but the run's own records add up to ${this.net()}`);
       if (short !== null) break;
     }
     const a = await this.account();
     short = a.positions?.find((x) => x.qty < 0)?.qty ?? short;
-    return { flat: false, short, positions: a.positions, open: a.open, unclear: [...this.unclear.keys()] };
+    return { flat: false, short, positions: a.positions, open: a.open, unclear: this.unknown() };
   }
   leftLines(c) {
     const { symbol } = this.d;
+    const late = c.unclear?.length ? [`No clear answer came about ${c.unclear.join(", ")}: it MAY STILL LAND and sell or buy. Look at Orders and Positions again after a few minutes, and once more before the worker is started.`] : [];
     if (c.short !== null && c.short !== undefined)
-      return [`*** MICHAEL: THE PAPER ACCOUNT IS SHORT ${Math.abs(c.short)} ${symbol}. ***`, "This script never buys back. By hand, now: open Alpaca's website, choose the PAPER account, Orders: cancel anything open;", `then Positions, ${symbol} (a minus number), Close Position (this buys ${Math.abs(c.short)} back), and look that the list is empty.`, "Do that before the worker is started: the worker cannot close a short."];
+      return [`*** MICHAEL: THE PAPER ACCOUNT IS SHORT ${Math.abs(c.short)} ${symbol}. ***`, "This script never buys back. By hand, now: open Alpaca's website, choose the PAPER account, Orders: cancel anything open;", `then Positions, ${symbol} (a minus number), Close Position (this buys ${Math.abs(c.short)} back), and look that the list is empty.`, "Do that before the worker is started: the worker cannot close a short.", ...late];
     const held = c.positions === null || c.positions === undefined ? "the positions could not be read" : c.positions.length ? c.positions.map((x) => `${x.qty} ${x.symbol}`).join(", ") + " held" : "no shares held";
     const open = c.open === null || c.open === undefined ? "the open orders could not be read" : `${c.open.length} open order(s)`;
-    return [`*** MICHAEL: NOT SHOWN FLAT: ${held}; ${open}${c.unclear?.length ? `; no clear answer about ${c.unclear.join(", ")}, which may still land` : ""}. ***`, "By hand, now: open Alpaca's website, choose the PAPER account, Orders: cancel anything open; then Positions: Close Position on anything left; look again after a minute.", "A share left has no stop unless Orders shows one. Leave the worker stopped until the account is flat."];
+    return [`*** MICHAEL: NOT SHOWN FLAT: ${held}; ${open}. ***`, ...late, "By hand, now: open Alpaca's website, choose the PAPER account, Orders: cancel anything open; then Positions: Close Position on anything left; look again after a minute.", "A share left has no stop unless Orders shows one. Leave the worker stopped until the account is flat."];
   }
 
   async run() {
@@ -586,7 +649,7 @@ export class PaperTestRunner {
         c = await this.cleanUp();
       } catch (err) {
         this.notes.push(`the clean-up failed: ${d.scrub(err?.message ?? "").slice(0, 160)}`);
-        c = { flat: false, short: null, positions: null, open: null, unclear: [...this.unclear.keys()] };
+        c = { flat: false, short: null, positions: null, open: null, unclear: this.unknown() };
       }
     }
     this.rec({ event: "end", ended, result: this.result, cleanup: c, notes: this.notes, orders: [...this.known.values()], sends: this.bodySends, cleanupSales: this.sales });

@@ -9,7 +9,8 @@ export const BODY_MS: number;
 export const CLEANUP_MS: number;
 export function answerOf(status: number, json: any, scrub: (s: unknown) => string): Record<string, any>;
 export function parseArgs(argv: string[]): any;
-export function planLines(test: string, symbol: string): string[];
+export function planLines(test: string, symbol: string, market?: boolean): string[];
+export function yesProblem(yes: any, date: string, test: string, market: boolean): string | null;
 export function machinesProblem(machines: any): string | null;
 export function quoteOf(snap: any, nowMs: number): { bid: number; ask: number; ageMs: number } | null;
 export function quantityRefusal(r: { refused: boolean; status: number; json: any }): boolean;
@@ -26,6 +27,7 @@ export interface PaperTestDeps {
   test: string;
   symbol: string;
   yes: string;
+  market?: boolean;
 }
 export class PaperTestRunner {
   constructor(d: PaperTestDeps);

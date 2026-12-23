@@ -8,12 +8,12 @@ import { VirtualClock } from "./trail-trials-fake.ts";
 const FINAL = new Set(["filled", "canceled", "expired", "rejected", "replaced"]);
 const START = Date.parse("2026-12-28T18:35:00Z"); // Monday, 12:35 PM Central
 const CLOSE = Date.parse("2026-12-28T21:00:00Z");
-export const YES = "Discord commands, 12:20 PM CT on 2026-12-28";
+export const yesFor = (test: string, market = false) => `Discord commands, 12:20 PM CT: yes, run ${test} once on 2026-12-28${market ? ", with the market sell" : ""}`;
 
 export interface Fault {
   when: (r: any) => boolean;
   // "lost": it reaches Alpaca, the answer does not come back; "dropped": it never reaches Alpaca.
-  what: "lost" | "dropped" | "refuse" | "500" | "429" | "404";
+  what: "lost" | "dropped" | "refuse" | "500" | "429" | "404" | "408";
   times?: number;
 }
 
@@ -32,6 +32,8 @@ export class Fake {
   bid = 49.5;
   quoteAgeMs = 500;
   linked = true;
+  linkDelayMs = 2;
+  clockOffMs = 0;
   buyFills = true;
   exitFills = true;
   oversize: "refuse" | "price" | "other-403" | "short-422" | "take" | "take-and-reject" = "refuse";
@@ -67,7 +69,7 @@ export class Fake {
     if (o.side === "sell" && o.parent && this.linked) this.sibling(o);
   }
   private sibling(o: any): void {
-    for (const s of this.orders.values()) if (s.parent === o.parent && s.id !== o.id && this.live(s)) Object.assign(s, { status: "canceled", canceled_at: new Date(this.clock.t + 2).toISOString() });
+    for (const s of this.orders.values()) if (s.parent === o.parent && s.id !== o.id && this.live(s)) Object.assign(s, { status: "canceled", canceled_at: new Date(this.clock.t + this.linkDelayMs).toISOString() });
   }
   out(o: any): any {
     const { parent: _p, ...rest } = o;
@@ -135,7 +137,7 @@ export class Fake {
   private get(path: string): { status: number; json: any } {
     const u = new URL(path, "https://x");
     const all = [...this.orders.values()];
-    if (u.pathname === "/v2/clock") return { status: 200, json: { is_open: this.open, timestamp: new Date(this.clock.t).toISOString(), next_close: new Date(this.closeAt).toISOString() } };
+    if (u.pathname === "/v2/clock") return { status: 200, json: { is_open: this.open, timestamp: new Date(this.clock.t + this.clockOffMs).toISOString(), next_close: new Date(this.closeAt).toISOString() } };
     if (u.pathname === "/v2/account/configurations") return { status: 200, json: { no_shorting: this.noShorting } };
     const row = { symbol: "BAC", qty: String(this.posShort ? Math.abs(this.pos) : this.pos), side: this.pos < 0 ? "short" : "long" };
     if (u.pathname === "/v2/positions") return this.posUnread ? { status: 500, json: null } : { status: 200, json: [...(this.pos ? [row] : []), ...this.extraPositions] };
@@ -161,6 +163,7 @@ export class Fake {
     const f = this.faults.find((x) => (x.times ?? Infinity) > 0 && x.when(r));
     if (f?.times !== undefined) f.times--;
     if (f?.what === "refuse") return { status: 422, json: { message: "refused by the test" } };
+    if (f?.what === "408") return { status: 408, json: { message: "request timeout" } };
     if (f?.what === "404") return { status: 404, json: { message: "not found" } };
     if (f?.what === "500") return { status: 500, json: { message: "error" } };
     if (f?.what === "429") return { status: 429, json: { message: "too many requests" } };
@@ -197,7 +200,7 @@ export function rig(test: string, set: (f: Fake) => void = () => undefined, more
     date: "2026-12-28",
     test,
     symbol: "BAC",
-    yes: YES,
+    yes: yesFor(test, more.market),
     ...more,
   });
   const sent = (method: string) => f.log.filter((x) => x.method === method);
