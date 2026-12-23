@@ -336,7 +336,7 @@ test("non-default times (10:00 and 13:00): both pauses run at their set times, a
   await r.at("19:00:00");
   await until(async () => Boolean(await phase(w, MIDDAY2_PHASE)));
   assert.equal((await readPause2(r.store, D))!.since, z("19:00:00").toISOString());
-  assert.ok(r.said("commands").some((t) => t.startsWith("**Session 2 done (10:05 AM to 1:00 PM CT)**")), r.said("commands").filter((t) => t.startsWith("Session")).join(" | "));
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Session 2 done (10:05 AM to 1:00 PM CT)**")), r.said("commands").filter((t) => t.startsWith("**Session")).join(" | "));
   assert.ok(r.said("trading").includes("Second mid-day close-out done: the account is flat. Paused for the second mid-day pause."));
   r.ownerSays("status\nhelp", "19:01:00");
   await r.at("19:01:05");

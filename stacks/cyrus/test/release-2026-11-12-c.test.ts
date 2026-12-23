@@ -78,7 +78,7 @@ for (const cmd of ["go", "stop"] as const) {
     assert.deepEqual({ ...r.counts(), screens: before.screens }, before, "the price feed was not switched");
     assert.ok(!r.said("trading").some((t) => t.startsWith("**Afternoon load window list")), "no switch post");
     assert.equal((await r.store.getDay(D))!.phases[LOAD_AFTERNOON_PHASE], undefined, "no window");
-    assert.ok(!r.said("commands").some((t) => t.startsWith("Afternoon load window")), "nothing more is said after the cancel");
+    assert.ok(!r.said("commands").some((t) => t.replace(/^\*\*/, "").startsWith("Afternoon load window")), "nothing more is said after the cancel");
   });
 }
 

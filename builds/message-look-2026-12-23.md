@@ -432,7 +432,7 @@ Several commands: one per line.
 `load afternoon` while flat, during a mid-day pause or after `stop` or `flatten`, which it clears, before 1:30 PM CT (or the last entry, if earlier): a load window of at most 30 minutes (1 share churn, 75 dollars a position, up to 150 orders a minute even above today's approved limit), then entries pause and a close-out sells to flat. `load afternoon stop 5 take 3`: that window only (stop 2 to 10 cents, take 1 to 10; default 2, 1). On a normal morning the cheap-symbol screen runs first (a few minutes; `stop`, `flatten` or `go` meanwhile cancels it: after `stop` or `flatten` send `load afternoon` again, after a `go` first `stop` or `flatten`).
 ````
 
-After (989 characters):
+After (1061 characters):
 
 ````text
 **Commands** (only you, only here)
@@ -446,6 +446,7 @@ After (989 characters):
 `pair on`/`pair off` exit pairs, `trail on uncapped`/`trail off`, `capped on`/`capped off` entries, `r1 on`/`r1 off`: one day
 `bracket stop 1% take 2%`/`bracket default` exits, before `Armed`
 `load on`/`load off` make the next trading day a load day or a normal day
+`load afternoon` a load window of at most 30 minutes (`help afternoon`)
 Several commands: one per line.
 `help <topic>` explains one: approve, limits, pause, list, summary, load, afternoon, bracket, pair, capped, trail, r1.
 ````

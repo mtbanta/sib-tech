@@ -93,7 +93,7 @@ test("the 5-minute count: an update that comes before the answer counts once; on
   d.outcome("a", "filled"); // Alpaca's live update first
   d.sent("a");
   assert.deepEqual(d.take(), ["- 1 entry sent: 1 filled"]);
-  d.outcome("old", "filled", true); // created before this period, unknown since the restart
+  d.outcome("old", "filled", true); // created before the worker started, unknown since the restart
   assert.deepEqual(d.take(), ["- Sent earlier: 1 filled"]);
   d.sent("a");
   assert.deepEqual(d.take(), [], "never counted twice");

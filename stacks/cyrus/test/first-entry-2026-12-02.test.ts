@@ -113,8 +113,8 @@ test("the morning line and Armed name the first entry on a normal day, not on a 
   assert.ok(!/first entry/i.test(formatMorningLine(day({ phases: { load: "on" } }), [], 10)));
   assert.ok(!/first entry/i.test(formatMorningLine(day(), [])), "without the setting: as before");
   assert.equal(armedLine(day(), 1, 20000, 10), "**Armed for Monday 2026-11-02**\n- Borrowing cap 1, long only\n- The day starts at $20,000.00\n- First entry 8:40 AM CT");
-  assert.ok(!armedLine(day({ phases: { load: "on" } }), 1, 20000, 10).includes("first entry"));
-  assert.ok(!armedLine(day({ phases: { load: "ended" } }), 1, 20000, 10).includes("first entry"));
+  assert.ok(!/first entry/i.test(armedLine(day({ phases: { load: "on" } }), 1, 20000, 10)));
+  assert.ok(!/first entry/i.test(armedLine(day({ phases: { load: "ended" } }), 1, 20000, 10)));
   assert.equal(armedLine(day(), 1, 20000), "**Armed for Monday 2026-11-02**\n- Borrowing cap 1, long only\n- The day starts at $20,000.00");
 });
 
@@ -171,7 +171,7 @@ test("worker, a load day: unchanged (the load window at 8:45; no first-entry lin
   await r.at("14:15:00");
   await r.at("14:25:00");
   assert.ok(r.said("commands").some((t) => t.startsWith("**Armed for Monday 2026-11-02") && t.includes("Load day")));
-  assert.ok(!r.said("commands").some((t) => t.includes("first entry 8:40")));
+  assert.ok(!r.said("commands").some((t) => /first entry 8:40/i.test(t)));
   r.broker.clock = { ...r.broker.clock, isOpen: true };
   r.ownerSays("status", "14:26:00");
   await r.at("14:26:10");

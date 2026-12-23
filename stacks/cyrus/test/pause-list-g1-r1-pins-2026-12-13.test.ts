@@ -93,5 +93,5 @@ test("pin (b11): a marked pause list finished after a restart is not switched in
   const d = (await store.getDay(D))!;
   assert.match(String(d.phases[rescreenPhase(1)] ?? ""), /^nolist\|.*not flat/, String(d.phases[rescreenPhase(1)]));
   assert.ok(listHoldOn(d), "the hold stays");
-  assert.ok(!r2.said("trading").some((t) => /its switch was interrupted/.test(t)));
+  assert.ok(!r2.said("trading").some((t) => /its switch was interrupted/i.test(t)));
 });

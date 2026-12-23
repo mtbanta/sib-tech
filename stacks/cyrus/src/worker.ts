@@ -3632,7 +3632,7 @@ export class Worker {
     // An entry partly filled whose rest then ended is its own outcome, so the outcomes add up to the entries sent (2026-12-23).
     if (entryOfOurs && (u.event === "fill" || u.event === "canceled" || u.event === "expired" || u.event === "rejected")) {
       const created = o.createdAt ? Date.parse(o.createdAt) : NaN;
-      this.digest.outcome(o.clientOrderId, u.event === "fill" ? "filled" : o.filledQty > 0 ? "partly" : "unfilled", created < (this.lastDigest || (this.startedAtMs ?? 0)));
+      this.digest.outcome(o.clientOrderId, u.event === "fill" ? "filled" : o.filledQty > 0 ? "partly" : "unfilled", created < (this.startedAtMs ?? 0));
     }
     // A4 of 2026-11-12 (group 2 review, messaging only): a fresh stop (cyrus-p-, no group id) that fills is a stop; a take-profit leg is
     // counted once, at its first fill or partial fill, because A4 cancels the rest of a partly filled take-profit (its full fill never comes).
@@ -3974,7 +3974,9 @@ export class Worker {
         : now >= mt.resumeUntil
           ? lateResumeLine(until, last)
           : flatNextShort({ last, pauseLists: this.pauseListMode(day) }));
-    return sessionDone({ n: 1, from: day.openAt!, to: pauseAt, sent, filled, unconfirmed, refused, rateLimitAnswers: this.d.governor.stats().rateLimitAnswers, start, equity: account?.equity ?? null, next });
+    // A worker that started after the open counts Alpaca's rate-limit answers only from its start: said, as in session 2's.
+    const countedSince = this.startedAtMs !== null && day.openAt !== null && this.startedAtMs > day.openAt.getTime() ? new Date(this.startedAtMs) : null;
+    return sessionDone({ n: 1, from: day.openAt!, to: pauseAt, sent, filled, unconfirmed, refused, rateLimitAnswers: this.d.governor.stats().rateLimitAnswers, countedSince, start, equity: account?.equity ?? null, next });
   }
 
   // The second session in one line for `commands` (2026-12-06), written when the second close-out is flat, in the same form as the morning's

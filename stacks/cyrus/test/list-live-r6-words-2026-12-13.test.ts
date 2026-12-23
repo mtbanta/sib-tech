@@ -128,7 +128,7 @@ test("P5 (finding 3): a mid-day re-arm after a pause re-screen cleared the hold:
   for (const t of ["17:00:05", "17:00:10", "17:00:20"]) { await r.at(t); await settle(); }
   const armed = r.said("commands").slice(n).filter((t) => t.startsWith("**Armed for"));
   assert.equal(armed.length, 1, JSON.stringify(r.said("commands").slice(n)));
-  assert.doesNotMatch(armed[0]!, /no live list|no entries until|first entry/);
+  assert.doesNotMatch(armed[0]!, /no live list|no entries until|first entry/i);
 });
 
 test("pin (builder's break w12): the first pause still on at 12:31 after its re-screen failed: the second pause is no longer promised", async () => {

@@ -309,6 +309,7 @@ export function helpText(): string {
   "`pair on`/`pair off` exit pairs, `trail on uncapped`/`trail off`, `capped on`/`capped off` entries, `r1 on`/`r1 off`: one day",
   "`bracket stop 1% take 2%`/`bracket default` exits, before `Armed`",
   "`load on`/`load off` make the next trading day a load day or a normal day",
+  "`load afternoon` a load window of at most 30 minutes (`help afternoon`)",
   "Several commands: one per line.",
   `\`help <topic>\` explains one: ${HELP_SHOWN.join(", ")}.`,
   ].join("\n");
@@ -414,8 +415,8 @@ export function helpTopic(topic: HelpTopic, ctx: HelpContext = {}): string {
         `- Session 1: names up more than ${p.upPct}% from the open${held("the opening price")}.`,
         `- After a pause: names up more than ${p.upPct}% over the ${p.windowMinutes} minutes before it${held("the window's first price")}.`,
         "- All under the price ceiling, ranked by IEX dollar volume (since the open, or in the window), the largest first.",
-        "- The figure after a name is its percent change by that rule.",
-        "- A list from the daily bars (no figures): the most heavily traded names at the 8:15 screen or its re-run at a pause; on a load day or in the afternoon load window, cheap ones.",
+        "- The figure after a name is its percent change by that rule (left out when a list was finished after an interruption).",
+        "- A list from the daily bars (never with figures): the most heavily traded names at the 8:15 screen or its re-run at a pause; on a load day or in the afternoon load window, cheap ones.",
         "- \"N in, N out\": names new to the list, and names that left it.",
         "**Skipped, in full**",
         ...skipWordsExplained().map((l) => `- ${l}`),

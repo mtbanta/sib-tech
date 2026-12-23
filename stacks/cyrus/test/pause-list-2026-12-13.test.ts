@@ -675,7 +675,7 @@ test("answer 4's list is only for a first pause still on: once it ended (a deplo
   for (const t of ["17:00:05", "18:29:55", ...AT2, "18:31:00", "18:31:30"]) { await m.r.at(t); await settle(); }
   const d = (await m.get())!;
   assert.doesNotMatch(String(d.phases[rescreenPhase(2)] ?? ""), /^skipped\|/, String(d.phases[rescreenPhase(2)]));
-  assert.ok(!m.r.said("trading").some((t) => /built at the second pause's time/.test(t)), "never the held list once pause 1 ended");
+  assert.ok(!m.r.said("trading").some((t) => /List for the session after the mid-day pause/.test(t)), "never the held list once pause 1 ended");
 });
 
 test("with the list time off, `go` at the flat mark before the daily-bar re-screen's outcome resumes, as in v66 (even with every watch given)", async () => {

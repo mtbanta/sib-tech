@@ -387,10 +387,10 @@ test("`trail on uncapped` after the close and on a day without trading goes to t
   for (const x of [l, s]) assert.ok(!Object.values((await x.store.getDay(D))?.phases ?? {}).some((v) => String(v).startsWith("on uncapped")));
 });
 
-test("the Armed and morning lines on a load day say nothing of trailing (line 7 says it is not used)", () => {
+test("on a load day the Armed message says nothing of trailing, and the morning message says it is not used (as line 7 does)", () => {
   const d = day({ ...B, [TRAIL_PHASE]: formatTrail(DEF), [LOAD_PHASE]: "on", armed: "x" });
-  assert.ok(!armedLine(d, 1, 20000).includes("trail"));
-  assert.ok(!formatMorningLine(d).includes("trail"));
+  assert.ok(!/trail/i.test(armedLine(d, 1, 20000)));
+  assert.ok(formatMorningLine(d).includes("\n- Trail: on but NOT used: a load day\n"));
   assert.match(limitLines(d), /7\. trail: on but NOT used/);
 });
 

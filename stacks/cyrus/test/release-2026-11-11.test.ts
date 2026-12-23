@@ -716,9 +716,13 @@ test("round 3: on a load day with `load afternoon`, the summary keeps its mornin
   await until(async () => Boolean((await r.store.getDay(D))!.phases.closeout));
   for (const t of ["20:56:00", "21:00:30", "21:05:00", "21:05:30"]) await r.at(t);
   await until(async () => Boolean((await r.store.getDay(D))!.phases.summary));
-  const summary = r.said("trading").find((t) => t.includes("**Load day**"));
-  assert.ok(summary);
-  assert.ok(summary!.includes("- afternoon load window 10:40 AM CT to 11:10 AM CT (by `load afternoon`, stop 2 cents and take-profit 1 cent): its entries are counted in the rest of the day"), summary);
+  // The load day's part comes last (2026-12-23), so a long summary's second message can hold this line: every part is read.
+  const posts = r.said("trading");
+  const from = posts.findIndex((t) => t.startsWith("**Daily summary for "));
+  assert.ok(from >= 0);
+  const summary = posts.slice(from).join("\n");
+  assert.ok(summary.includes("**Load day**"), summary);
+  assert.ok(summary.includes("- afternoon load window 10:40 AM CT to 11:10 AM CT (by `load afternoon`, stop 2 cents and take-profit 1 cent): its entries are counted in the rest of the day"), summary);
 });
 
 // ---------------- option B (Michael's fallback after group 1's round 3) ----------------

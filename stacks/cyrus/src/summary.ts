@@ -360,6 +360,12 @@ export function formatSummary(i: SummaryInput): string {
     i.peak ? `- Borrowing: peak exposure ${i.peak.exposureUsd.toFixed(0)} dollars, ${i.peak.ratio.toFixed(2)} times equity (approved cap ${i.day.limits.borrowingCap})` : "- Borrowing: no entries, none",
     i.stopGap ? stopGapLine(i.stopGap) : "",
     i.requests ? `- Alpaca requests: about ${i.requests.requestsLastMinute} in the minute before this summary, lowest budget ${i.requests.lowestBudget === null ? "unknown" : Math.floor(i.requests.lowestBudget)} of 200, busiest minute ${i.requests.peakTradesPerMinute} orders, held back ${i.requests.refusedByGovernor}${i.requests.rateLimitAnswers !== undefined ? ` · 429s: ${i.requests.rateLimitAnswers}` : ""}` : "",
+    `- Refused entries: ${refusedTotal}${refusedTotal ? ` (${refusalsShown(reasons).map(([r, n]) => `${r.slice(0, 70)}: ${n}`).join("; ")})` : ""}`,
+    i.listComplete === false ? "**Warning: the day's order list was longer than I could read, so the totals above may be incomplete.**" : "",
+    i.fillsCheck === null || (i.fillsCheck && (!i.fillsCheck.complete || i.fillsCheck.stillMissing > 0)) ? "**Warning: I could not check every order against Alpaca's list of today's fills, so orders Alpaca's order list left out may be missing from the totals above.**" : "",
+    ...(i.middayLines ?? []).map((l) => `- ${l}`),
+    `- Stop flag: ${i.stop?.on ? `ON (${i.stop.reason})` : "off"}. End of day: ${i.flat === null ? "flat status not checked" : i.flat ? "flat" : "**NOT FLAT**"}.`,
+    // The load window's part and the rest of the day come last: the facts above are the whole day's.
     ...(i.loadWindow
       ? [
           i.loadWindowKind === "afternoon" ? "**Afternoon load window**" : "**Load day**",
@@ -369,11 +375,6 @@ export function formatSummary(i: SummaryInput): string {
           ...(i.afternoonOnLoadDay ? [`- afternoon load window ${centralClock(i.afternoonOnLoadDay.start)} to ${centralClock(i.afternoonOnLoadDay.end)} (by \`load afternoon\`, ${exitsInWords(afternoonLoadExits(i.day))}): its entries are counted in the rest of the day`] : []),
         ]
       : []),
-    `- Refused entries: ${refusedTotal}${refusedTotal ? ` (${refusalsShown(reasons).map(([r, n]) => `${r.slice(0, 70)}: ${n}`).join("; ")})` : ""}`,
-    i.listComplete === false ? "**Warning: the day's order list was longer than I could read, so the totals above may be incomplete.**" : "",
-    i.fillsCheck === null || (i.fillsCheck && (!i.fillsCheck.complete || i.fillsCheck.stillMissing > 0)) ? "**Warning: I could not check every order against Alpaca's list of today's fills, so orders Alpaca's order list left out may be missing from the totals above.**" : "",
-    ...(i.middayLines ?? []).map((l) => `- ${l}`),
-    `- Stop flag: ${i.stop?.on ? `ON (${i.stop.reason})` : "off"}. End of day: ${i.flat === null ? "flat status not checked" : i.flat ? "flat" : "**NOT FLAT**"}.`,
     "`help summary` explains the figures.",
   ];
   // The footer rule (discord.ts): the daily summary is research input for Michael's next decisions.

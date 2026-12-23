@@ -76,7 +76,7 @@ export class TradeDigest {
 
   // What Alpaca's live update says became of an entry; only the first outcome of an entry counts. An entry not known here is one whose
   // update came before `sent`, or whose answer was unclear (it did reach Alpaca): it counts as sent in this period, unless Alpaca created it
-  // before the period began (`createdEarlier`: sent before a restart of the worker).
+  // before this worker started (`createdEarlier`: sent before a restart).
   outcome(id: string, kind: EntryOutcome, createdEarlier = false): void {
     const known = this.entries.get(id);
     if (known) return;

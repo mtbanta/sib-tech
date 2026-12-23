@@ -275,7 +275,7 @@ test("the hold cannot be cleared: the step tries again (stage 'hold'), never rec
   assert.ok(listHoldOn(day));
   assert.equal(day!.phases[LIST_TIME_PHASE], undefined);
   assert.equal(m.r.said("alerts").filter((t) => /written and streaming, but I could not clear the "list pending" hold.*3 tries/.test(t)).length, 1);
-  assert.equal(m.r.said("trading").filter((t) => /Today's live list/.test(t)).length, 0);
+  assert.equal(m.r.said("trading").filter((t) => /Session 1 list|Today's list/.test(t)).length, 0);
 });
 
 test("a restart inside the settle wait (the list written, the hold still on, no outcome): the stream takes the written list, not the provisional names", async () => {

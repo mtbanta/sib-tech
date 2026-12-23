@@ -109,7 +109,7 @@ test("item B: the morning line at the first pause in pause-list mode no longer s
   await steps(r, ["16:30:00", "16:30:30"]);
   const line = said(r, 0, "commands").find((t) => t.startsWith("**Session 1 done (8:30 AM to 10:30 AM CT)**")) ?? "";
   assert.match(line, /\n- Next: send `go` once the list posts; last entry 2:00 PM CT\n/, line);
-  assert.doesNotMatch(line, /I resume on my own under today's limits/, line);
+  assert.doesNotMatch(line, /resume on my own|to resume/, line);
 });
 
 test("item C: the held list's line names a mid-day deploy only while the automatic-resume time is ahead", () => {
@@ -257,7 +257,7 @@ test("item B (group 1 round 1, w5 and w6): the second pause's flat-mark line in 
   const lines = said(r, n, "commands").filter((t) => /Next:/.test(t));
   assert.equal(lines.length, 1, JSON.stringify(said(r, n, "commands")));
   assert.match(lines[0]!, /\n- Next: send `go` once the list posts; last entry 2:00 PM CT\n`help pause` explains holds and deploys during the pause\.$/, lines[0]!);
-  assert.doesNotMatch(lines[0]!, /I resume on my own under today's limits/);
+  assert.doesNotMatch(lines[0]!, /resume on my own|to resume/);
 });
 
 // Group 2 round 1, B1: the daily loss stop during a running afternoon load window whose list could not clear the hold. Adapted from the

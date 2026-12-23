@@ -111,7 +111,7 @@ test("finding 2 (Q3v3): a re-arm after a pause re-screen cleared the hold (the 8
   for (const t of ["15:30:05", "15:30:10", "15:30:20", "15:31:00"]) { await r.at(t); await settle(); }
   const at930 = armedAll(r).slice(a);
   assert.ok(at930.length > 0, "re-armed at 9:30");
-  for (const t of at930) assert.doesNotMatch(t, /first entry/, t);
+  for (const t of at930) assert.doesNotMatch(t, /first entry/i, t);
   store.failWritten = false;
   for (const t of ["16:30:00", "16:30:05", "16:30:40", "16:31:10", "16:32:30", "16:35:00"]) { await r.at(t); await settle(); }
   assert.match(String((await store.getDay(D))!.phases[LIST_WRITTEN_PHASE] ?? ""), /\|rescreen\|/, "the pause re-screen cleared the hold");
@@ -123,7 +123,7 @@ test("finding 2 (Q3v3): a re-arm after a pause re-screen cleared the hold (the 8
   for (const t of ["17:00:05", "17:00:10", "17:00:20"]) { await r.at(t); await settle(); }
   const at1100 = armedAll(r).slice(a);
   assert.ok(at1100.length > 0, "re-armed at 11:00");
-  for (const t of at1100) assert.doesNotMatch(t, /first entry/, t);
+  for (const t of at1100) assert.doesNotMatch(t, /first entry/i, t);
 });
 
 test("group 1 round 7 break g: with `load afternoon` switched off, no `load afternoon` again is named after a window ended early", async () => {
