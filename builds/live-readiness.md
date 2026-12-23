@@ -98,7 +98,7 @@ These follow from the hard stops in CLAUDE.md. None may start without Michael's 
 - **S2.** Finish and judge the paper comparison of the two stacks first. On record stack D comes after stack C passes, but not that it must come before real money.
 - **S3.** Measure again on live the figures the 5-second rule and the close-out design rest on. Paper fills are a simulation: Alpaca says they leave out market impact, delays and queue position (archive 1, the paper trading notes).
 - **S4.** If Michael ever approves live trading, make the first day very small (one share, few stocks), with Michael watching, and check items 10, 11, 13, 17 and 18 on it.
-- **S5.** Write down what is done if the worker, Fly or the database fails while real positions are open, including closing them by hand at Alpaca. Accepted by Michael on 2026-12-23 (entry 238, pick 3). Written and in `main` (group 2 PASS, round 3): `builds/runbook-failure-with-positions-open.md`. Nothing in it has been rehearsed.
+- **S5.** Write down what is done if the worker, Fly or the database fails while real positions are open, including closing them by hand at Alpaca. Accepted by Michael on 2026-12-23 (entry 238, pick 3). Written and in `main` (group 2 PASS, round 3): `builds/runbook-failure-with-positions-open.md`. Selling by hand has not been rehearsed.
 - **S6.** Send Alpaca the questions of section 4 in writing. Accepted by Michael on 2026-12-23 (entry 238, pick 4), together with the questions to Anthropic. Drafted and in `main` (group 2 PASS, round 2): `builds/questions-to-alpaca-and-anthropic.md`; not sent, Michael sends them. Rows 14 to 21 and 23 are in the main Alpaca message; rows 22, 24 and 25 are in an optional second one.
 
 ## Keeping this file current
