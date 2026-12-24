@@ -4,7 +4,7 @@ For Michael to decide. The builder's words. The script is written and has **not 
 
 Your request (entry 238 of `builds/c2-decisions-in-force.md`): "write the script and review it under group 1, but don't run it. Propose when and how to run it safely ... and I'll give a yes for each run."
 
-**Answered by Michael the same evening (entry 239): neither test runs now.** Test A is not run. Test B is on hold and not scheduled; Michael decides after Alpaca answers the question about it. A short, if one ever happens, is closed by hand only, with no buy-back script. The rest of this file is the proposal as it was sent; its date, Tuesday 2026-12-29, no longer stands.
+**Answered by Michael the same evening (entry 239): neither test runs now.** Test A is not run. Test B is on hold and not scheduled; Michael decides after Alpaca answers the question about it. A short, if one ever happens, is closed by hand only, with no buy-back script. The rest of this file is the proposal as it was sent; its date, Tuesday 2026-12-29, no longer stands. Do not use the commands or the yes sentences below: a later run needs a new date and a new yes.
 
 ## In short
 
