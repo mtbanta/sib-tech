@@ -7,7 +7,7 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 
 ## Current Stage
 
-**Resume note, 2026-12-24 (Thursday, 7:15 AM CT, from the clock).** Read the C2 log's "Handoff for the next session (written 7:15 AM CT Thursday 2026-12-24 ...)" first; it replaces the notes below for what it covers.
+**Resume note, 2026-12-24 (Thursday, 7:12 AM CT, from the clock).** Read the C2 log's "Handoff for the next session (written 7:12 AM CT Thursday 2026-12-24 ...)" first; it replaces the notes below for what it covers.
 - **First, before 10:25 AM CT: start today's two waits (half day). None is running.** Copy `builds/session-tools/phase-wait.mjs` into the session's scratch folder, then start each as its own background command, with that folder's full path in place of SCRATCH:
   - `node SCRATCH/phase-wait.mjs thu-midday 2026-12-24 midday 2026-12-24T16:30:30Z 30 300 2026-12-24T17:50:00Z 2026-12-24T17:52:00Z`
   - `node SCRATCH/phase-wait.mjs thu-eod 2026-12-24 summary 2026-12-24T18:05:30Z 30 300 2026-12-25T00:00:00Z 2026-12-25T00:02:00Z`

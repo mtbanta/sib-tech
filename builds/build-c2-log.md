@@ -1108,7 +1108,7 @@ Do you approve building the fix that makes the worker remember your `resume` aft
 
 **Builder's reading (not Michael's words):** the fix is proposal 2 at the end of "The database outage fix: group 1 PASS in round 2" above; proposal 1 there (the regular close-out's timer set from memory) is not built. Anything the build turns out to need beyond proposal 2 comes back to Michael first. "Today's switch-back" is the one after the 12:00 PM CT close of Thursday 2026-12-24.
 
-## Handoff for the next session (written 7:15 AM CT Thursday 2026-12-24, by `date` 08:15 Eastern)
+## Handoff for the next session (written 7:12 AM CT Thursday 2026-12-24, by `date` 08:12 Eastern)
 
 It replaces the 3:14 PM handoff of Wednesday. Paper trading only. Items 2 to 4 are copied from it, with only item 4's list brought up to date.
 
