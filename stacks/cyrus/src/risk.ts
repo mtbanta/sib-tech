@@ -1001,6 +1001,10 @@ export interface SyncOptions {
   only?: ReadonlySet<string>;
 }
 
+// The statuses in which an entry has finished buying (syncOrders, entry 240). Not the opposite of OPEN_STATUSES (sells.ts): `stopped`,
+// `suspended` and a status this code does not know are in neither, and an entry in one of them may still buy.
+const ENTRY_ENDED: ReadonlySet<string> = new Set(["filled", "canceled", "expired", "rejected", "done_for_day", "replaced"]);
+
 // Updates stored entries from Alpaca by looking only at orders newer than the oldest entry still being watched
 // (paged, so a day with thousands of orders is read in full). An entry is judged by its OWN order and its OWN exit
 // legs, never by symbol, because a symbol can be entered again after the first position closed.
@@ -1303,8 +1307,14 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
       await d.say("commands", `Alpaca rejected the entry for ${s.symbol}.`);
     }
     if (!(o.filledQty > 0)) continue;
-    // Closed: its exit leg has filled for the whole quantity, or the position is no longer held at all.
-    // Closed: its exit leg has filled for the whole quantity, or the position is gone. "Gone" counts only when the entry order is
+    // Michael's yes of 2026-12-23 (entry 240 of builds/c2-decisions-in-force.md): a record closes on its exits' sales only once its entry has
+    // finished buying. Only the six ended statuses (ENTRY_ENDED) count as finished; in any other, one this code does not know included, exits
+    // that sold all it bought SO FAR leave the record open: nothing is sent, the gate refuses a second entry in the stock, and shares it buys
+    // later are watched as usual. The block below then clears the entry's wakes, its bare and last-seen notes, its fresh stop and (unless its
+    // action is running) its stuck report, so none of those carries over to the later shares; what a sync clears only for entries no longer
+    // open (mustLook, lateLogged, liveLagTries and the like) stays until the record closes.
+    const stillBuying = !ENTRY_ENDED.has(o.status); // (never true with goneForGood, whose three final statuses are all in ENTRY_ENDED)
+    // Closed: its entry has finished buying and its exits sold all it bought, or the position is gone. "Gone" counts only when the entry order is
     // final (not still working at Alpaca) and its fill is clearly old: the orders and positions are read at nearly the same
     // moment, and an entry that fills between the two reads would otherwise look closed. An unknown fill time is treated as
     // recent unless the entry itself is more than a minute old.
@@ -1318,11 +1328,11 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
     const fillAge = ageAtRead(o.filledAt) ?? ageAtRead(s.createdAt ?? null);
     const goneForGood = !held.has(s.symbol) && orderFinal && fillAge !== null && (o.filledAt ? fillAge >= 10_000 : fillAge > 60_000);
     if (exitFilledQty(o) >= o.filledQty - 1e-9 || goneForGood) {
-      await d.store.updateOrder(s.clientOrderId, { closedAt: d.now().toISOString() });
+      if (!stillBuying) await d.store.updateOrder(s.clientOrderId, { closedAt: d.now().toISOString() });
       (opts.loop as { forget?: (id: string) => void } | undefined)?.forget?.(s.clientOrderId);
       mem.bareSeen.delete(s.clientOrderId);
       mem.lastSeen.delete(s.clientOrderId);
-      dropFreshStop(d, mem, s.clientOrderId, "its entry closed (its shares are gone)", nowMs);
+      dropFreshStop(d, mem, s.clientOrderId, stillBuying ? "its shares are gone (its entry is still buying)" : "its entry closed (its shares are gone)", nowMs);
       if (!opts.loop?.busy(s.clientOrderId)) await resolveStuck(d, mem, s.clientOrderId, "no longer held");
       continue;
     }
