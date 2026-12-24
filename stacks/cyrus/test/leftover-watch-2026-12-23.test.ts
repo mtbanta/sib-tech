@@ -212,6 +212,64 @@ for (const [status, bought] of [["filled", 20], ["canceled", 8], ["expired", 8],
   });
 }
 
+// Every status that is not one of the six ended ones: all nine of sells.ts OPEN_STATUSES, the two in which Alpaca holds an order that is not
+// ended, and one this code does not know.
+for (const status of ["new", "accepted", "pending_new", "partially_filled", "held", "pending_replace", "pending_cancel", "accepted_for_bidding", "calculated", "stopped", "suspended", "a_status_we_do_not_know"]) {
+  test(`ROUTE 3 CLOSED: an entry shown ${status} may still buy: with all 8 bought so far sold its record stays open, a second entry is refused, and 7 bought later without exits are sold`, async () => {
+    const s = await setup();
+    s.clock.ms += 90_000; // the record is over 60 s old and the stock not held: "position gone" would close it if the status let it
+    await s.holds(0);
+    s.broker.orders = [stillBuying(s, status)];
+    await s.sync(true);
+    assert.equal(await s.closed(), false);
+    assert.equal(await s.enter(), WORKING);
+    assert.equal(s.entries(), 1);
+    await s.holds(7);
+    s.clock.ms += 10_000;
+    s.broker.orders = [entryAt(s, s.e1, [tp({ status: "canceled" }), stop({ filledQty: 8, status: "canceled" })], { status, filledQty: 15, filledAt: null })];
+    await s.sync(true);
+    assert.deepEqual(s.sells(), [7]);
+    assert.equal(await s.closed(), false);
+  });
+}
+
+test("ROUTE 3 CLOSED: a fresh stop remembered for the 8 sold shares is dropped though the record stays open, so it is never taken for the stop of 8 bought later: those 8, without exits, are sold in that sync", async () => {
+  const s = await setup();
+  const mem = new SyncMemory();
+  const sync = async () => syncOrders({ ...s.deps, syncMemory: mem }, (await s.store.getDay(D))!, { protect: true, streamLive: true });
+  mem.freshStops.set(s.e1.clientOrderId, { symbol: "AAA", entryClientOrderId: s.e1.clientOrderId, stopClientOrderId: "cyrus-p-AAA-9", orderId: "p9", qty: 8, stopPrice: 49.25, placedAt: s.clock.ms, status: "new", lookedAt: s.clock.ms });
+  await s.holds(0);
+  s.broker.orders = [stillBuying(s)];
+  await sync();
+  assert.equal(await s.closed(), false);
+  assert.equal(mem.freshStops.size, 0);
+  await s.holds(8);
+  s.clock.ms += 5_000;
+  s.broker.orders = [entryAt(s, s.e1, [tp({ status: "canceled" }), stop({ filledQty: 8, status: "canceled" })], { status: "partially_filled", filledQty: 16, filledAt: null })];
+  await sync();
+  assert.deepEqual(s.sells(), [8]);
+});
+
+test("ROUTE 3 CLOSED: a record kept open is saved once (its 8 bought), not at each of 50 syncs, and nothing is looked up, said or sent", async () => {
+  const s = await setup();
+  await s.holds(0);
+  const saves: unknown[] = [];
+  const said: string[] = [];
+  const save = s.store.updateOrder.bind(s.store);
+  s.store.updateOrder = async (id, patch) => (saves.push(patch), save(id, patch));
+  for (let i = 0; i < 50; i++) {
+    s.clock.ms += 10_000;
+    s.broker.orders = [stillBuying(s)];
+    await syncOrders({ ...s.deps, syncMemory: new SyncMemory(), say: (async (_c: string, text: string) => (said.push(text), true)) as any }, (await s.store.getDay(D))!, { protect: true });
+  }
+  assert.equal(await s.closed(), false);
+  assert.equal(saves.length, 1);
+  assert.equal((saves[0] as { filledQty?: number }).filledQty, 8);
+  assert.deepEqual(said, []);
+  assert.equal(s.broker.count("findOrderByClientId"), 0);
+  assert.deepEqual(s.sells(), []);
+});
+
 for (const status of ["partially_filled", "pending_cancel"]) {
   test(`ROUTE 3 CLOSED: an entry shown ${status}, all it bought so far sold and both exits ended, is kept open with no lookup, no sale and no unprotected mark, sync after sync`, async () => {
     const s = await setup();

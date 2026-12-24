@@ -1001,6 +1001,10 @@ export interface SyncOptions {
   only?: ReadonlySet<string>;
 }
 
+// The statuses in which an entry has finished buying (syncOrders, entry 240). Not the opposite of OPEN_STATUSES (sells.ts): `stopped`,
+// `suspended` and a status this code does not know are in neither, and an entry in one of them may still buy.
+const ENTRY_ENDED: ReadonlySet<string> = new Set(["filled", "canceled", "expired", "rejected", "done_for_day", "replaced"]);
+
 // Updates stored entries from Alpaca by looking only at orders newer than the oldest entry still being watched
 // (paged, so a day with thousands of orders is read in full). An entry is judged by its OWN order and its OWN exit
 // legs, never by symbol, because a symbol can be entered again after the first position closed.
@@ -1304,11 +1308,12 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
     }
     if (!(o.filledQty > 0)) continue;
     // Michael's yes of 2026-12-23 (entry 240 of builds/c2-decisions-in-force.md): a record closes on its exits' sales only once its entry has
-    // finished buying. While Alpaca shows the entry in a status that can still execute (OPEN_STATUSES), exits that sold all it bought SO FAR
-    // leave the record open: nothing is sent, the gate refuses a second entry in the stock, and shares it buys later are watched as usual (what
-    // is remembered of the sold shares, such as a stuck report, is cleared below as at a close, so it never carries over to the later ones).
-    // Every ended status (filled, canceled, expired, rejected, done_for_day, replaced) is outside that set and closes, as before.
-    const stillBuying = OPEN_STATUSES.has(o.status); // (never true with goneForGood, which needs a final entry)
+    // finished buying. Only the six ended statuses (ENTRY_ENDED) count as finished; in any other, one this code does not know included, exits
+    // that sold all it bought SO FAR leave the record open: nothing is sent, the gate refuses a second entry in the stock, and shares it buys
+    // later are watched as usual. The block below then clears the entry's wakes, its bare and last-seen notes, its fresh stop and (unless its
+    // action is running) its stuck report, so none of those carries over to the later shares; what a sync clears only for entries no longer
+    // open (mustLook, lateLogged, liveLagTries and the like) stays until the record closes.
+    const stillBuying = !ENTRY_ENDED.has(o.status); // (never true with goneForGood, whose three final statuses are all in ENTRY_ENDED)
     // Closed: its entry has finished buying and its exits sold all it bought, or the position is gone. "Gone" counts only when the entry order is
     // final (not still working at Alpaca) and its fill is clearly old: the orders and positions are read at nearly the same
     // moment, and an entry that fills between the two reads would otherwise look closed. An unknown fill time is treated as
