@@ -31,7 +31,7 @@ import { OrderGate, peakKey } from "./gate.ts";
 import { resetOldShapeFutureDays, armDay, calendarNote, ensureDay, lapseIfUndecided, NextSessionFinder, NudgeTries, postLimitsRequest, postMorningReview, postReminderIfNeeded, postUndecidedNudges, suggestedFromHistory, type MorningSteps } from "./morning.ts";
 import { ProgressGap, RetryBackoff } from "./retry-backoff.ts";
 import { NotFlatWatch, type BeforeOpen } from "./not-flat-watch.ts";
-import { BARE_GRACE_MS, enforceDailyLoss, fastLostExitSale, LIVE_CANCEL_KEPT, liveCancelPairTry, LossStopMemory, notePairBroken, notePairPartFilled, noteTimedOutStopEnded, settleFreshStop, SyncMemory, sweepEntriesWhileStopped, syncOrders } from "./risk.ts";
+import { BARE_GRACE_MS, enforceDailyLoss, fastLostExitSale, LIVE_CANCEL_KEPT, liveCancelPairTry, LossStopMemory, notePairBroken, notePairPartFilled, noteTimedOutStopEnded, settleFreshStop, SyncMemory, sweepEntriesWhileStopped, syncOrders, withoutStopAtLastLook } from "./risk.ts";
 import { isExitPair } from "./exit-pair.ts";
 import { bracketAt } from "./bracket.ts";
 import { CAPPED_WAIT_MS, cappedAt, cappedEntryAt } from "./capped.ts";
@@ -59,7 +59,7 @@ import { listDaySliced, summaryWindows } from "./summary-listing.ts";
 import { addMinutes, centralClock, centralTime, dayWord, etDate, etInstant, sessionPhase } from "./time.ts";
 import { noteShorts, shortSentence, shortsOf, ShortWatch, type ShortWhere } from "./short-watch.ts";
 import { PAPER_ONLY } from "./discord.ts";
-import { CLOSEOUT_RETRY_MOST, MIDDAY_NOT_FLAT_ALERT_AFTER_MS, MIDDAY_NOTE_PHASE, MIDDAY_PHASE, MIDDAY_RETRY_MS, blockedNext, lossPast, middayFlat, middayTimes, readHold, readPause, resumedByText, retrySymbols, startupAction, updatePause, type StartupAction } from "./midday.ts";
+import { CLOSEOUT_RETRY_MOST, MIDDAY_NOT_FINISHED, MIDDAY_NOT_FLAT_ALERT_AFTER_MS, MIDDAY_NOTE_PHASE, MIDDAY_PHASE, MIDDAY_RETRY_MS, blockedNext, lossPast, middayFlat, middayTimes, readHold, readPause, resumedByText, retrySymbols, startupAction, middayKey, midday2Key, updatePause, type MiddayPause, type StartupAction } from "./midday.ts";
 import { MIDDAY2_PHASE, MIDDAY2_SKIPPED_PHASE, closeoutName, configureMiddayPauses, currentPause, lateResumeLine, midday2Flat, pauseFlat, pauseName, readPause2, secondPauseAt, secondPauseSkipWhy, twoPauses, type PauseNo } from "./midday.ts";
 import { P1_FLOOR, P2_FLOOR, Reservation, RequestBudget, SALE_LINE_ROUTINE_MARGIN, withReservation } from "./request-budget.ts";
 import { ProtectFirst } from "./protect-first.ts";
@@ -174,6 +174,14 @@ export function remainderAlert(sales: Array<{ symbol: string; shares: number; hi
   return by.length === 0 ? `${head} (${own.replace(": ", "): ")}.` : `${head}: Alpaca cancelled the stop when the take-profit partly filled: ${list(by)}; ${own}.`;
 }
 const FLUSH_EVERY_MS = 60_000;
+// The database outage fix (entry 240): the longest a sale or the order sync waits for the database, and how long a stock is seen without a
+// working stop during an outage before it is named in an alert.
+const DB_WAIT_MS = 2_000;
+const WITHOUT_STOP_ALERT_AFTER_MS = 15_000;
+const isLossStop = (flag: StopFlag | null): boolean => !!flag?.on && flag.reason.startsWith("daily loss stop");
+type PauseWhich = "first" | "second" | "afternoon";
+const PAUSE_WORDS: Record<PauseWhich, string> = { first: "the mid-day pause", second: "the second mid-day pause", afternoon: "the pause after the afternoon load window" };
+const NOT_FLAT_WITHOUT_DB = " The database did not answer in time, so this close-out runs without it; treat the stocks named as having no working stop.";
 // Capped entries (Michael's choice 1 of 2026-12-03, about 5:45 PM): the read of one capped entry just before its 5 second cancel is sent
 // once, with no retry: this scope leaves the Alpaca client no room for a retry (retryAllowedInScope). Its one request is counted in the shared
 // request budget like every other (the client's onSend, tagged "entry"); nothing is reserved for it.
@@ -566,6 +574,7 @@ export class Worker {
       extraStatus: async () => this.statusLines(),
       afternoonScreen: (date, route, exits) => this.startAfternoonScreen(date, route, exits),
       cancelAfternoonScreen: (date) => this.cancelAfternoonScreen(date),
+      pauseNotSaved: () => this.pauseNotSaved(),
       loadAfternoonEnabled: deps.loadAfternoon === true,
       pauseLists: Boolean(deps.buildWatchSet && deps.openWatch && deps.pauseWatch),
       // Michael's request of 2026-11-18: the day just written with an afternoon window's start becomes the copy the strategy reads.
@@ -1398,6 +1407,7 @@ export class Worker {
       // limit in the digest can hold a pass for minutes): it is started from here, from the day record held in memory, on its
       // usual 5 second schedule. If the pass has run too long, the watchdog acts as well.
       this.lossStopFromMemory(this.d.now());
+      this.safetyWorkFromMemory(this.d.now());
       await this.watchdog();
       return true;
     }
@@ -1491,11 +1501,159 @@ export class Worker {
   private async lossStopInForce(date: string): Promise<boolean> {
     let flag: StopFlag | null;
     try {
-      flag = await this.d.store.getControl<StopFlag>(CONTROL_STOP);
+      flag = await this.withinDbWait(this.d.store.getControl<StopFlag>(CONTROL_STOP));
     } catch {
-      return this.lossMemory.firedDate === date;
+      return this.lossStopFromCopy(date);
     }
-    return !!flag?.on && flag.reason.startsWith("daily loss stop");
+    return isLossStop(flag);
+  }
+  // Entry 240: the same from the last copy of the flag, which has every `stop` (saved or not), `resume` that was saved and loss stop of this process.
+  // With no copy, this process's memory that it fired. Once the database has failed (not only been slow), a loss stop that fired before a restart
+  // does not count: its own retry of the sale needs the flag from the database or this process's memory (enforceDailyLoss), so without either
+  // the missing-exit check must keep watching.
+  private lossStopFromCopy(date: string): boolean {
+    const firedHere = this.lossMemory.firedDate === date;
+    const seen = this.d.store.lastSeenControl?.<StopFlag>(CONTROL_STOP);
+    if (seen === undefined) return firedHere;
+    return isLossStop(seen) && (firedHere || !(this.d.store.databaseFailed?.() ?? true));
+  }
+
+  // THE DATABASE OUTAGE FIX (Michael's yes of 2026-12-23, entry 240). Waits at most DB_WAIT_MS for a database call. Only the wait ends: the call
+  // itself goes on until pg-store's own time limits end it (10 s to connect, 20 s for a query; the server ends a statement at 15 s).
+  private withinDbWait<T>(call: Promise<T>): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      const set = this.d.setTimer ?? ((fn: () => void, ms: number) => {
+        const h = setTimeout(fn, ms);
+        h.unref?.();
+        return h;
+      });
+      const h = set(() => reject(new Error(`the database did not answer within ${DB_WAIT_MS / 1000} seconds`)), DB_WAIT_MS);
+      const done = () => (this.d.clearTimer ?? ((x: unknown) => clearTimeout(x as ReturnType<typeof setTimeout>)))(h);
+      call.then((v) => (done(), resolve(v)), (e) => (done(), reject(e)));
+    });
+  }
+
+  // A pause read, decided and saved before its close-out sells, waited for at most DB_WAIT_MS. "run": saved, sell. "no": it does not run now.
+  // "unsaved": the database failed or did not answer in time; the caller then decides from this process's last copies and sells anyway.
+  // `sold`: nothing is left to sell, so the save already running is waited for to its end (pg-store's own limits bound each of its few calls)
+  // and its answer is used; if none is running, a new one is made. So a database that is only slow still gets its flat mark.
+  // One at a time: while one has not ended, none is started, and no flat mark is written without a "run", so a late save can never land after a
+  // `go` (which needs the flat mark). Nothing here retries: the close-out's own tries do (20 s, growing to a minute, until the regular close-out).
+  private pausePreparing: { which: PauseWhich; done: Promise<boolean> } | null = null;
+  private async preparePause(which: PauseWhich, prepare: () => Promise<boolean>, sold = false): Promise<"run" | "no" | "unsaved"> {
+    if (this.pausePreparing && !sold) return "unsaved";
+    try {
+      if (this.pausePreparing && this.pausePreparing.which !== which) await this.pausePreparing.done.catch(() => false); // another pause's: only its end matters
+      let done = this.pausePreparing?.done;
+      if (!done) {
+        done = prepare().finally(() => void (this.pausePreparing = null));
+        this.pausePreparing = { which, done };
+      }
+      return (await (sold ? done : this.withinDbWait(done))) ? "run" : "no";
+    } catch (err) {
+      this.d.log?.("error", "pause_not_saved", { pause: which, error: (err as Error).message.slice(0, 160) });
+      return "unsaved";
+    }
+  }
+
+  // This process's last copy of a pause's record (undefined: never read in this process).
+  private lastSeenPause(date: string, n: PauseNo): MiddayPause | null | undefined {
+    return this.d.store.lastSeenControl?.<MiddayPause>(n === 1 ? middayKey(date) : midday2Key(date));
+  }
+
+  // When a pause's close-out first ran in this process, so a pause saved later still says when it began.
+  private readonly pauseStarts = new Map<string, string>();
+  private pauseStart(key: string): string {
+    if (!this.pauseStarts.has(key)) this.pauseStarts.set(key, this.d.now().toISOString());
+    return this.pauseStarts.get(key)!;
+  }
+
+  // The pause in force in memory only (its close-out ran, or runs, without the database), and what was told about it: once per pause.
+  private pauseOnlyInMemory: { date: string; which: PauseWhich } | null = null;
+  private readonly soldWithoutDbTold = new Set<string>();
+  private pauseNotSaved(): string | null {
+    const p = this.pauseOnlyInMemory;
+    const now = this.d.now();
+    return p && p.date === etDate(now) && this.lastDay?.tradeDate === p.date && this.middayOwnsSellingAt(this.lastDay, now) ? PAUSE_WORDS[p.which] : null;
+  }
+  // Flat, but the pause or its flat mark is not in the database: entries stay blocked (entryBlockReason) and the next try saves it.
+  private async flatWithoutDatabase(date: string, which: PauseWhich, key: string, pauseSaved = false): Promise<void> {
+    this.d.log?.("warn", "closeout_flat_without_database", { date, pause: which, pauseSaved });
+    if (this.soldWithoutDbTold.has(key)) return;
+    this.soldWithoutDbTold.add(key);
+    await this.say("alerts", `**Michael: ${pauseSaved ? `the close-out at ${PAUSE_WORDS[which]} is done and the account is flat, but the database did not answer when I recorded it.**` : `the database did not answer at ${PAUSE_WORDS[which]}, so I ran its close-out without it. The account is flat.**`} New entries stay blocked until it is recorded. I keep trying, at most a minute apart, and will say when it is. A \`go\` is refused until then.`, { mentionOwner: true });
+  }
+
+  // Runs while a pass is still waiting and the database is failing or hanging (only then): what that pass would have started from the copy
+  // in memory. The mid-day and afternoon close-outs' due tries and timers, and the order sync (never the regular close-out). Each has its own guard, so
+  // none runs twice, and its own spacing (20 s and more; the sync 10 s).
+  private safetyWorkFromMemory(now: Date): void {
+    const day = this.lastDay;
+    if (!day || day.tradeDate !== etDate(now) || !this.d.store.databaseTrouble?.()) return;
+    try {
+      this.middayOwnsSelling = this.middayOwnsSellingAt(day, now);
+      this.startMiddayCloseouts(day, now, day.tradeDate, "pass");
+      this.armCloseoutTimers(day, now, true);
+      const s = this.sessionForSync;
+      if (s && now < s.closeAt && now.getTime() - this.lastSync >= SYNC_EVERY_MS) this.startSync(s.day, s.closeAt);
+      this.withoutStopWatch(day, now);
+    } catch (err) {
+      this.d.log?.("error", "safety_work_from_memory_failed", { error: (err as Error).message.slice(0, 200) });
+    }
+  }
+
+  // What runs and who sells now, in whole sentences, for the alerts of a database outage. The missing-exit check stands aside while a close-out
+  // or a loss stop in force owns the selling.
+  private whatRuns(day: DayRecord, now: Date): string {
+    if (!day.isTradingDay || !day.openAt || !day.closeAt || now < day.openAt || now >= day.closeAt) return "The market is closed, so nothing is being sold.";
+    if (this.closeoutDoneFlat(day)) return "The day's close-out has finished and the account was flat, so nothing is being sold.";
+    const aside = "which sells whatever is still held (the missing-exit check stands aside meanwhile)";
+    const approved = day.status === "approved";
+    if (now >= this.closeoutAt(day.closeAt)) return `I keep running ${approved ? "the daily loss stop and " : ""}the day's close-out, ${aside}, from the copy in memory.`;
+    if (!approved) return "Today is not approved for trading, so there are no entries. The day's close-out runs at its time.";
+    if (this.middayOwnsSellingAt(day, now)) return `I keep running the daily loss stop, the mid-day close-out, ${aside}, and the day's close-out from the copy in memory.`;
+    if (this.lossStopFromCopy(day.tradeDate)) return "The daily loss stop is in force: it sells whatever is still held, and the missing-exit check stands aside meanwhile. The day's close-out runs at its time.";
+    // After a `resume`, enforceDailyLoss still sells while it cannot read the flag, if the loss stop fired in this process.
+    const fired = this.lossMemory.firedDate === day.tradeDate ? " (it fired earlier today, so while the database fails it sells whatever is still held)" : "";
+    return `I keep running the daily loss stop${fired}, the missing-exit check and the day's close-out from the copy in memory.`;
+  }
+  private closeoutDoneFlat(day: DayRecord): boolean {
+    return Boolean(day.phases.closeout) && day.phases.flat === "yes";
+  }
+
+  // Messaging only: during a database outage, a stock seen without a working stop for WITHOUT_STOP_ALERT_AFTER_MS is named in one alert, once
+  // per stock per outage. From the order sync's own last look at Alpaca (no request).
+  private readonly withoutStopSince = new Map<string, number>();
+  private readonly withoutStopTold = new Set<string>();
+  private readonly withoutStopToldAt = new Map<string, number>(); // kept across outages: a database that comes and goes names a stock at most every 10 minutes
+  private withoutStopWatch(day: DayRecord, now: Date): void {
+    if (this.closeoutDoneFlat(day)) return;
+    const t = now.getTime();
+    const bare = withoutStopAtLastLook(this.syncMemory);
+    for (const s of [...this.withoutStopSince.keys()]) if (!bare.includes(s)) this.withoutStopSince.delete(s);
+    for (const s of bare) if (!this.withoutStopSince.has(s)) this.withoutStopSince.set(s, t);
+    const tell = bare.filter((s) => !this.withoutStopTold.has(s) && t - (this.withoutStopToldAt.get(s) ?? -Infinity) >= 10 * 60_000 && t - this.withoutStopSince.get(s)! >= WITHOUT_STOP_ALERT_AFTER_MS);
+    if (tell.length === 0) return;
+    for (const s of tell) {
+      this.withoutStopTold.add(s);
+      this.withoutStopToldAt.set(s, t);
+    }
+    void this.say("alerts", `**Michael: no working stop for ${tell.slice(0, 30).join(", ")}, and the database is not answering.** That is from my last look at Alpaca. ${this.whatRuns(day, now)} Please check ${tell.length === 1 ? "it" : "them"} in Alpaca.`, { mentionOwner: true }).catch(() => undefined);
+  }
+  private outageOver(): void {
+    this.withoutStopSince.clear();
+    this.withoutStopTold.clear();
+  }
+
+  // Order records that could not be saved while the day's record can be read (the outage alert covers the other case): at most one alert every 10
+  // minutes. The saves themselves are tried again by the caching store, at most 30 s apart.
+  private lastOrderSaveAlert = 0;
+  private orderSavesWatch(now: Date): void {
+    const failing = this.d.store.failingOrderSaves?.() ?? null;
+    if (!failing || this.passDegraded || now.getTime() - failing.sinceMs < 30_000 || now.getTime() - this.lastOrderSaveAlert < 10 * 60_000) return;
+    this.lastOrderSaveAlert = now.getTime();
+    this.d.log?.("error", "order_saves_failing", { count: failing.count, since: new Date(failing.sinceMs).toISOString() });
+    void this.say("alerts", `I cannot save ${failing.count} order record${failing.count === 1 ? "" : "s"} to the database (since ${centralClock(new Date(failing.sinceMs))}). I keep them in memory and keep trying. Stops and sales do not wait for these saves.`).catch(() => undefined);
   }
 
   // Why new entries are blocked right now because Michael's commands are not being read, or null when they are being read.
@@ -1504,6 +1662,10 @@ export class Worker {
     const now = this.d.now().getTime();
     if (this.lastCommandReadOk === null) return "my commands have not been read since I started, so no entry yet";
     if (now - this.lastCommandReadOk >= COMMANDS_UNREAD_BLOCK_MS) return "my commands could not be read for 2 minutes, so no new entries";
+    // Entry 240: from a mid-day or afternoon close-out's time until it is recorded as finished flat (which is written only once its pause is
+    // saved), by the clock and the day's copy in memory, so it needs no database and holds after a restart too.
+    const day = this.lastDay;
+    if (day && day.tradeDate === etDate(new Date(now)) && this.middayOwnsSellingAt(day, new Date(now))) return MIDDAY_NOT_FINISHED;
     return null;
   }
 
@@ -1815,6 +1977,8 @@ export class Worker {
     try {
       today = await ensureDay({ store: this.d.store, broker: this.d.broker, now: this.d.now }, date);
       this.lastDay = today;
+      this.outageOver();
+      this.flatMarkLanded(today);
     } catch (err) {
       if (!this.lastDay || this.lastDay.tradeDate !== date) throw err;
       today = this.lastDay;
@@ -1823,7 +1987,8 @@ export class Worker {
       this.d.log?.("error", "day_read_failed_using_memory", { error: (err as Error).message.slice(0, 200) });
       if (now.getTime() - this.lastDayFallbackAlert >= 10 * 60_000) {
         this.lastDayFallbackAlert = now.getTime();
-        void this.say("alerts", `**Michael: I cannot read today's record from the database** (${(err as Error).message.slice(0, 100)}). I keep running the daily loss stop, the missing-exit check and the close-out from the copy in memory. The order gate refuses any entry it cannot write down first. I keep trying.`, { mentionOwner: true }).catch(() => undefined);
+        const bare = today.closeAt && now < today.closeAt && !this.closeoutDoneFlat(today) ? withoutStopAtLastLook(this.syncMemory) : [];
+        void this.say("alerts", `**Michael: I cannot read today's record from the database** (${(err as Error).message.slice(0, 100)}). ${this.whatRuns(today, now)} The order gate refuses any entry it cannot write down first.${bare.length > 0 ? ` **No working stop at my last look at Alpaca: ${bare.slice(0, 30).join(", ")}.**` : ""} I keep trying.`, { mentionOwner: true }).catch(() => undefined);
       }
     }
     // Michael's instructions of 2026-12-12: in the session the check runs on every pass exactly as before (item 4); outside market hours a
@@ -1987,6 +2152,13 @@ export class Worker {
     if (inSession) outsideScope(() => this.trail.tick()); // the trailing stop: the one lookup of a raise not settled
     // Closes the live updates wrote to memory but could not write to the database yet are tried again (item 1). Never waited on.
     void this.d.store.retrySoonWrites?.().catch(() => undefined);
+    this.orderSavesWatch(now);
+    if (inSession && this.passDegraded) this.withoutStopWatch(current, now);
+    // Entry 240: both pause records are read once while the database answers, so a last copy exists if it stops answering at a pause.
+    if (inSession && !this.passDegraded && this.d.store.lastSeenControl && !this.inflight.has("pause-copies") && (this.lastSeenPause(date, 1) === undefined || this.lastSeenPause(date, 2) === undefined)) {
+      this.inflight.add("pause-copies");
+      void Promise.allSettled([readPause(this.d.store, date), readPause2(this.d.store, date)]).finally(() => this.inflight.delete("pause-copies"));
+    }
     this.sessionForSync = inSession ? { day: current, closeAt: day.closeAt } : null;
     if (inSession && current.phases.armed) await this.refreshView(now, date);
     // The regular order sync, every 10 seconds (the record of truth). Since the redesign of 2026-11-14 (part 2) protection work never brings it
@@ -2127,7 +2299,7 @@ export class Worker {
   // record of today in memory, a condition not met), the next pass starts it, as in v34. Bounds: at most one timer per kind; a timer that
   // fires before its due time (the wall clock and the timer's clock may differ by a few milliseconds) is set again for the rest, at most
   // CLOSEOUT_TIMER_REARMS times; it sends nothing itself and is not a retry loop.
-  private armCloseoutTimers(current: DayRecord, now: Date): void {
+  private armCloseoutTimers(current: DayRecord, now: Date, middayOnly = false): void {
     const t = now.getTime();
     const due = new Map<CloseoutTimerKind, number>();
     if (current.isTradingDay && current.openAt && current.closeAt) {
@@ -2141,7 +2313,7 @@ export class Worker {
     }
     for (const [kind, set] of [...this.closeoutTimers]) if (due.get(kind) !== set.dueMs) this.clearCloseoutTimer(kind);
     for (const [kind, dueMs] of due) {
-      if (this.closeoutTimers.has(kind)) continue;
+      if (this.closeoutTimers.has(kind) || (middayOnly && kind === "regular")) continue;
       if (dueMs > t && dueMs - t <= CLOSEOUT_TIMER_AHEAD_MS) this.setCloseoutTimer(kind, dueMs, 0);
     }
   }
@@ -2353,7 +2525,9 @@ export class Worker {
       const synced = await syncOrders(risk, dayNow, { protect: () => !lossStopped && protect(), streamLive, middayOwnsSelling: () => this.middayOwnsSelling, loop: this.loop });
       await this.lostExitsFollowUp(dayNow.tradeDate, synced.unprotected);
       await this.stopCancelFollowUp(dayNow.tradeDate);
-      await sweepEntriesWhileStopped(risk);
+      // Entry 240: the flag is read with a bounded wait; not answered in time, the last copy of it counts (an unsaved stop is in it).
+      const stop = await this.withinDbWait(this.d.store.getControl<StopFlag>(CONTROL_STOP)).catch(() => this.d.store.lastSeenControl?.<StopFlag>(CONTROL_STOP));
+      if (stop?.on) await sweepEntriesWhileStopped(risk, stop);
     });
   }
 
@@ -3778,9 +3952,17 @@ export class Worker {
   // close-out; a retry is ONE round of it without the wait for its own sells (the next retry looks again), which is how retries stay
   // inside 60 requests a minute. Since the redesign of 2026-11-14 each retry reserves its estimate in the shared request budget first, and its requests are counted as they are sent.
   private async middayPhase(date: string, day: DayRecord, pauseAt: Date, retry = false, only: string[] | null = null, res: Reservation | null = null, timing?: CloseoutOptions["timing"]): Promise<void> {
-    const pause = await readPause(this.d.store, date);
-    if (pause?.resumedAt) return; // already resumed today
-    if (!pause?.on) await updatePause(this.d.store, date, { on: true, since: this.d.now().toISOString(), reason: "mid-day cycle" });
+    // Entry 240: the database is waited for at most 2 s; without it the sale runs from the last copies held here.
+    const startedAt = this.pauseStart(`${date}|first`);
+    const prepare = async (): Promise<boolean> => {
+      const pause = await readPause(this.d.store, date);
+      if (pause?.resumedAt) return false; // already resumed today
+      if (!pause?.on) await updatePause(this.d.store, date, { on: true, since: startedAt, reason: "mid-day cycle" });
+      return true;
+    };
+    let ready = await this.preparePause("first", prepare);
+    if (ready === "no" || (ready === "unsaved" && this.lastSeenPause(date, 1)?.resumedAt)) return;
+    if (ready === "unsaved") this.pauseOnlyInMemory = { date, which: "first" };
     let result;
     try {
       const r1 = this.r1For(date, `${date}|midday`);
@@ -3792,19 +3974,53 @@ export class Worker {
     // Builder's reading (2026-12-06): the first pause's messages keep their words exactly (the morning line names its time, 10:30 by default);
     // every message about the second pause says "second".
     if (result.flat) {
+      this.middayNotFlatSince = null;
+      this.middayLastRemaining = [];
+      if (ready === "unsaved") ready = await this.preparePause("first", prepare, true);
+      if (ready === "no") return;
+      if (ready === "unsaved") return this.flatWithoutDatabase(date, "first", `${date}|first`);
       await this.writePauseHold(date, 1); // piece 5: before the flat mark lets `go` in; never throws (a failure is written again by the pause list's try)
-      await setPhase(this.d.store, date, MIDDAY_PHASE, this.d.now().toISOString(), { middayFlat: "yes" });
-      await this.say("trading", "Mid-day close-out done: the account is flat. Paused for the mid-day cycle.");
-      await this.say("commands", await this.middayMorningLine(date, day, pauseAt));
-      await this.lateLineNoted(date, day);
-      return;
+      return this.markCloseoutFlat(date, "first", `${date}|first`, MIDDAY_PHASE, { middayFlat: "yes" }, async () => {
+        await this.say("trading", "Mid-day close-out done: the account is flat. Paused for the mid-day cycle.");
+        await this.say("commands", await this.middayMorningLine(date, day, pauseAt));
+        await this.lateLineNoted(date, day);
+      });
     }
     this.middayLastRemaining = result.remaining;
     if (this.middayNotFlatSince === null) this.middayNotFlatSince = this.d.now().getTime();
     if (this.middayAlertDate !== date) {
       this.middayAlertDate = date;
-      await this.say("alerts", `**Michael: the mid-day close-out is NOT FLAT yet: ${result.remaining.length > 0 ? result.remaining.join(", ") : "the positions could not be listed"}.** New entries stay paused. I keep trying (20 seconds apart, longer while nothing sells, at most a minute) within 60 Alpaca requests a minute. No deploy until the account is flat.`, { mentionOwner: true });
+      await this.say("alerts", `**Michael: the mid-day close-out is NOT FLAT yet: ${result.remaining.length > 0 ? result.remaining.join(", ") : "the positions could not be listed"}.** New entries stay paused.${ready === "unsaved" ? NOT_FLAT_WITHOUT_DB : ""} I keep trying (20 seconds apart, longer while nothing sells, at most a minute) within 60 Alpaca requests a minute. No deploy until the account is flat.`, { mentionOwner: true });
     }
+  }
+
+  // Entry 240: the flat mark of a close-out whose pause is saved. A failed write leaves the close-out due (the next try writes it) and entries
+  // blocked. The worker's own copy of the day takes the mark at once.
+  // `done` posts its done lines, once: here, or (the mark landed but the answer was lost) from the pass that reads the mark (flatMarkLanded).
+  private flatMarkPending: { date: string; phase: string; key: string; done: () => Promise<void> } | null = null;
+  private readonly closeoutDoneTold = new Set<string>();
+  private async tellCloseoutDone(key: string, done: () => Promise<void>): Promise<void> {
+    this.flatMarkPending = null;
+    this.pauseOnlyInMemory = null;
+    if (this.closeoutDoneTold.has(key)) return;
+    this.closeoutDoneTold.add(key);
+    await done();
+  }
+  private flatMarkLanded(today: DayRecord): void {
+    const p = this.flatMarkPending;
+    if (!p || p.date !== today.tradeDate || !today.phases[p.phase]) return;
+    void this.tellCloseoutDone(p.key, p.done).catch((err) => this.d.log?.("error", "closeout_done_line_failed", { error: (err as Error).message.slice(0, 160) }));
+  }
+  private async markCloseoutFlat(date: string, which: PauseWhich, key: string, phase: string, extra: Record<string, string>, done: () => Promise<void>): Promise<void> {
+    try {
+      const written = await setPhase(this.d.store, date, phase, this.d.now().toISOString(), extra);
+      if (this.lastDay?.tradeDate === date) this.lastDay = written;
+    } catch (err) {
+      this.flatMarkPending = { date, phase, key, done };
+      this.d.log?.("error", "closeout_flat_mark_failed", { date, pause: which, error: (err as Error).message.slice(0, 160) });
+      return this.flatWithoutDatabase(date, which, key, true);
+    }
+    await this.tellCloseoutDone(key, done);
   }
 
   // The second mid-day close-out (Michael's request A of 2026-12-06): exactly the first's (middayPhase), on the second pause's own record and
@@ -3813,24 +4029,40 @@ export class Worker {
   // `midday2Skipped` with the reason, and a run-log row) and changes nothing else. The decision is made once: the day phase (and this
   // process's memory) keep it, so a later `go` can never start a late second close-out.
   private async middayPhase2(date: string, day: DayRecord, pauseAt: Date, retry = false, only: string[] | null = null, res: Reservation | null = null, timing?: CloseoutOptions["timing"]): Promise<void> {
-    const pause2 = await readPause2(this.d.store, date);
-    if (pause2?.resumedAt) return; // already resumed after the second pause
-    if (!pause2?.on) {
+    const startedAt = this.pauseStart(`${date}|second`);
+    const prepare = async (): Promise<boolean> => {
+      const pause2 = await readPause2(this.d.store, date);
+      if (pause2?.resumedAt) return false; // already resumed after the second pause
+      if (pause2?.on) return true;
       const p1 = await readPause(this.d.store, date);
       const dayNow = (await this.d.store.getDay(date)) ?? day;
       if (dayNow.phases[MIDDAY2_SKIPPED_PHASE]) {
         this.midday2SkippedDate = date;
-        return;
+        return false;
       }
-      const why = secondPauseSkipWhy({ p1, afternoonStarted: afternoonLoadStart(dayNow) !== null });
+      const why = secondPauseSkipWhy({ p1, afternoonStarted: afternoonLoadStart(dayNow) !== null }) ?? (this.midday2NotRun?.date === date ? this.midday2NotRun.why : null);
       if (why) {
         this.midday2SkippedDate = date;
         this.d.log?.("info", "midday2_skipped", { date, why, pauseAt: pauseAt.toISOString() });
         const written = await setPhase(this.d.store, date, MIDDAY2_SKIPPED_PHASE, why);
         if (this.lastDay?.tradeDate === date) this.lastDay = written;
+        return false;
+      }
+      await updatePause(this.d.store, date, { on: true, since: startedAt, reason: "second mid-day cycle" }, 2);
+      return true;
+    };
+    let ready = await this.preparePause("second", prepare);
+    if (ready === "no") return;
+    if (ready === "unsaved") {
+      const why = this.secondPauseSkipFromMemory(date, day);
+      if (why) {
+        // Decided once: the next try with the database records it, also if a `go` came first (a later `go` never starts a late second close-out).
+        this.midday2NotRun ??= { date, why };
+        if (this.midday2NotRun.date !== date) this.midday2NotRun = { date, why };
+        this.d.log?.("info", "midday2_not_run_without_database", { date, why });
         return;
       }
-      await updatePause(this.d.store, date, { on: true, since: this.d.now().toISOString(), reason: "second mid-day cycle" }, 2);
+      this.pauseOnlyInMemory = { date, which: "second" };
     }
     let result;
     try {
@@ -3841,19 +4073,40 @@ export class Worker {
     // Its own row (the close-out's own `closeout_result` row says path "midday" for both pauses).
     this.d.log?.("info", "midday2_closeout", { date, step: retry ? "retry" : "first", flat: result.flat, remaining: result.remaining.length });
     if (result.flat) {
+      this.midday2NotFlatSince = null;
+      this.midday2LastRemaining = [];
+      if (ready === "unsaved") ready = await this.preparePause("second", prepare, true);
+      if (ready === "no") return;
+      if (ready === "unsaved") return this.flatWithoutDatabase(date, "second", `${date}|second`);
       await this.writePauseHold(date, 2); // piece 5, as at the first pause
-      await setPhase(this.d.store, date, MIDDAY2_PHASE, this.d.now().toISOString(), { midday2Flat: "yes" });
-      await this.say("trading", "Second mid-day close-out done: the account is flat. Paused for the second mid-day pause.");
-      await this.say("commands", await this.session2Line(date, day, pauseAt));
-      await this.lateLineNoted(date, day);
-      return;
+      return this.markCloseoutFlat(date, "second", `${date}|second`, MIDDAY2_PHASE, { midday2Flat: "yes" }, async () => {
+        await this.say("trading", "Second mid-day close-out done: the account is flat. Paused for the second mid-day pause.");
+        await this.say("commands", await this.session2Line(date, day, pauseAt));
+        await this.lateLineNoted(date, day);
+      });
     }
     this.midday2LastRemaining = result.remaining;
     if (this.midday2NotFlatSince === null) this.midday2NotFlatSince = this.d.now().getTime();
     if (this.midday2AlertDate !== date) {
       this.midday2AlertDate = date;
-      await this.say("alerts", `**Michael: the second mid-day close-out is NOT FLAT yet: ${result.remaining.length > 0 ? result.remaining.join(", ") : "the positions could not be listed"}.** New entries stay paused. I keep trying (20 seconds apart, longer while nothing sells, at most a minute) within 60 Alpaca requests a minute. No deploy until the account is flat.`, { mentionOwner: true });
+      await this.say("alerts", `**Michael: the second mid-day close-out is NOT FLAT yet: ${result.remaining.length > 0 ? result.remaining.join(", ") : "the positions could not be listed"}.** New entries stay paused.${ready === "unsaved" ? NOT_FLAT_WITHOUT_DB : ""} I keep trying (20 seconds apart, longer while nothing sells, at most a minute) within 60 Alpaca requests a minute. No deploy until the account is flat.`, { mentionOwner: true });
     }
+  }
+
+  private midday2NotRun: { date: string; why: string } | null = null;
+  // Entry 240: whether the second pause runs, from this process's last copies (the database did not answer): the same rule. If the first pause's
+  // record was never read here, its flat mark in the day's copy decides: shares held after it can only come from a resumed session.
+  private secondPauseSkipFromMemory(date: string, day: DayRecord): string | null {
+    const p2 = this.lastSeenPause(date, 2);
+    if (p2?.resumedAt) return "already resumed after the second pause";
+    if (p2?.on) return null;
+    const copy = this.lastDay?.tradeDate === date ? this.lastDay : day;
+    if (copy.phases[MIDDAY2_SKIPPED_PHASE]) return "recorded as not run";
+    const p1 = this.lastSeenPause(date, 1);
+    const afternoonStarted = afternoonLoadStart(copy) !== null;
+    if (p1 !== undefined) return secondPauseSkipWhy({ p1, afternoonStarted });
+    if (afternoonStarted) return "an afternoon load window was started today";
+    return copy.phases[MIDDAY_PHASE] ? null : "the first mid-day close-out has not finished";
   }
 
   // The close-out after the afternoon load window (Michael, 2026-11-12): the pause back on first (the gate refuses every entry from
@@ -3861,12 +4114,19 @@ export class Worker {
   // price stream kept). A retry is one round without the wait for its own sells, as for the mid-day close-out. When flat it writes its
   // own phase and says so; entries stay paused (no automatic return to normal trading).
   private async afternoonCloseoutPhase(date: string, retry: boolean, only: string[] | null, res: Reservation | null = null, windowStart: string | null = null, timing?: CloseoutOptions["timing"]): Promise<void> {
-    const pause = await readPause(this.d.store, date);
-    if (!pause?.on) {
-      // The pause's start time stays the mid-day one (the summary and `status` name it); only the flag and the reason change.
-      await updatePause(this.d.store, date, { on: true, since: pause?.since ?? this.d.now().toISOString(), reason: AFTERNOON_PAUSE_REASON });
-      this.d.log?.("info", "afternoon_closeout", { date, step: "paused" });
-    }
+    const startedAt = this.pauseStart(`${date}|afternoon|${windowStart ?? ""}`);
+    const key = `${date}|afternoon|${windowStart ?? ""}`;
+    const prepare = async (): Promise<boolean> => {
+      const pause = await readPause(this.d.store, date);
+      if (!pause?.on) {
+        // The pause's start time stays the mid-day one (the summary and `status` name it); only the flag and the reason change.
+        await updatePause(this.d.store, date, { on: true, since: pause?.since ?? startedAt, reason: AFTERNOON_PAUSE_REASON });
+        this.d.log?.("info", "afternoon_closeout", { date, step: "paused" });
+      }
+      return true;
+    };
+    let ready = await this.preparePause("afternoon", prepare);
+    if (ready === "unsaved") this.pauseOnlyInMemory = { date, which: "afternoon" };
     let result;
     try {
       const r1 = this.r1For(date, `${date}|afternoon|${windowStart ?? ""}`);
@@ -3878,30 +4138,37 @@ export class Worker {
     if (result.flat) {
       // Group 1, round 1 (Michael's request of 2026-11-17): the flat mark is written only for the window this close-out was closing; if a
       // new window started meanwhile (it cannot while this is pending, but a second guard), it is not marked flat by an older close-out.
-      const dayNow0 = await this.d.store.getDay(date).catch(() => null);
+      // Entry 240: an unreadable day is not a newer window: the close-out stays due and the next try marks it.
+      this.afternoonLastRemaining = [];
+      if (ready === "unsaved") ready = await this.preparePause("afternoon", prepare, true);
+      if (ready !== "run") return this.flatWithoutDatabase(date, "afternoon", key);
+      const dayNow0 = await this.d.store.getDay(date).catch(() => undefined); // (nothing is left to sell, so a slow answer is waited for)
+      if (dayNow0 === undefined) return this.flatWithoutDatabase(date, "afternoon", key, true);
       const startNow = afternoonLoadStart(dayNow0)?.toISOString() ?? null;
       if (windowStart !== null && startNow !== windowStart) {
         this.d.log?.("warn", "afternoon_closeout_stale", { date, windowStart, startNow });
         return;
       }
-      await setPhase(this.d.store, date, AFTERNOON_FLAT_PHASE, this.d.now().toISOString());
-      await this.say("trading", "Afternoon load window over: the close-out after it is done and the account is flat. Entries stay paused.");
-      const dayNow = await this.d.store.getDay(date).catch(() => null);
-      const lastEntryAt = dayNow ? (middayTimes(dayNow)?.lastEntryAt ?? null) : null;
-      // Group 2, round 1: what really comes next, as the mid-day line says it (the stop flag, the daily loss stop, no entries left), else
-      // what `go` does.
-      const now = this.d.now();
-      const blocked = dayNow && lastEntryAt ? (await this.middayBlocked(dayNow, now, lastEntryAt).catch(() => null))?.blocked ?? null : null;
-      const refusal = dayNow && lastEntryAt && now < lastEntryAt ? await this.goRefusalLine(dayNow, now) : null;
-      const next = blocked ?? refusal ?? (lastEntryAt && now < lastEntryAt ? `\`go\` resumes a normal afternoon until ${centralClock(lastEntryAt)} (the last entry).` : "");
-      await this.say("commands", ["**Afternoon load window over**", "- Entries paused and the account is flat", "- Trading does not resume on its own", ...(next ? [`- Next: ${next}`] : []), "- The regular close-out and the daily summary run as usual"].join("\n"));
-      return;
+      return this.markCloseoutFlat(date, "afternoon", key, AFTERNOON_FLAT_PHASE, {}, () => this.afternoonDone(date));
     }
     this.afternoonLastRemaining = result.remaining;
     if (this.afternoonAlertDate !== this.afternoonAttemptDate) {
       this.afternoonAlertDate = this.afternoonAttemptDate; // once a window (its date and start; Michael's request of 2026-11-17)
-      await this.say("alerts", `**Michael: the close-out after the afternoon load window is NOT FLAT yet: ${result.remaining.length > 0 ? result.remaining.join(", ") : "the positions could not be listed"}.** New entries stay paused. I keep trying (20 seconds apart, longer while nothing sells, at most a minute) within 60 Alpaca requests a minute; the regular close-out takes over at its time.`, { mentionOwner: true });
+      await this.say("alerts", `**Michael: the close-out after the afternoon load window is NOT FLAT yet: ${result.remaining.length > 0 ? result.remaining.join(", ") : "the positions could not be listed"}.** New entries stay paused.${ready === "unsaved" ? NOT_FLAT_WITHOUT_DB : ""} I keep trying (20 seconds apart, longer while nothing sells, at most a minute) within 60 Alpaca requests a minute; the regular close-out takes over at its time.`, { mentionOwner: true });
     }
+  }
+
+  private async afternoonDone(date: string): Promise<void> {
+    await this.say("trading", "Afternoon load window over: the close-out after it is done and the account is flat. Entries stay paused.");
+    const dayNow = await this.d.store.getDay(date).catch(() => null);
+    const lastEntryAt = dayNow ? (middayTimes(dayNow)?.lastEntryAt ?? null) : null;
+    // Group 2, round 1: what really comes next, as the mid-day line says it (the stop flag, the daily loss stop, no entries left), else
+    // what `go` does.
+    const now = this.d.now();
+    const blocked = dayNow && lastEntryAt ? (await this.middayBlocked(dayNow, now, lastEntryAt).catch(() => null))?.blocked ?? null : null;
+    const refusal = dayNow && lastEntryAt && now < lastEntryAt ? await this.goRefusalLine(dayNow, now) : null;
+    const next = blocked ?? refusal ?? (lastEntryAt && now < lastEntryAt ? `\`go\` resumes a normal afternoon until ${centralClock(lastEntryAt)} (the last entry).` : "");
+    await this.say("commands", ["**Afternoon load window over**", "- Entries paused and the account is flat", "- Trading does not resume on its own", ...(next ? [`- Next: ${next}`] : []), "- The regular close-out and the daily summary run as usual"].join("\n"));
   }
 
   // What to tell Michael comes next while paused and flat: what really blocks trading (the stop flag, the daily loss stop, no entries

@@ -285,7 +285,7 @@ test("the hold per session: the latest session's hold counts; a written list cle
 
 test("structure: the pause hold is written before each pause's flat mark (before `go` can be accepted); the pause list replaces the daily-bar screen only in pause-list mode", () => {
   const w = src("src/worker.ts");
-  for (const [n, phase] of [[1, `MIDDAY_PHASE, this.d.now().toISOString(), { middayFlat: "yes" }`], [2, `MIDDAY2_PHASE, this.d.now().toISOString(), { midday2Flat: "yes" }`]] as const) {
+  for (const [n, phase] of [[1, `MIDDAY_PHASE, { middayFlat: "yes" }`], [2, `MIDDAY2_PHASE, { midday2Flat: "yes" }`]] as const) {
     const h = w.indexOf(`await this.writePauseHold(date, ${n});`);
     const f = w.indexOf(phase);
     assert.ok(h > 0 && f > h && f - h < 300, `pause ${n}`);

@@ -100,6 +100,13 @@ export interface Store {
   // The speed release, item 1, also only the caching store: close an entry in memory at once and write it to the database after.
   updateOrderSoon?(clientOrderId: string, patch: Partial<Omit<OrderRecord, "clientOrderId" | "tradeDate">>): Promise<void>;
   retrySoonWrites?(): Promise<void>;
+  // The database outage fix (entry 240), also only the caching store: the last value this process saw for a pause's record (its own writes
+  // included), whatever its age (undefined: never seen); whether database calls are failing or hanging now; the order saves still failing.
+  lastSeenControl?<T = unknown>(key: string): T | null | undefined;
+  databaseTrouble?(): boolean;
+  // Entry 240: the last answer of the database was a failure (false: it answered, or has only been slow so far).
+  databaseFailed?(): boolean;
+  failingOrderSaves?(): { count: number; sinceMs: number } | null;
   takeSoonWriteTimes?(): number[];
 }
 

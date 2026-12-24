@@ -34,6 +34,8 @@ export type CommandBot = Pick<DiscordBot, "post" | "latestCommandMessageId" | "c
 export interface CommandDeps {
   settings: Settings;
   store: Store;
+  // Entry 240: the name of a pause that is in force in memory only, because the database did not answer; null when there is none.
+  pauseNotSaved?: () => string | null;
   broker: Broker;
   bot: CommandBot;
   liquidator: Liquidator;
@@ -917,7 +919,9 @@ export class CommandProcessor {
         // Michael, 2026-11-12 (afternoon): never while the close-out after the afternoon load window is still selling.
         const closeoutAt = day?.closeAt ? addMinutes(day.closeAt, -this.d.settings.closeoutMinutesBeforeClose) : null;
         const pendingWhy = closeoutAt && now >= closeoutAt ? "the close-out after the afternoon load window did not finish flat (the regular close-out has taken over)" : "the close-out after the afternoon load window has not finished flat yet";
-        const why = day && afternoonCloseoutPending(day, now) ? pendingWhy : goRefusal({ hasCycle: Boolean(day && middayTimes(day)), pause, flat: Boolean(day && pauseFlat(day, cur.n)), stop, n: cur.n });
+        // Entry 240: the database did not answer at the pause, so the pause is held in memory and `go` has no saved pause to end yet.
+        const notSaved = pause?.on ? null : (this.d.pauseNotSaved?.() ?? null);
+        const why = day && afternoonCloseoutPending(day, now) ? pendingWhy : notSaved ? `${notSaved} is not saved in the database yet (it did not answer in time at the pause). I keep trying, at most a minute apart; send \`go\` again after that` : goRefusal({ hasCycle: Boolean(day && middayTimes(day)), pause, flat: Boolean(day && pauseFlat(day, cur.n)), stop, n: cur.n });
         if (why) {
           await this.mark("refused", `Not resumed: ${why}.`);
           if (screenCancelled) await this.mark("warning", screenCancelledLine(screenCancelled, "go-refused", { lossStop: Boolean(stop?.on && stop.reason.startsWith("daily loss stop")), why, tooLate: await this.afternoonTooLate(now), ownStop: plainStop(stop) }));

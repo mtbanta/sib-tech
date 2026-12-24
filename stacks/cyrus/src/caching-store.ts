@@ -16,6 +16,8 @@ import { DayOrders, type DayOrderIndex } from "./order-index.ts";
 const FAST_KEYS = new Set([CONTROL_STOP, CONTROL_NOT_FLAT]);
 // The mid-day pause (one key per day) is read by the order gate before every entry, like the two flags.
 const isFastKey = (key: string) => FAST_KEYS.has(key) || isMiddayKey(key);
+export const DB_SLOW_MS = 2_000;
+export const DB_FAILED_FOR_MS = 30_000;
 
 // A kept order row: frozen, so it is read-only for every caller (see listOrders).
 const frozen = (o: OrderRecord): OrderRecord => Object.freeze(o);
@@ -36,6 +38,40 @@ export class CachingStore implements Store {
   // Each day's orders, indexed by client id, symbol and "still working" (Michael's approval C of 2026-11-12).
   private orders = new Map<string, DayOrders>();
   private gen = new Map<string, number>();
+  // The database outage fix (entry 240). The calls below are timed only to say whether the database answers: a call waiting DB_SLOW_MS or
+  // more, or a failure in the last DB_FAILED_FOR_MS with no answer since. Nothing is retried or cancelled here.
+  private waiting = new Map<number, number>();
+  private waitNo = 0;
+  private failedAt: number | null = null;
+  private async timed<T>(call: () => Promise<T>): Promise<T> {
+    const n = ++this.waitNo;
+    this.waiting.set(n, this.now());
+    try {
+      const v = await call();
+      this.failedAt = null;
+      return v;
+    } catch (err) {
+      this.failedAt = this.now();
+      throw err;
+    } finally {
+      this.waiting.delete(n);
+    }
+  }
+  databaseTrouble(): boolean {
+    const t = this.now();
+    if (this.failedAt !== null && t - this.failedAt < DB_FAILED_FOR_MS) return true;
+    for (const at of this.waiting.values()) if (t - at >= DB_SLOW_MS) return true;
+    return false;
+  }
+  databaseFailed(): boolean {
+    return this.failedAt !== null;
+  }
+  // Every write to a pause's record goes through this store, so this copy includes every `go`, deploy resume and afternoon window that was saved.
+  lastSeenControl<T = unknown>(key: string): T | null | undefined {
+    const seen = this.controls.get(key);
+    return seen ? (structuredClone(seen.value) as T | null) : undefined;
+  }
+
   private g(key: string): number {
     return this.gen.get(key) ?? 0;
   }
@@ -58,7 +94,7 @@ export class CachingStore implements Store {
     }
     const k = `c:${key}`;
     const g0 = this.g(k);
-    const value = await this.inner.getControl<T>(key);
+    const value = await this.timed(() => this.inner.getControl<T>(key));
     if (isFastKey(key)) {
       if (this.g(k) === g0) this.controls.set(key, { value: structuredClone(value), at: this.now() });
       else {
@@ -82,7 +118,7 @@ export class CachingStore implements Store {
     }
     const asked = this.unsavedStop; // this stop; for an "off", the unsaved stop it clears
     const write = async () => {
-      await this.inner.setControl(key, value); // a failed write leaves memory as it was (a stop that was set stays set)
+      await this.timed(() => this.inner.setControl(key, value)); // a failed write leaves memory as it was (a stop that was set stays set)
       if (key === CONTROL_STOP) {
         // A newer stop asked for while this write waited (the loss stop's) stays in force and unsaved; its own write follows (entry 227: the
         // loss stop stays in charge; group 1, round 2).
@@ -178,7 +214,7 @@ export class CachingStore implements Store {
     if (hit && this.now() - hit.at < this.dayTtlMs) return structuredClone(hit.value);
     const k = `d:${tradeDate}`;
     const g0 = this.g(k);
-    const value = await this.inner.getDay(tradeDate);
+    const value = await this.timed(() => this.inner.getDay(tradeDate));
     if (this.g(k) === g0) this.days.set(tradeDate, { value: structuredClone(value), at: this.now() });
     else {
       const newer = this.days.get(tradeDate);
@@ -197,7 +233,7 @@ export class CachingStore implements Store {
   async updateDay(tradeDate: string, patch: Partial<Omit<DayRecord, "tradeDate">>): Promise<DayRecord> {
     const k = `d:${tradeDate}`;
     this.bump(k);
-    const v = await this.inner.updateDay(tradeDate, patch);
+    const v = await this.timed(() => this.inner.updateDay(tradeDate, patch));
     this.days.set(tradeDate, { value: structuredClone(v), at: this.now() });
     this.bump(k);
     return v;
@@ -235,6 +271,9 @@ export class CachingStore implements Store {
   async updateOrder(clientOrderId: string, patch: Partial<Omit<OrderRecord, "clientOrderId" | "tradeDate">>): Promise<void> {
     await Promise.allSettled([...this.loading.values()]); // a load in flight may have read the row before this write
     await this.inner.updateOrder(clientOrderId, patch);
+    // An older save of this row still waiting for its retry must not undo this one: it takes these newer fields.
+    const waiting = this.soonPending.get(clientOrderId);
+    if (waiting) this.soonPending.set(clientOrderId, { ...waiting, ...structuredClone(patch) });
     for (const m of this.orders.values()) {
       const o = m.get(clientOrderId);
       if (o) m.set(clientOrderId, frozen({ ...o, ...structuredClone(patch) }));
@@ -257,7 +296,34 @@ export class CachingStore implements Store {
     this.soonPending.set(clientOrderId, { ...(this.soonPending.get(clientOrderId) ?? {}), ...structuredClone(patch) });
     return this.writeSoon(clientOrderId);
   }
-  private async writeSoon(clientOrderId: string): Promise<void> {
+  // One write of a row at a time (entry 240): since the order sync's saves come this way too, a row can change while an earlier save hangs. The
+  // newer one waits for it (at most one waits; it writes everything still unsaved), so an old save can never land after a newer one.
+  private soonWriting = new Map<string, Promise<void>>();
+  private soonNext = new Map<string, Promise<void>>();
+  private writeSoon(clientOrderId: string): Promise<void> {
+    const running = this.soonWriting.get(clientOrderId);
+    if (running) {
+      let next = this.soonNext.get(clientOrderId);
+      if (!next) {
+        next = running.then(() => {
+          this.soonNext.delete(clientOrderId);
+          return this.writeSoon(clientOrderId);
+        });
+        this.soonNext.set(clientOrderId, next);
+      }
+      return next;
+    }
+    const p = this.writeSoonNow(clientOrderId).finally(() => this.soonWriting.delete(clientOrderId));
+    this.soonWriting.set(clientOrderId, p);
+    return p;
+  }
+  // The saves that have failed and are still not in the database (null: none), and since when.
+  private soonFailedAt: number | null = null;
+  private soonFailed = new Set<string>();
+  failingOrderSaves(): { count: number; sinceMs: number } | null {
+    return this.soonFailedAt === null || this.soonFailed.size === 0 ? null : { count: this.soonFailed.size, sinceMs: this.soonFailedAt };
+  }
+  private async writeSoonNow(clientOrderId: string): Promise<void> {
     const patch = this.soonPending.get(clientOrderId);
     if (!patch) return;
     const t0 = this.now();
@@ -265,10 +331,13 @@ export class CachingStore implements Store {
       await Promise.allSettled([...this.loading.values()]);
       await this.inner.updateOrder(clientOrderId, patch);
       if (this.soonPending.get(clientOrderId) === patch) this.soonPending.delete(clientOrderId);
+      this.soonFailed.delete(clientOrderId);
+      if (this.soonFailed.size === 0) this.soonFailedAt = null;
       this.soonTimes.push(Math.max(0, this.now() - t0));
       if (this.soonTimes.length > 5_000) this.soonTimes.shift();
     } catch {
-      /* kept in soonPending: tried again by retrySoonWrites */
+      this.soonFailed.add(clientOrderId);
+      this.soonFailedAt ??= this.now(); // kept in soonPending: tried again by retrySoonWrites
     }
   }
   // Tries again every close that could not be written yet (called on every pass of the worker).
