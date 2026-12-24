@@ -104,6 +104,8 @@ export interface Store {
   // included), whatever its age (undefined: never seen); whether database calls are failing or hanging now; the order saves still failing.
   lastSeenControl?<T = unknown>(key: string): T | null | undefined;
   databaseTrouble?(): boolean;
+  // Entry 240: the last answer of the database was a failure (false: it answered, or has only been slow so far).
+  databaseFailed?(): boolean;
   failingOrderSaves?(): { count: number; sinceMs: number } | null;
   takeSoonWriteTimes?(): number[];
 }

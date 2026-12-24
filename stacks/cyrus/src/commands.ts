@@ -921,7 +921,7 @@ export class CommandProcessor {
         const pendingWhy = closeoutAt && now >= closeoutAt ? "the close-out after the afternoon load window did not finish flat (the regular close-out has taken over)" : "the close-out after the afternoon load window has not finished flat yet";
         // Entry 240: the database did not answer at the pause, so the pause is held in memory and `go` has no saved pause to end yet.
         const notSaved = pause?.on ? null : (this.d.pauseNotSaved?.() ?? null);
-        const why = day && afternoonCloseoutPending(day, now) ? pendingWhy : notSaved ? `${notSaved} is not saved in the database yet (it did not answer at the pause). I keep trying, at most a minute apart; send \`go\` again after that` : goRefusal({ hasCycle: Boolean(day && middayTimes(day)), pause, flat: Boolean(day && pauseFlat(day, cur.n)), stop, n: cur.n });
+        const why = day && afternoonCloseoutPending(day, now) ? pendingWhy : notSaved ? `${notSaved} is not saved in the database yet (it did not answer in time at the pause). I keep trying, at most a minute apart; send \`go\` again after that` : goRefusal({ hasCycle: Boolean(day && middayTimes(day)), pause, flat: Boolean(day && pauseFlat(day, cur.n)), stop, n: cur.n });
         if (why) {
           await this.mark("refused", `Not resumed: ${why}.`);
           if (screenCancelled) await this.mark("warning", screenCancelledLine(screenCancelled, "go-refused", { lossStop: Boolean(stop?.on && stop.reason.startsWith("daily loss stop")), why, tooLate: await this.afternoonTooLate(now), ownStop: plainStop(stop) }));

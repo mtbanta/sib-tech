@@ -63,6 +63,9 @@ export class CachingStore implements Store {
     for (const at of this.waiting.values()) if (t - at >= DB_SLOW_MS) return true;
     return false;
   }
+  databaseFailed(): boolean {
+    return this.failedAt !== null;
+  }
   // Every write to a pause's record goes through this store, so this copy includes every `go`, deploy resume and afternoon window that was saved.
   lastSeenControl<T = unknown>(key: string): T | null | undefined {
     const seen = this.controls.get(key);
@@ -316,8 +319,9 @@ export class CachingStore implements Store {
   }
   // The saves that have failed and are still not in the database (null: none), and since when.
   private soonFailedAt: number | null = null;
+  private soonFailed = new Set<string>();
   failingOrderSaves(): { count: number; sinceMs: number } | null {
-    return this.soonFailedAt === null || this.soonPending.size === 0 ? null : { count: this.soonPending.size, sinceMs: this.soonFailedAt };
+    return this.soonFailedAt === null || this.soonFailed.size === 0 ? null : { count: this.soonFailed.size, sinceMs: this.soonFailedAt };
   }
   private async writeSoonNow(clientOrderId: string): Promise<void> {
     const patch = this.soonPending.get(clientOrderId);
@@ -327,10 +331,12 @@ export class CachingStore implements Store {
       await Promise.allSettled([...this.loading.values()]);
       await this.inner.updateOrder(clientOrderId, patch);
       if (this.soonPending.get(clientOrderId) === patch) this.soonPending.delete(clientOrderId);
-      if (this.soonPending.size === 0) this.soonFailedAt = null;
+      this.soonFailed.delete(clientOrderId);
+      if (this.soonFailed.size === 0) this.soonFailedAt = null;
       this.soonTimes.push(Math.max(0, this.now() - t0));
       if (this.soonTimes.length > 5_000) this.soonTimes.shift();
     } catch {
+      this.soonFailed.add(clientOrderId);
       this.soonFailedAt ??= this.now(); // kept in soonPending: tried again by retrySoonWrites
     }
   }

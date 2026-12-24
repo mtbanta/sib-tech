@@ -16,7 +16,7 @@ export async function world(o: Options = {}) {
   sim.hideFilledParents = true;
   if (o.close) sim.calendar = [{ date: D, open: "09:30", close: o.close }];
   const mem = new MemoryStore();
-  const db = { down: false, failIf: null as ((method: string, args: any[]) => boolean) | null, calls: [] as Array<{ at: number; method: string; args: any[] }> };
+  const db = { down: false, failIf: null as ((method: string, args: any[]) => boolean) | null, hangIf: null as ((method: string, args: any[]) => boolean) | null, calls: [] as Array<{ at: number; method: string; args: any[] }> };
   const waits: Array<{ at: number; go: () => void }> = [];
   const inner: any = new Proxy(mem, {
     get(t: any, k: string) {
@@ -24,8 +24,9 @@ export async function world(o: Options = {}) {
       if (typeof f !== "function") return f;
       return async (...a: any[]) => {
         db.calls.push({ at: sim.simMs, method: k, args: a });
-        if (!db.down && !db.failIf?.(k, a)) return f.apply(t, a);
-        if (db.down && (o.mode ?? "refuse") !== "refuse") await new Promise<void>((go) => void waits.push({ at: sim.simMs + (o.hangMs ?? 10_000), go }));
+        if (db.hangIf?.(k, a)) await new Promise<void>((go) => void waits.push({ at: sim.simMs + (o.hangMs ?? 10_000), go })); // it fails after that
+        else if (!db.down && !db.failIf?.(k, a)) return f.apply(t, a);
+        else if (db.down && (o.mode ?? "refuse") !== "refuse") await new Promise<void>((go) => void waits.push({ at: sim.simMs + (o.hangMs ?? 10_000), go }));
         if (db.down && o.mode === "late") return f.apply(t, a);
         throw new Error("connect ECONNREFUSED (test)");
       };
@@ -64,7 +65,7 @@ export async function world(o: Options = {}) {
   };
   let lastTick = 0;
   const order: string[] = []; // which of the pause and its flat mark the database held first
-  // Moves the clock to `to` in 250 ms steps, a pass every 5 s (never waited on), and lets the hung calls end when due.
+  // Moves the clock to `to` in 250 ms steps, a pass every 5 s (never waited on; every step when steps are longer), and lets the hung calls end when due.
   const run = async (to: string, stepMs = 250) => {
     const end = z(to).getTime();
     while (sim.simMs < end) {

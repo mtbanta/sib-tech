@@ -3194,11 +3194,12 @@ const fallbackMemory = new LossStopMemory();
 // last look at the flag just before a stop command and reached Alpaca after the command's own cancel pass.
 // Exits resting at Alpaca (sell orders) and entries that have started to fill are left alone.
 // Part of the stop command's work (the redesign of 2026-11-14): its requests are counted as a first try, never refused.
-export async function sweepEntriesWhileStopped(d: RiskDeps): Promise<number> {
-  return inRequestScope({ tag: "first" }, () => sweepEntriesNow(d));
+// `known`: the stop flag the caller has just read, or its last copy while the database does not answer (entry 240), so nothing is read again here.
+export async function sweepEntriesWhileStopped(d: RiskDeps, known?: StopFlag | null): Promise<number> {
+  return inRequestScope({ tag: "first" }, () => sweepEntriesNow(d, known));
 }
-async function sweepEntriesNow(d: RiskDeps): Promise<number> {
-  const flag = await d.store.getControl<StopFlag>(CONTROL_STOP);
+async function sweepEntriesNow(d: RiskDeps, known?: StopFlag | null): Promise<number> {
+  const flag = known ?? (await d.store.getControl<StopFlag>(CONTROL_STOP));
   if (!flag?.on) return 0;
   const open = await d.broker.listOrders("open", undefined, "the check for unfilled entries while stopped");
   let n = 0;
