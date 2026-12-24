@@ -941,8 +941,11 @@ Check `SCRATCH/<name>.result` after any compaction and at least every 30 minutes
 4. P1 at the 8:55 list: `list-last-good-2026-12-22`, `6749a94` (group 1 PASS).
 5. The pauses' never-started read (entry 236): `pause-never-started-2026-12-22`, `915a5c9` (group 1 PASS at `5fde96d`; the 12:30 pause's test added at `915a5c9`, group 1 PASS). It is built on item 4's branch, so it must come after it.
 6. The comparison script: `closeout-compare-2026-12-22`, `e8bed5e` (group 2 PASS).
-7. `builds/live-readiness.md`: `live-readiness-2026-12-22`, `cb06d88` (every row checked on 2026-12-23, 16 changed; group 2 PASS). Update its rows 1 to 3 and 5 when their code goes live.
+7. `builds/live-readiness.md`: `live-readiness-2026-12-22`, `3c88aab` (every row checked on 2026-12-23, 16 changed, then entry 239's changes; group 2 PASS both times). Update its rows 1 to 3 and 5 when their code goes live, and row 8 (the fix is approved and built, entry 240).
 8. (Added Wednesday 2026-12-23, 2:37 PM CT.) The message look (entry 237): `message-look-2026-12-23`, `6b26971` (group 2 PASS at `7f4070f`). ONLY once Michael has approved the look. It is built on items 1 to 5, so it comes after them.
+9. (Added Wednesday evening.) The paper-test script, not to be run (entry 239): `paper-tests-2026-12-23`, `e6a060e` (group 1 PASS at `ad05968`; only the proposal's wording changed since). Tools, tests and a document; no worker code.
+10. (Added Wednesday evening.) Pick 1's fix (entry 240): `leftover-watch-2026-12-23`, `1b5e477` (group 1 PASS in round 2). Built on number 8. It changes the worker and ships in the same release.
+11. (Added Wednesday evening.) The database outage fix (entry 240): `db-outage-2026-12-23`, ONLY once it has passed group 1; see the log's latest section on it. Built on number 8; it also changes `syncOrders`, so read the merge with number 10 by eye.
 
 Items 1 to 5 and 8 change the worker and ship in the next release after the switch-back. Items 1 to 3 change some of the same sale code or its records, so read each merge by eye.
 
@@ -1051,3 +1054,15 @@ The two questions it answers, as the builder put them:
 ```
 
 **Builder's reading (not Michael's words):** fix 1 is proposal d1 in "Entry 238's picks so far, and the row check" above, on `leftover-watch-2026-12-23` with its 15 tests. Fix 2 is the three-part proposal in "The database outage gap" above, on its own new branch from the next release's code (`6b26971`). Anything either build turns out to need beyond those words comes back to Michael first. Both merge last, after the switch-back is deployed and verified, the full suite after each.
+
+## Pick 1's fix: group 1 PASS in round 2; entry 239's documents done (Wednesday 2026-12-23, evening)
+
+Paper only. Nothing merged into the worker's code, nothing deployed, nothing sent to Alpaca.
+
+- **Entry 239's documents: group 2 PASS in round 1** (`7be6c6a`, `3c88aab`, `efd936d`); the reviewer's wording notes are done (`4eab3d8`, `e6a060e`). The question draft and the failure steps are in `main` (`25b46d0`). Michael sends the Alpaca message.
+- **Pick 1's fix (entry 240), `leftover-watch-2026-12-23`, `1b5e477`: group 1 PASS in round 2.** In `syncOrders`, a record closes on its exits' sales only once its entry has finished buying. Nothing new is sent. Round 1 (`8e2b8d2`) was CHANGES REQUIRED with one finding: `stopped`, `suspended` and unknown statuses counted as finished. Now only six ended statuses do (filled, canceled, expired, rejected, done_for_day, replaced); the shared `OPEN_STATUSES` is unchanged.
+- **Its cost:** an entry stuck in an odd status keeps its stock closed to new entries until the trade date ends.
+- **Tests:** 40 in its own file. Full suite 3,363 of 3,363 in the author's run. The reviewer's run had one failure in 3,363: the timing test in `test/midday.test.ts` ("a stalled lookup is cut off after 3 s in all"), which passed 3 of 3 alone. Load from the other build is the likely cause, not proven. It has now failed under load twice today; a wider limit would be a tests-only change, not made.
+- **Breaks:** 29 on the changed lines, 27 caught; the two that survive change no sale (one extra look at most; recorded times only, and a trailing-stop raise possibly held back).
+- **Gap that was there before, not changed:** an entry rejected after a part fill gets one look and then leaves the active list. Closing it would be new behavior.
+- **Guard refusals:** none. **Slips:** a few reads without the time-limit script or joined with `;` or a pipe, `cd` chains in one review, two large outputs saved by the harness outside the project (not opened).
