@@ -32,7 +32,7 @@ Before any sale by hand, look for an open **market** sale on that stock. If ther
 
 **Words used here.** *Worker*: our trading program, which runs on a computer at Fly (the hosting company). *Stop*: an order at Alpaca that sells if the price falls to a set level. *Take-profit*: an order at Alpaca that sells if the price rises to a set level. *Close-out*: the worker selling everything before the close. *Loss stop*: the worker ending the day when the day's loss reaches your limit. *Flat*: no positions.
 
-**When the close-out runs.** 2:30 PM through Wednesday 2026-12-23, and 11:30 AM on Thursday 2026-12-24. After the switch-back planned for after Thursday's close: 2:45 PM, or 11:45 AM on a half day.
+**When the close-out runs.** 2:45 PM, or 11:45 AM on a half day (since v81, 2026-12-24).
 
 ## Is a position protected?
 

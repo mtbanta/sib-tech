@@ -4,13 +4,13 @@ Every item on record that must be done, answered or decided before any live trad
 
 **This is planning only.** Trading is paper only. Nothing here opens an account, buys a plan, or allows live keys or a live endpoint. Each of those is a hard stop that needs Michael's yes (CLAUDE.md, "Build override", "Hard stops"). A finished list would not be that yes. Research input for a human decision, never an instruction to act.
 
-**How to read it.** "Entry" means an entry of `builds/c2-decisions-in-force.md`; "archive" means `builds/build-c2-log-archive-<n>.md`. The status is as of 2026-12-23. The statuses:
+**How to read it.** "Entry" means an entry of `builds/c2-decisions-in-force.md`; "archive" means `builds/build-c2-log-archive-<n>.md`. The status is as of 2026-12-23; rows 1, 5 and 12 were updated on 2026-12-24. The statuses:
 - **Open:** nothing settles it yet. "Open for live" means paper has shown it and a live account has not; "Partly answered" means the row says what is left.
 - **Built, not live:** reviewed code that no release carries yet.
 - **Waiting for Michael:** his answer comes first.
 - **Later:** can only be done once a live account or the full price feed exists.
 
-**Where it stands:** none of the items below is finished. In section 1, four of the five rows are built and reviewed but not live. Nothing else on the list is settled for live. The fix for row 8's known route is live on paper; a fix for a small gap that is left waits for Michael's yes. Rows 11 and 15 have held in every judged paper case, but no live account has shown them. Some items appear twice, once as a check and once as a question to Alpaca, and each says so.
+**Where it stands:** none of the items below is finished. In section 1, rows 1 and 5 are live on paper since v81 (2026-12-24), and rows 2 and 3 are built, reviewed and merged but not live. Nothing else on the list is settled for live. The fix for row 8's known route is live on paper; a fix for a small gap that is left waits for Michael's yes. Rows 11 and 15 have held in every judged paper case, but no live account has shown them. Some items appear twice, once as a check and once as a question to Alpaca, and each says so.
 
 ## 1. Code to have in place first
 
@@ -18,11 +18,11 @@ Rows 1 to 4 come from Michael's decisions. Row 5 is his yes to a proposal in whi
 
 | # | Item | Status | Recorded in |
 |---|---|---|---|
-| 1 | A negative share count (a short position) is detected and alerted, and the close-out counts it as not covered. "They must be in place before any live trade." | Built, not live. Group 1 PASS, in `main` (`4dfd76c`); it goes live with the switch-back after Thursday 2026-12-24's close | Entry 212; checklist item 3 |
+| 1 | A negative share count (a short position) is detected and alerted, and the close-out counts it as not covered. "They must be in place before any live trade." | Live on paper since v81 (2026-12-24, 12:11 PM CT; no session traded on it yet). Group 1 PASS (`4dfd76c`) | Entry 212; checklist item 3 |
 | 2 | A close-out try that starts in the last 5 minutes checks the market clock again before each market sale, for at most 2 seconds in total a sale; after that the worker's own clock decides. "Before any live trading." | Built, not live. Group 1 PASS (`close-clock-check-2026-12-22`, `96824a1`); merged after the switch-back | Entries 226, 229 and 230 |
 | 3 | Once fired, the daily loss stop stays in charge for the rest of the day after a `stop` or `flatten`, until `resume`, and the `stop` reply says so. "Before any live trading." | Built, not live. Group 1 PASS at `6ba95cf`, wording fixes group 2 PASS (`loss-stop-stays-2026-12-22`, `e9fa441`); merged after the switch-back | Entries 227, 229 and 234 |
 | 4 | Capped entries wait 3 seconds to fill instead of 5, with the cushion and cap tuned to help fills ("for example signal plus 0.1%, at most 0.5%"). Paper stays at 5 | Open. Recorded with no code, as he asked. It is money code: group 1 | Entry 155, item 5 |
-| 5 | The emergency close-out (used near the close when the database is down or the main loop is stuck) keeps trying, with growing waits up to a fixed number, when its first tries fail | Built, not live. Group 1 PASS, in `main` (`d2d6aba`); it goes live with the switch-back | Entry 225, item 1; archive 34, "The too-large refusal tests"; archive 35, "The emergency close-out's further tries" |
+| 5 | The emergency close-out (used near the close when the database is down or the main loop is stuck) keeps trying, with growing waits up to a fixed number, when its first tries fail | Live on paper since v81 (2026-12-24; never needed yet). Group 1 PASS (`d2d6aba`) | Entry 225, item 1; archive 34, "The too-large refusal tests"; archive 35, "The emergency close-out's further tries" |
 
 ## 2. Design points Michael still has to decide
 
@@ -41,7 +41,7 @@ All four items of `builds/live-test-checklist.md`, which stays the place where t
 |---|---|---|---|
 | 10 | Shorting is off on the live account, read again once it is set up | Later (there is no live account). The paper account was read on 2026-12-17: shorting off, no borrowing | Checklist item 1; entry 212; archive 30, "The short-position check, part 3" |
 | 11 | Moving a take-profit or raising a stop keeps the two exit orders linked at Alpaca, so one cancels the other | Open for live. On paper it has held in every judged case. Moved take-profits: 12 of 12 trial moves sold (2026-11-17 and 18), and Alpaca then cancelled the stop itself in 11 (in the twelfth a partial fill had already ended the stop before the move); 57 of 57 close-out moves on 2026-12-23, the stop cancelled by Alpaca each time. Raised stops: 282 sales passed and none failed on the eight December days with a count in the log; 11 more were left "not settled" (8 of them because the sale or trigger came late), and 27 on 2026-12-02 were counted under an older reading. An exit pair's moved limit has held in at least nine cases (UMC on 2026-11-23, KMX twice on 2026-12-17, DAL on 2026-12-18, BSX, CMG, DXCM and RIVN on 2026-12-21, BP on 2026-12-22). Thin or missing on paper: an exit pair's moved stop (one trial, APG on 2026-11-23, held), and a cancel sent while a raise is on its way (never run, he dropped that trial on 2026-12-02; none seen on the days watched). Exit pairs' stops are never raised, by his rule. By his decision no further paper test is run; it is checked again at the first live trade | Checklist item 2; entries 86, 212, 238 (pick 2) and 239; archive 1, "The one-position paper tests", "The take-profit and raise-the-stop paper trials" and "Exit pair paper trials"; archive 2, "The trailing-stop trial, run"; archive 4, "Extra item 2: K7 watch"; archive 30, "The rest of the close-out"; archives 31, 32 and 35, the 10:30 close-outs; the daily reviews' "live K1" counts |
-| 12 | The two short-position fixes are in place | Built, not live (item 1 above) | Checklist item 3 |
+| 12 | The two short-position fixes are in place | Live on paper since v81, 2026-12-24 (item 1 above) | Checklist item 3 |
 | 13 | Alpaca refuses a sell larger than the holding on an account with shorting off | Open, on paper and live: no real case of a sell above the holding is on record. The simulator refuses it. The nearest real case is a refusal on paper on 2026-11-17 (403, "insufficient qty available") because open exit orders held the share, not because the sale was too large. A paper test script is written (group 1 PASS) but on hold, not scheduled: he decides on it after Alpaca answers (item 16) | Checklist item 4; entries 222, 238 (pick 2) and 239; archive 1, "The one-position paper tests" |
 
 ## 4. Alpaca's open questions

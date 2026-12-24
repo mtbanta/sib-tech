@@ -341,7 +341,7 @@ Paper trading only. Research input for a human decision, never an instruction to
 - **Before it:** `git diff 33d4afa main -- stacks/cyrus scripts .githooks` empty; full suite 3,237 of 3,237 and the type check clean; Alpaca flat, no open orders; the stop flag off. It waited for Monday's limits post (12:10:04 PM CT), so the restart could not disturb it.
 - **`worker_started` (18:11:39.625Z):** `closeoutMinutesBeforeClose` 15, `firstEntriesGapSeconds` 3, `liveListTime` 25, `firstEntryMinutesAfterOpen` 30, `liveListSize` 30, `maxOpenPositions` 20, `listCheck` on, `trendPreset` aggressive, `shadowWatch` on. Against v80's start row only the close-out changed. No `setting_invalid` row.
 - **v81 is more than v80 with another close-out time.** It also carries what `main` had already: the short-position checks, the open-orders page guard, the emergency close-out's further tries, the messaging cleanups, three alert wordings and the `status` items. All were reviewed; they are live for the first time.
-- **Rollback marker:** none for v81 yet (it has not traded). Until it has one: `rollback-v79`, `rollback-v78`, `rollback-v77`, `rollback-v74`. v80 is never a target.
+- **Rollback marker (corrected 12:55 PM CT):** `rollback-v81` marks `a43b02b`, made for the next release as Michael asked. v81 has not traded yet. Before it: `rollback-v79`, `rollback-v78`, `rollback-v77`, `rollback-v74`. v80 is never a target.
 
 ## The 2:30 comparison (run 12:09 PM CT Thursday 2026-12-24)
 
@@ -560,3 +560,28 @@ One pause on a half day; not enough to choose a reference price.
 - Nothing was changed, sent, posted or restarted.
 
 (End of the analyst's report. Only its heading levels were changed, to sit under this section.)
+
+## All twelve branches merged; the next release is held for one answer (written 12:55 PM CT Thursday 2026-12-24, from the clock)
+
+Paper trading only. **Merged and pushed, `main` at `ce7c8bb`; not deployed.** The full suite and the type check after each merge:
+
+| # | Branch | Commit | Suite, all passed |
+|---|---|---|---|
+| 1 | close-clock-check | `96824a1` | 3,258 |
+| 2 | loss-stop-stays | `e9fa441` | 3,286 |
+| 3 | sale-records | `1a43931` | 3,294 |
+| 4 | list-last-good | `6749a94` | 3,307 |
+| 5 | pause-never-started | `915a5c9` | 3,312 |
+| 6 | closeout-compare | `e8bed5e` | 3,321 |
+| 7 | live-readiness | `3c88aab` | 3,321 |
+| 8 | message-look | `6b26971` | 3,332 |
+| 9 | paper-tests (never run) | `e6a060e` | 3,380 |
+| 10 | leftover-watch | `1b5e477` | 3,420 |
+| 11 | db-outage | `54d0e15` | 3,478 |
+| 12 | resume-remembered | `b705da0` | 3,496 |
+
+- **Nothing unreviewed came in with the merges:** against number 12's reviewed branch, the worker's code differs only by number 10's reviewed fix, with the planned one-line conflict resolved as the review tested it. The code after merge 8 equals number 8's reviewed branch.
+- **Held, on Michael's words of this morning** ("anything beyond what I approved comes to me before it stays"). Entry 240 approved the three parts for an outage. The review's own list, "On normal days too", names effects outside an outage that the proposal did not mention: the order sync, the close-out's result row and the timed-out stops' record no longer wait for the database; and new entries are refused by the clock from a pause's time until its flat mark. A new alert (order records that cannot be saved, at most every 10 minutes) and a slower sale of a late fill with a very slow database (54 to 164 s against 53 to 101 s) go to him too.
+- **If yes:** deploy from a fresh clean clone of `main` (`git diff ce7c8bb <commit> -- stacks/cyrus scripts .githooks` empty), before 8:00 AM CT Monday 2026-12-28; compare Monday's day record before and after; the start row must equal v81's. Then update the runbook (the `stop` advice after a loss stop, the backup close-out's tries, section 3 on the database) and rows 2, 3 and 8 of the readiness list.
+- **If no:** `149958b` (merges 1 to 10, 3,420 of 3,420) is a tested release without 11 and 12; or v81 stays.
+- **Guard refusals:** one this afternoon, word for word: "folder-guard: refused by rule g (a zsh glob group or qualifier is not read by the guard)" (a branch listing with a wildcard; a plain listing was used instead). **Slips:** one oversized diff saved by the harness outside the project, not opened.
