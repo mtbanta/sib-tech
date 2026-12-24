@@ -3258,8 +3258,9 @@ export class Worker {
       if (!win || !set) return await noList("nolist", "there is no watch set today", { alert: failAlert("there is no watch set today") });
       const watch = this.d.pauseWatch!(n);
       if (watch.dayOf() !== date) return await noList("nolist", "no price reads ran in the window", { alert: failAlert("no price reads ran in the window") });
-      // P1 (Michael, 2026-12-21): a failed latest read no longer ends the list when the read before it is good and recent enough.
-      const res = watch.result({ lastGoodWithinMs: PAUSE_LAST_GOOD_WITHIN_MS });
+      // P1 (Michael, 2026-12-21; 2026-12-22, evening, for a read that never starts): a latest read that failed or never started no longer ends
+      // the list when the read before it is good and recent enough.
+      const res = watch.result({ lastGoodWithinMs: PAUSE_LAST_GOOD_WITHIN_MS, orNeverStarted: true });
       if (res.state === "pending") throw new Error("the window's price reads were still running");
       if (res.state === "failed") return await noList("nolist", res.why, { alert: failAlert(res.why) });
       // The reference is the window's first read (section 3.3): it must be good and from the window's first poll interval (WATCH_POLL_MS, 15 s since item 3 of 2026-12-14; it was 30 s). After a restart inside the
@@ -3272,14 +3273,14 @@ export class Worker {
       const okRounds = res.rounds.filter((r) => r.ok);
       const cut = res.lastFailed ?? null;
       const endMs = okRounds[okRounds.length - 1]!.at;
-      // With the latest read failed, the list time is the last good read's own slot on the reads' grid, so the hold rule expects no later read.
+      // Without the latest read, the list time is the last good read's own slot on the reads' grid, so the hold rule expects no later read.
       const listAtMs = cut ? win.startMs + Math.floor((endMs - win.startMs) / WATCH_POLL_MS) * WATCH_POLL_MS : win.listAtMs;
       const preset = this.trendPreset();
       const ceiling = priceCeilingFor(day);
       const cushion = shadowCushion(day, this.d.now());
       const built = wouldBeList(set, res.rounds, { kind: "pause", openAtMs: day.openAt.getTime(), windowStartMs: win.startMs, endMs, listAtMs, tradeDate: date, preset, ceilingUsd: ceiling.ceilingUsd, cushionFraction: cushion, size: Math.min(this.d.settings.liveListSize, PROVISIONAL_STREAM_SIZE), pollMs: WATCH_POLL_MS });
       const list = built.list.map((x) => x.symbol);
-      this.d.log?.("info", "pause_list_built", { date, pause: n, preset: preset.name, windowMinutes: preset.windowMinutes, qualified: built.qualified, listed: list.length, skips: built.skips, holdGap: Boolean(built.holdGap), holdSlots: built.holdSlots ?? null, holdSlotsGood: built.holdSlotsGood ?? null, holdSlotsNeeded: built.holdSlotsNeeded ?? null, ceilingUsd: ceiling.ceilingUsd, cushionFraction: cushion, rounds: res.rounds.length + (cut ? 1 : 0), roundsOk: okRounds.length, failedRounds: watch.causes(), windowEnd: new Date(endMs).toISOString(), lastReadFailed: cut ? { at: new Date(cut.at).toISOString(), cause: cut.cause } : null, list: built.list.map((x) => `${x.symbol} ${x.chgPct}%`) });
+      this.d.log?.("info", "pause_list_built", { date, pause: n, preset: preset.name, windowMinutes: preset.windowMinutes, qualified: built.qualified, listed: list.length, skips: built.skips, holdGap: Boolean(built.holdGap), holdSlots: built.holdSlots ?? null, holdSlotsGood: built.holdSlotsGood ?? null, holdSlotsNeeded: built.holdSlotsNeeded ?? null, ceilingUsd: ceiling.ceilingUsd, cushionFraction: cushion, rounds: res.rounds.length + (cut && !cut.neverStarted ? 1 : 0), roundsOk: okRounds.length, failedRounds: watch.causes(), windowEnd: new Date(endMs).toISOString(), lastReadFailed: cut ? { at: new Date(cut.at).toISOString(), cause: cut.cause, ...(cut.neverStarted ? { neverStarted: true } : {}) } : null, list: built.list.map((x) => `${x.symbol} ${x.chgPct}%`) });
       const hm = built.holdMinutes ?? 0;
       // Michael's decision 2 of 2026-12-14: only too few good reads in the hold time (under 80%) ends the step; a single gap does not.
       if (built.holdThin) {

@@ -1,6 +1,6 @@
 // P1 at the after-open list (Michael, 2026-12-22, evening, word for word: "if the last price read before the after-open list can't start or fails,
 // build the list from the last good read if it is at most 20 seconds old, as P1 does at the pauses"). A real watch through the worker's list
-// step. On the first try only; no extra request; the pauses are unchanged. Paper only.
+// step. On the first try only; no extra request. The pauses' own case: pause-last-good-2026-12-21.test.ts. Paper only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rig, settle, z } from "./rig.ts";
@@ -44,7 +44,7 @@ function watch(o: O1 = {}) {
 
 // ---------------- the watch ----------------
 
-test("never started: 20 s before the list time still counts, 1 ms more does not; without the option (the pauses, a retry) it is a failure as before", async () => {
+test("never started: 20 s before the list time still counts, 1 ms more does not; without the option (a retry) it is a failure as before", async () => {
   for (const [before, state] of [[20_000, "ready"], [20_001, "failed"], [15_000, "ready"]] as const) {
     const w = watch({ busy: (n) => n >= L });
     w.begin();
