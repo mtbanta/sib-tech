@@ -341,7 +341,7 @@ Paper trading only. Research input for a human decision, never an instruction to
 - **Before it:** `git diff 33d4afa main -- stacks/cyrus scripts .githooks` empty; full suite 3,237 of 3,237 and the type check clean; Alpaca flat, no open orders; the stop flag off. It waited for Monday's limits post (12:10:04 PM CT), so the restart could not disturb it.
 - **`worker_started` (18:11:39.625Z):** `closeoutMinutesBeforeClose` 15, `firstEntriesGapSeconds` 3, `liveListTime` 25, `firstEntryMinutesAfterOpen` 30, `liveListSize` 30, `maxOpenPositions` 20, `listCheck` on, `trendPreset` aggressive, `shadowWatch` on. Against v80's start row only the close-out changed. No `setting_invalid` row.
 - **v81 is more than v80 with another close-out time.** It also carries what `main` had already: the short-position checks, the open-orders page guard, the emergency close-out's further tries, the messaging cleanups, three alert wordings and the `status` items. All were reviewed; they are live for the first time.
-- **Rollback marker (corrected 12:55 PM CT):** `rollback-v81` marks `a43b02b`, made for the next release as Michael asked. v81 has not traded yet. Before it: `rollback-v79`, `rollback-v78`, `rollback-v77`, `rollback-v74`. v80 is never a target.
+- **Rollback marker (corrected 12:50 PM CT):** `rollback-v81` marks `a43b02b`, made for the next release as Michael asked. v81 has not traded yet. Before it: `rollback-v79`, `rollback-v78`, `rollback-v77`, `rollback-v74`. v80 is never a target.
 
 ## The 2:30 comparison (run 12:09 PM CT Thursday 2026-12-24)
 
@@ -561,7 +561,7 @@ One pause on a half day; not enough to choose a reference price.
 
 (End of the analyst's report. Only its heading levels were changed, to sit under this section.)
 
-## All twelve branches merged; the next release is held for one answer (written 12:55 PM CT Thursday 2026-12-24, from the clock)
+## All twelve branches merged; the next release is held for one answer (written 12:50 PM CT Thursday 2026-12-24, from the clock)
 
 Paper trading only. **Merged and pushed, `main` at `ce7c8bb`; not deployed.** The full suite and the type check after each merge:
 
@@ -584,4 +584,5 @@ Paper trading only. **Merged and pushed, `main` at `ce7c8bb`; not deployed.** Th
 - **Held, on Michael's words of this morning** ("anything beyond what I approved comes to me before it stays"). Entry 240 approved the three parts for an outage. The review's own list, "On normal days too", names effects outside an outage that the proposal did not mention: the order sync, the close-out's result row and the timed-out stops' record no longer wait for the database; and new entries are refused by the clock from a pause's time until its flat mark. A new alert (order records that cannot be saved, at most every 10 minutes) and a slower sale of a late fill with a very slow database (54 to 164 s against 53 to 101 s) go to him too.
 - **If yes:** deploy from a fresh clean clone of `main` (`git diff ce7c8bb <commit> -- stacks/cyrus scripts .githooks` empty), before 8:00 AM CT Monday 2026-12-28; compare Monday's day record before and after; the start row must equal v81's. Then update the runbook (the `stop` advice after a loss stop, the backup close-out's tries, section 3 on the database) and rows 2, 3 and 8 of the readiness list.
 - **If no:** `149958b` (merges 1 to 10, 3,420 of 3,420) is a tested release without 11 and 12; or v81 stays.
-- **Guard refusals:** one this afternoon, word for word: "folder-guard: refused by rule g (a zsh glob group or qualifier is not read by the guard)" (a branch listing with a wildcard; a plain listing was used instead). **Slips:** one oversized diff saved by the harness outside the project, not opened.
+- **Guard refusals:** one this afternoon, word for word: "folder-guard: refused by rule g (a zsh glob group or qualifier is not read by the guard)" (a branch listing with a wildcard; a plain listing was used instead). **Slips:** one oversized diff saved by the harness outside the project, not opened; this section and the resume note were first stamped 12:55, five minutes ahead of the clock.
+- **Monday 2026-12-28 is approved** (read at about 12:51 PM CT): all four limits decided, and Michael's bracket, pair, capped and trail settings recorded after the deploy. Nothing waits for them there.
