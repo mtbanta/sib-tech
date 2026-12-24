@@ -8,7 +8,7 @@ import type { ProtectionHooks, RoomNeed } from "./protection.ts";
 import type { Broker } from "./broker.ts";
 import { centralClock, etInstant } from "./time.ts";
 import { DEFAULT_CLOSEOUT_MINUTES_BEFORE_CLOSE } from "./config.ts";
-import { CONTROL_STOP, type DayRecord, type OrderRecord, type StopFlag, type Store } from "./store.ts";
+import { CONTROL_STOP, isLossStop, type DayRecord, type OrderRecord, type StopFlag, type Store } from "./store.ts";
 import { OPEN_STATUSES, flattenLegs, openOrderIds, openSellQty, type LiquidateResult, type Liquidator, type Say } from "./sells.ts";
 import { exitPairOn, isExitPair, pairBroken, pairStopLeg, pairTakeProfitFor } from "./exit-pair.ts";
 import { NO_SUCH_ORDER, NOT_ANSWERED, stopInForce, takeWhole, UNANSWERED_STARTS_MS, type Trail } from "./trail.ts";
@@ -2980,6 +2980,9 @@ export async function worstEquitySince(d: Pick<RiskDeps, "broker">, sinceMs: num
 // moment the stop is decided: the caching store (caching-store.ts) believes a stop as soon as `setControl` is called, before
 // its first wait, and keeps believing it until a later write succeeds. If the stop flag cannot be READ, equity is checked
 // anyway and the stop fires if the line is crossed (the direction of selling).
+// The resume fix (Michael's yes of 2026-12-24, entry 241): once it has fired, a flag that cannot be read means "still in force" (the sale is tried
+// again) unless this process's last copy of the flag shows that Michael's `resume` ended it. Then only the equity check above decides, as
+// it does after a `resume` with the database up: it fires again if the loss is at the limit. A `resume` that was not saved is not in the copy.
 export async function enforceDailyLoss(d: RiskDeps, day: DayRecord, opts: LossStopOptions = {}): Promise<boolean> {
   // Not before arming: until then the starting equity may be an earlier day's number.
   // (A day that is re-arming after a lowered cap counts as armed: its start equity was read at the first arming, and the loss stop
@@ -2994,7 +2997,9 @@ export async function enforceDailyLoss(d: RiskDeps, day: DayRecord, opts: LossSt
     flagUnreadable = true;
     d.log?.("loss_stop_flag_unreadable", { error: (err as Error).message.slice(0, 120) });
   }
-  const firedHere = mem?.firedDate === day.tradeDate;
+  // Read after the failed read, so it is the newest copy (undefined: none, then this process's memory that it fired decides, as before).
+  const copy = flagUnreadable ? d.store.lastSeenControl?.<StopFlag>(CONTROL_STOP) : undefined;
+  const firedHere = mem?.firedDate === day.tradeDate && (copy === undefined || isLossStop(copy));
   if (flag?.on || (flagUnreadable && firedHere)) {
     // The loss stop already fired. If its sale did not finish, try again on every pass. An owner's plain `stop` is
     // left alone: it keeps positions.
@@ -3012,7 +3017,8 @@ export async function enforceDailyLoss(d: RiskDeps, day: DayRecord, opts: LossSt
   let loss = start - account.equity;
   let earlier: number | null = null;
   if (loss < limit && opts.rederive && day.openAt) {
-    const savedAt = flag?.at ? Date.parse(flag.at) : NaN;
+    const saved = flag ?? (copy?.on === false ? copy : null); // a `resume` counts from the copy too, so a dip before it never fires the stop
+    const savedAt = saved?.at ? Date.parse(saved.at) : NaN;
     const since = Math.max(day.openAt.getTime(), Number.isFinite(savedAt) ? savedAt : 0);
     const worst = await worstEquitySince(d, since);
     if (worst !== null && start - worst >= limit) {

@@ -649,7 +649,7 @@ test("a close-out's done lines are posted once, whichever of the retry and the p
 test("the outage alert is true in every state", async () => {
   const cases: Array<[string, string, (x: W) => Promise<void>, RegExp]> = [
     ["a loss stop in force", "15:01:00", async (x) => { x.w.lossMemory.firedDate = x.D; await x.store.setControl(CONTROL_STOP, { on: true, at: "x", reason: "daily loss stop reached (300.00 dollars)" }); }, /The daily loss stop is in force: it sells whatever is still held, and the missing-exit check stands aside meanwhile\. The day's close-out runs at its time\. The order gate/],
-    ["resumed after a loss stop", "15:01:00", async (x) => { x.w.lossMemory.firedDate = x.D; await x.store.setControl(CONTROL_STOP, { on: false, at: "x", reason: "resume" }); }, /I keep running the daily loss stop \(it fired earlier today, so while the database fails it sells whatever is still held\), the missing-exit check and the day's close-out from the copy in memory/],
+    ["resumed after a loss stop", "15:01:00", async (x) => { x.w.lossMemory.firedDate = x.D; await x.store.setControl(CONTROL_STOP, { on: false, at: "x", reason: "resume" }); }, /I keep running the daily loss stop \(it fired earlier today and was ended by your `resume`; it sells again only if the loss is at or past the limit\), the missing-exit check and the day's close-out from the copy in memory/],
     ["the close-out finished flat", "20:52:00", async () => undefined, /The day's close-out has finished and the account was flat, so nothing is being sold\. The order gate/],
     ["after the close", "21:20:00", async () => undefined, /The market is closed, so nothing is being sold\. The order gate/],
   ];
