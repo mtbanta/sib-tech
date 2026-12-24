@@ -586,3 +586,21 @@ Paper trading only. **Merged and pushed, `main` at `ce7c8bb`; not deployed.** Th
 - **If no:** `149958b` (merges 1 to 10, 3,420 of 3,420) is a tested release without 11 and 12; or v81 stays.
 - **Guard refusals:** one this afternoon, word for word: "folder-guard: refused by rule g (a zsh glob group or qualifier is not read by the guard)" (a branch listing with a wildcard; a plain listing was used instead). **Slips:** one oversized diff saved by the harness outside the project, not opened; this section and the resume note were first stamped 12:55, five minutes ahead of the clock.
 - **Monday 2026-12-28 is approved** (read at about 12:51 PM CT): all four limits decided, and Michael's bracket, pair, capped and trail settings recorded after the deploy. Nothing waits for them there.
+
+## Michael's yes to the outage fix's extra effects and to the next release; the close-out stays at 2:45 (Thursday 2026-12-24, afternoon; received about 1:57 PM CT by `date` 14:57 Eastern), saved verbatim
+
+```
+Yes: I accept the outage fix's extra effects in item 1. Deploy all twelve branches as the next release through the off-hours checker from a clean copy before 8:00 AM CT Monday 2026-12-28, with its rollback marker pointing to v81. Verify the start row and send me the result. Keep the close-out at 2:45. Put Monday's waits at the top of the handoff. Record all of this in the decisions file.
+```
+
+What it answers, item 1 of the builder's message after the close (the builder's words, layout marks left out):
+
+```
+The database outage fix does the three things you approved. These effects go beyond the proposal:
+- Saves: on normal days too, the worker no longer waits for the database to save order updates, close-out results or its record of timed-out stops. Failed order saves are retried.
+- Entries at a pause: new entries are blocked by the clock from the pause time until the account is recorded flat. The review found no allowed entry held up for more than seconds.
+- New alert: you're told if order records can't be saved, at most every 10 minutes.
+- One cost: if the database is very slow (15 to 29 seconds an answer), shares that fill late, after the account is flat, took 54 to 164 seconds to sell in the simulator. Before the fix it was 53 to 101. Such shares normally have their own stop.
+```
+
+**Builder's reading (not Michael's words):** the outage fix stays as reviewed, extra effects included, so all twelve merged branches ship. The regular close-out stays at 15 minutes before the close (2:45 PM CT), with no return to 2:30.

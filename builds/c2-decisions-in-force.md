@@ -2677,6 +2677,14 @@ Yes: build the fix that makes the worker remember my resume after a daily loss s
 Then wrap up for a restart now: log, update the handoff and PROJECT_STATE.md (today's waits at the top with exact commands, then the after-close plan, with this new fix last in the merge order), push (fetch first), stop every process including today's waits, then send "safe to restart". The next session builds the resume fix.
 <!-- copy ends -->
 
+### 242. 2026-12-24 afternoon about 1:57 PM CT, live log: "Michael's yes to the outage fix's extra effects and to the next release; the close-out stays at 2:45 (Thursday 2026-12-24, afternoon; received about 1:57 PM CT by `date` 14:57 Eastern), saved verbatim"
+
+Builder's note (not Michael's words): In force: (1) the database outage fix of entry 240 stays with the effects its review found beyond the proposal: on normal days too, the worker does not wait for the database to save order updates, close-out results or timed-out stops; new entries are refused by the clock from a pause's time until the account is recorded flat; an alert, at most every 10 minutes, when order records cannot be saved; and, with a very slow database, a later sale of shares that fill after the account is flat. (2) The regular close-out stays at 2:45 PM CT (15 minutes before the close), Michael's answer after the 2:30 comparison of entry 235. In force until carried out: all twelve merged branches deployed as the next release through the off-hours checker from a clean copy before 8:00 AM CT Monday 2026-12-28, its rollback marker pointing to v81, the start row verified and the result sent to Michael. Monday's waits at the top of the handoff are one-time.
+
+<!-- copy begins: Michael's words -->
+Yes: I accept the outage fix's extra effects in item 1. Deploy all twelve branches as the next release through the off-hours checker from a clean copy before 8:00 AM CT Monday 2026-12-28, with its rollback marker pointing to v81. Verify the start row and send me the result. Keep the close-out at 2:45. Put Monday's waits at the top of the handoff. Record all of this in the decisions file.
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).
