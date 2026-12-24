@@ -327,5 +327,7 @@ test("the emergency close-out is tried again while the worker's trouble lasts, a
   // The database down but today's record still in memory: the regular close-out goes on by itself, so there are more tries.
   const kept = await scenario("regular close-out", { held: 5, left: 2, trouble: "database down", staleMs: 10_000 });
   recovered(kept, "database down");
-  assert.ok(kept.nextOrderS! <= 11, `${kept.nextOrderS} s`);
+  // 12.15 s since the clock check before a late try's sells (entry 226; close-clock-check-2026-12-22.test.ts), 10.35 s before it: the check's 0.1 s puts
+  // the refused sell that much later, so the retry's read falls just inside the 10 s and the round after it sells (old for 8 s: 10.35 s both ways).
+  assert.ok(kept.nextOrderS! <= 13, `${kept.nextOrderS} s`);
 });
