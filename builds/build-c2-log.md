@@ -126,3 +126,11 @@ When you stop: log, update the handoff and PROJECT_STATE.md, push (fetch first),
   - **To name to Michael with the result:** (1) the same copy is used for the first check after a restart, so a dip in the account from before the `resume` does not fire the stop when the flag cannot be read; (2) `resume`, then Michael's own plain `stop`, then an outage: the retry no longer sells everything, only the loss check decides; (3) a `resume` that itself could not be saved is still not remembered, as today.
 - **The "deploys" area has 6 parts, not 5** as the 7:12 AM handoff says. All six, and all 14 "money code" parts, are read.
 - **Slips:** early in the session, one shell loop with a variable in its paths and several commands joined with `;`, against the one-plain-command rule. **Guard refusals:** none.
+
+## The resume fix, group 1 round 1: CHANGES REQUIRED, one missing test; added, round 2 started (written 7:46 AM CT Thursday 2026-12-24, by `date` 08:45 Eastern)
+
+- **Round 1 on `85cd0ef`:** the code is right, no change asked for in `risk.ts` or `worker.ts`; checks 2, 7 and 10 clean. **One blocking finding (B1), in the tests:** nothing caught reading the flag's last copy before the flag instead of after its failed read. With that break, a `resume` saved while the read hangs is missed and everything held is sold (the reviewer's probe: one retry of the sale, 3.75 s without a stop).
+- **Beyond Michael's approval: nothing, in the reviewer's judgment.** Using the `resume` in the look-back after a restart follows from what Michael said yes to ("would sell again only if the loss reached your limit again"); worth one line to Michael.
+- **Narrow case left as it is (N1, unchanged from before the fix):** after a restart, with a plain `stop` sent after the `resume` and the flag unreadable, a dip from before the `resume` can still fire the loss stop.
+- **Fixed at `b705da0`, tests only:** B1's test, and two for the look-back through the whole worker (the reviewer's optional N2). Full suite 3,399 of 3,399, the type check clean; nine deliberate breaks, all caught, B1's included. Round 2 is under way on `b705da0`.
+- **Reviewer's slips:** one long output saved by the harness outside the project (not opened); decisions parts and source read without the time-limit script; a process check that also listed this session's two waits. **Guard refusals:** none.
