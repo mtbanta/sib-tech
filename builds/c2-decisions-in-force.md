@@ -2571,7 +2571,7 @@ Builder's note (not Michael's words): In force until carried out: two record-onl
 Yes: build both record-only additions (each read's time during a protective sale, and each wait between sales) on their own branch, group 2, with the reviewer confirming no trading behavior changes. Leave it unmerged until after Thursday's switch-back. Record this in the decisions file.
 <!-- copy ends -->
 
-### 234. 2026-12-22 evening about 3:33 PM CT, live log: "New session: Michael's instructions and his answer to the evening list (Tuesday 2026-12-22, evening; received about 3:33 PM CT by `date` 16:33 Eastern), saved verbatim"
+### 234. 2026-12-22 evening about 3:33 PM CT, archive 36: "New session: Michael's instructions and his answer to the evening list (Tuesday 2026-12-22, evening; received about 3:33 PM CT by `date` 16:33 Eastern), saved verbatim"
 
 Builder's note (not Michael's words): In force: his answer to the evening list of entry 232 (archive 35, "The evening list for Michael (entry 232; written 3:18 PM CT Tuesday 2026-12-22, from the clock): nothing on it is built"). Items 1 to 3, wording only, are built together on `loss-stop-stays-2026-12-22` under one group 2 review and merged only after the switch-back of Thursday 2026-12-24: (1) the `stop` help line, untrue once the daily loss stop has fired; (2) the evening limits post's "from your approval on" a date the limits were for; (3) the `trading` count's label, which cuts off its times' seconds. Watched, nothing built: (4) BP at 9:00, 7.56 s without a stop, mostly reads; (5) the 9:00 split, kept as it is; (6) change 1 and P1, not yet used live; (7) slow order syncs after 5-minute marks. (8) The trailing stop reaching its own limit of 36 requests a minute: the trail is not changed; both review briefs count, per session, the raises that limit held back. (9) The daily summary's peak exposure stays as it is. The rest of the message is that session's work or repeats rules already here.
 
@@ -2579,7 +2579,7 @@ Builder's note (not Michael's words): In force: his answer to the evening list o
 "Yes: build wording fixes 1, 2 and 3 together on piece 3's branch, one group 2 review, unmerged until after Thursday's switch-back. Watch items 4 to 7 as you recommend; 9 stays as it is. For item 8, add to the review briefs: count the stop raises held back by the trail's request limit, per session. No change to the trail itself."
 <!-- copy ends -->
 
-### 235. 2026-12-22 evening about 4:33 PM CT, live log: "Michael's three more pieces for tonight: P1 at the 8:55 list, a 2:30 comparison script, builds/live-readiness.md (Tuesday 2026-12-22, evening; received about 4:33 PM CT by `date` 17:33 Eastern), saved verbatim"
+### 235. 2026-12-22 evening about 4:33 PM CT, archive 36: "Michael's three more pieces for tonight: P1 at the 8:55 list, a 2:30 comparison script, builds/live-readiness.md (Tuesday 2026-12-22, evening; received about 4:33 PM CT by `date` 17:33 Eastern), saved verbatim"
 
 Builder's note (not Michael's words): In force: three pieces, each on its own branch, none merged until the switch-back of Thursday 2026-12-24 is deployed and verified. (1) P1 (the pause list from the last good price read, at most 20 s old) also for the after-open list read at 8:55 AM CT, group 1. It answers item 7(b) of the 10:50 PM handoff of 2026-12-21 (archive 35): a last read that could not start because a sale was running meant no list. That is settled for the 8:55 list only: at the 10:30 and 12:30 pauses P1 covers a read that failed, not one that never started, which Michael decided in entry 236. Item 7(c), whether dips seen only in a cut-short read count under the "conservative" preset, is deferred until Michael switches presets. (2) A script that compares the close-outs of the 2:30 days with those of the 2:45 days, 2026-12-16 to 2026-12-24; it only reads, and is run on Thursday after the close. (3) `builds/live-readiness.md`, a document for planning only; it moves nothing toward real money, and the hard stop on that stands.
 
@@ -2591,7 +2591,7 @@ Three more pieces tonight, each on its own branch, unmerged until after Thursday
 Record all of this in the decisions file. Wednesday's waits and reviews come first.
 <!-- copy ends -->
 
-### 236. 2026-12-22 evening about 5:36 PM CT, live log: "Michael's yes: at the pauses, a last price read that never starts is handled like one that fails (Tuesday 2026-12-22, evening; received about 5:36 PM CT by `date` 18:36 Eastern), saved verbatim"
+### 236. 2026-12-22 evening about 5:36 PM CT, archive 36: "Michael's yes: at the pauses, a last price read that never starts is handled like one that fails (Tuesday 2026-12-22, evening; received about 5:36 PM CT by `date` 18:36 Eastern), saved verbatim"
 
 Builder's note (not Michael's words): In force: P1 at the 10:30 and 12:30 pauses also covers a last read that never started (the worker was busy, or its pass came too late), with the same limit of 20 seconds before the list time, no retry and no extra request. Until this is live, such a read still means no list at a pause. Group 1, on its own branch (`pause-never-started-2026-12-22`, built on `list-last-good-2026-12-22` of entry 235, so merged after it), and merged only once the switch-back of Thursday 2026-12-24 is deployed and verified.
 
@@ -2599,7 +2599,7 @@ Builder's note (not Michael's words): In force: P1 at the 10:30 and 12:30 pauses
 Yes: at the 10:30 and 12:30 pauses, a last price read that never starts is handled like one that fails: use the last good read if it is at most 20 seconds old. Group 1, on its own branch, unmerged until after Thursday's switch-back. Record it in the decisions file.
 <!-- copy ends -->
 
-### 237. 2026-12-23 afternoon about 1:48 PM CT, live log: "Michael: the routine Discord messages reformatted, the close-out report dropped, a ranked list asked for (Wednesday 2026-12-23, afternoon; received about 1:48 PM CT by `date` 14:48 Eastern), saved verbatim"
+### 237. 2026-12-23 afternoon about 1:48 PM CT, archive 36: "Michael: the routine Discord messages reformatted, the close-out report dropped, a ranked list asked for (Wednesday 2026-12-23, afternoon; received about 1:48 PM CT by `date` 14:48 Eastern), saved verbatim"
 
 Builder's note (not Michael's words): In force: item 1, the worker's own close-out report is not built and is dropped. Item 2 is one-time work: a ranked list in the reply, nothing built from it until he picks. Item 3, the new look of every routine Discord message (group 2, messaging only, its own branch): merged only once the switch-back of Thursday 2026-12-24 is deployed and verified, and only after Michael has approved the look from the before and after of each message type. Safety alerts and refusals keep their full content and wording; only their layout may change.
 
@@ -2630,7 +2630,7 @@ Also: the 5-minute trading lines stay short and add up to entries sent (say "sti
 Today's reviews come first when a wait fires. Record all of this in the decisions file.
 <!-- copy ends -->
 
-### 238. 2026-12-23 afternoon about 4:25 PM CT, live log: "Michael's picks from the ranked list, the message look approved, and the plan after Thursday's close (Wednesday 2026-12-23, afternoon; received about 4:25 PM CT by `date` 17:25 Eastern), saved verbatim"
+### 238. 2026-12-23 afternoon about 4:25 PM CT, archive 36: "Michael's picks from the ranked list, the message look approved, and the plan after Thursday's close (Wednesday 2026-12-23, afternoon; received about 4:25 PM CT by `date` 17:25 Eastern), saved verbatim"
 
 Builder's note (not Michael's words): In force: his four picks from the ranked list (pick 1 group 1, its own branch, unmerged until after the switch-back of Thursday 2026-12-24; pick 2 a script under group 1 that is not run, each run needing his own yes; picks 3 and 4 documents under group 2, the questions sent by him); the list's items 5 to 10 stay as they are; the message look of entry 237 is approved, so its branch may merge after the switch-back. The plan after Thursday's close: the switch-back deployed and its start row verified first, then the waiting branches merged one at a time with the full suite after each and deployed as the next release through the off-hours checker before 8:00 AM CT Monday 2026-12-28, its rollback marker pointing to the switch-back release.
 
@@ -2647,7 +2647,7 @@ The message look: approved.
 After Thursday's close: deploy the switch-back and verify its start row first. Then merge the waiting branches one at a time with the full suite after each, and deploy them as the next release through the off-hours checker before 8:00 AM CT Monday 2026-12-28. Its rollback marker points to the switch-back release. Put this plan at the top of the handoff. Record all of this in the decisions file.
 <!-- copy ends -->
 
-### 239. 2026-12-23 evening about 8:31 PM CT, live log: "Michael's answers on the paper-test proposal (Wednesday 2026-12-23, evening; received about 8:31 PM CT by `date` 21:31 Eastern), saved verbatim"
+### 239. 2026-12-23 evening about 8:31 PM CT, archive 36: "Michael's answers on the paper-test proposal (Wednesday 2026-12-23, evening; received about 8:31 PM CT by `date` 21:31 Eastern), saved verbatim"
 
 Builder's note (not Michael's words): In force, on pick 2 of entry 238: Test A (linked exits) is not run, and item 2 of `builds/live-test-checklist.md` is marked in Michael's wording; Test B (a sell larger than the holding) is on hold and not scheduled, and Michael decides on it after Alpaca answers the question added to the draft (a run would still need Michael's own yes, entry 238); a short is closed by hand only, with no buy-back script (entry 212 holds fix 3, a buy to cover).
 
@@ -2659,7 +2659,7 @@ On the paper-test proposal:
 Record all of this in the decisions file.
 <!-- copy ends -->
 
-### 240. 2026-12-23 evening about 8:34 PM CT, live log: "Michael's yes to the pick 1 fix and the database outage fix (Wednesday 2026-12-23, evening; received about 8:34 PM CT by `date` 21:34 Eastern), saved verbatim"
+### 240. 2026-12-23 evening about 8:34 PM CT, archive 36: "Michael's yes to the pick 1 fix and the database outage fix (Wednesday 2026-12-23, evening; received about 8:34 PM CT by `date` 21:34 Eastern), saved verbatim"
 
 Builder's note (not Michael's words): In force: two builds approved, each on its own branch, group 1, unmerged until after the switch-back of Thursday 2026-12-24. Fix 1 (pick 1 of entry 238, row 8 of `builds/live-readiness.md`): a stock's record closes on its exits' sales only after its entry has finished buying. Fix 2, the database outage: sell at the pauses even without the database (new entries held in memory until the pause is saved), keep protecting stocks when a save fails, and correct the alert. The full proposals are in the live log, "Entry 238's picks so far, and the row check" and "The database outage gap: confirmed in the simulator; a proposal, not built"; anything beyond them needs Michael's yes first.
 
@@ -2667,7 +2667,7 @@ Builder's note (not Michael's words): In force: two builds approved, each on its
 Yes to 1 and 2: build the pick 1 fix and the three-part database outage fix, each on its own branch, group 1, unmerged until after Thursday's switch-back. Record it in the decisions file.
 <!-- copy ends -->
 
-### 241. 2026-12-24 morning about 7:10 AM CT, live log: "Michael's yes to the resume fix; the regular close-out gap stays as it is; wrap up for a restart (Thursday 2026-12-24, morning; received about 7:10 AM CT by `date` 08:10 Eastern), saved verbatim"
+### 241. 2026-12-24 morning about 7:10 AM CT, archive 36: "Michael's yes to the resume fix; the regular close-out gap stays as it is; wrap up for a restart (Thursday 2026-12-24, morning; received about 7:10 AM CT by `date` 08:10 Eastern), saved verbatim"
 
 Builder's note (not Michael's words): In force: (1) the resume fix is approved: after the daily loss stop has fired and Michael has sent `resume`, the worker remembers that `resume` even if the database then fails, so the loss stop sells again only if the loss reaches the limit again. Its own branch, group 1, unmerged until after the switch-back of Thursday 2026-12-24, last in the merge order; built by the next session. (2) The regular close-out gap (its exact-time timer is not set from memory while the database hangs) stays as it is; do not build a change. Both are described in the live log, "The database outage fix: group 1 PASS in round 2 (night of Wednesday 2026-12-23 to Thursday 2026-12-24)", proposals 2 and 1. The second paragraph is a one-time wrap-up instruction.
 

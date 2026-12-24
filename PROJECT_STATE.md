@@ -8,11 +8,11 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 ## Current Stage
 
 **Resume note, 2026-12-24 (Thursday, 7:12 AM CT, from the clock).** Read the C2 log's "Handoff for the next session (written 7:12 AM CT Thursday 2026-12-24 ...)" first; it replaces the notes below for what it covers.
-- **First, before 10:25 AM CT: start today's two waits (half day). None is running.** Copy `builds/session-tools/phase-wait.mjs` into the session's scratch folder, then start each as its own background command, with that folder's full path in place of SCRATCH:
+- **(Updated 7:36 AM CT.) Today's two waits (half day) run in Thursday morning's session; a restart ends them.** If restarted, start them again before 10:25 AM CT: copy `builds/session-tools/phase-wait.mjs` into the session's scratch folder, then start each as its own background command, with that folder's full path in place of SCRATCH:
   - `node SCRATCH/phase-wait.mjs thu-midday 2026-12-24 midday 2026-12-24T16:30:30Z 30 300 2026-12-24T17:50:00Z 2026-12-24T17:52:00Z`
   - `node SCRATCH/phase-wait.mjs thu-eod 2026-12-24 summary 2026-12-24T18:05:30Z 30 300 2026-12-25T00:00:00Z 2026-12-25T00:02:00Z`
 - **After today's 12:00 PM CT close and the 12:05 summary, must not be missed: the switch-back to 15** (deploy `main`), its start row verified first. Then the waiting branches merge one at a time in the handoff's order, full suite after each, and ship as the next release before 8:00 AM CT Monday 2026-12-28. No deploy before the switch-back. The 2:30 comparison script also runs after the close.
-- **To build (entry 241, approved, not started): the resume fix,** its own branch from `54d0e15`, group 1, last in the merge order. The regular close-out gap stays as it is.
+- **The resume fix (entry 241) is built:** `resume-remembered-2026-12-24`, `85cd0ef`, from `54d0e15`; group 1 round 1 under way (its result is in the C2 log), last in the merge order. The regular close-out gap stays as it is.
 - **Live:** v80 (`6bad7a2`), close-out at 11:30 AM CT today. Never a rollback target; rollback goes to `rollback-v79`.
 - **Waiting for Michael:** today's limits on Discord (not looked at since 3:10 PM CT Wednesday), and sending the questions to Alpaca and Anthropic.
 - Paper trading only; research input for a human decision, never an instruction to act.
@@ -26,32 +26,7 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 - **The picks (entries 238 to 240):** the failure steps and the question drafts are in `main` (Michael sends the questions). Pick 1's fix (`leftover-watch-2026-12-23`, `1b5e477`) and the database outage fix (`db-outage-2026-12-23`, `54d0e15`) both passed group 1 and are unmerged; they come last in the handoff's merge order, with one known conflict. Neither paper test runs (entry 239). Two proposals wait for Michael, at the end of the C2 log's section on the outage fix.
 - Paper trading only; research input for a human decision, never an instruction to act.
 
-**Resume note, 2026-12-22 (Tuesday, 5:19 PM CT, from the clock).** Read the C2 log's "Handoff for the next session (written 5:19 PM CT Tuesday 2026-12-22 ...)" first; it replaces the notes below for what it covers.
-- **Wednesday 2026-12-23's three waits run in Tuesday evening's session; a restart ends them.** If restarted, start them again before 10:25 AM CT. The commands, and Thursday's half-day ones, are in the handoff.
-- **Must not be missed: the switch-back to 15** (deploy `main`) after Thursday 2026-12-24's 12:00 PM CT close and before 8:00 AM CT Monday 2026-12-28. No deploy before it.
-- **Live:** v80 (`6bad7a2`), close-out at 2:30 PM CT, to Thursday. Never a rollback target; rollback goes to `rollback-v79`.
-- **Michael's three more pieces (entry 235) have all passed review, unmerged:** P1 at the 8:55 list (`list-last-good-2026-12-22`, `6749a94`), the 2:30 comparison script (`closeout-compare-2026-12-22`, `e8bed5e`; run it Thursday after the close) and `builds/live-readiness.md` (`live-readiness-2026-12-22`, `53f7624`).
-- **Added at 5:48 PM CT (entry 236): the pauses' never-started read**, `pause-never-started-2026-12-22`, `915a5c9` (with the 12:30 pause's test), group 1 PASS, unmerged; it merges right after P1 at the 8:55 list.
-- **Once the switch-back is deployed and verified, seven branches merge in the handoff's order, full suite after each.** A throwaway merge of all seven had no conflict and passed 3,320 of 3,320 tests.
-- Paper trading only; research input for a human decision, never an instruction to act.
-
-**Resume note, 2026-12-22 (Tuesday, 3:49 PM CT, from the clock).** Read the C2 log's "Handoff for the next session (written 3:49 PM CT Tuesday 2026-12-22 ...)" first; it replaces the notes below for what it covers.
-- **Wednesday 2026-12-23's three waits run in Tuesday evening's session; a restart ends them.** If restarted, start them again before 10:25 AM CT. The commands, and Thursday's half-day ones, are in the handoff.
-- **Must not be missed: the switch-back to 15** (deploy `main`) after Thursday 2026-12-24's 12:00 PM CT close and before 8:00 AM CT Monday 2026-12-28. No deploy before it.
-- **Live:** v80 (`6bad7a2`), close-out at 2:30 PM CT, to Thursday. Never a rollback target; rollback goes to `rollback-v79`.
-- **Then, once the switch-back is deployed and verified, merge in this order, full suite after each:** `close-clock-check-2026-12-22` (`96824a1`), `loss-stop-stays-2026-12-22` (`e9fa441`, now with the three wording fixes), `sale-records-2026-12-22` (`1a43931`). All have passed review.
-- **Michael's answer to the evening list (entry 234) is done:** the wording fixes passed group 2 in round 1; the per-session count of raises held back by the trail's request limit is in both review briefs, on `main`.
-- **Tuesday's reviews are all logged:** 70 entries, minus 18.10 dollars before fees, flat overnight; the pass rule fails on one case, BP at 9:00 (7.56 s without a stop).
-- Paper trading only; research input for a human decision, never an instruction to act.
-
-**Resume note, 2026-12-22 (Tuesday, 3:18 PM CT, from the clock).** Read the C2 log's "Handoff for the next session (written 3:18 PM CT Tuesday 2026-12-22, from the clock)" first; it replaces the notes below for what it covers.
-- **First: Wednesday 2026-12-23's three waits are NOT set.** Start them before 10:25 AM CT; the commands are in the handoff.
-- **Must not be missed: the switch-back to 15** (deploy `main`) after Thursday 2026-12-24's 12:00 PM CT close and before 8:00 AM CT Monday 2026-12-28. No deploy before it.
-- **Live:** v80 (`6bad7a2`), close-out at 2:30 PM CT, to Thursday. Never a rollback target; rollback goes to `rollback-v79`.
-- **Passed, on their branches, merged only after the switch-back is deployed and verified:** `close-clock-check-2026-12-22` (`96824a1`), `loss-stop-stays-2026-12-22` (`6ba95cf`), `sale-records-2026-12-22` (`1a43931`).
-- **Waiting for Michael:** which items of the evening list (entry 232) to build. Three wording fixes are recommended, nothing in money code. Build none before the answer.
-- **Tuesday's reviews are all logged:** 70 entries, minus 18.10 dollars before fees, flat overnight; the pass rule fails on one case, BP at 9:00 (7.56 s without a stop).
-- Paper trading only; research input for a human decision, never an instruction to act.
+The resume notes of 2026-12-22 (Tuesday, 5:19 PM, 3:49 PM and 3:18 PM CT) are in `PROJECT_STATE-archive-30.md` (split 30, 2026-12-24, about 7:35 AM CT).
 
 The resume notes of 2026-12-21 (Monday, 11:58 PM and 10:50 PM CT) are in `PROJECT_STATE-archive-29.md` (split 29, 2026-12-22, about 3:40 PM CT).
 
