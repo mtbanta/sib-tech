@@ -7,6 +7,13 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 
 ## Current Stage
 
+**Resume note, 2026-12-24 (Thursday, 2:04 PM CT, from the clock).** Read the C2 log's last handoff first; it replaces the notes below for what it covers.
+- **Monday 2026-12-28, before 10:25 AM CT: start three waits.** None is running. The commands are at the top of the handoff.
+- **Live:** v82 (`main` at `ea2b5ae`), all twelve branches, close-out at 2:45 PM CT. Its start row equals v81's. Its first session is Monday; v81 never traded. Rollback goes to `rollback-v81`, then `rollback-v79`.
+- **Monday is approved,** all four limits and the day settings (bracket 1/2, pair, capped 0.20, trail uncapped) stored; the record was the same before and after the deploy.
+- **Nothing waits to be merged or deployed.** Waiting for Michael: sending the questions to Alpaca and Anthropic. Test B stays on hold until Alpaca answers.
+- Paper trading only; research input for a human decision, never an instruction to act.
+
 **Resume note, 2026-12-24 (Thursday, 12:50 PM CT, from the clock).** It replaces the notes below for what it covers; details are in the C2 log, from "The switch-back is live: v81".
 - **Live:** v81 (`main` at `a43b02b`), close-out back at 2:45 PM CT. It has not traded yet. Today's waits have fired and both reviews are logged: +29.83 dollars before fees, flat overnight, no second session. Monday 2026-12-28 is approved, all four limits decided and the day settings sent (read at about 12:51 PM CT).
 - **Merged, not deployed:** all twelve waiting branches (`main` at `ce7c8bb`, 3,496 of 3,496). **The next release waits for Michael's answer on the outage fix's effects on normal days** (the log's section "The next release is held for one answer"); if yes, deploy before 8:00 AM CT Monday 2026-12-28, rollback marker `rollback-v81`.

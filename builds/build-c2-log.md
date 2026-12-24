@@ -604,3 +604,37 @@ The database outage fix does the three things you approved. These effects go bey
 ```
 
 **Builder's reading (not Michael's words):** the outage fix stays as reviewed, extra effects included, so all twelve merged branches ship. The regular close-out stays at 15 minutes before the close (2:45 PM CT), with no return to 2:30.
+
+## The next release is live: v82, all twelve branches (written 2:04 PM CT Thursday 2026-12-24, from the clock)
+
+Paper trading only. Research input for a human decision, never an instruction to act.
+
+- **Deployed as v82** on Michael's yes of about 1:57 PM CT (entry 242): `main` at `ea2b5ae` (on GitHub before the deploy), exit 0 at 20:03:14.278Z (2:03 PM CT), through `offhours-deploy.mjs` (blob `4fbd02c12f64`) from a fresh clean clone; image `deployment-01MAMTBFTQGMM9KTC6MF0RFZ0A`; Fly shows v82 complete and the machine started.
+- **Before it:** `git diff ce7c8bb ea2b5ae -- stacks/cyrus scripts .githooks` empty; full suite at `ea2b5ae` 3,496 of 3,496 and the type check clean; `rollback-v81` on GitHub at `a43b02b`; the checker first with `--check-only`, then for real: flat, no open orders, the stop flag off, Monday approved. Every full decisions entry for "deploys" and "money code" was read first; none conflicts.
+- **`worker_started` (20:03:06.435Z) equals v81's settings,** no difference: `closeoutMinutesBeforeClose` 15, `firstEntriesGapSeconds` 3, `liveListTime` 25, `firstEntryMinutesAfterOpen` 30, `liveListSize` 30, `maxOpenPositions` 20, `listCheck` on, `trendPreset` aggressive, `shadowWatch` on. No `setting_invalid` row; no error in the worker's log lines since.
+- **Monday's stored record is the same before and after** (hash `a48221617373c48e`).
+- **Rollback:** `rollback-v81`, then `rollback-v79`, `rollback-v78`, `rollback-v77`, `rollback-v74`. v81 has never traded, so `rollback-v79` is the newest release that has. v82 gets its own marker once it has run well.
+- **Documents:** CLAUDE.md's state line; readiness rows 2, 3 and 8; checklist items 2 and 3; the failure runbook (the `stop` advice, the backup close-out's tries, section 3 on the database rewritten from the merged code).
+
+## Handoff for the next session (written 2:04 PM CT Thursday 2026-12-24, from the clock)
+
+It replaces the 7:12 AM handoff of today. Paper trading only.
+
+**1. MONDAY 2026-12-28'S THREE WAITS: NOT SET. Start them before 10:25 AM CT Monday.** A regular day (8:30 AM to 3:00 PM CT, close-out 2:45 PM). Copy `builds/session-tools/phase-wait.mjs` into the session's own scratch folder, then start each as its own background command, no trailing `&`, with that folder's full path in place of SCRATCH (times are UTC):
+- `node SCRATCH/phase-wait.mjs mon-midday 2026-12-28 midday 2026-12-28T16:30:30Z 30 300 2026-12-28T19:30:00Z 2026-12-28T19:32:00Z` (first look 10:30:30 AM CT; then `builds/midday-review-brief.md`);
+- `node SCRATCH/phase-wait.mjs mon-midday2 2026-12-28 midday2 2026-12-28T18:30:30Z 30 300 2026-12-28T20:30:00Z 2026-12-28T20:32:00Z` (first look 12:30:30 PM CT; the same brief);
+- `node SCRATCH/phase-wait.mjs mon-eod 2026-12-28 summary 2026-12-28T21:05:30Z 30 300 2026-12-29T03:00:00Z 2026-12-29T03:02:00Z` (first look 3:05:30 PM CT; then `builds/daily-review-brief.md`).
+
+Check `SCRATCH/<name>.result` after any compaction and at least every 30 minutes. If a wait's time has passed when the session starts, start it anyway: it looks at once. Friday 2026-12-25 the market is closed.
+
+**2. Live: v82,** never traded, and neither has v81, so Monday is the first session for everything both carry. Monday's reviews follow the briefs, which already describe the new rows, and also look for the outage fix's own rows: `pause_not_saved`, `closeout_flat_without_database`, `order_saves_failing`, `safety_work_from_memory_failed`; any entry refused at a pause for longer than seconds after the account was recorded flat; and the new message look in Discord. In market hours any deploy or rollback needs Michael's written yes.
+
+**3. Monday is approved:** largest position 250, loss stop 500, 100 orders a minute, borrowing cap 1; bracket 1/2, exit pairs on, capped 0.20, trail uncapped. Nothing is needed from Michael for it.
+
+**4. Nothing waits to be merged or deployed.** The close-out stays at 2:45 PM CT (entry 242).
+
+**5. Waiting for Michael:** sending the questions to Alpaca and Anthropic (`builds/questions-to-alpaca-and-anthropic.md`); Test B is on hold until Alpaca answers. Today's end-of-day proposals, none built, all group 2: a line on a half day when the resume window ends; the summary saying when no entries were left after a `go`; finding why the summary shows "lowest budget seen 137"; optionally pricing shadow outcomes on half days.
+
+**6. Guard refusals since the last handoff: two,** both word for word "folder-guard: refused by rule g (a zsh glob group or qualifier is not read by the guard)": mine (a branch listing with a wildcard; a plain listing used instead) and the 10:30 analyst's (its own script with a regular expression argument; not worked around). **Slips:** an early shell loop with a variable and `;`; long reads without the time-limit script; four oversized outputs saved by the harness outside the project, none opened (two of the briefs, one diff, one analyst's `git show`); an inline `awk`; headings stamped 5 minutes ahead of the clock, corrected; the analysts' slips are logged with their reports.
+
+**7. Disk and processes:** 73 GB free. This session's worktrees and clones are removed; everything is on GitHub. No process of this session is running. The archiving split of this log and of PROJECT_STATE.md is the next session's, at its start.

@@ -44,8 +44,8 @@ Before any sale by hand, look for an open **market** sale on that stock. If ther
 ## If the worker answers: `flatten`, `stop`, `resume`
 
 - **`flatten`** stops new buying and sells everything, in **one attempt**. Wait for its result in `commands`, up to about 2 minutes (my suggestion). "the account is flat" or "Sold everything": check Alpaca, done. "the account is not flat yet", or no result: sell what is left by hand. Its stops may be gone.
-- **`stop`** blocks new buying and cancels unfilled purchases. Positions keep their stops at Alpaca and are sold at the close-out. **But the daily loss stop no longer runs.** Use it with positions open only if you will watch the loss yourself.
-- **If the loss stop has already fired** ("Daily loss stop reached"), buying is already off. Do not type `stop`: in v80 and in the switch-back release, that also ends its retries for anything unsold. The next release after the switch-back (planned before Monday 2026-12-28's open) keeps them going.
+- **`stop`** blocks new buying and cancels unfilled purchases. Positions keep their stops at Alpaca and are sold at the close-out. **If the loss stop has not fired yet, it no longer runs after your `stop`.** Use it with positions open only if you will watch the loss yourself.
+- **If the loss stop has already fired** ("Daily loss stop reached"), buying is already off and you do not need `stop`. Since v82 (2026-12-24) a `stop` or `flatten` typed then no longer ends its retries: it stays in charge and keeps selling what is left, until you type `resume`. After a rollback to an older release, a `stop` would end them again.
 - **If a dead or slow worker reads your `stop`,** the loss stop is off (`status` shows "Stop flag: ON"). Choose: `flatten` to get out, or `resume` to turn the loss stop back on. `resume` also allows buying again. If the day's loss is already past your limit, the loss stop will then sell everything.
 
 ## Selling by hand at Alpaca
@@ -99,7 +99,7 @@ If it answers, follow steps 3, 5 and 7 of "Do this first" instead. These waits a
 
 **What to do now.** Follow "Do this first". If "Worker started at ..." appears and `status` answers, it is back: stop selling by hand, refresh Alpaca, and if you typed `stop`, choose `flatten` or `resume`. If it keeps restarting, treat it as dead.
 
-**Stuck** ("my main loop is stuck"). The worker says it still runs the loss stop and, near the close, the close-out. Commands may not be answered. Do not count on it to replace a missing stop: check Alpaca every few minutes and sell unprotected positions by hand. Then check at 2:50 PM (11:50 AM). Do check: through Thursday 2026-12-24 its backup close-out tries only once.
+**Stuck** ("my main loop is stuck"). The worker says it still runs the loss stop and, near the close, the close-out. Commands may not be answered. Do not count on it to replace a missing stop: check Alpaca every few minutes and sell unprotected positions by hand. Then check at 2:50 PM (11:50 AM). Do check: the backup close-out now keeps trying until the close (up to 31 tries, at most about a minute apart), but it has never been needed for real.
 
 **Afterwards.** See "When it is over".
 
@@ -115,20 +115,25 @@ If it answers, follow steps 3, 5 and 7 of "Do this first" instead. These waits a
 
 ## 3. The database is unreachable
 
-**How you notice.** The alert "I cannot read today's record from the database", then Healthchecks "down". After 2 minutes: "I have not been able to read your commands".
+This section describes v82 (2026-12-24) and later. Its new behavior has been shown only in the simulator, never in a real outage.
 
-**What still protects you.** The orders at Alpaca. The worker, if it was already running, keeps the loss stop and the regular close-out going from its memory. New buying is refused. **Do not rely on it to replace a missing stop,** although its alert says the "missing-exit check" keeps running: that check can end early, and it stays off if the outage runs over 10:30 or 12:30. Whether it keeps raising stops is not confirmed.
+**How you notice.** The alert "I cannot read today's record from the database", which also says what is still running, then Healthchecks "down". After 2 minutes: "I have not been able to read your commands". The alert "I cannot save N order records to the database" alone is milder: the day's record can still be read, and stops and sales do not wait for those saves.
 
-**What stops.** **Your commands.** `stop` and `flatten` do nothing until the database is back, even though Discord looks normal. They are read then. The 10:30 and 12:30 sales may not start.
+**What still protects you.** The orders at Alpaca. The worker, **if it was already running when the outage began**, works from its memory: the loss stop, the replacing of missing stops, the 10:30 and 12:30 sales, and the regular close-out. New buying is refused. If a stock stays without a working stop, an alert names it ("no working stop for ..."). Whether it keeps raising stops is not confirmed.
+
+**What stops.** **Your commands.** `stop` and `flatten` do nothing until the database is back, even though Discord looks normal. They are read then. **A worker that restarts during the outage cannot start** until the database answers. Until then nothing runs the loss stop, the 10:30 and 12:30 sales or the close-out: treat it as dead.
 
 **What to do now.**
-1. Leave the worker alone. A restarted worker **cannot start** without the database, and then nothing runs the loss stop or the close-out.
-2. Check Alpaca every few minutes. Sell unprotected positions by hand. Refresh after each cancel: the worker may be selling the same shares.
-3. If you want out early, sell by hand.
-4. Check Alpaca at 2:50 PM (11:50 AM) and sell what is left. Do check: if the worker's passes fail or it is stuck, a backup close-out runs instead, and through Thursday 2026-12-24 that one tries only once.
-5. If no alert has come for 15 minutes, treat it as dead. The database alert repeats about every 10 minutes while the worker is alive.
+1. Leave the worker alone. Do not restart it: it could not start again.
+2. Check Alpaca every few minutes. If a position is unprotected, refresh for about a minute first, because the worker normally fixes it. Still unprotected: sell it by hand. Refresh after each cancel: the worker may be selling the same shares.
+3. At 10:30 and 12:30 the worker sells everything, as on any day. "the database did not answer at ..., so I ran its close-out without it. The account is flat" means it worked. Buying stays blocked, and a `go` is refused, until the database has recorded it; an alert says when.
+4. If you want out early, sell by hand.
+5. Check Alpaca at 2:50 PM (11:50 AM) and sell what is left. If the worker's passes fail or it is stuck, a backup close-out runs instead and keeps trying until the close.
+6. If no alert has come for 15 minutes, treat it as dead. The database alert repeats about every 10 minutes while the worker is alive.
 
-**Afterwards.** Any `stop` or `flatten` you typed runs when the database returns. After a `stop`, the loss stop is off: choose `flatten` or `resume`. If a 10:30 or 12:30 sale was missed, the worker may run it at once, which cancels every open order, yours included: refresh before any further sale by hand.
+**Afterwards.** Any `stop` or `flatten` you typed runs when the database returns. After a `stop`, the loss stop is off unless it had already fired: choose `flatten` or `resume`. If a 10:30 or 12:30 sale was missed, the worker may run it at once, which cancels every open order, yours included: refresh before any further sale by hand.
+
+**If the loss stop fired earlier and you typed `resume` before the outage,** the worker remembers it: it sells again only if the day's loss is at or past your limit.
 
 ## 4. Alpaca is unreachable
 
@@ -188,8 +193,8 @@ If it answers, follow steps 3, 5 and 7 of "Do this first" instead. These waits a
 
 ## Where each fact comes from
 
-- Deploy and restart rules, the close-out time, "close all" not used: `CLAUDE.md`, "Build C2 (owner, 2026-11-02): close build C, then upgrade stack C for fast trading" and "State on 2026-12-21". Checks: `stacks/cyrus/tools/midday-deploy.mjs`, `offhours-deploy.mjs`, `src/midday.ts` (`deployRefusals`).
-- What `stop` turns off: `src/risk.ts` (`enforceDailyLoss`); entry 227 of `builds/c2-decisions-in-force.md`. Whole-account sales cancel every order: `src/sells.ts` (`Liquidator`). The mid-day sales and the missing-exit check: `src/worker.ts` (`middayPhase`, `protectNow`), `src/risk.ts` (`syncOrders`).
+- Deploy and restart rules, the close-out time, "close all" not used: `CLAUDE.md`, "Build C2 (owner, 2026-11-02): close build C, then upgrade stack C for fast trading" and "State on 2026-12-24". Checks: `stacks/cyrus/tools/midday-deploy.mjs`, `offhours-deploy.mjs`, `src/midday.ts` (`deployRefusals`).
+- What `stop` turns off: `src/risk.ts` (`enforceDailyLoss`); entry 227 of `builds/c2-decisions-in-force.md`. A database outage: `src/worker.ts` (`safetyWorkFromMemory`, `whatRuns`, `flatWithoutDatabase`, `emergencyCloseoutIfNeeded`); entries 225, 240, 241 and 242. Whole-account sales cancel every order: `src/sells.ts` (`Liquidator`). The mid-day sales and the missing-exit check: `src/worker.ts` (`middayPhase`, `protectNow`), `src/risk.ts` (`syncOrders`).
 - The switch-back: `builds/build-c2-log.md`, "Handoff for the next session (written 3:14 PM CT Wednesday 2026-12-23, by `date` 16:13 Eastern)".
 - The failed "close all": `builds/build-c2-log-archive-1.md`, "The close-out bug: what really happened (settled from the Fly logs)"; the likely reason: `builds/c2-proposal-close-position.md`.
 - Shares tied up by open exits, and linked cancels: `builds/build-c2-log-archive-1.md`, "The one-position paper tests (2026-11-17, 2:45 to 2:58 PM CT), Michael's approval of about 8:50 AM".
