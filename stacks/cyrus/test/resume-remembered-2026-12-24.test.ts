@@ -125,6 +125,51 @@ test("no `resume`: with the database down the loss stop keeps selling what is he
   assert.equal(fired(x), 1);
 });
 
+// Group 1 round 1, B1: the copy is read after the flag's read has failed, never before it.
+test("the flag's read hangs, `resume` is saved meanwhile, and then that read fails: nothing is sold", async () => {
+  const x = await world({ hangMs: 20_000 });
+  x.sim.hideFilledParents = false; // so the retry would sell a healthy bracket
+  await x.run("15:00:00", 5000);
+  await x.enter("AAA");
+  x.sim.cash -= 500;
+  await x.run("15:00:30");
+  assert.equal(fired(x), 1);
+  x.sim.cash += 500;
+  x.db.hangIf = (m, a) => m === "getControl" && a[0] === CONTROL_STOP; // only reads of the flag hang, then fail; writes work
+  await x.run("15:00:40");
+  x.says("resume", "15:00:42");
+  await x.run("15:00:50");
+  assert.equal((await flag(x))?.on, false, "the resume is saved");
+  await x.enter("BBB");
+  await x.run("15:03:00");
+  assert.ok(x.count("loss_stop_flag_unreadable") > 0, "the flag could not be read");
+  assert.equal(x.count("loss_stop_sale_retried"), 0, "the loss stop's sale is not tried again");
+  assert.equal(x.sim.heldQty("BBB"), 10, "still held");
+  assert.equal(x.bare("BBB"), 0);
+  assert.equal(fired(x), 1);
+});
+
+// N2: the look-back of the first check after a restart, still owed when the database fails, through the whole worker.
+for (const [name, dip, held] of [["before", "2026-11-02T15:00:10Z", 10], ["after", "2026-11-02T15:01:50Z", 0]] as const)
+  test(`a restart after a resume, the look-back fails once, then the database fails: a dip ${name} the resume ${held ? "sells nothing" : "fires it"}`, async () => {
+    const x = await firedThenResumed();
+    let ok = false, answered = 0;
+    x.sim.getEquityHistoryToday = async () => {
+      if (!ok) throw new Error("history failed (test)");
+      answered++;
+      return [{ atMs: Date.parse(dip), equity: 19_000 }, { atMs: Date.parse("2026-11-02T15:02:00Z"), equity: 20_000 }];
+    };
+    x.restart();
+    await x.run("15:02:20");
+    assert.equal(x.store.lastSeenControl<StopFlag>(CONTROL_STOP)?.on, false, "the copy holds the resume");
+    x.db.down = true;
+    await x.run("15:02:25");
+    ok = true;
+    await x.run("15:04:00");
+    assert.ok(answered > 0, "the look-back ran");
+    assert.equal(x.sim.heldQty("BBB"), held);
+  });
+
 // ---------- the rule itself, without the worker ----------
 const AAA = { symbol: "AAA", qty: 20, marketValue: 1000, avgEntryPrice: 50, unrealizedPl: 0 };
 const LOSS: StopFlag = { on: true, at: "2026-11-02T15:00:00.000Z", reason: "daily loss stop reached (500.00 dollars)" };
