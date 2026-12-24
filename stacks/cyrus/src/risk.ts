@@ -525,6 +525,7 @@ export class SyncMemory {
   startupDelayMs = 0;
   timedOutDirty = false;
   persistAt = 0;
+  persisting = false;
   persistDelayMs = 0;
 }
 
@@ -615,15 +616,20 @@ async function startupProtectionCheck(d: RiskDeps, mem: SyncMemory, tradeDate: s
 
 // Item 2 of 2026-11-13: today's timed-out stops written to the database when they change; a failed write is retried on the backoff.
 async function persistTimedOutStops(d: RiskDeps, mem: SyncMemory, tradeDate: string, nowMs: number): Promise<void> {
-  if (!mem.timedOutDirty || nowMs < mem.persistAt || !mem.storedLoaded) return;
+  if (!mem.timedOutDirty || mem.persisting || nowMs < mem.persistAt || !mem.storedLoaded) return;
+  mem.persisting = true; // one write at a time
+  mem.timedOutDirty = false; // a stop that times out during the write sets it again
   try {
     await d.store.setControl(timedOutStopsKey(tradeDate), { stops: [...mem.timedOutStops] });
-    mem.timedOutDirty = false;
     mem.persistDelayMs = 0;
   } catch (err) {
+    mem.timedOutDirty = true;
+    nowMs = d.now().getTime();
     mem.persistDelayMs = mem.persistDelayMs > 0 ? Math.min(mem.persistDelayMs * 2, START_RETRY_MAX_MS) : START_RETRY_FIRST_MS;
     mem.persistAt = nowMs + mem.persistDelayMs;
     d.log?.("timed_out_stops_save_failed", { error: (err as Error).message.slice(0, 160), retryInMs: mem.persistDelayMs });
+  } finally {
+    mem.persisting = false;
   }
 }
 
@@ -973,6 +979,18 @@ export function heldExitsOfCancelledEntry(o: Order): boolean {
 // A live exit that protects the entry's shares: as hasLiveExit, except the held exits of a cancelled entry (above), which never protect.
 const protectingExit = (o: Order): boolean => hasLiveExit(o) && !heldExitsOfCancelledEntry(o);
 
+// Messaging only (entry 240): the symbols whose shares had no working stop in the order sync's last copy of each open entry. No request.
+export function withoutStopAtLastLook(mem: SyncMemory): string[] {
+  const out = new Set<string>();
+  for (const [id, o] of mem.lastSeen) {
+    if (!(o.filledQty - exitFilledQty(o) > 1e-9)) continue;
+    const fresh = mem.freshStops.get(id);
+    if (fresh && fresh.status !== "unclear" && !fresh.pairBroken) continue;
+    if (!protectingExit(o) || bareRemainder(o, mem.liveStopCancelled.get(id), mem.trail?.used() === true)) out.add(o.symbol);
+  }
+  return [...out].sort();
+}
+
 // Kept for older callers and tests: the protective stop leg, if Alpaca shows one.
 export function stopLeg(o: Order, trailUsed = true): Order | undefined {
   // The trailing stop: with a replaced stop beside its replacement, the one in force (with none, the first, as before). Trailing not used that day:
@@ -1273,6 +1291,18 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
   const ctx: WalkCtx = { brokenPairs, d, day, mem, opts, nowMs, listed, held, heldQty, latestPerSymbol, sellingSymbols, lookedUp, listAgeMs, fromMs, createdMs, lateNotice, timedCleanup, unprotected, lag: { until: 0, lookups: 0 }, loop: undefined as unknown as ProtectionHooks, readFromMs: syncStartMs };
   ctx.loop = opts.loop ?? inlineLoop(ctx);
   mem.lastListPages = Math.max(1, listed.pages);
+  // Part 2 of the database outage fix (entry 240): a failed or hanging save never stops the protection of its stock or of the ones after it.
+  // The save goes to memory at once and to the database without being waited on; the caching store keeps one that fails and tries it again
+  // (after 2 s, doubling to 30 s; retrySoonWrites). A store without that is written as before, and its first error is thrown after the walk.
+  let saveError: unknown = null;
+  const save = async (id: string, patch: Parameters<Store["updateOrder"]>[1]): Promise<void> => {
+    if (d.store.updateOrderSoon) return void d.store.updateOrderSoon(id, patch);
+    try {
+      await d.store.updateOrder(id, patch);
+    } catch (err) {
+      saveError ??= err;
+    }
+  };
   for (const s of walk) {
     if (opts.only && !opts.only.has(s.clientOrderId)) continue;
     const raw = byClientId.get(s.clientOrderId);
@@ -1287,19 +1317,19 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
     mem.trail?.observeEntry(s, o, nowMs);
     mem.trail?.toldAgain(s.clientOrderId); // (live reports that an earlier copy could not place)
     if (s.status === "intent" && o.status !== "filled" && o.status !== "canceled" && o.status !== "expired" && o.status !== "rejected") {
-      await d.store.updateOrder(s.clientOrderId, { status: "submitted", alpacaOrderId: o.id, note: null });
+      await save(s.clientOrderId, { status: "submitted", alpacaOrderId: o.id, note: null });
     }
     if (o.status === "filled" && s.status !== "filled") {
-      await d.store.updateOrder(s.clientOrderId, { status: "filled", filledQty: o.filledQty, filledAvgPrice: o.filledAvgPrice, alpacaOrderId: o.id });
+      await save(s.clientOrderId, { status: "filled", filledQty: o.filledQty, filledAvgPrice: o.filledAvgPrice, alpacaOrderId: o.id });
     } else if ((o.status === "canceled" || o.status === "expired") && o.filledQty === 0 && s.status !== "canceled") {
-      await d.store.updateOrder(s.clientOrderId, { status: "canceled", alpacaOrderId: o.id });
+      await save(s.clientOrderId, { status: "canceled", alpacaOrderId: o.id });
     } else if ((o.status === "canceled" || o.status === "expired") && o.filledQty > 0 && s.status !== "filled") {
       // cancelled after a partial fill: what filled is a real position
-      await d.store.updateOrder(s.clientOrderId, { status: "filled", filledQty: o.filledQty, filledAvgPrice: o.filledAvgPrice, alpacaOrderId: o.id, note: "cancelled after a partial fill" });
+      await save(s.clientOrderId, { status: "filled", filledQty: o.filledQty, filledAvgPrice: o.filledAvgPrice, alpacaOrderId: o.id, note: "cancelled after a partial fill" });
     } else if (o.status === "partially_filled" && (s.filledQty ?? 0) !== o.filledQty) {
-      await d.store.updateOrder(s.clientOrderId, { filledQty: o.filledQty, filledAvgPrice: o.filledAvgPrice, alpacaOrderId: o.id });
+      await save(s.clientOrderId, { filledQty: o.filledQty, filledAvgPrice: o.filledAvgPrice, alpacaOrderId: o.id });
     } else if (o.status === "rejected" && s.status !== "rejected") {
-      await d.store.updateOrder(s.clientOrderId, { status: "rejected", alpacaOrderId: o.id, note: "rejected by Alpaca" });
+      await save(s.clientOrderId, { status: "rejected", alpacaOrderId: o.id, note: "rejected by Alpaca" });
       await d.say("commands", `Alpaca rejected the entry for ${s.symbol}.`);
     }
     if (!(o.filledQty > 0)) continue;
@@ -1318,7 +1348,7 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
     const fillAge = ageAtRead(o.filledAt) ?? ageAtRead(s.createdAt ?? null);
     const goneForGood = !held.has(s.symbol) && orderFinal && fillAge !== null && (o.filledAt ? fillAge >= 10_000 : fillAge > 60_000);
     if (exitFilledQty(o) >= o.filledQty - 1e-9 || goneForGood) {
-      await d.store.updateOrder(s.clientOrderId, { closedAt: d.now().toISOString() });
+      await save(s.clientOrderId, { closedAt: d.now().toISOString() });
       (opts.loop as { forget?: (id: string) => void } | undefined)?.forget?.(s.clientOrderId);
       mem.bareSeen.delete(s.clientOrderId);
       mem.lastSeen.delete(s.clientOrderId);
@@ -1340,12 +1370,13 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
   } else mem.lagRecheck = undefined;
   mark("walk");
   if (!listed.complete) d.log?.("order_list_incomplete", { since, pages: listed.pages });
-  if (FRESH_STOP_LIMIT.on) await persistTimedOutStops(d, mem, day.tradeDate, d.now().getTime());
+  if (FRESH_STOP_LIMIT.on) void persistTimedOutStops(d, mem, day.tradeDate, d.now().getTime()); // never waited on (entry 240), never throws
   if (mem.pairTriedDirty) pairTriedStore(d, mem, day); // never waited on
   mark("save");
   const totalMs = d.now().getTime() - syncStartMs;
   if (totalMs >= SLOW_SYNC_MS) d.log?.("sync_slow", { totalMs, steps, active: active.length, listed: listed.orders.length, pages: listed.pages, cleanups: cleanupsThisSync, cleanupMs: cleanupMsThisSync, olderLookups: lookedUp.size, olderLookupTimes: lookupTimes(olderTimes), missingLookupTimes: lookupTimes(missingTimes), streamLive: opts.streamLive === true });
   mem.lastSyncAt = d.now().getTime();
+  if (saveError !== null) throw saveError;
   return { unprotected, incomplete: !listed.complete, ...(recheckAt !== undefined ? { recheckAt } : {}) };
 }
 

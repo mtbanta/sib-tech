@@ -282,7 +282,8 @@ export async function closeOut(d: CloseoutDeps, tradeDate: string, options: Clos
   } catch {
     goneWithoutOwnSale = null;
   }
-  await d.store.addEvent(flat ? "info" : "error", "closeout_result", { path, flat, remaining: flat ? [] : remaining, sold: res.sold, goneWithoutOwnSale, errors: res.errors.slice(0, 8), waitedMs, steps: res.steps ?? null, timing, ...(res.closeoutChecks ? { checks: res.closeoutChecks } : {}), ...(!flat && shorts.length > 0 ? { shorts } : {}) }).catch(() => undefined);
+  // A record only, so never waited on (entry 240): with the database hanging, the wait held back the next try's sales.
+  void d.store.addEvent(flat ? "info" : "error", "closeout_result", { path, flat, remaining: flat ? [] : remaining, sold: res.sold, goneWithoutOwnSale, errors: res.errors.slice(0, 8), waitedMs, steps: res.steps ?? null, timing, ...(res.closeoutChecks ? { checks: res.closeoutChecks } : {}), ...(!flat && shorts.length > 0 ? { shorts } : {}) }).catch(() => undefined);
   if (flat) {
     // Flat, but something went wrong on the way (a sell was refused and had to be repeated): say so. Waiting for Alpaca to fill
     // our own sells, or Alpaca saying a cancel was already under way, is not a problem.

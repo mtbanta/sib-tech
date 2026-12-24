@@ -22,7 +22,7 @@ import { MAX_TRADES_PER_MINUTE_LOAD_DAY, checkEntry, tradesCeiling, type EntryCo
 import { firstEntriesGapLeftMs, firstEntryMinutes } from "./first-entry.ts";
 import { LOAD_ENTRY_ABOVE_CENTS, LOAD_MAX_POSITION_USD, LOAD_WINDOW_SHARES, afternoonCloseoutPending, beforeLoadWindow, hasLoadEntries, inAfternoonLoad, isLoadDay, loadCeilingOn, loadRulesApply, loadWindow } from "./load-mode.ts";
 import { CONTROL_NOT_FLAT, CONTROL_STOP, type NotFlatState, type OrderRecord, type StopFlag, type Store } from "./store.ts";
-import { readPause, readPause2, type MiddayPause } from "./midday.ts";
+import { MIDDAY_NOT_FINISHED, readPause, readPause2, type MiddayPause } from "./midday.ts";
 import { dayOrderIndex, isActiveOrder } from "./order-index.ts";
 import type { Signal } from "./strategy.ts";
 import { inRequestScope } from "./request-scope.ts";
@@ -456,7 +456,7 @@ export class OrderGate {
       }
       const blockedNow = this.d.entryBlock?.();
       if (blockedNow) {
-        await this.d.store.updateOrder(clientOrderId, { status: "canceled", note: "commands unreadable before sending" });
+        await this.d.store.updateOrder(clientOrderId, { status: "canceled", note: blockedNow === MIDDAY_NOT_FINISHED ? "mid-day close-out due before sending" : "commands unreadable before sending" });
         return this.refuse(date, symbol, blockedNow);
       }
       const protectingNow = this.d.protectFirst?.entryRefusal(true) ?? null;

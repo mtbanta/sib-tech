@@ -108,6 +108,9 @@ export async function updatePause(store: Store, date: string, patch: Partial<Mid
   return next;
 }
 
+// The entry block held in memory (entry 240): the gate's reason from a mid-day or afternoon close-out's time until its pause and flat mark are saved.
+export const MIDDAY_NOT_FINISHED = "the mid-day close-out is due and not recorded as finished";
+
 export async function readHold(store: Store, date: string, n: PauseNo = 1): Promise<boolean> {
   return Boolean((await store.getControl<{ on: boolean }>(n === 1 ? middayHoldKey(date) : middayHold2Key(date)))?.on);
 }
