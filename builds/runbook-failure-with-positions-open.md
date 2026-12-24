@@ -183,7 +183,7 @@ If it answers, follow steps 3, 5 and 7 of "Do this first" instead. These waits a
 - A rehearsal of selling by hand, with one or two paper positions, to learn Alpaca's buttons and time a sale.
 - A real worker, Fly, database or Discord failure with positions open. Most of the above is read from the code and its tests.
 - Whether Healthchecks email is on and reaches your phone, and whether your phone buzzes while Discord is open on the computer.
-- Whether Alpaca refuses a sale larger than the holding. A test script is being written; each run needs your yes.
+- Whether Alpaca refuses a sale larger than the holding. A test script is written but on hold: you decide after Alpaca answers (entry 239).
 - What the website's "close all" button does, and how it shows a held stop.
 
 ## Where each fact comes from
@@ -196,5 +196,5 @@ If it answers, follow steps 3, 5 and 7 of "Do this first" instead. These waits a
 - The 4 minute alert: the same archive, "Heartbeat stop and recovery test (done 2026-11-02, after the close, after Tuesday's request posted)".
 - The older "stop the machine" advice: `builds/build-c-log.md`, both "First paper session: checklist for Michael" sections.
 - The Alpaca outage: `builds/build-c2-log-archive-15.md`, "Saturday's outage: what the logs show (written 5:25 PM CT by `date`)".
-- Oversize sale not tested: `builds/live-test-checklist.md`, item 4; entries 222 and 238 of `builds/c2-decisions-in-force.md`.
+- Oversize sale not tested: `builds/live-test-checklist.md`, item 4; entries 222, 238 and 239 of `builds/c2-decisions-in-force.md`.
 - Code, under `stacks/cyrus/`: day orders and linked exits, `src/alpaca-trading.ts`; start-up, crashes and restarts, `src/main.ts`, `src/start-note.ts`, `fly.toml`; stuck, database, commands and alerts, `src/worker.ts`, `src/heartbeat.ts`; close-out and after the close, `src/closeout.ts`, `src/sells.ts`; `stop`, `flatten`, `resume`, `src/commands.ts`; shorting off, `src/morning.ts`.

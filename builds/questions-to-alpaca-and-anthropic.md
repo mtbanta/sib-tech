@@ -2,6 +2,8 @@
 
 Written on Wednesday 2026-12-23 at Michael's request (entry 238 of `builds/c2-decisions-in-force.md`): "Drafts of the open questions to Alpaca and Anthropic: group 2, document only; I'll send them."
 
+Changed the same evening (entry 239): question 2 of message 1 now asks about limit and market orders and what the refusal says. Michael decides on the paper test of it ("Test B") after Alpaca answers.
+
 **Nothing here has been sent.** Trading is paper only, and no decision to trade with real money has been made. Asking a question changes nothing.
 
 | Message | Goes to | Before sending |
@@ -26,7 +28,7 @@ I do not have a live account. Before I decide whether to consider one, I would l
 
 1. Your support team told me on December 17, 2026 that in a very fast market both exit orders of a bracket may fill before the cancel lands. With `no_shorting` true, is the second fill always prevented, so that the account can never end up short?
 
-2. If I hold 5 shares, have no open orders, and send a sell for 6, is the whole order always rejected?
+2. With `no_shorting` set to true, if I hold 5 shares, have no open orders, and send a sell for 6, is the whole order always rejected, both when it is a limit order and when it is a market order? And what does the rejection say (the HTTP status, the error code and the message)?
 
 3. If I change the take-profit's limit price or the stop's stop price with PATCH /v2/orders/{order_id}, does the new order stay linked to the other exit, so that a fill of one still cancels the other? (In small paper tests it did, for both bracket and OCO orders.)
 
@@ -148,8 +150,8 @@ MESSAGE ENDS
 
 | Question | Why it matters | If yes | If no | If no answer | Row |
 |---|---|---|---|---|---|
-| 1. No-shorting stops the second fill | Two filled exits would leave a short, which the stack cannot buy back | Close the row; keep the short alert | A short is possible live: you decide again about fix 3 (a buy to cover) | Treat a short as possible | 14, 9 |
-| 2. Oversized sell refused | The last guard if shares leave just before a sale | Still confirm by the paper test | You decide again about a fresh check before each sale (entry 222) | The paper test settles paper only | 16, 13 |
+| 1. No-shorting stops the second fill | Two filled exits would leave a short, which the stack cannot buy back | Close the row; keep the short alert | A short is possible live. You close it by hand only, with no buy-back script (entry 239); the answer is brought to you | Treat a short as possible | 14, 9 |
+| 2. Oversized sell refused, limit and market, and the refusal's words | The last guard if shares leave just before a sale. Test B waits for this answer (entry 239) | You decide whether Test B is still wanted. The refusal's status and words are compared with what the stack's code, its tests and the Test B script assume | You decide about Test B, and again about a fresh check before each sale (entry 222). If only one order type is refused, count it as a no | Test B stays on hold; after the reminder it comes back to you. It would settle paper only | 16, 13 |
 | 3. Changed exits stay linked | The close-out and the trailing stop both rely on it | Close the question; still check the first live case | Do not use either on live until redesigned | Check it on the first live case, if there ever is one | 15, 11 |
 | 4. Stop stays live after a partial fill | Decides whether the rest is briefly without a stop | Live is safer than paper; test that the stack handles a resized stop | Same as paper, which the stack already handles | Plan for both | 18 |
 | 5. A short shows a negative count | The new short alert looks for a negative count | The fix works as built | Proposal: read `side` too | Proposal: read `side` too, as a backstop | 17 |
@@ -176,7 +178,7 @@ MESSAGE ENDS
 | 6. You as the reviewer | If not, an outside person is needed | Record how you review | You decide what happens to the paper work; for live, an outside reviewer or none of it | Unsettled for today's paper work; for live, assume you cannot |
 | 7. License required by Anthropic itself | You may not be able to meet it | As no to 6, unless you hold one | Only the law decides; this document does not say what the law requires | Unsettled |
 | 8. Review before it runs is enough | Reviewing each order is not practical at this speed | Your approval of rules and settings is the review | This design does not fit live; you decide what happens to the paper work | Unsettled for today's paper work; for live, assume it is not enough |
-| 9. Scripts that send orders | Claude's paper tests, and the two tests planned under entry 238 | No such tests, whoever starts them, until you have decided what the answer means | That article does not rule the tests out; your yes for each run is still needed | Unsettled; your yes for each run is still needed |
+| 9. Scripts that send orders | Claude's paper tests, and Test B, which is on hold (entry 239) | No such tests, whoever starts them, until you have decided what the answer means | That article does not rule the tests out; your yes for each run is still needed | Unsettled; your yes for each run is still needed |
 | 10. "Consumer use" with an API key | Whether switching plans would help | Switching does not help | An API key is a possible route; it costs money, so it needs your yes | Do not switch on a guess |
 | 11. Long sessions on your plan | How all of the building and reviewing is done | Carry on | Stop the long sessions until you decide how to work | Unsettled |
 | 12. Claude's own test orders | The one place where Claude, not the program, sends an order | A qualified person reviews each test first; 6 decides whether that is you | Your yes for each run is still needed | Unsettled; no test without your yes |
