@@ -1023,3 +1023,15 @@ Paper only. **Nothing was sent to Alpaca, and nothing runs without Michael's yes
 - **Builder's choices for Michael to know:** the market sell for 2 is off unless the yes names it; one exact sentence is required; one run of each test a day.
 - **Waits:** the loops are bounded (reads 3 tries, each cancel at most twice, clean-up at most 3 sales, last looks at 5, 10 and 20 s).
 - **Slips:** a few `cd` chains, a shell variable and runs without the time-limit script; the author started the real script once in run mode from a scratch clone to see it refuse, and it refused before the key file and called nothing. Guard refusals: none in this piece.
+
+## Michael's answers on the paper-test proposal (Wednesday 2026-12-23, evening; received about 8:31 PM CT by `date` 21:31 Eastern), saved verbatim
+
+```
+On the paper-test proposal:
+1. Test A: don't run it. Mark item 2 of builds/live-test-checklist.md "shown on paper (the counts in the proposal), check again at the first live trade".
+2. Test B: hold it, not scheduled. Add to the Alpaca question draft (pick 4): on an account with shorting off, is a sell larger than the shares held always refused, for both limit and market orders, and what does the refusal say? I'll decide on running Test B after Alpaca answers.
+3. A short, if one ever happens: closed by hand only. No buy-back script.
+Record all of this in the decisions file.
+```
+
+**Builder's reading (not Michael's words):** neither paper test runs. Test B is on hold with no date; it comes back to Michael once Alpaca has answered, and it would still need their yes for that run. The question goes into question 2 of Alpaca message 1. Item 2 of the checklist is marked on `live-readiness-2026-12-22`, where that item was last corrected. Item 3 agrees with entry 212 (fix 3, a buy to cover, is held) and adds that no buy-back script is built. The two other open questions, the one-line fix for pick 1 and the database outage fix, are not answered by this message; nothing is built for them.

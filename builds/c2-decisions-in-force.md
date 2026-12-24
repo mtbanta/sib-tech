@@ -2647,6 +2647,18 @@ The message look: approved.
 After Thursday's close: deploy the switch-back and verify its start row first. Then merge the waiting branches one at a time with the full suite after each, and deploy them as the next release through the off-hours checker before 8:00 AM CT Monday 2026-12-28. Its rollback marker points to the switch-back release. Put this plan at the top of the handoff. Record all of this in the decisions file.
 <!-- copy ends -->
 
+### 239. 2026-12-23 evening about 8:31 PM CT, live log: "Michael's answers on the paper-test proposal (Wednesday 2026-12-23, evening; received about 8:31 PM CT by `date` 21:31 Eastern), saved verbatim"
+
+Builder's note (not Michael's words): In force, on pick 2 of entry 238: Test A (linked exits) is not run, and item 2 of `builds/live-test-checklist.md` is marked in Michael's wording; Test B (a sell larger than the holding) is on hold and not scheduled, and Michael decides on it after Alpaca answers the question added to the draft (a run would still need Michael's own yes, entry 238); a short is closed by hand only, with no buy-back script (entry 212 holds fix 3, a buy to cover).
+
+<!-- copy begins: Michael's words -->
+On the paper-test proposal:
+1. Test A: don't run it. Mark item 2 of builds/live-test-checklist.md "shown on paper (the counts in the proposal), check again at the first live trade".
+2. Test B: hold it, not scheduled. Add to the Alpaca question draft (pick 4): on an account with shorting off, is a sell larger than the shares held always refused, for both limit and market orders, and what does the refusal say? I'll decide on running Test B after Alpaca answers.
+3. A short, if one ever happens: closed by hand only. No buy-back script.
+Record all of this in the decisions file.
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).
