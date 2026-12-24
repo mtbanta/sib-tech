@@ -2667,6 +2667,16 @@ Builder's note (not Michael's words): In force: two builds approved, each on its
 Yes to 1 and 2: build the pick 1 fix and the three-part database outage fix, each on its own branch, group 1, unmerged until after Thursday's switch-back. Record it in the decisions file.
 <!-- copy ends -->
 
+### 241. 2026-12-24 morning about 7:10 AM CT, live log: "Michael's yes to the resume fix; the regular close-out gap stays as it is; wrap up for a restart (Thursday 2026-12-24, morning; received about 7:10 AM CT by `date` 08:10 Eastern), saved verbatim"
+
+Builder's note (not Michael's words): In force: (1) the resume fix is approved: after the daily loss stop has fired and Michael has sent `resume`, the worker remembers that `resume` even if the database then fails, so the loss stop sells again only if the loss reaches the limit again. Its own branch, group 1, unmerged until after the switch-back of Thursday 2026-12-24, last in the merge order; built by the next session. (2) The regular close-out gap (its exact-time timer is not set from memory while the database hangs) stays as it is; do not build a change. Both are described in the live log, "The database outage fix: group 1 PASS in round 2 (night of Wednesday 2026-12-23 to Thursday 2026-12-24)", proposals 2 and 1. The second paragraph is a one-time wrap-up instruction.
+
+<!-- copy begins: Michael's words -->
+Yes: build the fix that makes the worker remember my resume after a daily loss stop, even if the database then fails. Its own branch, group 1, unmerged until after today's switch-back. Leave the regular close-out gap as it is. Record both in the decisions file.
+
+Then wrap up for a restart now: log, update the handoff and PROJECT_STATE.md (today's waits at the top with exact commands, then the after-close plan, with this new fix last in the merge order), push (fetch first), stop every process including today's waits, then send "safe to restart". The next session builds the resume fix.
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).

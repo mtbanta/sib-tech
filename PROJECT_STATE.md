@@ -7,6 +7,16 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 
 ## Current Stage
 
+**Resume note, 2026-12-24 (Thursday, 7:15 AM CT, from the clock).** Read the C2 log's "Handoff for the next session (written 7:15 AM CT Thursday 2026-12-24 ...)" first; it replaces the notes below for what it covers.
+- **First, before 10:25 AM CT: start today's two waits (half day). None is running.** Copy `builds/session-tools/phase-wait.mjs` into the session's scratch folder, then start each as its own background command, with that folder's full path in place of SCRATCH:
+  - `node SCRATCH/phase-wait.mjs thu-midday 2026-12-24 midday 2026-12-24T16:30:30Z 30 300 2026-12-24T17:50:00Z 2026-12-24T17:52:00Z`
+  - `node SCRATCH/phase-wait.mjs thu-eod 2026-12-24 summary 2026-12-24T18:05:30Z 30 300 2026-12-25T00:00:00Z 2026-12-25T00:02:00Z`
+- **After today's 12:00 PM CT close and the 12:05 summary, must not be missed: the switch-back to 15** (deploy `main`), its start row verified first. Then the waiting branches merge one at a time in the handoff's order, full suite after each, and ship as the next release before 8:00 AM CT Monday 2026-12-28. No deploy before the switch-back. The 2:30 comparison script also runs after the close.
+- **To build (entry 241, approved, not started): the resume fix,** its own branch from `54d0e15`, group 1, last in the merge order. The regular close-out gap stays as it is.
+- **Live:** v80 (`6bad7a2`), close-out at 11:30 AM CT today. Never a rollback target; rollback goes to `rollback-v79`.
+- **Waiting for Michael:** today's limits on Discord (not looked at since 3:10 PM CT Wednesday), and sending the questions to Alpaca and Anthropic.
+- Paper trading only; research input for a human decision, never an instruction to act.
+
 **Resume note, 2026-12-23 (Wednesday, 3:14 PM CT, from the clock).** Read the C2 log's "Handoff for the next session (written 3:14 PM CT Wednesday 2026-12-23 ...)" first; it replaces the notes below for what it covers.
 - **Thursday 2026-12-24 (half day): two waits run in Wednesday's session; a restart ends them.** If restarted, start them again before 10:25 AM CT; the commands are in the handoff.
 - **Must not be missed: the switch-back to 15** (deploy `main`) after Thursday's 12:00 PM CT close and the 12:05 summary, and before 8:00 AM CT Monday 2026-12-28. No deploy before it. The 2:30 comparison script runs Thursday after the close.

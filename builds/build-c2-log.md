@@ -1087,3 +1087,75 @@ Paper only. Nothing merged, nothing deployed. Branch `db-outage-2026-12-23`, `54
 2. **`resume` after a loss stop, then a database failure.** The worker forgets the `resume` and sells whatever is held (after 7 s in the review's case; today's code does the same after 12 s). The change would remember the `resume`, so the loss stop would sell again only if the loss reached the limit again.
 
 **Guard refusals:** none. **Slips:** long outputs saved by the harness outside the project (none opened), reads without the time-limit script, a process list of the whole Mac by the reviewer, one hung test process of the author's (stopped by its id).
+
+## Michael's yes to the resume fix; the regular close-out gap stays as it is; wrap up for a restart (Thursday 2026-12-24, morning; received about 7:10 AM CT by `date` 08:10 Eastern), saved verbatim
+
+```
+Yes: build the fix that makes the worker remember my resume after a daily loss stop, even if the database then fails. Its own branch, group 1, unmerged until after today's switch-back. Leave the regular close-out gap as it is. Record both in the decisions file.
+
+Then wrap up for a restart now: log, update the handoff and PROJECT_STATE.md (today's waits at the top with exact commands, then the after-close plan, with this new fix last in the merge order), push (fetch first), stop every process including today's waits, then send "safe to restart". The next session builds the resume fix.
+```
+
+What it answers, as the builder put it:
+
+```
+Two older gaps remain. I recommend fixing only the second:
+1. Regular close-out when the database hangs: leave it as is. It ran on time in the simulator unless Alpaca also refused the first sales. Even then it ranged from 65 seconds earlier to 20 seconds later than today's code.
+2. `resume` forgotten after a loss stop: if the daily loss stop fires, you send `resume`, and the database then fails, the worker forgets your `resume` and sells everything held. The fix would make it remember, so it would sell again only if the loss reached your limit again. It would get its own branch and a group 1 review, and stay unmerged until after the switch-back.
+
+Do you approve building the fix that makes the worker remember your `resume` after a daily loss stop, even if the database then fails?
+```
+
+**Builder's reading (not Michael's words):** the fix is proposal 2 at the end of "The database outage fix: group 1 PASS in round 2" above; proposal 1 there (the regular close-out's timer set from memory) is not built. Anything the build turns out to need beyond proposal 2 comes back to Michael first. "Today's switch-back" is the one after the 12:00 PM CT close of Thursday 2026-12-24.
+
+## Handoff for the next session (written 7:15 AM CT Thursday 2026-12-24, by `date` 08:15 Eastern)
+
+It replaces the 3:14 PM handoff of Wednesday. Paper trading only. Items 2 to 4 are copied from it, with only item 4's list brought up to date.
+
+**1. FIRST, BEFORE 10:25 AM CT: START TODAY'S TWO WAITS. None is running; Michael had them stopped for the restart.** Today is a half day (close 12:00 PM CT, close-out 11:30 AM CT, last entry 11:00 AM CT, no 12:30 pause). Copy `builds/session-tools/phase-wait.mjs` into the session's own scratch folder, then start each as its own background command, no trailing `&`, with that folder's full path in place of SCRATCH (times are UTC):
+- `node SCRATCH/phase-wait.mjs thu-midday 2026-12-24 midday 2026-12-24T16:30:30Z 30 300 2026-12-24T17:50:00Z 2026-12-24T17:52:00Z` (first look 10:30:30 AM CT; then `builds/midday-review-brief.md`);
+- `node SCRATCH/phase-wait.mjs thu-eod 2026-12-24 summary 2026-12-24T18:05:30Z 30 300 2026-12-25T00:00:00Z 2026-12-25T00:02:00Z` (first look 12:05:30 PM CT; then `builds/daily-review-brief.md`).
+
+Check `SCRATCH/<name>.result` after any compaction and at least every 30 minutes. If a wait's time has passed when the session starts, start it anyway: it looks at once. After the 10:30 pause, entries need `go` or an approved deploy before 11:00 AM CT.
+
+**THE PLAN AFTER TODAY'S CLOSE (Michael, entries 238 and 241), in this order:**
+1. Deploy the switch-back (`main`, close-out at 15; item 2) after the 12:00 PM CT close and the 12:05 summary, and verify its `worker_started` row first.
+2. Then merge the waiting branches one at a time, in item 4's order, the full suite after each; the resume fix is last.
+3. Deploy them as the next release through the off-hours checker, before 8:00 AM CT Monday 2026-12-28. Its rollback marker points to the switch-back release.
+
+Before any deploy, read every full decisions entry for the areas "deploys" (5 parts) and "money code" (14 parts).
+
+**2. FIRST OF THE RELEASE WORK, THE SWITCH-BACK TO 15 (must not be missed).** After Thursday 2026-12-24's 12:00 PM CT close and the 12:05 summary, and before 8:00 AM CT Monday 2026-12-28, deploy `main` (close-out at 15) through `offhours-deploy.mjs` from a clean clone. No deploy of any kind before it, and none of item 4 is merged before it.
+- Before: push; a full suite on `main`; `git diff 33d4afa main -- stacks/cyrus scripts .githooks` must be empty (it is tonight), or hold only changes reviewed later.
+- After: `worker_started` must show `closeoutMinutesBeforeClose` 15, no `setting_invalid`, and still `firstEntriesGapSeconds` 3, `liveListTime` 25, `firstEntryMinutesAfterOpen` 30, `liveListSize` 30, `maxOpenPositions` 20, `listCheck` on, `trendPreset` aggressive and `shadowWatch` on (entry 215). The release gets a rollback marker once it has run well.
+- **Live until then:** v80 = `closeout-230-2026-12-22` `6bad7a2`, never a rollback target. Rollback order: `rollback-v79` (`0b89767`; none of v80's new pieces), `rollback-v78`, `rollback-v77`, `rollback-v74`. In market hours any deploy needs Michael's written yes.
+
+**3. THURSDAY AFTER THE CLOSE, THE 2:30 COMPARISON.** After the 12:05 PM summary, run `closeout-compare.mjs` from a worktree of `origin/closeout-compare-2026-12-22`. The exact steps are at the top of that file (`git show origin/closeout-compare-2026-12-22:builds/session-tools/closeout-compare.mjs`). It needs one order file a day for the seven days, about 30 seconds each, read with the market closed. Send Michael the comparison with its cautions. It does not have to wait for the switch-back, and the switch-back does not wait for it.
+
+**4. ONLY ONCE THE SWITCH-BACK IS DEPLOYED AND VERIFIED, merge in this order, with the full suite after each merge:**
+1. The clock check, with the 2-second cap: `close-clock-check-2026-12-22`, `96824a1` (group 1 PASS).
+2. The loss stop with its wording fixes: `loss-stop-stays-2026-12-22`, `e9fa441` (group 1 PASS at `6ba95cf`, group 2 PASS at `e9fa441`).
+3. The record-only additions: `sale-records-2026-12-22`, `1a43931` (group 2 PASS).
+4. P1 at the 8:55 list: `list-last-good-2026-12-22`, `6749a94` (group 1 PASS).
+5. The pauses' never-started read (entry 236): `pause-never-started-2026-12-22`, `915a5c9` (group 1 PASS at `5fde96d`; the 12:30 pause's test added at `915a5c9`, group 1 PASS). It is built on item 4's branch, so it must come after it.
+6. The comparison script: `closeout-compare-2026-12-22`, `e8bed5e` (group 2 PASS).
+7. `builds/live-readiness.md`: `live-readiness-2026-12-22`, `3c88aab` (every row checked on 2026-12-23, 16 changed, then entry 239's changes; group 2 PASS both times). Update its rows 1 to 3 and 5 when their code goes live, and row 8 (the fix is approved and built, entry 240).
+8. (Added Wednesday 2026-12-23, 2:37 PM CT.) The message look (entry 237): `message-look-2026-12-23`, `6b26971` (group 2 PASS at `7f4070f`). Michael approved the look (entry 238). It is built on items 1 to 5, so it comes after them.
+9. (Added Wednesday evening.) The paper-test script, not to be run (entry 239): `paper-tests-2026-12-23`, `e6a060e` (group 1 PASS at `ad05968`; only the proposal's wording changed since). Tools, tests and a document; no worker code.
+10. (Added Wednesday evening.) Pick 1's fix (entry 240): `leftover-watch-2026-12-23`, `1b5e477` (group 1 PASS in round 2). Built on number 8. It changes the worker and ships in the same release.
+11. (Added Wednesday evening.) The database outage fix (entry 240): `db-outage-2026-12-23`, `54d0e15` (group 1 PASS in round 2). Built on number 8. **It conflicts with number 10 in one line of `syncOrders` in `risk.ts`; keep both sides:** `if (!stillBuying) await save(s.clientOrderId, { closedAt: d.now().toISOString() });` (the reviewer's throwaway merge of the two passed 3,421 of 3,421). Taking either side whole loses the other fix. When it goes live, update the failure steps (`builds/runbook-failure-with-positions-open.md`), which describe the worker before it.
+12. **LAST: the resume fix (entry 241), NOT BUILT YET** (item 5 below). Its own branch from `54d0e15`, so it comes after number 11. It merges only if it has its group 1 PASS by then; the others do not wait for it.
+
+Items 1 to 5, 8, 10, 11 and 12 change the worker and ship in the next release after the switch-back. Items 1 to 3 change some of the same sale code or its records, so read each merge by eye.
+
+**5. TO BUILD, APPROVED (entry 241): the resume fix.** After the waits are started, on its own branch from `54d0e15` (suggested name `resume-remembered-2026-12-24`), group 1, up to three rounds, stopping at a pass, unmerged until the switch-back is deployed and verified. Today's reviews come first when a wait fires.
+- **What is wrong:** the daily loss stop fires, Michael sends `resume`, then the database fails. `enforceDailyLoss` in `stacks/cyrus/src/risk.ts` cannot read the stop flag, falls back on this process's memory that the loss stop fired today (`lossMemory.firedDate`), and sells whatever is held (7 s in the review's case, 12 s in the live code).
+- **What was approved:** the worker remembers the `resume`, so the loss stop sells again only if the loss reaches the limit again. Nothing else.
+- **Where to look:** `lossStopFromCopy` in `stacks/cyrus/src/worker.ts` already decides from the last copy of the flag (`lastSeenControl`), for the missing-exit check. The alert wording in `whatRuns` (`worker.ts`) describes today's behaviour ("it fired earlier today, so while the database fails it sells whatever is still held") and must be made true again. Entries 227 and 231 (the loss stop fires again while the loss is still past the limit) and the branch `loss-stop-stays-2026-12-22` bear on it.
+- The regular close-out gap (proposal 1) stays as it is: do not build it.
+
+**6. Answered:** neither paper test runs; Test B comes back to Michael once Alpaca has answered (entry 239). Rows 7, 6, 29, 27 and 28, 4 and 24 of the ranked list stay as they are (entry 238). The worker's own close-out report is dropped (entry 237). **Waiting for Michael:** today's limits, on Discord (all four were waiting when last looked at, 3:10 PM CT Wednesday; not looked at since); sending the questions to Alpaca and Anthropic (`builds/questions-to-alpaca-and-anthropic.md`).
+
+**7. Guard refusals since the last handoff: none.** Slips: those logged with each piece above.
+
+**8. Disk and processes:** 75 GB free. No worktree but the main checkout; every waiting branch is on GitHub. No process of this session is running. This log is under 1,200 lines; the restart's archiving split of it and of PROJECT_STATE.md is the next session's, after the waits are started.
