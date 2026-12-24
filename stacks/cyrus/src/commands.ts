@@ -14,7 +14,7 @@ import { TRAIL_CAPPED, TRAIL_PHASE, TRAIL_UNCAPPED_PHASE, UNCAPPED_TAKE_PCT, for
 import { BRACKET_PHASE, DEFAULT_BRACKET_IN_WORDS, bracketInWords, bracketLine, decideBracket, decideBracketDefault, storedBracket } from "./bracket.ts";
 import { CAPPED_DEFAULT_PCT, CAPPED_PHASE, cappedNextReply, cappedNotStoredReply, cappedOnRefusal, cappedReply, cappedStatusLine, cappedSwitchedOffWords, cappedTakeRoom, cappedWillApply, formatCapped, pctWords, storedCapped } from "./capped.ts";
 import { R1_PHASE, r1NextReply, r1NotStoredReply, r1On, r1Reply, r1StatusLine, r1StatusReply } from "./r1.ts";
-import { CONTROL_COMMAND_CURSOR, CONTROL_NOT_FLAT, CONTROL_STOP, clearPhases, setPhase, type DayRecord, type NotFlatState, type OrderRecord, type StopFlag, type Store } from "./store.ts";
+import { CONTROL_COMMAND_CURSOR, CONTROL_NOT_FLAT, CONTROL_STOP, isLossStop, ownerStopOver, clearPhases, setPhase, type DayRecord, type NotFlatState, type OrderRecord, type StopFlag, type Store } from "./store.ts";
 import { MAX_TRADES_PER_MINUTE, MAX_TRADES_PER_MINUTE_LOAD_DAY, MIN_MINUTES_BEFORE_CLOSE, describeLimits, type LimitName } from "./limits.ts";
 import { firstEntryAt, firstEntryMinutes, laterListWritten } from "./first-entry.ts";
 import { holdPhase, listHoldOn, listHoldState, writtenPhase, type ListChances } from "./list-hold.ts";
@@ -186,8 +186,8 @@ export function loadAfternoonRefusal(o: { day: DayRecord | null; now: Date; paus
   if (plainStop(o.stop)) {
     // Round 2 of 2026-12-06 (G1-1): the current pause's own flat mark (the first pause's words unchanged).
     if (!pauseFlat(o.day, n)) return `${closeoutName(n)} has not finished flat yet`;
-    // Group 1, round 1 of the night release ("never the daily loss stop"): a `stop` sent after the daily loss stop replaces its reason,
-    // so the loss itself is checked (the account's equity, read with the positions; `undefined` only in the pure tests).
+    // Group 1, round 1 of the night release ("never the daily loss stop"): since entry 227 (2026-12-22) a `stop` after today's loss stop keeps
+    // its reason, so this route is not reached then; a loss past the limit after his own `stop` is still possible, so the loss itself is checked (the account's equity, read with the positions; `undefined` only in the pure tests).
     if (o.equity === null) return "I could not read the account";
     if (o.equity !== undefined && lossPast(o.day, o.equity)) return "today's loss is past the daily loss stop";
   } else {
@@ -293,21 +293,22 @@ export function helpText(): string {
   return [
   "**Commands** (only you, only here)",
   "`status` what the stack is doing",
-  "`stop` no new entries; unfilled entries are cancelled; positions keep their stops until the close-out",
+  // Entry 234 (2026-12-22): not once the daily loss stop has fired, which stays in charge and keeps selling (entry 227); the `stop` reply says it in full.
+  "`stop` no new entries, unfilled ones cancelled; positions keep their stops to the close-out, unless the daily loss stop fired",
   "`resume` clears the stop (approved limits are still needed)",
   "`flatten` stop, then sell everything now",
   "`limits` today's limits",
   "`approve` or `approve cap` accept the next trading day's limits; `position 1500`, `loss 150`, `trades 20`, `cap 2` change one (`trades` is orders a minute, 1 to 100, or up to 150 on a load day: send `load on` first, or in the same message). Until the `Armed` message 5 minutes before the open you can change any limit; after it only tighten (lower) a limit, until the evening post.",
   // Capped entries (Michael's answers of 2026-12-03): named on the day switches' line; the room was made by dropping ", with or without a
   // deploy" from the `go` line. With the afternoon window on, help is 1,987 characters alone and 1,997 at most inside a several-line message
-  // (measured in round 3; Discord's limit is 2,000), so the `stop` line is left as it is.
+  // (measured in round 3; Discord's limit is 2,000).
   // Michael's request A of 2026-12-06: the pause times come from the settings (one or two pauses); this line is shorter than the one it
   // replaced, so help stays under Discord's 2,000 characters: with the afternoon window on, 1,941 characters alone and 1,951 inside a
   // several-line message, the most over every valid pause setting (measured in round 2 of 2026-12-06; the figures above are older).
   `\`go\` end a mid-day pause (at ${pauses}) once its close-out is flat. \`hold\` no automatic resume after a deploy in the current or next pause (that resume ends at 1:30 PM CT, or the last entry if earlier).`,
   // R1 (Michael's item b of 2026-12-07, night): named on the day switches' line (18 characters more). With the
   // afternoon window on, help is then 1,959 characters alone and 1,969 inside a several-line message (measured by builder b on the merged
-  // release, default pauses), so the `stop` and `approve` lines are left as they are. Extra words after `help` add nothing in a one-line
+  // release, default pauses); with the `stop` line of 2026-12-22, 1,983 and 1,993, so the `approve` line is left as it is. Extra words after `help` add nothing in a one-line
   // message; in a several-line message the line is echoed, so very long extra words can split the help in two (both parts are delivered).
   "`pair on`/`pair off` exit pairs, `trail on uncapped`/`trail off`, `capped on`/`capped off` entries, `r1 on`/`r1 off`: one day.",
   "`bracket stop 1% take 2%`/`bracket default` exits, before `Armed`.",
@@ -755,7 +756,8 @@ export class CommandProcessor {
         // Fix of 2026-11-12 (group 2, round 3): the pending afternoon window is cancelled before the stop is saved, so a screen finishing
         // during the save is already cancelled (it says nothing) and this reply keeps its cancel line.
         const screenCancelled = this.d.cancelAfternoonScreen?.(etDate(now)) ?? false;
-        const saved = await this.trySetStop(true, "owner command (stop)", now);
+        const stop = await this.tryOwnerStop("owner command (stop)", now);
+        const saved = stop !== null;
         let n = 0;
         let cancelFailed = false;
         const seen = { partlyFilled: 0 };
@@ -774,11 +776,16 @@ export class CommandProcessor {
           // 2026-12-03, about 5:20 PM), and its exits are held until it fills completely, so the reply says so on a day capped entries are on,
           // and (round 3, group 2 note 3 and group 1 note 7) whenever the open list just read shows a buy partly filled and still working, for
           // example after a mid-day `capped off`.
-          const cappedToday = await this.d.store.getDay(etDate(now)).then((d) => cappedWillApply(d), () => null);
+          const today = await this.d.store.getDay(etDate(now)).catch(() => null);
+          const cappedToday = cappedWillApply(today);
           const cappedClause = cappedToday !== null || seen.partlyFilled > 0 ? " (a capped entry already partly filled keeps working until it fills completely or the close-out, and its shares have no active stop until it fills completely)" : "";
-          await this.say(`Stopped. No new entries. Cancelled ${n} unfilled entr${n === 1 ? "y" : "ies"}. Open positions keep their protective stops${cappedClause} and will be closed at the end of the day (or type \`flatten\`).`);
+          // The daily loss stop fired today and stays in charge (entry 227, with "correct the stop reply"): what it has not sold yet may have no
+          // stop. After the close nothing is sold, so the selling words are left out (group 1, round 1).
+          const selling = today?.closeAt && now >= today.closeAt ? "." : ": it keeps selling any position still held (the close-out sells what is left), and a position not sold yet may have no protective stop.";
+          if (isLossStop(stop)) await this.say(`Stopped. No new entries. Cancelled ${n} unfilled entr${n === 1 ? "y" : "ies"}. The daily loss stop fired today and stays in charge until \`resume\`${selling}`);
+          else await this.say(`Stopped. No new entries. Cancelled ${n} unfilled entr${n === 1 ? "y" : "ies"}. Open positions keep their protective stops${cappedClause} and will be closed at the end of the day (or type \`flatten\`).`);
         }
-        if (screenCancelled) await this.mark("warning", screenCancelledLine(screenCancelled, "stop", { lossStop: (await this.lossStillPast(now)) !== null, tooLate: await this.afternoonTooLate(now) }));
+        if (screenCancelled) await this.mark("warning", screenCancelledLine(screenCancelled, "stop", { lossStop: isLossStop(stop) || (await this.lossStillPast(now)) !== null, tooLate: await this.afternoonTooLate(now) }));
         // The stop hint (Michael, 2026-11-30): words after `stop` change nothing above; the reply only asks whether the bracket was meant.
         if (cmd.extra) await this.mark("warning", `Did you mean \`bracket stop ${cmd.extra}\`?`);
         return;
@@ -796,7 +803,8 @@ export class CommandProcessor {
       }
       case "flatten": {
         const screenCancelled = this.d.cancelAfternoonScreen?.(etDate(now)) ?? false; // before the stop's save, as for `stop`
-        const saved = await this.trySetStop(true, "owner command (flatten)", now);
+        const stop = await this.tryOwnerStop("owner command (flatten)", now);
+        const saved = stop !== null;
         // Not awaited, so the sale starts at once (group 1, round 1); if it lands after a quick `load afternoon`, that start is refused (the safe side).
         if (saved) void this.markAfternoonEndedEarly(now, "flatten");
         // The sale can take a while (it waits for cancels). It runs in the background so the next command, the heartbeat
@@ -825,7 +833,7 @@ export class CommandProcessor {
         this.pending.add(task);
         void task.finally(() => this.pending.delete(task));
         await this.mark(saved ? "plain" : "error", saved ? "Stopped. Selling every position and cancelling every open order now; I will post the result here." : "**The stop flag could not be saved.** Selling every position now anyway; I will post the result here.");
-        if (screenCancelled) await this.mark("warning", screenCancelledLine(screenCancelled, "stop", { lossStop: (await this.lossStillPast(now)) !== null, tooLate: await this.afternoonTooLate(now) }));
+        if (screenCancelled) await this.mark("warning", screenCancelledLine(screenCancelled, "stop", { lossStop: isLossStop(stop) || (await this.lossStillPast(now)) !== null, tooLate: await this.afternoonTooLate(now) }));
         return;
       }
       case "limits": {
@@ -1342,12 +1350,17 @@ export class CommandProcessor {
   }
 
   // The stop flag is the first thing a stop does; if it cannot be saved the broker side still gets its turn.
-  private async trySetStop(on: boolean, reason: string, now: Date): Promise<boolean> {
+  // Answers the flag then in force, null when it could not be saved. Today's daily loss stop stays in charge over it (ownerStopOver).
+  private async tryOwnerStop(reason: string, now: Date): Promise<StopFlag | null> {
+    const own: StopFlag = { on: true, at: now.toISOString(), reason };
+    const decide = (current: StopFlag | null) => ownerStopOver(current, own);
     try {
-      await this.setStop(on, reason, now);
-      return true;
+      if (this.d.store.setOwnerStop) return await this.d.store.setOwnerStop(own, decide);
+      const flag = decide(await this.d.store.getControl<StopFlag>(CONTROL_STOP));
+      await this.d.store.setControl(CONTROL_STOP, flag);
+      return flag;
     } catch {
-      return false;
+      return null;
     }
   }
 

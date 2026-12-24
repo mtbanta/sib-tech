@@ -365,7 +365,7 @@ test("each evening the suggestion is the last approved value of each limit; a li
   assert.deepEqual(tue.decided, {}, "Michael still approves every day: nothing is decided");
   assert.equal(tue.status, "pending");
   const text = formatLimitsRequest(tue);
-  assert.ok(text.includes("suggested from your approval on 2026-11-02"));
+  assert.ok(text.includes("suggested from your approval for 2026-11-02"));
   assert.ok(text.includes("new suggestion: no earlier approved value"), "trades a minute is new");
   assert.ok(limitLines(tue).split("\n")[2]!.includes("orders a minute"));
   // the most recent approval wins

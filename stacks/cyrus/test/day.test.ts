@@ -74,7 +74,7 @@ test("a full day: request, approval, screen, live list, entry with a stop, a ref
   assert.equal(r.broker.calls.filter((c) => c.fn === "submitEntry").length, 1);
   assert.equal((await r.store.listRefusals(D)).at(-1)!.reason, "stop flag is set");
   await r.at("14:41:00");
-  assert.ok(r.said("trading").some((t) => /^8:35 AM CT to 8:41 AM CT: 1 entry sent\.$/.test(t)), `trade news arrives as one digest line: ${r.said("trading").slice(-2).join(" | ")}`);
+  assert.ok(r.said("trading").some((t) => /^8:35:\d\d AM CT to 8:41:00 AM CT: 1 entry sent\.$/.test(t)), `trade news arrives as one digest line: ${r.said("trading").slice(-2).join(" | ")}`);
 
   await r.at("20:54:00"); // 3:54 PM New York: not yet
   assert.equal(r.broker.count("submitSell"), 0);
