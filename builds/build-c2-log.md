@@ -945,11 +945,11 @@ Check `SCRATCH/<name>.result` after any compaction and at least every 30 minutes
 8. (Added Wednesday 2026-12-23, 2:37 PM CT.) The message look (entry 237): `message-look-2026-12-23`, `6b26971` (group 2 PASS at `7f4070f`). ONLY once Michael has approved the look. It is built on items 1 to 5, so it comes after them.
 9. (Added Wednesday evening.) The paper-test script, not to be run (entry 239): `paper-tests-2026-12-23`, `e6a060e` (group 1 PASS at `ad05968`; only the proposal's wording changed since). Tools, tests and a document; no worker code.
 10. (Added Wednesday evening.) Pick 1's fix (entry 240): `leftover-watch-2026-12-23`, `1b5e477` (group 1 PASS in round 2). Built on number 8. It changes the worker and ships in the same release.
-11. (Added Wednesday evening.) The database outage fix (entry 240): `db-outage-2026-12-23`, ONLY once it has passed group 1; see the log's latest section on it. Built on number 8; it also changes `syncOrders`, so read the merge with number 10 by eye.
+11. (Added Wednesday evening.) The database outage fix (entry 240): `db-outage-2026-12-23`, `54d0e15` (group 1 PASS in round 2). Built on number 8. **It conflicts with number 10 in one line of `syncOrders` in `risk.ts`; keep both sides:** `if (!stillBuying) await save(s.clientOrderId, { closedAt: d.now().toISOString() });` (the reviewer's throwaway merge of the two passed 3,421 of 3,421). Taking either side whole loses the other fix. When it goes live, update the failure steps (`builds/runbook-failure-with-positions-open.md`), which describe the worker before it.
 
 Items 1 to 5 and 8 change the worker and ship in the next release after the switch-back. Items 1 to 3 change some of the same sale code or its records, so read each merge by eye.
 
-**5. Answered (entry 238):** the message look is approved, and picks 1 to 4 of the ranked list are his; rows 7, 6, 29, 27 and 28, 4 and 24 stay as they are. Waiting for him: Thursday's limits, on Discord (all four were waiting at 3:10 PM CT).
+**5. Answered (entries 238, 239 and 240):** the message look is approved; picks 1 to 4 of the ranked list are done or built; rows 7, 6, 29, 27 and 28, 4 and 24 stay as they are. Neither paper test runs: Test B comes back to Michael once Alpaca has answered. Waiting for Michael: Thursday's limits, on Discord (all four were waiting at 3:10 PM CT Wednesday); sending the questions to Alpaca and Anthropic; and the two proposals at the end of "The database outage fix: group 1 PASS in round 2".
 
 **6. Dropped by Michael (entry 237):** the worker's own close-out report. Do not build it.
 
@@ -1066,3 +1066,24 @@ Paper only. Nothing merged into the worker's code, nothing deployed, nothing sen
 - **Breaks:** 29 on the changed lines, 27 caught; the two that survive change no sale (one extra look at most; recorded times only, and a trailing-stop raise possibly held back).
 - **Gap that was there before, not changed:** an entry rejected after a part fill gets one look and then leaves the active list. Closing it would be new behavior.
 - **Guard refusals:** none. **Slips:** a few reads without the time-limit script or joined with `;` or a pipe, `cd` chains in one review, two large outputs saved by the harness outside the project (not opened).
+
+## The database outage fix: group 1 PASS in round 2 (night of Wednesday 2026-12-23 to Thursday 2026-12-24)
+
+Paper only. Nothing merged, nothing deployed. Branch `db-outage-2026-12-23`, `54d0e15`, built on the next release's code (`6b26971`), under Michael's yes of entry 240.
+
+- **What it does:** (1) at the two pauses and after the afternoon window, the close-out waits at most 2 s for the database, then sells through the usual checked path; new entries are refused by the clock until the pause and its flat mark are saved. (2) In `syncOrders` a failed or hanging save no longer holds up protection; the save goes to memory at once and is tried again. (3) The outage alert says what is really running and names stocks with no working stop.
+- **Time without a stop, simulator, stop lost at 10:30:10:** database down 10:28 to 10:31, 72 s before and 0 now; to 10:33, 192 s and 0; all day, about 4 h and 0. No sale above the holding in any run.
+- **Group 1:** round 1 (`cb8d5b1`) CHANGES REQUIRED, four findings: a slow database made the worker forget the last `stop` or `resume` it had read; the flat mark could stay unwritten, so `go` was refused; alerts untrue in some states; four uncaught breaks. **Round 2 (`54d0e15`) PASS.** Suite 3,381 of 3,381 in the author's run and the review; the throwaway merge with pick 1's fix 3,421 of 3,421. Breaks in round 2: 18 of 19 caught; the survivor cannot change behaviour today.
+- **On normal days too:** the order sync's saves, the `closeout_result` row and the timed-out stops' save are not waited on; the clock's entry block runs from a pause's time until its flat mark (no entry allowed today was found refused for more than seconds); the stop flag is read once a sweep, not twice.
+- **New alert:** order records that cannot be saved, at most every 10 minutes (it replaces `Step "risk" failed`).
+- **What bounds the retries:** pause saves follow the close-out's own tries (20 s growing to 60 s, until the regular close-out); order saves wait 2 s doubling to 30 s (the existing loop).
+- **A cost the review measured:** with a very slow database (15 to 29 s an answer), shares from a late fill after the account was flat took 54 to 164 s to be sold, against 53 to 101 s in the base. Such a fill normally has its own stop.
+- **Not covered:** a worker restarted during an outage has no day record, so no mid-day sale until the database answers; `stop` and `flatten` are not read during an outage.
+- **Size:** about 390 lines changed in the worker, not the 60 to 100 the proposal guessed. Its test file adds about 2 to 3 minutes to a run of the suite.
+- **Optional later (tests only):** a test for the surviving break. A rare wording case: `whatRuns` says the loss stop is running on any approved day in session, untrue if arming had failed too.
+
+**Two proposals for Michael, not built (new money behavior, group 1, each needs a yes):**
+1. **The regular close-out when the database hangs.** Its exact-time timer is not set from memory while a pass hangs, so that close-out can start late. Measured with first sales accepted: the same as today; with first sales refused and a 10 to 30 s hang: from 65 s earlier to 20 s later than today's code. The change would set that timer from memory too.
+2. **`resume` after a loss stop, then a database failure.** The worker forgets the `resume` and sells whatever is held (after 7 s in the review's case; today's code does the same after 12 s). The change would remember the `resume`, so the loss stop would sell again only if the loss reached the limit again.
+
+**Guard refusals:** none. **Slips:** long outputs saved by the harness outside the project (none opened), reads without the time-limit script, a process list of the whole Mac by the reviewer, one hung test process of the author's (stopped by its id).
