@@ -332,3 +332,31 @@ Two observations, not faults. (a) The trail's "12 a minute" limit held back 4 wa
 - Nothing was changed. Every command ran in the foreground and ended; no process of mine is left running.
 
 (End of the analyst's report.)
+
+## The switch-back is live: v81, close-out at 15 (written 12:13 PM CT Thursday 2026-12-24, from the clock)
+
+Paper trading only. Research input for a human decision, never an instruction to act.
+
+- **Deployed as v81:** `main` at `a43b02b` (on GitHub before the deploy), exit 0 at 18:11:46.920Z (12:11 PM CT), through `offhours-deploy.mjs` (blob `4fbd02c12f64`) from a clean clone; image `deployment-01MAMKYSN3Y9RJVP51MNQF185H`; Fly shows v81 complete and the machine started. No go-ahead was needed: the market closed at 12:00 PM CT and the daily summary was stored at 12:05:08.
+- **Before it:** `git diff 33d4afa main -- stacks/cyrus scripts .githooks` empty; full suite 3,237 of 3,237 and the type check clean; Alpaca flat, no open orders; the stop flag off. It waited for Monday's limits post (12:10:04 PM CT), so the restart could not disturb it.
+- **`worker_started` (18:11:39.625Z):** `closeoutMinutesBeforeClose` 15, `firstEntriesGapSeconds` 3, `liveListTime` 25, `firstEntryMinutesAfterOpen` 30, `liveListSize` 30, `maxOpenPositions` 20, `listCheck` on, `trendPreset` aggressive, `shadowWatch` on. Against v80's start row only the close-out changed. No `setting_invalid` row.
+- **v81 is more than v80 with another close-out time.** It also carries what `main` had already: the short-position checks, the open-orders page guard, the emergency close-out's further tries, the messaging cleanups, three alert wordings and the `status` items. All were reviewed; they are live for the first time.
+- **Rollback marker:** none for v81 yet (it has not traded). Until it has one: `rollback-v79`, `rollback-v78`, `rollback-v77`, `rollback-v74`. v80 is never a target.
+
+## The 2:30 comparison (run 12:09 PM CT Thursday 2026-12-24)
+
+Its own output, from `closeout-compare.mjs` at `e8bed5e`; seven order files, all `complete: true`. The regular close-out only; the script's cautions apply.
+
+| Measure | 2:30 days (30 minutes before the close) | 2:45 days (15 minutes before) |
+|---|---|---|
+| Days | 2026-12-16, 2026-12-22, 2026-12-23, 2026-12-24 | 2026-12-17, 2026-12-18, 2026-12-21 |
+| Days with nothing held (no times) | 2026-12-24 | 2026-12-18 |
+| Positions | 18 median, 11 to 22 (3 days) | 11 median, 2 to 20 (2 days) |
+| Time to last sale | 5.48 s median, 3.53 to 5.99 (3 days) | 5.66 s median, 4.85 to 6.48 (2 days) |
+| Time to confirmed flat | 7.21 s median, 5.16 to 8.53 (3 days) | 11.54 s median, 10.79 to 12.30 (2 days) |
+| Worst time without a stop | 2.14 s median, 1.82 to 3.92 (3 days) | 1.23 s median, 0.78 to 1.68 (2 days) |
+| Leftovers, market sales, market sales below the stop | none | none |
+| The last session's result (days with entries) | +$7.51 median, +$4.03 to +$50.66 (3 days) | -$12.97 median, -$19.17 to -$6.76 (2 days) |
+
+- **It does not settle which time is better:** three days against two, 2 to 22 positions. The list, the entry time and the position cap changed on 2026-12-18 and the sale lines on 2026-12-22, between the days compared.
+- **The builder's reading (inferred):** nothing here is a reason to leave 2:45. Speed of selling is about the same; the slower "confirmed flat" on the 2:45 days rests on two days, one of them with 2 positions.
