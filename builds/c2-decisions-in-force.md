@@ -2659,6 +2659,14 @@ On the paper-test proposal:
 Record all of this in the decisions file.
 <!-- copy ends -->
 
+### 240. 2026-12-23 evening about 8:34 PM CT, live log: "Michael's yes to the pick 1 fix and the database outage fix (Wednesday 2026-12-23, evening; received about 8:34 PM CT by `date` 21:34 Eastern), saved verbatim"
+
+Builder's note (not Michael's words): In force: two builds approved, each on its own branch, group 1, unmerged until after the switch-back of Thursday 2026-12-24. Fix 1 (pick 1 of entry 238, row 8 of `builds/live-readiness.md`): a stock's record closes on its exits' sales only after its entry has finished buying. Fix 2, the database outage: sell at the pauses even without the database (new entries held in memory until the pause is saved), keep protecting stocks when a save fails, and correct the alert. The full proposals are in the live log, "Entry 238's picks so far, and the row check" and "The database outage gap: confirmed in the simulator; a proposal, not built"; anything beyond them needs Michael's yes first.
+
+<!-- copy begins: Michael's words -->
+Yes to 1 and 2: build the pick 1 fix and the three-part database outage fix, each on its own branch, group 1, unmerged until after Thursday's switch-back. Record it in the decisions file.
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).

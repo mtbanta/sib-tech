@@ -1035,3 +1035,19 @@ Record all of this in the decisions file.
 ```
 
 **Builder's reading (not Michael's words):** neither paper test runs. Test B is on hold with no date; it comes back to Michael once Alpaca has answered, and it would still need their yes for that run. The question goes into question 2 of Alpaca message 1. Item 2 of the checklist is marked on `live-readiness-2026-12-22`, where that item was last corrected. Item 3 agrees with entry 212 (fix 3, a buy to cover, is held) and adds that no buy-back script is built. The two other open questions, the one-line fix for pick 1 and the database outage fix, are not answered by this message; nothing is built for them.
+
+## Michael's yes to the pick 1 fix and the database outage fix (Wednesday 2026-12-23, evening; received about 8:34 PM CT by `date` 21:34 Eastern), saved verbatim
+
+```
+Yes to 1 and 2: build the pick 1 fix and the three-part database outage fix, each on its own branch, group 1, unmerged until after Thursday's switch-back. Record it in the decisions file.
+```
+
+The two questions it answers, as the builder put them:
+
+```
+1. Do you approve building the one-line fix for pick 1, so a stock's record closes on its exits' sales only after its entry has finished buying?
+
+2. Do you approve building the three-part database outage fix, on its own branch: sell at the pauses even without the database, keep protecting stocks when a save fails, and correct the alert?
+```
+
+**Builder's reading (not Michael's words):** fix 1 is proposal d1 in "Entry 238's picks so far, and the row check" above, on `leftover-watch-2026-12-23` with its 15 tests. Fix 2 is the three-part proposal in "The database outage gap" above, on its own new branch from the next release's code (`6b26971`). Anything either build turns out to need beyond those words comes back to Michael first. Both merge last, after the switch-back is deployed and verified, the full suite after each.
