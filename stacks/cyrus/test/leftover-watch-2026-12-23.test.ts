@@ -1,6 +1,7 @@
 // Michael's pick of 2026-12-23 (builds/c2-decisions-in-force.md, entry 238): "Keep watching an older leftover's unprotected shares after a newer
-// entry opens in the same stock (row 8)". The known route was closed on 2026-12-15 (entry 192). These tests pin what is left TODAY, before any
-// money code is written. Tests only; no running code changes.
+// entry opens in the same stock (row 8)". The known route was closed on 2026-12-15 (entry 192). These tests were written before any
+// money code, to pin what was left. Route 3 was then closed in src/risk.ts, syncOrders (Michael's yes, entry 240: a record closes on its exits'
+// sales only once its entry has finished buying); its tests are requirements now. The other open routes are unchanged.
 //
 // For a second entry on a stock BOTH locks must open: A, the gate's view shows no shares of it; B, no open record of it.
 //   OPEN ROUTE: a test that pins current behaviour in which older shares end up unwatched. Each needs something to be wrong or to behave in a way
@@ -19,7 +20,7 @@ import { OrderGate } from "../src/gate.ts";
 import type { Order } from "../src/alpaca-trading.ts";
 import type { Signal } from "../src/strategy.ts";
 import type { OrderRecord } from "../src/store.ts";
-import { syncOrders } from "../src/risk.ts";
+import { SyncMemory, syncOrders } from "../src/risk.ts";
 import { ensureDay } from "../src/morning.ts";
 import { MemoryStore } from "../src/store.ts";
 import { BrokerView } from "../src/broker-view.ts";
@@ -75,7 +76,7 @@ async function setup() {
   const closed = async (id = e1.clientOrderId) => Boolean((await store.getOrder(id))!.closedAt);
   const sells = () => broker.calls.filter((c) => c.fn === "submitSell").map((c) => (c.args[0] as { qty: number }).qty);
   const entries = () => broker.count("submitEntry");
-  return { store, broker, clock, view, handler, enter, e1, freshView, holds, sync, closed, sells, entries };
+  return { deps, store, broker, clock, view, handler, enter, e1, freshView, holds, sync, closed, sells, entries };
 }
 type S = Awaited<ReturnType<typeof setup>>;
 
@@ -121,21 +122,111 @@ test("OPEN ROUTE 2 (needs TWO gaps in the live updates: no position_qty, and a r
   }
 });
 
-test("OPEN ROUTE 3 (every figure right; needs an exit that sells while its entry is still filling, seen strongly against once and never for on paper): 8 of 20 bought, all 8 sold, the sync closes the record, a second entry goes out, and the first one's later 12 are never watched", async () => {
+// Route 3: 8 of 20 bought and all 8 sold while the entry can still buy 12 (seen strongly against once and never for on paper).
+const stillBuying = (s: S, status = "partially_filled", legs = [tp({ status: "held" }), stop({ filledQty: 8, status: "partially_filled" })]): Order =>
+  entryAt(s, s.e1, legs, { status, filledQty: 8, filledAt: null });
+
+test("ROUTE 3 CLOSED (entry 240): 8 of 20 bought, all 8 sold, the entry still filling: the record stays open, a second entry is refused, and the later 12, once without exits, are sold", async () => {
   const s = await setup();
   await s.holds(0); // Alpaca's true count: 8 bought, 8 sold
-  s.broker.orders = [entryAt(s, s.e1, [tp({ status: "held" }), stop({ filledQty: 8, status: "partially_filled" })], { status: "partially_filled", filledQty: 8, filledAt: null })];
+  s.broker.orders = [stillBuying(s)];
   await s.sync(true);
-  assert.equal(await s.closed(), true, "the record closes though the entry can still buy 12");
-  assert.equal(await s.enter(), "sent");
-  assert.equal(s.entries(), 2);
-  // The first entry then fills its last 12 and its exits end. (The second has not filled.)
+  assert.equal(await s.closed(), false, "the entry can still buy 12");
+  assert.equal(await s.enter(), WORKING);
+  assert.equal(s.entries(), 1);
+  // The entry then fills its last 12 and its exits end.
   await s.holds(12);
   s.clock.ms += 60_000;
   s.broker.orders = [entryAt(s, s.e1, [tp({ status: "canceled" }), stop({ filledQty: 8, status: "canceled" })])];
   await s.sync(true);
-  assert.deepEqual(s.sells(), [], "nothing acts on its 12 shares");
+  assert.deepEqual(s.sells(), [12], "its 12 shares are watched and sold, no more than those");
+  assert.equal(s.entries(), 1);
 });
+
+test("ROUTE 3 CLOSED: the later 12 under a live stop are left alone and watched (record open, second entry refused, nothing sold), and the record closes when that stop has sold them", async () => {
+  const s = await setup();
+  await s.holds(0);
+  s.broker.orders = [stillBuying(s)];
+  await s.sync(true);
+  await s.holds(12);
+  s.clock.ms += 60_000;
+  s.broker.orders = [entryAt(s, s.e1, [tp({ status: "held" }), stop({ filledQty: 8, status: "partially_filled" })])];
+  await s.sync(true);
+  assert.equal(await s.closed(), false);
+  assert.deepEqual(s.sells(), []);
+  assert.equal(await s.enter(), HELD);
+  await s.holds(0);
+  s.broker.orders = [entryAt(s, s.e1, [tp({ status: "canceled" }), stop({ filledQty: 20, status: "filled" })], {}, 1_000)]; // a fill 1 s old: only the count can close it
+  await s.sync(true);
+  assert.equal(await s.closed(), true);
+  assert.equal(await s.enter(), "sent", "the stock is free again");
+});
+
+test("ROUTE 3 CLOSED: 7 more bought while the entry is STILL filling (15 of 20, 8 sold), with both exits ended: those 7 are sold in that sync, and the record stays open", async () => {
+  const s = await setup();
+  await s.holds(0);
+  s.broker.orders = [stillBuying(s)];
+  await s.sync(true);
+  await s.holds(7);
+  s.clock.ms += 10_000;
+  s.broker.orders = [entryAt(s, s.e1, [tp({ status: "canceled" }), stop({ filledQty: 8, status: "canceled" })], { status: "partially_filled", filledQty: 15, filledAt: null })];
+  await s.sync(true);
+  assert.deepEqual(s.sells(), [7]);
+  assert.equal(await s.closed(), false);
+});
+
+test("ROUTE 3 CLOSED: a stuck report about the shares already sold ends when they are gone, though the record stays open: it gets its closing line and never becomes a 5 minute alert about later shares under a live stop", async () => {
+  const s = await setup();
+  const said: string[] = [];
+  const mem = new SyncMemory();
+  const sync = async () => syncOrders({ ...s.deps, syncMemory: mem, say: (async (_c: string, text: string) => (said.push(text), true)) as any }, (await s.store.getDay(D))!, { protect: true });
+  mem.stuck.set(s.e1.clientOrderId, { symbol: "AAA", since: s.clock.ms, nextAt: s.clock.ms + 30_000, delayMs: 30_000, alerted: true, escalated: false, lastTriedAt: s.clock.ms, why: "" });
+  await s.holds(0);
+  s.broker.orders = [stillBuying(s)];
+  await sync();
+  assert.equal(await s.closed(), false);
+  assert.equal(mem.stuck.size, 0);
+  assert.equal(said.length, 1);
+  assert.match(said[0]!, /AAA: no longer held/);
+  await s.holds(12);
+  s.clock.ms += 6 * 60_000;
+  s.broker.orders = [entryAt(s, s.e1, [tp({ status: "held" }), stop({ filledQty: 8, status: "partially_filled" })])];
+  await sync();
+  assert.equal(said.length, 1, "no alert about the 12, whose stop is live");
+  assert.deepEqual(s.sells(), []);
+});
+
+// The stock is still shown held in each (by someone else's 5 shares), so "position gone" cannot close the record: only the count can.
+for (const [status, bought] of [["filled", 20], ["canceled", 8], ["expired", 8], ["rejected", 8], ["done_for_day", 8], ["replaced", 8]] as const) {
+  test(`ROUTE 3 CLOSED: a record kept open while its entry was filling closes at the first sync that shows the entry ${status} with ${bought} of 20 bought and all sold`, async () => {
+    const s = await setup();
+    await s.holds(5);
+    s.broker.orders = [stillBuying(s)];
+    await s.sync(true);
+    assert.equal(await s.closed(), false);
+    s.clock.ms += 10_000;
+    s.broker.orders = [entryAt(s, s.e1, [tp({ status: "canceled" }), stop({ filledQty: bought, status: bought === 20 ? "filled" : "canceled" })], { status, filledQty: bought, filledAt: null })];
+    await s.sync(true);
+    assert.equal(await s.closed(), true, "it never stays open for ever");
+    assert.deepEqual(s.sells(), []);
+  });
+}
+
+for (const status of ["partially_filled", "pending_cancel"]) {
+  test(`ROUTE 3 CLOSED: an entry shown ${status}, all it bought so far sold and both exits ended, is kept open with no lookup, no sale and no unprotected mark, sync after sync`, async () => {
+    const s = await setup();
+    await s.holds(5); // (someone else's: a false mark would show)
+    for (let i = 0; i < 3; i++) {
+      s.clock.ms += 10_000;
+      s.broker.orders = [stillBuying(s, status, [tp({ status: "canceled" }), stop({ filledQty: 8, status: "canceled" })])];
+      const r = await s.sync(true);
+      assert.deepEqual(r.unprotected, []);
+      assert.equal(await s.closed(), false);
+    }
+    assert.equal(s.broker.count("findOrderByClientId"), 0);
+    assert.deepEqual(s.sells(), []);
+  });
+}
 
 test("OPEN ROUTE 4 (needs this worker's clock 10 s or more ahead of Alpaca's): positions read just before the fill, orders just after, so the fill looks 11 s old; the record closes with every share held, and a view from before the fill lets a second entry out", async () => {
   for (const aheadMs of [11_000, 9_000]) {

@@ -1303,8 +1303,13 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
       await d.say("commands", `Alpaca rejected the entry for ${s.symbol}.`);
     }
     if (!(o.filledQty > 0)) continue;
-    // Closed: its exit leg has filled for the whole quantity, or the position is no longer held at all.
-    // Closed: its exit leg has filled for the whole quantity, or the position is gone. "Gone" counts only when the entry order is
+    // Michael's yes of 2026-12-23 (entry 240 of builds/c2-decisions-in-force.md): a record closes on its exits' sales only once its entry has
+    // finished buying. While Alpaca shows the entry in a status that can still execute (OPEN_STATUSES), exits that sold all it bought SO FAR
+    // leave the record open: nothing is sent, the gate refuses a second entry in the stock, and shares it buys later are watched as usual (what
+    // is remembered of the sold shares, such as a stuck report, is cleared below as at a close, so it never carries over to the later ones).
+    // Every ended status (filled, canceled, expired, rejected, done_for_day, replaced) is outside that set and closes, as before.
+    const stillBuying = OPEN_STATUSES.has(o.status); // (never true with goneForGood, which needs a final entry)
+    // Closed: its entry has finished buying and its exits sold all it bought, or the position is gone. "Gone" counts only when the entry order is
     // final (not still working at Alpaca) and its fill is clearly old: the orders and positions are read at nearly the same
     // moment, and an entry that fills between the two reads would otherwise look closed. An unknown fill time is treated as
     // recent unless the entry itself is more than a minute old.
@@ -1318,11 +1323,11 @@ export async function syncOrders(d: RiskDeps, day: DayRecord, opts: SyncOptions 
     const fillAge = ageAtRead(o.filledAt) ?? ageAtRead(s.createdAt ?? null);
     const goneForGood = !held.has(s.symbol) && orderFinal && fillAge !== null && (o.filledAt ? fillAge >= 10_000 : fillAge > 60_000);
     if (exitFilledQty(o) >= o.filledQty - 1e-9 || goneForGood) {
-      await d.store.updateOrder(s.clientOrderId, { closedAt: d.now().toISOString() });
+      if (!stillBuying) await d.store.updateOrder(s.clientOrderId, { closedAt: d.now().toISOString() });
       (opts.loop as { forget?: (id: string) => void } | undefined)?.forget?.(s.clientOrderId);
       mem.bareSeen.delete(s.clientOrderId);
       mem.lastSeen.delete(s.clientOrderId);
-      dropFreshStop(d, mem, s.clientOrderId, "its entry closed (its shares are gone)", nowMs);
+      dropFreshStop(d, mem, s.clientOrderId, stillBuying ? "its shares are gone (its entry is still buying)" : "its entry closed (its shares are gone)", nowMs);
       if (!opts.loop?.busy(s.clientOrderId)) await resolveStuck(d, mem, s.clientOrderId, "no longer held");
       continue;
     }
