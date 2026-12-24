@@ -1495,8 +1495,8 @@ export class Worker {
   }
 
   // True while the stop flag is on for the daily loss stop. The flag itself decides, so Michael's `resume` ends it and the
-  // missing-exit check watches again (round 8 review). Only if the flag cannot be read does this process's memory that the
-  // loss stop fired today count, as in enforceDailyLoss. An owner's plain `stop` does not count: positions then keep their
+  // missing-exit check watches again (round 8 review). Only if the flag cannot be read do its last copy and this process's memory that the
+  // loss stop fired today count (lossStopFromCopy), as in enforceDailyLoss. An owner's plain `stop` does not count: positions then keep their
   // exits, and the missing-exit check must keep watching them.
   private async lossStopInForce(date: string): Promise<boolean> {
     let flag: StopFlag | null;
@@ -1613,8 +1613,8 @@ export class Worker {
     if (!approved) return "Today is not approved for trading, so there are no entries. The day's close-out runs at its time.";
     if (this.middayOwnsSellingAt(day, now)) return `I keep running the daily loss stop, the mid-day close-out, ${aside}, and the day's close-out from the copy in memory.`;
     if (this.lossStopFromCopy(day.tradeDate)) return "The daily loss stop is in force: it sells whatever is still held, and the missing-exit check stands aside meanwhile. The day's close-out runs at its time.";
-    // After a `resume`, enforceDailyLoss still sells while it cannot read the flag, if the loss stop fired in this process.
-    const fired = this.lossMemory.firedDate === day.tradeDate ? " (it fired earlier today, so while the database fails it sells whatever is still held)" : "";
+    // Here the last copy of the flag shows that a `resume` ended it (entry 241), so enforceDailyLoss only checks the loss again.
+    const fired = this.lossMemory.firedDate === day.tradeDate ? " (it fired earlier today and was ended by your `resume`; it sells again only if the loss is at or past the limit)" : "";
     return `I keep running the daily loss stop${fired}, the missing-exit check and the day's close-out from the copy in memory.`;
   }
   private closeoutDoneFlat(day: DayRecord): boolean {
