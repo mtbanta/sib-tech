@@ -7,8 +7,8 @@ Paper trading only. Research input for a human decision, never an instruction to
 1. **Open Alpaca** (website or app, the paper account). Look at Positions and open Orders. If both are empty, nothing is at risk now: do steps 2 to 4, then tell the builder.
 2. **Type `status`** in the Discord channel `commands`. Wait about a minute.
 3. **If it answers, the worker is alive.** Any reply counts, even "That command failed". To get out now, type `flatten` and wait up to 2 minutes for its result (see "If the worker answers"). Otherwise let it run. Do not type `stop`: it turns off the daily loss stop.
-4. **If it does not answer,** check the table. If the table says the worker is alive or may be alive, do not type `stop`. Otherwise treat it as dead: type `stop` (it is read when the worker returns, before it can buy), and cancel open **buy** orders by hand at Alpaca. **If the worker answers later, your `stop` has turned off the daily loss stop.** Type `flatten` to get out, or `resume` to turn the loss stop back on (it also allows buying).
-5. **Sell unprotected positions first** (see "Is a position protected?"). `status` not answered: now. Answered: refresh for about a minute first, because the worker normally fixes them itself.
+4. **If it does not answer,** check the table. If the table says the worker is alive or may be alive, do not type `stop`. Otherwise treat it as dead: type `stop` (it is read when the worker returns, before it can buy), and cancel open **buy** orders by hand at Alpaca. **If the worker answers later, your `stop` has turned off the daily loss stop, unless it had already fired today.** Type `flatten` to get out. Type `resume` only if `status` shows "Stop flag: ON" followed by "owner command": it turns the loss stop back on, and also allows buying.
+5. **Sell unprotected positions first** (see "Is a position protected?"). `status` not answered: now. Answered: refresh for about a minute first, because the worker normally fixes them itself. **If the alert "I cannot read today's record from the database" came in the last 15 minutes,** the worker is alive but cannot read you: follow section 3 instead.
 6. **Worker dead or not sure:** sell everything by hand, starting **no later than 2:30 PM (half day 11:30 AM)**.
 7. **Worker alive:** let its close-out run. Check Alpaca at **2:50 PM (half day 11:50 AM)** and sell what is left by hand.
 8. **Everything must be sold before 3:00 PM (half day 12:00 PM).** The protective orders end at the close.
@@ -24,7 +24,7 @@ Before any sale by hand, look for an open **market** sale on that stock. If ther
 | "I have not been able to read your commands for 2 minutes" (posted once) | Alive, but not reading you; no new buying | Section 3 |
 | "I could not check the daily loss stop", or Alpaca will not load | Alpaca trouble. The worker may be alive but slow to answer | Do not type `stop`. Section 4. If Healthchecks is also "down" and no worker alert has come for 15 minutes, treat it as dead: step 4 |
 | Discord will not load, or is silent in market hours | Discord or the worker is down | Section 5 |
-| "the mid-day close-out is NOT FLAT yet" (or "the second mid-day close-out") | The worker is still selling and keeps trying | Wait and watch Alpaca |
+| "the mid-day close-out is NOT FLAT yet" (or "the second mid-day close-out") | The worker is still selling and keeps trying | Wait and watch Alpaca. If it also says the database did not answer: section 3, step 2 |
 | "NOT FLAT N minutes into the close-out" | Its sales are sent, not filled yet | Wait and watch Alpaca |
 | "NOT FLAT after the close-out" | Shares are still held near the close | Look at Alpaca. Market sale open: wait. None open: sell by hand now |
 | "NOT FLAT and the market is closed", or "positions are held outside the session" | Held with no protection | "If you miss the close" |
@@ -46,7 +46,9 @@ Before any sale by hand, look for an open **market** sale on that stock. If ther
 - **`flatten`** stops new buying and sells everything, in **one attempt**. Wait for its result in `commands`, up to about 2 minutes (my suggestion). "the account is flat" or "Sold everything": check Alpaca, done. "the account is not flat yet", or no result: sell what is left by hand. Its stops may be gone.
 - **`stop`** blocks new buying and cancels unfilled purchases. Positions keep their stops at Alpaca and are sold at the close-out. **If the loss stop has not fired yet, it no longer runs after your `stop`.** Use it with positions open only if you will watch the loss yourself.
 - **If the loss stop has already fired** ("Daily loss stop reached"), buying is already off and you do not need `stop`. Since v82 (2026-12-24) a `stop` or `flatten` typed then no longer ends its retries: it stays in charge and keeps selling what is left, until you type `resume`. After a rollback to an older release, a `stop` would end them again.
-- **If a dead or slow worker reads your `stop`,** the loss stop is off (`status` shows "Stop flag: ON"). Choose: `flatten` to get out, or `resume` to turn the loss stop back on. `resume` also allows buying again. If the day's loss is already past your limit, the loss stop will then sell everything.
+- **If a dead or slow worker reads your `stop`,** type `status` and read the words after "Stop flag: ON":
+  - **"owner command":** the loss stop is off. Type `flatten` to get out, or `resume` to turn it back on. `resume` also allows buying again. If the day's loss is already past your limit, the loss stop will then sell everything.
+  - **"daily loss stop":** it fired today and is still selling. **Do not type `resume`:** that ends its selling and allows buying. Let it sell, or type `flatten`.
 
 ## Selling by hand at Alpaca
 
@@ -80,7 +82,7 @@ Use this when the worker is dead, or for shares it left behind. How Alpaca's but
 
 ## How long is it safe to wait if the worker does not answer?
 
-If it answers, follow steps 3, 5 and 7 of "Do this first" instead. These waits are my suggestions, not tested rules.
+If it answers, follow steps 3, 5 and 7 of "Do this first" instead. **If the alert "I cannot read today's record from the database" came in the last 15 minutes,** the worker is alive but cannot read you: follow section 3 instead. These waits are my suggestions, not tested rules.
 
 - A position with no protection: do not wait.
 - All positions protected, more than an hour to the close-out: about 15 minutes. If `status` answers by then, leave it running. If not, and no alert shows it alive, start selling by hand.
@@ -97,7 +99,7 @@ If it answers, follow steps 3, 5 and 7 of "Do this first" instead. These waits a
 
 **What it does by itself.** After a crash, Fly restarts it. It reads your waiting commands first, checks each position's protection at Alpaca, and carries on. **It may buy again that day** unless your `stop` is on. If it comes back after 10:30, 12:30 or the close-out time, it may at once sell everything that was still due to be sold. If it is frozen but not crashed, Fly does not restart it.
 
-**What to do now.** Follow "Do this first". If "Worker started at ..." appears and `status` answers, it is back: stop selling by hand, refresh Alpaca, and if you typed `stop`, choose `flatten` or `resume`. If it keeps restarting, treat it as dead.
+**What to do now.** Follow "Do this first". If "Worker started at ..." appears and `status` answers, it is back: stop selling by hand, refresh Alpaca, and if you typed `stop`, read "If a dead or slow worker reads your `stop`" above before you type `resume`. If it keeps restarting, treat it as dead.
 
 **Stuck** ("my main loop is stuck"). The worker says it still runs the loss stop and, near the close, the close-out. Commands may not be answered. Do not count on it to replace a missing stop: check Alpaca every few minutes and sell unprotected positions by hand. Then check at 2:50 PM (11:50 AM). Do check: the backup close-out now keeps trying until the close (up to 31 tries, at most about a minute apart), but it has never been needed for real.
 
@@ -126,12 +128,14 @@ This section describes v82 (2026-12-24) and later. Its new behavior has been sho
 **What to do now.**
 1. Leave the worker alone. Do not restart it: it could not start again.
 2. Check Alpaca every few minutes. If a position is unprotected, refresh for about a minute first, because the worker normally fixes it. Still unprotected: sell it by hand. Refresh after each cancel: the worker may be selling the same shares.
-3. At 10:30 and 12:30 the worker sells everything, as on any day. "the database did not answer at ..., so I ran its close-out without it. The account is flat" means it worked. Buying stays blocked, and a `go` is refused, until the database has recorded it; an alert says when.
+3. At 10:30 the worker sells everything, as on any day. At 12:30 too, but only on a full day, when trading resumed after 10:30 and no afternoon load window was started. "the database did not answer at ..., so I ran its close-out without it. The account is flat" means it worked. Buying stays blocked until the database has recorded it (a message in `trading` says the close-out is done) and you then type `go`. A `go` typed during the outage is read only afterwards.
 4. If you want out early, sell by hand.
 5. Check Alpaca at 2:50 PM (11:50 AM) and sell what is left. If the worker's passes fail or it is stuck, a backup close-out runs instead and keeps trying until the close.
-6. If no alert has come for 15 minutes, treat it as dead. The database alert repeats about every 10 minutes while the worker is alive.
+6. If no alert has come for 15 minutes, treat it as dead, unless "I can read your commands again" has come: then the outage is over, so type `status`. The database alert repeats about every 10 minutes while the outage lasts and the worker is alive.
 
-**Afterwards.** Any `stop` or `flatten` you typed runs when the database returns. After a `stop`, the loss stop is off unless it had already fired: choose `flatten` or `resume`. If a 10:30 or 12:30 sale was missed, the worker may run it at once, which cancels every open order, yours included: refresh before any further sale by hand.
+**Afterwards.** Any `stop` or `flatten` you typed runs when the database returns. After a `stop`, type `status`. "owner command": the loss stop is off, so choose `flatten` or `resume`. "daily loss stop": it had already fired and is still selling, so do not type `resume`. If a 10:30 or 12:30 sale was missed, the worker may run it at once, which cancels every open order, yours included: refresh before any further sale by hand.
+
+**If you typed `stop` before the outage,** the worker may not be able to read that during it. It then checks the day's loss anyway, and sells everything if the loss is at your limit.
 
 **If the loss stop fired earlier and you typed `resume` before the outage,** the worker remembers it: it sells again only if the day's loss is at or past your limit.
 
@@ -179,7 +183,7 @@ This section describes v82 (2026-12-24) and later. Its new behavior has been sho
 1. **Tell the builder:** what you saw first and when, what you typed, what you sold by hand and when, and whether Alpaca shows no positions and no open orders.
 2. **Do it soon.** Fly keeps only the last 100 log lines. The database holds the orders, events and start-ups it could save; Alpaca holds every order.
 3. **Once Alpaca shows no positions, leave `stop` on** until the builder confirms the records agree. Then type `resume`. It does not clear by itself. **While positions are still open, `stop` means no loss stop:** watch the loss, or type `flatten`.
-4. **A dead worker probably stays dead until after the close.** In market hours the deploy tools need a flat account, a readable database, and either a `stop` the worker has already saved or a finished mid-day pause. A dead worker cannot save your `stop`. After the close, the builder can deploy until 8:00 AM, but only with a flat account, no open orders and a readable database.
+4. **A dead worker probably stays dead until after the close.** In market hours the deploy tools need a flat account, a readable database, and either a `stop` of your own (not the daily loss stop) that the worker has already saved or a finished mid-day pause. A dead worker cannot save your `stop`. After the close, the builder can deploy until 8:00 AM, but only with a flat account, no open orders and a readable database.
 
 **Never:** restart, stop or deploy the worker in market hours without your written yes for that deploy; restart it while the database or Discord is down; give out or paste a key, password or account number, even to the builder in chat.
 
