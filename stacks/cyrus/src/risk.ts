@@ -2174,10 +2174,14 @@ export function learnedGone(mem: Pick<SyncMemory, "liveStopCancelSeenAt">, clien
 // started and ended, its rounds, its timed
 // reads (SaleRead, at most 40, `readsMore`), its looks, pauses, polls and market sales (SaleChecks, sells.ts), its cancels sent and answered,
 // and what it sold. Built only from what the sale returned: no request, no wait; never throws.
-function logMissingExitChecks(d: Pick<RiskDeps, "log" | "now">, s: Pick<OrderRecord, "symbol" | "clientOrderId">, r: LiquidateResult, alsoCancel: readonly string[], pairPart = false): void {
+// Michael's yes of 2026-12-22 (entry 233, records only: "each read's time during a protective sale"): every other one-position protective sale stores the
+// same row as `protective_sale_checks`, with `sale`: "fast" (the quick sale for lost exits), "capped partial" (a capped entry's part, item d of
+// 2026-12-07) or "remainder" (shares left without their stop). So `missing_exit_sale_checks` keeps its meaning and its count.
+function logMissingExitChecks(d: Pick<RiskDeps, "log" | "now">, s: Pick<OrderRecord, "symbol" | "clientOrderId">, r: LiquidateResult, alsoCancel: readonly string[], pairPart = false, other: "fast" | "capped partial" | "remainder" | null = null): void {
   try {
     const c = r.checks;
-    d.log?.("missing_exit_sale_checks", {
+    d.log?.(other ? "protective_sale_checks" : "missing_exit_sale_checks", {
+      ...(other ? { sale: other } : {}),
       symbol: s.symbol,
       clientOrderId: s.clientOrderId,
       ...(alsoCancel.length > 0 ? { alsoCancel: alsoCancel.slice(0, 5).map((x) => x.slice(0, 8)) } : {}),
@@ -2559,7 +2563,7 @@ async function cleanupSale(d: RiskDeps, day: DayRecord, mem: SyncMemory, s: Orde
     ...(timedOutTry ? { waitCancelMs: 500 } : {}),
     ...(extra.fast ? { waitForAlpacaCancel: true, waitCancelMs: FAST_LOST_EXIT_WAIT_MS } : {}),
   });
-  if (kind === "missing" && !extra.fast) logMissingExitChecks(d, s, r, extra.alsoCancel ?? [], extra.pairPart !== undefined);
+  logMissingExitChecks(d, s, r, extra.alsoCancel ?? [], extra.pairPart !== undefined, extra.fast ? "fast" : kind === "missing" ? null : extra.cappedPartial ? "capped partial" : "remainder");
   const soldQty = r.sold.filter((x) => x.symbol === s.symbol).reduce((n, x) => n + x.qty, 0);
   const now = d.now().getTime();
   // Round 2 (group 2's round 1 note, messaging only): the capped lines name another position of the same stock as the cause only when the

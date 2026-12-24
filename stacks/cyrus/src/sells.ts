@@ -556,8 +556,8 @@ export class SellGate {
 
   // What the gate checks sells against: open orders and positions as the broker shows them (read again if the last read is
   // more than a second old). The loss stop's retry uses it to decide what is still unsold, so it checks against the same view.
-  look(): Promise<{ positions: Position[]; open: Order[] }> {
-    return this.read();
+  look(time?: GateReadTimer): Promise<{ positions: Position[]; open: Order[] }> {
+    return this.read(time); // `time`: records only (entry 233)
   }
 
   // `at`: this gate's clock just before the open orders were read (the positions are read after them).
@@ -1406,7 +1406,12 @@ export class Liquidator {
     const held = requestScope.getStore()?.reservation;
     const place: SaleLine = { quick: o.waitForAlpacaCancel === true, toSend: () => (held?.budgeted ? 0 : Math.max(0, SALE_LINE_REQUESTS - (held?.used ?? 0))) };
     if (line !== null) this.linesAsked.add(place);
-    const run = line === null ? turn.then(() => this.run(o, queue)) : turn.then(() => this.runLine(o, queue, line, place));
+    // Records only (Michael, 2026-12-22, entry 233: "each wait between sales"): what it waited behind, as it stood when it asked.
+    const behind = ahead.length > 0 ? { wholeAccount: this.alone !== null, symbols: line === null ? [...this.lines.keys()].slice(0, 10) : this.lines.has(line) ? [line] : [], ...(line === null && this.lines.size > 10 ? { more: this.lines.size - 10 } : {}) } : null;
+    const turned = (): void => {
+      if (behind) this.noteWait("sale_turn_waited", { symbol: line ?? (o.only?.length === 1 ? o.only[0]! : null), reason: o.reason, behind }, queue.askedAtMs);
+    };
+    const run = line === null ? turn.then(() => (turned(), this.run(o, queue))) : turn.then(() => (turned(), this.runLine(o, queue, line, place)));
     const end = run.catch(() => undefined);
     if (line === null) this.alone = end;
     else this.lines.set(line, end);
@@ -1442,6 +1447,15 @@ export class Liquidator {
       w.start();
     }
   }
+  // Records only: one row for a wait that has just ended, `sale_turn_waited` (behind another sale) or `sale_line_waited` (for Alpaca's room; a sale
+  // can have both, one after the other). No request, no wait; never throws.
+  private noteWait(event: "sale_turn_waited" | "sale_line_waited", fields: Record<string, unknown>, fromMs: number): void {
+    try {
+      this.d.log?.(event, { ...fields, from: new Date(fromMs).toISOString(), waitedMs: Math.max(0, this.d.now().getTime() - fromMs) });
+    } catch {
+      // logging only
+    }
+  }
   private async runLine(o: LiquidateOptions, queue: { queued: boolean; askedAtMs: number }, symbol: string, line: SaleLine): Promise<LiquidateResult> {
     let waitedFrom: number | null = null;
     if (this.lineMayStart(line)) this.linesRunning.add(line);
@@ -1451,7 +1465,7 @@ export class Liquidator {
       await new Promise<void>((go) => this.waitingForRoom.push({ line, start: go }));
     }
     try {
-      if (waitedFrom !== null) this.d.log?.("sale_line_waited", { symbol, reason: o.reason, waitedMs: Math.max(0, this.d.now().getTime() - waitedFrom) });
+      if (waitedFrom !== null) this.noteWait("sale_line_waited", { symbol, reason: o.reason }, waitedFrom);
       return await this.run(o, queue);
     } finally {
       this.linesRunning.delete(line);
@@ -1627,11 +1641,11 @@ export class Liquidator {
     const cview = async () => {
       if (!cheapView) {
         this.d.gate.invalidate();
-        cheapView = await this.d.gate.look();
+        cheapView = await this.d.gate.look((what, f, pagesOf) => timedRead(what, f, pagesOf));
       }
       return cheapView;
     };
-    // Item 1 of 2026-11-21: the plain reads are timed (the cheap retry's one look is never a close-out's and is not timed).
+    // Item 1 of 2026-11-21: the plain reads are timed (the cheap retry's one look too, and the entry's own recount below: entry 233).
     const heldNow = async (): Promise<Position[]> => {
       const ps = (cheapOk ? (await cview()).positions : await timedRead("positions", () => this.d.broker.listPositions())).filter((p) => !only || only.has(p.symbol));
       // The short-position check (fixes 1 and 2): this read's shorts are noted and kept for the caller's wording. Reads nothing more.
@@ -2795,7 +2809,7 @@ export class Liquidator {
         const goesOn = stillHolding && !(waited >= waitMs) && !(own && !cancelledInAttempt);
         try {
           // Decision 2 of 2026-11-25 (logging only): what this look showed, and whether the wait goes on. The cheap retry's look reuses the
-          // sell gate's one read (made, untimed, before the wait), so its read times are null, not 0.
+          // sell gate's one read (made before the wait; its times are in the stored reads), so its read times are null, not 0.
           if (checks) for (const sym of symbols) noteLook(lookOf(round, "wait", lookAt, cheapOk ? null : openReadAt - lookAt, cheapOk ? null : this.d.now().getTime() - openReadAt, sym, held, openOrders, freeNow(sym), leftNow(sym), goesOn));
           if (coChecks) noteCoLook(round, "wait", lookAt, openReadAt - lookAt, this.d.now().getTime() - openReadAt, symbols, held, openOrders, goesOn, false, waited >= waitMs); // decision 2 of 2026-12-03
         } catch {
@@ -3018,7 +3032,7 @@ export class Liquidator {
               ownRecounted = true;
               let n: number | null = null;
               try {
-                n = await o.ownRecount();
+                n = await timedRead("orderLookup", () => o.ownRecount!());
               } catch {
                 n = null; // unknown: the sale goes on as before
               }
