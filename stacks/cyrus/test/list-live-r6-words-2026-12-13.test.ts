@@ -117,7 +117,7 @@ test("P5 (finding 3): a mid-day re-arm after a pause re-screen cleared the hold:
   r.broker.clock = OPEN_CLOCK;
   await r.at("14:45:00");
   await settle();
-  assert.match(r.said("commands").find((t) => t.startsWith("Armed for")) ?? "", /; first entry 8:45 AM CT, after the live list\./, "the morning's Armed line, before the list step");
+  assert.match(r.said("commands").find((t) => t.startsWith("**Armed for")) ?? "", /\n- First entry 8:45 AM CT, after the live list$/, "the morning's Armed line, before the list step");
   await firstPause(r);
   assert.ok(!listHoldOn(await store.getDay(D)), "the re-screen's list cleared the hold");
   r.ownerSays("go", "16:40:00");
@@ -126,9 +126,9 @@ test("P5 (finding 3): a mid-day re-arm after a pause re-screen cleared the hold:
   const n = r.said("commands").length;
   r.ownerSays("cap 1", "17:00:00");
   for (const t of ["17:00:05", "17:00:10", "17:00:20"]) { await r.at(t); await settle(); }
-  const armed = r.said("commands").slice(n).filter((t) => t.startsWith("Armed for"));
+  const armed = r.said("commands").slice(n).filter((t) => t.startsWith("**Armed for"));
   assert.equal(armed.length, 1, JSON.stringify(r.said("commands").slice(n)));
-  assert.doesNotMatch(armed[0]!, /no live list|no entries until|first entry/);
+  assert.doesNotMatch(armed[0]!, /no live list|no entries until|first entry/i);
 });
 
 test("pin (builder's break w12): the first pause still on at 12:31 after its re-screen failed: the second pause is no longer promised", async () => {

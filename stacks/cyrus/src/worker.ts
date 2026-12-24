@@ -23,7 +23,7 @@ import { MoveWatch } from "./moved-take-profit.ts";
 import { CancelSeen } from "./cancel-seen.ts";
 import { EndedReports } from "./ended-reports.ts";
 import type { Order, RiddenStall } from "./alpaca-trading.ts";
-import { formatLiveList } from "./universe.ts";
+import { changeWords, clockSpan, listPost, sessionDone } from "./message-look.ts";
 import { priceCeilingFor, priceSkipLine } from "./screen.ts";
 import type { Settings } from "./config.ts";
 import { closeOut, type CloseoutOptions } from "./closeout.ts";
@@ -37,9 +37,9 @@ import { bracketAt } from "./bracket.ts";
 import { CAPPED_WAIT_MS, cappedAt, cappedEntryAt } from "./capped.ts";
 import { PRESETS, WATCH_PASS_SLACK_MS, WATCH_POLL_MS, prevListTimes, shadowCushion, wouldBeList, type ShadowWatch } from "./shadow-watch.ts";
 import { EMPTY_WATCH_SET_DETAIL, LIST_HOLD_PHASE, LIST_TIME_MARK_PHASE, LIST_WRITER_WORDS, LIST_WRITTEN_PHASE, NO_WATCH_SET_PREFIX, holdPhase, holdSession, listHoldOn, listMarkValue, listMarked, listWrittenValue, writtenPhase, type HoldSession, type ListWriter } from "./list-hold.ts";
-import { flatNextLine, heldDeployUntil, heldLine, firstListEmpty, heldForSecondTime, pauseListMarkPhase, pauseListMarkValue, pauseListMarked, pauseWindow, resumedBeforeListView, type PauseWindow, PAUSE_LAST_GOOD_WITHIN_MS, lastReadFailedLine } from "./pause-list.ts";
+import { flatNextShort, heldDeployUntil, heldLine, firstListEmpty, heldForSecondTime, pauseListMarkPhase, pauseListMarkValue, pauseListMarked, pauseWindow, resumedBeforeListView, type PauseWindow, PAUSE_LAST_GOOD_WITHIN_MS, lastReadFailedLine } from "./pause-list.ts";
 import { TURN_DOWN_CONTROL, isSuperseded, laterListOn, latestListBy, parseTurnDownState, sameList, type TurnDownState } from "./turn-down.ts";
-import { LIST_STEP_LATEST_MS, LIST_STEP_WAITS_MS, LIST_TIME_PHASE, PROVISIONAL_STREAM_SIZE, SWITCH_SETTLE_MS, WATCH_SET_CONTROL, WATCH_SET_WAITS_MS, listSkipsLine, type OpenWatch } from "./after-open.ts";
+import { LIST_STEP_LATEST_MS, LIST_STEP_WAITS_MS, LIST_TIME_PHASE, PROVISIONAL_STREAM_SIZE, SWITCH_SETTLE_MS, WATCH_SET_CONTROL, WATCH_SET_WAITS_MS, listSkipsLine, listSkipsShort, type OpenWatch } from "./after-open.ts";
 import { r1On } from "./r1.ts";
 import { CLOSEOUT_QUIET_MS, TRAIL_CAPPED, isUncappedEntry, stopInForce, Trail, trailStateKey, trailUsed, uncappedTakeAt } from "./trail.ts";
 import { RiddenLog, STALE_SIGNAL, StallLog } from "./stall-log.ts";
@@ -581,7 +581,8 @@ export class Worker {
       governor: deps.governor,
       now: deps.now,
       say: (c, t) => this.say(c, t),
-      note: (line, kind) => this.digest.add(line, kind),
+      // (An accepted entry is counted by its id, from the gate's answer: onTrade.)
+      note: (line, kind) => (kind === "entry" ? undefined : this.digest.add(line, kind)),
       log: (e, data) => deps.log?.("info", e, data),
       entryBlock: () => this.entryBlockReason(),
       protectFirst: this.protectFirst,
@@ -727,8 +728,8 @@ export class Worker {
     const at = this.listClock(day);
     const band = ceiling.ceilingUsd !== null ? "under the price ceiling" : "under 500 dollars, as no price ceiling is decided yet";
     const line = r.symbols.length > 0
-      ? `Today's watch set: ${r.symbols.length} names (heavily traded, ${band}). The live list is built at ${at} from how they trade; no entries until then. Streaming the top ${Math.min(PROVISIONAL_STREAM_SIZE, r.symbols.length)} from 5 minutes before the open.`
-      : `Today's watch set is empty (no name passed the 8:15 filter), so there will be no live list at ${at} and no entries until the first pause's re-screen.`;
+      ? `**Today's watch set: ${r.symbols.length} names**\n- Heavily traded, ${band}\n- The live list is built from them at ${at}; no entries until then\n- Streaming the top ${Math.min(PROVISIONAL_STREAM_SIZE, r.symbols.length)} from 5 minutes before the open`
+      : `**Today's watch set is empty** (no name passed the 8:15 filter)\nThere will be no live list at ${at} and no entries until the first pause's re-screen.`;
     await this.say("trading", `${line}\n${PAPER_ONLY}`);
     if (r.symbols.length === 0) await this.endListStep(date, "none", EMPTY_WATCH_SET_DETAIL);
   }
@@ -846,11 +847,10 @@ export class Worker {
         const skipLine = cut ? `${lastReadFailedLine(cut)}${skips ? `\n${skips}` : ""}` : skips;
         if (list.length === 0) {
           await this.endListStep(date, "none", "0");
-          await this.say("trading", `No names qualify for the live list at ${this.listClock(day)} (${rule}). No entries until the first pause's re-screen.${skipLine ? `\n${skipLine}` : ""}\n${PAPER_ONLY}`);
+          await this.say("trading", `**No names qualify for the live list at ${this.listClock(day)}** (${rule})\nNo entries until the first pause's re-screen.${skipLine ? `\n${skipLine}` : ""}\n${PAPER_ONLY}`);
           return;
         }
-        const names = (await this.watchSetFor(date))?.names ?? {};
-        const post = `Today's live list (${list.length}), built at ${this.listClock(day)}: ${rule}, under the price ceiling, ranked by IEX dollar volume since the open:\n${built.list.map((x) => `${x.symbol}${names[x.symbol] ? ` (${names[x.symbol]})` : ""} +${x.chgPct}%`).join(", ")}${skipLine ? `\n${skipLine}` : ""}\n${PAPER_ONLY}`;
+        const post = listPost({ title: `Session 1 list (${this.listClock(day)})`, rows: built.list, foot: [listSkipsShort(built.skips)], notes: cut ? [lastReadFailedLine(cut)] : [] });
         // Piece 4: the list's reference prices (each name's opening price, from the round the list was built from), kept with the list.
         const lastRound = okRounds[okRounds.length - 1]!;
         const refs: Record<string, number> = {};
@@ -864,9 +864,8 @@ export class Worker {
       const b = st.built;
       if (!b.post) {
         // A marked list taken over after a restart (fix (c)): its post names the list without the figures the first process built it from.
-        const names = (await this.watchSetFor(date))?.names ?? {};
         const day = this.lastDay?.tradeDate === date ? this.lastDay : await this.d.store.getDay(date);
-        b.post = `Today's live list (${b.list.length}), built at ${day ? this.listClock(day) : "the list time"} and finished after a restart:\n${b.list.map((s) => `${s}${names[s] ? ` (${names[s]})` : ""}`).join(", ")}\n${PAPER_ONLY}`;
+        b.post = listPost({ title: `Session 1 list (${day ? this.listClock(day) : "the list time"})`, rows: b.list.map((symbol) => ({ symbol })), notes: ["Finished after a restart."] });
       }
       if (!st.marked) {
         // Fix (c): the mark first, holding the list, so a later try or a new process finishes this list and never builds another.
@@ -2635,7 +2634,7 @@ export class Worker {
     this.d.log?.("info", "screen_done", { load, symbols: list.length, durationMs: this.d.now().getTime() - startedMs });
     this.logPriceCeiling(date, "morning", load, ceiling, skippedForPrice);
     const skipLine = priceSkipLine(skippedForPrice?.length ?? 0, ceiling.ceilingUsd);
-    await this.say("trading", `Today's live list (${list.length})${load ? ", a load day: cheap, heavily traded names" : ""}:\n${list.length ? formatLiveList(list, names) : "(empty, nothing passed the screen)"}\n${skipLine ? `${skipLine}\n` : ""}${PAPER_ONLY}`);
+    await this.say("trading", list.length > 0 ? listPost({ title: load ? "Today's list, a load day (cheap, heavily traded)" : "Today's list", rows: list.map((symbol) => ({ symbol })), notes: [skipLine] }) : `**Today's list is empty** (nothing passed the screen)\n${skipLine ? `${skipLine}\n` : ""}${PAPER_ONLY}`);
   }
 
   // Keeps the cached broker view fresh while the session runs: account and positions every 10 seconds while the live order updates
@@ -2909,7 +2908,7 @@ export class Worker {
     this.d.log?.("info", "afternoon_load_list", { symbols: list.length });
     // Group 1, round 1 of 2026-11-12 (wording): the post does not promise the window, since a `stop`, `flatten` or `go` before the
     // decision cancels it and leaves these names live.
-    await this.say("trading", `Live list switched to ${list.length} cheap, heavily traded names for the afternoon load window. The window starts only after I check again that the account is flat and paused; a \`stop\`, \`flatten\` or \`go\` before then cancels it, and these names stay live under today's normal limits:\n${formatLiveList(list, names)}\n${PAPER_ONLY}`);
+    await this.say("trading", listPost({ title: "Afternoon load window list (cheap, heavily traded)", rows: list.map((symbol) => ({ symbol })), notes: ["- The window starts only after I check again that the account is flat and paused", "- A `stop`, `flatten` or `go` before then cancels it, and these names stay live under today's normal limits"] }));
     return { switched: true, list };
   }
 
@@ -3083,8 +3082,7 @@ export class Worker {
       await this.markRescreen(date, n, rescreenValue("done", this.d.now(), String(list.length)));
       const skipLine = priceSkipLine(r.skippedForPrice?.length ?? 0, ceiling.ceilingUsd);
       // Group 2, round 1 note: the post says whether the names changed.
-      const changeLine = change.in.length === 0 && change.out.length === 0 ? "The same names as before." : `${change.in.length} in, ${change.out.length} out.`;
-      await this.say("trading", `Live list for session ${n + 1} (${list.length}), re-screened at ${pauseName(n)} by the 8:15 screen's rules on the latest daily bars:\n${formatLiveList(list, r.names)}\n${changeLine}\n${skipLine ? `${skipLine}\n` : ""}${PAPER_ONLY}`);
+      await this.say("trading", listPost({ title: `Session ${n + 1} list, re-screened on the daily bars`, rows: list.map((symbol) => ({ symbol })), foot: [changeWords(change)], notes: [skipLine] }));
     } catch (err) {
       const why = (err as Error).message.slice(0, 150).replace(/\.$/, "");
       const final = state.tries >= RESCREEN_MOST_TRIES;
@@ -3225,6 +3223,7 @@ export class Worker {
       if (n === 1 && at2 && !afternoonLoadStart(day)) later = centralClock(at2);
       const win = this.pauseWindowFor(day, n);
       if (win) where = `${held ? "the second pause's time" : pauseName(n)} (${centralClock(new Date(win.pauseMs))})`;
+      const listTitle = (): string => `${held ? "List for the session after the mid-day pause" : `Session ${n + 1} list`}${win ? ` (${centralClock(new Date(win.pauseMs))})` : ""}`;
       // Point (d): a list already written for this pause is finished, never built again.
       const marked = pauseListMarked(day, n);
       if (marked) {
@@ -3251,7 +3250,7 @@ export class Worker {
         await this.clearListHold(date, "rescreen", marked.length, false, n);
         this.d.log?.("info", "rescreen_done", { date, pause: n, source: "window", size: marked.length, finished: "written before", screenAt: startedAt.toISOString(), tries: state.tries });
         await this.markRescreen(date, n, rescreenValue("done", this.d.now(), String(marked.length)));
-        await this.say("trading", `Live list for ${session} (${marked.length}), built at ${where}; its switch was interrupted (a restart or a failed step), so the written list was switched in on a later try:\n${marked.map((s) => `${s}${namesM[s] ? ` (${namesM[s]})` : ""}`).join(", ")}${held ? `\n${heldLine(heldUntil())}` : ""}\n${PAPER_ONLY}`);
+        await this.say("trading", listPost({ title: listTitle(), rows: marked.map((symbol) => ({ symbol })), notes: ["Its switch was interrupted (a restart or a failed step), so the written list was switched in on a later try.", held ? heldLine(heldUntil()) : ""] }));
         return;
       }
       const set = (await this.watchSetFor(date))?.symbols ?? null;
@@ -3290,7 +3289,7 @@ export class Worker {
       const rule = `up more than ${preset.upPct}% over the last ${preset.windowMinutes} minutes${hm > 0 ? `, held ${hm} minutes` : ""}`;
       const skips = listSkipsLine(built.skips, "pause");
       const skipLine = cut ? `${lastReadFailedLine(cut)}${skips ? `\n${skips}` : ""}` : skips;
-      if (list.length === 0) return await noList("none", "0", { trading: `No names qualify for the live list for ${session} at ${where} (${rule}). The "list pending" hold stays and \`go\` is refused for this pause, so ${after()}.${skipLine ? `\n${skipLine}` : ""}\n${PAPER_ONLY}` });
+      if (list.length === 0) return await noList("none", "0", { trading: `**No names qualify for the live list for ${session} at ${where}** (${rule})\nThe "list pending" hold stays and \`go\` is refused for this pause, so ${after()}.${skipLine ? `\n${skipLine}` : ""}\n${PAPER_ONLY}` });
       const blocked = await this.rescreenBlocked(date, heldBy, true);
       if (blocked) return blocked === RESCREEN_WINDOW_ASKED ? await notSwitched(blocked) : await noList("nolist", blocked, { alert: failAlert(blocked) });
       // The list's turn-down (section 4.4: the window's start price is the reference), in force and written before the list, as the list step's.
@@ -3329,8 +3328,7 @@ export class Worker {
       const change = listChange(oldList, list);
       this.d.log?.("info", "rescreen_done", { date, pause: n, source: "window", size: list.length, in: change.in, out: change.out, screenAt: startedAt.toISOString(), durationMs: this.d.now().getTime() - startedAt.getTime(), ceilingUsd: ceiling.ceilingUsd, tries: state.tries });
       await this.markRescreen(date, n, rescreenValue("done", this.d.now(), String(list.length)));
-      const changeLine = change.in.length === 0 && change.out.length === 0 ? "The same names as before." : `${change.in.length} in, ${change.out.length} out.`;
-      await this.say("trading", `Live list for ${session} (${list.length}), built at ${where} from the last ${preset.windowMinutes} minutes: ${rule}, under the price ceiling, ranked by IEX dollar volume in the window:\n${built.list.map((x) => `${x.symbol}${names[x.symbol] ? ` (${names[x.symbol]})` : ""} +${x.chgPct}%`).join(", ")}\n${changeLine}${skipLine ? `\n${skipLine}` : ""}${held ? `\n${heldLine(heldUntil())}` : ""}\n${PAPER_ONLY}`);
+      await this.say("trading", listPost({ title: listTitle(), rows: built.list, foot: [changeWords(change), listSkipsShort(built.skips)], notes: [cut ? lastReadFailedLine(cut) : "", held ? heldLine(heldUntil()) : ""] }));
     } catch (err) {
       const why = (err as Error).message.slice(0, 150).replace(/\.$/, "");
       const final = state.tries >= RESCREEN_MOST_TRIES;
@@ -3631,8 +3629,11 @@ export class Worker {
     }
     // The trade digest's counts (messaging only): entries filled, never-filled entries cancelled, and exits by take-profit or stop.
     const entryOfOurs = o.side === "buy" && o.clientOrderId.startsWith("cyrus-") && !o.clientOrderId.startsWith("cyrus-x-");
-    if (entryOfOurs && u.event === "fill") this.digest.count("filled");
-    else if (entryOfOurs && (u.event === "canceled" || u.event === "expired") && !(o.filledQty > 0)) this.digest.count("cancelled");
+    // An entry partly filled whose rest then ended is its own outcome, so the outcomes add up to the entries sent (2026-12-23).
+    if (entryOfOurs && (u.event === "fill" || u.event === "canceled" || u.event === "expired" || u.event === "rejected")) {
+      const created = o.createdAt ? Date.parse(o.createdAt) : NaN;
+      this.digest.outcome(o.clientOrderId, u.event === "fill" ? "filled" : o.filledQty > 0 ? "partly" : "unfilled", created < (this.startedAtMs ?? 0));
+    }
     // A4 of 2026-11-12 (group 2 review, messaging only): a fresh stop (cyrus-p-, no group id) that fills is a stop; a take-profit leg is
     // counted once, at its first fill or partial fill, because A4 cancels the rest of a partly filled take-profit (its full fill never comes).
     // The exit pair (2026-11-21, messaging only): its parent (cyrus-p-, a limit) filling is a take-profit; its stop leg (Alpaca's own client id)
@@ -3710,7 +3711,10 @@ export class Worker {
     const askedMs = this.d.now().getTime();
     this.gate
       .enter(signal)
-      .then((r) => this.noteStall((s) => s.decision(askedMs, this.d.now().getTime() - askedMs, r.status === "refused" && STALE_SIGNAL.test(r.reason))))
+      .then((r) => {
+        this.noteStall((s) => s.decision(askedMs, this.d.now().getTime() - askedMs, r.status === "refused" && STALE_SIGNAL.test(r.reason)));
+        if (r.status === "sent") this.digest.sent(r.clientOrderId); // messaging only
+      })
       .catch((err) => this.d.log?.("error", "gate_failed", { error: (err as Error).message.slice(0, 200) }));
   }
 
@@ -3890,7 +3894,7 @@ export class Worker {
       const blocked = dayNow && lastEntryAt ? (await this.middayBlocked(dayNow, now, lastEntryAt).catch(() => null))?.blocked ?? null : null;
       const refusal = dayNow && lastEntryAt && now < lastEntryAt ? await this.goRefusalLine(dayNow, now) : null;
       const next = blocked ?? refusal ?? (lastEntryAt && now < lastEntryAt ? `\`go\` resumes a normal afternoon until ${centralClock(lastEntryAt)} (the last entry).` : "");
-      await this.say("commands", `Afternoon load window over: entries paused and the account is flat. Trading does not resume on its own.${next ? ` ${next}` : ""} The regular close-out and the daily summary run as usual.`);
+      await this.say("commands", ["**Afternoon load window over**", "- Entries paused and the account is flat", "- Trading does not resume on its own", ...(next ? [`- Next: ${next}`] : []), "- The regular close-out and the daily summary run as usual"].join("\n"));
       return;
     }
     this.afternoonLastRemaining = result.remaining;
@@ -3959,22 +3963,20 @@ export class Worker {
     const refused = stored.filter((o) => o.status === "failed").length;
     const account = await this.d.broker.getAccount().catch(() => null);
     const start = day.dayStartEquity;
-    const plText = account && start ? `P and L ${account.equity - start >= 0 ? "+" : ""}${(account.equity - start).toFixed(2)} dollars (equity ${start.toFixed(2)} to ${account.equity.toFixed(2)})` : "P and L not known (the account could not be read)";
     const hold = await readHold(this.d.store, date).catch(() => false);
     const { blocked } = await this.middayBlocked(day, now, mt.lastEntryAt);
     const until = centralClock(mt.resumeUntil);
     const last = centralClock(mt.lastEntryAt);
-    // On a half day the automatic resume ends at the last entry, so "from then I stay paused unless you send `go`" would offer a `go`
-    // that cannot trade: dropped then.
-    const sameEnd = mt.resumeUntil.getTime() === mt.lastEntryAt.getTime();
     const next =
       blocked ??
       (hold
         ? `\`hold\` is set: after a deploy I stay paused. Send \`go\` to trade until ${last} (the last entry).`
         : now >= mt.resumeUntil
           ? lateResumeLine(until, last)
-          : flatNextLine({ until, last, sameEnd, pauseLists: this.pauseListMode(day) }));
-    return `Morning (open to ${centralClock(pauseAt)}): ${sent} ${sent === 1 ? "entry" : "entries"} sent (${filled} filled${unconfirmed > 0 ? `, ${unconfirmed} not yet confirmed` : ""})${refused > 0 ? `, ${refused} refused by Alpaca` : ""}; ${plText}; rate-limit answers from Alpaca: ${this.d.governor.stats().rateLimitAnswers}. ${next}`;
+          : flatNextShort({ last, pauseLists: this.pauseListMode(day) }));
+    // A worker that started after the open counts Alpaca's rate-limit answers only from its start: said, as in session 2's.
+    const countedSince = this.startedAtMs !== null && day.openAt !== null && this.startedAtMs > day.openAt.getTime() ? new Date(this.startedAtMs) : null;
+    return sessionDone({ n: 1, from: day.openAt!, to: pauseAt, sent, filled, unconfirmed, refused, rateLimitAnswers: this.d.governor.stats().rateLimitAnswers, countedSince, start, equity: account?.equity ?? null, next });
   }
 
   // The second session in one line for `commands` (2026-12-06), written when the second close-out is flat, in the same form as the morning's
@@ -4010,25 +4012,22 @@ export class Worker {
     const refused = stored.filter((o) => o.status === "failed").length;
     const account = await this.d.broker.getAccount().catch(() => null);
     const start = day.dayStartEquity;
-    const plText = account && start ? `the day's P and L so far ${account.equity - start >= 0 ? "+" : ""}${(account.equity - start).toFixed(2)} dollars (equity ${start.toFixed(2)} at day start, ${account.equity.toFixed(2)} now)` : "the day's P and L not known (the account could not be read)";
     const hold = await readHold(this.d.store, date, 2).catch(() => false);
     const { blocked } = await this.middayBlocked(day, now, mt.lastEntryAt);
     const until = centralClock(mt.resumeUntil);
     const last = centralClock(mt.lastEntryAt);
-    const sameEnd = mt.resumeUntil.getTime() === mt.lastEntryAt.getTime();
     const next =
       blocked ??
       (hold
         ? `\`hold\` is set for the second mid-day pause: after a deploy I stay paused. Send \`go\` to trade until ${last} (the last entry).`
         : now >= mt.resumeUntil
           ? lateResumeLine(until, last)
-          : flatNextLine({ until, last, sameEnd, pauseLists: this.pauseListMode(day) }));
+          : flatNextShort({ last, pauseLists: this.pauseListMode(day) }));
     // Rounds 2 and 3 (G2-3a): the governor's count starts when this process starts and again after each daily summary (resetDayStats). A
     // process that started after today's open counts only from its start, so the line says so; otherwise the count covers the whole session,
     // and the line has no qualifier, as the morning line.
     const startedAfterOpen = this.startedAtMs !== null && day.openAt !== null && this.startedAtMs > day.openAt.getTime();
-    const since = startedAfterOpen ? ` since the worker started at ${centralClock(new Date(this.startedAtMs!))}` : "";
-    return `Session 2 (${centralClock(new Date(fromMs))} to ${centralClock(pauseAt)}): ${sent} ${sent === 1 ? "entry" : "entries"} sent (${filled} filled${unconfirmed > 0 ? `, ${unconfirmed} not yet confirmed` : ""})${refused > 0 ? `, ${refused} refused by Alpaca` : ""}; ${plText}; rate-limit answers from Alpaca${since}: ${this.d.governor.stats().rateLimitAnswers}. ${next}`;
+    return sessionDone({ n: 2, from: new Date(fromMs), to: pauseAt, sent, filled, unconfirmed, refused, rateLimitAnswers: this.d.governor.stats().rateLimitAnswers, countedSince: startedAfterOpen ? new Date(this.startedAtMs!) : null, start, equity: account?.equity ?? null, next });
   }
 
   // Round 2 of 2026-12-06 (G2-3b): a mid-day line written at or after the end of the automatic resume (1:30 PM, or the last entry if

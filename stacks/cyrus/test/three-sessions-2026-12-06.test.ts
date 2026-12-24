@@ -277,10 +277,10 @@ test("a full day with two pauses: the second close-out sells to flat, records it
   assert.equal(day.phases.closeout, undefined, "never the regular close-out's phase");
   assert.equal(sim.config.maxMarginMultiplier, 2, "the cap is left alone");
   assert.ok(r.said("trading").includes("Second mid-day close-out done: the account is flat. Paused for the second mid-day pause."));
-  const s2 = r.said("commands").find((t) => t.startsWith("Session 2 ("))!;
-  assert.ok(s2 && s2.startsWith("Session 2 (10:35 AM CT to 12:30 PM CT): 1 entry sent (1 filled)"), s2);
+  const s2 = r.said("commands").find((t) => t.startsWith("**Session 2 done ("))!;
+  assert.ok(s2 && s2.startsWith("**Session 2 done (10:35 AM to 12:30 PM CT)**\n- 1 entry, 1 filled · "), s2);
   // Michael's decision 1 of 2026-12-14 (group 1 round 2 note, w5): with the list time off, the session 2 line's "Next:" sentence is word for word v68's.
-  assert.ok(s2.endsWith(" Next: after a deploy before 1:30 PM CT I resume on my own under today's limits, unless you send `hold`. Without a deploy, send `go` to resume; from 1:30 PM CT I stay paused unless you send `go` (last entry 2:00 PM CT)."), s2);
+  assert.ok(s2.endsWith("\n- Next: send `go` to resume; last entry 2:00 PM CT\n`help pause` explains holds and deploys during the pause."), s2);
   assert.ok(rowsOf(w).some((e) => e.event === "midday2_closeout" && e.data!.flat === true));
   await r.at("18:30:05"); // the re-screen at the second pause, while still paused
   await until(async () => Boolean(await phase(w, "rescreen2")));
@@ -328,7 +328,7 @@ test("non-default times (10:00 and 13:00): both pauses run at their set times, a
   await r.at("16:00:00");
   await until(async () => Boolean(await phase(w, MIDDAY_PHASE)));
   assert.equal((await readPause(r.store, D))!.since, z("16:00:00").toISOString());
-  assert.ok(r.said("commands").some((t) => t.startsWith("Morning (open to 10:00 AM CT): ")), "the morning line names the set time");
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Session 1 done (8:30 AM to 10:00 AM CT)**")), "the morning line names the set time");
   r.ownerSays("go", "16:05:00");
   await r.at("16:05:05");
   await r.at("18:30:00");
@@ -336,13 +336,13 @@ test("non-default times (10:00 and 13:00): both pauses run at their set times, a
   await r.at("19:00:00");
   await until(async () => Boolean(await phase(w, MIDDAY2_PHASE)));
   assert.equal((await readPause2(r.store, D))!.since, z("19:00:00").toISOString());
-  assert.ok(r.said("commands").some((t) => t.startsWith("Session 2 (10:05 AM CT to 1:00 PM CT): ")), r.said("commands").filter((t) => t.startsWith("Session")).join(" | "));
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Session 2 done (10:05 AM to 1:00 PM CT)**")), r.said("commands").filter((t) => t.startsWith("**Session")).join(" | "));
   assert.ok(r.said("trading").includes("Second mid-day close-out done: the account is flat. Paused for the second mid-day pause."));
   r.ownerSays("status\nhelp", "19:01:00");
   await r.at("19:01:05");
   assert.ok(r.said("commands").some((t) => t.includes("Settings: pauses 10:00 AM and 1:00 PM CT")));
   const help = r.said("commands").find((t) => t.includes("**Commands**"))!;
-  assert.ok(help.includes("`go` end a mid-day pause (at 10:00 AM CT and 1:00 PM CT) once its close-out is flat."), help);
+  assert.ok(help.includes("`go` end a mid-day pause (at 10:00 AM CT and 1:00 PM CT) once its close-out is flat; `hold` "), help);
   // back to the defaults for the module's later tests
   configureMiddayPauses({ first: 630, second: 750 });
 });
@@ -351,12 +351,12 @@ test("help: both pause times, under Discord's 2,000 characters with or without t
   try {
     configureMiddayPauses({ first: 630, second: 750 });
     const h = helpText();
-    assert.ok(h.includes("`go` end a mid-day pause (at 10:30 AM CT and 12:30 PM CT) once its close-out is flat."));
+    assert.ok(h.includes("`go` end a mid-day pause (at 10:30 AM CT and 12:30 PM CT) once its close-out is flat; `hold` "));
     for (const extra of [LOAD_AFTERNOON_HELP]) {
       assert.ok([h, extra].join("\n").length < 2000, `${[h, extra].join("\n").length}`);
     }
     configureMiddayPauses({ first: 600, second: null });
-    assert.ok(helpText().includes("`go` end a mid-day pause (at 10:00 AM CT) once its close-out is flat."));
+    assert.ok(helpText().includes("`go` end a mid-day pause (at 10:00 AM CT) once its close-out is flat; `hold` "));
   } finally {
     configureMiddayPauses({ first: 630, second: 750 });
   }
@@ -628,7 +628,7 @@ test("`load afternoon` is accepted while flat during the second pause; it ends t
   const p2 = (await readPause2(r.store, D))!;
   assert.equal(p2.on, false);
   assert.equal(p2.resumedBy, "load afternoon");
-  const reply = r.said("commands").find((t) => t.startsWith("Afternoon load window on until"))!;
+  const reply = r.said("commands").find((t) => t.startsWith("**Afternoon load window on until"))!;
   assert.ok(reply && reply.includes("Resumed: the second mid-day pause is over."), reply);
   // the window's end (30 minutes after 18:40:10): its close-out, then the pause on the first pause's record
   await r.at("19:10:15");
@@ -682,7 +682,7 @@ test("the re-screen: at each pause once flat, the 8:15 screen again (normal-day 
   assert.equal(row.data!.size, 3);
   assert.equal(row.data!.newestBarDate, "2026-10-30");
   assert.equal(row.data!.screenAt, z("16:30:05").toISOString());
-  assert.ok(r.said("trading").some((t) => t.startsWith("Live list for session 2 (3), re-screened at the mid-day pause by the 8:15 screen's rules on the latest daily bars:") && t.endsWith("Paper trading only.")));
+  assert.ok(r.said("trading").some((t) => t.startsWith("**Session 2 list, re-screened on the daily bars: 3 names**\n") && t.endsWith("Paper trading only.")));
   assert.equal(await phase(w, "rescreen1"), rescreenValue("done", z("16:30:05"), "3"));
   // the switch happened while paused: the pause was still on when the list changed (the `go` came after)
   assert.ok(rowsOf(w).findIndex((e) => e.event === "rescreen_done") >= 0);
@@ -691,7 +691,7 @@ test("the re-screen: at each pause once flat, the 8:15 screen again (normal-day 
   await until(async () => Boolean(await phase(w, "rescreen2")));
   assert.equal(s.calls(), 3, "one re-screen at the second pause");
   assert.deepEqual((await r.store.getDay(D))!.liveList, ["EEE"]);
-  assert.ok(r.said("trading").some((t) => t.startsWith("Live list for session 3 (1), re-screened at the second mid-day pause")));
+  assert.ok(r.said("trading").some((t) => t.startsWith("**Session 3 list, re-screened on the daily bars: 1 name**\n")));
   // never again the same day
   await r.at("18:31:00");
   await r.at("18:32:00");
@@ -830,7 +830,7 @@ test("a load day: no re-screen at either pause, the 30-name list stays, a row an
   await r.at("16:40:05");
   assert.equal(s.calls(), 1, "no screen");
   assert.equal(r.counts().streamStops, before.streamStops, "no feed switch");
-  assert.ok(r.said("commands").some((t) => t.startsWith("Afternoon load window on until 11:10 AM CT") && !t.includes("live list is now")));
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Afternoon load window on until 11:10 AM CT") && !t.includes("live list is now")));
   assert.deepEqual((await r.store.getDay(D))!.liveList, ["L1", "L2", "L3"]);
 });
 

@@ -170,8 +170,8 @@ test("the evening post carries the line after the limits; without a line (or wit
   const line = "**Calendar:** Thursday 2026-12-24 closes early at 12:00 PM CT; Friday 2026-12-25 has no session (the market is closed).";
   const withLine = formatLimitsRequest(day, "evening", [], line);
   const without = formatLimitsRequest(day, "evening", []);
-  assert.ok(withLine.includes(`\n\n${line}\n`));
-  assert.equal(withLine.replace(`\n\n${line}`, ""), without, "only the line (and its blank line) differs");
+  assert.ok(withLine.includes(`\n- ${line}\n`));
+  assert.equal(withLine.replace(`\n- ${line}`, ""), without, "only the line differs");
   assert.ok(!formatLimitsRequest(day, "morning", []).includes("Calendar"));
 
   // postLimitsRequest: a throwing builder posts the request without the line.

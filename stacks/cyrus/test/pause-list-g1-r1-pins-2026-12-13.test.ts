@@ -73,7 +73,7 @@ test("pin (b16): the pause ends while the pause list is written: no switch, no c
   assert.equal(d.phases[writtenPhase(1)], undefined, "never cleared");
   assert.ok(listHoldOn(d));
   assert.deepEqual(d.liveList, []);
-  assert.ok(!r.said("trading").some((t) => /^Live list for session 2/.test(t)));
+  assert.ok(!r.said("trading").some((t) => /^\*\*Session 2 list/.test(t)));
 });
 
 test("pin (b11): a marked pause list finished after a restart is not switched in while Alpaca shows a position", async () => {
@@ -93,5 +93,5 @@ test("pin (b11): a marked pause list finished after a restart is not switched in
   const d = (await store.getDay(D))!;
   assert.match(String(d.phases[rescreenPhase(1)] ?? ""), /^nolist\|.*not flat/, String(d.phases[rescreenPhase(1)]));
   assert.ok(listHoldOn(d), "the hold stays");
-  assert.ok(!r2.said("trading").some((t) => /its switch was interrupted/.test(t)));
+  assert.ok(!r2.said("trading").some((t) => /its switch was interrupted/i.test(t)));
 });

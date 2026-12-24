@@ -140,7 +140,7 @@ async function day(o: O1 & { passes?: number[]; from?: number; until?: number; d
   if (!o.passes) for (let t = o.from ?? O; t <= (o.until ?? L + 40_000); t += 5_000) times.push(t);
   for (const t of times) await at(t);
   await settle();
-  return { r, w, at, logs, built: logs.filter((l) => l.event === "list_time_built").map((l) => l.data!), ev: (e: string) => logs.filter((l) => l.event === e), d: (await getDay(D))!, live: () => r.said("trading").filter((t) => /^Today's live list/.test(t)) };
+  return { r, w, at, logs, built: logs.filter((l) => l.event === "list_time_built").map((l) => l.data!), ev: (e: string) => logs.filter((l) => l.event === e), d: (await getDay(D))!, live: () => r.said("trading").filter((t) => /^\*\*Session 1 list \(8:45 AM CT\): /.test(t)) };
 }
 
 test("the last read fails: the list is built at once from the reads before it (the hold rule included), with no extra request, and says so", async () => {
@@ -155,7 +155,7 @@ test("the last read fails: the list is built at once from the reads before it (t
   assert.equal(b.holdSlotsGood, b.holdSlots, "the hold rule expects no read after the last good one");
   assert.ok(b.holdSlots > 0);
   assert.equal(m.live().length, 1);
-  assert.match(m.live()[0]!, /\nBuilt from price reads up to 8:44:45 AM CT: the last read, at 8:45:00 AM CT, failed \(no answer in time\)\.\nSkipped: not up enough 2\.\nPaper trading only\.$/);
+  assert.match(m.live()[0]!, /\nBuilt from price reads up to 8:44:45 AM CT: the last read, at 8:45:00 AM CT, failed \(no answer in time\)\.\n`help list` explains the rule and the skips\.\nPaper trading only\.$/);
 });
 
 test("the last read cannot start (the worker is busy): the same list, no request, and the post says it could not start", async () => {
@@ -191,7 +191,7 @@ test("the last read cannot start (the pass comes 7 s late): the same", async () 
 test("no name qualifies on the reads before it: the line is in that post too, and the hold stays", async () => {
   const m = await day({ up: false, fail: (n) => (n >= L ? timeout() : null) });
   assert.ok(listHoldOn(m.d));
-  assert.ok(m.r.said("trading").some((t) => /^No names qualify[\s\S]*\nBuilt from price reads up to 8:44:45 AM CT: the last read, at 8:45:00 AM CT, failed/.test(t)));
+  assert.ok(m.r.said("trading").some((t) => /^\*\*No names qualify[\s\S]*\nBuilt from price reads up to 8:44:45 AM CT: the last read, at 8:45:00 AM CT, failed/.test(t)));
 });
 
 test("the two last reads failed, or the good one is too old: a retry with a fresh read, as before", async () => {

@@ -173,7 +173,7 @@ test("high-volume rehearsal: a cap of 30 orders a minute, a stop command in the 
   // the summary
   const summary = r.said("trading").find((x) => x.includes("Daily summary"))!;
   assert.ok(summary, "the summary was posted");
-  for (const w of ["Trades:", "Speed (decision to Alpaca accepting", "typical", "slowest", "Estimated regulatory fees", "Running total", "Alpaca requests", "End of day: flat"]) assert.ok(summary.includes(w), w);
+  for (const w of ["entries sent (", "Speed: typical", "95th percentile", "slowest", "Fees (estimate)", "Running total", "Alpaca requests", "End of day: flat"]) assert.ok(summary.includes(w), w);
   assert.ok(summary.length < 2000, "and it fits in one Discord message");
   // the run log recorded the day
   assert.ok(mem.events.some((e) => e.event === "closeout_result"));

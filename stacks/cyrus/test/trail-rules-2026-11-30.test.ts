@@ -205,8 +205,8 @@ test("the posts: line 7 of the limits list, the Armed line and the morning line,
   assert.equal(limitLines(day(B)).includes("trail"), false);
   assert.equal(trailLine(on), "7. trail: on, uncapped (take-profit 20%), distance 1% (the bracket's stop), start 0.5%, step 0.25%; that day only, not in a load window. Entries sent while it is on get that take-profit instead of the bracket's 2%");
   assert.ok(limitLines(on).split("\n").at(-1)!.startsWith("7. trail: on"));
-  assert.ok(armedLine(on, 1, 20000).includes("; bracket: stop 1%, take-profit 2%; trail: uncapped (take-profit 20%), distance 1% (the bracket's stop), start 0.5%, step 0.25%."));
-  assert.ok(formatMorningLine(on).includes("; trail: uncapped"));
+  assert.ok(armedLine(on, 1, 20000).endsWith("\n- Bracket: stop 1%, take-profit 2%\n- Trail: uncapped (take-profit 20%), distance 1% (the bracket's stop), start 0.5%, step 0.25%"));
+  assert.ok(/\n- Trail: [^\n]*uncapped/.test(formatMorningLine(on)));
   assert.equal(trailSuffix(day({ ...B, [TRAIL_PHASE]: "off" })), "");
   assert.match(trailLine(day({ ...B, [TRAIL_PHASE]: formatTrail(DEF), [LOAD_PHASE]: "on" }))!, /NOT used/);
 });
@@ -387,10 +387,10 @@ test("`trail on uncapped` after the close and on a day without trading goes to t
   for (const x of [l, s]) assert.ok(!Object.values((await x.store.getDay(D))?.phases ?? {}).some((v) => String(v).startsWith("on uncapped")));
 });
 
-test("the Armed and morning lines on a load day say nothing of trailing (line 7 says it is not used)", () => {
+test("on a load day the Armed message says nothing of trailing, and the morning message says it is not used (as line 7 does)", () => {
   const d = day({ ...B, [TRAIL_PHASE]: formatTrail(DEF), [LOAD_PHASE]: "on", armed: "x" });
-  assert.ok(!armedLine(d, 1, 20000).includes("trail"));
-  assert.ok(!formatMorningLine(d).includes("trail"));
+  assert.ok(!/trail/i.test(armedLine(d, 1, 20000)));
+  assert.ok(formatMorningLine(d).includes("\n- Trail: on but NOT used: a load day\n"));
   assert.match(limitLines(d), /7\. trail: on but NOT used/);
 });
 

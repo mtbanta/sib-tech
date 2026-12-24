@@ -192,10 +192,10 @@ test("a normal morning: `load afternoon stop 5 take 3` names both values in the 
   const screenLine = r.said("commands").find((t) => t.startsWith("Running the cheap-symbol screen"));
   assert.ok(screenLine, r.said("commands").join(" | "));
   assert.match(screenLine!, /The window will use stop 5 cents and take-profit 3 cents \(this window only\)\.$/);
-  const reply = r.said("commands").find((t) => t.startsWith("Afternoon load window on until"));
+  const reply = r.said("commands").find((t) => t.startsWith("**Afternoon load window on until"));
   assert.ok(reply, r.said("commands").join(" | "));
   assert.match(reply!, /take-profit 3 cents up and stop 5 cents down from the limit price/);
-  assert.match(reply!, /In force for this window only: stop 5 cents and take-profit 3 cents; after it, back to the defaults \(stop 2 cents and take-profit 1 cent\)\.$/);
+  assert.match(reply!, /In force for this window only: stop 5 cents and take-profit 3 cents; after it, back to the defaults \(stop 2 cents and take-profit 1 cent\)$/);
   const day = (await r.store.getDay(D))!;
   assert.equal(day.phases[LOAD_AFTERNOON_EXITS_PHASE], "stop 5 take 3", "stored with the window's start");
   assert.ok(events.some((e) => e.e === "load_afternoon" && e.d.stopCents === 5 && e.d.takeProfitCents === 3));
@@ -214,7 +214,7 @@ test("a load day: `load afternoon take 3` (stop left out) starts at once with st
   const { r, sent } = await flatAtMidday({ load: true });
   r.ownerSays("load afternoon take 3", "16:40:00");
   await r.at("16:40:05");
-  const first = r.said("commands").find((t) => t.startsWith("Afternoon load window on until"));
+  const first = r.said("commands").find((t) => t.startsWith("**Afternoon load window on until"));
   assert.ok(first, r.said("commands").join(" | "));
   assert.match(first!, /In force for this window only: stop 2 cents and take-profit 3 cents; after it, back to the defaults/);
   assert.equal((await r.store.getDay(D))!.phases[LOAD_AFTERNOON_EXITS_PHASE], "stop 2 take 3");
@@ -226,10 +226,10 @@ test("a load day: `load afternoon take 3` (stop left out) starts at once with st
   await r.at("16:50:30");
   r.ownerSays("load afternoon", "16:55:00");
   await r.at("16:55:05");
-  const again = r.said("commands").find((t) => t.startsWith("Afternoon load window on again"));
+  const again = r.said("commands").find((t) => t.startsWith("**Afternoon load window on again"));
   assert.ok(again, r.said("commands").join(" | "));
   assert.match(again!, /take-profit 1 cent up and stop 2 cents down from the limit price/);
-  assert.match(again!, /In force for this window only: stop 2 cents and take-profit 1 cent \(the defaults\)\.$/);
+  assert.match(again!, /In force for this window only: stop 2 cents and take-profit 1 cent \(the defaults\)$/);
   assert.equal((await r.store.getDay(D))!.phases[LOAD_AFTERNOON_EXITS_PHASE], "stop 2 take 1", "the earlier window's values are not kept");
   const n = sent.length;
   await r.trade("BBB", 10.004, "16:55:20");
@@ -256,9 +256,14 @@ test("`help` stays one Discord message (under 2000 characters) and names the new
   await r.at("16:41:05");
   const help = r.said("commands").find((t) => t.startsWith("**Commands**"))!;
   assert.ok(help.length < 2000, String(help.length));
-  assert.ok(help.includes("`load afternoon stop 5 take 3`: that window only (stop 2 to 10 cents, take 1 to 10; default 2, 1)."));
+  assert.match(help, /`help <topic>` explains one: [^\n]*\bafternoon\b/);
+  // Since 2026-12-23 the words are in `help afternoon`.
+  r.ownerSays("help afternoon", "16:41:30");
+  await r.at("16:41:35");
+  const topic = r.said("commands").find((t) => t.startsWith("**help afternoon**"))!;
+  assert.ok(topic.includes("`load afternoon stop 5 take 3`: that window only (stop 2 to 10 cents, take 1 to 10; default 2, 1)."));
   // The example is the whole line: `stop 5 take 3` alone would be read as the `stop` command.
-  assert.ok(!help.includes(" Add `stop 5 take 3`"));
+  assert.ok(!help.includes(" Add `stop 5 take 3`") && !topic.includes(" Add `stop 5 take 3`"));
 });
 
 test("a window starting again with other values: a print in the moment after the command (before the pass reads the day again) already uses the new values", async () => {
@@ -276,7 +281,7 @@ test("a window starting again with other values: a print in the moment after the
   const post = bot.post.bind(bot);
   let fed = false;
   bot.post = async (channel: string, text: string) => {
-    if (!fed && text.startsWith("Afternoon load window on again")) {
+    if (!fed && text.startsWith("**Afternoon load window on again")) {
       fed = true;
       await r.trade("BBB", 10.004, "16:55:00");
     }
@@ -295,7 +300,7 @@ test("the same on a normal morning (the screen route): the window starting again
   r.ownerSays("load afternoon stop 5 take 3", "16:40:00");
   await r.at("16:40:05");
   await r.at("16:40:10");
-  assert.ok(r.said("commands").some((t) => t.startsWith("Afternoon load window on until")), r.said("commands").join(" | "));
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Afternoon load window on until")), r.said("commands").join(" | "));
   r.ownerSays("flatten", "16:50:00");
   await r.at("16:50:05");
   await r.at("16:50:30");
@@ -305,7 +310,7 @@ test("the same on a normal morning (the screen route): the window starting again
   const post = bot.post.bind(bot);
   let fed = false;
   bot.post = async (channel: string, text: string) => {
-    if (!fed && text.startsWith("Afternoon load window on again")) {
+    if (!fed && text.startsWith("**Afternoon load window on again")) {
       fed = true;
       await r.trade("BBB", 10.004, "16:55:06");
     }

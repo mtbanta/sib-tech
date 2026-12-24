@@ -140,9 +140,9 @@ test("the pause list is built from the reads up to 10:29:19 (the 5-minute hold r
   const b = m.built[0]!;
   assert.deepEqual([b.rounds, b.roundsOk, b.windowEnd, b.lastReadFailed, b.failedRounds], [59, 58, iso(L1 - 10_500), { at: iso(L1 + 4_500), cause: "timeout" }, { error: 1 }]);
   assert.equal(b.holdSlotsGood, b.holdSlots, "the hold rule expects no read after the last good one");
-  const posts = m.r.said("trading").filter((t) => /^Live list for session 2 \(1\)/.test(t));
+  const posts = m.r.said("trading").filter((t) => /^\*\*Session 2 list \(1[02]:30 [AP]M CT\): 1 name\*\*\n/.test(t));
   assert.equal(posts.length, 1);
-  assert.match(posts[0]!, /\nBuilt from price reads up to 10:29:19 AM CT: the last read, at 10:29:34 AM CT, failed \(no answer in time\)\.\nSkipped: not up enough 2\.\nPaper trading only\.$/);
+  assert.match(posts[0]!, /\nBuilt from price reads up to 10:29:19 AM CT: the last read, at 10:29:34 AM CT, failed \(no answer in time\)\.\n`help list` explains the rule and the skips\.\nPaper trading only\.$/);
   m.r.ownerSays("go", "16:32:00");
   await m.r.at("16:32:05");
   await settle();
@@ -178,9 +178,9 @@ test("the last read never starts (a sale holds it back): the list is built from 
   const b = m.built[0]!;
   assert.deepEqual([m.built.length, b.rounds, b.roundsOk, b.windowEnd, b.lastReadFailed, b.failedRounds], [1, 58, 58, iso(L1 - 10_500), { at: iso(L1), cause: "busy", neverStarted: true }, {}]);
   assert.equal(b.holdSlotsGood, b.holdSlots, "the hold rule expects no read after the last good one");
-  const posts = m.r.said("trading").filter((t) => /^Live list for session 2 \(1\)/.test(t));
+  const posts = m.r.said("trading").filter((t) => /^\*\*Session 2 list \(1[02]:30 [AP]M CT\): 1 name\*\*\n/.test(t));
   assert.equal(posts.length, 1);
-  assert.match(posts[0]!, /\nBuilt from price reads up to 10:29:19 AM CT: the last read, due at 10:29:30 AM CT, could not start\.\nSkipped: not up enough 2\.\nPaper trading only\.$/);
+  assert.match(posts[0]!, /\nBuilt from price reads up to 10:29:19 AM CT: the last read, due at 10:29:30 AM CT, could not start\.\n`help list` explains the rule and the skips\.\nPaper trading only\.$/);
   m.r.ownerSays("go", "16:32:00");
   await m.r.at("16:32:05");
   await settle();
@@ -210,7 +210,7 @@ test("the 12:30 pause, the last read never starts: session 3's list is built fro
   const b = built[1]!;
   assert.deepEqual([b.pause, b.rounds, b.roundsOk, b.windowEnd, b.lastReadFailed], [2, 58, 58, iso(L2 - 10_500), { at: iso(L2), cause: "busy", neverStarted: true }]);
   assert.equal(b.holdSlotsGood, b.holdSlots, "the hold rule expects no read after the last good one");
-  const posts = m.r.said("trading").filter((t) => /^Live list for session 3 \(1\)/.test(t));
+  const posts = m.r.said("trading").filter((t) => /^\*\*Session 3 list \(1[02]:30 [AP]M CT\): 1 name\*\*\n/.test(t));
   assert.equal(posts.length, 1);
   assert.match(posts[0]!, /\nBuilt from price reads up to 12:29:19 PM CT: the last read, due at 12:29:30 PM CT, could not start\.\n/);
   const resumed = () => m.r.said("commands").filter((t) => /^Resumed: /.test(t)).length;

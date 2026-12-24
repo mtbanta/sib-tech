@@ -7,6 +7,7 @@
 //      when a read works. Also after a restart (the gap round 7 found in v5).
 //   C. The fee wording: the paper account is charged regulatory fees.
 import { test } from "node:test";
+import { helpTopic } from "../src/commands.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { AlpacaError } from "../src/alpaca-trading.ts";
@@ -329,7 +330,7 @@ test("a restart whose command reads keep failing never enters: a stop sent meanw
 test("the daily summary and the fee code say the paper account is charged regulatory fees", () => {
   const line = feeLines(D, estimateFees(D, [{ side: "sell", qty: 100, price: 50 }]), null).join("\n");
   assert.ok(!/pays none/.test(line), line);
-  assert.ok(line.includes("paper account too"), line);
+  assert.ok(helpTopic("summary").includes("Alpaca charges them on this paper account too"), "said in `help summary` since 2026-12-23");
   const src = readFileSync(new URL("../src/fees.ts", import.meta.url), "utf8");
   assert.ok(!/charges none/.test(src), "the fee code's comment no longer says paper charges none");
 });

@@ -147,12 +147,12 @@ test("on a normal morning, `load afternoon` while flat and paused runs the cheap
   assert.equal(r.screenOpts.filter((o) => o?.load).length, 1, "the cheap-symbol screen ran once");
   assert.equal(r.counts().streamStops, before.streamStops + 1, "the price feed was switched (this stream has no setSymbols: stopped and started again)");
   assert.equal(r.counts().streamStarts, before.streamStarts + 1);
-  const reply = r.said("commands").find((t) => t.startsWith("Afternoon load window on until 11:10 AM CT"));
+  const reply = r.said("commands").find((t) => t.startsWith("**Afternoon load window on until 11:10 AM CT"));
   assert.ok(reply, r.said("commands").join(" | "));
-  assert.match(reply!, /at most 75 dollars a position and up to 150 orders a minute \(your ruling, this window only\)/);
+  assert.match(reply!, /\n- At most 75 dollars a position and up to 150 orders a minute \(your ruling, this window only\)\n/);
   assert.match(reply!, /Resumed: the mid-day pause is over/);
   assert.match(reply!, /the regular close-out runs at 2:55 PM CT/);
-  assert.ok(r.said("trading").some((t) => t.startsWith("Live list switched to 2 cheap, heavily traded names for the afternoon load window.")));
+  assert.ok(r.said("trading").some((t) => t.startsWith("**Afternoon load window list")));
   r.ownerSays("load afternoon", "16:41:00");
   await r.at("16:41:05");
   assert.ok(r.said("commands").some((t) => t === "**Refused** `load afternoon`: Not started: the afternoon load window was already started today, and only your `stop` or `flatten` during it lets it start again."));
@@ -195,7 +195,7 @@ test("on a load day `load afternoon` keeps the cheap list (no second screen, no 
   await r.at("16:40:05");
   assert.equal(r.screenOpts.length, screens, "no screen");
   assert.equal(r.counts().streamStops, before.streamStops, "no feed switch");
-  assert.ok(r.said("commands").some((t) => t.startsWith("Afternoon load window on until 11:10 AM CT") && !t.includes("live list is now")));
+  assert.ok(r.said("commands").some((t) => t.startsWith("**Afternoon load window on until 11:10 AM CT") && !t.includes("live list is now")));
 
   const late = await flatAtMidday();
   late.r.ownerSays("load afternoon", "19:30:00");
@@ -219,7 +219,7 @@ test("on a load day `load afternoon` keeps the cheap list (no second screen, no 
   // Michael's ruling E (2026-11-12): on a normal morning too, with his own stop on and flat; the screen runs while the stop holds.
   assert.ok(normalStop.r.said("commands").some((t) => t.startsWith("Running the cheap-symbol screen") && t.includes("Your stop stays on meanwhile")), normalStop.r.said("commands").join(" | "));
   await normalStop.r.at("16:40:10");
-  assert.ok(normalStop.r.said("commands").some((t) => t.startsWith("Afternoon load window on until") && t.includes("Stop cleared")), normalStop.r.said("commands").join(" | "));
+  assert.ok(normalStop.r.said("commands").some((t) => t.startsWith("**Afternoon load window on until") && t.includes("Stop cleared")), normalStop.r.said("commands").join(" | "));
 
   const stopped = await flatAtMidday({ load: true });
   stopped.r.ownerSays("stop", "16:39:00");
@@ -227,7 +227,7 @@ test("on a load day `load afternoon` keeps the cheap list (no second screen, no 
   stopped.r.ownerSays("load afternoon", "16:40:00");
   await stopped.r.at("16:40:05");
   // Michael's ruling of 2026-11-12 (afternoon): on a load day with his stop on and the account flat, it clears the stop and starts.
-  assert.ok(stopped.r.said("commands").some((t) => t.startsWith("Afternoon load window on until 11:10 AM CT") && t.includes("Stop cleared")), stopped.r.said("commands").join(" | "));
+  assert.ok(stopped.r.said("commands").some((t) => t.startsWith("**Afternoon load window on until 11:10 AM CT") && t.includes("Stop cleared")), stopped.r.said("commands").join(" | "));
 });
 
 test("a failed cheap-symbol screen does not start the window or resume trading", async () => {
@@ -543,7 +543,7 @@ test("group 1, round 1: a `stop` sent while the cheap-symbol screen runs wins; t
   assert.equal((await w.r.store.getDay(D))!.phases[LOAD_AFTERNOON_PHASE], undefined);
   assert.deepEqual((await w.r.store.getDay(D))!.liveList, ["AAA", "BBB"], "group 2 round 2: the list is not switched under trading resumed by `go`");
   assert.deepEqual(w.r.counts(), streamsBefore, "the price feed was not switched");
-  assert.ok(!w.r.said("trading").some((t) => t.startsWith("Live list switched")), "no post about a switch");
+  assert.ok(!w.r.said("trading").some((t) => t.startsWith("**Afternoon load window list")), "no post about a switch");
   assert.ok(!w.r.said("commands").some((t) => t.includes("Afternoon load window not started")), "no second line after the cancel");
 });
 
@@ -579,9 +579,9 @@ test("group 2, round 1: on a half day the reply names the real close-out time; `
   const { r } = await flatAtMidday({ load: true, early: true });
   r.ownerSays("load afternoon", "16:40:00");
   await r.at("16:40:05");
-  const reply = r.said("commands").find((t) => t.startsWith("Afternoon load window on until"));
+  const reply = r.said("commands").find((t) => t.startsWith("**Afternoon load window on until"));
   assert.ok(reply, r.said("commands").join(" | "));
-  assert.match(reply!, /^Afternoon load window on until 11:00 AM CT:/);
+  assert.match(reply!, /^\*\*Afternoon load window on until 11:00 AM CT\*\*\n/);
   assert.match(reply!, /the regular close-out runs at 11:55 AM CT/);
   r.ownerSays("status", "16:41:00");
   await r.at("16:41:05");
@@ -599,7 +599,7 @@ test("group 2, round 1: the daily summary on a normal day with `load afternoon` 
   await until(async () => Boolean((await r.store.getDay(D))!.phases.closeout));
   for (const t of ["20:56:00", "21:00:30", "21:05:00", "21:05:30"]) await r.at(t);
   await until(async () => Boolean((await r.store.getDay(D))!.phases.summary));
-  const summary = r.said("trading").find((t) => t.includes("Afternoon load window"));
+  const summary = r.said("trading").find((t) => t.startsWith("**Daily summary"));
   assert.ok(summary, r.said("trading").map((t) => t.slice(0, 80)).join(" | "));
   assert.ok(summary!.includes("**Afternoon load window**"));
   assert.ok(!summary!.includes("**Load day**"));
@@ -654,7 +654,7 @@ test("round 3: `stop` then `resume`, and `flatten` then `resume`, while the scre
     assert.equal((await r.store.getDay(D))!.phases[LOAD_AFTERNOON_PHASE], undefined, first);
     assert.equal((await readPause(r.store, D))!.on, true, `${first}: still paused after resume`);
     assert.deepEqual((await r.store.getDay(D))!.liveList, ["AAA", "BBB"]);
-    assert.ok(!r.said("commands").some((t) => t.startsWith("Afternoon load window on")));
+    assert.ok(!r.said("commands").some((t) => t.startsWith("**Afternoon load window on")));
   }
 });
 
@@ -678,7 +678,7 @@ test("round 3: after a cancel, `load afternoon` can be sent again (a fresh scree
   await r.at("16:42:10");
   assert.equal((await r.store.getDay(D))!.phases[LOAD_AFTERNOON_PHASE], z("16:42:10").toISOString());
   assert.deepEqual((await r.store.getDay(D))!.liveList, ["CHP1", "CHP2"]);
-  assert.equal(r.said("commands").filter((t) => t.startsWith("Afternoon load window on")).length, 1);
+  assert.equal(r.said("commands").filter((t) => t.startsWith("**Afternoon load window on")).length, 1);
 });
 
 test("round 3: a screen that finishes after 1:30 PM CT does not start the window; a failed command read holds the decision until a read succeeds", async () => {
@@ -716,9 +716,13 @@ test("round 3: on a load day with `load afternoon`, the summary keeps its mornin
   await until(async () => Boolean((await r.store.getDay(D))!.phases.closeout));
   for (const t of ["20:56:00", "21:00:30", "21:05:00", "21:05:30"]) await r.at(t);
   await until(async () => Boolean((await r.store.getDay(D))!.phases.summary));
-  const summary = r.said("trading").find((t) => t.includes("**Load day**"));
-  assert.ok(summary);
-  assert.ok(summary!.includes("- afternoon load window 10:40 AM CT to 11:10 AM CT (by `load afternoon`, stop 2 cents and take-profit 1 cent): its entries are counted in the rest of the day"), summary);
+  // The load day's part comes last (2026-12-23), so a long summary's second message can hold this line: every part is read.
+  const posts = r.said("trading");
+  const from = posts.findIndex((t) => t.startsWith("**Daily summary for "));
+  assert.ok(from >= 0);
+  const summary = posts.slice(from).join("\n");
+  assert.ok(summary.includes("**Load day**"), summary);
+  assert.ok(summary.includes("- afternoon load window 10:40 AM CT to 11:10 AM CT (by `load afternoon`, stop 2 cents and take-profit 1 cent): its entries are counted in the rest of the day"), summary);
 });
 
 // ---------------- option B (Michael's fallback after group 1's round 3) ----------------
@@ -739,9 +743,9 @@ test("option B: in this release `load afternoon` is switched off unless the work
   assert.equal(r.screenOpts.length, screens, "no screen");
   assert.deepEqual(r.counts(), before, "no feed switch");
   assert.deepEqual((await r.store.getDay(D))!.liveList, ["AAA", "BBB"]);
-  r.ownerSays("help", "16:41:00");
+  r.ownerSays("help afternoon", "16:41:00");
   await r.at("16:41:05");
-  const help = r.said("commands").find((t) => t.startsWith("**Commands**"))!;
+  const help = r.said("commands").find((t) => t.startsWith("**help afternoon**"))!;
   assert.match(help, /`load afternoon` is switched off in this release/);
   assert.ok(!help.includes("up to 150 orders a minute even above"));
   // `go` still resumes a normal afternoon, with the approved limits.

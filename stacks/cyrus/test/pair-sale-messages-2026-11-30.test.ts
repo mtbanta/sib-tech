@@ -272,11 +272,11 @@ test("unexpected: a refused sale still mentions Michael in alerts", async () => 
 test("the 5-minute line counts them, and the worker passes the hook", () => {
   const d = new TradeDigest();
   d.count("pair_sale");
-  assert.deepEqual(d.take("9:00 to 9:05 AM"), ["9:00 to 9:05 AM: 1 partly filled pair: rest sold at market."]);
-  d.count("entry");
+  assert.deepEqual(d.take("9:00 to 9:05 AM"), ["**9:00 to 9:05 AM**\n- Exits: 1 partly filled pair (rest sold at market)"]);
+  d.sent("e1");
   d.count("pair_sale");
   d.count("pair_sale");
-  assert.deepEqual(d.take(), ["1 entry sent, 2 partly filled pairs: rest sold at market."]);
+  assert.deepEqual(d.take(), ["- 1 entry sent: 1 still working\n- Exits: 2 partly filled pairs (rest sold at market)"]);
   const w = readFileSync(new URL("../src/worker.ts", import.meta.url), "utf8");
   assert.ok(w.includes('onPairRestSold: () => this.digest.count("pair_sale")'));
   assert.ok(/entry: f\.entryClientOrderId, partFilled: true \}\);\n\s+this\.d\.log/.test(w), "the live partial fill is noted as such");

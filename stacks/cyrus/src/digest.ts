@@ -1,33 +1,49 @@
 // Trade news for Michael's phone, in batches. Posting to Discord one message per trade would flood the phone and, worse,
-// make trading wait on Discord's own rate limit. The order gate only adds to it here (instant, never waits); the worker posts
-// the batch every so often as ONE message to `trading`.
+// make trading wait on Discord's own rate limit. The worker only adds to it here (instant, never waits) and posts the batch every so
+// often as ONE message to `trading`.
 //
 // The speed release (Michael's decision 6, 2026-11-05, "Discord, quieter"): on 2026-11-05 the digest was 792 of the day's 896
-// messages, one line per entry, every 20 seconds. It is now ONE line per period with counts (entries sent, filled, unfilled
-// limit entries cancelled, take-profits, stops, partly filled pairs whose rest was sold, refused by Alpaca). A line of any other kind is still listed (at most a few).
-// An entry whose outcome at Alpaca is unclear is not here: it keeps its own post in `commands`.
+// messages, one line per entry, every 20 seconds. Since then it is counts per period. A line of any other kind is still listed (at most a few).
+// An entry whose outcome at Alpaca is unclear is not posted here: it keeps its own post in `commands`.
+//
+// Michael's request of 2026-12-23 (entry 237): "the 5-minute trading lines stay short and add up to entries sent (say "still working" where
+// needed)". So each entry is followed by its client order id: what became of the entries sent in this period always adds up to the entries
+// sent in it, and an outcome of an entry sent in an earlier period is said apart ("Sent earlier"). "Still working" is by Alpaca's live
+// updates: an entry whose update was missed (found only by the sync) stays so in its period's post. Counting for the message only.
 
-export type DigestKind = "entry" | "refused" | "filled" | "cancelled" | "take_profit" | "stop" | "pair_sale" | "other";
+export type DigestKind = "refused" | "take_profit" | "stop" | "pair_sale" | "other";
+// How an entry ended: filled whole; ended with nothing filled (cancelled, expired or rejected); filled in part and the rest ended.
+export type EntryOutcome = "filled" | "unfilled" | "partly";
 
-// How often the worker posts the digest during the session: at most 78 lines on a full day (6.5 hours), against 792 messages on
-// 2026-11-05. Five minutes is short enough to see the load window minute by minute in three lines, long enough not to buzz.
+// How often the worker posts the digest during the session: at most 78 posts on a full day (6.5 hours), against 792 messages on
+// 2026-11-05. Five minutes is short enough to see the load window minute by minute in three posts, long enough not to buzz.
 export const DIGEST_PERIOD_MS = 5 * 60_000;
 
-const ORDER: Array<[DigestKind, (n: number) => string]> = [
-  ["entry", (n) => `${n} entr${n === 1 ? "y" : "ies"} sent`],
-  ["filled", (n) => `${n} filled`],
-  ["cancelled", (n) => `${n} unfilled and cancelled`],
-  ["take_profit", (n) => `${n} take-profit${n === 1 ? "" : "s"}`],
-  ["stop", (n) => `${n} stop${n === 1 ? "" : "s"}`],
-  ["pair_sale", (n) => `${n} partly filled pair${n === 1 ? "" : "s"}: rest sold at market`],
-  ["refused", (n) => `${n} refused by Alpaca`],
+// Entry ids kept, so a repeated update is counted once (a full day is far below this).
+const ENTRIES_KEPT = 20_000;
+
+const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+const EXITS: Array<[DigestKind, (n: number) => string]> = [
+  ["take_profit", (n) => plural(n, "take-profit")],
+  ["stop", (n) => plural(n, "stop")],
+  ["pair_sale", (n) => `${plural(n, "partly filled pair")} (rest sold at market)`],
 ];
+const OUTCOMES: Array<[EntryOutcome, (n: number) => string]> = [
+  ["filled", (n) => `${n} filled`],
+  ["unfilled", (n) => `${n} unfilled and cancelled`],
+  ["partly", (n) => `${n} partly filled, rest cancelled`],
+];
+const outcomeParts = (c: ReadonlyMap<EntryOutcome, number>): string[] => OUTCOMES.filter(([k]) => (c.get(k) ?? 0) > 0).map(([k, f]) => f(c.get(k)!));
 
 export class TradeDigest {
   private counts = new Map<DigestKind, number>();
   private others: string[] = [];
   private droppedOthers = 0;
   private readonly maxOthers: number;
+  // Every entry known, with its outcome once told (null: still working); the ids sent in this period; earlier entries' outcomes told in it.
+  private readonly entries = new Map<string, EntryOutcome | null>();
+  private period = new Set<string>();
+  private earlier = new Map<EntryOutcome, number>();
   constructor(maxOthers = 5) {
     this.maxOthers = maxOthers;
   }
@@ -46,20 +62,60 @@ export class TradeDigest {
     this.add("", kind);
   }
 
-  pending(): number {
-    return [...this.counts.values()].reduce((a, b) => a + b, 0) + this.others.length + this.droppedOthers;
+  private keep(id: string, outcome: EntryOutcome | null): void {
+    this.entries.set(id, outcome);
+    if (this.entries.size > ENTRIES_KEPT) this.entries.delete(this.entries.keys().next().value!);
   }
 
-  // Takes what is waiting, as messages that each fit Discord's limit (one line, plus any "other" lines). Empty when there is
-  // nothing. `label` names the period, for example "9:05:48 AM CT to 9:10:48 AM CT".
+  // An entry Alpaca accepted. Its live update can arrive first (then it is already counted as sent).
+  sent(id: string): void {
+    if (this.entries.has(id)) return;
+    this.keep(id, null);
+    this.period.add(id);
+  }
+
+  // What Alpaca's live update says became of an entry; only the first outcome of an entry counts. An entry not known here is one whose
+  // update came before `sent`, or whose answer was unclear (it did reach Alpaca): it counts as sent in this period, unless Alpaca created it
+  // before this worker started (`createdEarlier`: sent before a restart).
+  outcome(id: string, kind: EntryOutcome, createdEarlier = false): void {
+    const known = this.entries.get(id);
+    if (known) return;
+    if (known === undefined && !createdEarlier) this.period.add(id);
+    this.keep(id, kind);
+    if (!this.period.has(id)) this.earlier.set(kind, (this.earlier.get(kind) ?? 0) + 1);
+  }
+
+  pending(): number {
+    const sum = (m: ReadonlyMap<unknown, number>) => [...m.values()].reduce((a, b) => a + b, 0);
+    return sum(this.counts) + sum(this.earlier) + this.period.size + this.others.length + this.droppedOthers;
+  }
+
+  // Takes what is waiting, as messages that each fit Discord's limit. Empty when there is nothing. `label` names the period, for example
+  // "9:05:48 AM CT to 9:10:48 AM CT".
   take(label = "", maxChars = 1800): string[] {
     if (this.pending() === 0) return [];
-    const parts = ORDER.filter(([k]) => (this.counts.get(k) ?? 0) > 0).map(([k, f]) => f(this.counts.get(k)!));
-    const head = parts.length > 0 ? `${label ? `${label}: ` : ""}${parts.join(", ")}.` : "";
-    const lines = [head, ...this.others, this.droppedOthers > 0 ? `(+${this.droppedOthers} more not listed)` : ""].filter(Boolean);
+    const facts: string[] = [];
+    if (this.period.size > 0) {
+      const now = new Map<EntryOutcome, number>();
+      let working = 0;
+      for (const id of this.period) {
+        const o = this.entries.get(id) ?? null;
+        if (o === null) working++;
+        else now.set(o, (now.get(o) ?? 0) + 1);
+      }
+      facts.push(`- ${plural(this.period.size, "entry", "entries")} sent: ${[...outcomeParts(now), ...(working > 0 ? [`${working} still working`] : [])].join(", ")}`);
+    }
+    if (this.earlier.size > 0) facts.push(`- Sent earlier: ${outcomeParts(this.earlier).join(", ")}`);
+    const exits = EXITS.filter(([k]) => (this.counts.get(k) ?? 0) > 0).map(([k, f]) => f(this.counts.get(k)!));
+    if (exits.length > 0) facts.push(`- Exits: ${exits.join(", ")}`);
+    const refused = this.counts.get("refused") ?? 0;
+    if (refused > 0) facts.push(`- Refused by Alpaca: ${refused} (not sent)`);
+    const lines = [label && facts.length > 0 ? `**${label}**` : "", ...facts, ...this.others, this.droppedOthers > 0 ? `(+${this.droppedOthers} more not listed)` : ""].filter(Boolean);
     this.counts = new Map();
     this.others = [];
     this.droppedOthers = 0;
+    this.period = new Set();
+    this.earlier = new Map();
     const out: string[] = [];
     let chunk = "";
     for (const l of lines) {

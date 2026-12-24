@@ -2,7 +2,8 @@
 // totals, a handful of symbols, speed, fees and request use, not one line per trade.
 import type { Account, Order } from "./alpaca-trading.ts";
 import { estimateFees, tafActive, type Fill, type FeeEstimate } from "./fees.ts";
-import { describeLimits } from "./limits.ts";
+import { limitsShort } from "./day-summary.ts";
+import { grouped } from "./message-look.ts";
 import type { DayRecord, OrderRecord, RefusalRecord, StopFlag } from "./store.ts";
 import { flattenLegs } from "./sells.ts";
 import { centralClock } from "./time.ts";
@@ -96,11 +97,11 @@ export function stopGapLine(g: StopGapDay): string {
   const cappedShares = Math.max(0, g.cappedPartialStopShares ?? 0);
   const fresh = Math.max(0, (g.freshStops ?? 0) - capped);
   const freshShares = Math.max(0, (g.freshStopShares ?? 0) - cappedShares);
-  const cappedLine = ` Capped entries partly filled at the 5-second limit and kept with a fresh stop or exit pair: ${capped > 0 ? `${capped} (${n(cappedShares, "share")})` : "none"}.`;
-  if (fresh === 0 && g.sales === 0) return `Fresh stops after a partial take-profit: none placed today, and no remainder sold at market at that step.${cappedLine}`;
+  const cappedLine = `\n- Capped entries partly filled at the 5-second limit and kept with a fresh stop or exit pair: ${capped > 0 ? `${capped} (${n(cappedShares, "share")})` : "none"}.`;
+  if (fresh === 0 && g.sales === 0) return `- Fresh stops after a partial take-profit: none placed today, and no remainder sold at market at that step.${cappedLine}`;
   const placed = fresh > 0 ? `${fresh} placed (${n(freshShares, "share")})` : "none placed";
   const sold = g.sales > 0 ? `${n(g.sales, "remainder")} sold at market at that step instead (${n(g.shares, "share")}; Alpaca refused the fresh stop, or another position shared the symbol)` : "no remainder sold at market at that step";
-  let line = `Fresh stops after a partial take-profit: ${placed}; ${sold}.`;
+  let line = `- Fresh stops after a partial take-profit: ${placed}; ${sold}.`;
   if (g.sales > 0) {
     const sign = g.dollarsVsWaiting >= 0 ? "+" : "-";
     line += ` Of the sales, ${g.wouldHaveFilled} would have filled at their take-profit within the next 5 seconds; selling came out ${sign}${Math.abs(g.dollarsVsWaiting).toFixed(2)} dollars against waiting 5 seconds${g.unmeasured ? ` (${g.unmeasured} not measured)` : ""}. Estimate from the free feed's prints.`;
@@ -243,7 +244,7 @@ export function speedStats(rows: OrderRecord[]): { n: number; median: number; p9
 
 export function feeLines(date: string, fees: FeeEstimate, running: number | null | undefined): string[] {
   return [
-    `Estimated regulatory fees for the day (Alpaca charges them on this paper account too, posted that evening): ${fees.total.toFixed(2)} dollars (SEC ${fees.sec.toFixed(2)}, FINRA TAF ${fees.taf.toFixed(2)}${tafActive(date) ? "" : " [paused by FINRA until 2027-01-01]"}, CAT ${fees.cat.toFixed(2)})${running === null || running === undefined ? "" : `. Running total ${running.toFixed(2)} dollars`}`,
+    `- Fees (estimate): ${fees.total.toFixed(2)} dollars (SEC ${fees.sec.toFixed(2)}, FINRA TAF ${fees.taf.toFixed(2)}${tafActive(date) ? "" : " [paused by FINRA until 2027-01-01]"}, CAT ${fees.cat.toFixed(2)})${running === null || running === undefined ? "" : `. Running total ${running.toFixed(2)} dollars`}`,
   ];
 }
 
@@ -343,34 +344,39 @@ export function formatSummary(i: SummaryInput): string {
   const fees = estimateFees(i.day.tradeDate, result.fills);
   const bySize = [...result.symbols].sort((a, b) => Math.abs(b.net) - Math.abs(a.net));
   const shown = bySize.slice(0, 8);
+  const inWindow = (r: OrderRecord): boolean => Boolean(r.createdAt && Date.parse(r.createdAt) >= i.loadWindow!.start.getTime() && Date.parse(r.createdAt) < i.loadWindow!.end.getTime());
   const lines = [
     head,
-    `Limits: ${describeLimits(i.day.limits)}`,
-    `Trades: ${sent.length} entry orders sent (${result.buys} filled)${refusedByAlpaca > 0 ? `; Alpaca refused ${refusedByAlpaca} more` : ""}, ${sellOrdersFilled(result, i.sellFillOrderIds)} sells filled. Closed trades: ${result.wins} won, ${result.losses} lost, ${result.breakEven} broke even.`,
-    ...shown.map((s) => `- ${s.symbol}: bought ${s.bought}, sold ${s.sold}, ${money(s.net)}`),
-    bySize.length > shown.length ? `- ...and ${bySize.length - shown.length} more symbols` : "",
-    `Profit or loss: ${money(result.realized)} from closed trades${change === null ? "" : `; account equity ${i.day.dayStartEquity!.toFixed(2)} to ${i.account.equity.toFixed(2)} (${money(change)})`}`,
+    `- Limits: ${limitsShort(i.day)}`,
+    `- ${sent.length} ${sent.length === 1 ? "entry" : "entries"} sent (${result.buys} filled)${refusedByAlpaca > 0 ? `; Alpaca refused ${refusedByAlpaca} more` : ""}, ${sellOrdersFilled(result, i.sellFillOrderIds)} sells filled`,
+    `- Closed trades: ${result.wins} won, ${result.losses} lost, ${result.breakEven} broke even`,
+    `- Profit or loss: ${money(result.realized)} from closed trades`,
+    change === null ? "" : `- Account equity: ${grouped(i.day.dayStartEquity!)} to ${grouped(i.account.equity)} (${money(change)})`,
+    shown.length > 0 ? `- Largest results: ${shown.map((s) => `${s.symbol} ${money(s.net)}`).join("  ")}${bySize.length > shown.length ? `  and ${bySize.length - shown.length} more symbols` : ""}` : "",
     // Decision 2 of 2026-11-06: "carried" only when the day really began with shares held; otherwise the shares are named as unmatched.
-    result.unmatchedSellShares > 1e-9 ? (i.carriedAtStart ? `Note: ${result.unmatchedSellShares} shares were sold that were bought before today (a carried position), with no profit counted for them.` : `Note: ${result.unmatchedSellShares} sold shares could not be matched to a buy Alpaca showed for today, so no profit is counted for them.`) : "",
-    speed ? `Speed (decision to Alpaca accepting the order, ${speed.n} orders): typical ${speed.median} ms, 95th percentile ${speed.p95} ms, slowest ${speed.slowest} ms` : "Speed: no orders were sent",
+    result.unmatchedSellShares > 1e-9 ? (i.carriedAtStart ? `- Note: ${result.unmatchedSellShares} shares were sold that were bought before today (a carried position), with no profit counted for them.` : `- Note: ${result.unmatchedSellShares} sold shares could not be matched to a buy Alpaca showed for today, so no profit is counted for them.`) : "",
+    speed ? `- Speed: typical ${speed.median} ms, 95th percentile ${speed.p95} ms, slowest ${speed.slowest} ms (${speed.n} orders)` : "- Speed: no orders were sent",
     ...feeLines(i.day.tradeDate, fees, i.feesRunning),
-    i.peak ? `Borrowing used: peak exposure ${i.peak.exposureUsd.toFixed(0)} dollars, ${i.peak.ratio.toFixed(2)} times equity (approved cap ${i.day.limits.borrowingCap})` : "Borrowing used: no entries, none",
+    i.peak ? `- Borrowing: peak exposure ${i.peak.exposureUsd.toFixed(0)} dollars, ${i.peak.ratio.toFixed(2)} times equity (approved cap ${i.day.limits.borrowingCap})` : "- Borrowing: no entries, none",
     i.stopGap ? stopGapLine(i.stopGap) : "",
-    i.requests ? `Alpaca requests: about ${i.requests.requestsLastMinute} in the minute before this summary; lowest budget seen ${i.requests.lowestBudget === null ? "unknown" : Math.floor(i.requests.lowestBudget)} of 200; busiest minute ${i.requests.peakTradesPerMinute} orders; held back by the governor ${i.requests.refusedByGovernor} times${i.requests.rateLimitAnswers !== undefined ? `; rate-limit answers from Alpaca ${i.requests.rateLimitAnswers}` : ""}` : "",
+    i.requests ? `- Alpaca requests: about ${i.requests.requestsLastMinute} in the minute before this summary, lowest budget ${i.requests.lowestBudget === null ? "unknown" : Math.floor(i.requests.lowestBudget)} of 200, busiest minute ${i.requests.peakTradesPerMinute} orders, held back ${i.requests.refusedByGovernor}${i.requests.rateLimitAnswers !== undefined ? ` · 429s: ${i.requests.rateLimitAnswers}` : ""}` : "",
+    `- Refused entries: ${refusedTotal}${refusedTotal ? ` (${refusalsShown(reasons).map(([r, n]) => `${r.slice(0, 70)}: ${n}`).join("; ")})` : ""}`,
+    ...(i.middayLines ?? []).map((l) => `- ${l}`),
+    `- Stop flag: ${i.stop?.on ? `ON (${i.stop.reason})` : "off"}. End of day: ${i.flat === null ? "flat status not checked" : i.flat ? "flat" : "**NOT FLAT**"}.`,
+    // The load window's part and the rest of the day come last: the facts above are the whole day's.
     ...(i.loadWindow
       ? [
           i.loadWindowKind === "afternoon" ? "**Afternoon load window**" : "**Load day**",
-          ...partLines(`${i.loadWindowKind === "afternoon" ? "Afternoon load window" : "Load window"} (${centralClock(i.loadWindow.start)} to ${centralClock(i.loadWindow.end)})`, i.stored.filter((r) => r.createdAt && Date.parse(r.createdAt) >= i.loadWindow!.start.getTime() && Date.parse(r.createdAt) < i.loadWindow!.end.getTime()), i.alpacaOrders),
-          ...(i.loadExtras ? loadExtraLines(i.loadExtras, windowLimitCounts(i.stored.filter((r) => r.createdAt && Date.parse(r.createdAt) >= i.loadWindow!.start.getTime() && Date.parse(r.createdAt) < i.loadWindow!.end.getTime()), i.alpacaOrders), i.loadWindowKind === "afternoon" ? afternoonLoadExits(i.day) : undefined) : []),
-          ...partLines("Rest of the day", i.stored.filter((r) => !(r.createdAt && Date.parse(r.createdAt) >= i.loadWindow!.start.getTime() && Date.parse(r.createdAt) < i.loadWindow!.end.getTime())), i.alpacaOrders),
+          ...partLines(`${i.loadWindowKind === "afternoon" ? "Afternoon load window" : "Load window"} (${centralClock(i.loadWindow.start)} to ${centralClock(i.loadWindow.end)})`, i.stored.filter(inWindow), i.alpacaOrders),
+          ...(i.loadExtras ? loadExtraLines(i.loadExtras, windowLimitCounts(i.stored.filter(inWindow), i.alpacaOrders), i.loadWindowKind === "afternoon" ? afternoonLoadExits(i.day) : undefined) : []),
+          ...partLines("Rest of the day", i.stored.filter((r) => !inWindow(r)), i.alpacaOrders),
           ...(i.afternoonOnLoadDay ? [`- afternoon load window ${centralClock(i.afternoonOnLoadDay.start)} to ${centralClock(i.afternoonOnLoadDay.end)} (by \`load afternoon\`, ${exitsInWords(afternoonLoadExits(i.day))}): its entries are counted in the rest of the day`] : []),
         ]
       : []),
-    `Refused entries: ${refusedTotal}${refusedTotal ? ` (${refusalsShown(reasons).map(([r, n]) => `${r.slice(0, 70)}: ${n}`).join("; ")})` : ""}`,
+    // Last, so "the totals above" covers the load window's part too.
     i.listComplete === false ? "**Warning: the day's order list was longer than I could read, so the totals above may be incomplete.**" : "",
     i.fillsCheck === null || (i.fillsCheck && (!i.fillsCheck.complete || i.fillsCheck.stillMissing > 0)) ? "**Warning: I could not check every order against Alpaca's list of today's fills, so orders Alpaca's order list left out may be missing from the totals above.**" : "",
-    ...(i.middayLines ?? []),
-    `Stop flag: ${i.stop?.on ? `ON (${i.stop.reason})` : "off"}. End of day: ${i.flat === null ? "flat status not checked" : i.flat ? "flat" : "**NOT FLAT**"}.`,
+    "`help summary` explains the figures.",
   ];
   // The footer rule (discord.ts): the daily summary is research input for Michael's next decisions.
   return [...lines.filter(Boolean), NOT_ADVICE].join("\n");

@@ -9,9 +9,9 @@ import { rig, z } from "./rig.ts";
 
 test("help: the `stop` line is true once the daily loss stop has fired, and help with the afternoon window's line fits one message, alone and in a several-line message", () => {
   assert.ok(helpText().split("\n").includes("`stop` no new entries, unfilled ones cancelled; positions keep their stops to the close-out, unless the daily loss stop fired"));
-  const alone = [helpText(), LOAD_AFTERNOON_HELP].join("\n").length;
-  const inBlock = alone + "**help**: ".length;
-  assert.deepEqual([alone, inBlock], [1983, 1993], "the figures in the comment above the `go` line");
+  // Since 2026-12-23 the afternoon window's line is in `help afternoon`; even together they fit.
+  const together = "**help**: ".length + [helpText(), LOAD_AFTERNOON_HELP].join("\n").length;
+  assert.ok(together < 1800, String(together));
 });
 
 test("the `trading` count names its times to the second: entries of 9:00:00 to 9:00:48 no longer stand under a line that ends at 9:00", async () => {
@@ -28,5 +28,5 @@ test("the `trading` count names its times to the second: entries of 9:00:00 to 9
   await fill(3, "15:00:50");
   await r.at("15:05:48");
   const lines = r.said("trading").filter((t) => t.includes(" filled"));
-  assert.deepEqual(lines, ["8:55:48 AM CT to 9:00:48 AM CT: 2 filled.", "9:00:48 AM CT to 9:05:48 AM CT: 1 filled."]);
+  assert.deepEqual(lines, ["**8:55:48 AM CT to 9:00:48 AM CT**\n- 2 entries sent: 2 filled", "**9:00:48 AM CT to 9:05:48 AM CT**\n- 1 entry sent: 1 filled"]);
 });

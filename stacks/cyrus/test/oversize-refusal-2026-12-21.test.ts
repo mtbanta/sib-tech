@@ -227,8 +227,8 @@ test("NOT FLAT, then flat at the retry: the all-clear of the regular and the mid
     `alerts: **Michael: the mid-day close-out is NOT FLAT yet: AAA.** New entries stay paused. I keep trying (20 seconds apart, longer while nothing sells, at most a minute) within 60 Alpaca requests a minute. No deploy until the account is flat.${FOOTER}`,
     "trading: Mid-day close-out done: the account is flat. Paused for the mid-day cycle.",
   ]);
-  assert.match(midday.posts[2]!, /^commands: Morning \(open to 10:30 AM CT\)/);
-  assert.match(midday.posts[3]!, /^trading: Live list for session 2/);
+  assert.match(midday.posts[2]!, /^commands: \*\*Session 1 done \(8:30 AM to 10:30 AM CT\)\*\*\n/);
+  assert.match(midday.posts[3]!, /^trading: \*\*Session 2 list/);
   assert.equal(midday.posts.length, 4);
 });
 

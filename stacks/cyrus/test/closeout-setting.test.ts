@@ -233,17 +233,17 @@ async function loadAfternoonReply(closeoutMinutes?: number, early = false): Prom
   await r.at("16:40:05");
   await r.at("16:40:10");
   assert.ok((await r.store.getDay(D))!.phases[LOAD_AFTERNOON_PHASE], "the window started");
-  const reply = r.said("commands").find((t) => t.startsWith("Afternoon load window on until"));
+  const reply = r.said("commands").find((t) => t.startsWith("**Afternoon load window on until"));
   assert.ok(reply, r.said("commands").join(" | "));
   return reply!;
 }
 
 test("the `load afternoon` reply names the set close-out time: 2:55 PM CT by default, 2:45 PM CT with 15, 11:45 AM CT on a half day", async () => {
-  assert.match(await loadAfternoonReply(), /the regular close-out runs at 2:55 PM CT\./);
+  assert.match(await loadAfternoonReply(), /the regular close-out runs at 2:55 PM CT\n/);
   const fifteen = await loadAfternoonReply(15);
-  assert.match(fifteen, /the regular close-out runs at 2:45 PM CT\./);
+  assert.match(fifteen, /the regular close-out runs at 2:45 PM CT\n/);
   assert.doesNotMatch(fifteen, /2:55/);
-  assert.match(await loadAfternoonReply(15, true), /the regular close-out runs at 11:45 AM CT\./);
+  assert.match(await loadAfternoonReply(15, true), /the regular close-out runs at 11:45 AM CT\n/);
 });
 
 test("the `status` line after the afternoon window: the regular close-out takes over at the set time (2:45 PM CT with 15)", () => {

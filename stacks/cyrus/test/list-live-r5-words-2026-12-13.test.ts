@@ -50,7 +50,7 @@ async function morning(o: { result: () => OpenWatchResult; store?: MemoryStore; 
   r.broker.clock = { isOpen: false, timestamp: "", nextOpen: "", nextClose: "2026-11-02T21:00:00Z" };
   return { r, store };
 }
-const armedOf = (r: { said(c: string): string[] }) => r.said("commands").find((t) => t.startsWith("Armed for")) ?? "";
+const armedOf = (r: { said(c: string): string[] }) => r.said("commands").find((t) => t.startsWith("**Armed for")) ?? "";
 
 // ---------------- B1: the Armed line after the 8:15 step ended with no list ----------------
 
@@ -58,7 +58,7 @@ test("B1: an empty 8:15 watch set: the Armed line says there is no live list and
   const { r } = await morning({ set: [], result: () => ({ state: "pending" }) });
   for (const t of ["14:15:00", "14:15:05", "14:20:00", "14:25:00", "14:25:05"]) { await r.at(t); await settle(); }
   const armed = armedOf(r);
-  assert.match(armed, /; today's watch set is empty \(no name passed the 8:15 filter\) and there is no live list at 8:45 AM CT, so no entries until the mid-day pause's re-screen writes a list\.$/);
+  assert.match(armed, /\n- Today's watch set is empty \(no name passed the 8:15 filter\) and there is no live list at 8:45 AM CT, so no entries until the mid-day pause's re-screen writes a list$/);
   assert.doesNotMatch(armed, ENTRIES_ON);
 });
 
@@ -66,14 +66,14 @@ test("B1: the 8:15 watch set failing 3 times: the Armed line says there is no wa
   const { r } = await morning({ watchFails: true, result: () => ({ state: "pending" }) });
   for (const t of ["14:15:00", "14:15:05", "14:15:40", "14:16:45", "14:17:00", "14:20:00", "14:25:00", "14:25:05"]) { await r.at(t); await settle(); }
   const armed = armedOf(r);
-  assert.match(armed, /; there is no watch set today \(the 8:15 read failed: daily bars unavailable\) and no live list at 8:45 AM CT, so no entries until the mid-day pause's re-screen writes a list\.$/);
+  assert.match(armed, /\n- There is no watch set today \(the 8:15 read failed: daily bars unavailable\) and no live list at 8:45 AM CT, so no entries until the mid-day pause's re-screen writes a list$/);
   assert.doesNotMatch(armed, ENTRIES_ON);
 });
 
 test("B1: a normal morning: the Armed line still names the first entry after the live list", async () => {
   const { r } = await morning({ result: () => ({ state: "pending" }) });
   for (const t of ["14:15:00", "14:15:05", "14:20:00", "14:25:00", "14:25:05"]) { await r.at(t); await settle(); }
-  assert.match(armedOf(r), /; first entry 8:45 AM CT, after the live list\.$/);
+  assert.match(armedOf(r), /\n- First entry 8:45 AM CT, after the live list$/);
 });
 
 // ---------------- pins (group 2 M2, M8; group 1 M11, M12): about 8:35 after "none" or "failed" ----------------
@@ -194,9 +194,9 @@ test("B2: load afternoon whose hold clear fails: the reply never says trading re
   r.ownerSays("load afternoon", "16:40:00");
   for (const t of ["16:40:05", "16:40:10", "16:40:20", "16:41:00"]) { await r.at(t); await settle(); }
   assert.ok(listHoldOn(await store.getDay(D)), "the clear failed, so the hold is still on");
-  const on = r.said("commands").slice(before).filter((t) => t.startsWith("Afternoon load window on"));
+  const on = r.said("commands").slice(before).filter((t) => t.startsWith("**Afternoon load window on"));
   assert.equal(on.length, 1, JSON.stringify(r.said("commands").slice(before)));
-  assert.match(on[0]!, /The mid-day pause is over, but the "list pending" hold is still on \(the window's list could not clear it\), so entries stay refused for the rest of today: nothing tries the clear again, and only another afternoon load window's list could clear it\. /);
+  assert.match(on[0]!, /The mid-day pause is over, but the "list pending" hold is still on \(the window's list could not clear it\), so entries stay refused for the rest of today: nothing tries the clear again, and only another afternoon load window's list could clear it\.\n/);
   assert.doesNotMatch(on[0]!, /Resumed:|trading resumed/);
   r.ownerSays("status", "16:42:00");
   await r.at("16:42:05");

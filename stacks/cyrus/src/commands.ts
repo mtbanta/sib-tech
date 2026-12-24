@@ -5,7 +5,7 @@ import type { Broker } from "./broker.ts";
 import type { DiscordBot, DiscordMessage } from "./discord-bot.ts";
 import { isOwnerCommand } from "./discord-bot.ts";
 import type { Settings } from "./config.ts";
-import { decideLimits, decideLoad, limitLines, parseCommand, type HelpTopic, type NextSessionFinder } from "./morning.ts";
+import { LIMITS_HELP, decideLimits, decideLoad, limitLines, parseCommand, type HelpTopic, type NextSessionFinder } from "./morning.ts";
 import { AFTERNOON_FLAT_PHASE, AFTERNOON_PAUSE_REASON, LOAD_AFTERNOON_ENDED_EARLY_PHASE, LOAD_AFTERNOON_PHASE, LOAD_AFTERNOON_PREVIOUS_PHASE, LOAD_MAX_POSITION_USD, LOAD_PHASE, afternoonCloseoutPending, afternoonLoadStart, afternoonLoadWindow, afternoonMayStartAgain, afternoonLoadExits, beforeLoadWindow, DEFAULT_LOAD_EXITS, exitsInWords, formatLoadExits, inAfternoonLoad, isLoadDay, LOAD_AFTERNOON_EXITS_PHASE, loadLine, loadState, loadWindow, loadWindowRules, type LoadExits } from "./load-mode.ts";
 import type { Liquidator, Say } from "./sells.ts";
 import { inRequestScope } from "./request-scope.ts";
@@ -21,10 +21,12 @@ import { holdPhase, listHoldOn, listHoldState, writtenPhase, type ListChances } 
 import { rescreenPhase } from "./rescreen.ts";
 import { addMinutes, centralClock, dayWord, etDate, sessionPhase } from "./time.ts";
 import { blockedNext, goRefusal, lossPast, middayFlat, middayTimes, readHold, readPause, resumedByText, setHold, updatePause, type MiddayPause } from "./midday.ts";
-import { firstListEmpty, heldForSecondTime, pauseGoRefusal, pauseNoListRefusal } from "./pause-list.ts";
+import { firstListEmpty, flatNextLine, heldForSecondTime, pauseGoRefusal, pauseNoListRefusal } from "./pause-list.ts";
 import { MIDDAY2_PHASE, MIDDAY2_SKIPPED_PHASE, closeoutName, currentPause, holdTarget, middayPauseTimes, midday2Flat, pauseFlat, readPause2, secondCloseoutPending, secondPauseAt, secondPauseSkipWhy, type PauseNo } from "./midday.ts";
 import { clockWords } from "./config.ts";
-import { daySummary, type LineOutcomes } from "./day-summary.ts";
+import { daySummary, settingLines, type LineOutcomes } from "./day-summary.ts";
+import { skipWordsExplained } from "./after-open.ts";
+import { PRESETS } from "./shadow-watch.ts";
 import { isShort } from "./short-watch.ts";
 
 export type CommandBot = Pick<DiscordBot, "post" | "latestCommandMessageId" | "commandMessagesAfter">;
@@ -287,9 +289,13 @@ export const LOAD_AFTERNOON_HELP = "`load afternoon` while flat, during a mid-da
 const LOAD_AFTERNOON_OFF_HELP = "`load afternoon` is switched off in this release while a fix to it is finished; it changes nothing.";
 export const LOAD_AFTERNOON_OFF = "`load afternoon` is switched off in this release while a fix to it is finished, so nothing changed. `go` still resumes a normal afternoon.";
 
-export function helpText(): string {
+// The pause times of the settings, in words (one or two pauses; Michael's request A of 2026-12-06).
+const pauseClocks = (): string => {
   const t = middayPauseTimes();
-  const pauses = t.second === null ? clockWords(t.first) : `${clockWords(t.first)} and ${clockWords(t.second)}`;
+  return t.second === null ? clockWords(t.first) : `${clockWords(t.first)} and ${clockWords(t.second)}`;
+};
+export function helpText(): string {
+  const pauses = pauseClocks();
   return [
   "**Commands** (only you, only here)",
   "`status` what the stack is doing",
@@ -298,24 +304,23 @@ export function helpText(): string {
   "`resume` clears the stop (approved limits are still needed)",
   "`flatten` stop, then sell everything now",
   "`limits` today's limits",
-  "`approve` or `approve cap` accept the next trading day's limits; `position 1500`, `loss 150`, `trades 20`, `cap 2` change one (`trades` is orders a minute, 1 to 100, or up to 150 on a load day: send `load on` first, or in the same message). Until the `Armed` message 5 minutes before the open you can change any limit; after it only tighten (lower) a limit, until the evening post.",
-  // Capped entries (Michael's answers of 2026-12-03): named on the day switches' line; the room was made by dropping ", with or without a
-  // deploy" from the `go` line. With the afternoon window on, help is 1,987 characters alone and 1,997 at most inside a several-line message
-  // (measured in round 3; Discord's limit is 2,000).
-  // Michael's request A of 2026-12-06: the pause times come from the settings (one or two pauses); this line is shorter than the one it
-  // replaced, so help stays under Discord's 2,000 characters: with the afternoon window on, 1,941 characters alone and 1,951 inside a
-  // several-line message, the most over every valid pause setting (measured in round 2 of 2026-12-06; the figures above are older).
-  `\`go\` end a mid-day pause (at ${pauses}) once its close-out is flat. \`hold\` no automatic resume after a deploy in the current or next pause (that resume ends at 1:30 PM CT, or the last entry if earlier).`,
-  // R1 (Michael's item b of 2026-12-07, night): named on the day switches' line (18 characters more). With the
-  // afternoon window on, help is then 1,959 characters alone and 1,969 inside a several-line message (measured by builder b on the merged
-  // release, default pauses); with the `stop` line of 2026-12-22, 1,983 and 1,993, so the `approve` line is left as it is. Extra words after `help` add nothing in a one-line
-  // message; in a several-line message the line is echoed, so very long extra words can split the help in two (both parts are delivered).
-  "`pair on`/`pair off` exit pairs, `trail on uncapped`/`trail off`, `capped on`/`capped off` entries, `r1 on`/`r1 off`: one day.",
-  "`bracket stop 1% take 2%`/`bracket default` exits, before `Armed`.",
-  "`load on` / `load off` make the next trading day a load day or a normal day; `load on` until the morning screen, 15 minutes before the open (8:15 AM CT); after `Armed` only `load off`.",
+  "`approve` or `approve cap` accept the next trading day's limits; `position 1500`, `loss 150`, `trades 20`, `cap 2` change one",
+  `\`go\` end a mid-day pause (at ${pauses}) once its close-out is flat; \`hold\` no automatic resume after a deploy`,
+  "`pair on`/`pair off` exit pairs, `trail on uncapped`/`trail off`, `capped on`/`capped off` entries, `r1 on`/`r1 off`: one day",
+  "`bracket stop 1% take 2%`/`bracket default` exits, before `Armed`",
+  "`load on`/`load off` make the next trading day a load day or a normal day",
+  "`load afternoon` a load window of at most 30 minutes (`help afternoon`)",
   "Several commands: one per line.",
+  `\`help <topic>\` explains one: ${HELP_SHOWN.join(", ")}.`,
   ].join("\n");
 }
+// The topics `help` names (the others give the words of `approve`).
+const HELP_SHOWN = ["approve", "limits", "pause", "list", "summary", "load", "afternoon", "bracket", "pair", "capped", "trail", "r1"] as const;
+
+// The lines of `help` that moved to `help approve`, `help pause` and `help load` on 2026-12-23, word for word.
+const HELP_APPROVE_LINE = "`approve` or `approve cap` accept the next trading day's limits; `position 1500`, `loss 150`, `trades 20`, `cap 2` change one (`trades` is orders a minute, 1 to 100, or up to 150 on a load day: send `load on` first, or in the same message). Until the `Armed` message 5 minutes before the open you can change any limit; after it only tighten (lower) a limit, until the evening post.";
+const helpGoLine = (pauses: string): string => `\`go\` end a mid-day pause (at ${pauses}) once its close-out is flat. \`hold\` no automatic resume after a deploy in the current or next pause (that resume ends at 1:30 PM CT, or the last entry if earlier).`;
+const HELP_LOAD_LINE = "`load on` / `load off` make the next trading day a load day or a normal day; `load on` until the morning screen, 15 minutes before the open (8:15 AM CT); after `Armed` only `load off`.";
 
 // ---- `help <command>` (Michael's messaging fix of 2026-12-17, night: "The long explanations move to `help <command>` (for example `help
 // capped`), word for word, so nothing is lost.") ----
@@ -378,9 +383,56 @@ function helpSection(title: string, cases: Array<[string, string]>): string {
   return out.join("\n");
 }
 
-export function helpTopic(topic: HelpTopic): string {
+// What the topics need of this worker's settings (left out: as shipped).
+export interface HelpContext {
+  loadAfternoon?: boolean;
+  pauseLists?: boolean;
+  preset?: "conservative" | "aggressive";
+}
+export function helpTopic(topic: HelpTopic, ctx: HelpContext = {}): string {
   const day = exDay();
   switch (topic) {
+    case "approve":
+      return ["**help approve**: the limits, and when they can change", ...[...LIMITS_HELP, HELP_APPROVE_LINE].map((l) => `- ${l}`), "`help limits` shows the numbered limits list and the old replies."].join("\n");
+    case "afternoon":
+      return `**help afternoon**\n${ctx.loadAfternoon ? LOAD_AFTERNOON_HELP : LOAD_AFTERNOON_OFF_HELP}`;
+    case "pause": {
+      const t = middayTimes(day)!;
+      return [
+        "**help pause**: the mid-day pauses (times of a full day; earlier on a half day)",
+        "- At each pause entries stop and a close-out sells to flat.",
+        `- ${flatNextLine({ until: centralClock(t.resumeUntil), last: centralClock(t.lastEntryAt), sameEnd: false, pauseLists: ctx.pauseLists === true })}`,
+        `- ${helpGoLine(pauseClocks())}`,
+        "- P and L in a pause's summary is the day's so far, from the equity the day started with.",
+        "- \"429s\" are Alpaca's answers that too many requests were sent, counted for the day so far.",
+      ].join("\n");
+    }
+    case "list": {
+      const p = PRESETS.find((x) => x.name === ctx.preset) ?? PRESETS[0]!;
+      const held = (ref: string) => (p.holdMinutes > 0 ? `, and not below ${ref} in the last ${p.holdMinutes} minutes` : "");
+      return [
+        "**help list**: how a live list is built",
+        `- Session 1: names up more than ${p.upPct}% from the open${held("the opening price")}.`,
+        `- After a pause: names up more than ${p.upPct}% over the ${p.windowMinutes} minutes before it${held("the window's first price")}.`,
+        "- All under the price ceiling, ranked by IEX dollar volume (since the open, or in the window), the largest first.",
+        "- The figure after a name is its percent change by that rule (left out when a list was finished after an interruption).",
+        "- A list from the daily bars (never with figures): the most heavily traded names at the 8:15 screen or its re-run at a pause; on a load day or in the afternoon load window, cheap ones.",
+        "- \"N in, N out\": names new to the list, and names that left it.",
+        "**Skipped, in full**",
+        ...skipWordsExplained().map((l) => `- ${l}`),
+      ].join("\n");
+    }
+    case "summary":
+      return [
+        "**help summary**: the daily summary's figures",
+        "- Largest results: the 8 symbols with the largest net result, gain or loss.",
+        "- Speed: decision to Alpaca accepting the order.",
+        "- Fees: estimated regulatory fees for the day (Alpaca charges them on this paper account too, posted that evening): SEC, FINRA TAF and CAT.",
+        "- Lowest budget: the fewest requests left of Alpaca's 200 a minute.",
+        "- Busiest minute: the most entry orders in any 60 seconds.",
+        "- Held back: entries held back by the governor, which keeps requests under that limit.",
+        "- 429s: rate-limit answers from Alpaca.",
+      ].join("\n");
     case "pair":
       return helpSection("**help pair**: `pair on` / `pair off`, exit pairs for one trading day (after the close, the next one).", [
         ["Before the day's open", pairReply(true, day, EX_DAY, false, EX_BEFORE)],
@@ -425,6 +477,7 @@ export function helpTopic(topic: HelpTopic): string {
       const asked = new Date("2026-01-05T22:00:00.000Z");
       const words = (d: DayRecord, on: boolean, now: Date, mode: "edit" | "tighten") => decideLoad(d, on, now, asked, mode).reply.split("\n")[0]!;
       return helpSection("**help load**: `load on` / `load off`, the next trading day a load day or a normal day.", [
+        ["When", HELP_LOAD_LINE],
         ["`load on`", words(day, true, EX_BEFORE, "edit")],
         ["`load on` before all four limits are decided", words(exDay({}, { status: "pending" }), true, EX_BEFORE, "edit")],
         ["`load off`", words(day, false, EX_BEFORE, "edit")],
@@ -434,10 +487,10 @@ export function helpTopic(topic: HelpTopic): string {
       ]);
     }
     default: {
-      // approve, limits, position, loss, trades, cap: the old one-line replies, and the limits list that ended them.
+      // limits, position, loss, trades, cap: the old one-line replies, and the limits list that ended them.
       const pending = exDay({ bracket: "", trail: "" }, { status: "pending", decided: { position: true }, carried: { position: EX_SENT } });
       const closing = (d: DayRecord, mode: "edit" | "tighten") => limitsListFor(d, mode).split("\n").at(-1)!;
-      return helpSection("**help approve** (also `position`, `loss`, `trades`, `cap`, `limits`): the old replies.", [
+      return helpSection("**help limits** (also `position`, `loss`, `trades`, `cap`): the old replies.", [
         ["`approve`", "approve: all four limits accepted."],
         ["`approve cap` (or `approve position`, `approve loss`, `approve trades`)", "approve cap: accepted."],
         ["`position 1500` (or `loss 150`, `trades 20`, `cap 2`)", "position 1500: noted."],
@@ -742,7 +795,7 @@ export class CommandProcessor {
     switch (cmd.kind) {
       case "help":
         // Michael's messaging fix of 2026-12-17: `help <command>` gives the explanations the replies no longer carry (helpTopic).
-        await this.say(cmd.topic ? helpTopic(cmd.topic) : [helpText(), this.d.loadAfternoonEnabled ? LOAD_AFTERNOON_HELP : LOAD_AFTERNOON_OFF_HELP].join("\n"));
+        await this.say(cmd.topic ? helpTopic(cmd.topic, { loadAfternoon: this.d.loadAfternoonEnabled === true, pauseLists: this.d.pauseLists === true && liveListMinutes(this.d.settings) !== undefined, preset: this.d.settings.trendPreset }) : helpText());
         return;
       case "unknown":
         await this.mark("unknown", `I did not understand the line "${cmd.text}". Nothing was done for it. Type \`help\` for the list.`);
@@ -842,10 +895,10 @@ export class CommandProcessor {
         const today = await this.d.store.getDay(etDate(now));
         const parts: string[] = [];
         if (today && today.isTradingDay && today.status !== "not_trading_day" && (!nextDay || today.tradeDate !== nextDay.tradeDate)) {
-          parts.push(`Today, ${dayWord(today.tradeDate)} (${today.status}):\n${limitLines(today)}`);
+          parts.push([`**Today, ${dayWord(today.tradeDate)} (${today.status})**`, ...settingLines(today)].join("\n"));
         }
-        if (nextDay) parts.push(`${dayWord(nextDay.tradeDate)} (${nextDay.status}):\n${limitLines(nextDay)}`);
-        await this.say(parts.length > 0 ? parts.join("\n\n") : next ? `No limits request yet for ${dayWord(next.date)}. It is posted after the close.` : "No upcoming trading day found.");
+        if (nextDay) parts.push([`**${dayWord(nextDay.tradeDate)} (${nextDay.status})**`, ...settingLines(nextDay)].join("\n"));
+        await this.say(parts.length > 0 ? `${parts.join("\n\n")}\n\`help approve\` explains the limits.` : next ? `No limits request yet for ${dayWord(next.date)}. It is posted after the close.` : "No upcoming trading day found.");
         return;
       }
       case "status":
@@ -1692,7 +1745,16 @@ export class CommandProcessor {
     const holdOn = listHoldOn(written);
     const holdWords = `the "list pending" hold is still on (the window's list could not clear it), so entries stay refused for the rest of today: nothing tries the clear again, and only another afternoon load window's list could clear it. `;
     await this.say(
-      `${previous ? "Afternoon load window on again (the earlier one ended early by your stop or flatten) " : "Afternoon load window on "}until ${centralClock(end)}: ${loadWindowRules(exits)}; at most ${LOAD_MAX_POSITION_USD} dollars a position and up to ${MAX_TRADES_PER_MINUTE_LOAD_DAY} orders a minute (your ruling, this window only). ${r.switched ? `The live list is now ${r.list.length} cheap names (posted in trading). ` : ""}${clearsStop ? (facts.pause?.on ? `Stop cleared, and ${facts.pauseNo === 2 ? "the second mid-day pause" : "the mid-day pause"} is over: ${holdOn ? holdWords : "trading resumed. "}` : `Stop cleared: ${holdOn ? holdWords : "trading resumed. "}`) : holdOn ? `${facts.pauseNo === 2 ? "The second mid-day pause" : "The mid-day pause"} is over, but ${holdWords}` : `Resumed: ${facts.pauseNo === 2 ? "the second mid-day pause" : "the mid-day pause"} is over. `}At ${centralClock(end)} entries pause and a close-out sells to flat; trading does not resume on its own after it. The loss stop counts from the open; the regular close-out runs at ${closeoutAt}. In force for this window only: ${exitsInWords(exits)}${exits.stopCents === DEFAULT_LOAD_EXITS.stopCents && exits.takeProfitCents === DEFAULT_LOAD_EXITS.takeProfitCents ? " (the defaults)" : `; after it, back to the defaults (${exitsInWords(DEFAULT_LOAD_EXITS)})`}.`,
+      [
+        `**Afternoon load window on${previous ? " again" : ""} until ${centralClock(end)}**${previous ? " (the earlier one ended early by your stop or flatten)" : ""}`,
+        `${loadWindowRules(exits)}`,
+        `At most ${LOAD_MAX_POSITION_USD} dollars a position and up to ${MAX_TRADES_PER_MINUTE_LOAD_DAY} orders a minute (your ruling, this window only)`,
+        r.switched ? `The live list is now ${r.list.length} cheap names (posted in trading)` : "",
+        `${clearsStop ? (facts.pause?.on ? `Stop cleared, and ${facts.pauseNo === 2 ? "the second mid-day pause" : "the mid-day pause"} is over: ${holdOn ? holdWords : "trading resumed. "}` : `Stop cleared: ${holdOn ? holdWords : "trading resumed. "}`) : holdOn ? `${facts.pauseNo === 2 ? "The second mid-day pause" : "The mid-day pause"} is over, but ${holdWords}` : `Resumed: ${facts.pauseNo === 2 ? "the second mid-day pause" : "the mid-day pause"} is over. `}`.trim(),
+        `At ${centralClock(end)} entries pause and a close-out sells to flat; trading does not resume on its own after it`,
+        `The loss stop counts from the open; the regular close-out runs at ${closeoutAt}`,
+        `In force for this window only: ${exitsInWords(exits)}${exits.stopCents === DEFAULT_LOAD_EXITS.stopCents && exits.takeProfitCents === DEFAULT_LOAD_EXITS.takeProfitCents ? " (the defaults)" : `; after it, back to the defaults (${exitsInWords(DEFAULT_LOAD_EXITS)})`}`,
+      ].filter(Boolean).map((l, i) => (i === 0 ? l : `- ${l}`)).join("\n"),
     );
   }
 
@@ -1970,6 +2032,7 @@ export class CommandProcessor {
       afterOpenSettingsLine(this.d.settings),
       ...((await this.d.extraStatus?.()) ?? []),
     ];
+    // (Unchanged on 2026-12-23: already a headline and one fact a line, and its longest must leave 200 characters free, Michael 2026-12-14.)
     return lines.filter(Boolean).join("\n");
   }
 }

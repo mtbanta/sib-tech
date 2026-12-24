@@ -203,6 +203,6 @@ for (const listWritten of [true, false]) {
     assert.match(d2!.phases[LIST_TIME_PHASE]!, /\|done\|1$/);
     assert.equal(log.filter((l) => l.event === "list_time_built").length, 0, "no list built in the new process");
     assert.equal(log.filter((l) => l.event === "list_time_resumed").length, 1);
-    assert.ok(r2.said("trading").some((t) => /Today's live list \(1\), built at 8:45 AM CT and finished after a restart:\nWAA \(Wa A\)/.test(t)));
+    assert.ok(r2.said("trading").some((t) => /^\*\*Session 1 list \(8:45 AM CT\): 1 name\*\*\nWAA\nFinished after a restart\./.test(t)));
   });
 }

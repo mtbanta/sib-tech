@@ -120,14 +120,14 @@ test("digest: batches trade news into messages that fit, counts what did not fit
 
 test("digest (speed release): one short line per period with counts, not one line per entry", () => {
   const d = new TradeDigest();
-  for (let i = 0; i < 212; i++) d.add(`8:45:00 AM BUY 1 X${i} ...`, "entry");
-  for (let i = 0; i < 180; i++) d.count("filled");
-  for (let i = 0; i < 30; i++) d.count("cancelled");
+  for (let i = 0; i < 212; i++) d.sent(`e${i}`);
+  for (let i = 0; i < 180; i++) d.outcome(`e${i}`, "filled");
+  for (let i = 180; i < 210; i++) d.outcome(`e${i}`, "unfilled");
   for (let i = 0; i < 101; i++) d.count("take_profit");
   for (let i = 0; i < 98; i++) d.count("stop");
   d.add("8:46:00 AM F: Alpaca refused the entry ...", "refused");
   const out = d.take("8:45 AM CT to 8:50 AM CT");
-  assert.deepEqual(out, ["8:45 AM CT to 8:50 AM CT: 212 entries sent, 180 filled, 30 unfilled and cancelled, 101 take-profits, 98 stops, 1 refused by Alpaca."]);
+  assert.deepEqual(out, ["**8:45 AM CT to 8:50 AM CT**\n- 212 entries sent: 180 filled, 30 unfilled and cancelled, 2 still working\n- Exits: 101 take-profits, 98 stops\n- Refused by Alpaca: 1 (not sent)"]);
   assert.ok(!out[0]!.includes("BUY"), "no per-entry lines");
 });
 
@@ -187,7 +187,7 @@ test("the summary of a very busy day stays short and carries the trade count, sp
   const orders = Array.from({ length: 400 }, (_, i) => fill({ id: `b${i}`, symbol: `S${i % 90}`, side: "buy", qty: 10, filledQty: 10, filledAvgPrice: 10, filledAt: `2026-11-02T15:${String(i % 60).padStart(2, "0")}:00Z`, legs: [fill({ id: `s${i}`, symbol: `S${i % 90}`, side: "sell", qty: 10, filledQty: 10, filledAvgPrice: i % 3 ? 10.02 : 9.98, filledAt: `2026-11-02T16:${String(i % 60).padStart(2, "0")}:00Z` })] }));
   const text = formatSummary({ day: { ...day, status: "approved", dayStartEquity: 20000 }, stored: [], refusals: Array.from({ length: 50 }, (_, i) => ({ tradeDate: D, symbol: "(many)", reason: `reason number ${i % 7} with a long explanation that goes on`, detail: { count: 100 } })), alpacaOrders: orders, account: { ...broker.account, equity: 20010 }, peak: null, stop: null, flat: true, requests: { requestsLastMinute: 120, lowestBudget: 90, peakTradesPerMinute: 80, refusedByGovernor: 12 }, feesRunning: 12.34 });
   assert.ok(text.length < 2000, `fits in one message (${text.length})`);
-  for (const w of ["Trades:", "Estimated regulatory fees", "Running total 12.34", "Alpaca requests", "Refused entries: 5000"]) assert.ok(text.includes(w), w);
+  for (const w of [" entries sent (400 filled)", "Fees (estimate)", "Running total 12.34", "Alpaca requests", "Refused entries: 5000"]) assert.ok(text.includes(w), w);
   assert.ok(text.split("\n").length < 25);
   assert.ok(text.endsWith("never an instruction to act."), "the summary is research input (the footer rule)");
 });
@@ -206,17 +206,17 @@ test("the footer rule (speed release): the research-input line only on the eveni
   r.ownerSays("approve", "2026-11-01T22:20:00Z");
   await r.at("2026-11-01T22:20:10Z");
   await r.at("14:15:00");
-  const live = r.said("trading").find((t) => t.includes("live list"))!;
+  const live = r.said("trading").find((t) => t.startsWith("**Today's list"))!;
   assert.ok(live.endsWith("Paper trading only.") && !live.includes("never an instruction to act"), "the live list: paper only");
   assert.ok(r.said("commands")[0]!.includes("never an instruction to act"), "the evening request for limits is research input");
   await r.at("14:25:00");
-  const armed = r.said("commands").find((t) => t.startsWith("Armed for"))!;
-  assert.ok(!armed.includes("Paper trading only.") && !armed.includes("\n"), "Armed: one line, no footer");
+  const armed = r.said("commands").find((t) => t.startsWith("**Armed for"))!;
+  assert.ok(armed.startsWith("**Armed for Monday 2026-11-02**\n- Borrowing cap 1, long only\n") && !armed.includes("Paper trading only.") && !armed.includes("never an instruction to act"), "Armed: no footer");
   r.broker.positions = [{ symbol: "AAA", qty: 5, marketValue: 500, avgEntryPrice: 100, unrealizedPl: 0 }];
   r.ownerSays("flatten", "14:00:00");
   await r.at("14:00:10");
   await r.at("20:55:00");
-  const reports = r.bot.posts.filter((p) => /flat|Stopped|sold|Armed/.test(p.text) && !p.text.includes("Suggested limits") && !p.text.includes("Good morning") && !p.text.includes("live list"));
+  const reports = r.bot.posts.filter((p) => /flat|Stopped|sold|Armed/.test(p.text) && !p.text.includes("Suggested limits") && !p.text.includes("Good morning") && !p.text.startsWith("**Today's list"));
   assert.ok(reports.length >= 2);
   for (const p of reports) assert.ok(!p.text.includes("never an instruction to act"), p.text.slice(0, 60));
   for (const p of r.bot.posts.filter((x) => x.channel === "alerts")) assert.ok(p.text.endsWith("Paper trading only."), p.text.slice(0, 60));
@@ -365,8 +365,8 @@ test("each evening the suggestion is the last approved value of each limit; a li
   assert.deepEqual(tue.decided, {}, "Michael still approves every day: nothing is decided");
   assert.equal(tue.status, "pending");
   const text = formatLimitsRequest(tue);
-  assert.ok(text.includes("suggested from your approval for 2026-11-02"));
-  assert.ok(text.includes("new suggestion: no earlier approved value"), "trades a minute is new");
+  assert.ok(text.includes("position, loss, cap from your approval for 2026-11-02"));
+  assert.ok(text.includes("trades new suggestion (no earlier approved value)"), "trades a minute is new");
   assert.ok(limitLines(tue).split("\n")[2]!.includes("orders a minute"));
   // the most recent approval wins
   await store.updateDay("2026-11-03", { limits: { ...tue.limits, maxPositionUsd: 750 }, decided: { position: true } });
@@ -410,7 +410,7 @@ test("after the reset the worker posts Tuesday's request again, and an answer fr
   await r.at("2026-11-02T23:56:00Z");
   const posts = r.said("commands").filter((t) => t.includes("Suggested limits for Tuesday"));
   assert.equal(posts.length, 1, "Tuesday's request is posted again");
-  assert.ok(posts[0]!.includes("orders a minute"), "in the new format, with trades a minute");
+  assert.ok(posts[0]!.includes("\n- Orders a minute: "), "in the new format, with trades a minute");
   assert.equal((await r.store.getDay("2026-11-03"))!.status, "pending", "the old answer did not approve it");
 });
 

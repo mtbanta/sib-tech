@@ -109,9 +109,9 @@ export function summaryHeading(day: Pick<DayRecord, "tradeDate" | "status">, o?:
   return `**${name} (${day.status}): ${what}**`;
 }
 
-export function daySummary(day: DayRecord, now: Date, o?: LineOutcomes): string {
+// The day's settings, one line each: the approval reply, `limits`, the morning line (Michael's request of 2026-12-23: one style).
+export function settingLines(day: DayRecord): string[] {
   return [
-    summaryHeading(day, o),
     `- Limits: ${limitsShort(day)}`,
     `- Bracket: ${bracketShort(day)}`,
     `- Exit pairs: ${exitPairOn(day) ? "on" : "off"}`,
@@ -119,6 +119,9 @@ export function daySummary(day: DayRecord, now: Date, o?: LineOutcomes): string 
     `- Trail: ${trailShort(day)}`,
     `- Mode: ${modeShort(day)}`,
     ...(r1On(day) ? ["- R1: on"] : []),
-    summaryClosing(day, now),
-  ].join("\n");
+  ];
+}
+
+export function daySummary(day: DayRecord, now: Date, o?: LineOutcomes): string {
+  return [summaryHeading(day, o), ...settingLines(day), summaryClosing(day, now)].join("\n");
 }

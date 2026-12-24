@@ -76,19 +76,19 @@ async function eveningRequest(held: number): Promise<string[]> {
 test("a long normal-day request (stop flag on, 10 positions held) arrives complete, ending with the warning and the paper-only line", async () => {
   const parts = await eveningRequest(10);
   const last = parts.at(-1)!;
-  assert.ok(last.endsWith(`${WARNING}\n${NOT_ADVICE}`), last.slice(-200));
+  assert.ok(last.endsWith(`${WARNING}\n\`help approve\` explains the limits and when they can change.\n${NOT_ADVICE}`), last.slice(-200));
   const all = parts.join("\n");
-  for (const w of [RESTART_REASON, symbols(10).join(", "), "5. mode: normal", WARNING]) assert.ok(all.includes(w), w);
+  for (const w of [RESTART_REASON, symbols(10).join(", "), "- Mode: normal", WARNING]) assert.ok(all.includes(w), w);
   assert.ok(!all.includes("(cut short)"));
   assert.ok(!all.includes("is accepted until the morning screen"), "the redundant instruction line is gone");
 });
 
-test("a request too long for one message (40 positions held) arrives as consecutive messages, nothing lost", async () => {
-  const parts = await eveningRequest(40);
+test("a request too long for one message (200 positions held) arrives as consecutive messages, nothing lost", async () => {
+  const parts = await eveningRequest(200);
   assert.ok(parts.length >= 2, `${parts.length} parts`);
   assert.ok(parts.every((p) => p.length <= 2000));
-  assert.ok(parts.at(-1)!.endsWith(`${WARNING}\n${NOT_ADVICE}`));
-  assert.ok(parts.join("\n").includes(symbols(40).join(", ")), "every symbol arrived");
+  assert.ok(parts.at(-1)!.endsWith(`${WARNING}\n\`help approve\` explains the limits and when they can change.\n${NOT_ADVICE}`));
+  assert.ok(parts.join("\n").includes(symbols(200).join(", ")), "every symbol arrived");
 });
 
 // ---------- 2. the cap stays after `load off` ----------

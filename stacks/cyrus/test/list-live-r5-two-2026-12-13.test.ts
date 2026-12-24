@@ -50,6 +50,6 @@ for (const listWritten of [true, false]) test(`probe T (${listWritten ? "list wr
   const d2 = await store.getDay(D);
   assert.deepEqual(d2!.liveList, first, "exactly the marked list, in order");
   assert.ok(!listHoldOn(d2));
-  const post = r2.said("trading").find((t) => /finished after a restart/.test(t)) ?? "";
-  assert.match(post, new RegExp(`^Today's live list \\(2\\), built at 8:45 AM CT and finished after a restart:\\n${first[0]}, ${first[1]}\\n`));
+  const post = r2.said("trading").find((t) => /Finished after a restart/.test(t)) ?? "";
+  assert.match(post, new RegExp(`^\\*\\*Session 1 list \\(8:45 AM CT\\): 2 names\\*\\*\\n${first[0]}  ${first[1]}\\nFinished after a restart\\.\\n`));
 });
