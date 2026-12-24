@@ -792,8 +792,14 @@ export class Worker {
       this.background("listtime", () => this.failListStep(day.tradeDate, `the list time (${this.listClock(day)}) had passed before the list step could start`, st));
       return;
     }
-    if (st.tries === 0 && this.d.openWatch!.result().state === "pending") return;
+    if (st.tries === 0 && this.listReads(true).state === "pending") return;
     this.background("listtime", () => this.listTimePhase(day.tradeDate));
+  }
+
+  // The list step's price reads. P1 at the after-open list (Michael, 2026-12-22, evening): on the first try, a last read that failed or never
+  // started is left out when the good read before it started at most 20 s before the list time. A retry reads afresh and needs that read, as before.
+  private listReads(firstTry: boolean): ReturnType<OpenWatch["result"]> {
+    return this.d.openWatch!.result(firstTry ? { lastGoodWithinMs: PAUSE_LAST_GOOD_WITHIN_MS, orNeverStarted: true } : {});
   }
 
   // The list step (section 4.1 steps 2 and 3, section 4.3). At most 3 tries in all (the second 30 s and the third 60 s after the one before),
@@ -808,7 +814,7 @@ export class Worker {
     try {
       if (!st.built) {
         if (st.tries > 1) await this.d.openWatch!.freshRound();
-        const res = this.d.openWatch!.result();
+        const res = this.listReads(st.tries === 1);
         const day = await this.d.store.getDay(date);
         if (!day || !day.openAt) throw new Error("no day record for today");
         if (res.state !== "ready") {
@@ -819,21 +825,25 @@ export class Worker {
         }
         const set = (await this.watchSetFor(date))?.symbols ?? [];
         const okRounds = res.rounds.filter((r) => r.ok);
+        const cut = res.lastFailed ?? null;
         const endMs = okRounds[okRounds.length - 1]!.at;
         const preset = PRESETS.find((p) => p.name === this.d.settings.trendPreset) ?? PRESETS[0]!;
         const ceiling = priceCeilingFor(day);
         // The capped-entry cushion as a fraction (0.002 for "on 0.20"; piece 1's round 1 finding 1).
         const cushion = shadowCushion(day, this.d.now());
-        const listAtMs = day.openAt.getTime() + this.d.settings.liveListTime! * 60_000;
+        // Without the last read, the list time is the last good read's own slot on the reads' grid (as at the pauses).
+        const openMs = day.openAt.getTime();
+        const listAtMs = cut ? openMs + Math.floor((endMs - openMs) / WATCH_POLL_MS) * WATCH_POLL_MS : openMs + this.d.settings.liveListTime! * 60_000;
         const built = wouldBeList(set, res.rounds, { kind: "open", openAtMs: day.openAt.getTime(), windowStartMs: day.openAt.getTime(), endMs, listAtMs, tradeDate: date, preset, ceilingUsd: ceiling.ceilingUsd, cushionFraction: cushion, size: Math.min(this.d.settings.liveListSize, PROVISIONAL_STREAM_SIZE), pollMs: WATCH_POLL_MS });
         const list = built.list.map((x) => x.symbol);
-        this.d.log?.("info", "list_time_built", { date, preset: preset.name, qualified: built.qualified, listed: list.length, skips: built.skips, holdGap: Boolean(built.holdGap), holdSlots: built.holdSlots ?? null, holdSlotsGood: built.holdSlotsGood ?? null, holdSlotsNeeded: built.holdSlotsNeeded ?? null, ceilingUsd: ceiling.ceilingUsd, cushionFraction: cushion, rounds: res.rounds.length, roundsOk: okRounds.length, failedRounds: this.d.openWatch!.causes(), list: built.list.map((x) => `${x.symbol} ${x.chgPct}%`) });
+        this.d.log?.("info", "list_time_built", { date, preset: preset.name, qualified: built.qualified, listed: list.length, skips: built.skips, holdGap: Boolean(built.holdGap), holdSlots: built.holdSlots ?? null, holdSlotsGood: built.holdSlotsGood ?? null, holdSlotsNeeded: built.holdSlotsNeeded ?? null, ceilingUsd: ceiling.ceilingUsd, cushionFraction: cushion, rounds: res.rounds.length + (cut && !cut.neverStarted ? 1 : 0), roundsOk: okRounds.length, failedRounds: this.d.openWatch!.causes(), windowEnd: new Date(endMs).toISOString(), lastReadFailed: cut ? { at: new Date(cut.at).toISOString(), cause: cut.cause, ...(cut.neverStarted ? { neverStarted: true } : {}) } : null, list: built.list.map((x) => `${x.symbol} ${x.chgPct}%`) });
         const hm = built.holdMinutes ?? 0;
         // Michael's decision 2 of 2026-12-14: a missing read in the hold time is not a failure. Only when fewer than 80% of its reads were good
         // (no name could pass the hold) does the step end at once with the cause; a retry cannot fill the missing reads.
         if (built.holdThin) return await this.failListStep(date, `only ${built.holdSlotsGood ?? 0} of ${built.holdSlots ?? 0} price reads due in the last ${hm} minutes were good (${built.holdSlotsNeeded ?? 0} needed), so the ${hm}-minute hold could not be checked`, st);
         const rule = `up more than ${preset.upPct}% from the open${hm > 0 ? `, held ${hm} minutes` : ""}`;
-        const skipLine = listSkipsLine(built.skips);
+        const skips = listSkipsLine(built.skips);
+        const skipLine = cut ? `${lastReadFailedLine(cut)}${skips ? `\n${skips}` : ""}` : skips;
         if (list.length === 0) {
           await this.endListStep(date, "none", "0");
           await this.say("trading", `No names qualify for the live list at ${this.listClock(day)} (${rule}). No entries until the first pause's re-screen.${skipLine ? `\n${skipLine}` : ""}\n${PAPER_ONLY}`);
