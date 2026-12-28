@@ -658,3 +658,184 @@ Check `SCRATCH/<name>.result` after any compaction and at least every 30 minutes
 **6. Guard refusals since the last handoff: three.** Two, both word for word "folder-guard: refused by rule g (a zsh glob group or qualifier is not read by the guard)": mine (a branch listing with a wildcard; a plain listing used instead) and the 10:30 analyst's (its own script with a regular expression argument; not worked around). The third, the runbook's round 1 reviewer's: "folder-guard: refused by rule b (no path in the home folder outside ~/Projects/sib-tech): /Users/mtbanta/builds/build-c-log.md" (a relative path in a search; the command did not run). **Slips:** the runbook reviewers of rounds 1 and 2 used `cd` chains, joined commands and long reads without the time-limit script (one large output saved by the harness, not opened), and round 2 an inline `awk`; an early shell loop with a variable and `;`; long reads without the time-limit script; four oversized outputs saved by the harness outside the project, none opened (two of the briefs, one diff, one analyst's `git show`); an inline `awk`; headings stamped 5 minutes ahead of the clock, corrected; the analysts' slips are logged with their reports.
 
 **7. Disk and processes:** 73 GB free. This session's worktrees and clones are removed; everything is on GitHub. No process of this session is running. The archiving split of this log and of PROJECT_STATE.md is the next session's, at its start.
+
+## Monday 2026-12-28 10:30 review, v82's first session (logged 11:44 AM CT, from the clock)
+
+Builder's note: started from Michael's message of about 11:30 AM CT, after they had sent `go`. The analyst's report follows from its own message, word for word but for heading levels, the place of its opening lines and a scratch folder path left out. **Checked by the builder against the stored rows (11:43 AM CT):** the start row, the flat times, the four outage rows' zeros, the pause list, the one `protective_sale_checks` row, the 369 pause refusals and the absence of the clock block, all as reported; `emergency_closeout` is logged at info level and is not on the stored list. **Waits:** `mon-midday2` and `mon-eod` were started at 11:31 AM CT and are running; `mon-midday` was not started. The report's proposals are not built. **The builder's own slips:** commands joined with `cd ...;`, inline `awk` and pipes at the start; three oversized outputs saved by the harness outside the project, none opened. **Guard refusals:** none.
+
+### Verdict: PASS. The pass rule holds for session 1 and the 10:30 close-out.
+
+Paper trading only. Research input for a human decision, never an instruction to act. All times are Central. Sources: (A) Alpaca's clock, (DB) the stored log, (W) the worker's clock. The database was read at 11:35 AM. "Inferred" is marked; the rest is measured.
+
+- **Entries:** 37 sent, 37 accepted, 36 bought shares (NKE only 5 of 7; VIK's 2 shares expired unfilled). 0 refused by Alpaca or by our own order-rate limit.
+- **Rate-limit errors (429s):** none. Lowest remaining was **181 of 200**, in the 10:30:47 row (the close-out's minute). Before the close-out it was 185, in the 9:12:07 row.
+- **Safety:** one case, NKE, 4.57 s without a stop, under the 5 s rule but not by much.
+- **Close-out:** flat at 10:30:08.4, nothing left over.
+- **Nothing seen** of a position left without a stop, a wrongly allowed or blocked entry, or a short position.
+- **Result:** -3.54 dollars before fees (15,297.76 to 15,294.22).
+- **Release:** the `worker_started` row of 2026-12-24 2:03:06 PM is still the latest. Close-out 15 minutes before the close, 3 s first-minute gap, list at 8:55, first entries 9:00, 30 names, at most 20 positions. No `setting_invalid` row, no restart.
+
+### A. The 10:30 close-out
+
+| | Mon 28 (v82) | Thu 24 (v80) | Wed 23 (v80) | Tue 22 (v80) |
+|---|---|---|---|---|
+| 1. Without a stop: worst / median / total | **CMCSA 1.745 s / 0 / 8.36 s** | 1.70 / 0 / 5.35 | 1.90 / 0 / 5.04 | 2.47 / 0 / 8.70 |
+| 2. Leftovers | **none** | none | none | none |
+| 3. Market sales below the stop | **none (0 shares, 0 dollars)** | none | none | none |
+| 4. Time to last sale | **5.493 s (SNDK)** | 5.029 | 5.413 | 6.043 |
+| 5. Time to confirmed flat | **8.393 s** | 7.048 | 7.090 | 8.433 |
+
+- 20 positions, 67 shares. 14 sold in one piece (0 s without a stop). The other six: CMCSA 1.745, CCL 1.724, NVO 1.323, NOW 1.307, INTC 1.264, SNDK 0.994 s.
+- 20 take-profit moves sent, 20 accepted, 0 refused, 0 fallbacks, one round. Alpaca cancelled the stop on all 20. Time to fill: 0.42 fastest, 1.55 median, 2.85 s slowest. Every fill was at or above its limit and its stop.
+- Price basis: fresh bid 16, stale quote 3 (RBLX, TJX, VRT), latest trade 1 (KLAC).
+- **Wait for a sale already under way: none**, so nothing was added to the last sale.
+- **Why flat came later than Wednesday and Thursday:** mostly Alpaca answering the final reads slowly (positions 0.81 s, open orders 1.82 s; Thursday 0.53 and 1.24). Sending the moves also took longer (2.52 s against 1.44 Thursday and 1.85 Wednesday).
+- Entries filled after the close-out read the positions: 0 (last entry sent 10:16:16). Every symbol's fills net to zero (135 bought, 135 sold), so no sign of shares turning up after flat.
+- NKE's exit pair moved and sold in one piece at 33.37.
+
+### B. The outage fix's rows
+
+| Row | Count |
+|---|---|
+| `pause_not_saved` | 0 |
+| `closeout_flat_without_database` | 0 |
+| `order_saves_failing` | 0 |
+| `safety_work_from_memory_failed` | 0 |
+
+**How strong are the zeros?** On their own, weak. These rows are saved to the same database whose failure they report, and the code drops a row whose save fails. The other evidence is better:
+- The once-a-minute rows ran without a hole from 8:30:05 to 11:34:42 (largest gap 66 s).
+- Database writes: median 26 ms, slowest 204 ms, like last week.
+- `closeout_flat_without_database` and `order_saves_failing` also post an alert; the `alerts` channel has only the NKE post.
+- The pause and the flat mark were both saved.
+
+An outage of more than about a minute is unlikely. A few seconds of trouble could have left no trace. **The fix itself was not exercised.**
+
+Other warnings since v82 started: one Alpaca stall on Friday with the market closed (21.7 s, 3 tries), and the normal "authenticating" row at 8:25.
+
+### C. Entries refused after the account was flat
+
+- **Clock block** ("the mid-day close-out is due and not recorded as finished"): **0 refusals.**
+- **Ordinary pause** ("paused for the mid-day cycle"): **369**, from 10:30:00.220 to 10:59:49.769. That is the pause waiting for `go`, by design.
+- **Order of events:** flat mark 10:30:08.451; pause list built 10:30:11.990; list hold cleared 10:30:13.325; `go` recorded 10:59:51.957; first session 2 entry CBRS 10:59:53.705, 1.7 s later.
+- **After `go`, to 11:35:** no refusal of either kind, only 323 "already holding this symbol".
+- **What this can and cannot show:** the ordinary pause is checked first, so it would hide a clock block that stayed on too long. The proof that none was stuck is what happened after `go`. Each of these refusals has its own row, with exact time and symbol.
+
+### D. The new message look
+
+It matches the approved style. All messages were under 520 characters, with no company names in the lists, and the counts add up. Excerpts, one per type:
+
+- **Morning:** "**Good morning: Monday 2026-12-28, all four limits decided**"
+- **Watch set:** "**Today's watch set: 300 names**"
+- **Armed:** "**Armed for Monday 2026-12-28**"
+- **List:** "**Session 1 list (8:55 AM CT): 30 names**", then "NVDA +0.41  SNDK +2.20 ...", then "skipped: 197 not up enough, 2 over the price ceiling, 2 no trade"
+- **5-minute line:** "**9:00:18 AM CT to 9:05:22 AM CT** - 15 entries sent: 14 filled, 1 partly filled, rest cancelled - Sent earlier: 1 filled". These lines add up to the 37 entries, and their stops to the 16 on record.
+- **Close-out:** "Mid-day close-out done: the account is flat. Paused for the mid-day cycle."
+- **Summary:** "**Session 1 done (8:30 AM to 10:30 AM CT)** - 37 entries, 36 filled · 429s: 0 - Day P and L: -$3.54 (equity 15,294.22) - Next: send `go` once the list posts; last entry 2:00 PM CT"
+- **Resumed:** "Resumed: the mid-day pause is over. Same limits as this morning; the loss stop counts from the open."
+- **Alert:** "**NKE: a capped entry bought 5 of its 7 shares before Alpaca cancelled the rest at its 5 second limit; I keep the 5 shares with an exit pair at the entry's own prices (stop 33.24, take-profit 40.30).** Paper trading only." Its content is full.
+
+Nothing false. Three small points:
+1. The NKE alert is all bold, not a bold headline with the detail below.
+2. "36 filled" counts NKE's partial fill as filled.
+3. The summary's "Next" line leaves out the "(by 1:30 PM CT)" in Michael's sample, and the 12:30 pause.
+
+No command was refused, so that message type was not seen.
+
+### E. Per-stock sale lines
+
+**Used once, by one stock. Two stocks selling side by side was not exercised.** NKE's protective step ran alone at 9:01:08.8, so it never waited. Rows: `protective_sale_checks` 1, `sale_turn_waited` 0, `sale_line_waited` 0, `sale_recheck` 0.
+
+**NKE (option Q's only case):**
+- Entry sent 9:01:02.2. It bought 5 of 7 shares, and the stack cancelled the rest at 9:01:07.4.
+- Alpaca cancelled the entry and both its exits at 9:01:07.51. The new exit pair was accepted at 9:01:12.09.
+- **4.57 s without a stop; this measure decides the rule.** From the first bought share it is 8.30 s, reported beside it and never a fail on its own.
+- No queue wait. Most of the time was Alpaca answering slowly: one lookup took 0.84 s and the protective step's own reads 2.57 s.
+- Tuesday's BP was 7.56 s.
+
+Other lost-exit cases (quick sale or missing-exit route): 0.
+
+### F. P1, the backup price list
+
+**Not needed, so not used.**
+- 8:55 list: 101 of 101 reads good, last good read 8:55:02.0.
+- 10:30 list: 39 of 39 good, last good read 10:29:32.0.
+- On both, `lastReadFailed` is empty, so there was no cause and no never-started read.
+
+### G. What behaved differently from v80 (v81 never traded)
+
+| Change | Today |
+|---|---|
+| New message look; 5-minute lines add up; exact times on the first count | Seen working |
+| Sale-check record (`protective_sale_checks`) | Seen working (NKE) |
+| Order saves no longer waited on | No harm seen, and no visible gain |
+| P1 at 8:55 and for a read that never starts | Fields present, not triggered |
+| Records of waits between sales | Not triggered |
+| Short-position check | Not triggered (0 rows) |
+| Large open-orders page guard | Not triggered (0 rows) |
+| Clock block on entries at a pause | Not triggered visibly (see C) |
+| Outage fix; loss stop staying in charge; remembered `resume` | Not triggered |
+| Emergency close-out's extra tries; clock check in the last 5 minutes | Not triggered |
+| Record closes only after its entry finishes buying | Special case not seen |
+| `status` wording | Not used |
+
+**Nothing misbehaved, and no trading behavior looked different.** Two figures looked different but are not the release:
+- **Time per entry decision** looked slower for the whole session (67 ms against 26 to 32). From 9:02 to 10:29 it was 71.8 ms, against 71.6 on v80 last Tuesday, at nearly the same number of decisions a minute.
+- **Time to flat** is covered under A.
+
+Ordinary figures (first session):
+
+| | Tue | Wed | Thu | Mon |
+|---|---|---|---|---|
+| Median time to accept an entry, ms | 345 | 292 | 311 | 401 |
+| Lowest remaining requests | 186 | 179 | 182 | 181 |
+| Busiest minute, requests | 101 | 94 | 99 | 89 |
+| Stop raises in force | 28 | 32 | 77 | 53 |
+| Slow order checks (slowest, s) | 22 (9.9) | 19 (7.9) | 34 (9.7) | 24 (6.5) |
+
+The slower accept time is one day's figure, and its cause was not found.
+
+### Also counted
+
+- **9:00 minute:** 12 entries (Thursday 14, Wednesday 14, Tuesday 11), 8 more in 9:01. Shortest gap by the worker's record 3.325 s, so the 3 s setting held; 2.820 s measured at arrival at Alpaca.
+- **Quick sales refused as too large:** 0 (no quick sale ran).
+- **Raises held back by the trail's own request limit, session 1: 0.** Beside it, not added in: another raise in flight 52, "12 a minute" 16, "3 in 5 s" 0. The 16 came with at most 8 raises in any minute, as with Thursday's 4. From the code, dropped tries and lookups seem to share that limit (inferred).
+- **Busiest entries:** 12 in one clock minute, 18 in the busiest 60 s, against the limit of 100.
+- **Exits before the pause:** 16, all by stop (11 raised, 5 first stops). 11 sold below the stop price, 0.88 dollars in all, the largest CRWV 0.18.
+- **Raised stops (case K1):** 11 of 11 sold whole on the latest raised stop.
+- **Cancel landing during a raise (case K7):** 0.
+- **Raises:** 53 in force, 0 refused, 0 unclear, 7 dropped.
+- **Slow fills:** longest 3.56 s (B); none over 10 s, so no evidence either way on a stop firing during a fill.
+- **Won and lost:** 14 won, 22 lost. Stops +1.70, close-out -5.24. Best CRWV +3.05, worst HOOD -3.03.
+- **Loss stop:** never near.
+- **8:55 list:** 99 qualified, 30 listed. 20 positions first reached at 9:01:11; 832 entries then refused for the cap. NBIS was turned down at 10:23:15.
+- **10:30 list:** 10 names (8 new, 28 dropped).
+- **Opening price (shadow records at 8:45, not the live list):** the two opening prices differ on 160 of 300 names. Using the first trade would change 24 names' qualification under the aggressive preset (11 lost, 13 gained) and swap 2 of the 30 listed (GILD and FLEX out, MTZ and RBLX in). Under the conservative preset, 7 names would be gained.
+- **Machine:** CPU at most 2.4 percent, burst balance full, no throttling.
+
+### Findings
+
+1. **The pass rule holds**, and v82's first session and first close-out were clean.
+2. **NKE was close to the limit** (4.57 of 5 s), mostly from Alpaca's slow answers.
+3. **Most of v82's new safety code has not run live yet.** Today shows it did no visible harm, not that it works.
+4. **Record gap:** the emergency close-out's own row (`emergency_closeout`) is not on the list of rows the database keeps, so it reaches only Fly's short log. Its alert would still post. It is a record gap, not a trading fault.
+
+### Proposals (proposals only)
+
+1. Add `emergency_closeout` to the stored rows. Records only, group 2, after the close.
+2. Optional wording, group 2: a bold headline then detail in the part-fill alert, and "(by 1:30 PM CT)" in the pause summary.
+3. No change for NKE. Keep counting option Q cases.
+
+### Not read, and limits
+
+- Healthchecks was not read.
+- Of the code changes since v80 I read `risk.ts`, the first part of `worker.ts`, and the gate, store and pause-list changes. I did not read the sale, close-out, commands and broker changes; for those, G rests on the log's descriptions and today's rows.
+- All review decisions (parts 1 to 10) were read.
+
+### Requests, slips and guard refusals
+
+- **Alpaca requests: 16** (14 order list, 2 fills), about 11:34 to 11:35 AM, while session 2 traded. No account, position or open-order read. No description or account field printed.
+- **Guard refusals: none.**
+- **Slips:** (1) five oversized reads of the brief were saved by the harness outside the project; I opened none and read the brief again in parts. (2) Many commands ran without the time-limit script. (3) One command used a pipe instead of a single plain call. (4) One output printed shadow price records that were not needed.
+- Nothing in the project was changed, posted, sent or committed. No process of mine is running.
+
+(End of the analyst's report.)
