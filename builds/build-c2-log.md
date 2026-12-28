@@ -839,3 +839,141 @@ The slower accept time is one day's figure, and its cause was not found.
 - Nothing in the project was changed, posted, sent or committed. No process of mine is running.
 
 (End of the analyst's report.)
+
+## Monday 2026-12-28 12:30 review, v82 (logged 12:42 PM CT, from the clock)
+
+Builder's note: `mon-midday2` fired at 12:30:30 PM CT. The headline went to Michael in this session before the full report. The analyst's report follows from its own message, word for word but for heading levels, the place of its opening lines and a scratch folder path left out. **Checked by the builder against the stored rows (12:42 PM CT):** the flat times, the pause list, no outage row since 11:35, and the one clock block refusal at 12:30:00.098, all as reported; `go` not recorded at that time, 61 pause refusals by then. `mon-eod` is running. The report's proposals are not built. **Guard refusals:** none.
+
+### Verdict: PASS. The pass rule holds for session 2 and for the day so far.
+
+Paper trading only. Research input for a human decision, never an instruction to act. All times are Central. Session 2 ran from `go` (10:59:51.957) to 12:30. Every figure comes from fresh reads after the close-out: the database last at 12:41:00, Alpaca's orders and fills just after 12:40. Figures are measured unless marked inferred.
+
+- **Entries:** 12 sent, 12 accepted, 12 filled whole. 0 refused by Alpaca or by our own order-rate limit. Highest rate: 4 in a clock minute, 7 in the busiest 60 s.
+- **Rate-limit errors (429s):** none. Lowest remaining **189 of 200**, first in the 11:43 to 12:15 stretch at the 12:14:52 row; the close-out's minute was 190. The day's lowest stays 181.
+- **Safety sales:** none were needed.
+- **Close-out:** flat at 12:30:06.1, `midday2Flat: yes`, nothing left over.
+- **Result before fees:** session 2 **+6.17 dollars**; the day so far **+2.63** (session 1 was -3.54).
+- **List check:** all 12 entries were in the session's own 10 names; all 10 names were bought.
+- **Nothing found that argues against `go`.** At 12:41:00 it had not been recorded. Deadline 1:30 PM.
+
+### A. The 12:30 close-out
+
+| | Mon 28, 12:30 (v82) | Mon 28, 10:30 (v82) | Wed 23, 12:30 (v80) | Tue 22, 12:30 (v80) |
+|---|---|---|---|---|
+| Positions | 10 | 20 | 19 | 8 |
+| 1. Without a stop: worst / median / total | **IONQ 2.81 s / 0.53 / 9.31 s** | 1.75 / 0 / 8.36 | 1.36 / 0 / 7.93 | 2.56 / 1.24 / 7.80 |
+| 2. Leftovers | **none** | none | none | none |
+| 3. Market sales below the stop | **none (0 shares, 0 dollars)** | none | none | none |
+| 4. Time to last sale | **4.734 s (IONQ)** | 5.493 | 4.778 | 4.153 |
+| 5. Time to confirmed flat | **6.138 s** | 8.393 | 6.219 | 5.918 |
+
+Thursday had no 12:30 close-out.
+
+- **Without a stop, each position:** IONQ 2.814, APLD 1.994, MP 1.992, RIVN 1.447, ASTS 0.538, CBRS 0.529 s. ATI, BE, CRWV and ORCL sold in one piece (0 s).
+- **The worst and the total are the highest of the four.** The cause is sales arriving in pieces at Alpaca: 6 of 10 did. All are well under 5 s, and no waiting of ours added to them.
+- 10 moves sent, 10 accepted, 0 refused, 0 fallbacks, one round. Alpaca cancelled the stop on all 10.
+- Wait for a sale already under way: none. Entries filled after the close-out read the positions: 0. Fills net to zero in every symbol.
+
+| Sent | Stock | Shares | Old TP | Limit | Stop | Bid | Quote age ms | Price basis | Accepted | Stop cancelled | Fill time ms | Fallback | Pieces | Fill |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 00.878 | APLD | 21 | 13.63 | 11.33 | 11.31 | 11.37 | 690 | fresh bid | yes | yes | 3287 | no | 3 | 11.37 |
+| 00.879 | ASTS | 9 | 31.61 | 26.10 | 26.08 | 26.27 | 9756 | stale quote | yes | yes | 2088 | no | 2 | 26.27 |
+| 00.879 | ATI | 1 | 267.04 | 220.32 | 220.30 | 223.19 | 338 | fresh bid | yes | yes | 1366 | no | 1 | 223.35 |
+| 00.879 | BE | 1 | 251.80 | 207.75 | 207.73 | 210.32 | 43 | fresh bid | yes | yes | 1240 | no | 1 | 210.50 |
+| 01.114 | CBRS | 2 | 146.22 | 120.65 | 120.63 | 115.60 | 11641 | stale quote | yes | yes | 1949 | no | 2 | 121.47 |
+| 01.304 | CRWV | 4 | 67.61 | 56.11 | 56.09 | 56.71 | 316 | fresh bid | yes | yes | 954 | no | 1 | 56.77 |
+| 01.321 | IONQ | 8 | 35.11 | 28.99 | 28.97 | 29.36 | 117 | fresh bid | yes | yes | 3413 | no | 4 | 29.36 |
+| 01.325 | MP | 5 | 50.58 | 41.96 | 41.94 | 42.42 | 504 | fresh bid | yes | yes | 2857 | no | 3 | 42.448 |
+| 01.534 | ORCL | 2 | 140.05 | 115.56 | 115.54 | 116.31 | 760 | fresh bid | yes | yes | 959 | no | 1 | 117.06 |
+| 01.674 | RIVN | 20 | 14.90 | 12.46 | 12.44 | 12.54 | 84 | fresh bid | yes | yes | 2591 | no | 2 | 12.55 |
+
+### B. The outage fix's rows, 11:35 to 12:41
+
+`pause_not_saved` 0, `closeout_flat_without_database` 0, `order_saves_failing` 0, `safety_work_from_memory_failed` 0. The day's totals are also 0.
+
+As this morning, the zeros alone are weak, because a row whose save fails is dropped. The cross-checks agree with them:
+- Once-a-minute rows had no hole (largest gap 66 s).
+- Database writes since the 10:30 close-out: median 26 ms, slowest 207 ms (11:00:32).
+- No new warning or error row, and no post in `alerts`.
+
+The fix was still not exercised.
+
+### C. Entries refused at the pause
+
+- **The clock block showed itself for the first time: 1 refusal**, APLD at 12:30:00.098. That was before the pause itself was in force, the short gap it was built to cover. APLD was already held, so v80 would very likely have refused it too, for that reason (inferred).
+- **"Paused for the second mid-day pause": 58** from 12:30:00.361 to 12:40:40, 56 of them after the flat mark. That is the pause waiting for `go`, by design.
+- **Times:** flat mark 12:30:06.229, pause list built 12:30:07.412, list hold cleared 12:30:10.465. `go` not recorded by 12:41:00.
+- **Not shown yet:** whether the clock block has let go. The ordinary pause is checked first and would hide a stuck one until `go`. The flat mark that ends the block is saved, and it let go correctly after the 10:30 close-out.
+
+### D. Discord
+
+- **New wording:** "Second mid-day close-out done: the account is flat. Paused for the second mid-day pause." It is true.
+- **Counts add up:** the 5-minute lines give 8 + 2 + 1 + 1 = 12 entries and 2 stops, as Alpaca shows.
+- **Summary:** "**Session 2 done (10:59 AM to 12:30 PM CT)** - 12 entries, 12 filled · 429s: 0 - Day P and L: +$2.63 (equity 15,300.39)". I checked the day's figure against Alpaca's fills: correct.
+- **Session 3 list:** 7 names; its counts add up to 300.
+- **Small point again:** the "Next" line still leaves out "(by 1:30 PM CT)", which matters at this pause.
+
+### E and F
+
+- **Per-stock sale lines: not exercised in session 2.** No single-stock sale ran, and all the wait and sale-check rows are 0. For the day it is still NKE alone, never two stocks at once.
+- **P1: not needed, so not used.** At 12:30 all 39 reads were good, the last at 12:29:32.1, and `lastReadFailed` is empty.
+- **Session 3 list:** 7 qualified, 7 listed on the first try: EXPE, U, ON, TEAM, RIVN, S, LSCC. 6 are new and RIVN stayed.
+
+### G. Against v80 and session 1
+
+One checklist mark changes: **clock block on entries at a pause: now seen working, once.** The other marks stand. The second pause's close-out also ran normally on the new code.
+
+Nothing misbehaved, and nothing looked different from v80 beyond the sales in pieces under A.
+
+| Session 2 | Mon | Wed | Tue |
+|---|---|---|---|
+| List | 10 names | 20 | 12 |
+| Entries | 12 | 25 | 20 |
+| Stopped out before the pause | 2 | 6 | 12 |
+| Result, dollars | +6.17 | +3.73 | -17.65 |
+| Lowest remaining requests | 189 | 175 | 188 |
+| Median time to accept an entry, ms | 258 | 234 | 240 |
+| Slowest order check, s | 6.4 | 7.0 | 6.8 |
+
+### Also counted, session 2
+
+- **Raises held back by the trail's own request limit: 0** (session 1: 0). Counted over 116 rows, from the first after the row holding the 10:30 close-out through 12:30:27.9. Beside it, not added in: another raise in flight 10, "12 a minute" 0, "3 in 5 s" 0. Most positions tracked 10, lookups 339.
+- **Raises:** 11 sent, 11 in force, 0 refused, 0 unclear, 0 dropped.
+- **Exits before the pause:** 2, both MP by stop (one raised, one first stop), 0.13 dollars below the stop price in all.
+- **Raised stops (K1):** 1 of 1 sold whole on the latest raise; 12 of 12 today. **Cancel landing during a raise (K7):** 0.
+- **Option Q, quick sales, quick sales refused as too large, lost exits:** 0 each.
+- **Slow fills:** longest 3.16 s first to last piece (ASTS); none over 10 s.
+- **Won and lost:** stops -0.90 (1 of 2 won), close-out +7.07 (8 of 10 won). Best RIVN +2.60, worst CBRS -1.00.
+- **Most held:** 10. The 20-position cap could not be reached.
+- **Loss stop:** never near. Lowest per-minute high of equity 15,289.91.
+- **Order checks over 2 s:** 11, median 2.8 s. One overlapped the close-out (12:30:03.8 to 12:30:06.7); the account was confirmed flat before it ended.
+- **Machine:** worker CPU at most 1.7 percent, burst balance full, no throttling, no restart.
+
+### Findings
+
+1. Session 2 and its close-out passed cleanly.
+2. The new clock block worked in its first live case.
+3. Time without a stop was longer than at 10:30, from sales filling in pieces at Alpaca. One close-out is not a trend.
+4. The outage fix, side-by-side sale lines and P1 are still unproven live.
+
+**Corrections to my first report:** none found to be wrong. One mark is updated: the clock block, "not triggered visibly" this morning, has now been seen.
+
+### Proposals (proposals only)
+
+1. The wording proposal from this morning, "(by 1:30 PM CT)" in the pause summary, now has a second case (group 2).
+2. No change for the close-out. Keep recording pieces and time without a stop.
+3. After `go`, the end-of-day review checks that no refusal of either pause kind follows it.
+
+### Not read
+
+- Healthchecks, Fly's log lines, and the sale, close-out, commands and broker code changes (as this morning).
+- Alpaca's account and positions. "Flat" rests on the worker's own confirmed read and on Alpaca's fills netting to zero.
+
+### Requests, slips and guard refusals
+
+- **Alpaca requests: 19** (17 order list, 2 fills), just after 12:40, while the account was flat and paused. 35 for the day. No description or account field printed.
+- **Guard refusals: none.**
+- **Slips:** (1) Three plain waits I ran before 12:40 went to the background when they passed the tool's time limit. All three have ended. (2) The fills, database and Discord reads ran without the time-limit script; each has its own time limits inside.
+- Nothing was changed, posted, sent or committed. No process of mine is running.
+
+(End of the analyst's report.)
