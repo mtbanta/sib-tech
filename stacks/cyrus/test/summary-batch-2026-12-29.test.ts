@@ -104,6 +104,22 @@ test("1a: a worker started during the day keeps the lowest from before the resta
   assert.match(summaryOf(two), /Restarted at 11:00 AM CT; the request figures \(except the lowest budget\), the live-update figures/);
 });
 
+test("1a: a worker started more than 10 minutes after the close, with the summary not posted yet, reads the saved figure itself", async () => {
+  const one = await approved();
+  await one.at("14:31:00");
+  one.governor.observe(answer(121));
+  await one.at("14:31:05");
+  await one.at("20:55:00");
+  const broker = one.broker as FakeBroker;
+  broker.clock = { ...broker.clock, isOpen: false };
+  const two = rig({ midday: false, store: one.store, broker: one.broker });
+  two.setNow("21:20:00");
+  two.governor.observe(answer(60));
+  await two.at("21:20:05");
+  await until(async () => Boolean((await two.store.getDay(D))!.phases.summary));
+  assert.match(summaryOf(two), /lowest budget in the session 121 of 200/);
+});
+
 test("1a: a rate-limit answer counts as 0; with the database refusing the figure's saves the day goes on, and the saves wait longer each time", async () => {
   const store = new MemoryStore();
   const r = await approved(store);
