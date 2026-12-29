@@ -1964,3 +1964,44 @@ Monday's "and N for other reasons" proposal applies again: today's summary lists
 - **Slips:** many long reads and searches used plain commands without the time-limit script; one folder listing showed the name, not the contents, of the other analyst's folder; three small scripts first stopped on an error and were fixed (an unfilled entry, a module path, a search pattern). No project file, setting or order was touched.
 
 (End of the analyst's report.)
+
+## Michael's instructions for Tuesday's reviews (Tuesday 2026-12-29, after the close), saved verbatim
+
+> Tuesday 2026-12-29, after the close. Paper trading only. Live is v82. All three sessions traded today, but no waits were set, so none of today's reviews has been done. No waits are needed now.
+> If this is a new session, first read CLAUDE.md, PROJECT_STATE.md's resume note, builds/c2-decisions-index.md, and in builds/build-c2-log.md the last handoff and everything after it (Monday's three reviews). Before the reviews, read the full decisions entries for "reviews".
+> 1. Confirm from the stored records that both pauses and the 2:45 close-out finished flat and that the 3:05 PM summary was stored. If anything shows a position or an open order still held, stop and tell me at once.
+> 2. Run today's three reviews, in this order: 10:30 (session 1 and its close-out), per builds/midday-review-brief.md; 12:30 (session 2 and its close-out), same brief; End of day (session 3, the 2:45 close-out and the whole day), per builds/daily-review-brief.md
+> 3. In each review, also report: The close-out's time without a stop (worst and median), leftovers, market sales below the stop, time to last sale and time to confirmed flat, beside Monday's. Every position still filling when the 3-second fill wait ended: the stock, shares left, when its last share sold, whether the backup path ran, when its cancel went out, and whether that cancel stopped a sale that was still filling. Every option Q case, with its time without a stop and how much of that was Alpaca's answers (Monday: NKE, 4.57 s). Whether the outage fix's four rows appeared, whether two stocks sold side by side, whether P1 was used, and whether any entry was refused for a pause or by the clock block after `go`. Names qualified and listed, and entries sent.
+> 4. In the end-of-day review, also: Settle the "137" question: give today's first stored "lowest" figure (about 130 to 140 supports Monday's explanation, near 198 without a restart disproves it) and what today's summary printed. Compare v82's two days with v80's days, and say plainly whether anything is getting worse.
+> 5. Log each review, then commit and push (fetch first). Send me one message: a verdict line for each review, one table of the three close-outs beside Monday's, anything that needs my decision, and your proposals.
+> 6. After that message is sent, do the archiving split of the C2 log and PROJECT_STATE.md that is still open from Monday, and push it. Then wait for my reply. I have decisions on Monday's proposals to send together with anything from today.
+> Reviews are read only. Don't build, deploy, restart the worker or change any setting. Proposals only.
+
+**Builder's reading (not Michael's words):** one day's work, no new standing decision, so nothing is added to the decisions file. Items 1 to 5 are done; item 6 is the split made right after this entry. (Line breaks inside the items are the builder's; the words are Michael's.)
+
+## Handoff for the next session (written 4:38 PM CT Tuesday 2026-12-29, by `date` 17:38 Eastern)
+
+It replaces the handoff of 2:04 PM CT Thursday 2026-12-24. Paper trading only; research input for a human decision, never an instruction to act.
+
+**1. Next: Michael's reply.** Michael said they have decisions on Monday's proposals to send together with anything from today. Build nothing before it.
+
+**2. WEDNESDAY 2026-12-30'S THREE WAITS: NOT SET.** Michael was asked whether to set them. A regular day (8:30 AM to 3:00 PM CT, close-out 2:45 PM). If Michael says yes, copy `builds/session-tools/phase-wait.mjs` into the session's own scratch folder, then start each as its own background command, no trailing `&`, with that folder's full path in place of SCRATCH (times are UTC):
+- `node SCRATCH/phase-wait.mjs wed-midday 2026-12-30 midday 2026-12-30T16:30:30Z 30 300 2026-12-30T19:30:00Z 2026-12-30T19:32:00Z` (first look 10:30:30 AM CT);
+- `node SCRATCH/phase-wait.mjs wed-midday2 2026-12-30 midday2 2026-12-30T18:30:30Z 30 300 2026-12-30T20:30:00Z 2026-12-30T20:32:00Z` (first look 12:30:30 PM CT);
+- `node SCRATCH/phase-wait.mjs wed-eod 2026-12-30 summary 2026-12-30T21:05:30Z 30 300 2026-12-31T03:00:00Z 2026-12-31T03:02:00Z` (first look 3:05:30 PM CT).
+
+**3. Wednesday is not approved** (stored row read at 4:37 PM CT: pending, nothing decided). For the same setup Michael sends, in `commands` before 8:25 AM CT: `approve`, `bracket stop 1% take 2%`, `pair on`, `capped on`, `trail on uncapped`. Friday 2027-01-01 has no session.
+
+**4. Live: v82** (`ea2b5ae`), two days traded, the pass rule held on both. Flat after Tuesday's close: no positions, no open orders (Alpaca, 4:23 PM CT). Rollback goes to `rollback-v81`, then `rollback-v79`. In market hours any deploy or rollback needs Michael's written yes. Nothing waits to be merged or deployed.
+
+**5. Waiting for Michael, nothing built:**
+- **The fill wait at a close-out** (money code, group 1). On Tuesday the backup cancel stopped two sales still filling (DVN 5.05 s and WULF 5.47 s without a stop). The builder recommends no change yet: count it through Thursday's close, then decide. The option: up to 2 s more for a sale that sold a piece in the last 1.6 s.
+- **The daily summary** (group 2): the lowest budget from that day's trading only (recommended; Tuesday's line printed 154, Monday evening's leftover, against a true 157); how many refusals had other reasons (optional); "Closed trades" counted by position (optional).
+- **Earlier, group 2:** store the `emergency_closeout` row; "(by 1:30 PM CT)" in the pause's "Next" line; the headline-then-detail layout for the part-fill alert; Thursday 2026-12-24's half-day proposals (a line when the resume window ends; the summary saying when no entries were left after a `go`; pricing shadow outcomes on half days); the seven notes of the runbook's round 3.
+- **Michael's own steps:** sending the questions to Alpaca and Anthropic (`builds/questions-to-alpaca-and-anthropic.md`). Test B is on hold until Alpaca answers.
+
+**6. For the next reviews:** count every position still filling when the 3-second wait ends, and whether the cancel stopped it. Do not reuse the close-out line of Monday's `analyze.mjs`: it leaves out shares sold by the backup path. The "137" test: with no restart, Wednesday's first row should show the day's figure about 8 or 9 above the minute's; about 198 would disprove the explanation.
+
+**7. Guard refusals:** none on Monday or Tuesday. **Slips:** short reads without the time-limit script; the analysts' slips are in their reports.
+
+**8. Disk and processes:** 72 GB free. No worktree, clone or process of this session is left.

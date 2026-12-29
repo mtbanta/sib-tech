@@ -7,6 +7,14 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 
 ## Current Stage
 
+**Resume note, 2026-12-29 (Tuesday, 4:38 PM CT, from the clock).** Read the C2 log's "Handoff for the next session (written 4:38 PM CT Tuesday 2026-12-29 ...)" first; it replaces every older resume note.
+- **Next: Michael's reply,** with decisions on Monday's and Tuesday's proposals. Nothing is built before it.
+- **Wednesday 2026-12-30: its three waits are not set** (Michael was asked; the commands are in the handoff), and its limits were not approved at 4:37 PM CT.
+- **Live:** v82 (`main` at `ea2b5ae`), close-out at 2:45 PM CT. Monday's and Tuesday's six reviews are logged and all pass; flat after Tuesday's close. Rollback goes to `rollback-v81`, then `rollback-v79`.
+- **To watch:** sales still filling when the close-out's 3-second wait ends (DVN and WULF on Tuesday, over 5 s without a stop; no money lost).
+- Nothing waits to be merged or deployed.
+- Paper trading only; research input for a human decision, never an instruction to act.
+
 **Resume note, 2026-12-24 (Thursday, 2:04 PM CT, from the clock).** Read the C2 log's last handoff first; it replaces the notes below for what it covers.
 - **Monday 2026-12-28, before 10:25 AM CT: start three waits.** None is running. The commands are at the top of the handoff.
 - **Live:** v82 (`main` at `ea2b5ae`), all twelve branches, close-out at 2:45 PM CT. Its start row equals v81's. Its first session is Monday; v81 never traded. Rollback goes to `rollback-v81`, then `rollback-v79`.
