@@ -14,13 +14,7 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 - Nothing waits to be merged or deployed.
 - Paper trading only; research input for a human decision, never an instruction to act.
 
-**Resume note, 2026-12-29 (Tuesday, 4:38 PM CT, from the clock).** Read the C2 log's "Handoff for the next session (written 4:38 PM CT Tuesday 2026-12-29 ...)" first; it replaces every older resume note.
-- **Next: Michael's reply,** with decisions on Monday's and Tuesday's proposals. Nothing is built before it.
-- **Wednesday 2026-12-30: its three waits are not set** (Michael was asked; the commands are in the handoff), and its limits were not approved at 4:37 PM CT.
-- **Live:** v82 (`main` at `ea2b5ae`), close-out at 2:45 PM CT. Monday's and Tuesday's six reviews are logged and all pass; flat after Tuesday's close. Rollback goes to `rollback-v81`, then `rollback-v79`.
-- **To watch:** sales still filling when the close-out's 3-second wait ends (DVN and WULF on Tuesday, over 5 s without a stop; no money lost).
-- Nothing waits to be merged or deployed.
-- Paper trading only; research input for a human decision, never an instruction to act.
+The resume note of 2026-12-29 (Tuesday, 4:38 PM CT) is in `PROJECT_STATE-archive-32.md` (split 32, 2026-12-29, about 5:51 PM CT).
 
 The resume notes of 2026-12-24 (Thursday, 2:04 PM, 12:50 PM and 7:12 AM CT) and 2026-12-23 (Wednesday, 3:14 PM CT) are in `PROJECT_STATE-archive-31.md` (split 31, 2026-12-29, about 4:40 PM CT).
 
