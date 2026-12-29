@@ -1709,3 +1709,258 @@ Both came before session 1 (7:07 and 8:48 AM) and did not matter; see the 10:30 
 - Nothing in the project was changed, posted, sent or committed. No process of mine is running.
 
 (End of the analyst's report.)
+
+## Tuesday 2026-12-29 end-of-day review, v82 (logged 4:38 PM CT, from the clock)
+
+Paper trading only; research input for a human decision, never an instruction to act. Read only: no code or setting was changed. The daily summary was stored at 3:05:10 PM CT.
+
+**The builder's check: every figure checked matches, with one correction.** The end-of-day analyst worked apart from the mid-day one, and the two agree on every session's entries, fills, results and close-out times.
+- **Correction:** the table below says "none" for Monday's 12:30 leftovers. IONQ had 1 share left when the wait ended and sold it 0.06 s later, before the backup path began (the 12:30 review above). So over Monday and Tuesday 6 of 68 moved orders were unfinished when the wait ended, and the backup path was started for 5.
+- **v82 against v80, read again from the stored rows of every close-out since 2026-12-14:** backup path 5 of 68 on v82 and 0 of 116 on v80; 34 cases since 12-14; 5 of the 6 close-outs at 2:45 that held positions, 0 of 3 at 2:30. The code of the 3-second wait is the same in v80 (`6bad7a2`) and v82 (`ea2b5ae`).
+- **Why today, measured:** Alpaca answered a move in 71 to 74 ms today; the median was 277 ms or more at every other close-out since 12-14. The backup cancel went out 4.23 and 3.99 s after the due time today; the earliest before was 5.39 s (12-21). That faster answers leave a slow sale less time is the likely cause, still inferred.
+- **The 137 question:** 154 for the day and 138 for the minute in the first row (8:30:02 AM CT), no restart since 12-24, and Monday's last row still at 181. Monday's prediction of 130 to 140 was wrong; the cause behind it is supported, not proved.
+- **Option Q:** the two reviews give Alpaca's part of RBLX's time as 1.37 and 1.33 s (NKE 4.16 and 4.12), because one also counts the update's arrival.
+- **Not rechecked by the builder:** the figures read from Alpaca's fills, Discord, Fly and Healthchecks, the five-morning table of expected refills, and "9 needed a further sale".
+
+**The two reviews' proposals on the fill wait differ; the builder's recommendation:** no change now; count it at the rest of this week's close-outs and decide after Thursday's close. If it is built, use the mid-day review's window: a piece sold within the last 1.6 s (the longest gap seen between pieces was 1.55 s, the median 1.08 s, so a 1-second window would miss about half), and at most 2 s more in all. Money code: Michael's yes first, then group 1.
+
+(The analyst's report, word for word:)
+
+### Tuesday 2026-12-29, end-of-day review: session 3, the 2:45 close-out and the whole day (v82's second day)
+
+Paper trading only. Research input for a human decision, never an instruction to act. All times Central. Live release: v82 (`ea2b5ae`), no restart since Thursday 2026-12-24 at 2:03 PM.
+
+Words used here:
+- **Move**: at a close-out the stack lowers each position's take-profit to 2 cents above its stop, so it sells at once at the market's price.
+- **Fill wait**: the 3 seconds the stack gives the moves to sell, counted from the last move sent.
+- **Backup path**: what follows for anything still held: cancel what is left, check, sell at market.
+- **Time without a stop**: from Alpaca's cancel of a position's stop to its last share sold (0 when it sells in one piece).
+- **Reserve**: the last 80 of Alpaca's 200 requests a minute, kept for safety work.
+
+### Verdict
+
+**The pass rule holds for session 3 and for the whole day.**
+
+| Test | Today | Monday |
+|---|---|---|
+| Highest accepted orders a minute (approved: 100) | 17 in any 60 s, 11 in a clock minute | 18 and 12 |
+| Rate-limit errors | 0 | 0 |
+| Lowest requests left in trading (reserve 80) | **157**, 77 above the reserve (10:30 close-out minute) | 181 |
+| Safety sale delayed by the stack | none | none |
+| Close-outs flat | 10:30:07, 12:30:07, 2:45:02 | all flat |
+
+**Needs attention, though it does not fail the rule: two positions were over 5 seconds without a stop.** DVN was 5.05 s at 10:30 and WULF 5.47 s at 12:30. The stack's own part was about 0.5 s of each. The rest was the 3 second wait we designed and Alpaca's own time. These are the longest at a close-out since U's 10.12 s on Friday 2026-12-18.
+
+### The three close-outs beside Monday's
+
+| | 10:30 Tue | 10:30 Mon | 12:30 Tue | 12:30 Mon | 2:45 Tue | 2:45 Mon |
+|---|---|---|---|---|---|---|
+| Positions | 20 | 20 | 10 | 10 | 2 | 6 |
+| 1. Time without a stop, worst | **DVN 5.052 s** | CMCSA 1.745 | **WULF 5.470 s** | IONQ 2.814 | 0 | RIVN 4.399 |
+| median / total | 0 / 11.87 s | 0 / 8.36 | 1.159 / 13.63 s | 0.534 / 9.31 | 0 / 0 | 0.971 / 7.89 |
+| 2. Leftovers when the wait ended | DVN 1 of 5, INTC 1 of 4 | none | WULF 5 of 23 | none | none | U 1 of 4, RIVN 2 of 19 |
+| 3. Market sales below the stop | none | none | none | none | none | none |
+| 4. Time to last sale | 7.177 s | 5.493 | 6.793 s | 4.734 | 1.273 s | 6.273 |
+| 5. Time to confirmed flat | 7.442 s | 8.393 | 6.913 s | 6.138 | 1.853 s | 12.681 |
+
+- The two market sales were above their stops: DVN 1 share at 43.88 (stop 43.45), WULF 5 shares at 10.69 (stop 10.61). The backup path cost no money.
+- Lines 4 and 5 start on the worker's clock. Line 4 ends on Alpaca's, and the gap between the clocks is not measured.
+- Line 5 uses the `closeout_result` row at 10:30 and 12:30, because the sale's own row there said "not flat" while the last market sale was still filling. At 2:45 it uses the sale's own flat row.
+- The 2:45 close-out had only two positions, FISV and OKTA, each sold in one piece. Its speed does not show an improvement.
+- Every move was accepted (32 of 32). No sale waited in the stack's own queue.
+
+### Positions still filling when the 3 second fill wait ended
+
+Seconds after the close-out's due time.
+
+| | DVN (10:30) | INTC (10:30) | WULF (12:30) | U (Mon 2:45) | RIVN (Mon 2:45) |
+|---|---|---|---|---|---|
+| Fill wait ended | 3.985 | 3.985 | 3.753 | 4.155 | 4.155 |
+| Shares left then | 1 of 5 | 1 of 4 | 5 of 23 | 1 of 4 | 2 of 19 |
+| Last piece sold by the move | 3.440 | 4.263 | 3.126 | 4.431 | 6.273 |
+| Backup path ran | yes | yes | yes | yes | yes |
+| Its cancel went out | 4.225 | 4.225 | 3.991 | 5.773 | 5.773 |
+| Alpaca cancelled the move | 4.502 | no, already sold | 4.034 | no, already sold | no, already sold |
+| Did the cancel stop a sale still filling? | **Yes**, 1 share left | No | **Yes**, 5 shares left | No | No |
+| Last share sold | 7.177, market sale | 4.263, by the move | 6.793, market sale | 4.431, by the move | 6.273, by the move |
+
+"Yes" means the cancel ended a partly sold order. Whether another piece was about to sell cannot be known. DVN's last piece was 0.79 s before the cancel went out and WULF's 0.87 s. Earlier gaps between their pieces ran 0.2 to 1.1 s.
+
+**Where the time went**
+
+| | DVN | WULF |
+|---|---|---|
+| Rest of the designed fill wait after the first piece | 1.86 s | 2.43 s |
+| Alpaca answering the cancel, the checks and the sale request | about 1.03 s | about 1.17 s |
+| The stack's own pause between two looks | about 0.50 s | about 0.50 s |
+| Alpaca filling the market sale | 1.67 s | 1.37 s |
+| Total | 5.05 s | 5.47 s |
+
+**Why now (inferred, not proven).** The fill wait's code is identical in v80 and v82. What changed today is Alpaca's speed:
+- It answered each move in about 0.07 s, against 0.3 to 0.6 s on the earlier days.
+- All moves therefore went out sooner, and the 3 seconds, counted from the last one, ended sooner. At 10:30 the last move went out at 0.99 s today and at 3.50 s on Monday, so the wait could run to 3.99 s today and to about 6.50 s on Monday (it ended at 5.53 s then, because everything had sold).
+- The cancel then followed 0.24 s after the wait ended, against 1.62 s on Monday at 2:45. On Monday, Alpaca's slow answers gave RIVN and U the extra time to finish.
+
+So faster answers leave a slow-filling position less time. This explains today's three cases, not Monday's two, when Alpaca was slow. Since 2026-12-14 the backup path was started for 34 positions; 25 finished selling by themselves around the time of the cancel, and 9 needed a further sale.
+
+### Entries, fills and results
+
+| | Session 1 | Session 2 | Session 3 | Day | Monday |
+|---|---|---|---|---|---|
+| Names qualified / listed | 81 / 30 | 10 / 10 | 3 / 3 | | 99 / 30, then 10, then 7 |
+| Entries sent / filled | 48 / 47 | 17 / 17 | 3 / 3 | **68 / 67** | 56 / 55 |
+| Sold by a stop | 27 | 7 | 1 | 35 | |
+| Sold at the close-out | 20 | 10 | 2 | 32 | 36 |
+| Result, dollars | -27.31 | -7.48 | -1.34 | **-36.13** | +5.61 |
+
+- Equity went from 15,303.12 to 15,266.99, which matches the fills to the cent. That is about 7 percent of the 500 dollar loss stop.
+- The strategy is a deliberately meaningless placeholder, so the loss says nothing about the stack.
+- Session 3 had 3 names because only 3 qualified (288 were not up enough, 9 had no trade in the window). MP sold at its stop, -2.20. FISV made +0.48 and OKTA +0.38 at the close-out.
+- One entry did not fill: MSTR at 9:00:16, cancelled at its 5 second limit. One was partly filled: RBLX, below.
+- The 9:00 minute had 11 entries, the shortest gap 3.29 s (Monday 12, 3.33 s).
+- Raised stops: 63 raises, all in force (Monday 74). 13 raised stops sold their whole position correctly, 0 failed (Monday 12 and 0).
+- No fill took over 10 s from first to last piece (longest 3.8 s).
+
+### Option Q (a capped entry partly bought at its 5 second limit)
+
+One case, as on Monday.
+
+| | RBLX, today 9:00 | NKE, Monday 9:01 |
+|---|---|---|
+| Bought | 2 of 3 | 5 of 7 |
+| Time without a stop (decides the 5 second rule) | **1.49 s** | 4.57 s |
+| of which Alpaca's answers | about 1.33 s | about 4.12 s |
+| From the first bought share (never fails a day by itself) | 2.65 s | 8.30 s |
+
+- Alpaca's part is the order lookup (0.15 s), the sale's reads (0.79 s), the last safety check's reads (0.31 s) and placing the exit pair (0.08 s). Monday's quoted 2.57 s covered only the sale's reads; the table counts all four for both days.
+- The pair was accepted at the entry's own prices. Its stop sold both shares at 10:14 (78.29 and 78.28, against a 78.29 stop).
+
+### Was the new v82 code used?
+
+| Question | Answer |
+|---|---|
+| Outage fix's four rows (`pause_not_saved`, `closeout_flat_without_database`, `order_saves_failing`, `safety_work_from_memory_failed`) | None appeared. The database never failed, so the fix is **not exercised**, not proven |
+| Two stocks sold side by side | No case, and no sale waited for another |
+| P1 (the second try for a failed list read) | Not used. All reads worked: 101 of 101, 39 of 39, 39 of 39 |
+| Entry refused for a pause after `go` | None. The last pause refusals came at 10:40:06 and 12:41:21, before each `go` took effect (10:40:12 and 12:41:27) |
+| Entry refused by the clock block after `go` | None |
+
+First entries after `go`: 10:40:14.9 and 12:41:44.3. Michael's `Go` at 12:41:06 went to `trading`, where commands are not read; the one at 12:41:24 in `commands` worked.
+
+### The "137" question
+
+**Plain answer: today's figure was 154, so Monday's predicted range (130 to 140) was wrong. The explanation behind it still stands, and is now stronger. The 198 that would have disproved it did not appear.**
+
+- **Measured.** The first stored row today (8:30:02 AM) shows 154 for the day and 138 for the minute, with no restart since Thursday.
+- **What 138 is.** The low point of Monday evening's own summary, which sends about 90 requests in a burst. The day's figure still read 181 when that summary began and never went below 154 after it was cleared, so 138 can only have happened during the summary.
+- **What 154 is.** The first answer from Alpaca after the summary cleared the day's figure. By then Alpaca's allowance had refilled for a few seconds (3.3 requests a second). The figure keeps the lowest value, so 154 then stood all of Tuesday.
+- **Why not 130 to 140.** Monday's prediction assumed the next request comes almost at once. The worker asks about every 5 seconds, so the wait can be 0 to 5 s, which adds 0 to 17. Working out that wait from each evening's stored times gives a good match on all five such mornings:
+
+| Summary of | Refill expected | Difference seen next morning |
+|---|---|---|
+| Fri 2026-12-04 | 3.5 | 3 (130 and 127) |
+| Fri 2026-12-18 | 6.1 | 8 (138 and 130) |
+| Tue 2026-12-22 | 5.4 | 5 (137 and 132) |
+| Wed 2026-12-23 | 5.5 | 4 (137 and 133) |
+| Mon 2026-12-28 | 15.5 | 16 (154 and 138) |
+
+- **Still inferred.** No row stores the moment 154 was seen. The evidence is strong, not direct.
+- **Next test, Wednesday's first row, if there is no restart:** the day's figure should be about 8 or 9 above the minute's, whatever the minute's figure is. About 198 would disprove it.
+- **What today's summary printed:** "lowest budget 154 of 200". That is Monday evening's leftover, not today's trading. **The true lowest in trading today was 157**, in the 10:30 close-out minute.
+
+### v82's two days against v80's three
+
+| | v80 Tue 22 | v80 Wed 23 | v80 Thu 24 (half day) | v82 Mon 28 | v82 Tue 29 |
+|---|---|---|---|---|---|
+| Entries | 70 | 82 | 30 | 56 | 68 |
+| Result, dollars | -18.10 | -8.50 | +29.83 | +5.61 | -36.13 |
+| Lowest requests left in trading | 186 | 175 | 182 | 181 | **157** |
+| Busiest minute, requests | 101 | 94 | 99 | 89 | **118** |
+| Rate-limit errors | 0 | 0 | 0 | 0 | 0 |
+| Typical time to accept an order | 242 ms | 245 | 311 | 343 | **217** |
+| Slow order checks (longest) | 48 (9.9 s) | 44 (8.7) | 34 (9.7) | 48 (6.5) | **1 (3.3)** |
+| Worst time without a stop at a close-out | 2.56 s | 2.14 | 1.70 | 4.40 | **5.47** |
+| Positions sent to the backup path | 0 | 0 | 0 | 2 | 3 |
+
+**Is anything getting worse? One thing looks worse: slow-filling positions at the close-outs.** The backup path was started for 5 of 68 positions on v82's two days, and for none of 116 on v80's three. The worst time without a stop rose with it.
+- The fill wait, its length and the move code are the same in both releases. **One setting did change: v80's last close-out ran at 2:30, v82's runs at 2:45.**
+- Since 2026-12-14, 5 of 6 close-outs at 2:45 used the backup path (today's, with two positions, did not) and 0 of 3 at 2:30. A move typically took 2.8 to 3.8 s to fill at 2:45 on those five days, against 1.6 to 2.4 s at 2:30.
+- So Monday's two cases fit the return to 2:45, and today's three (at 10:30 and 12:30) fit Alpaca's faster answers. Both readings are inferred from small samples.
+- It is not new either. Before v80, on 2026-12-14 to 2026-12-21, most close-outs sent positions to the backup path.
+- Two days are too few to call it a trend. It needs watching.
+
+The low of 157 and the 118 requests come from the 10:30 close-out. The backup path added requests, and faster answers packed them into fewer seconds. It is the lowest in trading since 2026-12-08 (152), still far above the reserve.
+
+One more to watch: lowest free memory was 247 MB today against 272 on Monday, with no restart between. Two readings are not a trend.
+
+**Better today, but not because of v82:** order acceptance and slow checks. Alpaca's list of open orders came back in 0.08 s against about 0.2 s on every day since 2026-12-21, Monday included, and Monday ran the same release.
+
+### Other counts the daily brief asks for
+
+| | Session 1 | Session 2 | Session 3 |
+|---|---|---|---|
+| Raises held back by the trail's own request limit | 0 | 0 | 0 |
+| Raises held back: last trade too old | 2,300 | 1,273 | 370 |
+| Raises held back: another raise under way | 42 | 7 | 0 |
+| Slow order checks | 0 | 0 | 1 (3.3 s, 2:15:12 PM) |
+| Order lookups (none retried, none unknown) | 1,879 | 1,300 | 365 |
+
+- One raise was dropped because the price or position had changed (AKAM). K7 cases: 0. Quick sales refused as too large: 0.
+- Position-limit refusals ran from 9:01:37 to 10:30:37, with at most 20 held.
+- No entry filled after a close-out began, and no share was bought or sold after any flat record.
+- **What the pause lists' names did next (records only, mean change after 60 and 90 minutes):** first pause +0.48 and +0.27 percent (11 names), second pause -0.70 and -0.30 percent (6 names). These use the comparison's own later prices, so the names differ slightly from the live lists.
+
+### Errors, records and machine
+
+- **The two error rows were both failed reads of Discord's commands:** 7:07:02 AM (Discord answered 503, "unavailable") and 8:48:01 AM (no answer in time). Each was a single miss, and no command was sent near either. v80's days had 12.
+- One warning, at 8:25:03, is the order stream signing in. It is normal.
+- **Nothing failed quietly that I could find.** All 68 entries match Alpaca, no order is unfinished, and shares bought equal shares sold (460 each). There are no positions.
+- **Refused entries: 6,298** (Monday 6,744): already holding the stock 3,729, list not built yet 1,263, position limit reached 796, first minutes of the session 211, first pause 128, too close to the close 103, second pause 45, spacing 22, entry still working 1.
+- **Fees:** Monday's actual charge was 0.25 dollars, equal to the estimate. Today's estimate is 0.31, not charged yet.
+- **Peak exposure:** the summary says 4,698 dollars; my own count of shares held, at cost, peaks at 4,044. I did not trace the difference.
+- **The summary's profit and equity match the account.** One wording point: "22 won, 46 lost, 1 broke even" counts 69 closing sales, not 67 positions, because DVN and WULF each sold in two orders. By position it is 22, 44 and 1.
+- **Machine:** processor at most 2.6 percent, no slowdown by Fly, lowest free memory 247 MB (Monday 272).
+- **Healthchecks:** up, no interruption today. Discord: 1 alert (RBLX), none mentioning Michael.
+- **Opening-price comparison (records only):** all 300 found, 156 differ, 0.018 percent at the median. One listed name would change (SMCI in, WMT out).
+
+### Wednesday 2026-12-30: what Michael has to send tonight
+
+**Nothing is approved yet.** The stored row was read at 4:33 PM: status pending, nothing decided, no bracket, pair, capped or trail setting. The suggested figures are the same as today's (250, 500, 100, cap 1), but a suggestion is not an approval.
+
+To run the same setup, send these in `commands` before 8:25 AM Wednesday:
+
+```
+approve
+bracket stop 1% take 2%
+pair on
+capped on
+trail on uncapped
+```
+
+With no approval by the open there is no trading. With only `approve`, the day runs on the default bracket with pairs, capped entries and the trail off. Friday 2027-01-01 has no session.
+
+### Proposals (none built)
+
+1. **The fill wait (updates Monday's proposal 3, "watch, no change").** There is new evidence: three more cases, two over 5 s. **I still recommend no change now:** no money was lost, and two days are few. Count it at every close-out this week. If it continues, the option to test is: a move that sold a piece within the last second gets up to 1 more second before the cancel. The cost is a longer wait for a position that has truly stopped filling. This is money code: group 1, and only with Michael's yes.
+2. **The summary's "lowest budget" (repeats Monday's proposal 1, now stronger).** Print the lowest of that day's session. Today's line showed Monday evening's leftover. Group 2. Recommended.
+3. **New: the summary's "Closed trades" line.** Count positions, or call them "closing sales". Group 2, wording only. Optional.
+
+Monday's "and N for other reasons" proposal applies again: today's summary lists reasons for 6,127 of its 6,298 refusals, so 171 are not explained there. Monday's others (the stored `emergency_closeout` row, the part-fill and pause wordings) are unchanged by today.
+
+**Needs Michael's decision:** Wednesday's five lines, and proposals 1 to 3 together with Monday's.
+
+### Method, gaps, refusals and slips
+
+- **Method.** Fresh reads after the close: the stack's database (read only), Alpaca's orders through the kept script (complete, 303 rows), its fills (230), account and fees, Discord, Healthchecks, Fly's releases, log lines and machine figures. Monday's scripts were copied and re-dated. The two times over 5 s agree between Alpaca's fills and the worker's own `withoutStopMs` (5,052 and 5,470).
+- **A fault in the copied script, corrected here.** Its close-out line leaves out shares sold by the backup path, and showed DVN as 1.3 s and WULF as 1.8 s. Later reviews should not reuse that line. Monday's figures are not affected: no share was sold by the backup path that day.
+- **Not obtained:**
+  - the gap between the worker's and Alpaca's clocks;
+  - the moment the 154 was seen;
+  - whether DVN and WULF would have finished by themselves;
+  - today's actual fee, which posts later;
+  - lowest requests left between 2:59 PM and the summary, as no row is stored then.
+- **Not compared with the 10:30 and 12:30 reviews.** The per-session figures here are my own.
+- **Guard refusals:** none.
+- **Slips:** many long reads and searches used plain commands without the time-limit script; one folder listing showed the name, not the contents, of the other analyst's folder; three small scripts first stopped on an error and were fixed (an unfilled entry, a module path, a search pattern). No project file, setting or order was touched.
+
+(End of the analyst's report.)
