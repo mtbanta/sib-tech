@@ -7,6 +7,13 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 
 ## Current Stage
 
+**Resume note, 2026-12-29 (Tuesday, 5:50 PM CT, from the clock).** Read the C2 log's "Handoff for the next session (written 5:50 PM CT Tuesday 2026-12-29 ...)" first; it replaces every older resume note.
+- **Wednesday 2026-12-30, before 10:25 AM CT: start three waits.** None is running. The commands are at the top of the handoff. Wednesday is approved.
+- **Live:** v83 (`main` at `d2a665c`), the summary batch, records and wording only; close-out at 2:45 PM CT. It has not traded yet. Rollback goes to `rollback-v82`, then `rollback-v81`, then `rollback-v79`.
+- **Waiting for Michael:** the close-out's fill wait (`builds/c2-proposal-fill-wait-2026-12-29.md`; nothing is built before the answer), and sending the questions to Alpaca and Anthropic.
+- Nothing waits to be merged or deployed.
+- Paper trading only; research input for a human decision, never an instruction to act.
+
 **Resume note, 2026-12-29 (Tuesday, 4:38 PM CT, from the clock).** Read the C2 log's "Handoff for the next session (written 4:38 PM CT Tuesday 2026-12-29 ...)" first; it replaces every older resume note.
 - **Next: Michael's reply,** with decisions on Monday's and Tuesday's proposals. Nothing is built before it.
 - **Wednesday 2026-12-30: its three waits are not set** (Michael was asked; the commands are in the handoff), and its limits were not approved at 4:37 PM CT.

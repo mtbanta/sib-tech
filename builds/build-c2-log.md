@@ -336,3 +336,56 @@ It replaces the handoff of 2:04 PM CT Thursday 2026-12-24. Paper trading only; r
 > Then send me one message: the deploy result with the release number, the replay's results in one table with your recommendation, anything that needs my decision, and "safe to clear".
 
 **Builder's reading (not Michael's words):** the decisions are entry 243 of the decisions file. Items 1 and 2 answer the open group 2 proposals of the 4:38 PM CT handoff; item 3 asks for a proposal only, nothing is built from it before Michael decides; item 4 closes the "137" question; item 5 is one-time. The marker `rollback-v82` will point at `ea2b5ae`, v82's deployed commit.
+
+## The summary batch (entry 243, item 1): group 2 PASS in round 1, merged (written 5:50 PM CT Tuesday 2026-12-29, from the clock)
+
+Paper trading only; research input for a human decision, never an instruction to act.
+
+- **Built** on `summary-batch-2026-12-29` (`a98d998`), records and wording only: (a) the summary's "lowest budget in the session", kept apart from the worker's running figure and saved under `session_low:<date>`, so a restart does not lose it (a figure not yet saved is lost); (b) "other reasons: N" after the listed refusals; (c) "Closed trades" counts positions; (d) `emergency_closeout` is stored, tried at most 12 times, 30 s doubling to 5 minutes; (e) the part-fill alert's bold headline, and the deadline in the pause summary's "Next" line.
+- **Checked on Tuesday's real data:** 67 positions (22 won, 44 lost, 1 even), profit unchanged, 6,298 refusals of which 171 for other reasons.
+- **Review, round 1 (`build-reviewer`, on `a98d998` against `ae7f374`): PASS, no blocking finding.** No trading rule changes: entry admission, the request budget, sells, stops, close-outs, limits, arming and the stop flag are untouched, and no Alpaca request is added. 3,505 of 3,505 in its own run; 19 deliberate breaks, 17 caught at once.
+- **Indirect effects it named, all bounded and none awaited:** a failed or slow save of the session figure counts as database trouble, like any other timed database call, so safety work already due may start from memory, or the missing-exit check may keep watching; the retried `emergency_closeout` rows can hold one database connection each during an outage.
+- **Its notes, applied after the pass (`5ec568f`, a test and two briefs, no source change):** a test for a worker started more than 10 minutes after the close with the summary not posted (it fails without the code it guards); both review briefs now say what `lowestBudget` holds, that closed trades are positions, and how to count `emergency_closeout` rows. Not changed: if a write lands but its answer is lost, that row can be stored twice (same `date`, `try` and `loggedAt`).
+- **Merged** into `main` at `d2a665c`; type check clean, full suite 3,506 of 3,506.
+
+## The next release is live: v83 (written 5:50 PM CT Tuesday 2026-12-29, from the clock)
+
+- **Deployed as v83** (entry 243, item 2): `main` at `d2a665c` (on GitHub first; "SECRET SCAN (push): clean"), exit 0 at 23:49:01.908Z (5:49 PM CT), through `offhours-deploy.mjs` (blob `4fbd02c12f64`) from a fresh clean clone, after its `--check-only` run passed: flat, no open orders, stop flag off, Wednesday approved. Image `deployment-01MB2385NPPJ8DWF7TPCXSMCZ6`; Fly shows v83 complete and the machine started.
+- **`rollback-v82`** was made and pushed first, at `ea2b5ae`. **Rollback order: `rollback-v82`, then `rollback-v81`, `rollback-v79`, `rollback-v78`, `rollback-v77`, `rollback-v74`.**
+- **Wednesday 2026-12-30's stored record is the same before and after** (hash `8974f8faa94f4fb3`): approved, position 250, loss 500, cap 1, trades 100; bracket 1/2, pair on, capped 0.20, trail uncapped.
+- **`worker_started` (23:48:55.092Z) equals v82's settings,** all 16 compared; no `setting_invalid` row. Of the stored control values, only the Discord cursor and the start history changed, as at any start. The first read after the deploy timed out on the builder's side; the second worked.
+
+## The fill-wait replay: a proposal, nothing built (written 5:50 PM CT Tuesday 2026-12-29, from the clock)
+
+- Entry 243, item 3: `builds/c2-proposal-fill-wait-2026-12-29.md` (30 close-outs, 519 moves, 2026-12-14 to 2026-12-29). The replay of today's rule matches the stored record: 34 positions on the backup path, 25 finished on their own, 9 needed another sale (8 cut off by our cancel; RLAY's move got no answer).
+- **Recommendation:** the mid-day review's option (a piece in the last 1.6 s, up to 2 more seconds in total), for the scheduled close-outs and the load window's only. It replaces the builder's earlier advice to count through Thursday. It needs Michael's yes, which would also cover raising the wake-up cap of entry 147 for those close-outs (600 plus 20 a move, to 1,000 plus 20).
+
+## The "137" question: closed (Michael, entry 243, item 4)
+
+The figure was the lowest since the previous daily summary, so an evening's leftover could stand in the next day's line. v83's summary prints the session's own figure. No further test; the one listed in the 4:38 PM CT handoff is dropped.
+
+## Handoff for the next session (written 5:50 PM CT Tuesday 2026-12-29, by `date` 18:50 Eastern)
+
+It replaces the handoff of 4:38 PM CT today. Paper trading only; research input for a human decision, never an instruction to act.
+
+**1. WEDNESDAY 2026-12-30'S THREE WAITS: NOT STARTED. Start them before 10:25 AM CT Wednesday** (Michael's instruction). A regular day (8:30 AM to 3:00 PM CT, close-out 2:45 PM). Copy `builds/session-tools/phase-wait.mjs` into the session's own scratch folder, then start each as its own background command, no trailing `&`, with that folder's full path in place of SCRATCH (times are UTC):
+- `node SCRATCH/phase-wait.mjs wed-midday 2026-12-30 midday 2026-12-30T16:30:30Z 30 300 2026-12-30T19:30:00Z 2026-12-30T19:32:00Z` (first look 10:30:30 AM CT; then `builds/midday-review-brief.md`);
+- `node SCRATCH/phase-wait.mjs wed-midday2 2026-12-30 midday2 2026-12-30T18:30:30Z 30 300 2026-12-30T20:30:00Z 2026-12-30T20:32:00Z` (first look 12:30:30 PM CT; the same brief);
+- `node SCRATCH/phase-wait.mjs wed-eod 2026-12-30 summary 2026-12-30T21:05:30Z 30 300 2026-12-31T03:00:00Z 2026-12-31T03:02:00Z` (first look 3:05:30 PM CT; then `builds/daily-review-brief.md`).
+
+**2. Do not reuse the close-out line of the copied review script** (Monday's `analyze.mjs`): it leaves out shares sold by the backup path.
+
+**3. Live: v83** (`main` at `d2a665c`), deployed 5:49 PM CT Tuesday; it has not traded yet. Rollback goes to `rollback-v82` (`ea2b5ae`, two days traded, the pass rule held on both), then `rollback-v81`, `rollback-v79`. In market hours any deploy or rollback needs Michael's written yes. Nothing waits to be merged or deployed.
+
+**4. Wednesday is approved:** position 250, loss 500, cap 1, trades 100; bracket 1/2, pair on, capped 0.20, trail uncapped. Friday 2027-01-01 has no session.
+
+**5. Waiting for Michael, nothing built:**
+- **The close-out's fill wait** (money code, group 1): build the recommended option with the wake-up cap raised, or leave it at 3 s. The proposal is `builds/c2-proposal-fill-wait-2026-12-29.md`; its replay scripts were only in Tuesday evening's scratch folder.
+- **Earlier, group 2:** Thursday 2026-12-24's half-day proposals (a line when the resume window ends; the summary saying when no entries were left after a `go`; pricing shadow outcomes on half days); the seven notes of the runbook's round 3.
+- **Michael's own steps:** sending the questions to Alpaca and Anthropic (`builds/questions-to-alpaca-and-anthropic.md`). Test B is on hold until Alpaca answers.
+
+**6. For Wednesday's reviews:** v83's first session. Check the summary's new lines against the rows: the session's lowest budget (saved under `session_low:2026-12-30`) against the lowest `reserveThisMinute.lowestRemaining` in the session; the refusals adding up; closed trades by position. Keep counting every position still filling when the 3-second wait ends, and whether the cancel stopped it.
+
+**7. Guard refusals: 2,** neither worked around: a wrong path in the home folder (`/Users/mtbanta/builds/*.md`; rule b), and a background task's own output file (rule d; the builder's own scratch files were used instead). **Slips:** several compound one-line commands early in the session; one foreground `sleep 60`; the reviewer chained one `cd` command and ran a few short probes without the time-limit script.
+
+**8. Disk and processes:** 73 GB free. This session's worktree, clone and review copy are deleted, and no process of it is left running. The logs were archived at this wrap-up (split 38 and PROJECT_STATE split 32), so the next session need not split them at its start.
