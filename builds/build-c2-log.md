@@ -1536,3 +1536,176 @@ Neither repeated, so the next read worked (inferred: every failure writes a row)
 - Nothing in the project was changed, posted, sent or committed. No process of mine is running.
 
 (End of the analyst's report.)
+
+## Tuesday 2026-12-29 12:30 review, v82 (logged 4:34 PM CT, from the clock)
+
+Paper trading only; research input for a human decision, never an instruction to act. Done after the close. Read only: no code or setting was changed.
+
+**The builder's check against the stored rows: every figure checked matches.** WULF 5,470 ms without a stop, IREN 1,803, NTSK 1,801; median 1.159 s; last sale 6.793 s; flat 6.913 s; the cancel sent at 3.991 s; WULF's moved order 18 of 23 filled and 5 shares sold at market; 45 refusals for the pause, none after `go`; no 429; the outage fix's four rows at 0. Not rechecked by the builder: the same kinds of figures as in the 10:30 review, and the shadow record's 15-minute moves.
+
+**Correction to Monday 2026-12-28's 12:30 review (above), which said "none" for leftovers:** IONQ had 1 share left when the wait ended and sold it 0.06 s later on its own order. Monday's section stays as written; this line corrects it.
+
+(The analyst's report, word for word:)
+
+### Verdict: PASS. The pass rule holds for session 2 and the 12:30 close-out.
+
+Paper trading only. Research input for a human decision, never an instruction to act. All times are Central, Tuesday 2026-12-29. Session 2 ran from `go` (10:40:12) to 12:30. The review was done after the close from fresh reads. Figures are measured unless marked "inferred" or "guess". Terms are explained in the 10:30 review.
+
+| The rule | Session 2 and its close-out | Monday, session 2 |
+|---|---|---|
+| Highest accepted orders | **6 in a clock minute (10:40), 6 in the busiest 60 s** (limit 100) | 4 / 7 |
+| Rate-limit errors (429s) | **0** | 0 |
+| Lowest requests remaining (reserve 80) | 189 in trading, **167** in the close-out's minute | 189 / 190 |
+| Safety sale delayed by the stack's own steps | none | none |
+| Flat | yes, 12:30:06.9 | yes, 12:30:06.1 |
+
+- **One thing to watch: WULF was 5.47 s without a stop in the close-out,** the longest of the four pause close-outs on Monday and today. As a raw time it is over 5 seconds. It does not fail the rule, which judges the stack's own steps: beyond the designed 3-second wait, those were about half a second. Even counting the whole fill wait against the stack, its part would be about 2.9 s.
+- **It is the same pattern as DVN at 10:30:** our cancel stopped a sale that was still filling. Twice in one day, against none on Monday.
+- **Option Q:** no case in session 2.
+- **Result before fees:** -7.48 dollars (Monday +6.17); the day so far -34.79.
+- **Only 3 names qualified at 12:30** because the market was flat, not because anything failed (section E).
+
+### A. The 12:30 close-out
+
+| | Tue 29, 12:30 | Mon 28, 12:30 | Tue 29, 10:30 |
+|---|---|---|---|
+| Positions / shares | 10 / 84 | 10 / 73 | 20 / 43 |
+| 1. Without a stop: worst / median / total | **WULF 5.470 s / 1.159 / 13.63 s** | IONQ 2.814 / 0.534 / 9.31 | DVN 5.052 / 0 / 11.87 |
+| 2. Leftovers at the end of the fill wait | **1: WULF 5 shares** | 1: IONQ 1 share, sold on its own order 0.06 s later | 2: DVN 1, INTC 1 |
+| 3. Market sales below the stop | **none (0 shares, 0 dollars)** | none | none |
+| 4. Time to last sale | **6.793 s (WULF)** | 4.734 (IONQ) | 7.177 (DVN) |
+| 5. Time to confirmed flat | **6.913 s** | 6.138 | 7.442 |
+| Moves sent / refused / on the backup path | 10 / 0 / 1 | 10 / 0 / 0 | 20 / 0 / 2 |
+
+Lines 4 and 5 start on the worker's clock (due 12:30:00.000). Line 4 ends on Alpaca's clock. The gap between the two clocks was not measured. Line 5 uses the close-out's own result row, as at 10:30.
+
+- **Without a stop, each position:** WULF 5.470, IREN 1.803, NTSK 1.801, DINO 1.515, SNDK 1.505, TEVA 0.813, EQT 0.719 s. APLD, BE and KLAC sold in one piece (0 s).
+- **The median and total are higher than Monday's** because 7 of 10 sales came in pieces (Monday 6 of 10), and because of WULF. Without WULF the total is 8.16 s.
+- **How the leftover sold:** WULF's last 5 shares by a market sale at 10.69, the same price as its other pieces and 8 cents above its stop (10.61).
+- All 10 moves went out within 0.17 s, at most 4 at once. Alpaca cancelled the stop on all 10. No fill was below its limit.
+- **Wait for a sale already under way:** none. **Entries filled after the close-out read the positions:** 0 (last entry sent 12:06:28). Every stock's fills net to zero (188 bought, 188 sold).
+
+**Where WULF's 5.47 s went**
+
+| Step | Seconds | Whose |
+|---|---|---|
+| Stop gone (first piece sold) to the end of the fill wait | 2.429 | Alpaca filling, inside the designed wait |
+| Reads before the cancel | 0.239 | Alpaca's answers |
+| Cancel sent to cancelled at Alpaca | 0.043 | Alpaca |
+| Cancelled to the market sale reaching Alpaca | 1.386 | About 0.50 is the stack's pause between two looks; the rest is mostly Alpaca's answers |
+| Market sale reaching Alpaca to sold | 1.373 | Alpaca |
+| **Total** | **5.470** | |
+
+**Every move** ("Sent" is seconds after 12:30:00)
+
+| Sent | Stock | Shares | Old take-profit | Limit | Stop | Bid | Quote age ms | Price basis | Fill time ms | Backup | Pieces | Average fill |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0.579 | APLD | 21 | 14.15 | 11.69 | 11.67 | 11.75 | 43 | fresh bid | 734 | no | 1 | 11.75 |
+| 0.579 | BE | 1 | 255.32 | 210.66 | 210.64 | 212.04 | 533 | fresh bid | 987 | no | 1 | 212.10 |
+| 0.580 | DINO | 2 | 108.06 | 89.17 | 89.15 | 90.31 | 6492 | stale quote | 1935 | no | 2 | 90.31 |
+| 0.580 | EQT | 5 | 56.05 | 46.63 | 46.61 | 47.03 | 559 | fresh bid | 1245 | no | 2 | 47.03 |
+| 0.653 | IREN | 17 | 16.85 | 13.92 | 13.90 | 14.04 | 145 | fresh bid | 2553 | no | 3 | 14.04 |
+| 0.665 | KLAC | 1 | 167.48 | 138.19 | 138.17 | 132.08 | 1142 | under floor | 409 | no | 1 | 139.91 |
+| 0.682 | NTSK | 6 | 49.14 | 40.99 | 40.97 | 41.41 | 10556 | stale quote | 2454 | no | 3 | 41.4067 |
+| 0.723 | SNDK | 2 | 103.47 | 85.38 | 85.36 | 86.04 | 59 | fresh bid | 1763 | no | 2 | 86.03 |
+| 0.732 | TEVA | 6 | 47.97 | 39.60 | 39.58 | 40.02 | 7067 | stale quote | 1578 | no | 2 | 40.02 |
+| 0.752 | WULF | 23 | 12.86 | 10.63 | 10.61 | 10.69 | 45 | fresh bid | not completed | **yes, 5 shares** | 3 + market | 10.69 |
+
+**A correction to Monday's 12:30 review:** it said "none" for leftovers. Measured again, IONQ still had 1 of its 8 shares left when the wait ended (4.674 s) and sold it at 4.734 s. The next read of the positions found nothing held, so the backup path never ran. The two times are on different clocks, but the wait did run its full length, which supports the reading.
+
+### B. Still filling when the 3-second fill wait ended
+
+The wait ended 3.75 s after 12:30. One position today. Monday had one too (IONQ, above), which finished on its own with no cancel sent.
+
+| | WULF |
+|---|---|
+| Shares / left when the wait ended | 23 / **5** |
+| Pieces on the moved order (seconds after 12:30) | 9 at 1.321, 7 at 2.111, 2 at 3.126 |
+| Cancel sent / answered | 3.991 / 4.060 |
+| How the moved order ended at Alpaca | **Cancelled at 4.034, 18 of 23 filled** |
+| Backup path | Ran; sold the 5 shares at market |
+| Last share sold | 6.793 (market sale) |
+| Did the cancel stop a sale that was still filling? | **Yes** |
+
+**Why "yes".**
+- Measured: the order was open and part-filled, its limit (10.63) was under the bid (10.69), and Alpaca cancelled it 0.91 s after its last piece.
+- A pause of that length is ordinary: of the 43 gaps between pieces on Monday's and today's moved orders, 27 were longer, and the longest was 1.55 s.
+- What cannot be told is when the 5 shares would have sold without the cancel. The next piece was probably due by about 4.7 s (a guess); it might not have been all five.
+
+### C. Option Q
+
+No case in session 2. All 17 entries filled whole: 14 at once and 3 within the limit. (RBLX, 1.49 s, is in the 10:30 review, with Monday's NKE.)
+
+### D. The outage fix, side by side, P1, and refusals
+
+- **The outage fix's four rows** (`pause_not_saved`, `closeout_flat_without_database`, `order_saves_failing`, `safety_work_from_memory_failed`): 0 each. **Not exercised, which does not mean it works.** The database was healthy: median write 26 ms, slowest 188 ms, no hole in the once-a-minute rows.
+- **Two stocks sold side by side:** not exercised. WULF's market sale ran alone, and all the wait rows are 0.
+- **P1:** not used. 39 of 39 price reads were good, the last at 12:29:32.
+- **Refused for the pause:** 45, from 12:30:01.306 to 12:41:21.524. That is the normal hold until `go`.
+- **Refused after the second `go` (12:41:27.215), for a pause or by the clock block: 0.** The clock block refused nothing at 12:30 (Monday 1).
+- **`go` was typed twice.** The first, at 12:41:06, was in the `trading` channel, where commands are not read. The second, at 12:41:24 in `commands`, was recorded three seconds later. This worked as designed.
+
+### E. Names and entries, and why only 3 qualified
+
+| | Tue | Mon |
+|---|---|---|
+| Session 2 list | 10 names | 10 names |
+| Entries sent / filled | **17 / 17** | 12 / 12 |
+| 12:30 list: qualified / listed | **3 / 3** (MP, OKTA, FISV) | 7 / 7 |
+| 12:30: not up enough / no trade in the window | 288 / 9 | 284 / 9 |
+
+All 10 names on the session 2 list were bought, at the right price and size, none above its limit. IREN, WULF, APLD, BE and NTSK were bought again after a stop sale.
+
+**Why so few.** To qualify, a name must be up at least 0.3 percent over the 10 minutes before the pause. Few names moved that much in either direction. The shadow record keeps each name's price 15 minutes before the pause and at the last read, which is close to the live rule but not the same:
+
+| Last 15 minutes before the pause, about 295 names | Tue 12:30 | Mon 12:30 | Tue 10:30 | Mon 10:30 |
+|---|---|---|---|---|
+| Middle name's move | -0.02% | +0.04% | -0.01% | +0.02% |
+| Names up 0.3% or more | **6** | 17 | 11 | 20 |
+| Names down 0.3% or more | 9 | 3 | 26 | 5 |
+| Qualified on the live list | **3** | 7 | 10 | 10 |
+
+- So it was a flat lunch-hour market, on a day when the middle name was down about 0.26 percent since the open (Monday up 0.06).
+- It was not a data fault: every price read worked, and the names without a trade (9) were the same as Monday.
+- The three listed were up 0.36 to 0.44 percent.
+
+### F. The two error rows
+
+Both came before session 1 (7:07 and 8:48 AM) and did not matter; see the 10:30 review. There was none in session 2.
+
+### G. Also counted, session 2
+
+- **Raises held back by the trail's own request limit: 0.** Beside it: another raise in flight 7, "12 a minute" 0, "3 in 5 s" 0, trades too old 1,273 (Monday 1,119). Most positions tracked 10.
+- **Raises:** 13 sent, 13 in force, 0 refused, 0 unclear, 0 dropped.
+- **Raised stops that sold (K1):** 3 of 3 sold whole on the latest raise (APLD, IREN, WULF); 13 of 13 for the day so far. **Cancel landing during a raise (K7):** 0.
+- **Exits before the pause:** 7, all stops.
+- **Quick sales, quick sales refused as too large, lost exits:** 0 each.
+- **Slow fills:** longest 2.07 s (APLD); none over 10 s.
+- **Won and lost:** stops -9.81 dollars (1 of 7 won), close-out +2.33. Best EQT +1.60, worst APLD -3.44.
+- **Most held:** 10, so the 20-position cap could not be reached.
+- **Loss stop (500 dollars):** never near. Lowest per-minute high of equity 15,267.96, against 15,303.12 at the start.
+- **Entry acceptance:** median 215 ms (Monday 258). **Slow order checks (over 2 s):** 0 (Monday 11). **Busiest minute in trading:** 64 requests (98 in the close-out's).
+- **After-pause reference and outcome rows (shadow records):** written.
+- **Machine:** CPU at most 1.8 percent, burst balance full, no throttling, no restart.
+- **Discord:** the 5-minute lines add up to 17 entries and 7 stops. The pause summary's day figure (-34.79) matches Alpaca's fills. Its "Next" line still leaves out "(by 1:30 PM CT)", already known.
+
+### Findings
+
+1. Session 2 and its close-out pass.
+2. The day's two longest times without a stop, DVN and WULF, have one cause: sales in pieces, then the cancel at the end of the fill wait, then a market sale that took 1.4 to 1.6 s to fill. The stack's own part was about half a second each time.
+3. The short 12:30 list was the market, not a fault.
+
+### Proposal (not built)
+
+1. **The same as at 10:30: let the fill wait run up to 2 more seconds while a sale is still arriving in pieces.** WULF is its second case. **Money code and Michael's own 3-second setting: his yes first, then group 1 review.** The other choice is to change nothing and keep counting.
+2. No change to the list rule. Three names on a flat midday is what the rule should give.
+
+### Method, gaps and slips
+
+- **Method:** as in the 10:30 review, from the same reads. Monday's 12:30 figures were measured again from its saved data and match its review, except the leftover corrected in section A.
+- **Not obtained:** the gap between the two clocks; when WULF's 5 shares would have sold without the cancel; the exact 10-minute moves of names that did not qualify (only the 15-minute ones are stored). Not read: Healthchecks, Fly's log lines, Alpaca's account and positions.
+- **Guard refusals:** none.
+- **Slips:** the same list as the 10:30 review; both reviews came from one run of work.
+- Nothing in the project was changed, posted, sent or committed. No process of mine is running.
+
+(End of the analyst's report.)
