@@ -1315,3 +1315,224 @@ I recommend 1 and 3; 2 is optional. **For the reviews until 1 is built:** take t
 No project file was changed, nothing was committed, posted, sent or restarted, and no process of mine is running.
 
 (End of the analyst's report.)
+
+## Tuesday 2026-12-29 10:30 review, v82 (logged 4:34 PM CT, from the clock)
+
+Paper trading only; research input for a human decision, never an instruction to act. Done after the close, because no waits were set for the day. Read only: no code or setting was changed. Michael's message of this evening asked for the day's three reviews, with extra items, and one message at the end.
+
+**First, before any review (4:23 PM CT):** the stored records show both pauses and the 2:45 close-out finished flat (10:30:07.442, 12:30:06.913 and 2:45:01.666 CT) and the summary stored at 3:05:10.140. Alpaca shows no position and no open order.
+
+**The builder's check against the stored rows: every figure checked matches.** DVN 5,052 ms without a stop, INTC 2,241, IONQ 2,231; last sale 7.177 s; flat 7.442 s; the cancel sent at 4.225 s; DVN's moved order 4 of 5 filled and 1 share sold at market; INTC filled at 4.263 s; RBLX covered 1.493 s after its stop went; 128 refusals for the pause, none after `go`; no 429; the outage fix's four rows at 0. Not rechecked by the builder: the figures read from Alpaca's order list and fills, Discord and Fly, and the split of each wait between Alpaca and the stack.
+
+(The analyst's report, word for word:)
+
+### Verdict: PASS. The pass rule holds for session 1 and the 10:30 close-out.
+
+Paper trading only. Research input for a human decision, never an instruction to act. All times are Central, Tuesday 2026-12-29. The review was done after the close from fresh reads (database at 4:25 PM). Figures are measured unless marked "inferred" or "guess".
+
+| The rule | Session 1 and its close-out | Monday, session 1 |
+|---|---|---|
+| Highest accepted orders | 11 in a clock minute (9:00), **17 in the busiest 60 s** (limit 100) | 12 / 18 |
+| Rate-limit errors (429s, Alpaca's "too many requests") | **0** | 0 |
+| Lowest requests remaining (reserve 80) | 186 in trading, **157** in the close-out's minute | 185 / 181 |
+| Safety sale delayed by the stack's own steps | none | none |
+| Flat | yes, 10:30:07.4 | yes, 10:30:08.4 |
+
+- **One thing to watch: DVN was 5.05 s without a stop in the close-out.** That is over 5 seconds as a raw time. It does not fail the rule, which judges the stack's own steps: beyond the designed 3-second wait, those were about half a second (section A). Even counting the whole fill wait against the stack, its part would be about 2.4 s.
+- **Our cancel stopped DVN's sale while it was still filling.** That is new against Monday (section B).
+- **Option Q:** one case, RBLX, 1.49 s without a stop (Monday's NKE 4.57 s).
+- **Result before fees:** -27.31 dollars (Monday -3.54). The strategy is a placeholder, so this says nothing about the release.
+- **The 138 in the day's first row (8:30:02)** is from before trading and belongs to the "137" question in the end-of-day review.
+
+**Terms used here**
+
+- **Moved take-profit:** the close-out lowers the resting take-profit to 2 cents above the stop, so that it sells at once.
+- **Time without a stop:** the time shares are held with no protective sale order at Alpaca.
+- **Fill wait:** the 3 seconds the close-out waits, after its last move, for the moved orders to sell.
+- **Backup path:** what follows for anything unsold: cancel every open order, check again, sell the rest at market.
+- **Piece:** one part of an order that Alpaca fills in several parts.
+
+### A. The 10:30 close-out
+
+| | Tue 29, 10:30 | Mon 28, 10:30 |
+|---|---|---|
+| Positions / shares | 20 / 43 | 20 / 67 |
+| 1. Without a stop: worst / median / total | **DVN 5.052 s / 0 / 11.87 s** | CMCSA 1.745 / 0 / 8.36 |
+| 2. Leftovers at the end of the fill wait | **2: DVN 1 share, INTC 1 share** | none |
+| 3. Market sales below the stop | **none (0 shares, 0 dollars)** | none |
+| 4. Time to last sale | **7.177 s (DVN)** | 5.493 (SNDK) |
+| 5. Time to confirmed flat | **7.442 s** | 8.393 |
+| Moves sent / refused / on the backup path | 20 / 0 / 2 | 20 / 0 / 0 |
+
+Lines 4 and 5 start on the worker's clock (due 10:30:00.000). Line 4 ends on Alpaca's clock. The gap between the two clocks was not measured. No row with "flat: true" exists for this sale, so line 5 uses the close-out's own result row.
+
+- **Without a stop, each position:** DVN 5.052, INTC 2.241, IONQ 2.231, AKAM 1.091, RBLX 1.042, NKE 0.211 s. The other 14 sold in one piece (0 s).
+- **How the leftovers sold:** INTC's last share on its own moved order, at 57.59. DVN's last share by a market sale at 43.88, which is 43 cents above its stop (43.45) and 1 cent above its other pieces.
+- **The start was quicker than Monday:** the timer fired 1 ms after it was due and all 20 moves went out within 0.38 s (Monday 2.52 s), at most 4 at once.
+- **Alpaca cancelled the stop on all 20.** Fill time of the 19 that filled on the move: 0.50 fastest, 1.24 median, 3.49 s slowest. No fill was below its limit.
+- **Wait for a sale already under way:** none. **Entries filled after the close-out read the positions:** 0 (last entry sent 10:24:51). Every stock's fills net to zero.
+
+**Where DVN's 5.05 s went**
+
+| Step | Seconds | Whose |
+|---|---|---|
+| Stop gone (first piece sold) to the end of the fill wait | 1.861 | Alpaca filling, inside the designed wait |
+| Reads before the cancel (clock, positions, open orders) | 0.239 | Alpaca's answers |
+| Cancel sent to cancelled at Alpaca | 0.277 | Alpaca |
+| Cancelled to the market sale reaching Alpaca | 1.010 | About 0.50 is the stack's pause between two looks; the rest is mostly Alpaca's answers |
+| Market sale reaching Alpaca to sold | 1.665 | Alpaca |
+| **Total** | **5.052** | |
+
+**Every move.** "Sent" is seconds after 10:30:00. "Price basis" is a record only; every move is priced at the stop plus 2 cents.
+
+| Sent | Stock | Shares | Old take-profit | Limit | Stop | Bid | Quote age ms | Price basis | Fill time ms | Backup | Pieces | Average fill |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0.603 | AKAM | 2 | 143.99 | 120.15 | 120.13 | 120.71 | 7665 | stale quote | 2575 | no | 2 | 120.75 |
+| 0.604 | BE | 1 | 257.53 | 212.48 | 212.46 | 214.45 | 191 | fresh bid | 1278 | no | 1 | 214.45 |
+| 0.604 | COP | 1 | 167.45 | 138.16 | 138.14 | 139.12 | 1030 | fresh bid | 1421 | no | 1 | 139.12 |
+| 0.604 | CSCO | 1 | 161.15 | 133.73 | 133.71 | 131.86 | 72 | trade | 1364 | no | 1 | 134.94 |
+| 0.674 | CVX | 1 | 258.32 | 213.14 | 213.12 | 213.87 | 374 | fresh bid | 673 | no | 1 | 214.60 |
+| 0.675 | DASH | 1 | 209.88 | 173.17 | 173.15 | 174.69 | 5502 | stale quote | 644 | no | 1 | 174.83 |
+| 0.703 | DIS | 1 | 162.72 | 134.26 | 134.24 | 135.06 | 81 | fresh bid | 1343 | no | 1 | 135.05 |
+| 0.746 | DVN | 5 | 52.66 | 43.47 | 43.45 | 43.87 | 390 | fresh bid | not completed | **yes, 1 share** | 3 + market | 43.872 |
+| 0.755 | FTNT | 1 | 247.32 | 207.50 | 207.48 | 208.52 | 2538 | fresh bid | 787 | no | 1 | 208.52 |
+| 0.772 | INTC | 4 | 68.97 | 56.92 | 56.90 | 57.61 | 104 | fresh bid | 3491 | **yes, 0 shares** | 3 | 57.60 |
+| 0.817 | IONQ | 7 | 38.86 | 32.08 | 32.06 | 32.45 | 559 | fresh bid | 2793 | no | 3 | 32.4371 |
+| 0.838 | MMM | 1 | 228.15 | 188.24 | 188.22 | 178.60 | 12099 | stale quote | 1023 | no | 1 | 190.20 |
+| 0.842 | MRNA | 1 | 290.98 | 246.92 | 246.90 | 248.12 | 805 | fresh bid | 677 | no | 1 | 248.13 |
+| 0.844 | NKE | 7 | 40.27 | 33.24 | 33.22 | 33.59 | 1074 | fresh bid | 1514 | no | 2 | 33.59 |
+| 0.886 | OKTA | 1 | 283.39 | 240.41 | 240.39 | 226.77 | 2145 | under floor | 504 | no | 1 | 241.40 |
+| 0.906 | RBLX | 3 | 93.95 | 77.53 | 77.51 | 78.30 | 4259 | stale quote | 2108 | no | 2 | 78.30 |
+| 0.912 | SHOP | 1 | 212.52 | 175.35 | 175.33 | 168.75 | 3334 | stale quote | 1236 | no | 1 | 176.98 |
+| 0.914 | TPR | 1 | 158.50 | 131.52 | 131.50 | 132.30 | 518 | fresh bid | 1143 | no | 1 | 132.46 |
+| 0.956 | WMT | 2 | 149.26 | 123.16 | 123.14 | 124.28 | 127 | fresh bid | 685 | no | 1 | 124.29 |
+| 0.986 | XOM | 1 | 195.64 | 161.42 | 161.40 | 157.17 | 220 | trade | 670 | no | 1 | 162.74 |
+
+### B. Still filling when the 3-second fill wait ended
+
+The wait ended 3.99 s after 10:30 (3 seconds after the last move, sent at 0.986). Monday at 10:30: none.
+
+| | DVN | INTC |
+|---|---|---|
+| Shares / left when the wait ended | 5 / **1** | 4 / **1** |
+| Pieces on the moved order (seconds after 10:30) | 2 at 2.124, 1 at 2.311, 1 at 3.440 | 2 at 2.021, 1 at 3.101, **1 at 4.263** |
+| Cancel sent / answered | 4.225 / 4.291 | 4.225 / 4.291 (the same request) |
+| How the moved order ended at Alpaca | **Cancelled at 4.502, 4 of 5 filled** | **Filled, 4 of 4; never cancelled** |
+| Backup path | Ran; sold 1 share at market | Ran; nothing left to sell |
+| Last share sold | 7.177 (market sale) | 4.263 (moved order) |
+| Did the cancel stop a sale that was still filling? | **Yes** | **No, but only just:** the last share sold 0.038 s after the cancel was sent |
+
+**Why "yes" for DVN.**
+- Measured: the order was open and part-filled, its limit (43.47) was well under the bid (43.87), and Alpaca cancelled it with 1 share left, 1.06 s after its last piece.
+- A pause of that length is ordinary. Across Monday's and today's moved orders there were 43 gaps between pieces: median 1.08 s, longest 1.55 s, and 22 of the 43 were longer than 1.06 s.
+- What cannot be told is when the last share would have sold without the cancel. By those gaps, probably by about 5.0 s (a guess) instead of 7.18.
+
+### C. Option Q: RBLX, 1.49 s without a stop
+
+An option Q case is a buy order that filled only in part before it was cancelled, which also ends its protective orders, so the bought shares get new ones at once. There was one, and Monday had one.
+
+**What happened (seconds after 9:00:00)**
+
+| Time | Event | Clock |
+|---|---|---|
+| 8.845 | Entry for 3 shares sent | worker |
+| 8.896 | Created at Alpaca, which held it until 12.789 before working it | Alpaca |
+| about 14.13 | The stack's cancel at the 5-second limit | worker (inferred from a stored age) |
+| 15.959, 16.690 | 1 share, then 1 share bought at 79.06, **both after our cancel was sent** | Alpaca |
+| 17.118 | Entry cancelled, 2 of 3 bought | Alpaca |
+| 17.120 | Its stop and take-profit cancelled: **no stop from here** | Alpaca |
+| 17.159 | The live update reached the worker | worker |
+| 17.311 | One lookup confirmed it (0.150 s) | worker |
+| 17.429 | The protective step started | worker |
+| 18.535 | New exit pair sent (stop 78.29, take-profit 94.90) | worker |
+| 18.613 | **Accepted: covered again** | worker |
+
+**Whose time it was, with Monday's NKE split the same way**
+
+| | RBLX (Tue) | NKE (Mon) |
+|---|---|---|
+| **Without a stop (this decides the 5-second rule)** | **1.493 s** | **4.573 s** |
+| Update reaching the worker | 0.039 | 0.036 |
+| The lookup | 0.150 | 0.841 |
+| The protective step's own reads | 0.792 | 2.567 |
+| The sell gate's reads | 0.313 | 0.548 |
+| Alpaca accepting the new pair | 0.078 | 0.169 |
+| **Alpaca's answers, total** | **1.37 s (92 percent)** | **4.16 s (91 percent)** |
+| **The stack's own steps** | **0.12 s** | **0.41 s** |
+| From the first bought share to covered (never a fail alone) | 2.65 s | 8.30 s |
+
+The start is on Alpaca's clock and the rest on the worker's, so the first line carries the unmeasured gap between them. The same steps ran both days; Alpaca simply answered about three times faster today. 
+
+**One detail in Alpaca's record:** it created the new pair at 9:00:18.575 but shows the pair's take-profit as submitted only at 9:00:19.784, about 1.2 s later (NKE's took 0.014 s). The records do not show whether the new stop was already active in between. Counted to that later time, RBLX would be about 2.66 s without a stop, still under 5.
+
+RBLX's two shares later sold at their stop at 10:14:12 (average 78.285).
+
+### D. The outage fix, side by side, P1, and refusals
+
+- **The outage fix's four rows** (`pause_not_saved`, `closeout_flat_without_database`, `order_saves_failing`, `safety_work_from_memory_failed`): 0 each. **Not exercised, which does not mean it works.** The zeros alone are weak, because a row whose save fails is lost. But the once-a-minute rows had no hole (largest gap 66 s) and database writes were quick (median 26 ms, slowest 472 ms at 9:08:52).
+- **Two stocks sold side by side:** not exercised. RBLX's protective step and DVN's market sale each ran alone. `sale_turn_waited`, `sale_line_waited` and `sale_recheck` are 0. (The moved take-profits go up to 4 at once, as designed; that is a different thing.)
+- **P1 (the list built from the last good price read):** not used. 101 of 101 reads were good at 8:55 and 39 of 39 at 10:30.
+- **Refused for the pause:** 128, from 10:30:02.956 to 10:40:06.820. That is the normal hold until `go`.
+- **Refused after `go` (10:40:12.121), for a pause or by the clock block: 0.** The clock block refused nothing at 10:30.
+
+### E. Names and entries
+
+| | Tue | Mon |
+|---|---|---|
+| 8:55 list: qualified / listed | **81 / 30** | 99 / 30 |
+| Entries sent / bought shares | **48 / 47** | 37 / 36 |
+| 10:30 list: qualified / listed | **10 / 10** | 10 / 10 |
+
+- The one entry that bought nothing was MSTR's first (3 shares, expired at the 5-second limit). RBLX bought 2 of 3.
+- 10:30 list: SNDK, KLAC, BE, EQT, IREN, WULF, NTSK, TEVA, APLD, DINO (7 new). 281 names were not up enough and 9 had no trade in the window.
+- All 48 entries were on the list, at the right price and size, and none filled above its limit.
+
+### F. The two error rows: neither mattered
+
+Both are `command_poll_failed`: one failed read of the Discord `commands` channel.
+
+| Time | Cause | Why it did not matter |
+|---|---|---|
+| 7:07:02 AM | Discord answered 503 (its own fault) | The morning commands had been read at 7:01:37 |
+| 8:48:01 AM | The read timed out | No command was waiting; the next was `go` at 10:40:11, recorded one second later. No entries are allowed before 9:00 |
+
+Neither repeated, so the next read worked (inferred: every failure writes a row). By the code, a failed read does not stop the rest of the pass, the loss stop included.
+
+### G. Also counted
+
+- **9:00 minute:** 11 entries, 10 more in 9:01. Shortest gap 3.293 s, so the 3-second setting held.
+- **Raises held back by the trail's own request limit: 0.** Beside it: another raise in flight 42, "12 a minute" 0, "3 in 5 s" 0, trades too old 2,300 (Monday 2,231).
+- **Raises:** 50 in force, 0 refused, 0 unclear, 1 dropped (AKAM).
+- **Raised stops that sold (case K1):** 10 of 10 sold whole on the latest raise. **Cancel landing during a raise (K7):** 0.
+- **Exits before the pause:** 27, all stops. 13 sold below the stop price, 1.83 dollars in all, the largest RGTI 0.49.
+- **Won and lost:** stops -40.15 dollars (5 of 27 won), close-out +12.84. Best MRNA +5.32, worst RGTI -5.44 and IONQ -5.35.
+- **Position cap:** 20 held from 9:01:21; 795 entries refused for it before 10:30.
+- **Quick sales, quick sales refused as too large, lost exits, held exits of a cancelled entry:** 0 each.
+- **Slow fills:** longest 3.76 s (IONQ); none over 10 s.
+- **Entry acceptance:** median 216 ms (Monday 401). **Slow order checks (over 2 s):** 0 (Monday 24).
+- **Loss stop (500 dollars):** never near. Lowest per-minute high of equity 15,277.08, against 15,303.12 at the start.
+- **Busiest minute:** 118 requests, the close-out's (Monday 89). The backup path and its second round of checks add to it.
+- **Opening price (shadow record only):** the two methods differ on 156 names; using the first trade would swap one listed name (SMCI in, WMT out). The after-pause reference row was written.
+- **Machine:** CPU at most 2.4 percent, burst balance full, no throttling.
+- **Discord:** the 5-minute lines add up to 48 entries. "47 filled" counts RBLX's part fill as filled, a known wording point.
+
+### Findings
+
+1. The pass rule holds. Alpaca was quicker than Monday almost everywhere.
+2. DVN's raw 5.05 s is longer than any 10:30 or 12:30 close-out of Monday or of v80's three days, and is explained by a sale in pieces, then our cancel, then a market sale that took 1.6 s to fill.
+3. The cancel after the fill wait cut off a sale that was very probably about to finish. It cost time, not money.
+4. The outage fix, side-by-side sales and P1 are still unproven live.
+
+### Proposal (not built)
+
+1. **Let the fill wait run a little longer while a sale is still arriving in pieces.** For example: if an order sold a piece in the last 1.6 s, wait up to 2 more seconds in total before the cancel. **This changes money code and Michael's own 3-second setting, so it needs his yes first, then group 1 review.** For: on Monday and today, 6 of 68 moved orders were unfinished when the wait ended; 4 finished on their own and 2 were cut off, and those 2 are the longest times without a stop. Against: a sale that is really stuck would wait up to 2 s longer, and two cases are few. The gain (about 2 s) is a guess; more days of piece gaps would measure it. The other choice is to change nothing and keep counting.
+
+### Method, gaps and slips
+
+- **Method:** Monday's read-only scripts, copied with today's dates. Sources: the stored rows, Alpaca's order list and fills (25 requests for the whole day, shared by both reviews), Discord posts, Fly's machine figures. Monday's figures were measured again from its saved data and match its reviews.
+- **Not obtained:** the gap between the worker's and Alpaca's clocks; when DVN's last share would have sold without the cancel; the exact moment RBLX's cancel was sent (worked out from a stored age). Not read: Healthchecks, Fly's log lines, Alpaca's account and positions ("flat" rests on the worker's confirmed read and on fills netting to zero).
+- **Guard refusals:** none.
+- **Slips:** (1) many long reads and most analysis scripts ran without the time-limit script; the fetches used it. (2) A few reads named several files in one command. (3) One search of the brief printed too much and the harness saved it outside the allowed folders; I did not open it and searched again into my own folder. (4) Two searches failed on their pattern and one was run again.
+- Nothing in the project was changed, posted, sent or committed. No process of mine is running.
+
+(End of the analyst's report.)
