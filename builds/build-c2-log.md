@@ -93,3 +93,13 @@ It replaces the handoff of 4:38 PM CT today. Paper trading only; research input 
 **7. Guard refusals: 2,** neither worked around: a wrong path in the home folder (`/Users/mtbanta/builds/*.md`; rule b), and a background task's own output file (rule d; the builder's own scratch files were used instead). **Slips:** several compound one-line commands early in the session; one foreground `sleep 60`; the reviewer chained one `cd` command and ran a few short probes without the time-limit script.
 
 **8. Disk and processes:** 73 GB free. This session's worktree, clone and review copy are deleted, and no process of it is left running. The logs were archived at this wrap-up (split 38 and PROJECT_STATE split 32), so the next session need not split them at its start.
+
+## After the handoff: the wrap-up's push was refused; the documents are committed on this Mac only (written 5:52 PM CT Tuesday 2026-12-29, from the clock)
+
+Paper trading only; research input for a human decision, never an instruction to act.
+
+- **NOT PUSHED.** The auto-mode check refused `git push origin main` for the wrap-up's documents (its reason: "Sensitive Information Leakage"). The builder stopped, as CLAUDE.md says, and told Michael. Everything after `d2a665c` on `main` is on this Mac only: this session's log, handoff, state line, entry 243's note and the archive split, documents and two check scripts, no worker code. v83's commit `d2a665c` and `rollback-v82` are on GitHub.
+- **Looked at before stopping:** the commit secret scans were clean, and the builder found no key, email address or account number in the changes. What the check objected to is not known.
+- **Next session:** push only after Michael has answered on it; fetch first, and require "SECRET SCAN (push): clean".
+- **Guard refusals: 3, not 2** (this corrects point 7 of the handoff above): the third was a read-only `find` with `-exec` in the scratch folder (rule e). It was not worked around.
+- **One more slip:** a listing of every running process on the Mac was printed, to look for leftovers; a narrower search then found none of this session's.

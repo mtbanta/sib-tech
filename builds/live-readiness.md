@@ -18,7 +18,7 @@ Rows 1 to 4 come from Michael's decisions. Row 5 is his yes to a proposal in whi
 
 | # | Item | Status | Recorded in |
 |---|---|---|---|
-| 1 | A negative share count (a short position) is detected and alerted, and the close-out counts it as not covered. "They must be in place before any live trade." | Live on paper since v81 (2026-12-24, 12:11 PM CT; no session traded on it yet). Group 1 PASS (`4dfd76c`) | Entry 212; checklist item 3 |
+| 1 | A negative share count (a short position) is detected and alerted, and the close-out counts it as not covered. "They must be in place before any live trade." | Live on paper since v81 (2026-12-24, 12:11 PM CT; traded since 2026-12-28, as part of v82). Group 1 PASS (`4dfd76c`) | Entry 212; checklist item 3 |
 | 2 | A close-out try that starts in the last 5 minutes checks the market clock again before each market sale, for at most 2 seconds in total a sale; after that the worker's own clock decides. "Before any live trading." | Live on paper since v82 (2026-12-24, 2:03 PM CT; traded since 2026-12-28). Group 1 PASS (`96824a1`) | Entries 226, 229 and 230 |
 | 3 | Once fired, the daily loss stop stays in charge for the rest of the day after a `stop` or `flatten`, until `resume`, and the `stop` reply says so. "Before any live trading." | Live on paper since v82 (2026-12-24; traded since 2026-12-28). Group 1 PASS at `6ba95cf`, wording fixes group 2 PASS (`e9fa441`) | Entries 227, 229 and 234 |
 | 4 | Capped entries wait 3 seconds to fill instead of 5, with the cushion and cap tuned to help fills ("for example signal plus 0.1%, at most 0.5%"). Paper stays at 5 | Open. Recorded with no code, as he asked. It is money code: group 1 | Entry 155, item 5 |
