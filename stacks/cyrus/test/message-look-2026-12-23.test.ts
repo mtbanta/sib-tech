@@ -49,17 +49,17 @@ test("every skip reason has a short word, and `help list` gives each in full", (
   assert.ok(!help.includes("undefined"));
 });
 
-const base: SessionDone = { n: 2, from: z("16:45:00"), to: z("18:30:00"), sent: 20, filled: 20, unconfirmed: 0, refused: 0, rateLimitAnswers: 0, start: 15295.33, equity: 15269.72, next: flatNextShort({ last: "2:00 PM CT", pauseLists: true }) };
+const base: SessionDone = { n: 2, from: z("16:45:00"), to: z("18:30:00"), sent: 20, filled: 20, unconfirmed: 0, refused: 0, rateLimitAnswers: 0, start: 15295.33, equity: 15269.72, next: flatNextShort({ until: "1:30 PM CT", last: "2:00 PM CT", pauseLists: true }) };
 test("Michael's example of a pause summary; the account unread, refusals, unconfirmed entries and a count from the worker's start are said", () => {
   assert.equal(sessionDone(base), [
     "**Session 2 done (10:45 AM to 12:30 PM CT)**",
     "- 20 entries, 20 filled · 429s: 0",
     "- Day P and L: -$25.61 (equity 15,269.72)",
-    "- Next: send `go` once the list posts; last entry 2:00 PM CT",
+    "- Next: send `go` once the list posts (by 1:30 PM CT); last entry 2:00 PM CT",
     "`help pause` explains holds and deploys during the pause.",
   ].join("\n"));
-  const other = sessionDone({ ...base, n: 1, sent: 1, filled: 0, unconfirmed: 1, refused: 2, rateLimitAnswers: 3, countedSince: z("17:00:00"), equity: null, next: flatNextShort({ last: "2:00 PM CT", pauseLists: false }) });
-  assert.ok(other.includes("\n- 1 entry, 0 filled, 1 not yet confirmed · 2 refused by Alpaca · 429s since the worker started at 11:00 AM CT: 3\n- Day P and L: not known (the account could not be read)\n- Next: send `go` to resume; last entry 2:00 PM CT\n"), other);
+  const other = sessionDone({ ...base, n: 1, sent: 1, filled: 0, unconfirmed: 1, refused: 2, rateLimitAnswers: 3, countedSince: z("17:00:00"), equity: null, next: flatNextShort({ until: "1:30 PM CT", last: "2:00 PM CT", pauseLists: false }) });
+  assert.ok(other.includes("\n- 1 entry, 0 filled, 1 not yet confirmed · 2 refused by Alpaca · 429s since the worker started at 11:00 AM CT: 3\n- Day P and L: not known (the account could not be read)\n- Next: send `go` to resume (by 1:30 PM CT); last entry 2:00 PM CT\n"), other);
 });
 
 test("`help pause` gives the full words of what a deploy does, for both kinds of day, and the set pause times", () => {

@@ -277,6 +277,9 @@ export const STORED_INFO_EVENTS = new Set([
   "protect_first_limit_reached",
   "protect_first_ended",
   "cancel_not_confirmed",
+  // Michael's item 1d of 2026-12-29 (records only): each try of the emergency close-out (at most EMERGENCY_CLOSEOUT_TRIES a day), with its
+  // number, whether it ended flat, how many symbols were left and the requests it used. Before this it was in Fly's log only.
+  "emergency_closeout",
 ]);
 
 export function shouldStoreEvent(level: "info" | "warn" | "error", event: string): boolean {
@@ -287,9 +290,29 @@ export type LogAndStore = (level: "info" | "warn" | "error", event: string, fiel
 
 // Every line goes to Fly's log; the ones `shouldStoreEvent` picks also go into the run log, already redacted. A failed write is dropped
 // (the line is still in Fly's log). Moved here from main.ts unchanged (group 2, night build of 2026-11-16, round 1) so it can be tested.
-export function makeLogAndStore(log: Logger, store: Pick<Store, "addEvent">, redact: Redactor): LogAndStore {
+// Michael's item 1d of 2026-12-29: the emergency close-out runs mostly while the database is failing, so its record, alone, is tried again when
+// its write fails: after 30 s, doubling to 5 minutes, at most KEPT_EVENT_TRIES writes in all (about 43 minutes), with the time it was logged
+// in the row (`loggedAt`). At most EMERGENCY_CLOSEOUT_TRIES such rows a day. A worker that stops before then loses the row, as before; the
+// line is still in Fly's log. Never waited on; the timers do not keep the process alive.
+export const KEPT_EVENTS = new Set(["emergency_closeout"]);
+export const KEPT_EVENT_TRIES = 12;
+export function makeLogAndStore(
+  log: Logger,
+  store: Pick<Store, "addEvent">,
+  redact: Redactor,
+  later: (fn: () => void, ms: number) => unknown = (fn, ms) => setTimeout(fn, ms).unref(),
+): LogAndStore {
   return (level, event, fields) => {
     log(level, event, fields);
+    if (KEPT_EVENTS.has(event)) {
+      const row = JSON.parse(redact(JSON.stringify({ ...fields, loggedAt: new Date().toISOString() })));
+      const write = (n: number): void =>
+        void store.addEvent(level, event, row).catch(() => {
+          if (n < KEPT_EVENT_TRIES) later(() => write(n + 1), Math.min(30_000 * 2 ** (n - 1), 300_000));
+        });
+      write(1);
+      return;
+    }
     if (shouldStoreEvent(level, event)) void store.addEvent(level, event, JSON.parse(redact(JSON.stringify(fields ?? {})))).catch(() => undefined);
   };
 }

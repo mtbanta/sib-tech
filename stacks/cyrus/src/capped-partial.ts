@@ -93,10 +93,11 @@ const shares = (n: number): string => `${n} share${n === 1 ? "" : "s"}`;
 // (case ii, the one seen 3 of 3 live on 2026-12-07).
 const BOUGHT_BEFORE = "before Alpaca cancelled the rest at its 5 second limit";
 
-// The plain line once the fresh stop (or pair) is placed (Alpaca accepted it). Messaging only.
+// The alert once the fresh stop (or pair) is placed (Alpaca accepted it). Messaging only. Michael's item 1e of 2026-12-29: a bold headline (what
+// happened) with the detail (what I did) below it in normal text, the content unchanged.
 export function cappedKeptLine(symbol: string, filledQty: number, qty: number, kept: number, stopPrice: number, pairTakeProfit: number | null): string {
   const how = pairTakeProfit !== null ? `an exit pair at the entry's own prices (stop ${money(stopPrice)}, take-profit ${money(pairTakeProfit)})` : `a fresh stop at ${money(stopPrice)}, the entry's own stop price`;
-  return `**${symbol}: a capped entry bought ${filledQty} of its ${qty} shares ${BOUGHT_BEFORE}; I keep the ${kept === filledQty ? shares(kept) : `${kept} of them`} with ${how}.**`;
+  return `**${symbol}: a capped entry bought ${filledQty} of its ${qty} shares ${BOUGHT_BEFORE}.**\nI keep the ${kept === filledQty ? shares(kept) : `${kept} of them`} with ${how}.`;
 }
 
 // The shares were sold (or sent for sale) instead of kept. `refused`: Alpaca refused the fresh stop. `otherHolder`: the sale's own first read

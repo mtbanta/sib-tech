@@ -121,7 +121,7 @@ function keptWithProtection(s: S, n: number, pair: boolean) {
   const lines = s.r.said("alerts").filter((t) => t.startsWith("**AAA: a capped entry bought"));
   assert.equal(lines.length, 1, s.r.said("alerts").join(" | "));
   const how = pair ? `an exit pair at the entry's own prices (stop ${STOP.toFixed(2)}, take-profit ${TAKE.toFixed(2)})` : `a fresh stop at ${STOP.toFixed(2)}, the entry's own stop price`;
-  assert.ok(lines[0]!.startsWith(`**AAA: a capped entry bought ${n} of its 9 shares before Alpaca cancelled the rest at its 5 second limit; I keep the ${n} share${n === 1 ? "" : "s"} with ${how}.**`), lines[0]!);
+  assert.ok(lines[0]!.startsWith(`**AAA: a capped entry bought ${n} of its 9 shares before Alpaca cancelled the rest at its 5 second limit.**\nI keep the ${n} share${n === 1 ? "" : "s"} with ${how}.`), lines[0]!);
   assert.ok(lines[0]!.trimEnd().endsWith("Paper trading only."), "the alerts footer");
   assert.ok(!s.r.said("alerts").some((t) => t.includes("so I sold") || t.includes("I sent a sell")), "no sale line");
   assert.equal(s.r.bot.posts.filter((p) => p.mention).length, 0, "no mention");
@@ -607,7 +607,7 @@ test("the first try's stop and sales refused, then the later try's stop accepted
   assert.equal(typeof fresh[0]!.data.times.acceptedAt, "string", "the fresh stop accepted");
   const kept = s.r.said("alerts").filter((x) => x.startsWith("**AAA: a capped entry bought"));
   assert.equal(kept.length, 1, s.r.said("alerts").join(" | "));
-  assert.ok(kept[0]!.startsWith("**AAA: a capped entry bought 4 of its 9 shares before Alpaca cancelled the rest at its 5 second limit; I keep the 4 shares with a fresh stop at 98.90, the entry's own stop price.**"), kept[0]!);
+  assert.ok(kept[0]!.startsWith("**AAA: a capped entry bought 4 of its 9 shares before Alpaca cancelled the rest at its 5 second limit.**\nI keep the 4 shares with a fresh stop at 98.90, the entry's own stop price."), kept[0]!);
   assert.ok(!s.r.said("alerts").some((x) => x.includes("take-profit")), s.r.said("alerts").join(" | "));
 });
 

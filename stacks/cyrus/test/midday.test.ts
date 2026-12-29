@@ -97,7 +97,7 @@ test("a full day: at 10:30 CT the pause goes on and the mid-day close-out sells 
   const morning = r.said("commands").find((t) => t.startsWith("**Session 1 done ("))!;
   assert.ok(morning.startsWith("**Session 1 done (8:30 AM to 10:30 AM CT)**"), morning);
   assert.ok(morning.includes(" · 1 refused by Alpaca · 429s: 0\n"), morning);
-  assert.ok(morning.includes("\n- Next: send `go` to resume; last entry 2:00 PM CT\n`help pause` explains"), morning);
+  assert.ok(morning.includes("\n- Next: send `go` to resume (by 1:30 PM CT); last entry 2:00 PM CT\n`help pause` explains"), morning);
   assert.ok(morning && morning.includes("\n- 2 entries, 2 filled · 1 refused") && morning.includes("\n- Day P and L: "), morning);
   const co = r.store.events.find((e) => e.event === "closeout_result")!;
   assert.equal(co.data!.path, "midday", "recorded as the mid-day close-out");
@@ -156,7 +156,7 @@ test("a half day (close 12:00 PM CT) runs the cycle at 10:30; its texts use the 
   assert.equal((await w.sim.listPositions()).length, 0, "the cycle runs at 10:30 on a half day");
   const morning = w.r.said("commands").find((t) => t.startsWith("**Session 1 done ("))!;
   assert.ok(morning.includes("; last entry 11:00 AM CT\n") && !morning.includes("2:00 PM") && !morning.includes("1:30 PM"), morning);
-  assert.ok(morning.includes("- Next: send `go` to resume; last entry 11:00 AM CT\n") && !morning.includes("I stay paused unless"), "no `go` offered after the resume window, which ends at the last entry");
+  assert.ok(morning.includes("- Next: send `go` to resume (by 11:00 AM CT); last entry 11:00 AM CT\n") && !morning.includes("I stay paused unless"), "no `go` offered after the resume window, which ends at the last entry");
   assert.ok(morning.includes("\n- 1 entry, 1 filled · "), "singular");
   // a plain restart after the last entry: the alert says no entries are left, without mentioning Michael
   const r2 = restart(w, { deploy: false, release: "SAMEREL9" });

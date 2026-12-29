@@ -280,7 +280,7 @@ test("a full day with two pauses: the second close-out sells to flat, records it
   const s2 = r.said("commands").find((t) => t.startsWith("**Session 2 done ("))!;
   assert.ok(s2 && s2.startsWith("**Session 2 done (10:35 AM to 12:30 PM CT)**\n- 1 entry, 1 filled · "), s2);
   // Michael's decision 1 of 2026-12-14 (group 1 round 2 note, w5): with the list time off, the session 2 line's "Next:" sentence is word for word v68's.
-  assert.ok(s2.endsWith("\n- Next: send `go` to resume; last entry 2:00 PM CT\n`help pause` explains holds and deploys during the pause."), s2);
+  assert.ok(s2.endsWith("\n- Next: send `go` to resume (by 1:30 PM CT); last entry 2:00 PM CT\n`help pause` explains holds and deploys during the pause."), s2);
   assert.ok(rowsOf(w).some((e) => e.event === "midday2_closeout" && e.data!.flat === true));
   await r.at("18:30:05"); // the re-screen at the second pause, while still paused
   await until(async () => Boolean(await phase(w, "rescreen2")));

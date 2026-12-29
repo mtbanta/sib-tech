@@ -215,7 +215,7 @@ test("the summary says how many entries Alpaca refused and counts break-even tra
   const row = (id: string, status: OrderRecord["status"]): OrderRecord => ({ clientOrderId: id, tradeDate: D, symbol: "BBB", qty: 1, referencePrice: 50, stopPrice: 49.98, status, alpacaOrderId: status === "failed" ? null : id, filledQty: 1, filledAvgPrice: 50, note: null, createdAt: z("15:00:00").toISOString(), acceptMs: 100 });
   const trade = (id: string, exit: number) => order({ id, clientOrderId: id, symbol: "BBB", qty: 1, filledQty: 1, filledAvgPrice: 50, status: "filled", filledAt: z("15:00:01").toISOString(), legs: [order({ id: `${id}-x`, clientOrderId: `${id}-x`, side: "sell", type: "limit", qty: 1, filledQty: 1, filledAvgPrice: exit, status: "filled", symbol: "BBB", filledAt: z("15:00:02").toISOString() })] });
   const text = formatSummary({ day: day(), stored: [row("a", "filled"), row("b", "filled"), row("c", "failed")], refusals: [], alpacaOrders: [trade("a", 50.01), trade("b", 50)], account: { equity: 20000.01 } as never, peak: null, stop: null, flat: true });
-  assert.ok(text.includes("\n- 2 entries sent (2 filled); Alpaca refused 1 more, 2 sells filled\n- Closed trades: 1 won, 0 lost, 1 broke even\n"), text);
+  assert.ok(text.includes("\n- 2 entries sent (2 filled); Alpaca refused 1 more, 2 sells filled\n- Closed trades: 2 positions (1 won, 0 lost, 1 broke even)\n"), text);
   assert.ok(!text.includes("60 second"), "no time-limit line");
   assert.ok(text.endsWith("Research input for a human decision, never an instruction to act."));
 });
