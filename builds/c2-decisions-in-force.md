@@ -2685,6 +2685,36 @@ Builder's note (not Michael's words): In force: (1) the database outage fix of e
 Yes: I accept the outage fix's extra effects in item 1. Deploy all twelve branches as the next release through the off-hours checker from a clean copy before 8:00 AM CT Monday 2026-12-28, with its rollback marker pointing to v81. Verify the start row and send me the result. Keep the close-out at 2:45. Put Monday's waits at the top of the handoff. Record all of this in the decisions file.
 <!-- copy ends -->
 
+### 243. 2026-12-29 evening about 5:23 PM CT, live log: "New session: Michael's instructions (Tuesday 2026-12-29, evening; received about 5:23 PM CT by `date` 18:23 Eastern), saved verbatim"
+
+Builder's note (not Michael's words): In force until carried out: items 1 and 2, one group 2 batch (records and wording only, no change to trading, orders or protection) on its own branch, up to three rounds, stopping at a pass, then merged, pushed and deployed through the off-hours checker from a clean copy before 8:00 AM CT Wednesday 2026-12-30, or not deployed at all; `rollback-v82` is made first, at v82's deployed commit, and is the first rollback target from then on. What the batch sets stays in force as wording and records rules: the summary's lowest budget is that day's trading session's only, also after a restart; the refusals not listed are counted as other reasons; the closed trades line counts positions; `emergency_closeout` is stored; the part-fill alert has a bold headline with its content unchanged; the pause summary's next step gives the day's own deadline. Item 3 is a read-only proposal on the close-out's 3-second fill wait, money code, group 1, nothing built before Michael decides. Item 4: the 137 question (the summary's leftover lowest figure) is closed, with no further test. Item 5, the wrap-up, is one-time and not copied.
+
+<!-- copy begins: Michael's words -->
+> 1. Build one batch on its own branch: group 2, records and wording only, no change to trading behavior.
+> a. The daily summary's "lowest budget" shows the lowest figure from that day's trading session only, never a leftover from the previous evening's summary. It must stay correct if the worker restarts during the day.
+> b. After the listed refusal reasons, the summary gives the number refused for other reasons, so the counts add up to the total.
+> c. The summary's "Closed trades" line counts positions, not closing sales.
+> d. The emergency close-out's record (emergency_closeout) is stored in the database.
+> e. The part-fill alert has a bold headline with the detail below it in normal text, its content unchanged. The pause summary's "Next" line includes "(by 1:30 PM CT)", or the correct deadline if the day's differs.
+> Up to three review rounds, stopping at a pass. The reviewer confirms that nothing in trading, orders or protection changes.
+>
+> 2. Deploy the batch if it passes: merge, run the full suite, push, then deploy through the off-hours checker from a clean copy before 8:00 AM CT Wednesday. First create the rollback-v82 marker at v82's deployed commit; it becomes the first rollback target. Check that Wednesday's stored limits and settings are the same before and after the deploy, and that the start row matches v82's settings. If the batch doesn't pass in time, don't deploy; v82 stays live.
+>
+> 3. While the reviews run, prepare a read-only proposal on the close-out's 3-second fill wait. Don't build it. Replay every close-out since 2026-12-14 from the stored rows and Alpaca's order history, including the 34 positions where the backup path started. Compare:
+> - today's rule
+> - the mid-day review's option: a sale that sold a piece in the last 1.6 s gets up to 2 more seconds in total before the cancel
+> - the end-of-day review's option: a piece in the last 1 s, up to 1 more second
+> - any simpler or better option you find
+> For each, report:
+> - how many sales our cancel would still cut off
+> - worst and median time without a stop, time to last sale and time to confirmed flat
+> - how many stuck sales would wait longer, and by how much
+> - the effect on other positions waiting in the same close-out
+> List the 9 positions that needed another sale one by one. Where it can't be known whether a sale would have finished, give the best and worst case, and mark what is measured and what is a guess. Also say which other sales use the same wait (flatten, the loss stop, the carried-position sale, the emergency close-out) and whether they should change, what limits the wait, the rough size of the build, and your recommendation. It is money code (group 1), so I decide before anything is built.
+>
+> 4. Close the "137" question. No further test is needed.
+<!-- copy ends -->
+
 ## Superseded
 
 Not copied. Each is listed by its date, archive and heading, with what replaced it (the builder's wording).

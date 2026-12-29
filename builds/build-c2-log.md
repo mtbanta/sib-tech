@@ -300,3 +300,39 @@ It replaces the handoff of 2:04 PM CT Thursday 2026-12-24. Paper trading only; r
 **7. Guard refusals:** none on Monday or Tuesday. **Slips:** short reads without the time-limit script; the analysts' slips are in their reports.
 
 **8. Disk and processes:** 72 GB free. No worktree, clone or process of this session is left.
+
+## New session: Michael's instructions (Tuesday 2026-12-29, evening; received about 5:23 PM CT by `date` 18:23 Eastern), saved verbatim
+
+> New session, Tuesday 2026-12-29, evening. Paper trading only. Live is v82. The market is closed, and Wednesday's limits and settings have been sent in Discord.
+>
+> Read CLAUDE.md, PROJECT_STATE.md's resume note, builds/c2-decisions-index.md, and in builds/build-c2-log.md the last handoff and Tuesday's end-of-day review. Before building, reviewing or deploying, read the full decisions entries for the areas the work touches. Save this message word for word and record its decisions in the decisions file.
+>
+> 1. Build one batch on its own branch: group 2, records and wording only, no change to trading behavior.
+> a. The daily summary's "lowest budget" shows the lowest figure from that day's trading session only, never a leftover from the previous evening's summary. It must stay correct if the worker restarts during the day.
+> b. After the listed refusal reasons, the summary gives the number refused for other reasons, so the counts add up to the total.
+> c. The summary's "Closed trades" line counts positions, not closing sales.
+> d. The emergency close-out's record (emergency_closeout) is stored in the database.
+> e. The part-fill alert has a bold headline with the detail below it in normal text, its content unchanged. The pause summary's "Next" line includes "(by 1:30 PM CT)", or the correct deadline if the day's differs.
+> Up to three review rounds, stopping at a pass. The reviewer confirms that nothing in trading, orders or protection changes.
+>
+> 2. Deploy the batch if it passes: merge, run the full suite, push, then deploy through the off-hours checker from a clean copy before 8:00 AM CT Wednesday. First create the rollback-v82 marker at v82's deployed commit; it becomes the first rollback target. Check that Wednesday's stored limits and settings are the same before and after the deploy, and that the start row matches v82's settings. If the batch doesn't pass in time, don't deploy; v82 stays live.
+>
+> 3. While the reviews run, prepare a read-only proposal on the close-out's 3-second fill wait. Don't build it. Replay every close-out since 2026-12-14 from the stored rows and Alpaca's order history, including the 34 positions where the backup path started. Compare:
+> - today's rule
+> - the mid-day review's option: a sale that sold a piece in the last 1.6 s gets up to 2 more seconds in total before the cancel
+> - the end-of-day review's option: a piece in the last 1 s, up to 1 more second
+> - any simpler or better option you find
+> For each, report:
+> - how many sales our cancel would still cut off
+> - worst and median time without a stop, time to last sale and time to confirmed flat
+> - how many stuck sales would wait longer, and by how much
+> - the effect on other positions waiting in the same close-out
+> List the 9 positions that needed another sale one by one. Where it can't be known whether a sale would have finished, give the best and worst case, and mark what is measured and what is a guess. Also say which other sales use the same wait (flatten, the loss stop, the carried-position sale, the emergency close-out) and whether they should change, what limits the wait, the rough size of the build, and your recommendation. It is money code (group 1), so I decide before anything is built.
+>
+> 4. Close the "137" question. No further test is needed.
+>
+> 5. Wrap up for a restart: log, update the handoff and PROJECT_STATE.md, push (fetch first), disk hygiene, and stop every process you started. Don't start Wednesday's waits. Put their three exact commands at the top of the handoff (2026-12-30, a regular day), to be started before 10:25 AM CT by the next session. Note there that the close-out line in the copied review script leaves out shares sold by the backup path, so it must not be reused.
+>
+> Then send me one message: the deploy result with the release number, the replay's results in one table with your recommendation, anything that needs my decision, and "safe to clear".
+
+**Builder's reading (not Michael's words):** the decisions are entry 243 of the decisions file. Items 1 and 2 answer the open group 2 proposals of the 4:38 PM CT handoff; item 3 asks for a proposal only, nothing is built from it before Michael decides; item 4 closes the "137" question; item 5 is one-time. The marker `rollback-v82` will point at `ea2b5ae`, v82's deployed commit.
