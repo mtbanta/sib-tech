@@ -50,6 +50,7 @@ import { RESCREEN_MOST_TRIES, RESCREEN_RETRY_WAITS_MS, RESCREEN_THEN_LOAD_DAY, R
 import { OrderUpdateHandler, type TradeUpdate } from "./order-stream.ts";
 import { EntryExpiry } from "./entry-expiry.ts";
 import { StopGapMeter, stopGapKey } from "./stop-gap.ts";
+import { sessionLowKey, type SessionLowSaved } from "./session-low.ts";
 import { ShadowLedger } from "./shadow-ledger.ts";
 import { earlyLookAllowed } from "./early-wake.ts";
 import type { Trade } from "./stream.ts";
@@ -303,6 +304,8 @@ export class Worker {
   private readonly carriedScanRetry = new RetryBackoff(5_000, 60_000); // the first retry on the next pass, as before
   private readonly lapseRetry = new RetryBackoff(5_000, 60_000);
   private readonly stopGapRetry = new RetryBackoff(5_000, 60_000);
+  private readonly sessionLowRetry = new RetryBackoff(5_000, 60_000); // its reads and saves (records only)
+  private sessionLowBusy = false;
   private readonly limitsFlowRetry = new RetryBackoff(5_000, 60_000);
   private readonly armRetry = new RetryBackoff(10_000, 60_000);
   // Background steps that are retried when they fail (the screen, the daily summary): waits by step name.
@@ -2171,6 +2174,7 @@ export class Worker {
       if (!inSession && day.closeAt && now >= day.closeAt) this.writeRidden(date, true); // item 3 of 2026-12-14, evening: every kept row
       await this.flushDigest();
       await this.stopGapStep(date, now);
+      this.sessionLowStep(date, current, now);
       if (inSession && now.getTime() - this.lastStatsEvent >= STATS_EVERY_MS) {
         this.lastStatsEvent = now.getTime();
         await this.d.store.addEvent("info", "governor_stats", this.minuteStats()).catch(() => undefined);
@@ -2680,6 +2684,29 @@ export class Worker {
         .catch(() => undefined)
         .finally(() => void (this.stopGapSaving = false));
     }
+  }
+
+  // Michael's item 1a of 2026-12-29 (records only): the lowest request budget of the day's session, kept in the database so a restart does not
+  // lose it. One read a day, then one save each time the figure falls (at most one a pass), one at a time and never waited on; a failed one
+  // is tried again after 5 s, doubling to 60 s, and only until 10 minutes after the close (the caller's own limit).
+  private sessionLowStep(date: string, day: DayRecord, now: Date): void {
+    const low = this.d.governor.sessionLow;
+    if (!low || !day.openAt || !day.closeAt) return;
+    low.startDay(date, day.openAt, day.closeAt);
+    // Never while the database is not answering: a failed save counts as database trouble (caching-store.ts), and a record must not add to
+    // that. The figure stays in memory and is saved once it answers.
+    if (this.passDegraded) return;
+    if (this.sessionLowBusy || !this.sessionLowRetry.due(now.getTime())) return;
+    const save = low.toSave();
+    if (!low.needsRead() && !save) return;
+    this.sessionLowBusy = true;
+    void (save
+      ? this.d.store.setControl(sessionLowKey(save.date), save.value).then(() => low.savedOk(save.date, save.value.lowest))
+      : this.d.store.getControl<SessionLowSaved>(sessionLowKey(date)).then((saved) => low.loaded(date, saved))
+    )
+      .then(() => this.sessionLowRetry.succeeded())
+      .catch(() => this.sessionLowRetry.failed(this.d.now().getTime()))
+      .finally(() => void (this.sessionLowBusy = false));
   }
 
   // Item 10: one line of statistics a minute, all session.
@@ -4240,7 +4267,7 @@ export class Worker {
         ? `\`hold\` is set: after a deploy I stay paused. Send \`go\` to trade until ${last} (the last entry).`
         : now >= mt.resumeUntil
           ? lateResumeLine(until, last)
-          : flatNextShort({ last, pauseLists: this.pauseListMode(day) }));
+          : flatNextShort({ until, last, pauseLists: this.pauseListMode(day) }));
     // A worker that started after the open counts Alpaca's rate-limit answers only from its start: said, as in session 2's.
     const countedSince = this.startedAtMs !== null && day.openAt !== null && this.startedAtMs > day.openAt.getTime() ? new Date(this.startedAtMs) : null;
     return sessionDone({ n: 1, from: day.openAt!, to: pauseAt, sent, filled, unconfirmed, refused, rateLimitAnswers: this.d.governor.stats().rateLimitAnswers, countedSince, start, equity: account?.equity ?? null, next });
@@ -4289,7 +4316,7 @@ export class Worker {
         ? `\`hold\` is set for the second mid-day pause: after a deploy I stay paused. Send \`go\` to trade until ${last} (the last entry).`
         : now >= mt.resumeUntil
           ? lateResumeLine(until, last)
-          : flatNextShort({ last, pauseLists: this.pauseListMode(day) }));
+          : flatNextShort({ until, last, pauseLists: this.pauseListMode(day) }));
     // Rounds 2 and 3 (G2-3a): the governor's count starts when this process starts and again after each daily summary (resetDayStats). A
     // process that started after today's open counts only from its start, so the line says so; otherwise the count covers the whole session,
     // and the line has no qualifier, as the morning line.
@@ -4423,7 +4450,8 @@ export class Worker {
     }
     if (this.startedAtMs !== null && day.openAt && this.startedAtMs > day.openAt.getTime()) {
       const t = centralClock(new Date(this.startedAtMs));
-      lines.push(`Restarted at ${t}; the request figures, the live-update figures and the entry-expiry counts cover only the time since ${t}.`);
+      const saved = this.d.governor.sessionLow?.includesSaved(date) ?? false; // the lowest budget takes in the figure saved before the restart
+      lines.push(`Restarted at ${t}; the request figures${saved ? " (except the lowest budget)" : ""}, the live-update figures and the entry-expiry counts cover only the time since ${t}.`);
     }
     return lines;
   }
@@ -4450,9 +4478,15 @@ export class Worker {
 
   private async summaryPhase(date: string): Promise<void> {
     // The day's request figures are taken before the summary's own reads, so they describe the session, not the summary.
+    // The lowest budget is the session's own (item 1a of 2026-12-29), read once more here if this worker has not read the saved figure yet.
+    const low = this.d.governor.sessionLow;
     const requestsAtClose = this.d.governor.stats();
     await this.flushDigest(true);
     const day = (await this.d.store.getDay(date))!;
+    if (low && day.openAt && day.closeAt) {
+      low.startDay(date, day.openAt, day.closeAt);
+      if (low.needsRead()) await this.d.store.getControl<SessionLowSaved>(sessionLowKey(date)).then((saved) => low.loaded(date, saved)).catch(() => undefined);
+    }
     const [account, positions] = await Promise.all([this.d.broker.getAccount(), this.d.broker.listPositions()]);
     // Bring the stored entries up to date from the final fills before summarising (no sells: the day is over).
     await syncOrders(this.riskDeps(), day, { protect: false }).catch(() => undefined);
@@ -4517,7 +4551,7 @@ export class Worker {
       peak: await this.d.store.getControl(peakKey(date)),
       stop: await this.d.store.getControl<StopFlag>(CONTROL_STOP),
       flat: positions.length === 0,
-      requests: requestsAtClose,
+      requests: { ...requestsAtClose, lowestBudget: low?.lowestFor(date) ?? null },
       feesRunning: running.total,
       // Complete if every window was read, or if what a failed window hid was all found by the lookups and the fills check.
       listComplete: lookupsFailed === 0 && (listed.complete || (fillsCheck !== null && fillsCheck.complete && fillsCheck.stillMissing === 0)),

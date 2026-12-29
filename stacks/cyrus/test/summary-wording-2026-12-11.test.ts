@@ -32,7 +32,7 @@ test("the refusal list: the five most frequent as before, then \"market is close
   ];
   assert.equal(
     refusedLine(summary(rows)),
-    "- Refused entries: 8734 (already holding or entry working: 4462; second mid-day pause: 1447; too close to the close: 1377; first mid-day pause: 1244; first minutes after the open: 197; market is closed: 4)",
+    "- Refused entries: 8734 (already holding or entry working: 4462; second mid-day pause: 1447; too close to the close: 1377; first mid-day pause: 1244; first minutes after the open: 197; market is closed: 4; other reasons: 3)",
   );
   // Among the five already: listed once, in its place.
   assert.equal(refusedLine(summary([{ reason: "a", count: 9 }, { reason: MARKET_CLOSED_REASON, count: 5 }])), "- Refused entries: 14 (a: 9; market is closed: 5)");

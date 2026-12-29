@@ -180,8 +180,10 @@ export function flatNextLine(o: { until: string; last: string; sameEnd: boolean;
 }
 
 // The same, short, for the pause summary (Michael, 2026-12-23): the full sentence above, with what a deploy does, is in `help pause`.
-export function flatNextShort(o: { last: string; pauseLists: boolean }): string {
-  return `send \`go\` ${o.pauseLists ? "once the list posts" : "to resume"}; last entry ${o.last}`;
+// Michael's item 1e of 2026-12-29: with the time to send it by, `until`, the day's automatic-resume time (1:30 PM CT, or the last entry if
+// earlier, as on a half day). A `go` after it still works until the last entry; `help pause` says so.
+export function flatNextShort(o: { until: string; last: string; pauseLists: boolean }): string {
+  return `send \`go\` ${o.pauseLists ? "once the list posts" : "to resume"} (by ${o.until}); last entry ${o.last}`;
 }
 
 // Answer 4: the list built at the second pause's time while the first pause is still on never ends the pause by itself.

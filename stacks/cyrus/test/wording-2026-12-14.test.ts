@@ -108,7 +108,7 @@ test("item B: the morning line at the first pause in pause-list mode no longer s
   const r = await morning({ p1: PENDING });
   await steps(r, ["16:30:00", "16:30:30"]);
   const line = said(r, 0, "commands").find((t) => t.startsWith("**Session 1 done (8:30 AM to 10:30 AM CT)**")) ?? "";
-  assert.match(line, /\n- Next: send `go` once the list posts; last entry 2:00 PM CT\n/, line);
+  assert.match(line, /\n- Next: send `go` once the list posts \(by 1:30 PM CT\); last entry 2:00 PM CT\n/, line);
   assert.doesNotMatch(line, /resume on my own|to resume/, line);
 });
 
@@ -256,7 +256,7 @@ test("item B (group 1 round 1, w5 and w6): the second pause's flat-mark line in 
   await steps(r, ["18:30:00", "18:30:30", "18:31:05"]);
   const lines = said(r, n, "commands").filter((t) => /Next:/.test(t));
   assert.equal(lines.length, 1, JSON.stringify(said(r, n, "commands")));
-  assert.match(lines[0]!, /\n- Next: send `go` once the list posts; last entry 2:00 PM CT\n`help pause` explains holds and deploys during the pause\.$/, lines[0]!);
+  assert.match(lines[0]!, /\n- Next: send `go` once the list posts \(by 1:30 PM CT\); last entry 2:00 PM CT\n`help pause` explains holds and deploys during the pause\.$/, lines[0]!);
   assert.doesNotMatch(lines[0]!, /resume on my own|to resume/);
 });
 

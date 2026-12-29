@@ -18,6 +18,7 @@
 // 150 a minute rehearsals). Plus 10 left at the bottom (5 percent of the bucket). 52 with nothing open, 80 from 28 open symbols (the
 // live list holds at most 30). Until the gate or the worker has said how many symbols are open, the reserve is the cap.
 import { MAX_TRADES_PER_MINUTE, MAX_TRADES_PER_MINUTE_LOAD_DAY } from "./limits.ts";
+import { SessionLow } from "./session-low.ts";
 import type { RateInfo } from "./alpaca-trading.ts";
 
 export const ALPACA_REQUESTS_PER_MINUTE = 200;
@@ -59,6 +60,9 @@ export class Governor {
   private minuteLowest: number | null = null;
   private minuteLowestAboveReserve: number | null = null;
 
+  // Records only (Michael, 2026-12-29, item 1a): the lowest figure of the day's trading session, for the daily summary (session-low.ts).
+  readonly sessionLow = new SessionLow();
+
   private readonly scaleReserve: boolean;
   // The redesign of 2026-11-14 (decision 5 with Michael's change A): true while a P2 try of the shared request budget has room in its
   // minute but waits on its floor of 80; entries give way then (request-budget.ts `givingWay`). Unset: never.
@@ -88,6 +92,7 @@ export class Governor {
       this.remaining = 0;
       this.remainingAt = t0;
       this.lowest = 0;
+      this.sessionLow.note(0, t0);
       return;
     }
     if (info.limit !== ALPACA_REQUESTS_PER_MINUTE) return; // the clock and calendar have their own bucket
@@ -97,6 +102,7 @@ export class Governor {
     if (info.remaining !== null) {
       this.remaining = info.status === 429 ? 0 : info.remaining;
       this.remainingAt = t;
+      this.sessionLow.note(this.remaining, t);
       this.lowest = this.lowest === null ? this.remaining : Math.min(this.lowest, this.remaining);
       const above = this.remaining - this.reserve();
       this.lowestAboveReserve = this.lowestAboveReserve === null ? above : Math.min(this.lowestAboveReserve, above);

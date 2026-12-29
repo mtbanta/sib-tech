@@ -114,6 +114,7 @@ const money = (x: number) => `${x >= 0 ? "+" : "-"}${Math.abs(x).toFixed(2)}`;
 interface Lot {
   qty: number;
   price: number;
+  pnl: number; // what its sales made so far
 }
 export interface SymbolResult {
   symbol: string;
@@ -159,6 +160,11 @@ export function knownOrderIds(alpacaOrders: Order[]): Set<string> {
   return new Set([...alpacaOrders.flatMap((o) => [o.id, ...flattenLegs(o).map((l) => l.id)]), ...replacedIds(alpacaOrders)]);
 }
 
+// Won, lost and broke even count positions (Michael's item 1c of 2026-12-29), not closing sales: one position is one entry's bought shares,
+// counted once, when the last of them is sold, by the sum of its sales. One still held in part is not closed, so not counted. Before this a
+// position sold in two orders counted twice (DVN and WULF on 2026-12-29: 69 for 67 positions). The money is computed as before.
+// Adding a position's sales leaves rounding dust, so less than a hundredth of a cent is even.
+const EVEN_WITHIN_USD = 1e-4;
 export function computeDay(alpacaOrders: Order[]): DayResult {
   const replaced = replacedIds(alpacaOrders);
   const all = alpacaOrders.flatMap((o) => [o, ...flattenLegs(o)]).filter((o) => !replaced.has(o.id));
@@ -179,7 +185,7 @@ export function computeDay(alpacaOrders: Order[]): DayResult {
   for (const e of events) {
     const r = get(e.symbol);
     if (e.side === "buy") {
-      (lots.get(e.symbol) ?? lots.set(e.symbol, []).get(e.symbol)!).push({ qty: e.qty, price: e.price });
+      (lots.get(e.symbol) ?? lots.set(e.symbol, []).get(e.symbol)!).push({ qty: e.qty, price: e.price, pnl: 0 });
       r.bought += e.qty;
       r.trades++;
     } else {
@@ -190,17 +196,21 @@ export function computeDay(alpacaOrders: Order[]): DayResult {
       while (left > 1e-9 && q.length > 0) {
         const lot = q[0]!;
         const take = Math.min(lot.qty, left);
-        pnl += (e.price - lot.price) * take;
+        const gain = (e.price - lot.price) * take;
+        pnl += gain;
+        lot.pnl += gain;
         lot.qty -= take;
         left -= take;
-        if (lot.qty <= 1e-9) q.shift();
+        if (lot.qty <= 1e-9) {
+          q.shift();
+          if (lot.pnl > EVEN_WITHIN_USD) wins++;
+          else if (lot.pnl < -EVEN_WITHIN_USD) losses++;
+          else evens++;
+        }
       }
       unmatched += left;
       r.net += pnl;
       realized += pnl;
-      if (pnl > 0) wins++;
-      else if (pnl < 0) losses++;
-      else if (left < e.qty - 1e-9) evens++;
     }
   }
   const stillHeld = [...lots.entries()].filter(([, q]) => q.reduce((s, l) => s + l.qty, 0) > 1e-9).map(([s]) => s);
@@ -340,6 +350,10 @@ export function formatSummary(i: SummaryInput): string {
     reasons.set(r.reason, (reasons.get(r.reason) ?? 0) + n);
     refusedTotal += n;
   }
+  const closedCount = result.wins + result.losses + result.breakEven;
+  // Michael's item 1b of 2026-12-29: the refusals for reasons not listed, so the counts add up to the total.
+  const listedReasons = refusalsShown(reasons);
+  const refusedOther = refusedTotal - listedReasons.reduce((n, [, c]) => n + c, 0);
   const speed = speedStats(i.stored);
   const fees = estimateFees(i.day.tradeDate, result.fills);
   const bySize = [...result.symbols].sort((a, b) => Math.abs(b.net) - Math.abs(a.net));
@@ -349,7 +363,7 @@ export function formatSummary(i: SummaryInput): string {
     head,
     `- Limits: ${limitsShort(i.day)}`,
     `- ${sent.length} ${sent.length === 1 ? "entry" : "entries"} sent (${result.buys} filled)${refusedByAlpaca > 0 ? `; Alpaca refused ${refusedByAlpaca} more` : ""}, ${sellOrdersFilled(result, i.sellFillOrderIds)} sells filled`,
-    `- Closed trades: ${result.wins} won, ${result.losses} lost, ${result.breakEven} broke even`,
+    `- Closed trades: ${closedCount} ${closedCount === 1 ? "position" : "positions"} (${result.wins} won, ${result.losses} lost, ${result.breakEven} broke even)`,
     `- Profit or loss: ${money(result.realized)} from closed trades`,
     change === null ? "" : `- Account equity: ${grouped(i.day.dayStartEquity!)} to ${grouped(i.account.equity)} (${money(change)})`,
     shown.length > 0 ? `- Largest results: ${shown.map((s) => `${s.symbol} ${money(s.net)}`).join("  ")}${bySize.length > shown.length ? `  and ${bySize.length - shown.length} more symbols` : ""}` : "",
@@ -359,8 +373,8 @@ export function formatSummary(i: SummaryInput): string {
     ...feeLines(i.day.tradeDate, fees, i.feesRunning),
     i.peak ? `- Borrowing: peak exposure ${i.peak.exposureUsd.toFixed(0)} dollars, ${i.peak.ratio.toFixed(2)} times equity (approved cap ${i.day.limits.borrowingCap})` : "- Borrowing: no entries, none",
     i.stopGap ? stopGapLine(i.stopGap) : "",
-    i.requests ? `- Alpaca requests: about ${i.requests.requestsLastMinute} in the minute before this summary, lowest budget ${i.requests.lowestBudget === null ? "unknown" : Math.floor(i.requests.lowestBudget)} of 200, busiest minute ${i.requests.peakTradesPerMinute} orders, held back ${i.requests.refusedByGovernor}${i.requests.rateLimitAnswers !== undefined ? ` · 429s: ${i.requests.rateLimitAnswers}` : ""}` : "",
-    `- Refused entries: ${refusedTotal}${refusedTotal ? ` (${refusalsShown(reasons).map(([r, n]) => `${r.slice(0, 70)}: ${n}`).join("; ")})` : ""}`,
+    i.requests ? `- Alpaca requests: about ${i.requests.requestsLastMinute} in the minute before this summary, lowest budget in the session ${i.requests.lowestBudget === null ? "unknown" : Math.floor(i.requests.lowestBudget)} of 200, busiest minute ${i.requests.peakTradesPerMinute} orders, held back ${i.requests.refusedByGovernor}${i.requests.rateLimitAnswers !== undefined ? ` · 429s: ${i.requests.rateLimitAnswers}` : ""}` : "",
+    `- Refused entries: ${refusedTotal}${refusedTotal ? ` (${[...listedReasons.map(([r, n]) => `${r.slice(0, 70)}: ${n}`), ...(refusedOther > 0 ? [`other reasons: ${refusedOther}`] : [])].join("; ")})` : ""}`,
     ...(i.middayLines ?? []).map((l) => `- ${l}`),
     `- Stop flag: ${i.stop?.on ? `ON (${i.stop.reason})` : "off"}. End of day: ${i.flat === null ? "flat status not checked" : i.flat ? "flat" : "**NOT FLAT**"}.`,
     // The load window's part and the rest of the day come last: the facts above are the whole day's.
