@@ -8,7 +8,7 @@ import { rig, settle, z } from "./rig.ts";
 import { FakeBot, FakeBroker } from "./helpers.ts";
 import { MemoryStore } from "../src/store.ts";
 import { OpenWatch } from "../src/after-open.ts";
-import { firstPauseWaitsForGo } from "../src/pause-list.ts";
+import { firstPauseWaitsForGo, noStartPricesWhy } from "../src/pause-list.ts";
 import { rescreenPhase, rescreenValue } from "../src/rescreen.ts";
 import { holdPhase, listHoldOn, listWrittenValue, writtenPhase } from "../src/list-hold.ts";
 import { MIDDAY2_PHASE, MIDDAY2_SKIPPED_PHASE, readPause, secondPauseAt } from "../src/midday.ts";
@@ -26,7 +26,7 @@ interface Opts {
   fail?: (now: number) => boolean; // a read at this time fails
   busy?: (now: number) => boolean; // a sale holds the reads back at this time (besides the worker's own "not now")
   close?: string; // the close in UTC, "18:00" for a half day
-  positionsUntil?: string; // the account is not flat before this time (UTC), so the first close-out ends late
+  stuck?: boolean; // a position cannot be sold at the first pause, so its close-out is not flat until `free()`
 }
 
 // One process of the worker: its own watches, on the shared clock, store, bot and broker.
@@ -79,11 +79,16 @@ async function day(o: Opts = {}) {
   await settle();
   await run("14:25:00", "14:56:00");
   assert.deepEqual((await shared.store.getDay(D))!.liveList, ["WAA"], "the 8:55 list");
+  if (o.stuck) {
+    shared.broker.sellsStick = true;
+    shared.broker.positions = [{ symbol: "WAA", qty: 1, qtyAvailable: 1, side: "long", avgEntryPrice: 50, marketValue: 50 } as never];
+  }
   await run("16:19:00", "16:32:00");
+  const free = () => { shared.broker.positions = []; shared.broker.orders = []; shared.broker.sellsStick = false; };
   const get = async () => (await shared.store.getDay(D))!;
   const second = () => p.reads.filter((x) => x.n === 2).map((x) => x.at);
   return {
-    ...shared, run, say, said, get, second,
+    ...shared, free, run, say, said, get, second,
     logs: () => p.logs,
     alerts3: () => said("alerts").filter((t) => /No live list for/.test(t)),
     restart: () => { p = boot(o, shared); },
@@ -116,14 +121,15 @@ test("`go` before 12:20: as before, 39 reads and session 3's list", async () => 
   await session3Listed(m);
 });
 
-for (const [name, sent] of [["at 12:25", "18:25:00"], ["at 12:25:28, Wednesday 2026-12-30's case", "18:25:28"], ["just before 12:30 (12:29:50)", "18:29:50"]] as const) {
+for (const [name, before, sent, next] of [["at 12:25", "18:24:55", "18:25:00", "18:25:00"], ["at 12:25:28, Wednesday 2026-12-30's case", "18:25:25", "18:25:28", "18:25:30"], ["just before 12:30 (12:29:50)", "18:29:45", "18:29:50", "18:29:50"]] as const) {
   test(`\`go\` ${name}: the reads began at 12:20, the same 39 reads, and session 3 gets its list`, async () => {
     const m = await day();
-    await m.run("18:15:00", "18:24:55");
+    await m.run("18:15:00", before);
     assert.equal(goWorked(m), 0);
+    assert.equal((await readPause(m.store, D))?.on, true);
     assert.equal(m.second()[0], S2, "the first read, at 12:20:00, while the pause is on");
     m.say("go", sent);
-    await m.run("18:25:00", "18:31:30");
+    await m.run(next, "18:31:30");
     assert.equal(goWorked(m), 1);
     assert.deepEqual(m.second(), EVERY_READ);
     await session3Listed(m);
@@ -199,6 +205,7 @@ test("a worker restart at 12:24, still paused: the reads before it are lost, so 
   assert.match(String(d.phases[rescreenPhase(2)]), /^nolist\|.*first price read failed or is missing/);
   assert.ok(listHoldOn(d));
   assert.equal(m.alerts3().length, 1);
+  assert.match(m.alerts3()[0]!, /^\*\*No live list for session 3\*\* \(the list at the second mid-day pause \(12:30 PM CT\)\): the window's first price read failed or is missing \(the worker restarted at 12:24:10 PM CT, after the first read was due at 12:20:00 PM CT\), so there are no start prices\. The "list pending" hold stays/);
 });
 
 test("the first read (12:20) fails: no start prices, so no list; the last read (12:29:30) fails: the list is built from the one before it (P1)", async () => {
@@ -208,6 +215,7 @@ test("the first read (12:20) fails: no start prices, so no list; the last read (
   await a.run("18:25:00", "18:31:30");
   assert.match(String((await a.get()).phases[rescreenPhase(2)]), /^nolist\|.*first price read failed or is missing/);
   assert.equal(a.alerts3().length, 1);
+  assert.match(a.alerts3()[0]!, /failed or is missing \(it was tried at 12:20:00 PM CT and failed\), so there are no start prices\./);
   const b = await day({ fail: (n) => n >= L2 && n < L2 + 30_000 });
   await b.run("18:15:00", "18:24:55");
   b.say("go", "18:25:00");
@@ -265,6 +273,57 @@ test("a half day (12:00 PM close, no second pause): no second window, no reads",
   assert.equal(secondPauseAt(await m.get()), null);
   const half = m.logs().filter((l) => l.event === "midday2_closeout" || l.event === "midday2_skipped");
   assert.deepEqual(half, []);
+});
+
+// Item 2: the alert's cause. Each is a real run of the worker's passes.
+test("the first pause's own list comes after 12:20 (its close-out was stuck): a `go` at 12:25 leaves no list, and the alert, the stored reason and the `go` refusal name the pause and the `go`, never a restart", async () => {
+  const m = await day({ stuck: true });
+  await m.run("18:15:00", "18:21:00");
+  assert.deepEqual(m.second(), [], "its list is not in place, so no reads");
+  m.free();
+  await m.run("18:21:05", "18:25:25");
+  assert.match(String((await m.get()).phases[rescreenPhase(1)]), /^done\|/);
+  m.say("go", "18:25:28");
+  await m.run("18:25:30", "18:31:30");
+  assert.equal(goWorked(m), 1);
+  const cause = "the window's first price read failed or is missing (the mid-day pause was still on at 12:20:00 PM CT without its own list in place; `go` came at 12:25:30 PM CT), so there are no start prices";
+  assert.equal(m.alerts3().length, 1);
+  assert.ok(m.alerts3()[0]!.includes(`: ${cause}. The "list pending" hold stays`), m.alerts3()[0]!);
+  assert.ok(String((await m.get()).phases[rescreenPhase(2)]).endsWith(cause));
+  m.say("go", "18:32:00");
+  await m.run("18:32:00", "18:32:10");
+  assert.ok(m.said("commands").some((t) => t.includes(`Not resumed: this session's live list could not be built (${cause})`)));
+});
+
+test("a restart after the window's last read was due, then `go`: no read ran at all, and the alert gives the restart", async () => {
+  const m = await day();
+  await m.run("18:15:00", "18:29:35");
+  m.sim.advanceTo(at("18:29:40"));
+  m.restart();
+  await m.run("18:29:45", "18:29:45");
+  m.say("go", "18:29:50");
+  await m.run("18:29:50", "18:31:30");
+  assert.deepEqual(m.second(), []);
+  assert.equal(m.alerts3().length, 1);
+  assert.match(m.alerts3()[0]!, /: no price reads ran in the window \(the worker restarted at 12:29:40 PM CT, after the first read was due at 12:20:00 PM CT\)\. The "list pending" hold stays/);
+});
+
+test("the first read held back by a sale past 12:20:15: no list, and the alert says what holds a read back, not a restart", async () => {
+  const m = await day({ busy: (n) => n >= S2 && n < S2 + 15_000 });
+  m.say("go", "16:33:00");
+  await m.run("16:33:00", "16:33:10");
+  await m.run("18:15:00", "18:31:30");
+  assert.equal(m.alerts3().length, 1);
+  assert.match(m.alerts3()[0]!, /failed or is missing \(a sale, a nearby close-out, a slow database or a late worker held the first read back at 12:20:00 PM CT\), so there are no start prices\./);
+  assert.ok(!m.said("alerts").some((t) => /restart/.test(t)));
+});
+
+test("the words of each cause, in order", () => {
+  const o = { dueMs: S2, failedAtMs: null, workerStartedMs: at("12:00:00"), heldByPause: false, goAt: null };
+  assert.equal(noStartPricesWhy({ ...o, failedAtMs: S2 + 4_000, heldByPause: true }), "it was tried at 12:20:04 PM CT and failed");
+  assert.equal(noStartPricesWhy({ ...o, workerStartedMs: S2 + 60_000, heldByPause: true }), "the worker restarted at 12:21:00 PM CT, after the first read was due at 12:20:00 PM CT");
+  assert.equal(noStartPricesWhy({ ...o, heldByPause: true }), "the mid-day pause was still on at 12:20:00 PM CT without its own list in place");
+  assert.equal(noStartPricesWhy(o), "a sale, a nearby close-out, a slow database or a late worker held the first read back at 12:20:00 PM CT");
 });
 
 test("firstPauseWaitsForGo: only a flat first pause whose `go` its list would not refuse", () => {

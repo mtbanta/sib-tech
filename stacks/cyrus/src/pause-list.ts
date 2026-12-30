@@ -47,6 +47,19 @@ export function lastReadFailedLine(f: FailedRead): string {
   return `Built from price reads up to ${centralTime(new Date(f.lastGoodAt))} CT: the last read, at ${centralTime(new Date(f.at))} CT, failed (${FAIL_WORDS[f.cause] ?? f.cause}).`;
 }
 
+// Why a window's first read (its start prices) is missing, for the missing-list alert, its stored reason and the refusals that repeat it (Michael's
+// item 2 of 2026-12-30, entry 245: "when a late `go` or a pause still on is the cause, it says so instead of blaming "a restart or a late
+// start". Any other cause keeps a true reason."). Words only: whether there is a list is decided before this. In order: the read was made
+// and failed; this worker started after it was due; the first pause was on without its list in place then (the only case left in which the
+// second window's reads wait for `go`); anything else that holds a read back (the watch's "not now", a slow database, a late pass).
+export function noStartPricesWhy(o: { dueMs: number; failedAtMs: number | null; workerStartedMs: number; heldByPause: boolean; goAt: Date | null }): string {
+  const due = `${centralTime(new Date(o.dueMs))} CT`;
+  if (o.failedAtMs !== null) return `it was tried at ${centralTime(new Date(o.failedAtMs))} CT and failed`;
+  if (o.workerStartedMs > o.dueMs) return `the worker restarted at ${centralTime(new Date(o.workerStartedMs))} CT, after the first read was due at ${due}`;
+  if (o.heldByPause) return `the mid-day pause was still on at ${due} without its own list in place${o.goAt ? `; \`go\` came at ${centralTime(o.goAt)} CT` : ""}`;
+  return `a sale, a nearby close-out, a slow database or a late worker held the first read back at ${due}`;
+}
+
 export interface PauseWindow {
   pauseMs: number;
   startMs: number; // the window's first read, and its reference prices

@@ -387,7 +387,7 @@ test("a stream that switches its names in place is switched to the pause list", 
   assert.deepEqual(m.r.setSymbolsCalls.at(-1), ["WAB"]);
 });
 
-test("the second window is read once trading resumed after the first pause, or (answer 4) while the first pause stays on after an empty first list; not otherwise", async () => {
+test("the second window is read once trading resumed after the first pause, or while the first pause stays on, after an empty first list (answer 4) or with its list waiting for `go` (entry 245)", async () => {
   // Michael's answer 4 of 2026-12-13 (evening) changes the reading "window 2 is read only once trading resumed after the first pause".
   const held: Array<{ n: number; start: string; end: string }> = [];
   const a = await day({ begins: held, pause1: () => ({ state: "ready", rounds: windowRounds({}, WATCH) }) });
@@ -395,12 +395,14 @@ test("the second window is read once trading resumed after the first pause, or (
   for (let x = Date.parse("2026-11-02T18:14:00Z"); x <= Date.parse("2026-11-02T18:29:55Z"); x += 15_000) await a.r.at(new Date(x).toISOString());
   const h2 = held.filter((b) => b.n === 2);
   assert.ok(h2.length > 0 && h2.every((x) => x.start === "2026-11-02T18:15:00.000Z" && x.end === "2026-11-02T18:29:30.000Z"), "still paused after an empty first list: the second window is read for the 12:30 list");
-  // Still paused after a written first list (no go yet): the second pause will not run and nothing is built then, so no reads.
+  // Still paused after a written first list (no go yet): read too since Michael's item 1 of 2026-12-30 (entry 245; before it, no reads), so a
+  // `go` before 12:30 finds them. What follows with no `go` by 12:30 (no list) is in list-reads-during-pause-2026-12-30.test.ts.
   const none: Array<{ n: number; start: string; end: string }> = [];
   const c = await day({ begins: none });
   await pause(c.r);
   for (let x = Date.parse("2026-11-02T18:14:00Z"); x <= Date.parse("2026-11-02T18:29:55Z"); x += 15_000) await c.r.at(new Date(x).toISOString());
-  assert.equal(none.filter((b) => b.n === 2).length, 0, "paused after a written first list, never resumed: no reads");
+  const w2 = none.filter((b) => b.n === 2);
+  assert.ok(w2.length > 0 && w2.every((x) => x.start === "2026-11-02T18:15:00.000Z" && x.end === "2026-11-02T18:29:30.000Z"), "paused after a written first list, waiting for `go`: the same window is read");
   const some: Array<{ n: number; start: string; end: string }> = [];
   const b = await day({ begins: some });
   await pause(b.r);
