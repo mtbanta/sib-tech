@@ -103,3 +103,44 @@ Paper trading only; research input for a human decision, never an instruction to
 - **Next session:** push only after Michael has answered on it; fetch first, and require "SECRET SCAN (push): clean".
 - **Guard refusals: 3, not 2** (this corrects point 7 of the handoff above): the third was a read-only `find` with `-exec` in the scratch folder (rule e). It was not worked around.
 - **One more slip:** a listing of every running process on the Mac was printed, to look for leftovers; a narrower search then found none of this session's.
+
+## Michael's yes to the push and to the fill wait's extra time (Tuesday 2026-12-29, evening; received about 6:08 PM CT by `date` 19:08 Eastern), saved verbatim
+
+> Tuesday 2026-12-29, evening. Paper trading only. Live is v83, which has not traded yet. The market is closed and Wednesday is approved.
+>
+> If this is a new session, read CLAUDE.md, PROJECT_STATE.md's resume note, builds/c2-decisions-index.md, and in builds/build-c2-log.md the last handoff and the section after it. In any case, read builds/c2-proposal-fill-wait-2026-12-29.md in full and every full decisions entry for "money code", "reviews" and "deploys" before building. Save this message word for word and record its decisions in the decisions file.
+>
+> 1. Push: yes, push the three document commits on main (9dd01d9, a3a9964, 27a51e0) to GitHub. Fetch first and require "SECRET SCAN (push): clean". If the push is refused again, don't work around it: tell me the exact refusal and carry on with the build. Don't deploy until the commit you would deploy is on GitHub.
+>
+> 2. Fill wait: yes, build your recommended option tonight, on its own branch. Group 1 for the code, group 2 for the new row and the review briefs.
+> - The rule: when the 3-second fill wait ends, keep waiting only while at least one unfinished sale has sold a piece in the last 1.6 seconds. Never wait more than 5 seconds after the last move was sent. End at once when everything has sold, or when no unfinished sale has sold a piece in the last 1.6 seconds.
+> - Where: only the scheduled close-outs (10:30, 12:30 and the regular one, half days included) and the afternoon load window's close-out. `flatten`, the daily loss stop, the emergency close-out and the carried-position sale keep today's 3 seconds. If a scheduled close-out's retries use the same wait, they also keep today's 3 seconds.
+> - The wake-up cap for those close-outs only goes from 600 plus 20 a move to 1,000 plus 20 a move. Everywhere else it stays as it is.
+> - Unchanged: the loss stop still ends the wait at once, no request is sent during the wait, and without live updates today's rule applies.
+> - Leave the shared 3-second constant and everything calculated from it as they are (R1's limits included), unless the review shows one must follow the longer wait. If so, tell me what changed and why.
+> - One stored row says when extra time was used: which close-out, how long, which stocks held it, and how it ended (all sold, no recent piece, the 5-second limit, the wake-up cap, or a sale that goes first).
+> - Nothing else new in money code. Fixes to review findings within this scope don't need my yes; anything beyond it does.
+>
+> 3. Tests on the simulator must include at least:
+> - a sale that finishes in the extra time, so no cancel goes out
+> - a sale that sells a piece and then stalls
+> - one slow sale beside stocks that have not started selling, whose stops stay on
+> - pieces just inside and just outside 1.6 seconds
+> - the 5-second limit with pieces still arriving
+> - the loss stop firing during the extra time
+> - live updates lost before and during the extra time
+> - a burst of updates against the new cap
+> - each excluded sale still using 3 seconds
+> Also rebuild the DVN and WULF cases from Tuesday and show what the new rule does with each.
+>
+> 4. Review: up to three rounds per group, stopping at a pass. Use the time you have tonight, but don't rush a pass.
+>
+> 5. Deploy if both groups pass: merge, full suite and type check, push, then deploy through the off-hours checker from a clean copy before 8:00 AM CT Wednesday. First create rollback-v83 at v83's deployed commit (d2a665c); it becomes the first rollback target, then rollback-v82. Wednesday's stored limits and settings must be the same before and after, and the start row must match v83's settings apart from anything this build adds. If it doesn't pass in time, don't deploy: v83 trades Wednesday, and this ships Wednesday after the close.
+>
+> 6. Reviews from Wednesday: for every close-out, report whether extra time was used, how much, which stocks held it and how it ended, and whether our cancel still stopped a sale that was filling. List any sale that stalled during the extra time, with its time without a stop.
+>
+> 7. Wrap up for a restart: log, update the handoff and PROJECT_STATE.md, push (fetch first), disk hygiene, and stop every process you started. Don't start Wednesday's waits. Keep their three exact commands at the top of the handoff, to be started before 10:25 AM CT by the next session.
+>
+> Then send me one message: whether the push worked, each group's verdict, the deploy result with the release number, what the new rule did with DVN and WULF, anything that needs my decision, and "safe to clear".
+
+**Builder's reading (not Michael's words):** the decisions are entry 244 of the decisions file. Item 1 was done at once: the three commits are on GitHub (`d2a665c..27a51e0`, "SECRET SCAN (push): clean (3 commits, 19 file versions, 16 local secret values checked)"), so the "NOT PUSHED" section above no longer holds. Items 5 and 7 are one-time; the rest stays in force.
