@@ -411,6 +411,56 @@ With no approval by the open there is no trading.
 - **Not obtained:** today's actual fee; the cause of the peak-exposure difference. Fly's log lines were not read. The estimated fee was not recomputed from the formula.
 - **Guard refusals:** none since the one in the 12:30 review. **Slips:** one command that joined two steps, and one search that ran out of memory and was replaced by a script.
 
+### Addendum to the end-of-day review, with one correction (Wednesday 2026-12-30, after the first commit)
+
+**Why:** the review above was first written from shortened lines of the brief. The brief was then read in full, and the items it asks for that were missing are here. The verdict does not change.
+
+**Correction to the missing 12:30 list (the 12:30 review, part E, "Cause", and its proposal 1).** It said the worker does not start the 12:20 price reads while the first pause is still on. That is too broad:
+- **The reads are skipped** when the first pause has its list and is only waiting for `go` (today's case).
+- **They already run during the pause** when the first pause's own list was empty or failed (Michael's answer 4 of 2026-12-13; `worker.ts`, the pause windows' pass).
+- So the proposal is smaller than it sounded: extend that existing path to the waiting-for-`go` case. It still needs Michael's yes, then group 1.
+
+**How many names session 3 might have had:** the shadow watch's own list had 16. The `shadow_pause_refs` record, written at 12:31, counts 38 by the same kind of comparison (from the window's start). The two were not reconciled, so read "16" as one record's figure.
+
+**Alerts that mentioned Michael: 1, and it was needed.** "No live list for session 3" at 12:30:08 PM: true (`pause_list_failed`), and `load afternoon` was still open to Michael until 1:30 PM. Its wording is unhelpful: it blames "a restart or a late start" and does not say the late `go` was the cause.
+- **Alerts without a mention: 2,** both true: ABT and UAL, each bought 1 of 2 shares and kept with an exit pair.
+
+**Blocked sales: 2, with their logged quantities**
+
+| | ABT, 9:00:20.368 | UAL, 9:00:22.546 |
+|---|---|---|
+| Which sale, round | the one-stock sale after a part fill, 1 | the same, 1 |
+| Shares to protect / Alpaca said free | 1 / 1 | 1 / 1 |
+| Open sells still listed | 2 (take-profit and stop, 2 shares each, both "held") | the same |
+| Shares they counted for (one pair) | 2 | 2 |
+| Age of the order list / hidden hold | 253 ms / no | 213 ms / no |
+| Exit pair in place | 9:00:22.0 | 9:00:24.2 |
+
+Alpaca's own free count already said the share was free; only its order list was behind. **Late notices:** 0.
+
+**The summary, remaining lines:** fees recomputed from the formula, 0.27 (12,210.73 dollars sold gives SEC 0.26; 420 shares traded gives CAT 0.01). All eight per-symbol figures match the fills, and 38 symbols traded (8 named "and 30 more"). "Fresh stops after a partial take-profit: none" is right. The refusal reasons were counted again from the stored refusals table (3,228 rows, some holding a count for a minute): 7,222, reason by reason the same as the summary. No restart in the session, and no note of one.
+
+**Busiest 15 minutes:** from 9:00:00, 25 entries (12 in the 9:00 minute, 8 in 9:01). The figures against the limits are in the 10:30 review.
+
+**Discord:** `trading` 25 posts, `commands` 9 (7 from the stack, 2 from Michael), `alerts` 3. After 10:30: 7, 7 and 1.
+
+**The regular close-out:** the borrowing cap was 1 all day, so there was nothing to put back. No retry, no early NOT FLAT alert.
+
+**Loss-stop shadow book:** the largest gap, 1.38 dollars, was at 9:37:07 AM. Neither it nor the real check came near firing.
+
+**Pause reference records (names that would qualify, aggressive preset):**
+
+| Compared with | 10:30 | Median change after 60 / 90 min | 12:30 | Median change after 60 / 90 min |
+|---|---|---|---|---|
+| The window's start | 23 | -0.25 / -0.84 percent | 38 | -0.67 / -0.46 |
+| The day's opening price | 32 | -0.05 / -0.44 | 20 | -0.75 / -0.59 |
+| The first trade | 32 | -0.05 / -0.40 | 23 | -0.58 / -0.42 |
+| The previous list | 21 | -0.05 / -0.30 | 15 | -0.41 / -0.06 |
+
+**Opening price:** in the 10:30 review, part F. **Thursday's limits are Michael's decision:** today cost about 0.37 dollars an entry before fees (23.13 over 63); the suggested limits are today's.
+
+**Still not covered:** the machine figures were not compared with 2026-11-11 or listed every 10 minutes (the highest was 2.4 percent), and the time per entry decision was not split out.
+
 ## Handoff for the next session (written about 3:12 PM CT Wednesday 2026-12-30, from the clock)
 
 It replaces the handoff of 6:53 PM CT Tuesday. Paper trading only; research input for a human decision, never an instruction to act.
