@@ -11,7 +11,7 @@ import { OpenWatch } from "../src/after-open.ts";
 import { firstPauseWaitsForGo, noStartPricesWhy } from "../src/pause-list.ts";
 import { rescreenPhase, rescreenValue } from "../src/rescreen.ts";
 import { holdPhase, listHoldOn, listWrittenValue, writtenPhase } from "../src/list-hold.ts";
-import { MIDDAY2_PHASE, MIDDAY2_SKIPPED_PHASE, readPause, secondPauseAt } from "../src/midday.ts";
+import { MIDDAY2_PHASE, MIDDAY2_SKIPPED_PHASE, middayKey, readPause, secondPauseAt } from "../src/midday.ts";
 import { TURN_DOWN_CONTROL } from "../src/turn-down.ts";
 
 const D = "2026-11-02";
@@ -273,6 +273,18 @@ test("a half day (12:00 PM close, no second pause): no second window, no reads",
   assert.equal(secondPauseAt(await m.get()), null);
   const half = m.logs().filter((l) => l.event === "midday2_closeout" || l.event === "midday2_skipped");
   assert.deepEqual(half, []);
+});
+
+test("a failed read of the pause record at 12:20 starts no price read (fails closed); the next pass that reads it does", async () => {
+  const m = await day();
+  await m.run("18:15:00", "18:19:55");
+  const real = m.store.getControl.bind(m.store);
+  m.store.getControl = (async (key: string) => { if (key === middayKey(D)) throw new Error("database timeout"); return real(key); }) as typeof m.store.getControl;
+  await m.run("18:20:00", "18:20:05");
+  assert.deepEqual(m.second(), []);
+  m.store.getControl = real as typeof m.store.getControl;
+  await m.run("18:20:10", "18:20:10");
+  assert.deepEqual(m.second(), [S2 + 10_000]);
 });
 
 // Item 2: the alert's cause. Each is a real run of the worker's passes.
