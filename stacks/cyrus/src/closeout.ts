@@ -67,6 +67,10 @@ export interface CloseoutOptions {
   // close-out and the afternoon window's close-out (with their retries; never the second mid-day close-out), when that day's switch is on as the close-out starts; `key` names
   // the close-out, so each position gets at most one R1 replace in it, retries included. Passed to the sale as it is.
   r1?: { key: string };
+  // Michael's yes of 2026-12-29 (entry 244): this close-out's fill wait may take extra time (sells.ts, LiquidateOptions.extraFillWait). Given only by
+  // the worker, for the first try of the regular close-out, the two mid-day ones and the afternoon load window's, and passed on as it is. Never by a
+  // retry, the carried-position sale or the emergency close-out.
+  extraFillWait?: { closeout: string };
 }
 
 // "midday": the mid-day cycle (Michael, 2026-11-09). It sells the same way, but leaves the borrowing cap alone (the account stays
@@ -169,7 +173,7 @@ export async function closeOut(d: CloseoutDeps, tradeDate: string, options: Clos
   const waitForOwn = options.waitForOwnSells ?? path !== "carried";
   const closeCheck = closeCheckFor(path, startedAt, clock?.nextClose, options.closeAt ?? options.closeForCheck);
   // recordCloseoutLooks: Michael's decision 2 of 2026-12-03 (logging only): the sale keeps what each look of its wait saw (CloseoutChecks in sells.ts).
-  const res = await d.liquidator.flatten({ reason: path === "midday" ? "mid-day close-out" : "close-out", tradeDate, recordCloseoutLooks: true, ...(waitForOwn ? { returnWhenOnlyOwnSells: true } : {}), ...(options.maxRounds !== undefined ? { maxRounds: options.maxRounds } : {}), ...(options.onlySymbols ? { only: options.onlySymbols } : {}), ...(options.r1 ? { r1: options.r1 } : {}), ...(closeCheck ? { closeCheck } : {}) });
+  const res = await d.liquidator.flatten({ reason: path === "midday" ? "mid-day close-out" : "close-out", tradeDate, recordCloseoutLooks: true, ...(waitForOwn ? { returnWhenOnlyOwnSells: true } : {}), ...(options.maxRounds !== undefined ? { maxRounds: options.maxRounds } : {}), ...(options.onlySymbols ? { only: options.onlySymbols } : {}), ...(options.r1 ? { r1: options.r1 } : {}), ...(options.extraFillWait ? { extraFillWait: options.extraFillWait } : {}), ...(closeCheck ? { closeCheck } : {}) });
   let flat = res.flat;
   let remaining = res.remaining;
   // Fix 2 of the short-position check: the shorts the latest positions read showed (the sale's, then this close-out's own), for the wording.

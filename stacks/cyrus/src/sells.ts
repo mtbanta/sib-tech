@@ -18,7 +18,7 @@ import { MAX_EARLY_WAKES } from "./early-wake.ts";
 import { FIRST_TRY_MOST } from "./request-budget.ts";
 import { requestScope, type Scope } from "./request-scope.ts";
 import type { PauseEnd } from "./cancel-seen.ts";
-import { MOVED_TAKE_PROFIT, MOVE_ALPACA_TEXT_MAX, MOVE_CLIENT_ID_PREFIX, MOVE_FILL_WAIT_MS, MOVE_MAX_PER_SALE, MOVE_PARALLEL, type MovePlan, MOVE_SEND_WINDOW_MS, MOVE_SETS_CLIENT_ID, type MoveRow, type MoveWatch, MOVE_REPLACE_TIMEOUT_MS, MOVE_STOPS_TIMEOUT_MS, MOVE_VIEW_MAX_AGE_MS, moveFloor, moveWaitCap, pricedMoves, type QuoteIn, R1_CLOSEOUTS_KEPT, R1_CLIENT_TIMEOUT_FLOOR_MS, R1_GRACE_MS, R1_MIN_LEFT_MS, type R1LateWatch, type R1Row, type R1State, R1_VIEW_MAX_AGE_MS, type Skip, stopVerdict, structuralCandidates, withStops } from "./moved-take-profit.ts";
+import { type ExtraWaitEnd, FILL_WAIT_EXTRA_LOOK_MS, FILL_WAIT_EXTRA_MAX_MS, FILL_WAIT_EXTRA_PIECE_MS, MOVED_TAKE_PROFIT, MOVE_ALPACA_TEXT_MAX, MOVE_CLIENT_ID_PREFIX, MOVE_FILL_WAIT_MS, MOVE_MAX_PER_SALE, MOVE_PARALLEL, type MovePlan, MOVE_SEND_WINDOW_MS, MOVE_SETS_CLIENT_ID, type MoveRow, type MoveWatch, MOVE_REPLACE_TIMEOUT_MS, MOVE_STOPS_TIMEOUT_MS, MOVE_VIEW_MAX_AGE_MS, moveFloor, moveWaitCap, pricedMoves, type QuoteIn, R1_CLOSEOUTS_KEPT, R1_CLIENT_TIMEOUT_FLOOR_MS, R1_GRACE_MS, R1_MIN_LEFT_MS, type R1LateWatch, type R1Row, type R1State, R1_VIEW_MAX_AGE_MS, type Skip, stopVerdict, structuralCandidates, withStops } from "./moved-take-profit.ts";
 import { isExitPair, pairBroken, pairStopLeg } from "./exit-pair.ts";
 import type { EndedEvent, EndedLookup } from "./ended-reports.ts";
 import { noteShorts, shortsOf, type OnShort } from "./short-watch.ts";
@@ -890,6 +890,9 @@ export interface LiquidateOptions {
   // move phase's fill wait, a move partly filled with no further piece for R1_GRACE_MS has its limit replaced once at the floor (the stop plus
   // 2 cents); `key` names the close-out, so each position gets at most one R1 replace in it. Unset: the move phase exactly as before.
   r1?: { key: string };
+  // Michael's yes of 2026-12-29 (entry 244): this sale's fill wait may take extra time (FILL_WAIT_EXTRA_PIECE_MS in moved-take-profit.ts). Set only
+  // by the worker for the first try of a scheduled close-out; `closeout` names it for the row. Unset: the 3 s wait and its cap exactly as before.
+  extraFillWait?: { closeout: string };
   // Michael's answer 1 of 2026-12-22 (entry 226): "Clock check before close-out sales: yes, but only for tries that start within the last 5
   // minutes before the close, so regular close-outs aren't slowed." Set only by closeout.ts, for such a try. Alpaca's clock is then read once
   // more right before each market sell, in the sell gate, after the gate's own reads: one try, at most CLOSE_CHECK_TIMEOUT_MS, no retry. When it
@@ -2175,6 +2178,72 @@ export class Liquidator {
         },
       };
     };
+    // The fill wait's extra time (Michael's yes of 2026-12-29, entry 244; only with `o.extraFillWait`), entered when the 3 s are over (`last`).
+    // It goes on only while an accepted move still open has sold a piece, not all, and its latest piece was heard less than
+    // FILL_WAIT_EXTRA_PIECE_MS ago; a move with no piece yet, or cancelled, never holds it. What bounds it: FILL_WAIT_EXTRA_MAX_MS after the last
+    // move was sent, and the turns counted over the 3 s and this together (`cap`). It ends at once (within FILL_WAIT_EXTRA_LOOK_MS) for the daily
+    // loss stop's sale waiting its turn: asked here directly, since a close-out's sale never gives way by `yieldNow` (its first 3 s wait does not
+    // end for the loss stop, before this and now). Without live updates (none, or lost meanwhile) there is no extra time. No request is made.
+    // R1 is not asked here: its limits stay those of the 3 s wait. Returns the turns used in all, and whether the cap ended it. Never throws.
+    const extraFillWait = async (accepted: Array<{ groupId: string; row: MoveRow }>, last: number, syms: ReadonlySet<string>, turns: number, cap: number): Promise<{ turns: number; capped: boolean }> => {
+      const mv = this.d.moves!;
+      const nowMs = () => this.d.now().getTime();
+      let i = turns;
+      let endedBy: ExtraWaitEnd | null = null;
+      try {
+        const start = nowMs();
+        const hard = last - MOVE_FILL_WAIT_MS + FILL_WAIT_EXTRA_MAX_MS;
+        const filledAtStart = new Map(accepted.map((a) => [a.groupId, mv.watch.r1State(a.groupId)?.filledQty ?? 0]));
+        const heldBy = new Set<string>();
+        for (;;) {
+          const t = nowMs();
+          let until = 0; // when the last of the recent pieces is no longer recent
+          const holders: string[] = [];
+          for (const a of accepted) {
+            const s = mv.watch.r1State(a.groupId);
+            if (!s || !s.open || s.pieceSeenAtMs === null || !(s.filledQty > EPS) || !(s.filledQty < s.qty - EPS) || t - s.pieceSeenAtMs >= FILL_WAIT_EXTRA_PIECE_MS) continue;
+            holders.push(a.groupId);
+            until = Math.max(until, s.pieceSeenAtMs + FILL_WAIT_EXTRA_PIECE_MS);
+          }
+          if (accepted.every((a) => mv.watch.filled(a.groupId))) endedBy = "all sold";
+          else if (this.priorityPending > 0) endedBy = "a sale that goes first";
+          else if (mv.live?.() !== true) endedBy = "live updates lost";
+          else if (holders.length === 0) endedBy = "no recent piece";
+          else if (t >= hard) endedBy = "the 5-second limit";
+          else if (i >= cap) endedBy = "the wake-up cap";
+          if (endedBy) break;
+          for (const g of holders) heldBy.add(g);
+          const left = Math.max(1, Math.min(FILL_WAIT_EXTRA_LOOK_MS, hard - t, until - t));
+          if (this.d.waitEvent) await this.d.waitEvent(syms, left);
+          else await this.sleep(left);
+          i++;
+        }
+        // One stored row for each use (his words: "which close-out, how long, which stocks held it, and how it ended"); none when it was not used.
+        if (heldBy.size > 0) {
+          const end = nowMs();
+          const at = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
+          const stocks = accepted.map((a) => ({ g: a.groupId, symbol: a.row.symbol, qty: a.row.qty, s: mv.watch.r1State(a.groupId), sold: mv.watch.filled(a.groupId) }));
+          this.d.log?.("fill_wait_extra", {
+            reason: o.reason,
+            closeout: o.extraFillWait?.closeout ?? null,
+            endedBy,
+            extraMs: end - start,
+            afterLastMoveMs: end - (last - MOVE_FILL_WAIT_MS),
+            startedAt: at(start),
+            endedAt: at(end),
+            heldBy: stocks.filter((x) => heldBy.has(x.g)).map((x) => ({ symbol: x.symbol, qty: x.qty, soldAtStart: filledAtStart.get(x.g) ?? 0, soldAtEnd: x.s?.filledQty ?? 0, allSold: x.sold, lastPieceHeardAt: at(x.s?.pieceSeenAtMs ?? null), lastPieceAt: at(x.s?.pieceAtMs ?? null) })),
+            otherUnsold: stocks.filter((x) => !x.sold && !heldBy.has(x.g)).map((x) => ({ symbol: x.symbol, qty: x.qty, sold: x.s?.filledQty ?? 0 })),
+            moves: accepted.length,
+            wakeups: i,
+            cap,
+          });
+        }
+      } catch (err) {
+        // An error ends the extra time only: today's path follows, as after the 3 s wait.
+        this.d.log?.("move_phase_failed", { reason: o.reason, error: `extra fill wait: ${(err as Error).message.slice(0, 160)}`, sent: accepted.length });
+      }
+      return { turns: i, capped: endedBy === "the wake-up cap" };
+    };
     const movePhaseInner = async (held: Position[], open: Order[], readAtMs: number): Promise<number> => {
       const mv = this.d.moves!;
       mv.watch.reset();
@@ -2329,7 +2398,8 @@ export class Liquidator {
         // What bounds this loop: the time (`last`), and the count (moveWaitCap, sized for a burst of live updates over the whole wait, a
         // backstop against a hot loop). It ends early once every accepted move has filled. No request is awaited inside it; with R1 on, R1
         // can fire at most one replace per move (none under P-all).
-        const maxWaits = moveWaitCap(accepted.length, r1 !== null);
+        // With the extra time allowed (Michael's yes of 2026-12-29) the count is 1,000 plus 20 a move, over both parts of the wait.
+        const maxWaits = moveWaitCap(accepted.length, r1 !== null, o.extraFillWait ? FILL_WAIT_EXTRA_MAX_MS : MOVE_FILL_WAIT_MS);
         const waitStartMs = this.d.now().getTime();
         let i = 0;
         for (; i < maxWaits && this.d.now().getTime() < last && !accepted.every((a) => mv.watch.filled(a.groupId)); i++) {
@@ -2340,20 +2410,23 @@ export class Liquidator {
           if (this.d.waitEvent) await this.d.waitEvent(syms, left);
           else await this.sleep(left);
         }
+        // R1's summary; nothing is awaited for R1 here (see r1Runner, R1-5).
+        if (r1) r1.finish();
+        // The extra time, only once the 3 s are over by the clock (not after a wait its cap ended, or one every move filled in).
+        let capped = false;
+        if (o.extraFillWait && i < maxWaits && this.d.now().getTime() >= last && !yieldNow()) ({ turns: i, capped } = await extraFillWait(accepted, last, syms, i, maxWaits));
         // Michael's answer of 2026-12-08 (evening; records only), word for word: "Yes to the log row: one row when the cap, not the clock,
         // ends a fill wait, with the wake-up count, the cap, the number of moves watched and the time waited." Ended by the cap: the count
         // reached it (a break for a sale that goes first leaves it below), while the clock had not run out and not every move had filled.
         // At most one row per fill wait (one fill wait per sale). A record must never break a sale.
         try {
           const nowMs = this.d.now().getTime();
-          if (i >= maxWaits && nowMs < last && !accepted.every((a) => mv.watch.filled(a.groupId))) {
+          if (capped || (i >= maxWaits && nowMs < last && !accepted.every((a) => mv.watch.filled(a.groupId)))) {
             this.d.log?.("move_wait_cap_reached", { reason: o.reason, wakeups: i, cap: maxWaits, moves: accepted.length, waitedMs: Math.max(0, nowMs - waitStartMs), fillWaitMs: MOVE_FILL_WAIT_MS });
           }
         } catch {
           /* a record must never break a sale */
         }
-        // R1's summary; nothing is awaited for R1 here (see r1Runner, R1-5).
-        if (r1) r1.finish();
       }
       // Whether each moved symbol is still held is judged by round 1's fresh read of positions, which comes next (moveCheckPending): the
       // live updates may not be connected, and an unclear replace may have happened.

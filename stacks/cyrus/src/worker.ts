@@ -3962,7 +3962,7 @@ export class Worker {
     this.closingOut = true;
     try {
       const r1 = this.r1For(date, `${date}|close-out`);
-      const result = await closeOut(this.closeoutDeps(), date, { alert: this.notFlatAlertDate !== date, closeAt: closeAt ?? undefined, path, ...(timing ? { timing } : {}), ...(r1 ? { r1 } : {}) });
+      const result = await closeOut(this.closeoutDeps(), date, { alert: this.notFlatAlertDate !== date, closeAt: closeAt ?? undefined, path, ...(path === "close-out" ? { extraFillWait: { closeout: "regular" } } : {}), ...(timing ? { timing } : {}), ...(r1 ? { r1 } : {}) });
       await this.setNotFlat(!result.flat, result.remaining, date);
       // Recorded as done only when flat (or when this was the last try), so otherwise the next tick tries again.
       if (result.flat || lastTry) await setPhase(this.d.store, date, "closeout", this.d.now().toISOString(), { flat: result.flat ? "yes" : "no" });
@@ -3993,7 +3993,7 @@ export class Worker {
     let result;
     try {
       const r1 = this.r1For(date, `${date}|midday`);
-      result = await closeOut(this.closeoutDeps(), date, { ...(retry ? { alert: false, path: "midday", maxRounds: 1, waitForOwnSells: false, ...(only ? { onlySymbols: only } : {}) } : { alert: false, path: "midday" }), ...(timing ? { timing } : {}), ...(r1 ? { r1 } : {}) });
+      result = await closeOut(this.closeoutDeps(), date, { ...(retry ? { alert: false, path: "midday", maxRounds: 1, waitForOwnSells: false, ...(only ? { onlySymbols: only } : {}) } : { alert: false, path: "midday", extraFillWait: { closeout: "first mid-day" } }), ...(timing ? { timing } : {}), ...(r1 ? { r1 } : {}) });
     } finally {
       // What this try sent (counted as it was sent, in its reservation): the next retry's estimate.
       if (res) this.middayLastCost = res.used;
@@ -4093,7 +4093,7 @@ export class Worker {
     }
     let result;
     try {
-      result = await closeOut(this.closeoutDeps(), date, { ...(retry ? { alert: false, path: "midday", maxRounds: 1, waitForOwnSells: false, ...(only ? { onlySymbols: only } : {}) } : { alert: false, path: "midday" }), ...(timing ? { timing } : {}) });
+      result = await closeOut(this.closeoutDeps(), date, { ...(retry ? { alert: false, path: "midday", maxRounds: 1, waitForOwnSells: false, ...(only ? { onlySymbols: only } : {}) } : { alert: false, path: "midday", extraFillWait: { closeout: "second mid-day" } }), ...(timing ? { timing } : {}) });
     } finally {
       if (res) this.midday2LastCost = res.used;
     }
@@ -4157,7 +4157,7 @@ export class Worker {
     let result;
     try {
       const r1 = this.r1For(date, `${date}|afternoon|${windowStart ?? ""}`);
-      result = await closeOut(this.closeoutDeps(), date, { ...(retry ? { alert: false, path: "midday", maxRounds: 1, waitForOwnSells: false, ...(only ? { onlySymbols: only } : {}) } : { alert: false, path: "midday" }), ...(timing ? { timing } : {}), ...(r1 ? { r1 } : {}) });
+      result = await closeOut(this.closeoutDeps(), date, { ...(retry ? { alert: false, path: "midday", maxRounds: 1, waitForOwnSells: false, ...(only ? { onlySymbols: only } : {}) } : { alert: false, path: "midday", extraFillWait: { closeout: "afternoon load window" } }), ...(timing ? { timing } : {}), ...(r1 ? { r1 } : {}) });
     } finally {
       if (res) this.afternoonLastCost = res.used;
     }
