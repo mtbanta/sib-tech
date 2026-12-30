@@ -111,6 +111,14 @@ export function heldForSecondTime(d: { phases: Record<string, string> }, o: { af
   return !o.afternoonStarted && firstListEmpty(d) && !d.phases[writtenPhase(1)] && !d.phases[MIDDAY2_PHASE];
 }
 
+// Michael's item 1 of 2026-12-30 (entry 245): "The 12:20 price reads for the 12:30 list also run while the first pause has its list and is
+// waiting for my `go`." True when the first pause is flat and a `go` would not be refused for its list (goRefusalWhy, the rule `go` itself
+// reads, so the two never disagree). An empty or failed first list is answer 4's case (heldForSecondTime). Read only by the second window's
+// price reads (worker.ts pauseWindowPass); it ends no pause and builds no list.
+export function firstPauseWaitsForGo(d: { phases: Record<string, string> }, o: { now: Date; at2: Date | null; flat: boolean }): boolean {
+  return o.flat && goRefusalWhy(d, { n: 1, now: o.now, at2: o.at2, lastAt: null, afternoonStarted: false, afternoon: null }) === null;
+}
+
 // Why a `go` for pause n would be refused now in pause-list mode (answers 4 and 12), or null when it would be accepted. One function for the
 // `go` command and the worker's lines that offer `go` (round 2, group 2 B1 and B3 of round 1), so they never disagree.
 // - Never refused once this session's list is written and its hold cleared, by any writer (the pause list, or an afternoon load window's
