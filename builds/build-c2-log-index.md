@@ -4,6 +4,7 @@ What each `builds/build-c2-log-archive-<n>.md` holds. Moved out of CLAUDE.md on 
 
 ## Archives added since
 
+- `builds/build-c2-log-archive-39.md` (the whole log at `946d3f8`: the split 38 header with its copies from archive 38, then every section up to "Handoff for the next session (written 6:53 PM CT Tuesday 2026-12-29, by `date` 19:53 Eastern)"; split 2026-12-29, about 6:54 PM CT, at the wrap-up for a restart)
 - `builds/build-c2-log-archive-38.md` (the whole log at `9dd01d9`: the split 37 header with its copies from archive 37, then every section up to "Handoff for the next session (written 5:50 PM CT Tuesday 2026-12-29, by `date` 18:50 Eastern)"; split 2026-12-29, about 5:51 PM CT, at the wrap-up for a restart)
 - `builds/build-c2-log-archive-37.md` (the whole log at `d3b3d41`: the split 36 header with its copies from archive 36, then every section up to "Handoff for the next session (written 4:38 PM CT Tuesday 2026-12-29, by `date` 17:38 Eastern)"; split 2026-12-29, about 4:40 PM CT, at the end of the day's reviews)
 - `builds/build-c2-log-archive-36.md` (the whole log at `5a4b748`: the split 35 header with its copies from archive 35, then every section up to "Handoff for the next session (written 7:12 AM CT Thursday 2026-12-24, by `date` 08:12 Eastern)"; split 2026-12-24, about 7:35 AM CT, at the session restart)
