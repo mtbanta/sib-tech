@@ -1539,7 +1539,7 @@ Keep the cap at 600 plus 20 per move. Only order updates wake the wait, so a ful
 
 ### 148. 2026-12-09 evening; before 6:34 PM CT, archive 11: "Michael's handoff instructions and decisions (Wednesday 2026-12-09, evening; received before 6:34 PM CT by `date`), saved verbatim"
 
-Builder's note (not Michael's words): Item 2, his decisions of 2026-12-09 evening: slow syncs, option F only, otherwise no change and keep measuring; MOD over the cap, no change (his plan to move the screen after the open was later taken up as the screen-after-open proposal); every close-out reports time to last sale and time to confirmed flat; position size 250 for now, then 500 as a stress test (the 500 step is still listed as his open choice in later handoffs). The same words repeat (the builder's echo); excerpted here once. Items 1 and 3 to 6 were one-time and are spent. Refined later (not replaced): Partly restated, not replaced: 'Position size stays 250 dollars' in 'Michael's decisions of 2026-12-11 (evening), saved verbatim' (build-c2-log-archive-14.md), item 5.
+Builder's note (not Michael's words): Item 2, his decisions of 2026-12-09 evening: slow syncs, option F only, otherwise no change and keep measuring; MOD over the cap, no change (his plan to move the screen after the open was later taken up as the screen-after-open proposal); every close-out reports time to last sale and time to confirmed flat; position size 250 for now, then 500 as a stress test (the 500 step is still listed as his open choice in later handoffs). The same words repeat (the builder's echo); excerpted here once. Items 1 and 3 to 6 were one-time and are spent. Refined later (not replaced): Partly restated, not replaced: 'Position size stays 250 dollars' in 'Michael's decisions of 2026-12-11 (evening), saved verbatim' (build-c2-log-archive-14.md), item 5. Carried out (entry 245, 2026-12-30 evening): the step to 500 dollars, from Thursday 2026-12-31.
 
 <!-- copy begins: Michael's words -->
 "Slow syncs: option F (time each lookup, flag records written from a stale view; records only, group 2); otherwise no change, keep measuring. MOD over the cap: no change; I plan to move the screen and the live list build to after the open. Review briefs: every close-out reports both time to last sale (the speed measure) and time to confirmed flat (secondary). Position size: keep 250 dollars for one or two more days, then switch to 500 as a stress test."
@@ -1656,7 +1656,7 @@ Builder's note (not Michael's words): Item 1: future reviews note which route ea
 
 ### 159. 2026-12-11 evening, archive 14: "Michael's decisions of 2026-12-11 (evening), saved verbatim"
 
-Builder's note (not Michael's words): 1 keep the 2:45 close-out and keep measuring it; 2 lost-exit cases no change now, backlog: send missing-exit cases to the fast sale; (part of it built since, see entry 160); 4 piece d, slow syncs and lookups monitor only; 5 position size stays 250 dollars. 3 (the 8:25 warning) was a ruling on that morning; 6 (that night's work) was built (v64) and the proposal written (spent).
+Builder's note (not Michael's words): 1 keep the 2:45 close-out and keep measuring it; 2 lost-exit cases no change now, backlog: send missing-exit cases to the fast sale; (part of it built since, see entry 160); 4 piece d, slow syncs and lookups monitor only; 5 position size stays 250 dollars. 3 (the 8:25 warning) was a ruling on that morning; 6 (that night's work) was built (v64) and the proposal written (spent). Replaced in part (entry 245, 2026-12-30 evening): item 5, the position size (500 dollars from Thursday 2026-12-31).
 
 <!-- copy begins: Michael's words -->
 1. Keep the 2:45 close-out and keep measuring it. 2. Lost-exit cases: no change now; backlog: send missing-exit cases to the fast sale. 3. The 8:25 'authenticating' warning: not a concern; all messages came through on time. 4. Piece d, slow syncs and lookups: monitor only. 5. Position size stays 250 dollars. 6. Tonight's work: trail on uncapped stored the day before; the daily summary's two wording fixes; a read-only design proposal for running the screen after the open.
@@ -1788,7 +1788,7 @@ Also: the volume floor (WATCH_MIN_DOLLAR_VOLUME) and the watch set size (300) st
 
 ### 169. 2026-12-13 evening, archive 19: "Michael's answers to the five decisions (Sunday 2026-12-13, evening), saved verbatim"
 
-Builder's note (not Michael's words): Answers 2 (piece 3 fixes; resume and status never say entries are on while the hold refuses them), 3 (piece 4 fix (c) plus keeping the turned names), 4 (after an empty or failed 10:30 list the 12:30 pause builds its own list and waits for his go; a go before a pause list is written is refused with a Discord line) and 5 (finishing a written list after a restart accepted for pieces 3 and 5; ask first next time). Answer 1 (piece 1 accepted as passed) was spent.
+Builder's note (not Michael's words): Answers 2 (piece 3 fixes; resume and status never say entries are on while the hold refuses them), 3 (piece 4 fix (c) plus keeping the turned names), 4 (after an empty or failed 10:30 list the 12:30 pause builds its own list and waits for his go; a go before a pause list is written is refused with a Discord line) and 5 (finishing a written list after a restart accepted for pieces 3 and 5; ask first next time). Answer 1 (piece 1 accepted as passed) was spent. Refined later (not replaced): entry 245 (2026-12-30 evening), the second pause's price reads also run while the first pause has its list and waits for `go`; with no `go` by the second pause's time still no list is built then.
 
 <!-- copy begins: Michael's words -->
 2. Piece 3: yes to fixes (a), (b) and (c). resume and status must never say entries are on while the hold refuses them.
@@ -2717,7 +2717,7 @@ Builder's note (not Michael's words): Items 1 and 2 were carried out on 2026-12-
 
 ### 244. 2026-12-29 evening about 6:08 PM CT, archive 39: "Michael's yes to the push and to the fill wait's extra time (Tuesday 2026-12-29, evening; received about 6:08 PM CT by `date` 19:08 Eastern), saved verbatim"
 
-Builder's note (not Michael's words): Carried out on 2026-12-29 (both groups PASS in round 2, live as v84). In force: the close-out's fill wait gets extra time, only at the scheduled close-outs (the two pauses and the regular one, half days included) and the afternoon load window's: past the 3 seconds it goes on only while an unfinished sale has sold a piece in the last 1.6 seconds, at most 5 seconds after the last move was sent; the wake-up cap of entry 147 is 1,000 plus 20 a move for those close-outs only; `flatten`, the daily loss stop, the emergency close-out, the carried-position sale and a scheduled close-out's retries keep 3 seconds and the old cap; one stored row for each use. Money code group 1, the row and the briefs group 2. Item 5: deployed before 8:00 AM CT Wednesday 2026-12-30 only if both groups pass, otherwise after Wednesday's close; `rollback-v83` (at `d2a665c`) is the first rollback target from then on, then `rollback-v82`. Item 6: every close-out's review from Wednesday reports the extra time. Items 1 (the push, done) and 7 (the wrap-up) are one-time and not copied. The proposal is `builds/c2-proposal-fill-wait-2026-12-29.md`.
+Builder's note (not Michael's words): Carried out on 2026-12-29 (both groups PASS in round 2, live as v84). In force: the close-out's fill wait gets extra time, only at the scheduled close-outs (the two pauses and the regular one, half days included) and the afternoon load window's: past the 3 seconds it goes on only while an unfinished sale has sold a piece in the last 1.6 seconds, at most 5 seconds after the last move was sent; the wake-up cap of entry 147 is 1,000 plus 20 a move for those close-outs only; `flatten`, the daily loss stop, the emergency close-out, the carried-position sale and a scheduled close-out's retries keep 3 seconds and the old cap; one stored row for each use. Money code group 1, the row and the briefs group 2. Item 5: deployed before 8:00 AM CT Wednesday 2026-12-30 only if both groups pass, otherwise after Wednesday's close; `rollback-v83` (at `d2a665c`) is the first rollback target from then on, then `rollback-v82`. Item 6: every close-out's review from Wednesday reports the extra time. Items 1 (the push, done) and 7 (the wrap-up) are one-time and not copied. The proposal is `builds/c2-proposal-fill-wait-2026-12-29.md`. Replaced in part (entry 245, 2026-12-30 evening): the first rollback target is now `rollback-v84`, then `rollback-v83`, then `rollback-v82`.
 
 <!-- copy begins: Michael's words -->
 > 2. Fill wait: yes, build your recommended option tonight, on its own branch. Group 1 for the code, group 2 for the new row and the review briefs.
@@ -2746,6 +2746,45 @@ Builder's note (not Michael's words): Carried out on 2026-12-29 (both groups PAS
 > 5. Deploy if both groups pass: merge, full suite and type check, push, then deploy through the off-hours checker from a clean copy before 8:00 AM CT Wednesday. First create rollback-v83 at v83's deployed commit (d2a665c); it becomes the first rollback target, then rollback-v82. Wednesday's stored limits and settings must be the same before and after, and the start row must match v83's settings apart from anything this build adds. If it doesn't pass in time, don't deploy: v83 trades Wednesday, and this ships Wednesday after the close.
 >
 > 6. Reviews from Wednesday: for every close-out, report whether extra time was used, how much, which stocks held it and how it ended, and whether our cancel still stopped a sale that was filling. List any sale that stalled during the extra time, with its time without a stop.
+<!-- copy ends -->
+
+### 245. 2026-12-30 evening about 4:25 PM CT, live log: "New session: Michael's instructions (Wednesday 2026-12-30, evening; received about 4:25 PM CT by `date` 17:25 Eastern), saved verbatim"
+
+Builder's note (not Michael's words): In force: (1) the price reads for the 12:30 list also run while the first pause has its list and waits for `go` (group 1); they only read prices, the list rules, the preset, the number of reads, P1's 20 seconds (entries 235 and 236) and the retry limits are unchanged, and with no `go` before 12:30 today's behavior stays (a change there is a proposal only). It widens entry 169's answer 4, whose reads ran only after an empty or failed first list. (2) The missing-list alert names its true cause, a late `go` or a pause still on included (group 2), and any message the change makes untrue is corrected. (3) The tests named must exist. (5) Deployed before 8:00 AM CT Thursday 2026-12-31 only if both groups pass; `rollback-v84` (at `3503d3b`) is made first and is the first rollback target from then on. (6) The largest position is 500 dollars from Thursday 2026-12-31, as a stress test (the plan of entry 148, replacing entry 159's item 5); a read-only check that nothing assumes 250, no money code changed for it; Thursday's reviews report the five extra items. The start (reading, saving) and item 7 (the wrap-up) are one-time and not copied.
+
+<!-- copy begins: Michael's words -->
+> 1. The 12:30 list (group 1): yes, build it tonight on its own branch.
+> - The 12:20 price reads for the 12:30 list also run while the first pause has its list and is waiting for my `go`. Reuse the existing path that already does this when the first pause's list was empty or failed.
+> - They only read prices. They place no order, never end the pause, and never change or delay the 10:30 list that is waiting.
+> - A `go` at any time between 12:20 and 12:30 still leaves session 3 with its list.
+> - The list rules, the preset, the number of reads, the 20-second limit on the last good read (P1), and the retry limits and waits stay as they are.
+> - If I send no `go` before 12:30, keep today's behavior, and tell me what that is. If you think it should change, propose it, don't build it.
+> - Nothing else new. Fixes to review findings within this scope don't need my yes; anything beyond it does.
+>
+> 2. The missing-list alert (group 2), same release: when a late `go` or a pause still on is the cause, it says so instead of blaming "a restart or a late start". Any other cause keeps a true reason. Correct any other message this change makes untrue.
+>
+> 3. Tests on the simulator must include at least:
+> - `go` before 12:20, at 12:25, and just before 12:30
+> - no `go` by 12:30
+> - `hold` sent during the first pause
+> - a worker restart between 12:20 and 12:30
+> - a failed first read, and a failed last read (P1)
+> - the first pause's list empty or failed (the existing path, unchanged)
+> - `load afternoon` during the first pause
+> - a half day, with no second pause
+> - the waiting 10:30 list unchanged after the new reads start
+> Also rebuild Wednesday's case (`go` at 12:25:28) and show that session 3 gets a list.
+>
+> 4. Review: up to three rounds per group, stopping at a pass.
+>
+> 5. Deploy tonight if both groups pass: merge, full suite and type check, push (fetch first, "SECRET SCAN (push): clean"), then deploy through the off-hours checker from a clean copy before 8:00 AM CT Thursday. First create rollback-v84 at v84's deployed commit (3503d3b); it becomes the first rollback target. Before the deploy, confirm Thursday's stored record: approved, largest position 500, loss stop 500, 100 orders a minute, borrowing cap 1, bracket 1/2, exit pairs on, capped entries on, trail uncapped. It must be the same after the deploy, and the start row must match v84's settings. If it doesn't pass in time, don't deploy: v84 trades Thursday.
+>
+> 6. Position size: 500 dollars from Thursday is a stress test (my plan in entry 148). Before Thursday, check read only that nothing in the code, the alerts or the review briefs assumes 250. Tell me what you find; don't change money code for it. Thursday's reviews also report:
+> - shares per position, and how many positions held one share
+> - the number of sales and entries that filled in pieces
+> - option Q cases
+> - the most money in positions
+> - close-out times, marked as not directly comparable with the 250-dollar days
 <!-- copy ends -->
 
 ## Superseded
@@ -2861,6 +2900,8 @@ Entries above whose original also holds an item or clause that a later decision 
 - Entry 227, 2026-12-22 morning about 7:35 AM CT, archive 35: "Michael's yes to the loss stop change, and his rule on the key file (Tuesday 2026-12-22, morning; received about 7:35 AM CT by `date` 08:35 Eastern), saved verbatim" | replaced in part by archive 35, entry 229, "Michael's instruction to build the three pieces today (Tuesday 2026-12-22, morning; received about 8:25 AM CT by `date` 09:25 Eastern), saved verbatim": the build time ("after Thursday's switch-back"): built today on its own branch, merged only after the switch-back is deployed and verified
 - Entry 228, 2026-12-22 morning about 7:50 AM CT, archive 35: "New session: Michael's instructions (Tuesday 2026-12-22, morning; received about 7:50 AM CT by `date` 08:50 Eastern), saved verbatim" | replaced in part by archive 35, entry 229, "Michael's instruction to build the three pieces today (Tuesday 2026-12-22, morning; received about 8:25 AM CT by `date` 09:25 Eastern), saved verbatim": the build time ("build after Thursday's switch-back, no build now"): built today and merged after a pass, so it rides the switch-back
 - Entry 243, 2026-12-29 evening about 5:23 PM CT, archive 38: "New session: Michael's instructions (Tuesday 2026-12-29, evening; received about 5:23 PM CT by `date` 18:23 Eastern), saved verbatim" | replaced in part by archive 39, entry 244, "Michael's yes to the push and to the fill wait's extra time (Tuesday 2026-12-29, evening; received about 6:08 PM CT by `date` 19:08 Eastern), saved verbatim" (item 5): item 2's first rollback target `rollback-v82` (now `rollback-v83` first, then `rollback-v82`)
+- Entry 244, 2026-12-29 evening about 6:08 PM CT, archive 39: "Michael's yes to the push and to the fill wait's extra time (Tuesday 2026-12-29, evening; received about 6:08 PM CT by `date` 19:08 Eastern), saved verbatim" | replaced in part by live log, entry 245, "New session: Michael's instructions (Wednesday 2026-12-30, evening; received about 4:25 PM CT by `date` 17:25 Eastern), saved verbatim" (item 5): the first rollback target `rollback-v83` (now `rollback-v84` first, then `rollback-v83`, then `rollback-v82`)
+- Entry 159, 2026-12-11 evening, archive 14: "Michael's decisions of 2026-12-11 (evening), saved verbatim" | replaced in part by live log, entry 245, "New session: Michael's instructions (Wednesday 2026-12-30, evening; received about 4:25 PM CT by `date` 17:25 Eastern), saved verbatim" (item 6): item 5, "Position size stays 250 dollars" (500 from Thursday 2026-12-31)
 
 ## Spent (one-time, carried out)
 

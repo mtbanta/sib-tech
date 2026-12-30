@@ -479,3 +479,53 @@ It replaces the handoff of 6:53 PM CT Tuesday. Paper trading only; research inpu
 **5. For Thursday's reviews:** entry 244's item 6 at every close-out, above all 2:45 if it holds positions; option Q cases that needed a second look (2 of 2 today); do not reuse the close-out line of Monday's `analyze.mjs`.
 
 **6. Disk and processes:** 73 GB free. The end-of-day wait fired and ended; nothing else is running. No worktree, clone or review copy was made today. The live log and PROJECT_STATE.md are to be split at the next restart, as the rule says.
+
+## New session: Michael's instructions (Wednesday 2026-12-30, evening; received about 4:25 PM CT by `date` 17:25 Eastern), saved verbatim
+
+> New session, Wednesday 2026-12-30, evening. Paper trading only. Live is v84. The market is closed. Thursday's limits and settings have been sent in Discord, with the largest position raised to 500 dollars.
+>
+> Read CLAUDE.md, PROJECT_STATE.md's resume note, builds/c2-decisions-index.md, and in builds/build-c2-log.md the last handoff, Wednesday's 12:30 review (parts D and E) and the end-of-day review's addendum. Before building, reviewing or deploying, read every full decisions entry for "money code", "messaging", "reviews" and "deploys". Save this message word for word and record its decisions in the decisions file.
+>
+> 1. The 12:30 list (group 1): yes, build it tonight on its own branch.
+> - The 12:20 price reads for the 12:30 list also run while the first pause has its list and is waiting for my `go`. Reuse the existing path that already does this when the first pause's list was empty or failed.
+> - They only read prices. They place no order, never end the pause, and never change or delay the 10:30 list that is waiting.
+> - A `go` at any time between 12:20 and 12:30 still leaves session 3 with its list.
+> - The list rules, the preset, the number of reads, the 20-second limit on the last good read (P1), and the retry limits and waits stay as they are.
+> - If I send no `go` before 12:30, keep today's behavior, and tell me what that is. If you think it should change, propose it, don't build it.
+> - Nothing else new. Fixes to review findings within this scope don't need my yes; anything beyond it does.
+>
+> 2. The missing-list alert (group 2), same release: when a late `go` or a pause still on is the cause, it says so instead of blaming "a restart or a late start". Any other cause keeps a true reason. Correct any other message this change makes untrue.
+>
+> 3. Tests on the simulator must include at least:
+> - `go` before 12:20, at 12:25, and just before 12:30
+> - no `go` by 12:30
+> - `hold` sent during the first pause
+> - a worker restart between 12:20 and 12:30
+> - a failed first read, and a failed last read (P1)
+> - the first pause's list empty or failed (the existing path, unchanged)
+> - `load afternoon` during the first pause
+> - a half day, with no second pause
+> - the waiting 10:30 list unchanged after the new reads start
+> Also rebuild Wednesday's case (`go` at 12:25:28) and show that session 3 gets a list.
+>
+> 4. Review: up to three rounds per group, stopping at a pass.
+>
+> 5. Deploy tonight if both groups pass: merge, full suite and type check, push (fetch first, "SECRET SCAN (push): clean"), then deploy through the off-hours checker from a clean copy before 8:00 AM CT Thursday. First create rollback-v84 at v84's deployed commit (3503d3b); it becomes the first rollback target. Before the deploy, confirm Thursday's stored record: approved, largest position 500, loss stop 500, 100 orders a minute, borrowing cap 1, bracket 1/2, exit pairs on, capped entries on, trail uncapped. It must be the same after the deploy, and the start row must match v84's settings. If it doesn't pass in time, don't deploy: v84 trades Thursday.
+>
+> 6. Position size: 500 dollars from Thursday is a stress test (my plan in entry 148). Before Thursday, check read only that nothing in the code, the alerts or the review briefs assumes 250. Tell me what you find; don't change money code for it. Thursday's reviews also report:
+> - shares per position, and how many positions held one share
+> - the number of sales and entries that filled in pieces
+> - option Q cases
+> - the most money in positions
+> - close-out times, marked as not directly comparable with the 250-dollar days
+>
+> 7. Wrap up for a restart: log, update the handoff and PROJECT_STATE.md, push, disk hygiene, and stop every process you started. Don't start Thursday's waits. Keep their three exact commands at the top of the handoff, to be started before 10:25 AM CT by the next session. State there whether I still need to send `go` before 12:20 PM CT.
+>
+> Then send me one message: each group's verdict, the deploy result with the release number, Thursday's stored limits, what happens if I send no `go` before 12:30, what you found on the 500-dollar check, anything that needs my decision, and "safe to clear".
+
+### The builder's reading of it (not Michael's words; written 4:31 PM CT, by `date` 17:31 Eastern)
+
+- **"Has its list and is waiting for my `go`"** is read as: the first pause is on, its close-out finished flat, and its own list is in place (the stored outcome is "done", or the list is written and its hold cleared). A first pause whose list is not in place when the window starts (a very late close-out or list) gets no early reads; the alert then says so.
+- **No `go` by 12:30** stays as it is today: the second pause is recorded as not run, no 12:30 list is built, the first pause stays on, and a later `go` (until the 2:00 PM last entry) trades the 10:30 list.
+- **The reads can really run during the pause:** the list's watch waits on the same "not now" check as the shadow watch, which made 59 of 59 good reads from 12:20 on Wednesday while the pause was on.
+- Decisions recorded as entry 245, which moves the first rollback target to `rollback-v84` and entry 159's position size to 500.
