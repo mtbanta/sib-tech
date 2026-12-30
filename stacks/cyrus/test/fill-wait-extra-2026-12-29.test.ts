@@ -115,7 +115,7 @@ test("a log that throws, for the row and for the failure note, does not stop or 
     setup: (w) => {
       const real = (w.liquidator as any).d.log;
       (w.liquidator as any).d.log = (e: string, d: Record<string, unknown>) => {
-        if (e === "fill_wait_extra" || (e === "move_phase_failed" && String(d.error).startsWith("extra fill wait"))) throw new Error("the log broke (test)");
+        if (e === "fill_wait_extra" || e === "move_phase_failed") throw new Error("the log broke (test)");
         real(e, d);
       };
     },

@@ -7,6 +7,13 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 
 ## Current Stage
 
+**Resume note, 2026-12-29 (Tuesday, 6:53 PM CT, from the clock).** Read the C2 log's "Handoff for the next session (written 6:53 PM CT Tuesday 2026-12-29 ...)" first; it replaces every older resume note.
+- **Wednesday 2026-12-30, before 10:25 AM CT: start three waits.** None is running. The commands are at the top of the handoff. Wednesday is approved.
+- **Live:** v84 (`main` at `3503d3b`), v83 plus the fill wait's extra time at the scheduled close-outs; close-out at 2:45 PM CT. Neither has traded yet. Rollback goes to `rollback-v83`, then `rollback-v82`, then `rollback-v81`.
+- **Waiting for Michael:** whether the loss stop should end a close-out's first 3 seconds (today it waits behind it), and sending the questions to Alpaca and Anthropic.
+- Nothing waits to be merged or deployed. All of the evening's earlier commits are on GitHub.
+- Paper trading only; research input for a human decision, never an instruction to act.
+
 **Resume note, 2026-12-29 (Tuesday, 5:50 PM CT, from the clock).** Read the C2 log's "Handoff for the next session (written 5:50 PM CT Tuesday 2026-12-29 ...)" first; it replaces every older resume note.
 - **Wednesday 2026-12-30, before 10:25 AM CT: start three waits.** None is running. The commands are at the top of the handoff. Wednesday is approved.
 - **Live:** v83 (`main` at `d2a665c`), the summary batch, records and wording only; close-out at 2:45 PM CT. It has not traded yet. Rollback goes to `rollback-v82`, then `rollback-v81`, then `rollback-v79`.
