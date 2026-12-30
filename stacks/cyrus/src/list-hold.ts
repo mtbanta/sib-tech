@@ -132,7 +132,7 @@ function pauseHoldState(day: Pick<DayRecord, "phases">, k: 1 | 2, chances: ListC
   const at = k === 1 ? "the mid-day pause" : day.phases[MIDDAY2_PHASE] ? "the second mid-day pause" : "the second pause's time";
   const v = String(day.phases[rescreenPhase(k)] ?? "");
   const [outcome, , ...rest] = v.split("|");
-  const detail = rest.join("|").slice(0, 100);
+  const detail = rest.join("|").slice(0, 240); // long enough for the longest reason of a missing list (noStartPricesWhy); 100 cut its cause off
   if (outcome === "none") return { kind: "none", words: `no names qualified for the live list at ${at}`, until: laterWords(chances) };
   if (outcome === "nolist") return { kind: "failed", words: `the live list could not be built at ${at}${detail ? ` (${detail})` : ""}`, until: laterWords(chances) };
   if (outcome === "skipped") return { kind: "failed", words: `there is no live list for the session after ${at} (the pause ended before it was built)`, until: laterWords(chances) };

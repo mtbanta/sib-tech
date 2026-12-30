@@ -37,7 +37,7 @@ import { bracketAt } from "./bracket.ts";
 import { CAPPED_WAIT_MS, cappedAt, cappedEntryAt } from "./capped.ts";
 import { PRESETS, WATCH_PASS_SLACK_MS, WATCH_POLL_MS, prevListTimes, shadowCushion, wouldBeList, type ShadowWatch } from "./shadow-watch.ts";
 import { EMPTY_WATCH_SET_DETAIL, LIST_HOLD_PHASE, LIST_TIME_MARK_PHASE, LIST_WRITER_WORDS, LIST_WRITTEN_PHASE, NO_WATCH_SET_PREFIX, holdPhase, holdSession, listHoldOn, listMarkValue, listMarked, listWrittenValue, writtenPhase, type HoldSession, type ListWriter } from "./list-hold.ts";
-import { flatNextShort, heldDeployUntil, heldLine, firstListEmpty, firstPauseWaitsForGo, heldForSecondTime, noStartPricesWhy, pauseListMarkPhase, pauseListMarkValue, pauseListMarked, pauseWindow, resumedBeforeListView, type PauseWindow, PAUSE_LAST_GOOD_WITHIN_MS, lastReadFailedLine } from "./pause-list.ts";
+import { flatNextShort, heldDeployUntil, heldLine, firstListEmpty, firstListLate, firstPauseWaitsForGo, heldForSecondTime, noStartPricesWhy, pauseListMarkPhase, pauseListMarkValue, pauseListMarked, pauseWindow, resumedBeforeListView, type PauseWindow, PAUSE_LAST_GOOD_WITHIN_MS, lastReadFailedLine } from "./pause-list.ts";
 import { TURN_DOWN_CONTROL, isSuperseded, laterListOn, latestListBy, parseTurnDownState, sameList, type TurnDownState } from "./turn-down.ts";
 import { LIST_STEP_LATEST_MS, LIST_STEP_WAITS_MS, LIST_TIME_PHASE, PROVISIONAL_STREAM_SIZE, SWITCH_SETTLE_MS, WATCH_SET_CONTROL, WATCH_SET_WAITS_MS, listSkipsLine, listSkipsShort, type OpenWatch } from "./after-open.ts";
 import { r1On } from "./r1.ts";
@@ -479,7 +479,6 @@ export class Worker {
   private afternoonLastRemaining: string[] = [];
   private afternoonAlertDate: string | null = null;
 
-  private secondReadsHeldDate: string | null = null; // the day the second window's reads waited for the first pause's list (words only)
   private readonly madeAtMs: number; // when this process's worker was made (words only: noStartPricesWhy)
   constructor(deps: WorkerDeps) {
     this.d = deps;
@@ -3324,7 +3323,7 @@ export class Worker {
   // Each pass: each pause window's reads, from its start to its last read (30 s before the pause; none started later than 25 s before it),
   // never waited on (the watch starts its own
   // rounds in the background, never while a close-out is near or a sale runs). Not after an afternoon load window started (its own list
-  // stands; piece 7 waits for Michael's reading R1), and not for a second pause that will not run.
+  // stands; piece 7 waits for Michael's reading R1), and not for a second pause already known not to run.
   private async pauseWindowPass(day: DayRecord, now: Date): Promise<void> {
     if (!this.pauseListMode(day) || !day.openAt || afternoonLoadStart(day)) return;
     for (const n of [1, 2] as const) {
@@ -3339,11 +3338,7 @@ export class Worker {
         const p1 = await readPause(this.d.store, day.tradeDate).catch(() => null);
         const heldLater = Boolean(p1?.on) && middayFlat(day) && heldForSecondTime(day, { afternoonStarted: afternoonLoadStart(day) !== null });
         const waiting = Boolean(p1?.on) && firstPauseWaitsForGo(day, { now, at2: secondPauseAt(day), flat: middayFlat(day) });
-        if (!heldLater && (day.phases[MIDDAY2_SKIPPED_PHASE] || (!waiting && secondPauseSkipWhy({ p1, afternoonStarted: false })))) {
-          // For the missing-list alert's words only (noStartPricesWhy): the reads waited while the first pause was on without its list.
-          if (p1?.on && this.d.pauseWatch!(n).dayOf() !== day.tradeDate) this.secondReadsHeldDate = day.tradeDate;
-          continue;
-        }
+        if (!heldLater && (day.phases[MIDDAY2_SKIPPED_PHASE] || (!waiting && secondPauseSkipWhy({ p1, afternoonStarted: false })))) continue;
       }
       const set = await this.watchSetFor(day.tradeDate);
       if (!set) continue;
@@ -3466,15 +3461,15 @@ export class Worker {
       }
       const set = (await this.watchSetFor(date))?.symbols ?? null;
       if (!win || !set) return await noList("nolist", "there is no watch set today", { alert: failAlert("there is no watch set today") });
-      // Words only: the true cause of missing start prices (Michael's item 2 of 2026-12-30). A failed read of the pause leaves its `go` out.
+      // Words only: the true cause of missing start prices (Michael's item 2 of 2026-12-30). From the stored records, so a restart keeps it.
       const noStart = async (failedAtMs: number | null): Promise<string> => {
-        const heldByPause = n === 2 && this.secondReadsHeldDate === date;
-        const p1 = heldByPause ? await readPause(this.d.store, date).catch(() => null) : null;
+        const p1 = n === 2 ? await readPause(this.d.store, date).catch(() => undefined) : null;
+        const heldByPause = n === 2 && firstListLate(day, p1, win.startMs);
         return noStartPricesWhy({ dueMs: win.startMs, failedAtMs, workerStartedMs: this.madeAtMs, heldByPause, goAt: p1?.resumedBy === "go" && p1.resumedAt ? new Date(p1.resumedAt) : null });
       };
       const watch = this.d.pauseWatch!(n);
       if (watch.dayOf() !== date) {
-        const why = `no price reads ran in the window (${await noStart(null)})`;
+        const why = `there are no price reads from the window (${await noStart(null)})`;
         return await noList("nolist", why, { alert: failAlert(why) });
       }
       // P1 (Michael, 2026-12-21; 2026-12-22, evening, for a read that never starts): a latest read that failed or never started no longer ends
