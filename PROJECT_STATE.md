@@ -7,6 +7,15 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 
 ## Current Stage
 
+**Resume note, 2026-12-30 (Wednesday, 5:12 PM CT, from the clock).** Read the C2 log's "Handoff for the next session (written 5:12 PM CT Wednesday 2026-12-30 ...)" first; it replaces every older resume note.
+- **Thursday 2026-12-31, before 10:25 AM CT: start three waits.** None is running. The commands are at the top of the handoff. Thursday is approved, with the largest position at 500 dollars.
+- **Live:** v84 (`main` at `3503d3b`). While it is live, `go` must be sent before 12:20 PM CT.
+- **Ready, not deployed:** the 12:30 list's price reads during the first pause, and the alert's true cause (entry 245; `b68ecf4`, both groups passed). It waits only for the push to GitHub, which the auto-mode check refused.
+- **Waiting for Michael:** the push; whether the loss stop should end a close-out's first 3 seconds; sending the questions to Alpaca and Anthropic.
+- Paper trading only; research input for a human decision, never an instruction to act.
+
+Earlier entry, superseded by the paragraph above:
+
 **Resume note, 2026-12-30 (Wednesday, about 3:12 PM CT, from the clock).** Read the C2 log's "Handoff for the next session (written about 3:12 PM CT Wednesday 2026-12-30 ...)" first; it replaces every older resume note.
 - **Thursday 2026-12-31, before 10:25 AM CT: start three waits.** None is running. The commands are at the top of the handoff. Thursday was not approved yet at 3:10 PM CT Wednesday.
 - **Live:** v84 (`main` at `3503d3b`). Its first day passed: all close-outs flat, no rate-limit errors, worst time without a stop at a close-out 2.61 s. The fill wait's extra time was used once (0.45 s, IONQ) and ended with everything sold. Rollback goes to `rollback-v83`, then `rollback-v82`, then `rollback-v81`.

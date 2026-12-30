@@ -554,3 +554,34 @@ Paper trading only; research input for a human decision, never an instruction to
 - **What will be different on Thursday:** the lists' price ceiling is the approved position, so names from 250 to 500 dollars can be listed for the first time and each holds 1 share. Twenty positions of 500 are at most about 10,000 dollars, against equity of about 15,265 with no borrowing, so the cap does not bind (Wednesday's most was 4,960).
 - **Thursday evening's post will suggest 500, not 250**, for the next session: each limit is suggested at the value last approved. To go back, Michael sends `position 250` that evening.
 - **Thursday's stored record** (read about 4:48 PM CT, read only): approved; position 500, loss stop 500, 100 orders a minute, borrowing cap 1, all four decided; bracket stop 1.00 take 2.00; exit pairs on; capped entries on (0.20); trail on, uncapped. It is what Michael listed.
+
+## Entry 245's build: group 1 PASS in round 1, group 2 PASS in round 2, merged on this Mac; the push was refused, so not deployed (written 5:12 PM CT Wednesday 2026-12-30, by `date` 18:12 Eastern)
+
+- **Group 1, round 1 (on `d655112`): PASS,** nothing blocking. The full suite and type check clean; 8 deliberate breaks, 7 caught, the eighth cannot change anything. Its points: (1) **a `go` in about the last 5 seconds before 12:30 can still be too late** (sent 12:29:56, handled at 12:30:00: no 12:30 list, no alert, trading resumes on the 10:30 list), because commands are read once per 5-second pass; the same as before this build; closing it would be new behaviour and needs Michael's yes; 12:29:50 worked on the simulator. (2) A restart or deploy after about 12:20:15 still loses the 12:30 list, as before.
+- **Group 2, round 1 (on `d655112`): CHANGES REQUIRED.** A restart was blamed when the pause without its list was the cause; "no price reads ran" was untrue after a late restart; `status` and `resume` cut the reason at 100 characters. Fixed in `66cc60f`: the cause comes from the stored records and names the pause first; "there are no price reads from the window"; the cut is 240. The in-memory mark of the first version is gone.
+- **Group 2, round 2 (on `66cc60f`): PASS.** It confirmed that the read condition group 1 passed is unchanged and that everything else in the source since is words only.
+- **Known and left as it is:** if the first pause's list lands between 12:20:00 and 12:20:15 and the worker restarts after that, the alert names the pause where the restart was the last straw (it needs a close-out stuck for almost two hours); the sentence itself is still true.
+- **Merged into `main` as `b68ecf4`, on this Mac only.** Full suite and type check on it: 3,559 of 3,559, clean.
+- **The push was refused** by the auto-mode check at about 4:44 PM CT (`git push origin list-reads-during-pause-2026-12-30 rollback-v84`; its words: "Permission for this action was denied by the Claude Code auto mode classifier. Reason: [Sensitive Information Leakage]."). Not worked around. A deploy needs its commit on GitHub first, so **v84 stays live** until Michael allows the push.
+- **Slips:** the builder's first commands of the evening joined several with `;` or pipes; two headings of this log were first written with the clock's output in place of a word and corrected before the commit. The reviewers' own: some `cd` lines and shell variables, a few runs without the time-limit script, outputs saved by the harness and not opened. **Guard refusals: 1,** group 1's, on a relative path (`../../builds`); it read the same through literal paths inside the project.
+
+## Handoff for the next session (written 5:12 PM CT Wednesday 2026-12-30, by `date` 18:12 Eastern)
+
+It replaces the handoff of 3:12 PM CT. Paper trading only; research input for a human decision, never an instruction to act.
+
+**1. THURSDAY 2026-12-31'S THREE WAITS: NOT STARTED. Start them before 10:25 AM CT Thursday.** A regular day (close-out 2:45 PM). Copy `builds/session-tools/phase-wait.mjs` into the session's own scratch folder, then start each as its own background command, no trailing `&`, with that folder's full path in place of SCRATCH (times are UTC):
+- `node SCRATCH/phase-wait.mjs thu-midday 2026-12-31 midday 2026-12-31T16:30:30Z 30 300 2026-12-31T19:30:00Z 2026-12-31T19:32:00Z` (then `builds/midday-review-brief.md`);
+- `node SCRATCH/phase-wait.mjs thu-midday2 2026-12-31 midday2 2026-12-31T18:30:30Z 30 300 2026-12-31T20:30:00Z 2026-12-31T20:32:00Z` (the same brief);
+- `node SCRATCH/phase-wait.mjs thu-eod 2026-12-31 summary 2026-12-31T21:05:30Z 30 300 2027-01-01T03:00:00Z 2027-01-01T03:02:00Z` (then `builds/daily-review-brief.md`).
+
+**2. Does Michael still need to send `go` before 12:20 PM CT Thursday? YES, while v84 is live.** Tell Michael before 12:20 if the first pause is still on. Only once the new release is live (a later entry says so) is any time up to about 12:29:50 early enough, as long as the 10:30 list was in place by 12:20 and the worker does not restart after 12:20.
+
+**3. Live: v84** (`main` at `3503d3b`). **The new release is ready and waits only for the push:** `b68ecf4`, both groups passed. To ship it: `git fetch`; push `rollback-v84`, `list-reads-during-pause-2026-12-30` and `main` (each needs "SECRET SCAN (push): clean"); then `offhours-deploy.mjs --check-only`, then the deploy, from a fresh clean clone at `b68ecf4`, before 8:00 AM CT Thursday or after Thursday's close; compare Thursday's stored record and the start row with v84's. Rollback order once it is live: `rollback-v84` (`3503d3b`), then `rollback-v83`, `rollback-v82`, `rollback-v81`. Until then: `rollback-v83` first.
+
+**4. Thursday is approved** (read about 4:48 PM CT): position 500, loss stop 500, 100 orders a minute, borrowing cap 1; bracket 1/2, exit pairs on, capped 0.20, trail uncapped. The evening post after it will suggest 500 again. Friday 2027-01-01 has no session.
+
+**5. For Thursday's reviews:** the 500-dollar items at the top of both briefs (entry 245, item 6); entry 244's item 6 at every close-out; option Q cases that needed a second look; do not reuse the close-out line of Monday's `analyze.mjs`.
+
+**6. Waiting for Michael, nothing built:** the push; the loss stop during a close-out's first 3 s (money code); a `go` in the last 5 seconds before 12:30 (a proposal only if Michael wants it); Thursday 2026-12-24's half-day proposals and the runbook's seven notes (group 2); sending the questions to Alpaca and Anthropic.
+
+**7. Disk and processes:** 72 GB free. The review copies and worktrees are deleted; no process or wait of this session is running. The live log and PROJECT_STATE.md were not split tonight, because the deploy is still open; split both (40 and 34) at the next restart.
