@@ -102,6 +102,27 @@ test("one slow sale beside stocks that have not started selling: their stops sta
   assert.deepEqual([none.cancels, none.rows], [[3_000], []], "no piece at all: no extra time, no row");
 });
 
+test("a partly sold move that Alpaca cancels during the extra time no longer holds the wait: the leftover's sale starts at once, not 1.6 s after its last piece", async () => {
+  const x = await sale({ AAA: { qty: 10, pieces: [[2_500, 4]] } }, {
+    setup: (w, t0) => void w.sim.plan.push({ at: t0 + 3_200, run: () => (w.sim as any).setStatus(w.sim.openLimit("AAA")!.id, "canceled") }),
+  });
+  assert.deepEqual(x.cancels, [3_200]);
+  assert.deepEqual([x.rows[0]!.endedBy, x.rows[0]!.extraMs, x.sold], ["no recent piece", 200, [["AAA", 6]]]);
+});
+
+test("a log that throws, for the row and for the failure note, does not stop or delay the sale", async () => {
+  const x = await sale({ AAA: { qty: 10, pieces: [[2_500, 4]] } }, {
+    setup: (w) => {
+      const real = (w.liquidator as any).d.log;
+      (w.liquidator as any).d.log = (e: string, d: Record<string, unknown>) => {
+        if (e === "fill_wait_extra" || (e === "move_phase_failed" && String(d.error).startsWith("extra fill wait"))) throw new Error("the log broke (test)");
+        real(e, d);
+      };
+    },
+  });
+  assert.deepEqual([x.cancels, x.sold, x.rows], [[4_100], [["AAA", 6]], []]);
+});
+
 for (const [at, cancel] of [[1_401, 3_001], [1_400, 3_000], [1_399, 3_000]] as const) {
   test(`at the end of the 3 s the last piece is ${3_000 - at} ms old: ${cancel > 3_000 ? "extra time, until it is 1.6 s old" : "no extra time, no row"}`, async () => {
     const x = await sale({ AAA: { qty: 10, pieces: [[at, 4]] } });
@@ -406,6 +427,34 @@ test("the worker: a scheduled close-out's retries keep today's 3 seconds (10:30,
       await d.r.at(new Date(d.sim.simMs + 65_000).toISOString());
     }
   }
+});
+
+test("the worker: the afternoon load window's close-out: the first try only has the option, its retries keep today's 3 seconds", async () => {
+  const d = await workerDay({ afternoon: true });
+  await d.r.at("16:30:00");
+  await d.until(async () => (await d.phase("middayFlat")) === "yes" && d.idle());
+  d.r.ownerSays("load afternoon", "16:40:00");
+  await d.r.at("16:40:05");
+  await d.r.at("16:40:10");
+  await d.buy();
+  await d.r.at("17:00:00");
+  const from = d.given.length;
+  d.sim.refuseSellIf = () => true;
+  await d.r.at("17:10:11");
+  await d.until(() => d.given.length > from && d.idle());
+  for (let i = 0; i < 8 && d.given.length < from + 2; i++) {
+    await d.r.at(new Date(d.sim.simMs + 25_000).toISOString());
+    await d.until(d.idle);
+  }
+  d.sim.refuseSellIf = null;
+  for (let i = 0; i < 8 && d.sim.positionsCount() > 0; i++) {
+    await d.r.at(new Date(d.sim.simMs + 25_000).toISOString());
+    await d.until(d.idle);
+  }
+  assert.equal(d.sim.positionsCount(), 0);
+  const mine = d.given.slice(from);
+  assert.ok(mine.length >= 2, "a retry ran");
+  assert.deepEqual(mine.map((x) => x.extraFillWait?.closeout), mine.map((_x, i) => (i === 0 ? "afternoon load window" : undefined)));
 });
 
 test("the worker: the daily loss stop's own check, firing during the regular close-out's extra time, ends it at once", async () => {

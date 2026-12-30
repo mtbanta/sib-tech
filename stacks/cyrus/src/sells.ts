@@ -2240,7 +2240,11 @@ export class Liquidator {
         }
       } catch (err) {
         // An error ends the extra time only: today's path follows, as after the 3 s wait.
-        this.d.log?.("move_phase_failed", { reason: o.reason, error: `extra fill wait: ${(err as Error).message.slice(0, 160)}`, sent: accepted.length });
+        try {
+          this.d.log?.("move_phase_failed", { reason: o.reason, error: `extra fill wait: ${(err as Error).message.slice(0, 160)}`, sent: accepted.length });
+        } catch {
+          /* a record must never break a sale */
+        }
       }
       return { turns: i, capped: endedBy === "the wake-up cap" };
     };
