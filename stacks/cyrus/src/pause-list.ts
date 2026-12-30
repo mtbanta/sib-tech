@@ -16,7 +16,7 @@
 //    that pause (answer 12) with a line saying why. This replaces today's "a failed re-screen keeps the current list" in this mode.
 import { WATCH_PASS_SLACK_MS, WATCH_PAUSE_GAP_MS, type Preset } from "./shadow-watch.ts";
 import { holdPhase, holdSession, listMarkValue, listMarked, writtenPhase } from "./list-hold.ts";
-import { MIDDAY2_PHASE } from "./midday.ts";
+import { MIDDAY2_PHASE, type MiddayPause } from "./midday.ts";
 import { centralClock, centralTime } from "./time.ts";
 import type { FailedRead } from "./after-open.ts";
 import { rescreenPhase, rescreenValue } from "./rescreen.ts";
@@ -45,6 +45,28 @@ const FAIL_WORDS: Readonly<Record<string, string>> = { timeout: "no answer in ti
 export function lastReadFailedLine(f: FailedRead): string {
   if (f.neverStarted) return `Built from price reads up to ${centralTime(new Date(f.lastGoodAt))} CT: the last read, due at ${centralTime(new Date(f.at))} CT, could not start.`;
   return `Built from price reads up to ${centralTime(new Date(f.lastGoodAt))} CT: the last read, at ${centralTime(new Date(f.at))} CT, failed (${FAIL_WORDS[f.cause] ?? f.cause}).`;
+}
+
+// Why a window's first read (its start prices) is missing, for the missing-list alert, its stored reason and the refusals that repeat it (Michael's
+// item 2 of 2026-12-30, entry 245: "when a late `go` or a pause still on is the cause, it says so instead of blaming "a restart or a late
+// start". Any other cause keeps a true reason."). Words only: whether there is a list is decided before this. In order: the read was made
+// and failed; the first pause was on without its list in place then (firstListLate; before a restart, which then lost nothing that mattered);
+// this worker started after it was due; anything else that holds a read back (the watch's "not now", a slow database, a late pass).
+export function noStartPricesWhy(o: { dueMs: number; failedAtMs: number | null; workerStartedMs: number; heldByPause: boolean; goAt: Date | null }): string {
+  const due = `${centralTime(new Date(o.dueMs))} CT`;
+  if (o.failedAtMs !== null) return `it was tried at ${centralTime(new Date(o.failedAtMs))} CT and failed`;
+  if (o.heldByPause) return `the mid-day pause was still on at ${due} without its own list${o.goAt ? `; \`go\` came at ${centralTime(o.goAt)} CT` : ""}`;
+  if (o.workerStartedMs > o.dueMs) return `the worker restarted at ${centralTime(new Date(o.workerStartedMs))} CT, after the first read was due at ${due}`;
+  return `a sale, a nearby close-out, a slow database or a late worker held the first read back at ${due}`;
+}
+
+// The first pause was on at `dueMs` and its own list had no outcome yet (nor a written mark), from the stored records, so a restart does not
+// lose it. Words only (noStartPricesWhy). `p1` undefined: the pause record could not be read, so the day record decides alone.
+export function firstListLate(day: { phases: Record<string, string> }, p1: MiddayPause | null | undefined, dueMs: number): boolean {
+  const times = [String(day.phases[rescreenPhase(1)] ?? "").split("|")[1], String(day.phases[writtenPhase(1)] ?? "").split("|")[0]].map((x) => Date.parse(x ?? "")).filter((x) => Number.isFinite(x));
+  if (times.some((x) => x <= dueMs)) return false;
+  if (p1 === undefined) return true;
+  return Boolean(p1?.since) && Date.parse(p1!.since!) <= dueMs && (p1!.on || (p1!.resumedAt !== null && Date.parse(p1!.resumedAt) > dueMs));
 }
 
 export interface PauseWindow {
@@ -109,6 +131,14 @@ export function goRefusedForNoList(outcome: string | undefined | null, o: { late
 // group 2 B1 of round 1). The worker (rescreenStep), `go` and `listChances` all read this one check.
 export function heldForSecondTime(d: { phases: Record<string, string> }, o: { afternoonStarted: boolean }): boolean {
   return !o.afternoonStarted && firstListEmpty(d) && !d.phases[writtenPhase(1)] && !d.phases[MIDDAY2_PHASE];
+}
+
+// Michael's item 1 of 2026-12-30 (entry 245): "The 12:20 price reads for the 12:30 list also run while the first pause has its list and is
+// waiting for my `go`." True when the first pause is flat and a `go` would not be refused for its list (goRefusalWhy, the rule `go` itself
+// reads, so the two never disagree). An empty or failed first list is answer 4's case (heldForSecondTime). Read only by the second window's
+// price reads (worker.ts pauseWindowPass); it ends no pause and builds no list.
+export function firstPauseWaitsForGo(d: { phases: Record<string, string> }, o: { now: Date; at2: Date | null; flat: boolean }): boolean {
+  return o.flat && goRefusalWhy(d, { n: 1, now: o.now, at2: o.at2, lastAt: null, afternoonStarted: false, afternoon: null }) === null;
 }
 
 // Why a `go` for pause n would be refused now in pause-list mode (answers 4 and 12), or null when it would be accepted. One function for the
