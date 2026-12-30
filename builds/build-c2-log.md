@@ -529,3 +529,28 @@ It replaces the handoff of 6:53 PM CT Tuesday. Paper trading only; research inpu
 - **No `go` by 12:30** stays as it is today: the second pause is recorded as not run, no 12:30 list is built, the first pause stays on, and a later `go` (until the 2:00 PM last entry) trades the 10:30 list.
 - **The reads can really run during the pause:** the list's watch waits on the same "not now" check as the shadow watch, which made 59 of 59 good reads from 12:20 on Wednesday while the pause was on.
 - Decisions recorded as entry 245, which moves the first rollback target to `rollback-v84` and entry 159's position size to 500.
+
+## The 12:30 list with a late `go`, and the missing-list alert (entry 245, items 1 to 3): built on `list-reads-during-pause-2026-12-30` (written 4:49 PM CT Wednesday 2026-12-30, by `date` 17:49 Eastern)
+
+Paper trading only; research input for a human decision, never an instruction to act.
+
+**What changed (three commits, `f9bdee8`, `3d2b413`, `d655112`).**
+- **The reads (group 1):** the second pause's price reads now also run from 12:20 PM CT while the first pause is on, flat, and its list would not stop a `go`. The test is `go`'s own rule (`goRefusalWhy`), so the two cannot disagree. Only the condition in `pauseWindowPass` changed; how the reads are made, their number, the list rules, the 20-second limit and the retry limits are untouched, and no new loop was added.
+- A little wider than "done" in the builder's reading above: any first-pause outcome for which `go` would be accepted counts, for example a list that was built but not switched to.
+- **The alert (group 2):** the bracketed cause is now worked out: the read was tried and failed; the worker restarted after the read was due (with the time); the pause was still on without its own list in place (with the time of a late `go`); otherwise a sale, a nearby close-out, a slow database or a late worker held it back. The stored reason and the `go` refusal repeat the same words.
+- **The review briefs (group 2):** Thursday's 500-dollar items and a note on the 12:30 list, at the top of both.
+- One existing test said "paused after a written first list, never resumed: no reads", the behaviour Michael asked to change; it now expects the reads. No test was deleted.
+
+**Tests.** `test/list-reads-during-pause-2026-12-30.test.ts`, 18 tests on the simulator with the real price watches: every case of item 3, and the alert's causes. **Wednesday's case** (`go` at 12:25:28): on v84's code no list; on the branch 39 reads from 12:20:00 to 12:29:30 and session 3 gets its list. The first 12 were also run on v84's code: 8 fail there, as they should; the 4 that pass are the cases that do not change. Deliberate breaks of the changed condition: 4 of 5 caught (one only after a test was added for a failed read of the pause record); the fifth changes nothing that can happen (the "skipped" mark is written at 12:30, after the last read). Full suite 3,556 of 3,556, type check clean, on `d655112`.
+
+**What happens with no `go` before 12:30 (unchanged):** the second pause is recorded as not run, no 12:30 list is built, no alert is sent, and the first pause stays on. A later `go`, until the 2:00 PM last entry, trades the 10:30 list, with no second pause, until the 2:45 PM close-out. A restart between 12:20 and 12:30 still loses the reads made before it: no list for session 3, one alert.
+
+## The 500-dollar check (entry 245, item 6): nothing assumes 250 (read only; written 4:49 PM CT Wednesday 2026-12-30, by `date` 17:49 Eastern)
+
+- **Code that trades:** no limit, order or list rule holds a fixed 250. Shares are the approved position (or the room left under the borrowing cap, if less) divided by the price, rounded down. Every 250 in the running code is a wait in milliseconds or example text.
+- **Example text only (left as is):** the undecided-limits reminder's "(for example `position 250`)" and the sample figures behind the help texts.
+- **Tools not deployed:** `trail-trials-core.mjs` has a highest price of 249 and `step0-measure.mjs` a default ceiling of 250; neither runs in the worker or the reviews. To be looked at if either is used again.
+- **Review briefs:** none states a 250-dollar position. Comparison figures in them come from 250-dollar days; the new items say so for close-out times.
+- **What will be different on Thursday:** the lists' price ceiling is the approved position, so names from 250 to 500 dollars can be listed for the first time and each holds 1 share. Twenty positions of 500 are at most about 10,000 dollars, against equity of about 15,265 with no borrowing, so the cap does not bind (Wednesday's most was 4,960).
+- **Thursday evening's post will suggest 500, not 250**, for the next session: each limit is suggested at the value last approved. To go back, Michael sends `position 250` that evening.
+- **Thursday's stored record** (read about 4:48 PM CT, read only): approved; position 500, loss stop 500, 100 orders a minute, borrowing cap 1, all four decided; bracket stop 1.00 take 2.00; exit pairs on; capped entries on (0.20); trail on, uncapped. It is what Michael listed.
