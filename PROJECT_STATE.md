@@ -7,6 +7,16 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 
 ## Current Stage
 
+**Resume note, 2026-12-30 (Wednesday, 5:31 PM CT, from the clock).** Read the C2 log's "Handoff for the next session (written 5:31 PM CT Wednesday 2026-12-30, from the clock)" first; it replaces every older resume note.
+- **Thursday 2026-12-31, before 10:25 AM CT: start three waits.** None is running. The commands are at the top of the handoff. Thursday is approved, with the largest position at 500 dollars (a stress test).
+- **Live:** v85 (`main` at `b68ecf4`), not traded yet. Rollback goes to `rollback-v84`, then `rollback-v83`, then `rollback-v82`.
+- **A `go` after 12:20 PM CT now works,** until about 12:29:50, and session 3 still gets its list, if the 10:30 list was in place by 12:20 and the worker does not restart after 12:20.
+- **Waiting for Michael:** the group 2 proposals listed in the handoff; sending the questions to Alpaca and Anthropic. Closed: a `go` in the last 5 seconds before 12:30, and the loss stop during a close-out's first 3 seconds (both stay as they are, entry 246).
+- Nothing waits to be merged or deployed.
+- Paper trading only; research input for a human decision, never an instruction to act.
+
+Earlier entry, superseded by the paragraph above:
+
 **Resume note, 2026-12-30 (Wednesday, 5:12 PM CT, from the clock).** Read the C2 log's "Handoff for the next session (written 5:12 PM CT Wednesday 2026-12-30 ...)" first; it replaces every older resume note.
 - **Thursday 2026-12-31, before 10:25 AM CT: start three waits.** None is running. The commands are at the top of the handoff. Thursday is approved, with the largest position at 500 dollars.
 - **Live:** v84 (`main` at `3503d3b`). While it is live, `go` must be sent before 12:20 PM CT.

@@ -2750,7 +2750,7 @@ Builder's note (not Michael's words): Carried out on 2026-12-29 (both groups PAS
 
 ### 245. 2026-12-30 evening about 4:25 PM CT, live log: "New session: Michael's instructions (Wednesday 2026-12-30, evening; received about 4:25 PM CT by `date` 17:25 Eastern), saved verbatim"
 
-Builder's note (not Michael's words): In force: (1) the price reads for the 12:30 list also run while the first pause has its list and waits for `go` (group 1); they only read prices, the list rules, the preset, the number of reads, P1's 20 seconds (entries 235 and 236) and the retry limits are unchanged, and with no `go` before 12:30 today's behavior stays (a change there is a proposal only). It widens entry 169's answer 4, whose reads ran only after an empty or failed first list. (2) The missing-list alert names its true cause, a late `go` or a pause still on included (group 2), and any message the change makes untrue is corrected. (3) The tests named must exist. (5) Deployed before 8:00 AM CT Thursday 2026-12-31 only if both groups pass; `rollback-v84` (at `3503d3b`) is made first and is the first rollback target from then on. (6) The largest position is 500 dollars from Thursday 2026-12-31, as a stress test (the plan of entry 148, replacing entry 159's item 5); a read-only check that nothing assumes 250, no money code changed for it; Thursday's reviews report the five extra items. The start (reading, saving) and item 7 (the wrap-up) are one-time and not copied.
+Builder's note (not Michael's words): Carried out on 2026-12-30 (group 1 PASS in round 1, group 2 in round 2, live as v85). In force: (1) the price reads for the 12:30 list also run while the first pause has its list and waits for `go` (group 1); they only read prices, the list rules, the preset, the number of reads, P1's 20 seconds (entries 235 and 236) and the retry limits are unchanged, and with no `go` before 12:30 today's behavior stays (a change there is a proposal only). It widens entry 169's answer 4, whose reads ran only after an empty or failed first list. (2) The missing-list alert names its true cause, a late `go` or a pause still on included (group 2), and any message the change makes untrue is corrected. (3) The tests named must exist. (5) Deployed before 8:00 AM CT Thursday 2026-12-31 only if both groups pass; `rollback-v84` (at `3503d3b`) is made first and is the first rollback target from then on. (6) The largest position is 500 dollars from Thursday 2026-12-31, as a stress test (the plan of entry 148, replacing entry 159's item 5); a read-only check that nothing assumes 250, no money code changed for it; Thursday's reviews report the five extra items. The start (reading, saving) and item 7 (the wrap-up) are one-time and not copied.
 
 <!-- copy begins: Michael's words -->
 > 1. The 12:30 list (group 1): yes, build it tonight on its own branch.
@@ -2785,6 +2785,16 @@ Builder's note (not Michael's words): In force: (1) the price reads for the 12:3
 > - option Q cases
 > - the most money in positions
 > - close-out times, marked as not directly comparable with the 250-dollar days
+<!-- copy ends -->
+
+### 246. 2026-12-30 evening about 5:27 PM CT, live log: "Michael's yes to the pushes and the deploy, and his two decisions (Wednesday 2026-12-30, evening; received about 5:27 PM CT by `date` 18:27 Eastern), saved verbatim"
+
+Builder's note (not Michael's words): In force: two open questions closed with no change. A `go` sent in about the last 5 seconds before 12:30 PM CT can be handled too late (commands are read once per 5-second pass) and then counts as no `go` by 12:30. The daily loss stop, when it fires in the first 3 seconds of a close-out, waits behind that close-out, as before; it ends only the extra time of entry 244. Both are off the list of open questions. Items 1, 2 and 4 (the pushes, the deploy of v85, the wrap-up) are one-time and not copied.
+
+<!-- copy begins: Michael's words -->
+> 3. My two decisions, for the decisions file:
+> - A `go` in the last 5 seconds before 12:30: leave it as it is.
+> - The loss stop during a close-out's first 3 seconds: leave it as it is. Close both questions.
 <!-- copy ends -->
 
 ## Superseded

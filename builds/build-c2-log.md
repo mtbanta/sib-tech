@@ -585,3 +585,51 @@ It replaces the handoff of 3:12 PM CT. Paper trading only; research input for a 
 **6. Waiting for Michael, nothing built:** the push; the loss stop during a close-out's first 3 s (money code); a `go` in the last 5 seconds before 12:30 (a proposal only if Michael wants it); Thursday 2026-12-24's half-day proposals and the runbook's seven notes (group 2); sending the questions to Alpaca and Anthropic.
 
 **7. Disk and processes:** 72 GB free. The review copies and worktrees are deleted; no process or wait of this session is running. The live log and PROJECT_STATE.md were not split tonight, because the deploy is still open; split both (40 and 34) at the next restart.
+
+## Michael's yes to the pushes and the deploy, and his two decisions (Wednesday 2026-12-30, evening; received about 5:27 PM CT by `date` 18:27 Eastern), saved verbatim
+
+> Yes, I approve these pushes to GitHub: the branches list-reads-during-pause-2026-12-30 (66cc60f) and rollback-v84 (3503d3b), then main (935ac24), plus tonight's wrap-up commits on main after it. They hold the reviewed 12:30 list change, its tests, the review briefs and the log. They were also checked separately for keys, tokens, passwords, emails and account numbers, and none were found.
+>
+> 1. Push them now: fetch first, and require "SECRET SCAN (push): clean" on each. If a push is refused again, don't work around it: stop and send me the exact refusal.
+>
+> 2. Then finish the deploy as already approved: b68ecf4 through the off-hours checker from a fresh clean copy, before 8:00 AM CT Thursday. Thursday's stored limits and settings must be the same before and after (largest position 500), and the start row must match v84's settings.
+>
+> 3. My two decisions, for the decisions file:
+> - A `go` in the last 5 seconds before 12:30: leave it as it is.
+> - The loss stop during a close-out's first 3 seconds: leave it as it is. Close both questions.
+>
+> 4. Wrap up: log, update the handoff and PROJECT_STATE.md (including that a `go` after 12:20 now works, until about 12:29:50), do the archiving split you held back, push, and stop every process you started. Don't start Thursday's waits.
+>
+> Then send me the release number, the stored-limits check, and "safe to clear".
+
+**Builder's reading (not Michael's words):** item 3 is entry 246 of the decisions file. Both questions are closed: nothing is built, and neither is listed as open any more. Items 1, 2 and 4 are one-time.
+
+## The next release is live: v85 (written 5:31 PM CT Wednesday 2026-12-30, from the clock)
+
+- **Pushed first,** each "SECRET SCAN (push): clean": `list-reads-during-pause-2026-12-30` (`66cc60f`) and `rollback-v84` (`3503d3b`), then `main` (`111f957..935ac24`). Nothing on GitHub was ahead.
+- **Deployed as v85** (entry 245, item 5): `main` at `b68ecf4`, exit 0 at 2026-12-30T23:29:42.737Z (5:29 PM CT Wednesday), through `offhours-deploy.mjs` (blob `4fbd02c12f64`) from a fresh clean clone, after its `--check-only` run passed: flat, no open orders, stop flag off, Thursday approved. Full suite 3,559 of 3,559 and type check clean on that commit. Image `deployment-01MB4MHQWDZSDEKRGP394BC6HH`; Fly shows v85 complete and the machine started.
+- **Thursday 2026-12-31's stored record is the same before and after** (hash `0e03e23718082515`): approved, position 500, loss stop 500, 100 orders a minute, borrowing cap 1; bracket stop 1.00 take 2.00, exit pairs on, capped 0.20, trail on, uncapped.
+- **`worker_started` (23:29:34.982Z) equals v84's settings,** all 16 compared; no `setting_invalid`, warning or error row since the deploy.
+- **Rollback order: `rollback-v84`, then `rollback-v83`, `rollback-v82`, `rollback-v81`, `rollback-v79`, `rollback-v78`, `rollback-v77`, `rollback-v74`.** v84 traded one day; v83 never did.
+- **Guard refusals since the last entry: 1** (word for word: "folder-guard: refused by rule g (a zsh glob group or qualifier is not read by the guard)"), on the builder's `git for-each-ref` with a format in parentheses; the plain `git show-ref` gave the answer.
+
+## Handoff for the next session (written 5:31 PM CT Wednesday 2026-12-30, from the clock)
+
+It replaces the handoff of 5:12 PM CT. Paper trading only; research input for a human decision, never an instruction to act.
+
+**1. THURSDAY 2026-12-31'S THREE WAITS: NOT STARTED. Start them before 10:25 AM CT Thursday.** A regular day (close-out 2:45 PM). Copy `builds/session-tools/phase-wait.mjs` into the session's own scratch folder, then start each as its own background command, no trailing `&`, with that folder's full path in place of SCRATCH (times are UTC):
+- `node SCRATCH/phase-wait.mjs thu-midday 2026-12-31 midday 2026-12-31T16:30:30Z 30 300 2026-12-31T19:30:00Z 2026-12-31T19:32:00Z` (then `builds/midday-review-brief.md`);
+- `node SCRATCH/phase-wait.mjs thu-midday2 2026-12-31 midday2 2026-12-31T18:30:30Z 30 300 2026-12-31T20:30:00Z 2026-12-31T20:32:00Z` (the same brief);
+- `node SCRATCH/phase-wait.mjs thu-eod 2026-12-31 summary 2026-12-31T21:05:30Z 30 300 2027-01-01T03:00:00Z 2027-01-01T03:02:00Z` (then `builds/daily-review-brief.md`).
+
+**2. Does Michael still need to send `go` before 12:20 PM CT? NO, since v85.** A `go` after 12:20 works too, until about 12:29:50 PM CT, and session 3 still gets its list. Two conditions: the 10:30 list was in place by 12:20, and the worker does not restart after 12:20. In the last 5 seconds or so before 12:30 a `go` can be handled too late; Michael leaves that as it is (entry 246). With no `go` by 12:30: no 12:30 list, no alert, the first pause stays on, and a later `go` (until 2:00 PM) trades the 10:30 list.
+
+**3. Live: v85** (`main` at `b68ecf4`), not traded yet; its first session is Thursday. Rollback goes to `rollback-v84` (`3503d3b`), then `rollback-v83`, `rollback-v82`, `rollback-v81`. In market hours any deploy or rollback needs Michael's written yes. Nothing waits to be merged or deployed.
+
+**4. Thursday is approved:** position 500 (a stress test), loss stop 500, 100 orders a minute, borrowing cap 1; bracket 1/2, exit pairs on, capped 0.20, trail uncapped. Thursday evening's post will suggest 500 again. Friday 2027-01-01 has no session.
+
+**5. For Thursday's reviews:** the 500-dollar items and the 12:30 list note at the top of both briefs (entry 245); entry 244's item 6 at every close-out; option Q cases that needed a second look; do not reuse the close-out line of Monday's `analyze.mjs`.
+
+**6. Waiting for Michael, nothing built:** Thursday 2026-12-24's half-day proposals and the runbook's seven notes (group 2); sending the questions to Alpaca and Anthropic (test B is on hold until Alpaca answers). Closed tonight: a `go` in the last 5 seconds, and the loss stop during a close-out's first 3 seconds.
+
+**7. Disk and processes:** 72 GB free. This session's worktrees, clones and review copies are deleted, and no process or wait of it is running. The logs were archived at this wrap-up (split 40 and PROJECT_STATE split 34), so the next session need not split them at its start.
