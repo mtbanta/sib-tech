@@ -24,7 +24,8 @@
 // Everything else keeps today's path. The order of a sale with moves (his answer "moves first"): the replaces are sent, the sale waits up to
 // MOVE_FILL_WAIT_MS for them (ending early when the live updates report every one filled), then today's path runs unchanged for whatever is
 // still held: its cancel of every order (or, in a close-out's retry of named symbols, the single cancels from a fresh open list) also
-// cancels a moved take-profit that did not fill, and the shares are sold at market, as today. That is the fallback.
+// cancels a moved take-profit that did not fill, and the shares are sold at market, as today. That is the fallback. At a scheduled close-out's
+// first try the wait can go on past MOVE_FILL_WAIT_MS while a sale is still selling (FILL_WAIT_EXTRA_PIECE_MS, 2026-12-29).
 //
 // Research input for a human decision, never an instruction to act. Paper trading only.
 import type { Order, Position } from "./alpaca-trading.ts";
@@ -58,9 +59,21 @@ export const MOVE_FILL_WAIT_MS = 3_000;
 // per move (+ 2 per move with R1) for a 3 s wait; a wait the cap ends (not the clock) writes one `move_wait_cap_reached` row (sells.ts); it was a fixed 40 + 20 per move, sized for 2 s, which
 // a burst of one update every 50 ms used up at exactly 3,000 ms. Derived from MOVE_FILL_WAIT_MS, so it follows the wait if that changes.
 export const MOVE_WAIT_BURST_MS = 10;
-export function moveWaitCap(accepted: number, r1: boolean): number {
-  return 2 * Math.ceil(MOVE_FILL_WAIT_MS / MOVE_WAIT_BURST_MS) + 20 * accepted + (r1 ? 2 * accepted : 0);
+export function moveWaitCap(accepted: number, r1: boolean, waitMs = MOVE_FILL_WAIT_MS): number {
+  return 2 * Math.ceil(waitMs / MOVE_WAIT_BURST_MS) + 20 * accepted + (r1 ? 2 * accepted : 0);
 }
+// The fill wait's extra time (Michael's yes of 2026-12-29, entry 244), word for word: "when the 3-second fill wait ends, keep waiting only while
+// at least one unfinished sale has sold a piece in the last 1.6 seconds. Never wait more than 5 seconds after the last move was sent. End at once
+// when everything has sold, or when no unfinished sale has sold a piece in the last 1.6 seconds." Only for a sale given `extraFillWait` (the
+// first try of a scheduled close-out: the worker's four callers); every other sale, and every retry, keeps the 3 s and the old cap. Its cap is
+// 1,000 plus 20 a move (moveWaitCap with FILL_WAIT_EXTRA_MAX_MS), counted over the 3 s and the extra time together. MOVE_FILL_WAIT_MS and what is
+// derived from it (R1's limits) do not change. A piece's age is counted on the worker's own clock, from when the live updates told of it.
+export const FILL_WAIT_EXTRA_PIECE_MS = 1_600;
+export const FILL_WAIT_EXTRA_MAX_MS = 5_000;
+// The longest single pause inside the extra time: how late a loss stop or lost live updates can be seen (an update for a moved stock wakes the
+// wait at once). No request is made at a turn.
+export const FILL_WAIT_EXTRA_LOOK_MS = 100;
+export type ExtraWaitEnd = "all sold" | "no recent piece" | "the 5-second limit" | "the wake-up cap" | "a sale that goes first" | "live updates lost";
 // A quote older than this is not used (the position takes today's path). Michael's decision of 2026-11-19 (about 11:20 AM CT): 30 s, was 5 s.
 // The age is that of the feed's own last quote change, not of the read: on the free IEX feed, at the 10:30 close-out of 2026-11-19, 6 of 10
 // brackets had quotes 5.5 to 94 s old in a read made at the move. Relying on the fallback: the stop stays live while the move waits, a limit

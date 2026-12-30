@@ -57,6 +57,7 @@ export const STORED_INFO_EVENTS = new Set([
   // shared request budget had no room; a refusal by the sell gate.
   "take_profit_moved",
   "move_wait_cap_reached", // Michael's answer of 2026-12-08 (evening): a fill wait ended by its wake-up cap, not its clock (records only)
+  "fill_wait_extra", // Michael's yes of 2026-12-29 (entry 244): each use of the fill wait's extra time at a scheduled close-out (records only)
   // The exit pair (Michael's approval of 2026-11-21; group 2, round 1): its refusals, a pair seen broken (answer 3) and its rest cancelled,
   // one found broken at start-up, and the day's switch (on or off), so the end-of-day review can count them from the run log.
   "exit_pair_refused",
