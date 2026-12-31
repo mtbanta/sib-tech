@@ -200,3 +200,42 @@ It replaces the handoff of 5:12 PM CT. Paper trading only; research input for a 
 > Then send me one message: a table of the parts (dollars, cents a trade, percent), the break-even figure, the three findings, how sure you are, and "safe to clear".
 
 **Builder's reading (not Michael's words):** a one-time, read-only analysis; it adds no decision to the decisions file. The yes to pushing covers this work's commits on `main` (the report, the script, the log and the handoff), nothing else.
+
+## The trade costs analysis: done, group 2 PASS in round 3 (written 6:30 PM CT Wednesday 2026-12-30, by `date` 19:29 Eastern)
+
+The report is `builds/c2-analysis-2026-12-30-trade-costs.md`. Read only; no worker code, setting, order or deploy changed. Research input for a human decision, never an instruction to act.
+
+- **The numbers (measured unless marked):** 488 trades on 8 days (2026-12-18 to 12-30), 99,360.55 dollars bought, -45.86 before fees. Every trade matched and priced; every day ties to Alpaca's fills and that day's review to the cent. Buying spread -38.94, price movement +24.395, selling spread -18.635, stop slippage -12.68, fees -2.17 (Wednesday's 0.27 estimated). Round-trip cost 72.43 dollars, 0.073% of the money traded: the break-even move.
+- **Data:** Alpaca's free plan gives consolidated ("sip") history once it is 15 minutes old. Nothing was bought.
+- **Scripts, in `builds/session-tools/`:** `trade-costs-fetch.mjs` (the reads), `trade-costs.mjs` (the tables, no network), `trade-costs-core.mjs` (the arithmetic). What bounds the fetch: 4 tries a request, waits of 2, 4 and 8 s, 350 ms between market-data requests and 2 s between account requests, 50 pages a list, 45 minutes a run, and no reads from 7:30 AM to 3:30 PM CT on weekdays.
+- **Review, group 2, three rounds:**
+  - Round 1 on `ee36ac4`: CHANGES REQUIRED. 43 trades recomputed from the reviewer's own reads, all equal. Four claims in words went too far or lacked their marks.
+  - Round 2 on `93c23c6`: CHANGES REQUIRED. All 488 trades recomputed from the kept data, all equal. Finding 3's new headline overstated.
+  - Round 3 on `eeb58a1`: PASS. All 488 again equal. Three wording notes left as they are; the report was not changed after the PASS.
+- **Found between rounds 2 and 3 by the builder's advisor, not by a reviewer:** the headline table's rounded parts added to -45.87, so two parts now show a tenth of a cent; and the capped-entries section now states its wide band and that 38 of the 39 market orders over 0.5% were one stock (JEM).
+- **Slips:** early commands this session used `cd` with chained commands, and one used a shell loop, against the one-plain-command rule; stopped once entries 123 and 128 were read. **Guard refusals: 1**, the builder reading its own background command's output file (rule d); not worked around. The reviewers had none.
+
+## Handoff for the next session (written 6:30 PM CT Wednesday 2026-12-30, by `date` 19:29 Eastern)
+
+It replaces the handoff of 5:31 PM CT. Paper trading only; research input for a human decision, never an instruction to act.
+
+**1. THURSDAY 2026-12-31'S THREE WAITS: NOT STARTED. Start them before 10:25 AM CT Thursday.** A regular day (close-out 2:45 PM). Copy `builds/session-tools/phase-wait.mjs` into the session's own scratch folder, then start each as its own background command, no trailing `&`, with that folder's full path in place of SCRATCH (times are UTC):
+- `node SCRATCH/phase-wait.mjs thu-midday 2026-12-31 midday 2026-12-31T16:30:30Z 30 300 2026-12-31T19:30:00Z 2026-12-31T19:32:00Z` (then `builds/midday-review-brief.md`);
+- `node SCRATCH/phase-wait.mjs thu-midday2 2026-12-31 midday2 2026-12-31T18:30:30Z 30 300 2026-12-31T20:30:00Z 2026-12-31T20:32:00Z` (the same brief);
+- `node SCRATCH/phase-wait.mjs thu-eod 2026-12-31 summary 2026-12-31T21:05:30Z 30 300 2027-01-01T03:00:00Z 2027-01-01T03:02:00Z` (then `builds/daily-review-brief.md`).
+
+**2. `go` on Thursday:** it works until about 12:29:50 PM CT since v85, if the 10:30 list was in place by 12:20 and the worker does not restart after 12:20. With no `go` by 12:30: no 12:30 list, no alert, the first pause stays on, and a later `go` (until 2:00 PM) trades the 10:30 list.
+
+**3. Live: v85** (`main` at `b68ecf4`), not traded yet; its first session is Thursday. Rollback goes to `rollback-v84` (`3503d3b`), then `rollback-v83`, `rollback-v82`, `rollback-v81`. In market hours any deploy or rollback needs Michael's written yes. Nothing waits to be merged or deployed.
+
+**4. Thursday is approved:** position 500 (a stress test), loss stop 500, 100 orders a minute, borrowing cap 1; bracket 1/2, exit pairs on, capped 0.20, trail uncapped. Thursday evening's post will suggest 500 again. Friday 2027-01-01 has no session.
+
+**5. For Thursday's reviews:** the 500-dollar items and the 12:30 list note at the top of both briefs (entry 245); entry 244's item 6 at every close-out; option Q cases that needed a second look; do not reuse the close-out line of Monday's `analyze.mjs`.
+
+**6. The trade costs report, if Michael asks to go on with it:**
+- **Adding Thursday as its own group:** after about 7:30 PM CT, follow the header of `builds/session-tools/trade-costs-fetch.mjs`, then run `trade-costs.mjs` with "500 dollars a position=2026-12-31". The kept data is only in this session's scratch folder; if it is gone, the older days must be read again (about 2 minutes a day) or Thursday reported alone.
+- **Wednesday's fee** is 0.27 dollars, estimated; Alpaca had not posted it at 6:25 PM CT. A later run replaces it in the tables, but the figures typed in the hand-written part (2.17, 72.43 and "estimated") must be checked by hand.
+
+**7. Waiting for Michael, nothing built:** Thursday 2026-12-24's half-day proposals and the runbook's seven notes (group 2); sending the questions to Alpaca and Anthropic (test B is on hold until Alpaca answers).
+
+**8. Disk and processes:** 71 GB free. The review folders are deleted; the kept data for the report stays in this session's scratch folder. No process or wait of this session is running. The logs were archived earlier this evening (split 40 and PROJECT_STATE split 34). PROJECT_STATE.md was not updated for this analysis, because Michael's yes to the push names only the report, the script, the log and the handoff.
