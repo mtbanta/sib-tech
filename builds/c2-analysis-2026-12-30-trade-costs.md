@@ -15,20 +15,20 @@ Research input for a human decision, never an instruction to act. Paper trading 
 | Part (all measured, except part of the fees) | Dollars | Cents a trade, average | Cents a trade, median | Percent of the money traded | Percent, median trade |
 |---|---:|---:|---:|---:|---:|
 | Buying spread | -38.94 | -8.0 | -6.5 | -0.039% | -0.032% |
-| Price movement | +24.39 | +5.0 | -2.0 | +0.025% | -0.010% |
-| Selling spread (sales other than stops) | -18.64 | -3.8 | -2.0 | -0.019% | -0.011% |
+| Price movement | +24.395 | +5.0 | -2.0 | +0.025% | -0.010% |
+| Selling spread (sales other than stops) | -18.635 | -3.8 | -2.0 | -0.019% | -0.011% |
 | Stop slippage (stop sales) | -12.68 | -2.6 | 0.0 | -0.013% | 0.000% |
 | **Result before fees** | **-45.86** | **-9.4** | **-17.0** | **-0.046%** | **-0.081%** |
 | Fees | -2.17 | -0.4 | -0.5 | -0.002% | -0.002% |
 | **Round-trip cost** (both spreads, stop slippage, fees) | **-72.43** | **-14.8** | **-11.5** | **-0.073%** | **-0.056%** |
 
-A minus sign means the part took money away. The first four rows add up to the result before fees exactly, in every trade. Medians do not add up; that is normal. "Money traded" is what was paid for the shares, counted once a trade.
+A minus sign means the part took money away. The first four rows add up to the result before fees exactly, in total and in every trade (two are shown to a tenth of a cent for that; the script's tables below round them to 24.39 and -18.64). Medians do not add up; that is normal. "Money traded" is what was paid for the shares, counted once a trade.
 
 ## The three findings that matter most for a real strategy
 
 1. **The cost is small but real, and far easier to measure than an edge.** Break-even is about 0.07%. It was between 0.053% and 0.095% on every one of the 8 days. The price movement ran from -0.184% to +0.537% on those same days. One trade's result varies by about 0.81%, so an average edge of 0.10% after costs would need roughly 265 independent trades to show, and 0.05% roughly 1,060 (estimated). Even that many would show the edge only about half the time, and these trades are not independent (the 8 days suggest roughly 2.5 times as many trades), so plan for far more (estimated).
 2. **The spread of the stock bought matters most for the cost; the session hardly does.** With a spread under 0.10% the round trip cost 0.050%; from 0.10 to 0.25%, 0.123%; at 0.25% and over, 0.288% (only 16 trades). Shares over 100 dollars cost 0.099%, about double the 20 to 100 dollar bands. The 9:00 and 9:01 minutes together cost no more than the rest of session 1 (0.076% against 0.077%), though 9:01 alone was 0.090% and 9:00 alone 0.070%. Two limits: part of the link is automatic, because the spread at the buy is itself part of the cost, and nothing before 9:00 AM CT was traded.
-3. **Costs turned a small gain into a loss, and the big swings came from the trades that hit the first stop.** The price movement made 24.39 dollars and the costs took 72.43. By outcome, the 106 trades sold by the first stop lost 232.03 and the other 382 made 186.17. Of the 264 losers, 148 were never up even 0.25%; of the 106, 35 were. This is a split by how trades ended, which nobody knows when buying, so it does not show that those losses could be avoided. That better entries would help more than cheaper fills is a guess; this data does not test it.
+3. **Costs turned a small gain into a loss, and the first-stop trades lost more than all the others made.** The price movement made 24.39 dollars and the costs took 72.43. By outcome, the 106 trades sold by the first stop lost 232.03 and the other 382 made 186.17. Of the 264 losers, 148 were never up even 0.25%. Of the 106 first stops, 71 were never up 0.25% and 35 were. This is a split by how trades ended, which nobody knows when buying, so it does not show that those losses could be avoided. That better entries would help more than cheaper fills is a guess; this data does not test it.
 
 ## Break-even
 
@@ -56,7 +56,7 @@ A minus sign means the part took money away. The first four rows add up to the r
 | 1% | 116 | 12 | -6.56 dollars |
 
 - **Most of the 52 follow from the settings:** 40 left by a raised stop. Trailing starts at a 0.50% gain and sits 1% below the price, so the first raise puts the stop about 0.5% below the buy price.
-- **The 13 partly bought entries never had their stop raised;** they kept their first exits. Two of them, CRWV on 12-18 (-2.04) and TPR on 12-21 (-1.39), are 3.43 of the 6.56 dollars in the 1% row.
+- **The 13 partly bought entries never had their stop raised;** they kept their first exits. Three of them are in the 1% row: CRWV on 12-18 (-2.04), TPR on 12-21 (-1.39) and DXCM on 12-21 (-0.08), together 3.51 of its 6.56 dollars.
 - **This is not what tighter trailing would gain.** It leaves out what tighter stops would have cut from the winners.
 - "Up" means the highest consolidated trade price against the buy price (measured). It is not a price we could surely have sold at; the bid was about half a spread lower.
 
@@ -66,11 +66,11 @@ A minus sign means the part took money away. The first four rows add up to the r
 - **It cost nothing against the old stop price: no share was sold below it.** The shares sold for 111.77 dollars more in all than their old stops would have given. That is because prices were well above the stops, not because the gap is safe.
 - **A closer test:** the middle price moved by -0.36 dollars in all between the stops ending and the sales. That is close to nothing.
 - This covers only shares sold in the gap, as asked. Gaps that ended with a new stop in place are not in it.
-- These 8 days hold no sharp fall inside those seconds, which is the case that matters.
+- The worst fall in the middle price between a stop ending and its sale was 0.088% (measured at the two ends, not in between). The case that matters is a sharp fall inside those seconds, and this data does not test it.
 
 ## Capped entries against the market orders of 2026-12-02
 
-**Yes, they were cheaper, but mostly because the stocks were different.** The market orders are those of 2026-12-01 and 12-02 from 9:00 AM CT on, read again with the same method.
+**Yes, they were cheaper, but mostly because the stocks were different** (the builder's reading of the figures below). The market orders in the table are those of 2026-12-01 and 12-02 from 9:00 AM CT on, read again with the same method.
 
 | | Entries | Buy above signal, of the money | Median | Worst | Over 0.5% |
 |---|---:|---:|---:|---:|---:|
@@ -78,8 +78,9 @@ A minus sign means the part took money away. The first four rows add up to the r
 | Market, 2026-12-01 and 12-02 | 191 | 0.312% | 0.133% | 4.337% | 39 |
 | Market, without JEM (72 of the 191) | 119 | 0.094% | 0.061% | 0.782% | 1 |
 
-- **At the same spread, a typical capped entry cost about the same:** in the 0.10 to 0.25% band the median was 0.059% capped and 0.064% market. Below 0.10% it was 0.020% and 0.036%, but the capped entries' quoted spreads were also tighter there (0.046% against 0.071%). The capped days simply traded tighter stocks (median spread 0.064% against 0.282%).
-- **What the cap itself does is stop the rare bad fill,** by design: the limit was at most 0.28% above the signal (0.20%, rounded to the cent). No capped entry was over 0.5%; 39 market orders were.
+- **Against the 2026-12-02 report itself** (4,326 market entries on 12 days, all session): its median was 0.069% above the signal, against 0.025% capped; 2.9% of them were over 0.5%, against none; its worst was 4.53%, against 0.226%.
+- **Where the spreads were alike, a typical capped entry cost about the same:** in the 0.10 to 0.25% band the median was 0.059% capped and 0.064% market. Below 0.10% it was 0.020% and 0.036%, but the capped entries' quoted spreads were also tighter there (0.046% against 0.071%). At 0.25% and over the medians were 0.133% capped (16 entries) and 0.391% market (101 entries), but that is not like for like: the median quoted spreads there were 0.297% and 0.912%. Overall the capped days traded tighter stocks (median spread 0.064% against 0.282%).
+- **What the cap itself does is stop the rare bad fill,** by design: the limit was at most 0.28% above the signal (0.20%, rounded to the cent). No capped entry was over 0.5%; 39 of the 191 market orders were, but 38 of those were one stock, JEM.
 - **What it costs:** 6 of 494 entries bought nothing and 13 were bought only in part. What those would have earned is not measured.
 - The earlier report's 12 days cost 0.047% to 0.355% a day on the same measure, 0.09% to 0.12% on most.
 
@@ -89,10 +90,10 @@ A minus sign means the part took money away. The first four rows add up to the r
 - **The movement and the result are not firm.** 488 trades is really 8 days and 341 pairs of a day and a stock. The result's middle 95% runs from -0.145% to +0.085%, so it cannot be told apart from zero.
 - **The small groups are weak:** 16 wide-spread trades, 66 in session 3, 5 trades sold by a market sale or in more than one way.
 - **These are the stocks one list rule picked, in one stretch around Christmas, with positions of at most 250 dollars.** Another strategy's stocks will have other spreads.
-- **Fills:** by Alpaca's own description (its blog and its staff's forum posts, seen in a web search on 2026-12-30, not measured here), paper takes no account of an order's effect on the price, its place in line, price slips from delay, or how much is on offer. These orders were small: in the reviewer's sample, none of 172 fills was larger than the size shown. So the data says nothing about larger orders or thin quotes. Live, a stop in a fast market can sell well below the bid shown. How much worse is a guess until live fills exist; it is the first thing to measure.
+- **Fills:** by Alpaca's own description ([its blog](https://alpaca.markets/blog/paper-trading-and-live-portfolio-monitoring-now-available-in-chatgpt-with-alpaca/) and its forum, [on slippage](https://forum.alpaca.markets/t/slippage-paper-trading-vs-real-trading/2801) and [on partial fills](https://forum.alpaca.markets/t/alpaca-paper-trading-partial-order-fill/2683), seen as web search summaries on 2026-12-30, not measured here), paper takes no account of an order's effect on the price, its place in line, price slips from delay, or how much is on offer. These orders were small: in a sample checked in review round 1, not by the script, none of 172 fills was larger than the size shown. So the data says nothing about larger orders or thin quotes. Live, a stop in a fast market can sell well below the bid shown. How much worse is a guess until live fills exist; it is the first thing to measure.
 - **Partial fills:** by the same description, paper cuts some orders into random pieces (190 of the 488 buys and 189 of the sales came in pieces). That says little about live. On positions of a few shares, live fills are often whole (guess).
 - **Spread:** the quotes are the real consolidated ones, so the spread is the most trustworthy part here. Live orders sometimes fill inside it, which would lower the cost (guess).
-- **Fees:** the paper account is charged the real rates, except that the FINRA fee is paused until 2026-12-31. From 2027-01-01 it would have added 0.43 dollars, 0.0004% (estimated).
+- **Fees:** Alpaca's own description says paper does not model regulatory fees, but this paper account is charged them: the posted amounts are what is used here. The FINRA fee is paused until 2026-12-31. From 2027-01-01 it would have added 0.43 dollars, 0.0004% (estimated).
 - **Position size:** at 500 dollars from 2026-12-31, the percent costs should stay about the same on paper (guess; the script reports that day as its own group).
 
 ## Method
