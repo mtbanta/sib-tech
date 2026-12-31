@@ -158,3 +158,45 @@ It replaces the handoff of 5:12 PM CT. Paper trading only; research input for a 
 **6. Waiting for Michael, nothing built:** Thursday 2026-12-24's half-day proposals and the runbook's seven notes (group 2); sending the questions to Alpaca and Anthropic (test B is on hold until Alpaca answers). Closed tonight: a `go` in the last 5 seconds, and the loss stop during a close-out's first 3 seconds.
 
 **7. Disk and processes:** 72 GB free. This session's worktrees, clones and review copies are deleted, and no process or wait of it is running. The logs were archived at this wrap-up (split 40 and PROJECT_STATE split 34), so the next session need not split them at its start.
+
+## New session: Michael's instructions, the trade costs analysis (Wednesday 2026-12-30, evening; received about 5:33 PM CT by `date` 18:33 Eastern), saved verbatim
+
+> New session, Wednesday 2026-12-30, evening. Paper trading only. Live is v85. This is a read-only analysis: no code, setting, order or deploy changes.
+>
+> Read CLAUDE.md, PROJECT_STATE.md's resume note, builds/c2-decisions-index.md and the last handoff in builds/build-c2-log.md. Read the full decisions entries for "reviews", and builds/c2-analysis-2026-12-02-entry-slippage.md for its method and definitions. Save this message word for word.
+>
+> Goal: show where the money goes on every trade since 2026-12-18, so the strategy chat knows what a real strategy must earn to cover its costs. This is not for tuning the placeholder.
+>
+> 1. Trades: every position from 2026-12-18 to 2026-12-30, matched buy to sell from Alpaca's fills. Totals must match each day's result to the cent. List any trade you can't match or price.
+>
+> 2. Split each trade into parts that add up exactly to its result before fees, using the middle of the consolidated bid and ask at each fill's own time (weighted by shares when it filled in pieces):
+> - Buying spread: the buy price against the middle price at the buy.
+> - Price movement: from the middle price at the buy to the middle price at the sale. For a stop sale, to the stop price instead.
+> - Selling spread: the middle price at the sale against the sale price (sales other than stops).
+> - Stop slippage: the stop price against the sale price (stop sales only). Say how much of it is spread and how much is the price moving.
+> Report fees apart. Also report, outside the sum, how far the buy price was from the signal price, and how much of that was spread and how much was movement.
+>
+> 3. Give each part in dollars, in cents a trade and as a percent of the money traded, with the median as well as the total. Break it down by:
+> - day and session
+> - how it was sold: first stop, raised stop, close-out
+> - the 9:00 and 9:01 minutes against the rest of session 1
+> - narrow, medium and wide spreads, and share price bands
+>
+> 4. Also answer:
+> - The average round-trip cost (both spreads, stop slippage and fees) as a percent. How far must an average trade move in our favor to break even?
+> - How many trades were up at least 0.5% at some point and still lost, and what did that cost? The same for 1%.
+> - What did time without a stop cost: for shares sold while no stop was in place, the sale price against the stop price that had been there.
+> - Are capped entries cheaper than the market orders measured on 2026-12-02?
+> - Which three findings matter most for a real strategy?
+>
+> 5. Mark every figure measured, estimated or guessed. Say how sure the results are given the number of trades, and what paper trading can't show about live costs (fills, partial fills, spread).
+>
+> 6. Limits: read only, with the market closed. Stop any reads before 7:30 AM CT Thursday. Use Alpaca's historical market data through a script with pauses between requests, a limit on retries and growing waits. If the consolidated data isn't available without a paid plan, stop and tell me what is, with pricing. Never print account fields or activity descriptions.
+>
+> 7. Save the report as builds/c2-analysis-2026-12-30-trade-costs.md, and keep the script in builds/session-tools so later days can be added, 2026-12-31 as its own group because positions are 500 dollars from then. One group 2 review, up to three rounds: it recomputes at least 20 trades on its own and checks that the parts add up.
+>
+> 8. Log it, update the handoff (keep Thursday's three wait commands at the top) and commit. I approve pushing this work's commits on main to GitHub: the report, the script, the log and the handoff. Fetch first and require "SECRET SCAN (push): clean". If the push is refused, stop and send me the exact refusal.
+>
+> Then send me one message: a table of the parts (dollars, cents a trade, percent), the break-even figure, the three findings, how sure you are, and "safe to clear".
+
+**Builder's reading (not Michael's words):** a one-time, read-only analysis; it adds no decision to the decisions file. The yes to pushing covers this work's commits on `main` (the report, the script, the log and the handoff), nothing else.
