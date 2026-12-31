@@ -179,8 +179,9 @@ export function resampleRatio(groups, num, den, draws = 4000, seed = 20261230) {
   return [quantile(out, 0.025), quantile(out, 0.975)];
 }
 
-// Trade conditions that do not count toward a high or a low on the consolidated tape (odd lots, average price, out of sequence, contingent and
-// the like): a print with any of these is left out of the "was it ever up" check, as the bars leave them out.
+// Trade conditions left out of the "was it ever up" check: odd lots, average price, out of sequence, contingent and the like. This is the
+// builder's cautious list, not the tape's official one: a few of them (perhaps Z, G, 4 and P) may count toward the official high, and so may be
+// in the bars. It touches only the first and last minute of a trade, and can only make a peak lower.
 const NOT_HIGH = new Set(["I", "B", "W", "C", "H", "M", "Q", "N", "P", "R", "T", "U", "V", "Z", "4", "7", "G"]);
 export const countsForHigh = (t) => !(t.c ?? []).some((c) => NOT_HIGH.has(c));
 

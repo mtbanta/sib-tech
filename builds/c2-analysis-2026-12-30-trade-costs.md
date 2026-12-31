@@ -2,7 +2,7 @@
 
 Research input for a human decision, never an instruction to act. Paper trading only. Read only: nothing was built into the worker, changed, sent or ordered. Written on Wednesday 2026-12-30, evening, for the strategy chat. It is not for tuning the placeholder strategy.
 
-**Measured** means read from a record or worked out exactly from records. **Estimated** means it rests on a formula or an assumption, named beside it. **Guess** means neither.
+**Every figure in this file is measured unless it is marked otherwise, here or beside it.** Measured means read from a record or worked out exactly from records. Estimated means it rests on a formula or an assumption. Guess means neither. Always estimated: every "middle 95%" range, every number of trades needed to show an edge, and any fee marked so. The three findings are the builder's reading of measured figures; where one goes past them it says so.
 
 ## In short
 
@@ -10,7 +10,7 @@ Research input for a human decision, never an instruction to act. Paper trading 
 - **The average round trip cost 0.073% of the money traded** (measured; today's fee estimated), 14.8 cents on an average trade of 204 dollars. **So an average trade must move about 0.073% in our favor just to break even.**
 - **The trades moved 0.025% in our favor on average**, about a third of that. Given the scatter, 0.025% cannot be told apart from zero.
 - **Almost all of the cost is the spread** (the gap between the bid and the ask). Fees were 0.002%.
-- **These costs are paper costs, so read them as a floor.** Paper filled 95% of bought shares exactly at the ask and 96% of sold shares exactly at the bid, however thin the quote.
+- **These are paper costs.** Paper filled 95% of bought shares exactly at the ask and 96% of sold shares exactly at the bid. Live could cost more (fast stops, larger orders) or less (fills inside the spread). Which one wins is a guess until live fills exist.
 
 | Part (all measured, except part of the fees) | Dollars | Cents a trade, average | Cents a trade, median | Percent of the money traded | Percent, median trade |
 |---|---:|---:|---:|---:|---:|
@@ -26,9 +26,9 @@ A minus sign means the part took money away. The first four rows add up to the r
 
 ## The three findings that matter most for a real strategy
 
-1. **The cost is small but real, and far easier to measure than an edge.** Break-even is about 0.07%. It was between 0.053% and 0.095% on every one of the 8 days. The price movement ran from -0.184% to +0.537% on those same days. One trade's result varies by about 0.81%, so an average edge of 0.10% after costs would need roughly 265 independent trades to show, and 0.05% roughly 1,060 (estimated). These trades are not independent, so the true numbers are higher.
-2. **Which stock is bought sets the cost, not when.** With a spread under 0.10% the round trip cost 0.050%; from 0.10 to 0.25%, 0.123%; at 0.25% and over, 0.288% (only 16 trades). Shares over 100 dollars cost 0.099%, about double the 20 to 100 dollar bands. The busy 9:00 and 9:01 minutes cost no more than the rest of session 1 (0.076% against 0.077%).
-3. **What decides the result is how many trades go straight to the first stop.** Those 106 trades lost 232.03 dollars. The other 382 made 186.17. Of the 264 losers, 148 were never up even 0.25%. Trades that were up at least 0.5% and still lost cost only 36.56. So better entries are worth far more than cheaper fills or tighter trailing, though this data cannot say which entries would be better.
+1. **The cost is small but real, and far easier to measure than an edge.** Break-even is about 0.07%. It was between 0.053% and 0.095% on every one of the 8 days. The price movement ran from -0.184% to +0.537% on those same days. One trade's result varies by about 0.81%, so an average edge of 0.10% after costs would need roughly 265 independent trades to show, and 0.05% roughly 1,060 (estimated). Even that many would show the edge only about half the time, and these trades are not independent (the 8 days suggest roughly 2.5 times as many trades), so plan for far more (estimated).
+2. **The spread of the stock bought matters most for the cost; the session hardly does.** With a spread under 0.10% the round trip cost 0.050%; from 0.10 to 0.25%, 0.123%; at 0.25% and over, 0.288% (only 16 trades). Shares over 100 dollars cost 0.099%, about double the 20 to 100 dollar bands. The 9:00 and 9:01 minutes together cost no more than the rest of session 1 (0.076% against 0.077%), though 9:01 alone was 0.090% and 9:00 alone 0.070%. Two limits: part of the link is automatic, because the spread at the buy is itself part of the cost, and nothing before 9:00 AM CT was traded.
+3. **Costs turned a small gain into a loss, and the big swings came from the trades that hit the first stop.** The price movement made 24.39 dollars and the costs took 72.43. By outcome, the 106 trades sold by the first stop lost 232.03 and the other 382 made 186.17. Of the 264 losers, 148 were never up even 0.25%; of the 106, 35 were. This is a split by how trades ended, which nobody knows when buying, so it does not show that those losses could be avoided. That better entries would help more than cheaper fills is a guess; this data does not test it.
 
 ## Break-even
 
@@ -56,6 +56,8 @@ A minus sign means the part took money away. The first four rows add up to the r
 | 1% | 116 | 12 | -6.56 dollars |
 
 - **Most of the 52 follow from the settings:** 40 left by a raised stop. Trailing starts at a 0.50% gain and sits 1% below the price, so the first raise puts the stop about 0.5% below the buy price.
+- **The 13 partly bought entries never had their stop raised;** they kept their first exits. Two of them, CRWV on 12-18 (-2.04) and TPR on 12-21 (-1.39), are 3.43 of the 6.56 dollars in the 1% row.
+- **This is not what tighter trailing would gain.** It leaves out what tighter stops would have cut from the winners.
 - "Up" means the highest consolidated trade price against the buy price (measured). It is not a price we could surely have sold at; the bid was about half a spread lower.
 
 ## Time without a stop
@@ -63,7 +65,8 @@ A minus sign means the part took money away. The first four rows add up to the r
 - **368 shares in 113 trades were sold while no stop was in place, nearly all in close-outs** (measured). The median time was 1.33 seconds and the longest 24 seconds.
 - **It cost nothing against the old stop price: no share was sold below it.** The shares sold for 111.77 dollars more in all than their old stops would have given. That is because prices were well above the stops, not because the gap is safe.
 - **A closer test:** the middle price moved by -0.36 dollars in all between the stops ending and the sales. That is close to nothing.
-- 8 calm days cannot show the case that matters: a sharp fall inside those seconds.
+- This covers only shares sold in the gap, as asked. Gaps that ended with a new stop in place are not in it.
+- These 8 days hold no sharp fall inside those seconds, which is the case that matters.
 
 ## Capped entries against the market orders of 2026-12-02
 
@@ -82,12 +85,12 @@ A minus sign means the part took money away. The first four rows add up to the r
 
 ## How sure, and what paper cannot show
 
-- **The cost figures are firm for these stocks on paper.** They barely move between days.
+- **The cost figures are firm for these stocks on paper.** The daily cost ran from 0.053% to 0.095%, far steadier than the price movement. Eight days is few for the ranges given, so they are probably too narrow.
 - **The movement and the result are not firm.** 488 trades is really 8 days and 341 pairs of a day and a stock. The result's middle 95% runs from -0.145% to +0.085%, so it cannot be told apart from zero.
 - **The small groups are weak:** 16 wide-spread trades, 66 in session 3, 5 trades sold by a market sale or in more than one way.
-- **These are the stocks one list rule picked, in one calm holiday stretch, with positions of at most 250 dollars.** Another strategy's stocks will have other spreads.
-- **Fills:** paper fills at the quoted price, takes no account of who is ahead in line, and never moves the price. Live, a stop in a fast market can sell well below the bid shown. How much worse is a guess until live fills exist; it is the first thing to measure.
-- **Partial fills:** paper cuts orders into pieces by its own rule (190 of the 488 buys and 189 of the sales came in pieces). That says little about live. On positions of a few shares, live fills are often whole (guess).
+- **These are the stocks one list rule picked, in one stretch around Christmas, with positions of at most 250 dollars.** Another strategy's stocks will have other spreads.
+- **Fills:** by Alpaca's own description (its blog and its staff's forum posts, seen in a web search on 2026-12-30, not measured here), paper takes no account of an order's effect on the price, its place in line, price slips from delay, or how much is on offer. These orders were small: in the reviewer's sample, none of 172 fills was larger than the size shown. So the data says nothing about larger orders or thin quotes. Live, a stop in a fast market can sell well below the bid shown. How much worse is a guess until live fills exist; it is the first thing to measure.
+- **Partial fills:** by the same description, paper cuts some orders into random pieces (190 of the 488 buys and 189 of the sales came in pieces). That says little about live. On positions of a few shares, live fills are often whole (guess).
 - **Spread:** the quotes are the real consolidated ones, so the spread is the most trustworthy part here. Live orders sometimes fill inside it, which would lower the cost (guess).
 - **Fees:** the paper account is charged the real rates, except that the FINRA fee is paused until 2026-12-31. From 2027-01-01 it would have added 0.43 dollars, 0.0004% (estimated).
 - **Position size:** at 500 dollars from 2026-12-31, the percent costs should stay about the same on paper (guess; the script reports that day as its own group).
@@ -100,7 +103,7 @@ A minus sign means the part took money away. The first four rows add up to the r
 - **Fees:** Alpaca's posted amounts, shared by sale value. Wednesday 2026-12-30's 0.27 dollars is estimated from the worker's own formula, because Alpaca had not posted it yet.
 - **Peak:** consolidated one-minute highs for whole minutes, single trades for the first and last minute.
 - **Bands** were fixed before the results, from the 2026-12-02 report's own edges. "bp" is a hundredth of a percent.
-- **Settings** were the same on all 8 days: stop 1%, take-profit out of reach (uncapped trail), trail from +0.50% at 1% distance, capped 0.20%.
+- **Settings** were the same on all 8 days: stop 1%, take-profit out of reach (uncapped trail), trail from +0.50% at 1% distance, capped 0.20%. The 13 partly bought entries were not trailed.
 - **Scripts:** `builds/session-tools/trade-costs-fetch.mjs` (reads, with its limits and how to add a day), `trade-costs.mjs` (the tables, no network) and `trade-costs-core.mjs` (the arithmetic, which stops if any trade's parts do not add up).
 
 The rest of this file is the script's own output: every breakdown, then every trade.

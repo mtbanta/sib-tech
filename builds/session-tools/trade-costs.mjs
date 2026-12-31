@@ -6,6 +6,8 @@
 // Usage: node /Users/mtbanta/Projects/sib-tech/builds/session-tools/trade-costs.mjs FOLDER OUT_FILE "250 dollars=2026-12-18,2026-12-21,..." ["500 dollars=2026-12-31"] [market=2026-12-01,2026-12-02]
 //   FOLDER: the folder in your scratch folder that trade-costs-fetch.mjs filled. OUT_FILE: a markdown file in it, for the tables.
 //   Each quoted NAME=DAYS is a group with its own set of tables. Days at 500 dollars a position (from 2026-12-31) go in a group of their own.
+//   The tables are not put in the report by themselves: paste OUT_FILE below the line "---" in the report (a new group goes after the older
+//   ones), and write the part above it by hand.
 //   market=DAYS: days of market-order entries (fetched with the word buys-only) for the entry comparison.
 //
 // A trade is one position: a stock from no shares held back to no shares held, matched from Alpaca's fills. The parts are contributions to the

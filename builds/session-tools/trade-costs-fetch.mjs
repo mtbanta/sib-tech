@@ -16,6 +16,8 @@
 //  2. node /Users/mtbanta/Projects/sib-tech/builds/session-tools/trade-costs-fetch.mjs /private/tmp/claude-501/s/.../scratchpad/tc 2026-12-31
 //     (add the word buys-only to read only what the entry comparison needs)
 //  3. node /Users/mtbanta/Projects/sib-tech/builds/session-tools/trade-costs.mjs (see its own header)
+// cache.json and the order files live only in the scratch folder. If they are gone, a later session either reports only the new day, or reads
+// the older days again (steps 1 and 2 for each; 2026-12-01 and 2026-12-02 with buys-only), about 2 minutes a day.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { countsForHigh, lastGoodQuote, matchPositions, stopGoneAt, toU, tUs } from "./trade-costs-core.mjs";
@@ -61,10 +63,15 @@ async function get(kind, url) {
   }
   throw new Error("unreachable");
 }
-// Up to 6 requests in flight; the pace above still holds.
+// Up to 6 requests in flight; the pace above still holds. When one fails for good no new item starts, the ones in flight finish (and are
+// kept), and then the run stops with that error.
 async function pool(items, work) {
   let i = 0;
-  await Promise.all(Array.from({ length: 6 }, async () => { while (i < items.length) await work(items[i++]); }));
+  let failed = null;
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    while (!failed && i < items.length) { try { await work(items[i++]); } catch (e) { failed ??= e; } }
+  }));
+  if (failed) throw failed;
 }
 const DATA = "https://data.alpaca.markets/v2/stocks";
 const ACT = "https://paper-api.alpaca.markets/v2/account/activities";
