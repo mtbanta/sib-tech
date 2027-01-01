@@ -1,6 +1,8 @@
-# Where the money goes on every trade, 2026-12-18 to 2026-12-30
+# Where the money goes on every trade, 2026-12-18 to 2026-12-30, with 2026-12-31 as its own group
 
 Research input for a human decision, never an instruction to act. Paper trading only. Read only: nothing was built into the worker, changed, sent or ordered. Written on Wednesday 2026-12-30, evening, for the strategy chat. It is not for tuning the placeholder strategy.
+
+**Added on Friday 2027-01-01: Thursday 2026-12-31, the first day at 500 dollars a position,** in the section "Thursday 2026-12-31: 500 dollars a position" below and as a second set of tables at the end. Everything else in this hand-written part is about the eight 250-dollar days and is unchanged. Wednesday's fee, marked estimated below, has since been charged: 0.27 dollars, the same as the estimate.
 
 **Every figure in this file is measured unless it is marked otherwise, here or beside it.** Measured means read from a record or worked out exactly from records. Estimated means it rests on a formula or an assumption. Guess means neither. Always estimated: every "middle 95%" range, every number of trades needed to show an edge, and any fee marked so. The three findings are the builder's reading of measured figures; where one goes past them it says so.
 
@@ -107,7 +109,34 @@ A minus sign means the part took money away. The first four rows add up to the r
 - **Settings** were the same on all 8 days: stop 1%, take-profit out of reach (uncapped trail), trail from +0.50% at 1% distance, capped 0.20%. The 13 partly bought entries were not trailed.
 - **Scripts:** `builds/session-tools/trade-costs-fetch.mjs` (reads, with its limits and how to add a day), `trade-costs.mjs` (the tables, no network) and `trade-costs-core.mjs` (the arithmetic, which stops if any trade's parts do not add up).
 
-The rest of this file is the script's own output: every breakdown, then every trade.
+## Thursday 2026-12-31: 500 dollars a position
+
+Added on Friday 2027-01-01 by the builder with the same scripts and method; not separately reviewed. Measured unless marked. The older days were not read again.
+
+**The round trip cost 0.086% of the money traded, against 0.073% for the 250-dollar days.** One day cannot show that the size made the difference.
+
+| | 500 dollars (1 day) | 250 dollars (8 days) |
+|---|---:|---:|
+| Trades / dollars bought | 62 / 26,122.30 | 488 / 99,360.55 |
+| Buying spread | -0.052% | -0.039% |
+| Price movement | -0.371% | +0.025% |
+| Selling spread | -0.020% | -0.019% |
+| Stop slippage | -0.012% | -0.013% |
+| **Result before fees** | **-0.455% (-118.96 dollars)** | -0.046% (-45.86 dollars) |
+| Fees (Thursday's 0.55 dollars estimated) | -0.002% | -0.002% |
+| **Round-trip cost** | **-0.086% (-22.54 dollars)** | **-0.073%** (-72.43 dollars) |
+| Cents on an average trade | 36.3 (421 dollars) | 14.8 (204 dollars) |
+
+- **It is inside the normal spread of days.** The eight 250-dollar days ran from 0.053% to 0.095% each.
+- **The likely reason is dearer stocks, not larger orders** (inferred). The list's price ceiling follows the position size, so it rose from 250 to 500 dollars. The 17 trades in stocks over 250 dollars, which could not have been listed before, cost 0.117%. The other 45 cost 0.077%, close to 0.073%.
+- **Almost all of the day's loss was price movement:** -96.97 of -118.96 dollars. That is the market and the placeholder's entries, not cost.
+- **Stops:** 30 trades sold 219 shares by a stop, 3.06 dollars below the stop price in all. The worst was 0.46 (DDOG).
+- **Up, and still lost:** 25 trades were up at least 0.5%; 9 of them lost, 14.72 dollars. Of the 8 up at least 1%, none lost.
+- **Time without a stop:** 90 shares in 11 trades were sold in such a gap, none below the old stop.
+
+**How little one day can show:** the middle 95% for Thursday's cost, drawing stocks again, is 0.063% to 0.112% (estimated), which includes 0.073%. It leaves out how much days differ, so the true range is wider. Nothing here shows what 500 dollars costs live: paper does not model an order's effect on the price. Several more days at 500 would be needed before comparing the two sizes.
+
+The rest of this file is the script's own output: every breakdown, then every trade, first for the 250-dollar days and then for Thursday.
 
 ---
 
@@ -1204,6 +1233,455 @@ Dollars; the four parts add up to the result before fees (rounded here to a hund
 | 12-30 | 12:26:05 | ALAB | 1 | 195.2800 | -0.0950 | -0.0250 | -0.1500 | 0.0000 | -0.2700 | C | 9.7 | 0.09% |
 | 12-30 | 12:26:21 | RBRK | 1 | 165.8900 | -0.0600 | -0.0650 | -0.1450 | 0.0000 | -0.2700 | C | 7.2 | 0.02% |
 | 12-30 | 12:27:05 | BB | 17 | 14.5200 | -0.0850 | 0.3400 | -0.0850 | 0.0000 | 0.1700 | C | 6.9 | 0.21% |
+
+## Trades that could not be matched or priced, and other notes
+
+- None.
+
+# Group: 500 dollars a position (2026-12-31)
+
+## Check: each day's trades against the fills
+
+| Day | Fills | Entries sent | Trades | Bought ($) | Result from the trades ($) | Fills' cash flow ($) | Fees ($) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 2026-12-31 | 217 | 64 | 62 | 26122.30 | -118.9600 | -118.9600 | 0.55 (estimated) |
+| **All** | 217 | 64 | 62 | 26122.30 | -118.9600 | -118.9600 | 0.55 |
+
+## The parts, all trades
+
+| Part | Dollars | Cents a trade, average | Cents a trade, median | Percent of the money traded | Percent, median trade |
+|---|---:|---:|---:|---:|---:|
+| Buying spread | -13.61 | -22.0 | -17.5 | -0.052% | -0.047% |
+| Price movement | -96.97 | -156.4 | -227.8 | -0.371% | -0.577% |
+| Selling spread | -5.32 | -8.6 | -2.8 | -0.020% | -0.006% |
+| Stop slippage | -3.06 | -4.9 | 0.0 | -0.012% | 0.000% |
+| Result before fees | -118.96 | -191.9 | -235.0 | -0.455% | -0.639% |
+| Fees | -0.55 | -0.9 | -0.9 | -0.002% | -0.002% |
+| Result after fees | -119.51 | -192.8 | -235.9 | -0.458% | -0.641% |
+| Round-trip cost (both spreads, stop slippage, fees) | -22.54 | -36.3 | -29.1 | -0.086% | -0.081% |
+| The same cost, middle to middle (see the note) | -25.26 | -40.7 | -34.4 | -0.097% | -0.085% |
+
+Won 17, lost 45, even 0. Median trade: 434.68 dollars, 2 shares; 17 trades of 1 share. Bought in pieces 31, sold in pieces 28. Median spread at the buy 8.9 bp.
+
+Stop slippage: 30 trades, 219 shares. Total -3.06; spread -5.79; the price moving 2.73. As a percent of those shares' buy value (12644): -0.024%, -0.046%, 0.022%. Median a trade, cents: -9.5, -15.3, 4.3.
+Of the price moving, stop to middle at the trigger 2.79, and trigger to fill -0.06 (30 trades with both).
+Worst five: 12-31 DDOG -0.46; 12-31 DDOG -0.42; 12-31 FTNT -0.42; 12-31 ACN -0.40; 12-31 RBRK -0.37.
+
+## How sure: the middle 95% when whole days, or a day's trades in one stock, are drawn again
+
+| Figure, percent of the money traded | Measured | Days drawn again | Day and stock drawn again | Lowest day | Highest day |
+|---|---:|---|---|---:|---:|
+| Buying spread | -0.052% | one day only | -0.064% to -0.041% | -0.052% | -0.052% |
+| Price movement | -0.371% | one day only | -0.515% to -0.195% | -0.371% | -0.371% |
+| Selling spread | -0.020% | one day only | -0.028% to -0.014% | -0.020% | -0.020% |
+| Stop slippage | -0.012% | one day only | -0.025% to 0.001% | -0.012% | -0.012% |
+| Result before fees | -0.455% | one day only | -0.601% to -0.280% | -0.455% | -0.455% |
+| Fees | -0.002% | one day only | -0.002% to -0.002% | -0.002% | -0.002% |
+| Result after fees | -0.458% | one day only | -0.604% to -0.283% | -0.458% | -0.458% |
+| Round-trip cost | -0.086% | one day only | -0.112% to -0.063% | -0.086% | -0.086% |
+| Round-trip cost, middle to middle | -0.097% | one day only | -0.119% to -0.075% | -0.097% | -0.097% |
+
+1 days, 37 pairs of a day and a stock, 37 stocks.
+One trade's result varies by 0.67% (standard deviation). If trades were independent, an average edge of 0.05% would take about 718 trades to stand 2 standard errors from zero, 0.10% about 180, 0.20% about 45 (estimated).
+Shares sold: 412. The FINRA fee, back from 2027-01-01 at 0.000195 dollars a share, would have added 0.08 dollars (0.0003%; estimated).
+
+## Breakdowns
+
+Each cell: dollars, and in brackets the percent of that row's money traded.
+
+### By day
+
+| | Trades | Money traded ($) | Buying spread | Price movement | Selling spread | Stop slippage | Result before fees | Fees | Round-trip cost |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2026-12-31 | 62 | 26122 | -13.61 (-0.052%) | -96.97 (-0.371%) | -5.32 (-0.020%) | -3.06 (-0.012%) | -118.96 (-0.455%) | -0.55 (-0.002%) | -22.54 (-0.086%) |
+
+### By session (by the time of the signal)
+
+| | Trades | Money traded ($) | Buying spread | Price movement | Selling spread | Stop slippage | Result before fees | Fees | Round-trip cost |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| session 1 | 44 | 18556 | -10.04 (-0.054%) | -121.29 (-0.654%) | -2.81 (-0.015%) | -3.06 (-0.016%) | -137.21 (-0.739%) | -0.39 (-0.002%) | -16.31 (-0.088%) |
+| session 2 | 3 | 1479 | -0.60 (-0.041%) | -8.70 (-0.588%) | -0.33 (-0.022%) | 0.00 (0.000%) | -9.63 (-0.651%) | -0.03 (-0.002%) | -0.96 (-0.065%) |
+| session 3 | 15 | 6087 | -2.96 (-0.049%) | 33.02 (0.542%) | -2.17 (-0.036%) | 0.00 (0.000%) | 27.88 (0.458%) | -0.13 (-0.002%) | -5.26 (-0.086%) |
+
+### By day and session
+
+| | Trades | Money traded ($) | Buying spread | Price movement | Selling spread | Stop slippage | Result before fees | Fees | Round-trip cost |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2026-12-31, session 1 | 44 | 18556 | -10.04 (-0.054%) | -121.29 (-0.654%) | -2.81 (-0.015%) | -3.06 (-0.016%) | -137.21 (-0.739%) | -0.39 (-0.002%) | -16.31 (-0.088%) |
+| 2026-12-31, session 2 | 3 | 1479 | -0.60 (-0.041%) | -8.70 (-0.588%) | -0.33 (-0.022%) | 0.00 (0.000%) | -9.63 (-0.651%) | -0.03 (-0.002%) | -0.96 (-0.065%) |
+| 2026-12-31, session 3 | 15 | 6087 | -2.96 (-0.049%) | 33.02 (0.542%) | -2.17 (-0.036%) | 0.00 (0.000%) | 27.88 (0.458%) | -0.13 (-0.002%) | -5.26 (-0.086%) |
+
+### By how it was sold
+
+| | Trades | Money traded ($) | Buying spread | Price movement | Selling spread | Stop slippage | Result before fees | Fees | Round-trip cost |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| first stop | 21 | 8779 | -5.07 (-0.058%) | -85.72 (-0.976%) | 0.00 (0.000%) | -2.53 (-0.029%) | -93.31 (-1.063%) | -0.18 (-0.002%) | -7.78 (-0.089%) |
+| raised stop | 9 | 3866 | -1.74 (-0.045%) | -6.52 (-0.169%) | 0.00 (0.000%) | -0.53 (-0.014%) | -8.79 (-0.227%) | -0.08 (-0.002%) | -2.35 (-0.061%) |
+| close-out | 31 | 12993 | -6.64 (-0.051%) | -0.78 (-0.006%) | -5.10 (-0.039%) | 0.00 (0.000%) | -12.52 (-0.096%) | -0.27 (-0.002%) | -12.01 (-0.092%) |
+| market sale | 1 | 485 | -0.17 (-0.034%) | -3.96 (-0.816%) | -0.21 (-0.044%) | 0.00 (0.000%) | -4.34 (-0.895%) | -0.01 (-0.002%) | -0.39 (-0.080%) |
+
+### Session 1: the 9:00 and 9:01 minutes against the rest
+
+| | Trades | Money traded ($) | Buying spread | Price movement | Selling spread | Stop slippage | Result before fees | Fees | Round-trip cost |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 9:00 and 9:01 | 15 | 6438 | -2.88 (-0.045%) | -43.83 (-0.681%) | -0.43 (-0.007%) | -0.50 (-0.008%) | -47.64 (-0.740%) | -0.14 (-0.002%) | -3.95 (-0.061%) |
+| 9:00 alone | 8 | 3728 | -1.24 (-0.033%) | -20.93 (-0.562%) | -0.03 (-0.001%) | -0.14 (-0.004%) | -22.34 (-0.599%) | -0.08 (-0.002%) | -1.48 (-0.040%) |
+| 9:01 alone | 7 | 2710 | -1.65 (-0.061%) | -22.89 (-0.845%) | -0.40 (-0.015%) | -0.36 (-0.013%) | -25.30 (-0.934%) | -0.06 (-0.002%) | -2.47 (-0.091%) |
+| the rest of session 1 | 29 | 12118 | -7.16 (-0.059%) | -77.47 (-0.639%) | -2.38 (-0.020%) | -2.56 (-0.021%) | -89.57 (-0.739%) | -0.25 (-0.002%) | -12.36 (-0.102%) |
+
+### By the consolidated spread at the buy
+
+| | Trades | Money traded ($) | Buying spread | Price movement | Selling spread | Stop slippage | Result before fees | Fees | Round-trip cost |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| narrow, under 10 bp | 35 | 15518 | -4.66 (-0.030%) | -61.81 (-0.398%) | -2.02 (-0.013%) | 0.70 (0.005%) | -67.79 (-0.437%) | -0.33 (-0.002%) | -6.31 (-0.041%) |
+| medium, 10 to 25 bp | 26 | 10267 | -8.32 (-0.081%) | -34.13 (-0.332%) | -3.29 (-0.032%) | -3.42 (-0.033%) | -49.17 (-0.479%) | -0.22 (-0.002%) | -15.25 (-0.149%) |
+| wide, 25 bp and over | 1 | 337 | -0.63 (-0.187%) | -1.03 (-0.305%) | 0.00 (0.000%) | -0.34 (-0.101%) | -2.00 (-0.593%) | -0.01 (-0.002%) | -0.98 (-0.290%) |
+
+### By share price
+
+| | Trades | Money traded ($) | Buying spread | Price movement | Selling spread | Stop slippage | Result before fees | Fees | Round-trip cost |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| under 20 dollars | 5 | 2459 | -0.96 (-0.039%) | -16.79 (-0.682%) | -0.45 (-0.018%) | 0.66 (0.027%) | -17.54 (-0.713%) | -0.05 (-0.002%) | -0.81 (-0.033%) |
+| 20 to 50 | 4 | 1906 | -0.64 (-0.033%) | -8.00 (-0.420%) | -0.19 (-0.010%) | -0.03 (-0.002%) | -8.85 (-0.464%) | -0.04 (-0.002%) | -0.90 (-0.047%) |
+| 50 to 100 | 18 | 8276 | -2.40 (-0.029%) | -28.40 (-0.343%) | -0.76 (-0.009%) | 0.36 (0.004%) | -31.20 (-0.377%) | -0.17 (-0.002%) | -2.97 (-0.036%) |
+| 100 and over | 35 | 13481 | -9.61 (-0.071%) | -43.80 (-0.325%) | -3.92 (-0.029%) | -4.05 (-0.030%) | -61.37 (-0.455%) | -0.28 (-0.002%) | -17.86 (-0.132%) |
+
+### By shares bought
+
+| | Trades | Money traded ($) | Buying spread | Price movement | Selling spread | Stop slippage | Result before fees | Fees | Round-trip cost |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 share | 17 | 5979 | -3.99 (-0.067%) | -29.89 (-0.500%) | -1.50 (-0.025%) | -1.40 (-0.023%) | -36.77 (-0.615%) | -0.13 (-0.002%) | -7.01 (-0.117%) |
+| 2 to 4 | 18 | 7502 | -5.62 (-0.075%) | -13.91 (-0.185%) | -2.42 (-0.032%) | -2.65 (-0.035%) | -24.60 (-0.328%) | -0.16 (-0.002%) | -10.85 (-0.145%) |
+| 5 and over | 27 | 12641 | -4.00 (-0.032%) | -53.18 (-0.421%) | -1.40 (-0.011%) | 0.99 (0.008%) | -57.59 (-0.456%) | -0.27 (-0.002%) | -4.68 (-0.037%) |
+
+## The buy price against the signal price (outside the sum)
+
+| | Dollars | Cents a trade, average | Percent of the money traded | Percent, median trade |
+|---|---:|---:|---:|---:|
+| Buy price above the signal price | 10.83 | 17.5 | 0.041% | 0.047% |
+| of it, the buying spread | 13.61 | 22.0 | 0.052% | 0.047% |
+| of it, the middle price moving from the signal to the buy | -0.20 | -0.3 | -0.001% | 0.000% |
+| of it, where the signal's print sat against the middle | -2.58 | -4.2 | -0.010% | 0.000% |
+
+62 of 62 trades have a matched signal print. Slip: 90th percentile 0.102%, worst 0.182%, lowest -0.278%; 0 over 0.5%.
+
+## Up, and still lost
+
+| Up at least | Trades up that much | Of them lost | Their result before fees ($) | Their average loss ($) | Median loss (percent) | How they were sold |
+|---|---:|---:|---:|---:|---:|---|
+| 0.25% | 35 | 18 | -50.32 | -2.80 | -0.674% | raised stop 7, first stop 6, close-out 4, market sale 1 |
+| 0.50% | 25 | 9 | -14.72 | -1.64 | -0.286% | raised stop 7, first stop 1, close-out 1 |
+| 1.00% | 8 | 0 | 0.00 |  |  |  |
+| 2.00% | 1 | 0 | 0.00 |  |  |  |
+
+Trades with no peak read: 0. Trades whose stop was raised: 24; of them with a peak under 0.4% above the buy price: 0.
+Median peak above the buy price: 0.321%. Losing trades that were never up 0.25%: 27 of 45.
+
+## Shares sold while no stop was in place
+
+| | Trades | Shares | Median time without a stop (s) | Longest (s) | Sale against the old stop, net ($) | Only shares sold below it ($) | Shares below it | Middle price, from the stop's end to the sale ($) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| All | 11 | 90 | 1.30 | 7.03 | 11.86 | 0.00 | 0 | 0.27 |
+| Close-out moves | 10 | 57 | 1.20 | 1.99 | 11.25 | 0.00 | 0 | -0.06 |
+| Market sales | 1 | 33 | 4.69 | 7.03 | 0.61 | 0.00 | 0 | 0.33 |
+| Without a stop for 1 s or more | 8 | 82 | 1.72 | 7.03 | 6.83 | 0.00 | 0 | 0.30 |
+
+Sold below the old stop: none.
+Fills without a stop whose middle price could not be read at the stop's end: 0.
+
+## Do paper fills sit on the quote?
+
+Shares bought exactly at the consolidated ask at that moment: 94%. Shares sold exactly at the bid: 95%. Trades whose buy was at or below the middle: 0 of 62. Buying spread as a share of half the quoted spread: 103%.
+Signal print to first share bought: median 0.92 s, 90th percentile 1.34 s.
+Stored filled quantity differs from Alpaca's fills: 0 ().
+Entries sent 64, no share bought 2 (12-31 BB 09:32:31; 12-31 FFIV 10:11:26); partly bought and the rest cancelled 0.
+
+## Every part for every group: dollars, cents a trade (average, median), percent (total, median)
+
+
+### By day
+
+| Group | Part | Dollars | Cents, average | Cents, median | Percent | Percent, median |
+|---|---|---:|---:|---:|---:|---:|
+| 2026-12-31 (62) | Buying spread | -13.61 | -22.0 | -17.5 | -0.052% | -0.047% |
+| 2026-12-31 (62) | Price movement | -96.97 | -156.4 | -227.8 | -0.371% | -0.577% |
+| 2026-12-31 (62) | Selling spread | -5.32 | -8.6 | -2.8 | -0.020% | -0.006% |
+| 2026-12-31 (62) | Stop slippage | -3.06 | -4.9 | 0.0 | -0.012% | 0.000% |
+| 2026-12-31 (62) | Result before fees | -118.96 | -191.9 | -235.0 | -0.455% | -0.639% |
+| 2026-12-31 (62) | Fees | -0.55 | -0.9 | -0.9 | -0.002% | -0.002% |
+| 2026-12-31 (62) | Round-trip cost | -22.54 | -36.3 | -29.1 | -0.086% | -0.081% |
+
+### By session (by the time of the signal)
+
+| Group | Part | Dollars | Cents, average | Cents, median | Percent | Percent, median |
+|---|---|---:|---:|---:|---:|---:|
+| session 1 (44) | Buying spread | -10.04 | -22.8 | -18.5 | -0.054% | -0.050% |
+| session 1 (44) | Price movement | -121.29 | -275.7 | -323.3 | -0.654% | -0.789% |
+| session 1 (44) | Selling spread | -2.81 | -6.4 | 0.0 | -0.015% | 0.000% |
+| session 1 (44) | Stop slippage | -3.06 | -7.0 | 0.0 | -0.016% | 0.000% |
+| session 1 (44) | Result before fees | -137.21 | -311.8 | -362.0 | -0.739% | -0.867% |
+| session 1 (44) | Fees | -0.39 | -0.9 | -1.0 | -0.002% | -0.002% |
+| session 1 (44) | Round-trip cost | -16.31 | -37.1 | -30.7 | -0.088% | -0.081% |
+| session 2 (3) | Buying spread | -0.60 | -20.2 | -23.0 | -0.041% | -0.047% |
+| session 2 (3) | Price movement | -8.70 | -290.0 | -376.0 | -0.588% | -0.756% |
+| session 2 (3) | Selling spread | -0.33 | -10.8 | -9.0 | -0.022% | -0.018% |
+| session 2 (3) | Stop slippage | 0.00 | 0.0 | 0.0 | 0.000% | 0.000% |
+| session 2 (3) | Result before fees | -9.63 | -321.0 | -423.0 | -0.651% | -0.851% |
+| session 2 (3) | Fees | -0.03 | -1.0 | -1.0 | -0.002% | -0.002% |
+| session 2 (3) | Round-trip cost | -0.96 | -32.0 | -24.0 | -0.065% | -0.049% |
+| session 3 (15) | Buying spread | -2.96 | -19.7 | -16.5 | -0.049% | -0.042% |
+| session 3 (15) | Price movement | 33.02 | 220.1 | 189.0 | 0.542% | 0.425% |
+| session 3 (15) | Selling spread | -2.17 | -14.5 | -12.5 | -0.036% | -0.035% |
+| session 3 (15) | Stop slippage | 0.00 | 0.0 | 0.0 | 0.000% | 0.000% |
+| session 3 (15) | Result before fees | 27.88 | 185.9 | 181.0 | 0.458% | 0.366% |
+| session 3 (15) | Fees | -0.13 | -0.9 | -0.9 | -0.002% | -0.002% |
+| session 3 (15) | Round-trip cost | -5.26 | -35.1 | -28.3 | -0.086% | -0.093% |
+
+### By day and session
+
+| Group | Part | Dollars | Cents, average | Cents, median | Percent | Percent, median |
+|---|---|---:|---:|---:|---:|---:|
+| 2026-12-31, session 1 (44) | Buying spread | -10.04 | -22.8 | -18.5 | -0.054% | -0.050% |
+| 2026-12-31, session 1 (44) | Price movement | -121.29 | -275.7 | -323.3 | -0.654% | -0.789% |
+| 2026-12-31, session 1 (44) | Selling spread | -2.81 | -6.4 | 0.0 | -0.015% | 0.000% |
+| 2026-12-31, session 1 (44) | Stop slippage | -3.06 | -7.0 | 0.0 | -0.016% | 0.000% |
+| 2026-12-31, session 1 (44) | Result before fees | -137.21 | -311.8 | -362.0 | -0.739% | -0.867% |
+| 2026-12-31, session 1 (44) | Fees | -0.39 | -0.9 | -1.0 | -0.002% | -0.002% |
+| 2026-12-31, session 1 (44) | Round-trip cost | -16.31 | -37.1 | -30.7 | -0.088% | -0.081% |
+| 2026-12-31, session 2 (3) | Buying spread | -0.60 | -20.2 | -23.0 | -0.041% | -0.047% |
+| 2026-12-31, session 2 (3) | Price movement | -8.70 | -290.0 | -376.0 | -0.588% | -0.756% |
+| 2026-12-31, session 2 (3) | Selling spread | -0.33 | -10.8 | -9.0 | -0.022% | -0.018% |
+| 2026-12-31, session 2 (3) | Stop slippage | 0.00 | 0.0 | 0.0 | 0.000% | 0.000% |
+| 2026-12-31, session 2 (3) | Result before fees | -9.63 | -321.0 | -423.0 | -0.651% | -0.851% |
+| 2026-12-31, session 2 (3) | Fees | -0.03 | -1.0 | -1.0 | -0.002% | -0.002% |
+| 2026-12-31, session 2 (3) | Round-trip cost | -0.96 | -32.0 | -24.0 | -0.065% | -0.049% |
+| 2026-12-31, session 3 (15) | Buying spread | -2.96 | -19.7 | -16.5 | -0.049% | -0.042% |
+| 2026-12-31, session 3 (15) | Price movement | 33.02 | 220.1 | 189.0 | 0.542% | 0.425% |
+| 2026-12-31, session 3 (15) | Selling spread | -2.17 | -14.5 | -12.5 | -0.036% | -0.035% |
+| 2026-12-31, session 3 (15) | Stop slippage | 0.00 | 0.0 | 0.0 | 0.000% | 0.000% |
+| 2026-12-31, session 3 (15) | Result before fees | 27.88 | 185.9 | 181.0 | 0.458% | 0.366% |
+| 2026-12-31, session 3 (15) | Fees | -0.13 | -0.9 | -0.9 | -0.002% | -0.002% |
+| 2026-12-31, session 3 (15) | Round-trip cost | -5.26 | -35.1 | -28.3 | -0.086% | -0.093% |
+
+### By how it was sold
+
+| Group | Part | Dollars | Cents, average | Cents, median | Percent | Percent, median |
+|---|---|---:|---:|---:|---:|---:|
+| first stop (21) | Buying spread | -5.07 | -24.1 | -23.0 | -0.058% | -0.058% |
+| first stop (21) | Price movement | -85.72 | -408.2 | -430.0 | -0.976% | -0.993% |
+| first stop (21) | Selling spread | 0.00 | 0.0 | 0.0 | 0.000% | 0.000% |
+| first stop (21) | Stop slippage | -2.53 | -12.0 | -11.0 | -0.029% | -0.034% |
+| first stop (21) | Result before fees | -93.31 | -444.3 | -464.0 | -1.063% | -1.073% |
+| first stop (21) | Fees | -0.18 | -0.9 | -1.0 | -0.002% | -0.002% |
+| first stop (21) | Round-trip cost | -7.78 | -37.0 | -30.0 | -0.089% | -0.087% |
+| raised stop (9) | Buying spread | -1.74 | -19.3 | -17.0 | -0.045% | -0.036% |
+| raised stop (9) | Price movement | -6.52 | -72.4 | -102.0 | -0.169% | -0.237% |
+| raised stop (9) | Selling spread | 0.00 | 0.0 | 0.0 | 0.000% | 0.000% |
+| raised stop (9) | Stop slippage | -0.53 | -5.9 | -8.0 | -0.014% | -0.018% |
+| raised stop (9) | Result before fees | -8.79 | -97.7 | -105.0 | -0.227% | -0.244% |
+| raised stop (9) | Fees | -0.08 | -0.9 | -0.9 | -0.002% | -0.002% |
+| raised stop (9) | Round-trip cost | -2.35 | -26.1 | -18.1 | -0.061% | -0.037% |
+| close-out (31) | Buying spread | -6.64 | -21.4 | -19.0 | -0.051% | -0.047% |
+| close-out (31) | Price movement | -0.78 | -2.5 | -6.0 | -0.006% | -0.013% |
+| close-out (31) | Selling spread | -5.10 | -16.5 | -12.5 | -0.039% | -0.035% |
+| close-out (31) | Stop slippage | 0.00 | 0.0 | 0.0 | 0.000% | 0.000% |
+| close-out (31) | Result before fees | -12.52 | -40.4 | -12.0 | -0.096% | -0.025% |
+| close-out (31) | Fees | -0.27 | -0.9 | -0.9 | -0.002% | -0.002% |
+| close-out (31) | Round-trip cost | -12.01 | -38.8 | -31.5 | -0.092% | -0.091% |
+| market sale (1) | Buying spread | -0.17 | -16.5 | -16.5 | -0.034% | -0.034% |
+| market sale (1) | Price movement | -3.96 | -396.0 | -396.0 | -0.816% | -0.816% |
+| market sale (1) | Selling spread | -0.21 | -21.5 | -21.5 | -0.044% | -0.044% |
+| market sale (1) | Stop slippage | 0.00 | 0.0 | 0.0 | 0.000% | 0.000% |
+| market sale (1) | Result before fees | -4.34 | -434.0 | -434.0 | -0.895% | -0.895% |
+| market sale (1) | Fees | -0.01 | -1.0 | -1.0 | -0.002% | -0.002% |
+| market sale (1) | Round-trip cost | -0.39 | -39.0 | -39.0 | -0.080% | -0.080% |
+
+### Session 1: the 9:00 and 9:01 minutes against the rest
+
+| Group | Part | Dollars | Cents, average | Cents, median | Percent | Percent, median |
+|---|---|---:|---:|---:|---:|---:|
+| 9:00 and 9:01 (15) | Buying spread | -2.88 | -19.2 | -16.5 | -0.045% | -0.038% |
+| 9:00 and 9:01 (15) | Price movement | -43.83 | -292.2 | -354.0 | -0.681% | -0.738% |
+| 9:00 and 9:01 (15) | Selling spread | -0.43 | -2.9 | 0.0 | -0.007% | 0.000% |
+| 9:00 and 9:01 (15) | Stop slippage | -0.50 | -3.3 | 0.0 | -0.008% | 0.000% |
+| 9:00 and 9:01 (15) | Result before fees | -47.64 | -317.6 | -366.0 | -0.740% | -0.839% |
+| 9:00 and 9:01 (15) | Fees | -0.14 | -0.9 | -1.0 | -0.002% | -0.002% |
+| 9:00 and 9:01 (15) | Round-trip cost | -3.95 | -26.3 | -24.1 | -0.061% | -0.059% |
+| 9:00 alone (8) | Buying spread | -1.24 | -15.4 | -13.0 | -0.033% | -0.027% |
+| 9:00 alone (8) | Price movement | -20.93 | -261.7 | -280.3 | -0.562% | -0.590% |
+| 9:00 alone (8) | Selling spread | -0.03 | -0.4 | 0.0 | -0.001% | 0.000% |
+| 9:00 alone (8) | Stop slippage | -0.14 | -1.8 | 0.0 | -0.004% | 0.000% |
+| 9:00 alone (8) | Result before fees | -22.34 | -279.3 | -291.5 | -0.599% | -0.614% |
+| 9:00 alone (8) | Fees | -0.08 | -1.0 | -1.0 | -0.002% | -0.002% |
+| 9:00 alone (8) | Round-trip cost | -1.48 | -18.5 | -14.5 | -0.040% | -0.030% |
+| 9:01 alone (7) | Buying spread | -1.65 | -23.6 | -16.5 | -0.061% | -0.045% |
+| 9:01 alone (7) | Price movement | -22.89 | -327.0 | -357.5 | -0.845% | -1.010% |
+| 9:01 alone (7) | Selling spread | -0.40 | -5.7 | 0.0 | -0.015% | 0.000% |
+| 9:01 alone (7) | Stop slippage | -0.36 | -5.1 | -11.0 | -0.013% | -0.040% |
+| 9:01 alone (7) | Result before fees | -25.30 | -361.4 | -410.0 | -0.934% | -0.948% |
+| 9:01 alone (7) | Fees | -0.06 | -0.8 | -0.8 | -0.002% | -0.002% |
+| 9:01 alone (7) | Round-trip cost | -2.47 | -35.2 | -31.8 | -0.091% | -0.088% |
+| the rest of session 1 (29) | Buying spread | -7.16 | -24.7 | -22.5 | -0.059% | -0.061% |
+| the rest of session 1 (29) | Price movement | -77.47 | -267.1 | -319.5 | -0.639% | -0.805% |
+| the rest of session 1 (29) | Selling spread | -2.38 | -8.2 | 0.0 | -0.020% | 0.000% |
+| the rest of session 1 (29) | Stop slippage | -2.56 | -8.8 | 0.0 | -0.021% | 0.000% |
+| the rest of session 1 (29) | Result before fees | -89.57 | -308.9 | -360.0 | -0.739% | -0.895% |
+| the rest of session 1 (29) | Fees | -0.25 | -0.9 | -0.9 | -0.002% | -0.002% |
+| the rest of session 1 (29) | Round-trip cost | -12.36 | -42.6 | -36.5 | -0.102% | -0.088% |
+
+### By the consolidated spread at the buy
+
+| Group | Part | Dollars | Cents, average | Cents, median | Percent | Percent, median |
+|---|---|---:|---:|---:|---:|---:|
+| narrow, under 10 bp (35) | Buying spread | -4.66 | -13.3 | -13.0 | -0.030% | -0.032% |
+| narrow, under 10 bp (35) | Price movement | -61.81 | -176.6 | -206.5 | -0.398% | -0.568% |
+| narrow, under 10 bp (35) | Selling spread | -2.02 | -5.8 | -2.5 | -0.013% | -0.006% |
+| narrow, under 10 bp (35) | Stop slippage | 0.70 | 2.0 | 0.0 | 0.005% | 0.000% |
+| narrow, under 10 bp (35) | Result before fees | -67.79 | -193.7 | -217.0 | -0.437% | -0.596% |
+| narrow, under 10 bp (35) | Fees | -0.33 | -0.9 | -1.0 | -0.002% | -0.002% |
+| narrow, under 10 bp (35) | Round-trip cost | -6.31 | -18.0 | -24.0 | -0.041% | -0.049% |
+| medium, 10 to 25 bp (26) | Buying spread | -8.32 | -32.0 | -31.0 | -0.081% | -0.077% |
+| medium, 10 to 25 bp (26) | Price movement | -34.13 | -131.3 | -291.8 | -0.332% | -0.768% |
+| medium, 10 to 25 bp (26) | Selling spread | -3.29 | -12.7 | -8.0 | -0.032% | -0.022% |
+| medium, 10 to 25 bp (26) | Stop slippage | -3.42 | -13.2 | 0.0 | -0.033% | 0.000% |
+| medium, 10 to 25 bp (26) | Result before fees | -49.17 | -189.1 | -320.5 | -0.479% | -0.919% |
+| medium, 10 to 25 bp (26) | Fees | -0.22 | -0.8 | -0.9 | -0.002% | -0.002% |
+| medium, 10 to 25 bp (26) | Round-trip cost | -15.25 | -58.7 | -57.5 | -0.149% | -0.149% |
+| wide, 25 bp and over (1) | Buying spread | -0.63 | -63.0 | -63.0 | -0.187% | -0.187% |
+| wide, 25 bp and over (1) | Price movement | -1.03 | -103.0 | -103.0 | -0.305% | -0.305% |
+| wide, 25 bp and over (1) | Selling spread | 0.00 | 0.0 | 0.0 | 0.000% | 0.000% |
+| wide, 25 bp and over (1) | Stop slippage | -0.34 | -34.0 | -34.0 | -0.101% | -0.101% |
+| wide, 25 bp and over (1) | Result before fees | -2.00 | -200.0 | -200.0 | -0.593% | -0.593% |
+| wide, 25 bp and over (1) | Fees | -0.01 | -0.7 | -0.7 | -0.002% | -0.002% |
+| wide, 25 bp and over (1) | Round-trip cost | -0.98 | -97.7 | -97.7 | -0.290% | -0.290% |
+
+### By share price
+
+| Group | Part | Dollars | Cents, average | Cents, median | Percent | Percent, median |
+|---|---|---:|---:|---:|---:|---:|
+| under 20 dollars (5) | Buying spread | -0.96 | -19.3 | -17.0 | -0.039% | -0.034% |
+| under 20 dollars (5) | Price movement | -16.79 | -335.7 | -396.0 | -0.682% | -0.816% |
+| under 20 dollars (5) | Selling spread | -0.45 | -9.0 | 0.0 | -0.018% | 0.000% |
+| under 20 dollars (5) | Stop slippage | 0.66 | 13.2 | 0.0 | 0.027% | 0.000% |
+| under 20 dollars (5) | Result before fees | -17.54 | -350.8 | -434.0 | -0.713% | -0.895% |
+| under 20 dollars (5) | Fees | -0.05 | -1.0 | -1.0 | -0.002% | -0.002% |
+| under 20 dollars (5) | Round-trip cost | -0.81 | -16.1 | -24.0 | -0.033% | -0.049% |
+| 20 to 50 (4) | Buying spread | -0.64 | -15.9 | -15.8 | -0.033% | -0.034% |
+| 20 to 50 (4) | Price movement | -8.00 | -199.9 | -242.5 | -0.420% | -0.507% |
+| 20 to 50 (4) | Selling spread | -0.19 | -4.8 | -4.5 | -0.010% | -0.009% |
+| 20 to 50 (4) | Stop slippage | -0.03 | -0.8 | 0.0 | -0.002% | 0.000% |
+| 20 to 50 (4) | Result before fees | -8.85 | -221.3 | -261.5 | -0.464% | -0.547% |
+| 20 to 50 (4) | Fees | -0.04 | -1.0 | -1.0 | -0.002% | -0.002% |
+| 20 to 50 (4) | Round-trip cost | -0.90 | -22.4 | -23.0 | -0.047% | -0.048% |
+| 50 to 100 (18) | Buying spread | -2.40 | -13.3 | -10.0 | -0.029% | -0.021% |
+| 50 to 100 (18) | Price movement | -28.40 | -157.8 | -227.8 | -0.343% | -0.514% |
+| 50 to 100 (18) | Selling spread | -0.76 | -4.2 | -1.3 | -0.009% | -0.003% |
+| 50 to 100 (18) | Stop slippage | 0.36 | 2.0 | 0.0 | 0.004% | 0.000% |
+| 50 to 100 (18) | Result before fees | -31.20 | -173.3 | -235.0 | -0.377% | -0.530% |
+| 50 to 100 (18) | Fees | -0.17 | -1.0 | -1.0 | -0.002% | -0.002% |
+| 50 to 100 (18) | Round-trip cost | -2.97 | -16.5 | -14.2 | -0.036% | -0.031% |
+| 100 and over (35) | Buying spread | -9.61 | -27.5 | -27.5 | -0.071% | -0.067% |
+| 100 and over (35) | Price movement | -43.80 | -125.1 | -169.5 | -0.325% | -0.545% |
+| 100 and over (35) | Selling spread | -3.92 | -11.2 | -9.0 | -0.029% | -0.021% |
+| 100 and over (35) | Stop slippage | -4.05 | -11.6 | 0.0 | -0.030% | 0.000% |
+| 100 and over (35) | Result before fees | -61.37 | -175.3 | -200.0 | -0.455% | -0.633% |
+| 100 and over (35) | Fees | -0.28 | -0.8 | -0.9 | -0.002% | -0.002% |
+| 100 and over (35) | Round-trip cost | -17.86 | -51.0 | -49.3 | -0.132% | -0.124% |
+
+### By shares bought
+
+| Group | Part | Dollars | Cents, average | Cents, median | Percent | Percent, median |
+|---|---|---:|---:|---:|---:|---:|
+| 1 share (17) | Buying spread | -3.99 | -23.5 | -19.0 | -0.067% | -0.058% |
+| 1 share (17) | Price movement | -29.89 | -175.8 | -272.0 | -0.500% | -0.772% |
+| 1 share (17) | Selling spread | -1.50 | -8.8 | -8.5 | -0.025% | -0.021% |
+| 1 share (17) | Stop slippage | -1.40 | -8.2 | 0.0 | -0.023% | 0.000% |
+| 1 share (17) | Result before fees | -36.77 | -216.3 | -294.0 | -0.615% | -0.837% |
+| 1 share (17) | Fees | -0.13 | -0.7 | -0.7 | -0.002% | -0.002% |
+| 1 share (17) | Round-trip cost | -7.01 | -41.2 | -31.5 | -0.117% | -0.093% |
+| 2 to 4 (18) | Buying spread | -5.62 | -31.2 | -31.0 | -0.075% | -0.076% |
+| 2 to 4 (18) | Price movement | -13.91 | -77.3 | -85.0 | -0.185% | -0.201% |
+| 2 to 4 (18) | Selling spread | -2.42 | -13.4 | -11.0 | -0.032% | -0.025% |
+| 2 to 4 (18) | Stop slippage | -2.65 | -14.7 | 0.0 | -0.035% | 0.000% |
+| 2 to 4 (18) | Result before fees | -24.60 | -136.7 | -111.5 | -0.328% | -0.265% |
+| 2 to 4 (18) | Fees | -0.16 | -0.9 | -0.9 | -0.002% | -0.002% |
+| 2 to 4 (18) | Round-trip cost | -10.85 | -60.3 | -62.9 | -0.145% | -0.150% |
+| 5 and over (27) | Buying spread | -4.00 | -14.8 | -15.0 | -0.032% | -0.032% |
+| 5 and over (27) | Price movement | -53.18 | -197.0 | -310.5 | -0.421% | -0.659% |
+| 5 and over (27) | Selling spread | -1.40 | -5.2 | 0.0 | -0.011% | 0.000% |
+| 5 and over (27) | Stop slippage | 0.99 | 3.7 | 0.0 | 0.008% | 0.000% |
+| 5 and over (27) | Result before fees | -57.59 | -213.3 | -334.0 | -0.456% | -0.708% |
+| 5 and over (27) | Fees | -0.27 | -1.0 | -1.0 | -0.002% | -0.002% |
+| 5 and over (27) | Round-trip cost | -4.68 | -17.3 | -18.1 | -0.037% | -0.037% |
+
+## Every trade
+
+Dollars; the four parts add up to the result before fees (rounded here to a hundredth of a cent, exact in the script). Time: the signal, CT. How sold: F first stop, R raised stop, C close-out, M market sale, + more than one way.
+
+| Day | Time | Stock | Shares | Buy price | Buying spread | Movement | Selling spread | Stop slippage | Result | How | Spread bp | Peak |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|
+| 12-31 | 09:00:02 | ACN | 2 | 234.3500 | -0.3900 | -4.7500 | 0.0000 | -0.4000 | -5.5400 | F | 16.7 | -0.08% |
+| 12-31 | 09:00:12 | MSTR | 7 | 66.7800 | -0.2450 | -2.0650 | 0.0000 | 0.1400 | -2.1700 | R | 4.5 | 0.67% |
+| 12-31 | 09:00:17 | CVS | 6 | 79.9500 | -0.0900 | -3.5400 | -0.0300 | 0.0000 | -3.6600 | C | 3.8 | 0.16% |
+| 12-31 | 09:00:23 | SNDK | 5 | 85.8100 | -0.0250 | -1.0250 | 0.0000 | 0.2700 | -0.7800 | R | 1.2 | 0.89% |
+| 12-31 | 09:00:31 | RBLX | 6 | 79.4000 | -0.1700 | -0.6100 | 0.0000 | -0.1000 | -0.8800 | R | 7.1 | 0.90% |
+| 12-31 | 09:00:39 | XEL | 6 | 79.4367 | -0.0550 | -4.8450 | 0.0000 | 0.0000 | -4.9000 | F | 2.3 | 0.09% |
+| 12-31 | 09:00:50 | S | 12 | 39.8000 | -0.1800 | -4.7400 | 0.0000 | 0.0300 | -4.8900 | F | 7.5 | -0.01% |
+| 12-31 | 09:00:59 | FCX | 8 | 56.5500 | -0.0800 | 0.6400 | 0.0000 | -0.0800 | 0.4800 | R | 3.5 | 1.25% |
+| 12-31 | 09:01:00 | CRWD | 1 | 276.7500 | -0.1250 | -2.7950 | 0.0000 | -0.1100 | -3.0300 | F | 9.0 | -0.06% |
+| 12-31 | 09:01:13 | BB | 33 | 14.7700 | -0.1650 | -5.1150 | 0.0000 | 0.6600 | -4.6200 | F | 6.8 | 0.34% |
+| 12-31 | 09:01:18 | LULU | 5 | 97.7500 | -0.2500 | -3.5750 | -0.2750 | 0.0000 | -4.1000 | C | 10.2 | 0.26% |
+| 12-31 | 09:01:27 | CME | 1 | 325.8300 | -0.1250 | -1.8500 | -0.1250 | 0.0000 | -2.1000 | C | 7.7 | -0.01% |
+| 12-31 | 09:01:38 | DDOG | 2 | 209.2050 | -0.4450 | -4.3650 | 0.0000 | -0.4200 | -5.2300 | F | 21.3 | -0.05% |
+| 12-31 | 09:01:51 | DELL | 1 | 361.5200 | -0.1300 | -1.6100 | 0.0000 | -0.1800 | -1.9200 | R | 7.2 | 0.66% |
+| 12-31 | 09:01:54 | WDC | 1 | 351.3800 | -0.4100 | -3.5800 | 0.0000 | -0.3100 | -4.3000 | F | 23.4 | 0.05% |
+| 12-31 | 09:02:26 | SNOW | 1 | 313.9600 | -0.2350 | -3.3050 | 0.0000 | -0.2600 | -3.8000 | F | 15.0 | 0.31% |
+| 12-31 | 09:02:32 | RBRK | 2 | 168.7000 | -0.6300 | -1.0300 | 0.0000 | -0.3400 | -2.0000 | R | 37.4 | 0.66% |
+| 12-31 | 09:02:44 | FTNT | 2 | 216.5200 | -0.2900 | -4.2300 | 0.0000 | -0.4200 | -4.9400 | F | 13.4 | 0.06% |
+| 12-31 | 09:02:47 | AMGN | 1 | 473.3000 | -0.2050 | -3.6550 | -0.1000 | 0.0000 | -3.9600 | C | 8.7 | -0.03% |
+| 12-31 | 09:03:21 | FFIV | 1 | 471.5900 | -0.3950 | -4.1850 | 0.0000 | -0.2800 | -4.8600 | F | 16.8 | 0.00% |
+| 12-31 | 09:06:58 | S | 12 | 39.4500 | -0.1500 | -5.0100 | 0.0000 | -0.0600 | -5.2200 | F | 6.3 | 0.38% |
+| 12-31 | 09:07:24 | ADP | 1 | 321.4900 | -0.1650 | -3.1950 | 0.0000 | -0.1100 | -3.4700 | F | 10.3 | 0.00% |
+| 12-31 | 09:09:37 | MSTR | 7 | 66.5071 | -0.1100 | -4.5600 | 0.0000 | 0.2700 | -4.4000 | F | 6.0 | 0.58% |
+| 12-31 | 09:16:25 | RBLX | 6 | 79.1300 | -0.1200 | -3.3000 | 0.0000 | -0.1700 | -3.5900 | F | 5.1 | 0.32% |
+| 12-31 | 09:23:32 | SNDK | 5 | 85.6500 | -0.0350 | -4.3150 | 0.0000 | 0.0300 | -4.3200 | F | 1.2 | 0.02% |
+| 12-31 | 09:24:03 | DDOG | 2 | 205.9400 | -0.2600 | -0.6800 | 0.0000 | -0.2400 | -1.1800 | R | 12.6 | 0.87% |
+| 12-31 | 09:24:25 | CRWD | 1 | 273.9400 | -0.1600 | -2.7200 | 0.0000 | -0.0600 | -2.9400 | F | 11.7 | 0.20% |
+| 12-31 | 09:31:59 | RBRK | 2 | 167.5500 | -0.3200 | -3.1200 | 0.0000 | -0.3700 | -3.8100 | F | 19.1 | -0.01% |
+| 12-31 | 09:33:04 | BB | 34 | 14.6591 | -0.1700 | 0.8800 | 0.0000 | 0.0000 | 0.7100 | R | 6.8 | 1.37% |
+| 12-31 | 09:33:23 | FFIV | 1 | 466.6200 | -0.3650 | -4.5150 | 0.0000 | -0.0900 | -4.9700 | F | 15.7 | 0.20% |
+| 12-31 | 09:36:21 | NTAP | 2 | 203.1400 | -0.5000 | -3.2700 | -0.6100 | 0.0000 | -4.3800 | C | 24.6 | 0.01% |
+| 12-31 | 09:36:45 | DELL | 1 | 360.1700 | -0.2750 | -3.1150 | -0.2100 | 0.0000 | -3.6000 | C | 15.3 | 0.01% |
+| 12-31 | 09:38:25 | ACN | 2 | 231.9100 | -0.2250 | -3.2850 | -0.1300 | 0.0000 | -3.6400 | C | 9.7 | 0.10% |
+| 12-31 | 09:39:45 | RBLX | 6 | 78.5767 | -0.1450 | -3.1050 | -0.0900 | 0.0000 | -3.3400 | C | 4.0 | 0.02% |
+| 12-31 | 09:40:13 | DDOG | 2 | 205.5400 | -0.3800 | -3.9400 | 0.0000 | -0.4600 | -4.7800 | F | 18.5 | 0.19% |
+| 12-31 | 09:40:17 | FCX | 8 | 56.6300 | -0.0800 | -0.9150 | -0.0650 | 0.0000 | -1.0600 | C | 3.5 | 0.43% |
+| 12-31 | 09:42:33 | MSTR | 7 | 65.9529 | -0.3400 | -4.3000 | 0.0000 | 0.0000 | -4.6400 | F | 4.8 | 0.38% |
+| 12-31 | 09:46:51 | SNDK | 5 | 84.8460 | -0.0150 | -2.4900 | -0.0250 | 0.0000 | -2.5300 | C | 1.2 | 0.20% |
+| 12-31 | 10:02:04 | WDC | 1 | 347.3500 | -0.2950 | 0.5550 | -0.2400 | 0.0000 | 0.0200 | C | 17.0 | 0.32% |
+| 12-31 | 10:08:10 | SNOW | 1 | 311.0000 | -0.1900 | -1.6950 | -0.0850 | 0.0000 | -1.9700 | C | 12.2 | -0.04% |
+| 12-31 | 10:12:09 | FFIV | 1 | 465.3400 | -0.5500 | -0.8250 | -0.3450 | 0.0000 | -1.7200 | C | 23.7 | -0.04% |
+| 12-31 | 10:12:10 | BB | 33 | 14.7000 | -0.1650 | -3.9600 | -0.2150 | 0.0000 | -4.3400 | M | 6.8 | 0.31% |
+| 12-31 | 10:29:02 | DDOG | 2 | 203.5100 | -0.3600 | -0.1200 | -0.2400 | 0.0000 | -0.7200 | C | 17.7 | -0.01% |
+| 12-31 | 10:29:48 | XEL | 6 | 78.6000 | -0.0300 | -0.0600 | -0.0300 | 0.0000 | -0.1200 | C | 1.3 | -0.01% |
+| 12-31 | 10:35:06 | APLD | 46 | 10.6800 | -0.2300 | -4.8300 | 0.0000 | 0.0000 | -5.0600 | F | 9.4 | 0.09% |
+| 12-31 | 10:35:12 | IONQ | 15 | 32.6987 | -0.1400 | -0.1100 | -0.0900 | 0.0000 | -0.3400 | C | 5.7 | 0.81% |
+| 12-31 | 11:33:06 | APLD | 47 | 10.5800 | -0.2350 | -3.7600 | -0.2350 | 0.0000 | -4.2300 | C | 9.5 | 0.43% |
+| 12-31 | 12:55:57 | INTC | 9 | 54.9789 | -0.0350 | 1.8900 | -0.0450 | 0.0000 | 1.8100 | C | 1.8 | 0.98% |
+| 12-31 | 12:56:00 | CIEN | 1 | 253.3400 | -0.0800 | 0.7700 | -0.1500 | 0.0000 | 0.5400 | C | 6.3 | 0.96% |
+| 12-31 | 12:56:06 | TER | 2 | 213.1300 | -0.1700 | 2.5700 | -0.0900 | 0.0000 | 2.3100 | C | 8.0 | 0.90% |
+| 12-31 | 12:56:15 | FLEX | 5 | 85.5100 | -0.2500 | 3.2250 | -0.0750 | 0.0000 | 2.9000 | C | 11.7 | 1.20% |
+| 12-31 | 12:56:40 | ANT | 3 | 143.7100 | -0.0300 | -1.0200 | 0.0000 | 0.0000 | -1.0500 | R | 1.4 | 0.81% |
+| 12-31 | 12:57:21 | CBRS | 4 | 109.0800 | -0.3000 | 3.2400 | -0.3400 | 0.0000 | 2.6000 | C | 13.8 | 1.46% |
+| 12-31 | 12:57:29 | MP | 11 | 42.1900 | -0.1650 | 1.8650 | -0.1000 | 0.0000 | 1.6000 | C | 7.1 | 1.21% |
+| 12-31 | 12:57:46 | ALAB | 2 | 190.0600 | -0.1200 | 3.1700 | -0.2300 | 0.0000 | 2.8200 | C | 6.3 | 1.72% |
+| 12-31 | 12:57:49 | DELL | 1 | 355.4800 | -0.1500 | 1.5050 | -0.1250 | 0.0000 | 1.2300 | C | 8.4 | 0.93% |
+| 12-31 | 12:57:50 | NTAP | 2 | 201.1400 | -0.4100 | 1.7100 | -0.2400 | 0.0000 | 1.0600 | C | 20.4 | 0.66% |
+| 12-31 | 12:58:09 | CRDO | 5 | 86.5300 | -0.3250 | 4.5500 | -0.1250 | 0.0000 | 4.1000 | C | 15.0 | 1.41% |
+| 12-31 | 12:59:30 | MRNA | 1 | 250.2300 | -0.1350 | 4.3300 | -0.1150 | 0.0000 | 4.0800 | C | 10.8 | 2.10% |
+| 12-31 | 12:59:47 | MTSI | 2 | 224.0700 | -0.2800 | 0.6800 | -0.1800 | 0.0000 | 0.2200 | C | 12.5 | 0.61% |
+| 12-31 | 12:59:57 | P | 3 | 135.6900 | -0.3900 | 2.7600 | -0.2100 | 0.0000 | 2.1600 | C | 19.2 | 0.91% |
+| 12-31 | 13:00:51 | COHR | 2 | 238.9800 | -0.1200 | 1.7700 | -0.1500 | 0.0000 | 1.5000 | C | 5.0 | 0.97% |
 
 ## Trades that could not be matched or priced, and other notes
 

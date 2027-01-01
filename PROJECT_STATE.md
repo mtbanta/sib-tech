@@ -7,6 +7,17 @@ This file is the running status of sib-tech. Read it at the start of every sessi
 
 ## Current Stage
 
+**Resume note, 2027-01-01 (Friday, 12:52 AM CT, from the clock).** Read the C2 log's "Handoff for the next session (written 12:52 AM CT Friday 2027-01-01 ...)" first; it replaces every older resume note.
+- **Monday 2027-01-04, before 10:25 AM CT: start three waits.** None is running. The commands are at the top of the handoff. Monday is approved with nothing missing, the largest position at 500 dollars.
+- **Live:** v85 (`main` at `b68ecf4`). Its first day, Thursday 2026-12-31, passed all three reviews: all close-outs flat, no rate-limit errors, lowest remaining 169. The worst time without a stop was 7.03 s (BB at 10:30), about 0.67 s of it the stack's. Rollback goes to `rollback-v84`, then `rollback-v83`, then `rollback-v82`.
+- **Not tested live yet:** v85's own change (a first `go` after 12:20 PM CT).
+- **Trade costs:** Thursday, the first day at 500 dollars, cost 0.086% a round trip beside 0.073% at 250; one day shows no difference.
+- **Waiting for Michael:** the proposals listed in the handoff; sending the questions to Alpaca and Anthropic.
+- Nothing waits to be merged or deployed.
+- Paper trading only; research input for a human decision, never an instruction to act.
+
+Earlier entry, superseded by the paragraph above:
+
 **Resume note, 2026-12-30 (Wednesday, 5:31 PM CT, from the clock).** Read the C2 log's "Handoff for the next session (written 5:31 PM CT Wednesday 2026-12-30, from the clock)" first; it replaces every older resume note.
 - **Thursday 2026-12-31, before 10:25 AM CT: start three waits.** None is running. The commands are at the top of the handoff. Thursday is approved, with the largest position at 500 dollars (a stress test).
 - **Live:** v85 (`main` at `b68ecf4`), not traded yet. Rollback goes to `rollback-v84`, then `rollback-v83`, then `rollback-v82`.
