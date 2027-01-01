@@ -189,3 +189,26 @@ It replaces the handoff of 6:30 PM CT Wednesday. Paper trading only; research in
 **5. Waiting for Michael, nothing built:** Thursday 2026-12-24's half-day proposals and the runbook's seven notes (group 2); sending the questions to Alpaca and Anthropic (test B is on hold until Alpaca answers). New, both optional: one late first `go` to test v85's change; the trail's request limit, recommended to count only.
 
 **6. Disk, processes, refusals:** 72 GB free. No process or wait of this session is running. Guard refusals: 1 (in the end-of-day review's gaps). Thursday's kept trade-cost data is only in this session's scratch folder.
+
+## Addendum to Thursday 2026-12-31's reviews: two corrections and the items left out (written 12:54 AM CT Friday 2027-01-01, by `date` 1:53 Eastern)
+
+The verdicts do not change. Measured unless marked.
+
+**Corrections**
+- **The loss stop (end-of-day review, part F).** It said equity was "about 156 dollars down" at the lowest. That figure is the lowest of each minute's highest readings, so the true low was somewhat lower. It was still far from 500.
+- **Times.** The handoff and the trade costs section say 12:52 AM CT; `date` read 1:50 Eastern, which is 12:50 AM CT. Split 41 says about 12:53; it was 12:51.
+
+**The trail's request limit (part D), one more point (inferred from the code's settings).** Each raised stop is meant to be checked every 20 seconds (entry 91). 14 of them need 42 checks a minute, more than the limit of 36. So besides holding raises back, the limit stretched the checks themselves to about 25 seconds a stop. The stops stayed in place at Alpaca throughout. It begins with about 12 raised stops held at once. The recommendation stays: count it, no change now.
+
+**Items the brief asks for**
+- **Busiest 15 minutes:** 23 entries, from 9:00:02.
+- **Thursday's fee estimate, split:** SEC 0.54 and CAT 0.01 dollars.
+- **Opening price (shadow record only):** the two methods differ on 171 of 300 names. At 8:45, using the first trade would qualify 18 names instead of 13 (8 in: UNH, CVS, CPRT, ACN, AMT, CME, EW, NTRA; 3 out: RBRK, ABBV, FFIV).
+- **Pause reference records (names that would qualify, aggressive preset):**
+
+| Compared with | 10:30 | Median change after 60 / 90 min | 12:30 | Median change after 60 / 90 min |
+|---|---|---|---|---|
+| The window's start | 2 | -0.24 / +0.21 percent | 18 | +0.09 / +0.14 |
+| The day's opening price | 3 | -0.34 / -0.94 | 3 | -0.54 / -0.18 |
+| The first trade | 3 | -0.34 / -0.94 | 4 | -0.12 / +0.12 |
+| The previous list | 5 | -0.34 / -0.79 | 32 | +0.26 / +0.42 |
